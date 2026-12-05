@@ -13,26 +13,35 @@
 //   reviews          of the rebuild, the files reviews/*.md in its folder, each in the posted form (review-lines.mjs);
 //                    of the pull request merged, its comments on the host (gh), through review-comments.mjs's perPull,
 //                    the owner's account the repository's; one not read is "not read", never none;
-//   blind verdicts   <folder>/blind/<id>/verdict.md's lines "Score <letter>: S of 10.", the letters read through the key
-//                    <folder>/blind-key/<id>.json, the id the pull request's number or "line-<issue>".
+//   blind verdicts   <folder>/blind/<id>/verdict.md's ranking and guesses (replay-judge.mjs), the letters read through
+//                    the key <folder>/blind-key/<id>.json, the id the pull request's number or "line-<issue>";
+//   its start        held to its setup: for A and A2 its base, for any other the start its setup's list, given apart
+//                    with --lists and kept outside every copy, makes again on its base outside every copy
+//                    (replay-start.mjs), so no copy's own refs decide what is diffed, checked or shown blind;
+//   cost and reading with --results, from the records of its sessions kept outside the copies, and the staged cases'
+//                    verdicts and the later faults beside them (replay-results.mjs).
 // It prints, for each group of setup, tool and model, then each tool and each model, the mean of each measure over the
-// replays it was read for, with their count, and for each pair of setups builder-trial.mjs's verdict on overlap, work
-// done twice, blocking findings and blind score. It writes nothing but the blind packets (writeBlind). Git, gh (for the
-// merged pull request's reviews alone) and Node's own modules.
+// replays it was read for, with their count, and the plan's decision rule (replay-decide.mjs): the noise, then each
+// comparison. It writes nothing but the blind packets (writeBlind). Git, gh (for the merged pull request's reviews
+// alone) and Node's own modules.
 //
-//   node scripts/replay.mjs --read <folder> [--check <command>] [--blind [--seed S]]
+//   node scripts/replay.mjs --read <folder> [--check <command>] [--lists <folder>] [--results <folder> --prices <in>,<written>,<read>,<out>] [--blind [--seed S]]
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { grid } from "./core-cost.mjs";
-import { blockingOf as pullBlocking, verdict } from "./builder-trial.mjs";
+import { blockingOf as pullBlocking } from "./builder-trial.mjs";
 import { FIVE, findingsOf } from "./review-record.mjs";
 import { checksOn } from "./review-checks.mjs";
 import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
-import { ID, branchOf, idOf, keyFrom, recordFrom } from "./replay-record.mjs";
+import { ID, SETUPS, branchOf, idOf, keyFrom, ownReading, recordFrom } from "./replay-record.mjs";
+import { LETTERS, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
+import { decide } from "./replay-decide.mjs";
+import { remadeStart } from "./replay-start.mjs";
+import { costOf, faultsFrom, openedIn, readBytes, recordsIn, stagedFrom, startReading } from "./replay-results.mjs";
 import { checkRun, commandFor } from "./replay-run.mjs";
-import { readOwn } from "./own-read.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { shown } from "./reading.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -42,15 +51,8 @@ guardProcess();
 /** The replay's own files in its clone, never part of the rebuild. */
 export const OWN_FILES = ["brief.md", "replay.json", "reviews"];
 const EXCLUDED = OWN_FILES.map(f => `:(exclude,top)${f}`);
-/** The letters a blind packet's diffs take: none of the setups' names, A to D, so no letter reads as a setup. */
-export const LETTERS = ["V", "W", "X", "Y", "Z"];
 const MEASURES = [["overlap", "overlap"], ["added", "lines added"], ["removed", "lines removed"], ["twice", "work done twice"],
-  ["blocking", "blocking findings"], ["other", "other findings"], ["score", "review score"], ["blind", "blind score"]];
-// (the measures the pairs are judged on, each with whether more of it is better)
-const JUDGED = [["overlap", true], ["twice", false], ["blocking", false], ["blind", true]];
-
-/** A seeded rank of `what`: the same seed and text give the same rank, so a choice made by sorting on it is repeatable. */
-export const rank = (seed, what) => crypto.createHash("sha256").update(`${seed}\0${what}`).digest("hex");
+  ["blocking", "blocking findings"], ["other", "other findings"], ["score", "review score"], ["rank", "blind rank"], ["cost", "cost ($)"], ["read", "rules read (bytes)"]];
 
 /** The paths and lines a `git diff --numstat` gives: { paths, added, removed } (a binary file is a path with no lines). */
 export function numstatOf(text) {
@@ -94,30 +96,22 @@ export function originalOf(issueComments, inline, owner) {
   return { blocking, other: blocking === null || all === null ? null : all - blocking, score: mean(scores) };
 }
 
-/** The scores a blind judge gave, from verdict.md's lines "Score <letter>: S of 10.", each letter once. */
-export function verdictsOf(text) {
-  const out = {};
-  for (const line of String(text).replaceAll("\r", "").split("\n")) {
-    const m = /^\s*(?:\*\*)?Score ([A-Z]):(?:\*\*)? (10|[1-9]) of 10\.\s*$/u.exec(line);
-    if (m && !(m[1] in out)) out[m[1]] = Number(m[2]);
-  }
-  return out;
-}
-
-/** The letters of a blind packet for one pull request or queue line (`pr`, its id): { letter: label }, the labels
- *  ("merged", for a replay alone, and the setups) in an order shuffled from the seed. */
-export function lettersFor(seed, pr, labels) {
-  const order = [...labels].sort((a, b) => rank(seed, `${pr}:${a}`).localeCompare(rank(seed, `${pr}:${b}`)));
-  return Object.fromEntries(order.map((label, i) => [LETTERS[i], label]));
-}
-
-/** Each row's blind score, from `blind`: { id: { scores, key } }, the key mapping a letter to a setup or "merged". */
+/** Each row's place in the judge's ranking and the judge's guesses on it, from `blind`: { id: { key, rank, guesses } },
+ *  the key mapping a letter to a setup or "merged" (replay-judge.mjs's judgedOf). */
 export function withBlind(rows, blind) {
   return rows.map(r => {
     const b = blind[r.id];
     const letter = b && Object.keys(b.key).find(l => b.key[l] === r.setup);
-    return { ...r, blind: letter && letter in b.scores ? b.scores[letter] : null };
+    return { ...r, rank: letter && b.rank ? b.rank[letter] : null, guess: letter ? b.guesses[letter] ?? null : null };
   });
+}
+
+/** How often the judge named the merged change: of the packets holding one, those where it guessed "merged" of one
+ *  letter alone, and of those, the ones where that letter was the merged change. */
+export function mergedGuessed(blind) {
+  const named = Object.values(blind).filter(b => Object.values(b.key).includes("merged"))
+    .map(b => ({ key: b.key, letters: Object.keys(b.guesses).filter(l => b.guesses[l].merged) })).filter(n => n.letters.length === 1);
+  return { named: named.length, right: named.filter(n => n.key[n.letters[0]] === "merged").length };
 }
 
 const fmt = n => n === null ? "-" : Number.isInteger(n) ? String(n) : n.toFixed(2);
@@ -132,37 +126,16 @@ export function groupLines(rows, keyOf, title) {
     ...[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, rs]) => [key, String(rs.length), ...MEASURES.map(([k]) => cell(rs, k))])]);
 }
 
-// (builder-trial.mjs's verdict for one measure, either way round: which of the two comes out worse, if either)
-function pairVerdict(one, two, names, better) {
-  const turn = ns => better ? ns.map(n => -n) : ns;
-  const first = verdict(turn(one), turn(two));
-  if (first.startsWith("worse")) return `${names[0]} ${first}`;
-  const second = verdict(turn(two), turn(one));
-  return second.startsWith("worse") ? `${names[1]} ${second}` : first;
-}
-
-/** For each pair of setups (never "merged"), builder-trial.mjs's verdict on each judged measure: which comes out
- *  worse, by more than twice the standard error of the difference, else "no worse within noise" or "too few to tell". */
-export function pairLines(rows) {
-  const setups = [...new Set(rows.map(r => r.setup))].filter(s => s !== "merged").sort();
-  const values = (s, key) => rows.filter(r => r.setup === s).map(r => r[key]).filter(v => v !== null && v !== undefined);
-  const out = [];
-  for (let i = 0; i < setups.length; i++) for (const b of setups.slice(i + 1)) {
-    const a = setups[i];
-    out.push(`- ${a} against ${b}: ${JUDGED.map(([key, better]) => `${MEASURES.find(([k]) => k === key)[1]} ${pairVerdict(values(a, key), values(b, key), [a, b], better)}`).join("; ")}`);
-  }
-  return out.length ? out : ["- fewer than two setups read: no pair to set against each other"];
-}
-
-/** The printout, from the rows read (one a replay, and one a merged pull request, its setup "merged") and what was not. */
-export function print(rows, unread) {
+/** The printout, from the rows read (one a replay, and one a merged pull request, its setup "merged"), what was not,
+ *  the staged cases' verdicts and how often the judge named the merged change (mergedGuessed). */
+export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 }) {
   const replays = rows.filter(r => r.setup !== "merged"), lines = new Set(replays.filter(r => r.pr === null).map(r => r.id)).size;
   const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines ? ` and ${lines} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
-    "Work done twice: the heads whose checks failed and were then changed (review-checks.mjs's count). The rows \"merged\" read the host's checks and reviews of the pull requests merged.", "",
+    "Work done twice: the heads whose checks failed and were then changed (review-checks.mjs's count). The rows \"merged\" read the host's checks and reviews of the pull requests merged. Blind rank: the judge's place for it, 1 the best.", "",
     groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model"), "",
     groupLines(replays, r => r.tool, "tool"), "", groupLines(replays, r => r.model, "model"), "",
-    "Each pair of setups, on what decides between them: one is worse where its mean is worse than the other's by more than twice the standard error of the difference.",
-    ...pairLines(replays)];
+    `The judge named one letter the merged change in ${guessed.named} packets holding it, rightly in ${guessed.right}.`, "",
+    ...decide(replays, staged)];
   if (unread.length) out.push("", `Not read: ${unread.join("; ")}`);
   return out.join("\n");
 }
@@ -174,16 +147,22 @@ const tipOf = (dir, record) => { try { return git(dir, ["rev-parse", "--verify",
 
 /** Why a build's record does not hold in its copy and the core's clone `source`, or null where it does: a replay's base
  *  the first parent of its merge there; the start the base, or the one commit replay.mjs's applySetup makes on it (its
- *  one parent the base, by the name "replay"); and the start on the line of the build's branch, where one stands. The
- *  record is the building session's to write, and its start decides what is diffed, checked and shown blind. */
-export function faultOf(dir, record, source) {
+ *  one parent the base, by the name "replay"), for any setup but A and A2 the one `startOf(record)` makes again outside
+ *  every copy (startsFrom), so a session that forges its start and moves its copy's refs to match is still caught; and
+ *  the start on the line of the build's branch, where one stands. The record is the building session's to write, and
+ *  its start decides what is diffed, checked and shown blind. */
+export function faultOf(dir, record, source, startOf = startsFrom(source, {})) {
   const said = (args, at = dir) => { try { return git(at, args).trim(); } catch { return null; } };
   if (record.merged && said(["rev-parse", "--verify", "--quiet", `${record.merged}^1`], source) !== record.base) return "its base is not the first parent of its merge in the core's clone";
-  // (A is the base's own reading, and every other setup a list's change: a start another setup's shape would show its change
-  // blind. Once step 4's patch is a commit of every copy, A's too, this holds A to that commit, not its base. Every value
-  // compared here is one the copy holds, which its session can move: step 3's reader makes each start again from its base
-  // and its setup's list, kept outside every copy)
-  if ((record.setup === "A") !== (record.start === record.base)) return "its start is not its setup's: A starts at its base, and every other setup at its list's commit on it";
+  // (A and A2 are the base's own reading, and every other setup a list's change: a start another setup's shape would
+  // show its change blind. Once step 4's patch is a commit of every copy, A's too, this holds A to that commit, not its
+  // base)
+  if (ownReading(record.setup) !== (record.start === record.base)) return "its start is not its setup's: A and A2 start at their base, and every other setup at its list's commit on it";
+  if (!ownReading(record.setup)) {
+    let made;
+    try { made = startOf(record); } catch (e) { return String(e.message).split("\n")[0]; }
+    if (made !== record.start) return "its start is not the one its setup's list makes on its base, made again outside every copy";
+  }
   if (said(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"]) !== record.start) return "its start is not the copy's origin/main, where the copy was made to start";
   if (record.start !== record.base && (said(["rev-list", "--parents", "-n", "1", record.start]) !== `${record.start} ${record.base}`
     || said(["log", "-1", "--format=%an", record.start]) !== "replay")) return "its start is not the copy's start made on its base";
@@ -193,6 +172,24 @@ export function faultOf(dir, record, source) {
   const starts = tip ? (said(["log", "--format=%H %an %P", `${record.base}..${tip}`]) ?? "").split("\n").filter(l => l.endsWith(` replay ${record.base}`)).map(l => l.split(" ")[0]) : [];
   if (starts.some(s => s !== record.start)) return "its start is not the copy's start its branch holds";
   return null;
+}
+
+/** The start each setup's list in `lists` ({ setup: its list's text }, kept outside every copy) makes on a record's
+ *  base, made again outside every copy from the core's clone `source` (replay-start.mjs's remadeStart), once for each
+ *  base and setup; it throws, saying why, where no list of the record's setup is given or the list does not apply. */
+export function startsFrom(source, lists) {
+  const made = new Map();
+  return record => {
+    const list = Object.hasOwn(lists, record.setup) ? lists[record.setup] : null;
+    if (typeof list !== "string") throw new Error(`no list of setup ${record.setup} was given (--lists), so its start cannot be made again outside the copy`);
+    const at = `${record.base} ${record.setup}`;
+    if (!made.has(at)) {
+      try { made.set(at, remadeStart(source, record.base, list)); } catch (e) { made.set(at, new Error(`its setup's list does not make a start on its base outside the copy (${String(e.message).split("\n")[0]})`)); }
+    }
+    const got = made.get(at);
+    if (got instanceof Error) throw got;
+    return got;
+  };
 }
 
 // (the ids whose builds in `folder`, each in the folder named for it, stand on more than one base or were briefed with
@@ -216,8 +213,9 @@ const reviewFiles = dir => { const at = path.join(dir, "reviews");
  *  work it did twice and its reviews; a queue line's build, with no merge, the same but the overlap. The merged change
  *  is read in `source`, the core's clone, since the replay's copy holds nothing after its base. `runsOf(dir, sha,
  *  command)` runs its checks on one commit (replay-run.mjs's checkRun), the command `check`, else the base's quick
- *  check, never the record's. */
-export function readReplay(dir, record, source, runsOf = checkRun, check = null) {
+ *  check, never the record's. With `results` ({ folder, prices, faults }, kept outside the copies: replay-results.mjs),
+ *  its cost, what it read and whether it repeats its merge's later fault. */
+export function readReplay(dir, record, source, runsOf = checkRun, check = null, results = null) {
   const tip = tipOf(dir, record);
   const merged = record.merged ? numstatOf(git(source, ["diff", "--numstat", "--no-renames", record.base, record.merged])) : null;
   const rebuilt = tip ? numstatOf(git(dir, ["diff", "--numstat", "--no-renames", record.start, tip, "--", ".", ...EXCLUDED])) : null;
@@ -225,8 +223,23 @@ export function readReplay(dir, record, source, runsOf = checkRun, check = null)
   const checks = command ? checksOn(commitsOf(dir, record.start, tip), sha => runsOf(dir, sha, command)) : null;
   return { id: idOf(record), pr: record.pr, line: record.line, setup: record.setup, tool: record.tool, model: record.model, effort: record.effort ?? null,
     overlap: rebuilt && merged ? overlapOf(merged.paths, rebuilt.paths) : null, added: rebuilt?.added ?? null, removed: rebuilt?.removed ?? null,
-    twice: checks?.failed ?? null, mergedLines: merged, ...reviewsOf(reviewFiles(dir)) };
+    twice: checks?.failed ?? null, mergedLines: merged, ...reviewsOf(reviewFiles(dir)), ...measuredIn(dir, record, results) };
 }
+
+// (a build's cost, what it read and whether it repeats its merge's later fault, from the results kept outside the
+// copies; each null where not read. What it read is sized at its start, which faultOf held to its setup, so the copy's
+// own files decide nothing of it)
+function measuredIn(dir, record, results) {
+  const records = results ? recordsIn(path.join(results.folder, `${record.setup}-${idOf(record)}`)) : null;
+  const repeats = results?.faults?.[idOf(record)]?.[record.setup];
+  return { cost: records ? costOf(records, results.prices) : null, read: records ? readOf(dir, record.start, records) : null, repeats: typeof repeats === "boolean" ? repeats : null };
+}
+const readOf = (dir, start, records) => {
+  const sizes = new Map(git(dir, ["ls-tree", "-r", "-l", "-z", "--full-tree", start]).split("\0").filter(Boolean)
+    .map(l => { const [meta, file] = l.split("\t"); return [file, Number(meta.trim().split(/\s+/u)[3])]; }).filter(([, size]) => Number.isSafeInteger(size)));
+  const textAt = f => sizes.has(f) ? git(dir, ["cat-file", "blob", `${start}:${f}`]) : null;
+  return readBytes(startReading(textAt), openedIn(records), sizes);
+};
 
 /** The replay folders in `folder`: [{ dir, name, record }], each a folder holding a replay.json (record null where it
  *  does not read or a field has another shape: replay-record.mjs). */
@@ -237,8 +250,9 @@ export function replaysIn(folder) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The blind verdicts and keys in `folder`: { id: { scores, key } }, for each pull request or queue line that has both,
- *  its key of the shape replay-record.mjs's keyFrom reads (else its verdict is not read). */
+/** The blind verdicts and keys in `folder`: { id: { key, rank, guesses } }, for each pull request or queue line that
+ *  has both, its key of the shape replay-record.mjs's keyFrom reads (else its verdict is not read), its verdict as
+ *  replay-judge.mjs's judgedOf reads it. */
 export function blindIn(folder) {
   const out = {}, keys = path.join(folder, "blind-key");
   if (!fs.existsSync(keys)) return out;
@@ -247,7 +261,7 @@ export function blindIn(folder) {
     if (!fs.existsSync(said)) continue;
     try {
       const key = keyFrom(parseBounded(readOwn(path.join(keys, f), { root: folder })));
-      if (key) out[id] = { key, scores: verdictsOf(readOwn(said, { root: folder })) };
+      if (key) out[id] = { key, ...judgedOf(readOwn(said, { root: folder }), Object.keys(key)) };
     } catch { /* (a key that does not read: no verdict) */ }
   }
   return out;
@@ -265,9 +279,10 @@ export function mergedRow(pr, lines, host) {
 }
 
 /** Every replay and queue line's build in `folder` read, the merged changes in `source`, with a row for each pull
- *  request merged: { rows, unread }. */
-export function readFolder(folder, source, host, runsOf = checkRun, check = null) {
-  const rows = [], unread = [], mergedOf = new Map();
+ *  request merged: { rows, unread, guessed }. `trial` gives what the reading takes from outside the copies: `lists`,
+ *  each setup's list of operations, from which each start is made again (startsFrom), and `results` (readReplay). */
+export function readFolder(folder, source, host, runsOf = checkRun, check = null, { lists = {}, results = null } = {}) {
+  const rows = [], unread = [], mergedOf = new Map(), startOf = startsFrom(source, lists);
   // (each printed through reading.mjs's shown, since a folder's name and an error that holds it are the rebuilding
   // session's to choose, and a control character would reach the reader's terminal)
   const replays = replaysIn(folder), split = splitBases(replays);
@@ -276,15 +291,16 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
     if (name !== `${record.setup}-${idOf(record)}`) { unread.push(shown(`${name} (its replay.json names another setup, pull request or line than its folder)`)); continue; }
     if (split.has(idOf(record))) { unread.push(shown(`${name} (the builds of ${idOf(record)} stand on more than one base or were briefed with more than one text)`)); continue; }
     try {
-      const fault = faultOf(dir, record, source);
+      const fault = faultOf(dir, record, source, startOf);
       if (fault) throw new Error(fault);
-      const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check);
+      const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check, results);
       rows.push(row);
       if (mergedLines && !mergedOf.has(record.pr)) mergedOf.set(record.pr, mergedLines);
     } catch (e) { unread.push(shown(`${name} (${String(e.message).split("\n")[0]})`)); }
   }
   for (const [pr, lines] of mergedOf) rows.push(mergedRow(pr, lines, host));
-  return { rows: withBlind(rows, blindIn(folder)), unread };
+  const blind = blindIn(folder);
+  return { rows: withBlind(rows, blind), unread, guessed: mergedGuessed(blind) };
 }
 
 // (the folder is the rebuilding sessions' to write, so a path on its way may be a link out of it: none is removed or
@@ -293,11 +309,12 @@ const inside = (folder, at) => { if (leadsOut(folder, at)) throw new Error(`${pa
 
 /** The blind packets: for each pull request replayed or queue line built in `folder`, <folder>/blind/<id>/<letter>.diff
  *  for the merged change, a replay's alone (read in `source`, the core's clone, from its base), and each setup's build,
- *  `git diff` alone from the copy's start, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`. The ids written. */
-export function writeBlind(folder, seed, source) {
-  const byId = new Map(), replays = replaysIn(folder), split = splitBases(replays);
+ *  `git diff` alone from the copy's start, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`.
+ *  `lists` as readFolder's. The ids written. */
+export function writeBlind(folder, seed, source, lists = {}) {
+  const byId = new Map(), replays = replaysIn(folder), split = splitBases(replays), startOf = startsFrom(source, lists);
   // (only a build whose record holds, as readFolder reads it, so no start the building session chose unblinds its packet)
-  for (const r of replays.filter(r => r.record && r.dir && !split.has(idOf(r.record)) && path.basename(r.dir) === `${r.record.setup}-${idOf(r.record)}` && !faultOf(r.dir, r.record, source))) {
+  for (const r of replays.filter(r => r.record && r.dir && !split.has(idOf(r.record)) && path.basename(r.dir) === `${r.record.setup}-${idOf(r.record)}` && !faultOf(r.dir, r.record, source, startOf))) {
     byId.set(idOf(r.record), [...(byId.get(idOf(r.record)) ?? []), r]);
   }
   const written = [];
@@ -325,19 +342,58 @@ export const hostReader = (repo, pages, runsOf) => ({
   runsOf,
 });
 
+/** Each setup's list of operations in the folder `at` given with --lists, a file `<setup>.ops` each (B.ops, C.ops,
+ *  D.ops), read through the one reader: { setup: text }. */
+export function listsIn(at) {
+  const out = {};
+  for (const f of fs.readdirSync(at).filter(n => n.endsWith(".ops") && SETUPS.test(n.slice(0, -4)) && !ownReading(n.slice(0, -4)))) {
+    const text = ownText(path.join(at, f), { root: at });
+    if (text === null) throw new Error(`${f} is no file of at most a MiB in the folder of lists`);
+    out[f.slice(0, -4)] = text;
+  }
+  return out;
+}
+
+const PRICES = /^(?:\d{1,6}(?:\.\d{1,6})?,){3}\d{1,6}(?:\.\d{1,6})?$/u;
+// (a JSON file the trial's runner keeps in the results' folder, held to its shape; {} where none stands)
+const resultFile = (at, name, shape) => {
+  const file = path.join(at, name);
+  if (!fs.existsSync(file)) return {};
+  const value = shape(parseBounded(readOwn(file, { root: at })));
+  if (!value) throw new Error(`${name} has another shape than replay-results.mjs reads`);
+  return value;
+};
+
+// (what the reading takes from outside the replays' folder, each refused where it lies inside that folder, which the
+// building sessions write in: the setups' lists, and the results with their prices)
+function trialFrom(folder, { lists, results, prices }, fail) {
+  for (const [flag, at] of [["--lists", lists], ["--results", results]]) {
+    if (at === undefined || at === null) continue;
+    if (!at || !fs.existsSync(at) || !fs.statSync(at).isDirectory()) fail(own`${flag} takes a folder. Mend: give the folder after ${flag}`);
+    if (!leadsOut(folder, at) || !leadsOut(at, folder)) fail(own`${flag} lies inside the replays' folder, or holds it, where the building sessions write. Mend: keep it outside the folder given after --read`);
+  }
+  if (results && !PRICES.test(prices ?? "")) fail(own`--results needs --prices, the dollars a million tokens in, written to the cache, read from it and out on the day of the run. Mend: give them after --prices, as 4,5,0.2,20`);
+  try {
+    return { lists: lists ? listsIn(lists) : {}, staged: results ? resultFile(results, "staged.json", stagedFrom) : {},
+      results: results ? { folder: results, prices: prices.split(",").map(Number), faults: resultFile(results, "faults.json", faultsFrom) } : null };
+  } catch (e) { return fail(own`what --lists or --results gives does not read (${shown(String(e.message).split("\n")[0])}). Mend: write it as replay-results.mjs and listsIn say`); }
+}
+
 /** The --read mode: `folder` as given, `blind` whether to write the packets, `seed` theirs, `source` the core's clone,
- *  `host` the reader of the host (or null). `fail` is called with what is wrong. */
-export function readMode(folder, { blind, seed, source, host, check }, fail) {
+ *  `host` the reader of the host (or null), `lists`, `results` and `prices` as given (trialFrom). `fail` is called with
+ *  what is wrong. */
+export function readMode(folder, { blind, seed, source, host, check, lists = null, results = null, prices = null }, fail) {
   if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) fail(own`--read needs the folder the replays stand in. Mend: give the --dir the setups were made in, after --read`);
   if (!replaysIn(folder).length) fail(own`no replay found in the folder given (a folder in it holding a replay.json). Mend: make one with --setup or --line and this --dir, or give the folder they stand in`);
+  const trial = trialFrom(folder, { lists, results, prices }, fail);
   if (blind) {
     let ids;
-    try { ids = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source); } catch (e) { return fail(own`a blind packet could not be written (${shown(String(e.message).split("\n")[0])}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
+    try { ids = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source, trial.lists); } catch (e) { return fail(own`a blind packet could not be written (${shown(String(e.message).split("\n")[0])}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
     console.log([`Blind packets written, one a pull request or queue line, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
       ...ids.map(id => `Copy to a folder of its own, outside this one, and hand the judge that copy: ${path.join(folder, "blind", id)}`),
-      `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its scores in verdict.md in its copy, a line "Score <letter>: S of 10." each; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
+      `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its verdict in verdict.md in its copy, these lines: ${VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
     return;
   }
-  const { rows, unread } = readFolder(folder, source, host, checkRun, check);
-  console.log(print(rows, unread));
+  const { rows, unread, guessed } = readFolder(folder, source, host, checkRun, check, trial);
+  console.log(print(rows, unread, trial.staged, guessed));
 }

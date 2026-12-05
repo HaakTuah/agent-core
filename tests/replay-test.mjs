@@ -17,7 +17,8 @@ import { gitExec } from "../scripts/git-entry.mjs";
 import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines, pointOf } from "../scripts/replay.mjs";
 import { checkRun, quickCheckOf, runEnv, Unprepared } from "../scripts/replay-run.mjs";
 import { quick } from "../scripts/hostile.mjs";
-import { LETTERS, blindIn, groupLines, hostReader, lettersFor, numstatOf, originalOf, overlapOf, pairLines, print, readFolder, readMode, replaysIn, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
+import { blindIn, groupLines, hostReader, numstatOf, originalOf, overlapOf, print, readFolder, readMode, replaysIn, reviewsOf, writeBlind } from "../scripts/replay-read.mjs";
+import { LETTERS, judgedOf, lettersFor } from "../scripts/replay-judge.mjs";
 import { keyFrom, recordFrom, recordOf } from "../scripts/replay-record.mjs";
 
 const { ok, done } = tally();
@@ -266,7 +267,7 @@ const written = writeBlind(folder, "seed", source);
 const packet = path.join(folder, "blind", "7"), files = fs.readdirSync(packet).sort();
 const key = JSON.parse(fs.readFileSync(path.join(folder, "blind-key", "7.json"), "utf8"));
 const texts = files.map(f => fs.readFileSync(path.join(packet, f), "utf8")).join("\n");
-ok(same(written, ["7"]) && same(files, ["V.diff", "W.diff"]) && same(Object.values(key).sort(), ["A", "merged"]) && Object.keys(key).every(l => LETTERS.includes(l)),
+ok(same(written, ["7"]) && same(files, ["U.diff", "V.diff"]) && same(Object.values(key).sort(), ["A", "merged"]) && Object.keys(key).every(l => LETTERS.includes(l)),
   "the packet holds a diff for the merged change and each setup's rebuild, each under a letter, and the key maps them", JSON.stringify({ files, key }));
 ok(!/SECRET-MESSAGE|Read for it|Push nothing|replay\.json|"setup"|claude|opus/u.test(texts) && texts.includes("+++ b/c.txt") && texts.includes("+++ b/b.txt") && !/^\+\+\+ b\/(?:brief\.md|replay\.json|reviews\/)/mu.test(texts),
   "it holds the diffs alone: no commit message, brief, record, review, tool or model", texts.slice(0, 400));
@@ -279,16 +280,22 @@ ok(blindSaid.includes(`Copy to a folder of its own, outside this one, and hand t
   && blindSaid.includes("put that verdict.md back in the packet's folder here"),
   "the --blind printout tells its runner to copy each packet out before the judge sees it, the key beside it, and to put the verdict back where the reading takes it", blindSaid);
 ok(fs.existsSync(path.join(folder, "outside", "kept.txt")) && same(fs.readdirSync(path.join(folder, "blind")), ["7"]), "a record whose number names a folder outside the packets' writes and removes nothing");
-ok(same(lettersFor("s", 7, ["merged", "A", "B"]), lettersFor("s", 7, ["B", "A", "merged"])) && Array.from({ length: 20 }, (_, i) => lettersFor(`seed${i}`, 7, ["merged", "A", "B"]).V).some(v => v !== lettersFor("seed0", 7, ["merged", "A", "B"]).V),
+ok(same(lettersFor("s", 7, ["merged", "A", "B"]), lettersFor("s", 7, ["B", "A", "merged"])) && Array.from({ length: 20 }, (_, i) => lettersFor(`seed${i}`, 7, ["merged", "A", "B"]).U).some(v => v !== lettersFor("seed0", 7, ["merged", "A", "B"]).U),
   "the letters are shuffled from the seed: the same seed gives the same, another may not");
-write(packet, "verdict.md", `Score ${Object.keys(key).find(l => key[l] === "A")}: 4 of 10.\nScore ${Object.keys(key).find(l => key[l] === "merged")}: 8 of 10.\n`);
-const scored = readFolder(folder, source, null, () => [{ conclusion: "success" }]).rows;
-ok(scored.find(r => r.setup === "A").blind === 4 && scored.find(r => r.setup === "merged").blind === 8 && same(verdictsOf("Score V: 3 of 10.\nScore V: 9 of 10.\n**Score W:** 10 of 10.\nScore X: 11 of 10."), { V: 3, W: 10 }),
-  "the blind scores are read through the key, each letter once, a score past 10 not read");
-ok(!keyFrom(null) && !keyFrom([]) && !keyFrom({}) && !keyFrom({ V: "A", W: "A" }) && !keyFrom({ A: "merged" }) && !keyFrom({ V: "E" }) && same(keyFrom({ V: "merged", W: "B" }), { V: "merged", W: "B" }),
-  "a blind key is read only as letters V to Z each mapped to the merged change or a setup, none twice");
+const letterOf = label => Object.keys(key).find(l => key[l] === label);
+write(packet, "verdict.md", `Rank: ${letterOf("merged")}, ${letterOf("A")}\nGuess ${letterOf("A")}: merged no; rules many; confidence 6 of 10.\nGuess ${letterOf("merged")}: merged yes; rules few; confidence 4 of 10.\n`);
+const judged = readFolder(folder, source, null, () => [{ conclusion: "success" }]);
+const scored = judged.rows;
+ok(scored.find(r => r.setup === "A").rank === 2 && scored.find(r => r.setup === "merged").rank === 1 && scored.find(r => r.setup === "A").guess?.rules === "many" && same(judged.guessed, { named: 1, right: 1 }),
+  "the judge's ranking and guesses are read through the key, and how often it named the merged change", JSON.stringify(judged.rows));
+const UV = ["U", "V", "W"];
+ok(same(judgedOf("Rank: V, U = W\n**Rank:** U, V, W", UV).rank, { V: 1, U: 2, W: 2 }) && [ "Rank: U, V", "Rank: U, V, W, W", "Rank: U, V, X", "Rank: U V W", "Rank:"].every(t => judgedOf(t, UV).rank === null)
+  && same(judgedOf("Guess U: merged yes; rules few; confidence 10 of 10.\nGuess U: merged no; rules many; confidence 1 of 10.\nGuess X: merged no; rules few; confidence 2 of 10.\nGuess V: merged maybe; rules few; confidence 2 of 10.\nGuess W: merged no; rules few; confidence 11 of 10.", UV).guesses, { U: { merged: true, rules: "few", confidence: 10 } }),
+  "a ranking is read only where it names every letter of the key once, ties sharing the better place, and a guess only in its shape, of a letter of the key, the first of each");
+ok(!keyFrom(null) && !keyFrom([]) && !keyFrom({}) && !keyFrom({ V: "A", W: "A" }) && !keyFrom({ A: "merged" }) && !keyFrom({ V: "E" }) && !keyFrom({ T: "A" }) && same(keyFrom({ U: "merged", W: "B", Z: "A2" }), { U: "merged", W: "B", Z: "A2" }),
+  "a blind key is read only as letters U to Z each mapped to the merged change or a setup, A2 among them, none twice");
 fs.writeFileSync(path.join(folder, "blind-key", "7.json"), "null\n");
-ok(quick(() => same(blindIn(folder), {})) && readFolder(folder, source, null, () => [{ conclusion: "success" }]).rows.every(r => r.blind === null),
+ok(quick(() => same(blindIn(folder), {})) && readFolder(folder, source, null, () => [{ conclusion: "success" }]).rows.every(r => r.rank === null && r.guess === null),
   "a blind key of another shape leaves its verdict not read and the reading goes on");
 const elsewhere = path.join(tmp, "elsewhere");
 write(elsewhere, "7/keep.txt", "kept\n");
@@ -322,18 +329,16 @@ ok(silent.blocking === null && silent.other === null && silent.score === null &&
 
 // --- the grouping and the pairs ---
 const rows = [
-  ...[0, 0, 1, 0].map((b, i) => ({ pr: i, setup: "A", tool: "claude", model: "opus", overlap: 0.8, added: 10, removed: 2, twice: 0, blocking: b, other: 1, score: 8, blind: 7 })),
-  ...[3, 4, 3, 5].map((b, i) => ({ pr: i, setup: "B", tool: "codex", model: "gpt", overlap: 0.8, added: 12, removed: 2, twice: null, blocking: b, other: 1, score: 6, blind: null })),
-  { pr: 0, setup: "merged", tool: "-", model: "-", overlap: null, added: 9, removed: 1, twice: 1, blocking: 0, other: 0, score: 9, blind: 8 },
+  ...[0, 0, 1, 0].map((b, i) => ({ id: String(i), pr: i, setup: "A", tool: "claude", model: "opus", overlap: 0.8, added: 10, removed: 2, twice: 0, blocking: b, other: 1, score: 8, rank: 1, cost: 5, read: 1000, repeats: null })),
+  ...[3, 4, 3, 5].map((b, i) => ({ id: String(i), pr: i, setup: "B", tool: "codex", model: "gpt", overlap: 0.8, added: 12, removed: 2, twice: null, blocking: b, other: 1, score: 6, rank: null, cost: null, read: null, repeats: null })),
+  { id: "0", pr: 0, setup: "merged", tool: "-", model: "-", overlap: null, added: 9, removed: 1, twice: 1, blocking: 0, other: 0, score: 9, rank: 2 },
 ];
 const grouped = groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model");
 ok(/A, claude, opus\s+4\s+0\.80 \(4\)\s+10 \(4\)\s+2 \(4\)\s+0 \(4\)\s+0\.25 \(4\)/u.test(grouped) && /B, codex, gpt\s+4 .*\s-\s/u.test(grouped) && /merged\s+1\s+-\s+9 \(1\)/u.test(grouped),
   "each group of setup, tool and model gives its rows and each measure's mean over those read, with the count; one read for none is \"-\"", grouped);
-const pairs = pairLines(rows);
-ok(pairs.length === 1 && pairs[0].startsWith("- A against B: ") && pairs[0].includes("blocking findings B worse, by") && pairs[0].includes("overlap no worse within noise") && pairs[0].includes("work done twice too few to tell") && pairs[0].includes("blind score too few to tell"),
-  "each pair of setups gets builder-trial.mjs's verdict on each measure, either way round, the merged change in none", pairs.join("\n"));
 const printed = print(rows, ["Z-9 (its replay.json does not read)"]);
-ok(printed.includes("Replays read: 8, of 4 pull requests") && /\ntool\s+rows/u.test(printed) && /\nclaude\s+4/u.test(printed) && /\nmodel\s+rows/u.test(printed) && /\ngpt\s+4/u.test(printed) && printed.includes("Not read: Z-9"),
-  "the printout gives every result per setup, tool and model, per tool, per model, and what was not read", printed);
+ok(printed.includes("Replays read: 8, of 4 pull requests") && /\ntool\s+rows/u.test(printed) && /\nclaude\s+4/u.test(printed) && /\nmodel\s+rows/u.test(printed) && /\ngpt\s+4/u.test(printed) && printed.includes("Not read: Z-9")
+  && printed.includes("The noise, A2 (A built a second time) against A, over 0 lines") && printed.includes("- C against A: TOO FEW TO TELL") && /cost \(\$\)\s+rules read \(bytes\)/u.test(printed),
+  "the printout gives every result per setup, tool and model, per tool, per model, the decision rule's noise and comparisons, and what was not read", printed);
 
 done("the replays of the core's history");

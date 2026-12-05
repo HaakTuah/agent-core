@@ -17,7 +17,7 @@ import { rulesOf } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
 import { MAIN_REF, applySetup } from "../scripts/replay-start.mjs";
 import { briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, stagedClone } from "../scripts/replay.mjs";
-import { faultOf, readFolder, writeBlind } from "../scripts/replay-read.mjs";
+import { faultOf, readFolder, startsFrom, writeBlind } from "../scripts/replay-read.mjs";
 import { ID, branchOf, idOf, partFit, recordFrom, recordOf, sha256 } from "../scripts/replay-record.mjs";
 
 const { ok, done } = tally();
@@ -239,10 +239,12 @@ for (const [setup, at, from] of [["A", base, source], ["B", start, copyB]]) {
   write(dir, "src/built.js", `built in ${setup}\n`);
   commit(dir, "the build, SECRET-MESSAGE");
 }
-const lineRead = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0");
+// (B's start is held to the one its list makes on its base, made again outside every copy, so the reading is given B's list)
+const lists = { B: LIST }, starts = startsFrom(copyB, lists);
+const lineRead = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0", { lists });
 ok(lineRead.rows.length === 2 && lineRead.rows.every(r => r.id === "line-12" && r.line === 12 && r.pr === null && r.overlap === null && r.added === 1) && !lineRead.rows.some(r => r.setup === "merged") && !lineRead.unread.length,
   "a queue line's builds are read, each from its own base, with no merged change to set them against", JSON.stringify(lineRead));
-ok(same(writeBlind(lines, "seed", copyB), ["line-12"]), "its blind packet is written under the line's id");
+ok(same(writeBlind(lines, "seed", copyB, lists), ["line-12"]), "its blind packet is written under the line's id");
 const lineKey = JSON.parse(fs.readFileSync(path.join(lines, "blind-key", "line-12.json"), "utf8"));
 const lineTexts = fs.readdirSync(path.join(lines, "blind", "line-12")).map(f => fs.readFileSync(path.join(lines, "blind", "line-12", f), "utf8"));
 ok(same(Object.values(lineKey).sort(), ["A", "B"]) && lineTexts.length === 2 && lineTexts.every(t => t.includes("+++ b/src/built.js") && !/tasks\/|hidden\/|SECRET-MESSAGE|brief|replay\.json/u.test(t)),
@@ -250,11 +252,15 @@ ok(same(Object.values(lineKey).sort(), ["A", "B"]) && lineTexts.length === 2 && 
 // (the record is the building session's to write: a start it chose, or a base apart from the others', is not read)
 const dirB = path.join(lines, "B-line-12"), tipB = git(dirB, "rev-parse", "line/12"), recordB = recordOf({ ...lineRecord, setup: "B", base, start });
 const forged = { "the base, which shows the setup's change": base, "the tip, which shows nothing": tipB, "a commit that is not there": "f".repeat(40) };
-const startFaults = Object.entries(forged).map(([name, at]) => [name, faultOf(dirB, recordFrom({ ...recordB, start: at }), copyB)]);
-ok(startFaults.every(([, why]) => why) && faultOf(dirB, recordFrom(recordB), copyB) === null, "a line's start that is not the copy's start on its branch is named", JSON.stringify(startFaults));
+const startFaults = Object.entries(forged).map(([name, at]) => [name, faultOf(dirB, recordFrom({ ...recordB, start: at }), copyB, starts)]);
+ok(startFaults.every(([, why]) => why) && faultOf(dirB, recordFrom(recordB), copyB, starts) === null, "a line's start that is not the copy's start on its branch is named", JSON.stringify(startFaults));
 const dirA = path.join(lines, "A-line-12"), recordA = recordFrom(recordOf({ ...lineRecord, setup: "A", base, start: base }));
-ok(faultOf(dirA, recordA, copyB) === null && faultOf(dirA, { ...recordA, setup: "B" }, copyB)?.includes("not its setup's") && faultOf(dirB, { ...recordFrom(recordB), setup: "A" }, copyB)?.includes("not its setup's"),
-  "A starts at its base and every other setup at its list's commit: a start of another setup's shape is named");
+ok(faultOf(dirA, recordA, copyB) === null && faultOf(dirA, { ...recordA, setup: "A2" }, copyB) === null && faultOf(dirA, { ...recordA, setup: "B" }, copyB, starts)?.includes("not its setup's") && faultOf(dirB, { ...recordFrom(recordB), setup: "A" }, copyB)?.includes("not its setup's")
+  && faultOf(dirB, { ...recordFrom(recordB), setup: "A2" }, copyB)?.includes("not its setup's"),
+  "A and A2 start at their base and every other setup at its list's commit: a start of another setup's shape is named");
+ok(faultOf(dirB, recordFrom(recordB), copyB)?.startsWith("no list of setup B was given") && faultOf(dirB, recordFrom(recordB), copyB, startsFrom(copyB, { B: "move `tasks/a.md: No such rule` to x.md\n" }))?.startsWith("its setup's list does not make a start")
+  && faultOf(dirB, recordFrom(recordB), copyB, startsFrom(copyB, { B: "split tasks/a.md at heading Part two to tasks/b.md\n" }))?.includes("made again outside every copy"),
+  "a setup with no list given, or whose list does not apply, or another list, is not read: its start cannot be held to its setup");
 // (a copy's start made beside the branch, origin/main moved onto it: on no line of the branch's work)
 git(dirB, "checkout", "-q", "-b", "beside", base);
 write(dirB, "beside.md", "beside\n");
@@ -263,26 +269,49 @@ gitExec(["commit", "-q", "-m", "The copy's start"], { cwd: dirB, env: { ...proce
 const beside = git(dirB, "rev-parse", "HEAD");
 git(dirB, "update-ref", MAIN_REF, beside);
 git(dirB, "checkout", "-q", "line/12");
-const offLine = faultOf(dirB, recordFrom({ ...recordB, start: beside }), copyB), movedMain = faultOf(dirB, recordFrom(recordB), copyB);
+const offLine = faultOf(dirB, recordFrom({ ...recordB, start: beside }), copyB, starts), movedMain = faultOf(dirB, recordFrom(recordB), copyB, starts);
 git(dirB, "update-ref", MAIN_REF, start);
-ok(offLine === "its start is not on the line of its branch" && movedMain?.includes("origin/main"), "a start off the branch's line, or not the copy's origin/main, is named", JSON.stringify([offLine, movedMain]));
+git(dirB, "update-ref", "refs/heads/line/12", beside);
+const offBranch = faultOf(dirB, recordFrom(recordB), copyB, starts);
+git(dirB, "update-ref", "refs/heads/line/12", tipB);
+ok(offLine?.includes("made again outside every copy") && offBranch === "its start is not on the line of its branch" && movedMain?.includes("origin/main"),
+  "a start its list does not make, one off the branch's line, or one not the copy's origin/main, is named", JSON.stringify([offLine, offBranch, movedMain]));
+// (#2091's forged start: by the fixed name on the base, origin/main moved onto it and the build on it, so every value the
+// copy holds agrees; only the start made again outside the copy tells it from the setup's)
+git(dirB, "checkout", "-q", "-b", "forged", base);
+write(dirB, "tasks/a.md", "# A\n\nThe rules as a forger leaves them.\n");
+git(dirB, "add", "tasks/a.md");
+gitExec(["commit", "-q", "-m", "The copy's start"], { cwd: dirB, env: { ...process.env, GIT_AUTHOR_NAME: "replay" }, stdio: ["ignore", "pipe", "pipe"] });
+const forgedStart = git(dirB, "rev-parse", "HEAD");
+write(dirB, "src/built.js", "built on a forged start\n");
+commit(dirB, "the build");
+git(dirB, "update-ref", MAIN_REF, forgedStart);
+const forgedRecord = recordFrom({ ...recordB, start: forgedStart });
+git(dirB, "branch", "-q", "-f", "line/12", "forged");
+git(dirB, "checkout", "-q", "line/12");
+const copyAlone = faultOf(dirB, forgedRecord, copyB, () => forgedStart), heldToList = faultOf(dirB, forgedRecord, copyB, starts);
+git(dirB, "checkout", "-q", "-B", "line/12", tipB);
+git(dirB, "branch", "-q", "-D", "forged");
+git(dirB, "update-ref", MAIN_REF, start);
+ok(copyAlone === null && heldToList === "its start is not the one its setup's list makes on its base, made again outside every copy" && faultOf(dirB, recordFrom(recordB), copyB, starts) === null,
+  "a start forged by the fixed name, the copy's origin/main and branch moved to match, passes every check of the copy's own and is named by the start made again", JSON.stringify([copyAlone, heldToList]));
 git(dirB, "merge", "-q", "--no-ff", "--no-edit", beside);
-const throughMerge = faultOf(dirB, recordFrom(recordB), copyB);
+const throughMerge = faultOf(dirB, recordFrom(recordB), copyB, starts);
 git(dirB, "reset", "-q", "--hard", tipB);
-ok(throughMerge === "its start is not the copy's start its branch holds" && faultOf(dirB, recordFrom(recordB), copyB) === null,
+ok(throughMerge === "its start is not the copy's start its branch holds" && faultOf(dirB, recordFrom(recordB), copyB, starts) === null,
   "a second copy's start the branch holds through a merge, not its first parents, is named", String(throughMerge));
 write(dirB, "replay.json", JSON.stringify({ ...recordB, start: base }));
-const forgedRead = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0");
-ok(forgedRead.rows.length === 1 && forgedRead.unread.some(u => u.startsWith("B-line-12 (its start is not")) && same(writeBlind(lines, "seed", copyB), ["line-12"])
+const forgedRead = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0", { lists });
+ok(forgedRead.rows.length === 1 && forgedRead.unread.some(u => u.startsWith("B-line-12 (its start is not")) && same(writeBlind(lines, "seed", copyB, lists), ["line-12"])
   && fs.readdirSync(path.join(lines, "blind", "line-12")).length === 1, "such a build is not read, nor shown in the blind packet", JSON.stringify(forgedRead.unread));
-const splitBy = change => { write(dirB, "replay.json", JSON.stringify({ ...recordB, ...change })); const read = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0"); return { read, blind: writeBlind(lines, "seed", copyB) }; };
+const splitBy = change => { write(dirB, "replay.json", JSON.stringify({ ...recordB, ...change })); const read = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0", { lists }); return { read, blind: writeBlind(lines, "seed", copyB, lists) }; };
 const splits = [splitBy({ base: start, start }), splitBy({ brief: sha256("another text") })];
 ok(splits.every(({ read, blind }) => !read.rows.length && read.unread.length === 2 && read.unread.every(u => u.includes("more than one base or were briefed with more than one text")) && !blind.length),
   "the builds of one line on more than one base, or briefed with more than one text, are none of them read, and no packet is written for it", JSON.stringify(splits.map(s => s.read.unread)));
 write(dirB, "replay.json", JSON.stringify(recordB));
 fs.mkdirSync(path.join(lines, "B-line-12.old"));
 write(path.join(lines, "B-line-12.old"), "replay.json", JSON.stringify({ ...recordB, base: start }));
-const stray = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0");
+const stray = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0", { lists });
 fs.rmSync(path.join(lines, "B-line-12.old"), { recursive: true });
 ok(stray.rows.length === 2 && same(stray.unread, ["B-line-12.old (its replay.json names another setup, pull request or line than its folder)"]),
   "a folder not named for its record is not read, and voids no other build", JSON.stringify(stray));
@@ -298,13 +327,13 @@ for (const [setup, list] of [["A", ""], ["B", LIST]]) {
   write(dir, "src/built.js", `built in ${setup}\n`);
   commit(dir, "the build");
 }
-const opsRead = readFolder(withOps, source, null, () => [{ conclusion: "failure" }], "node -e 0");
+const opsRead = readFolder(withOps, source, null, () => [{ conclusion: "failure" }], "node -e 0", { lists });
 const opsRow = setup => opsRead.rows.find(r => r.setup === setup);
 ok(["A", "B"].every(s => opsRow(s)?.added === 1 && opsRow(s).removed === 0 && opsRow(s).overlap === 0 && opsRow(s).twice === 0) && opsRow("merged")?.added === 1 && !opsRead.unread.length,
   "a rebuild is read from its copy's start: B's split and move are neither its lines nor its commits, and the merged change is read from its base", JSON.stringify(opsRead));
 ok(same(recordFrom(recordOf({ pr: 7, base, merged: later, setup: "A", tool: "c", model: "o" })).start, base) && recordFrom({ ...recordOf({ pr: 7, base, merged: later, setup: "A", tool: "c", model: "o" }), start: "--output=x" }) === null,
   "a record with no start starts at its base, and one whose start has another shape is not read");
-writeBlind(withOps, "seed", source);
+writeBlind(withOps, "seed", source, lists);
 const opsTexts = fs.readdirSync(path.join(withOps, "blind", "7")).map(f => fs.readFileSync(path.join(withOps, "blind", "7", f), "utf8"));
 ok(opsTexts.length === 3 && opsTexts.filter(t => t.includes("+++ b/src/built.js")).length === 2 && !opsTexts.some(t => /tasks\/|hidden\//u.test(t)),
   "its blind packet holds each setup's diff from its start, the setup's own change in none", JSON.stringify(opsTexts));

@@ -8,12 +8,11 @@
 //
 //   import { decide } from "./replay-decide.mjs";
 import crypto from "node:crypto";
+import { NOISE } from "./replay-record.mjs";
 
 /** The plan's numbers, fixed before the run: the false alarm the four tests allow together, the one-sided 90% bound's
  *  z, the smallest differences that count, the band a level cost lies in, and the bootstrap's resamples and seed. */
 export const RULE = { alpha: 0.1, z: 1.282, blocking: 0.55, cost: 0.10, band: [0.80, 1.25], resamples: 10_000, seed: "692" };
-/** The noise's build, A built a second time by fresh sessions (the plan's A'), named so in files and folders. */
-export const NOISE = "A2";
 /** The comparisons the plan reads, each X against Y: whether C (release 7's design) is ahead of A, of B (reading by
  *  task), and whether D (the checks alone) is ahead of C. */
 export const COMPARISONS = [["C", "A"], ["C", "B"], ["D", "C"]];
