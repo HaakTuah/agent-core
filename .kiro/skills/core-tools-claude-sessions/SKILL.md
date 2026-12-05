@@ -1,6 +1,6 @@
 ---
 name: core-tools-claude-sessions
-description: "Read by whoever starts a session of its own in Claude Code, or asks whether one goes on once the session that started it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #492)."
+description: "Read by whoever starts a session of its own in Claude Code, or asks whether one goes on once the session that started it is archived: the kind `way` (the rule this line answers: the core's `core-changes/tools.md`, #492)."
 ---
 # The core's `tools/claude-sessions.md`
 

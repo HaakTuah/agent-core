@@ -48,7 +48,7 @@ const DAY = String.raw`\d{1,2}\s+(?:January|February|March|April|May|June|July|A
 const FORMS = [/^carried: \S.*$/u, new RegExp(String.raw`^cannot: \S.*, read ${DAY}$`, "u"), /^not yet(?:: #\d+)?$/u];
 const ISSUES = /^Its issue for what is not yet carried$/u;
 const MAP = /^The map of the tiers/u;
-// The row of a session of its own (tasks/tools.md, "Each tool's part says whether it starts a session of its own";
+// The row of a session of its own (core-changes/tools.md, "Each tool's part says whether it starts a session of its own";
 // #492): its file holds the line *Starts a session:*, as a list item's lead or at a paragraph's start, which says,
 // before the next item, paragraph or heading, the day its documentation was read.
 const STARTS = /^Starts a session of its own/u;
