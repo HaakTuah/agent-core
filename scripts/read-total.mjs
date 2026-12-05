@@ -22,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { counted } from "./file-size.mjs";
 import { FLOOR, FLOOR_WHEN, HERE, STEPS, budget, gather, kindsOf, reading, shown, taken, textOf } from "./reading.mjs";
-import { asText } from "./guards.mjs";
+import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess, REVISION, SAFE } from "./revision.mjs";
@@ -236,7 +236,15 @@ export function neverNeeded(body) {
 // is taken out, is held to the first and the third alone (core-changes/rules.md, "A file is taken or left whole").
 export const both = t => t.sum + t.project.sum;
 // The topics of the moves of the floor the owner agreed to, each move named with its issue in .github/read-total.json (#2141)
-const AGREED = (() => { try { return JSON.parse(ownText(path.join(ROOT, ".github/read-total.json"), { root: ROOT })).agreed.flatMap(m => m.topics); } catch { return []; } })();
+// A config of any other shape, or past its bounds, names none: every entry must be a list of topic paths, or none counts.
+export function agreedTopics(text) {
+  try {
+    const { agreed } = parseBounded(text ?? "");
+    const ok = Array.isArray(agreed) && agreed.length <= 20 && agreed.every(m => m && Array.isArray(m.topics) && m.topics.length <= 20 && m.topics.every(t => typeof t === "string" && /^floor\/topics\/[a-z0-9-]{1,60}\.md$/u.test(t)));
+    return ok ? agreed.flatMap(m => m.topics) : [];
+  } catch { return []; }
+}
+const AGREED = agreedTopics(ownText(path.join(ROOT, ".github/read-total.json"), { root: ROOT }));
 // A merged pull request's reader reads more only by opening an agreed topic that is new on the head, by no more than that
 // opening costs: the case the agreed design names, no rise of another kind.
 function agreedRise(name, b, h, base, head, agreed) {
