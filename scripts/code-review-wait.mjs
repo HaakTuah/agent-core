@@ -67,7 +67,7 @@ import { MIB, readOwn } from "./own-read.mjs";
 import { PROVED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
-import { RUNNING, UNREAD, codexState } from "./review-codex.mjs";
+import { RUNNING, UNREAD, codexState, codexs, newest } from "./review-codex.mjs";
 import { WRITERS, asPosted, counted, reviewersOf, writersOf } from "./review-writers.mjs";
 import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
@@ -245,12 +245,22 @@ const countsOn = (comment, review) => {
 // whether Codex's completed code review (`review`) found nothing blocking: no finding of its code review with a
 // blocking badge that countsOn its commit among `list` and `inline` (its review comments, given by the workflow as
 // FINDINGS); with none given, or where its summary says it found something and none of it is read here on that commit
-// (a finding in a review's body alone), it is not read as clear
+// (a finding in a review's body alone), it is not read as clear, save where its own receipt says it found nothing there
 const codexClear = (review, list, inline) => {
   if (inline === undefined) return false;
-  const finds = [...list, ...flat(inline)].filter((comment) => countsOn(comment, review)).map(codexFind).filter((find) => find?.review === "code");
-  if (review.has_any_findings === true && finds.length === 0) return false;
+  const all = [...list, ...flat(inline)];
+  const finds = all.filter((comment) => countsOn(comment, review)).map(codexFind).filter((find) => find?.review === "code");
+  if (review.has_any_findings === true && finds.length === 0 && !foundNothing(review.commit_sha, all)) return false;
   return !finds.some((find) => find.blocking);
+};
+// whether Codex's receipt, posted as an issue comment, says its code review of `at` found nothing, after every finding of
+// its code review: the summary's two fields are the whole pull request's, so a finding on an earlier commit, settled or
+// not, keeps them true after a run that found nothing (#2092). The receipt names the commit by the first characters Codex
+// writes; the newest of its findings' times bars an older receipt from vouching for a later run
+const RECEIPT = /^<!-- codex-review-receipt:v1 -->/u, NOTHING = /^Codex Review: Didn't find any major issues\b/mu, REVIEWED = /^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`/mu;
+const foundNothing = (at, all) => {
+  const last = newest(all.filter((comment) => codexFind(comment)?.review === "code").map((comment) => Date.parse(comment.created_at) || Infinity));
+  return all.some((comment) => codexs(comment) && RECEIPT.test(comment.body) && NOTHING.test(comment.body) && at.startsWith(REVIEWED.exec(comment.body)?.[1] ?? "-") && Date.parse(comment.created_at) > last);
 };
 function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges, copy, more, checked = new Set(), barred = new Set(), open = new Set(), held = undefined) {
   const posted = postedShas(list, pull, bound, more);
