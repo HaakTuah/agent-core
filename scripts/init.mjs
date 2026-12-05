@@ -110,7 +110,7 @@ export function options(argv) {
   callsAsked(o);
   for (const [flag, key] of [["--npm", "packages"], ["--nuget", "nuget"]]) {
     if (o[key] === undefined) continue;
-    o[key] = o[key].replace(/\\/g, "/").replace(/\/+$/, "") || ".";
+    o[key] = o[key].replace(/\\/g, "/").replace(/(?<!\/)\/+$/, "") || ".";
     if (!/^(\.|[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*)$/.test(o[key])) fail(`${flag} <folder>: a folder inside the project, from its root (. for the root itself)`);
   }
   return o;
