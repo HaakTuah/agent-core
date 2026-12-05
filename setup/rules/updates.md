@@ -1,7 +1,7 @@
-# Updates: a project's own lines
+# A rule of the core questioned
 
 Read in a project by the sessions that read `tasks/updates.md`, with it: the kind `update`; the paths
-`.github/dependabot.yml`, `.node-version`, `.node-least` and `core-manifest.md`; and before a session questions a rule of the
+`core-manifest.md`, `.node-least`, `.node-version` and `.github/dependabot.yml`; and before a session questions a rule of the
 core.
 
 **A question or difference about a rule of the core starts from its reasons** (#756). By default a session about to

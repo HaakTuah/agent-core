@@ -1,4 +1,4 @@
-# Cleaning: a project's own lines
+# The reading of a project against the core
 
 Read in a project by the sessions that read `tasks/cleaning.md`, with it: the kinds `cleaning`, `audit` and `sweep`.
 
