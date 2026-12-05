@@ -18,10 +18,20 @@ record"), on the owner's design of 30 November 2026 on #692. Opened by step 5; e
 
 | Setup | Commit | Its list of changes |
 | --- | --- | --- |
-| A | *S*, with step 4's two readers (the plan, "Step 4's two readers") | that patch alone: `main`'s reading at *S* |
-| B | step 6 | step 6 |
-| C | step 7 | step 7, from the changes of the reading's branch below |
-| D | step 8 | step 8 |
+| A | `trial/692-A`, `0993691` (#2187), *S* with step 4's two readers (the plan, "Step 4's two readers") | `readers.patch` alone: `main`'s reading at *S* |
+| B | `trial/692-B`, `3566bab` (#2176) | `readers.patch`; `B.ops`, 19 moves to `hidden/`; `B.patch`, its mends |
+| C | `trial/692-C`, `d47a56d` (#2177) | `readers.patch`; `B.ops`, step 6's hiding, merged onto the reading's branch (step 7); `C.patch`, the reading's branch's changes below: #692 point 8's moves, #1778's splits, #1796's floor move and its other paths |
+| D | `trial/692-D`, `952783e` (#2171) | `readers.patch`; `D.ops`, 50 rule files hidden below their frames; `D.patch`, #1796's floor move, the entry files and the frames' residue |
+
+Step 9 gives each setup as operations on *S* (gap 4): the lists and patches stand in
+`reports/2026-12-05-the-reading-trial-setups/`, and `setups.json` there names each one's list, patch, commit and tree.
+`tests/trial-setups-test.mjs` proves each, made from *S* by `scripts/replay-start.mjs`'s `applySetup` and `git apply`,
+gives its branch's tree byte for byte. That test runs on a full clone; in a shallow checkout, the suites' jobs among
+them, it says `not run:`. C's list holds step 6's hiding alone: the reading's own moves and splits stand in `C.patch`,
+not as operations by rule key as the plan's step 9 asks, since the only bases a replay comes from, `2a26bd5` and
+`cb794a4`, take that patch whole, and operations would only carry them to a base whose text differs, which no replay
+has.
+Step 9 does not touch `replay.mjs --staged`, so Codex's advisory finding on it (#2132) is left for step 10.
 
 The reading's branch at *S* holds these changes over *S* (`git log --no-merges S..cef70df`, grouped by issue): 0811792
 (#1796's move, #2140); 977bd0e, 020275e, 0d293ee and c71f54f (#692, point 8); abffa9e (after #2109); 4f32ff7, 97fc6e0,
@@ -61,9 +71,59 @@ Passed over, each for its reason:
 
 The orchestrator gives none of the ten a lane until this record's last step merges.
 
+## The replays (the plan's "A replay's setup" and "The lines")
+
+`node scripts/replay.mjs --pick --count 3 --since 2026-11-20 --before S --seed 692` on a full clone reads 674 merged
+pull requests from 20 November 2026, 447 with an issue to rebuild from: 181 bug fixes, 68 tests, 91 rules and 107
+scripts. Replays come only from those whose base already holds step 4 as its own code, `2a26bd5` (#2137's merge, the
+last of step 4's) among its ancestors (the owner agreed on 5 December 2026:
+https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7445434427). Two do, both bug fixes:
+
+| Replay | Issue | Base, the commit before its merge | Its setups |
+| --- | --- | --- | --- |
+| #2123 | #2121 | `2a26bd5` | the readers' patch; B, the base's own `holders.mjs` naming 19 rules, with `B.patch`; C, `B.ops` with `C.patch`; D, `D.ops`'s files the base holds with `D.patch`: each applies whole |
+| #2139 | #2138 | `cb794a4` | the same, each applying whole, B's list again 19 rules |
+
+Neither merged pull request changed a file step 4 changes. The other 445 are left out, all for one reason: each base
+comes before `2a26bd5`, so it holds step 4 only as *S*'s code, which no replay is given. Three of each kind would be
+twelve; the shortfall, one bug fix, three tests, three rules and three scripts, is made up by the added queue lines
+below.
+
+## The added queue lines (the plan's "The lines")
+
+Picked by the plan's rule before any build, and checked by the orchestrator: `QUEUE.md` at *S* walked from top to
+bottom, the first lines of each kind that are (i) not among the ten above, (ii) not held for files or a wait in the
+orchestrator's hand-off (#1551), (iii) not a line of this trial or of release 9's own work, nor one that changes the
+reading itself, and (iv) buildable from *S* without another open line's result. Each line's kind is forecast before any
+build as `replay.mjs --pick` would read its merged pull request; a line about a script and a test, such as a split of
+both, is forecast a script, by what it asks about. They are built at *S* in every setup, as the ten are, and
+the orchestrator gives none of them a lane until this record's last step merges.
+
+| # | Line | Kind | Why it qualifies |
+| --- | --- | --- | --- |
+| 11 | #636 | bug fix | by the queue lines' fallback, the queue holding no bug line a session can take: an open `bug` filed by the *owner's account*, the next after #522 (#438's mend is the host's), with no open pull request and no wait |
+| 12 | #484, points 8 to 10 | rule | the first rule line past the ten; it changes `tasks/game-design.md`; no wait |
+| 13 | #485 | rule | the next; floor rules 7 and 10, so two security reviews; no wait |
+| 14 | #650 | rule | the next; floor rule 15's lookup with its rule text; no wait |
+| 15 | #1391 | tests | "Beside any line", the first tests line: a split of `tests/checks-test.mjs` and `tests/trial-test.mjs`; no wait |
+| 16 | #1326 | tests | the next: a split of `tests/nuget-gate-test.mjs`; no wait |
+| 17 | #1283 | tests | the next: a split of `tests/converge-test.mjs`; no wait |
+| 18 | #1161, #1176 and #1178 | script | the first line no rule path holds: `SECURITY.md`'s rule 5, one pull request; a script by `--pick`'s kind, since `SECURITY.md` is no path of its rule kind, though it is a rule file |
+| 19 | #1064 | script | "Beside any line": the splits weighed of `scripts/check.mjs`, `checks.mjs` and `code-scan.mjs`; no wait |
+| 20 | #1625 | script | the next: a split of `scripts/look.mjs`; no wait |
+
+The queue's bug lines are each out: #355 waits on #530; #1966, #1969 and #2019 are held with pull requests #2029,
+#2032 and #2031; #1970 is one of the ten. A known limit: #1391, #1326, #1283 and #1064 ask whether a split lets
+anyone read less, so each may end in a small diff, an answer of no split with its reasons; no line is swapped for it.
+
+Passed over on the way, each for its reason (beside those the ten passed over): one of the ten, #2043, #1758, #812,
+#593's points, #308, #457, #884, #685; release 9's own work, #1185, #1123 and #1566; a script once the three were taken,
+#1431, a split of `scripts/lookup-pypi.mjs` and its test; held in #1551, #1867; waiting on another open line, #1052,
+#1060, the line of #1534, #1503, #1484, #971, #1626 and #1532, #1255 on #1161, and #259.
+
 ## Still to come
 
-- the replays of wave 1, by step 9, and of wave 2 where called;
+- wave 2's lines, where called, named before its first build;
 - the commit of `main` the trial's tools run from, at the first build;
 - each build's measures, the blind keys after the verdicts, the noise's spread and each comparison's verdict with its
   numbers (steps 10 and 11).

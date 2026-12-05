@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { rulesOf } from "../scripts/rules.mjs";
+import { rulesOf, rulesWithHidden } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
 import { MAIN_REF, applySetup } from "../scripts/replay-start.mjs";
 import { briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, stagedClone } from "../scripts/replay.mjs";
@@ -124,6 +124,27 @@ ok(same(faults.notApplied.map(n => n.why), ["no rule is named tasks/a.md: No suc
   "each operation that does not apply is named with why, and changes nothing, and those after it still apply", JSON.stringify(faults.notApplied.map(n => n.why)));
 const twice = run("move `tasks/twice.md: Same` to x.md\nsplit tasks/two.md at heading H to y.md", { "tasks/twice.md": "- **Same.** One.\n- **Same.** Two.\n", "tasks/two.md": "# T\n\n## H\n\none\n\n## H\n\ntwo\n" });
 ok(same(twice.notApplied.map(n => n.why), ["two rules are named tasks/twice.md: Same", "two headings of tasks/two.md read H"]) && !twice.files.size, "a rule or a heading that stands twice is named, never guessed");
+
+// (a rule moved to its own file's hidden part out of a rule left in the file keeps its indent under hidden.mjs's line,
+// so the file read with its hidden part, as rules.mjs reads it, holds the same rules; setup B's lists move such items)
+const under = run("move `tasks/a.md: Its own item` to hidden/tasks/a.md");
+const readBack = (own, part) => rulesWithHidden("tasks/a.md", own, part).map(r => `${r.lead}\n${r.text}`);
+ok(under.files.get("hidden/tasks/a.md") === "<!-- under \"An item rule\", line 2 -->\n  - **Its own item.** Held in it.\n" && !under.files.get("tasks/a.md").includes("Its own item")
+  && same(readBack(under.files.get("tasks/a.md"), under.files.get("hidden/tasks/a.md")), readBack(MODULE, null)),
+  "an item moved to its file's hidden part out of the rule it stood in keeps its indent under the line naming that rule and its line, and the file reads with it as before", JSON.stringify([...under.files]));
+const hid = run("hide tasks/a.md below its frame\nhide roles/r.md below its frame\nhide tasks/other.md below its frame\nhide tasks/none.md below its frame\nhide x.md below its frame",
+  { "roles/r.md": "# R\n\nRead by r.\n\n**Reads at its start:** x.\n\n- **One.** y.\n", "x.md": "No title\n" });
+ok(hid.files.get("tasks/a.md") === "# A\n\nRead when a task touches the path `lib/`.\n" && hid.files.get("hidden/tasks/a.md") === MODULE.slice(MODULE.indexOf("- **An item rule.**"))
+  && hid.files.get("roles/r.md") === "# R\n\nRead by r.\n\n**Reads at its start:** x.\n" && hid.files.get("hidden/roles/r.md") === "- **One.** y.\n"
+  && same(hid.notApplied.map(n => n.why), ["tasks/other.md holds nothing below its frame", "tasks/none.md is not there", "x.md does not open with its title, a blank line and a paragraph"]),
+  "a hide leaves a file its frame (its title, opening paragraph and start list) and takes the rest to its hidden part; a file with nothing below it, none, or no frame is named", JSON.stringify([[...hid.files], hid.notApplied]));
+const twoBlank = run("hide roles/r.md below its frame", { "roles/r.md": "# R\n\nRead by r.\n\n\n**Reads at its start:** x.\n\n- **One.** y.\n" });
+ok(twoBlank.files.get("hidden/roles/r.md") === "- **One.** y.\n" && twoBlank.files.get("roles/r.md").includes("**Reads at its start:** x."),
+  "a role's start list stays in its frame with more than one blank line before it", JSON.stringify([...twoBlank.files]));
+const arrow = run("move `tasks/c.md: Inner` to hidden/tasks/c.md", { "tasks/c.md": "# C\n\nRead when asked.\n\n- **A --> B.** Text.\n  - **Inner.** Held.\n" });
+ok(same(arrow.notApplied.map(n => n.why), ['the lead "A --> B" holds "-->", which would end the line naming it early']) && !arrow.files.size,
+  "an item moved to its hidden part out of a rule whose lead would end the line naming it early is named and changes nothing", JSON.stringify(arrow.notApplied));
+ok(same(parseOps("hide ../x.md below its frame\nhide x.md below it").bad.map(b => b.why.slice(0, 20)), ["../x.md is no path i", "it reads as none of "]), "a hide of a path out of the copy, or of no form, is named");
 
 // --- a copy with its setup's list, and the hooks ---
 Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" });
