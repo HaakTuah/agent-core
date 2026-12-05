@@ -263,9 +263,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(linked.every(x => x.status === 2 && /names a folder a link and a `\.\.` lead to two ways/.test(x.stderr)) && plain.status === 0, `${tool}: a commit in a folder a link and a .. lead to two ways is refused, saying why; a .. with no link goes through`, `${linked.map(x => `${x.status} ${x.stderr}`).join(" / ")} ${plain.status} ${plain.stderr}`);
   const loose = commit("git status; (cd ./sub && git commit -m x)"), cdpath = commit("cd sub && git commit -m x", { CDPATH: home });
   // (a move by a bare name, which a CDPATH the shell's start-up sets may lead elsewhere, the hook not seeing it (#2152))
-  const bare = ["cd sub && git commit -m x", "pushd sub && git commit -m x", "cd -P sub; git commit -m x", "builtin cd sub && git commit -m x", "cd .x && git commit -m x", "cd ..x && git commit -m x", "pushd .github && git commit -m x"].map(c => [c, commit(c)])
+  const bare = ["cd sub && git commit -m x", "pushd sub && git commit -m x", "cd -P sub; git commit -m x", "builtin cd sub && git commit -m x", "cd .x && git commit -m x", "cd ..x && git commit -m x", "pushd .github && git commit -m x", "pushd -- -n && git commit -m x", "cd -- -n && git commit -m x"].map(c => [c, commit(c)])
     .filter(([, x]) => !(x.status === 2 && /names a folder by a bare name.+`cd \.\/sub`/u.test(x.stderr)));
-  const written = ["cd ./sub && git commit -m x", `cd ${dirSh}/sub && git commit -m x`, "cd sub && npm test", "cd sub && git status", "cd sub && grep -n commit b.js", "git commit -m x && cd sub && ls", "pushd -n sub && git commit -m x"].map(c => [c, commit(c)]).filter(([, x]) => x.status !== 0);
+  const written = ["cd ./sub && git commit -m x", `cd ${dirSh}/sub && git commit -m x`, "cd sub && npm test", "cd sub && git status", "cd sub && grep -n commit b.js", "git commit -m x && cd sub && ls", "pushd -n sub && git commit -m x", "pushd -n -- sub && git commit -m x"].map(c => [c, commit(c)]).filter(([, x]) => x.status !== 0);
   ok(loose.status === 0 && cdpath.status === 2 && /names CDPATH/.test(cdpath.stderr) && !bare.length && !written.length, `${tool}: one move before a commit, however the parts are joined, goes through; a cd where the environment sets CDPATH is refused, and a move by a bare name before a commit, saying to write it from ./; one with no commit after it goes through`,
     `${loose.status} ${loose.stderr} ${cdpath.status} ${cdpath.stderr} ${[...bare, ...written].map(([c, x]) => `${c}: ${x.status} ${x.stderr}`).join(" / ")}`);
   r = commit(`echo ${"a ".repeat(40_000)}; git commit -m x`);
@@ -895,13 +895,21 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.rmSync(path.join(hooks, "post-merge"));
   fs.mkdirSync(path.join(dir, "tools", "e"), { recursive: true }); fs.writeFileSync(path.join(dir, "more.cfg"), "[user]\n\tname = t\n");
   const changes = [["core.hooksPath", "tools/e", "git checkout -q f && git commit -qm x && git push -q origin f"], ["include.path", "../more.cfg", "git checkout f -- more.cfg && git commit -qm x && git push"],
-    ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git switch -qc feat && git commit -qm x && git push -u origin feat"]];
+    ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git switch -qc feat && git commit -qm x && git push -u origin feat"],
+    ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git branch -M feat && git commit -qm x && git push -u origin feat"],
+    ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git branch --copy feat && git switch -q feat && git commit -qm x && git push -u origin feat"]];
   for (const [key, value, c] of changes) {
     git(dir, "config", key, value);
     asked.push([`${c} (${key} set)`, hook(c), "what a step before it may change"]);
     plain.push([`${both} (${key} set, no step)`, hook(both)]);
     git(dir, "config", "--unset", key);
   }
+  if (process.platform !== "win32") {
+    fs.symlinkSync(path.join(dir, "tools", "pc"), path.join(hooks, "pre-commit"));
+    asked.push(["a checkout where a hook links into the work tree", hook(changes[0][2]), "what a step before it may change"]);
+    fs.rmSync(path.join(hooks, "pre-commit"));
+  }
+  plain.push(["git branch --list && git commit -qm x && git push (nothing set up)", hook("git branch --list && git commit -qm x && git push")]);
   git(dir, "config", "include.path", path.join(home, "out.cfg"));
   plain.push(["a checkout where a file included lies out of the work tree", hook(changes[0][2])]);
   git(dir, "config", "--unset", "include.path");

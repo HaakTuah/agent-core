@@ -755,7 +755,7 @@ function readPart(words, got) {
 // (one word of a part, read as readPart says, `end` where the last git's options end, given back as it stands after)
 function wordAt(words, i, end, got) {
   const w = words[i];
-  if (w === "cd" || w === "pushd") moveTo(words, i, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@n]+)$/u.test(x)), got);
+  if (w === "cd" || w === "pushd") moveTo(words, i, operandAt(words, i), got);
   else if (isGit(w) && i >= end) return gitAt(words, i, got);
   else if (GIT_COMMIT.test(w)) { place(got, []); asksOf(words, i + 1, got); }
   else if (/[\s\x1c-\x1f\x85]|\\_/u.test(w) && readsAs(w)[1].includes("commit")) new Set([w, w.replace(JOINED_TEXT, "")].flatMap(t => [t, t.replace(/\\_/gu, " ")])).forEach(t => quotedAt(t, got));
@@ -842,6 +842,15 @@ function globbed(pieces, name) {
 // names, which its own start-up may set where the hook cannot see it, so each commit after it is refused (place), by
 // a reason that says more where one does; never one written from `/`, `./`, `../`, `~`, a drive or a variable, which no CDPATH looks up.)
 const STACKED = "a move to the folder before or to one of pushd's stack";
+// (where a move's folder word stands: past its options, and no further than the word after a `--`, which ends them;
+// -1 where there is none)
+function operandAt(words, i) {
+  for (let k = i + 1; k < words.length; k++) {
+    if (words[k] === "--") return k + 1 < words.length ? k + 1 : -1;
+    if (!/^-[LPe@n]+$/u.test(words[k])) return k;
+  }
+  return -1;
+}
 const LOOKED_UP = "a folder by a bare name, which the shell may look up in a CDPATH set where the hook cannot see it (write it from `./`: `cd ./sub`)";
 function moveTo(words, i, at, got) {
   const dir = at < 0 ? "~" : words[at];
@@ -2165,11 +2174,11 @@ function hooksOf(top, common) {
 // trailer's command, a program that signs where signing is on, and an editor where the commit may open one (asksOf).
 // Where the command also pushes, any of them may commit more before the push, read only at the next command; so the
 // push waits for a command of its own. So it does where a git step before the push (one of STEPS, or a word not git's
-// own) may change what the repository runs from how it stood: where its hooks' folder, or a file its configuration
-// includes, lies in the work tree, which a checkout may change, or a file is included by the branch. Writing a hook
-// stays free (husky's among them): a commit runs it where the hook reads what it made before any push. It costs three
-// git processes where a command commits and pushes, or takes such a step and pushes, and one more where nothing else
-// runs and it takes a step.
+// own, or a branch's rename or copy) may change what the repository runs from how it stood: where its hooks' folder, a
+// hook in it by a link, or a file its configuration includes, lies in the work tree, which a checkout may change, or a
+// file is included by the branch. Writing a hook stays free (husky's among them): a commit runs it where the hook reads
+// what it made before any push. It costs three git processes where a command commits and pushes, or takes such a step
+// and pushes, and one more where nothing else runs and it takes a step.
 const COMMIT_HOOKS = ["pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit", "post-rewrite",
   "post-index-change", "reference-transaction", "pre-auto-gc", "post-checkout", "post-merge", "applypatch-msg", "pre-applypatch",
   "post-applypatch", "pre-rebase"];
@@ -2193,7 +2202,9 @@ function setOf(root) {
   }
   return set;
 }
-// (whether a step may change what the repository runs: its hooks' folder in the work tree, outside git's own folders, a
+const entriesOf = folder => { try { return fs.readdirSync(folder); } catch { return []; } };
+// (whether a step may change what the repository runs: its hooks' folder, or a hook in it, a link followed whether or
+// not what it names stands yet, in the work tree, outside git's own folders, a
 // file included by the branch (`includeIf.onbranch:`), or one included from the work tree, read from the file that
 // includes it, or from a place the hook cannot read, a file's name git quotes among them)
 const INCLUDES = "^include(if\\..+)?\\.path$";
@@ -2201,7 +2212,7 @@ function changeable(root, hooks, top, dirs) {
   const inTree = p => within(real(top), real(p)) && !dirs.some(d => within(real(d), real(p)));
   const r = git(root, ["config", "--type=path", "--show-origin", "--show-scope", "--get-regexp", INCLUDES]);
   const lines = (r.status === 0 ? r.stdout.split("\n") : []).map(l => l.split("\t")).filter(([scope, , entry]) => scope && scope !== "command" && entry);
-  return inTree(hooks) || lines.some(([, origin, entry]) => {
+  return inTree(hooks) || entriesOf(hooks).some(name => inTree(path.join(hooks, name))) || lines.some(([, origin, entry]) => {
     const cut = entry.indexOf(" "), file = /^file:([^"].*)$/su.exec(origin)?.[1];
     return /^includeif\.onbranch:/iu.test(entry) || !file || inTree(path.resolve(root, path.dirname(file), entry.slice(cut + 1)));
   });
@@ -2211,8 +2222,13 @@ function changeable(root, hooks, top, dirs) {
 function stepsIn(text) {
   if (!text.includes("git")) return { steps: false, pushes: false };
   const parts = partsRead(joined(text), joined(text) !== text);
-  return { steps: parts.some(words => gitsOf(words).some(o => o.next !== undefined && (STEPS.has(o.next) || !plainOwn(o.next)))), pushes: parts.some(partPushes()) };
+  return { steps: parts.some(words => gitsOf(words).some(o => stepAt(words, o))), pushes: parts.some(partPushes()) };
 }
+// (a git whose next word is one of STEPS or not git's own, or a branch it renames or copies, which may move the
+// checked-out branch to one a file is included by)
+const BRANCH_MOVES = /^(?:-[A-Za-z]*[mMcC][A-Za-z]*|--(?:move|copy))$/u;
+const stepAt = (words, o) => o.next !== undefined && (STEPS.has(o.next) || !plainOwn(o.next) ||
+  (o.next === "branch" && words.slice(o.end + 1).some(w => BRANCH_MOVES.test(w))));
 // (the refusal where a command pushes and what it commits runs something, or a step before may change what it runs,
 // else none)
 function runsBefore(root, made, text) {
