@@ -169,7 +169,7 @@ export function readFrontmatter(state, file, text) {
   // (and a permission mode of a subagent's own but the default, which lets it run what it would ask about)
   // (each key that folds to it, whichever one a reader keeps: all must be exactly "permissionMode: default")
   const modes = top.map(l => SIMPLE.exec(l)).filter(m => m && fold(m[1]).replace(/[_-]/gu, "") === "permissionmode");
-  const values = modes.map(m => `${m[1]}: ${m[0].slice(m[0].indexOf(":") + 1).replace(/\s#.*$/u, "").trim().replace(/^["']|["']$/gu, "")}`);
+  const values = modes.map(m => `${m[1]}: ${m[0].slice(m[0].indexOf(":") + 1).replace(/\s#[^]*$/u, "").trim().replace(/^["']|["']$/gu, "")}`);
   if (values.some(v => v !== "permissionMode: default")) addHook(state, file, { tool: "", event: `${file} permissionMode`, matcher: "", hook: front, runs: true, text: values.join(", "), commands: [NO_KIT], setting: true });
 }
 // A skill's or a command's body that runs a command where it is invoked (`!` and a command in backquotes, or a block
