@@ -17,10 +17,10 @@ it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #4
   session when it fires (`create_trigger`, with `run_once_at` and `create_new_session_on_fire`), which disabled itself
   once fired, started one with no parent, its origin the scheduled task, but with no repository and without the tools
   that start, read or message sessions, its own message to another session refused: read on 30 November 2026 (#1858).
-- *Condenses at:* the point the project sets, `autoCompactWindow` in `.claude/settings.json` (200,000 from the kit; at
-  least 100,000, and never past the model's window), and a `SessionStart` hook with the matcher `compact`, which its
-  documentation says fires after automatic and manual condensing alike (the first real one checks it: #2154), puts its
-  hand-off back in its context (`roles/shared/work-flow.md`, "A
+- *Condenses at:* a little below the point the project sets, `autoCompactWindow` in `.claude/settings.json` (200,000
+  from the kit; at least 100,000, and never past the model's window; set at 100,000, a session condensed at about
+  79,000), and a `SessionStart` hook with the matcher `compact`, which fires after an automatic condense (checked on
+  Claude Code 2.1.337, three in a row: #2154), puts its hand-off back in its context (`roles/shared/work-flow.md`, "A
   session condenses and goes on"). A session no repository's settings reach, as one with several repositories (the
   adviser, a release's trial), takes it from the cloud environment's variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW`
   (`200000`), which Claude Code reads before the setting: set once per account, it holds no secret. Where the session's
