@@ -151,6 +151,12 @@ function block(b, { calls, failed, results }) {
     results.set(b.tool_use_id, words(b.content));
   }
 }
+// One line of the record as an object, or null where it is no JSON, nests past DEEPEST or is a helper's.
+function entryOf(line) {
+  let e;
+  try { e = JSON.parse(line); } catch { return null; }
+  return e && typeof e === "object" && e.isSidechain !== true && !tooDeep(e) ? e : null;
+}
 // The record's text (JSON lines) read: { brief, calls, steps }, the brief the first message's words (null where
 // none), the calls those that did something, in order, each with no error, as { kind, pr } (pullOf()), and the steps
 // those calls and the shell calls that have their result, in order, as { kind, pr, failed, command, refused }, a
@@ -159,9 +165,8 @@ export function read(record, clock = Date.now) {
   const calls = [], failed = new Set(), results = new Map(), until = clock() + BUDGET;
   let brief = null;
   for (const line of String(record).split("\n")) {
-    let e;
-    try { e = JSON.parse(line); } catch { continue; }
-    if (!e || typeof e !== "object" || e.isSidechain === true || tooDeep(e)) continue;
+    const e = entryOf(line);
+    if (!e) continue;
     const content = e.message?.content;
     if (e.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
     if (!Array.isArray(content)) continue;
