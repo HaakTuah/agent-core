@@ -1976,12 +1976,20 @@ const unread = why => `could not read what the tool passed it (${why})`;
 // error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop hook, one of
 // quality that fails open, runs as it is.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
+// (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
+// invocation, so the same call made again finds its mark; by its bytes alone where they are no JSON object)
+function callOf(bytes) {
+  let input = null;
+  if (bytes.length <= HOOK_BYTES && !tooDeep(bytes)) try { input = JSON.parse(bytes.toString("utf8")); } catch {}
+  if (input === null || typeof input !== "object" || Array.isArray(input)) return [sessionOf({}), createHash("sha256").update(bytes).digest("hex")];
+  return [sessionOf(input), createHash("sha256").update(JSON.stringify([input.tool_name ?? null, input.tool_input ?? null])).digest("hex")];
+}
 function guarded(which, bytes) {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
   const root = rootOf({}), why = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT" ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
-  const call = createHash("sha256").update(bytes ?? Buffer.alloc(0)).digest("hex");
-  askOnce(marks(root), ["fault", which, root, sessionOf({}), call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
+  const [session, call] = callOf(bytes ?? Buffer.alloc(0));
+  askOnce(marks(root), ["fault", which, root, session, call],`The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
 
 const HOOKS = { edit, commit, stop };

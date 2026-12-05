@@ -565,10 +565,11 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const direct = (file, h, input) => spawnSync(process.execPath, [file, h], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
   const edited = { session_id: `${id}-thrown`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } };
   const shelled = { session_id: `${id}-looped`, cwd: dir, tool_name: "Bash", tool_input: { command: "ls" } };
-  const ended = thrower && looper ? [direct(thrower, "edit", edited), direct(thrower, "edit", edited), direct(looper, "commit", shelled), direct(looper, "commit", shelled)] : [];
+  const anew = (input, n) => ({ ...input, tool_use_id: `toolu_${n}` }); // (each invocation's own id, as Claude Code gives it)
+  const ended = thrower && looper ? [direct(thrower, "edit", anew(edited, 1)), direct(thrower, "edit", anew(edited, 2)), direct(looper, "commit", anew(shelled, 3)), direct(looper, "commit", anew(shelled, 4))] : [];
   ok(ended.length === 4 && ended[0].status === 2 && /^The core's edit hook stopped on a fault of its own, so it could not check this call/u.test(ended[0].stderr) && ended[1].status === 0
     && ended[2].status === 2 && /^The core's commit hook ran past its 1 seconds, so it could not check this call/u.test(ended[2].stderr) && ended[3].status === 0,
-    "a safety hook whose work throws, or runs past its budget, refuses once, then lets the same call through, ended at its budget", `${ended.map(x => `${x.status} ${x.stderr}`).join(" / ")}`);
+    "a safety hook whose work throws, or runs past its budget, refuses once, then lets the same call through, made again with an id of its own, ended at its budget", `${ended.map(x => `${x.status} ${x.stderr}`).join(" / ")}`);
   const timeouts = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, tool[h].hooks?.[0]?.timeout ?? tool[h].timeout ?? tool[h].action?.timeout]));
   ok(timeouts.every(([h, s]) => Number.isFinite(s) && BUDGET[h] <= (s - 5) * 1000), "each safety hook's budget stands at least 5 seconds inside every tool's timeout for it", JSON.stringify(timeouts));
   const odd = [run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }), run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
