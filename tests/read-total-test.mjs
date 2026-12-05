@@ -187,5 +187,25 @@ if (linkedAway(folded, "AGENTS.md")) {
   ok(said?.trim() === "null", "a link the system reads out of the tree, though its spelling stays inside, is read as no file", said ?? "stopped past its time");
 }
 
+// (a floor move the owner agreed to, #2141: a merged pull request's reader reads more only by opening the agreed topic,
+// the sum going down; nothing else gets that allowance)
+{
+  const line = i => `Line ${i} of the floor, which says what it says at some length for a reader.`;
+  const body = (from, to) => Array.from({ length: to - from }, (_, i) => line(from + i)).join("\n");
+  const TOPIC = "floor/topics/protected-files.md", PR = "the builder of abc1234", START_OF = "the role builder, at its start";
+  const reader = (files, bytes) => ({ files, bytes, opens: files.length, cost: bytes + files.length * OPEN });
+  const side = (named, readers, text, sum) => ({ named: new Set(named), read: text, readers: new Map(readers), project: { readers: new Map(), sum: 0 }, sum });
+  const base = side(["floor/security.md"], [[PR, reader(["floor/security.md"], 3000)], [START_OF, reader(["floor/security.md"], 3000)]], () => body(0, 40), 4000);
+  const head = (prRead, startBytes = 2000, topic = TOPIC) => side(["floor/security.md", topic], [[PR, prRead], [START_OF, reader(["floor/security.md"], startBytes)]], f => (f === "floor/security.md" ? body(0, 30) : body(30, 40)), 3000);
+  const opened = reader(["floor/security.md", TOPIC], 3300);
+  const rises = (got, name) => got.failures.some(f => f.includes(`${name} reads more`));
+  let got = conditions(base, head(opened), "", [TOPIC]);
+  ok(got.cut && !rises(got, PR), "a merged pull request's reader that reads more only by opening the agreed topic, new on the head, passes", got.failures.join("\n"));
+  ok(rises(conditions(base, head(opened), "", []), PR), "the same rise fails where no agreed move names that topic");
+  ok(rises(conditions(base, head(reader(["floor/security.md", TOPIC], 3300 + 5 * OPEN)), "", [TOPIC]), PR), "a rise beyond what opening the agreed topic costs fails");
+  ok(rises(conditions(base, head(opened, 5000), "", [TOPIC]), START_OF), "a role's start that reads more still fails beside the agreed topic");
+  ok(rises(conditions(base, head(reader(["floor/security.md", "tasks/other.md"], 3300), 2000, "tasks/other.md"), "", [TOPIC]), PR), "a rise by opening a topic no agreed move names fails");
+}
+
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the total read`);
 process.exit(failed ? 1 : 0);
