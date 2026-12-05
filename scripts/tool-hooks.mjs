@@ -533,7 +533,7 @@ const SCRIPT_SHORT = new Map(/** @type {[string, RegExp][]} */ ([["env", /^-[A-Z
 const OPTION = /^-[\w-]/u, PUSH_WORD = /(?:(?<![\w.-])|(?<=(?:^|[^\w.-])git-))(?:push|send-pack)(?![\w.-])/u;
 const readsAs = w => {
   const bare = w.replace(/\$?["']|\\/gu, "");
-  return [w, bare, bare.replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$\w+/gu, "")];
+  return [w, bare, bare.replace(/\$\{(?:[^}$]|\$(?!\{))*\}|\$\((?:[^)$]|\$(?!\())*\)|`[^`]*`|\$\w+/gu, "")];
 };
 // (for each word, the word of the program it is given to: its command's, or the wrapper's whose options it stands
 // among, carried along in one pass)
