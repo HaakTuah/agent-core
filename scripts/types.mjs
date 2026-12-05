@@ -50,7 +50,7 @@ const isCore = isCoreAt(import.meta.url);
 // a pull request may change, names a program for the check to run; a config's "tool" names this one or fails)
 export const INSTALL = fileURLToPath(new URL("../.packages/types/", import.meta.url));
 const HIDDEN = new URL("./types-hidden.mjs", import.meta.url).href;
-const real_ = p => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+const real_ = p => { const abs = path.resolve(p); try { return fs.realpathSync.native(abs); } catch { const up = path.dirname(abs); return up === abs ? abs : path.join(real_(up), path.basename(abs)); } }; // a path not there yet keeps its nearest existing folder's long name
 const FIELDS = ["tool", "baseline", "paths"];
 // (the endings the compiler reads where JavaScript is allowed, and the comments that turn it off, written so that this
 // file holds none itself)
