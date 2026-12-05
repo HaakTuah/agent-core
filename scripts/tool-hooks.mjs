@@ -187,8 +187,8 @@ function execAt(words, i, name) {
 // (whether a word may be its command's word: wherever it is not an argument of a command whose word stands before it
 // (headsOf, past assignments, STARTS and WRAPS with their options), that word a plain name: never one a redirection
 // (`<f . x`), an option (`time -p . x`), a pattern or quote leaves in front, nor a word that runs the next (`coproc`,
-// zsh's `noglob` and `nocorrect`). So the `.` of `git add .` sources nothing (#2090).)
-const PRECEDES = new Set(["coproc", "noglob", "nocorrect"]);
+// zsh's `noglob`, `nocorrect` and `repeat`). So the `.` of `git add .` sources nothing (#2090).)
+const PRECEDES = new Set(["coproc", "noglob", "nocorrect", "repeat"]);
 const commandAt = (words, heads, i) => !(heads[i] >= 0 && heads[i] < i && /^[\w/][\w./+-]*$/u.test(words[heads[i]]) && !PRECEDES.has(words[heads[i]]));
 function runsAt(words, i, name, ahead, heads) {
   if (name === "eval" || (SOURCES.has(name) && commandAt(words, heads, i))) return name;
@@ -979,6 +979,7 @@ function blanked(text, ranges) {
 }
 const lineEndIn = (text, at) => (text.indexOf("\n", at) + 1 || text.length + 1) - 1;
 function bodiesAt(s) {
+  if (!s.bodies.length) { s.cuts.sort((a, b) => a - b); return s; }
   const lineEnd = at => lineEndIn(s.text, at);
   const outside = blanked(s.text, s.bodies.map(b => [b.from, lineEnd(b.to)])), outer = [...s.cuts].sort((a, b) => a - b);
   const docs = catDocsOf(s);
