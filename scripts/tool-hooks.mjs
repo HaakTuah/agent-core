@@ -373,6 +373,18 @@ const PLAIN_SUBS = new Set(["add", "commit", "push", "status", "log", "diff", "s
 const FILLS = /\$[{\w@*]|`/u;
 const bareFilled = w => FILLS.test(w.slice(w.replace(/\$\{(?:[^$}]|\$(?!\{))*\}|\$\((?:[^$)]|\$(?!\())*\)|`[^`]*`/gu, m => " ".repeat(m.length)).lastIndexOf("/") + 1));
 const WRAPS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid"]);
+// (a wrapper's options that take the next word as their value, a short one ending a cluster of its letters)
+const SUDO_VALUED = /^(?:-[A-Za-z]*[ugChprtUDRT]|--(?:user|group|chdir|host|prompt|role|type|other-user|close-from|chroot|command-timeout))$/u;
+const WRAP_VALUED = new Map([["sudo", SUDO_VALUED], ["doas", /^-[A-Za-z]*[uCa]$/u], ["env", /^(?:-[A-Za-z]*[uC]|--(?:unset|chdir))$/u],
+  ["timeout", /^(?:-[A-Za-z]*[sk]|--(?:signal|kill-after))$/u], ["nice", /^(?:-[A-Za-z]*n|--adjustment)$/u],
+  ["ionice", /^(?:-[A-Za-z]*[cnpPu]|--(?:class|classdata|pid|pgid|uid))$/u], ["stdbuf", /^(?:-[A-Za-z]*[ioe]|--(?:input|output|error))$/u],
+  ["exec", /^-[A-Za-z]*a$/u], ["time", /^(?:-[A-Za-z]*[fo]|--(?:format|output))$/u]]);
+// (whether a word is an option, of the nearest wrapper before it, that takes the word after it as its value)
+const wrapValued = (words, k) => {
+  if (!/^-/u.test(words[k] ?? "")) return false;
+  for (let j = k - 1; j >= 0; j--) if (WRAPS.has(nameOf(words[j]))) return WRAP_VALUED.get(nameOf(words[j]))?.test(words[k]) ?? false;
+  return false;
+};
 const PROGRAM_VARS = /^(?:GIT_(?:SSH(?:_COMMAND)?|ASKPASS|EDITOR|SEQUENCE_EDITOR|PAGER|EXTERNAL_DIFF|PROXY_COMMAND|TEMPLATE_DIR|ALLOW_PROTOCOL|PROTOCOL_FROM_USER)|SSH_ASKPASS|EDITOR|VISUAL|PAGER)\+?=/u;
 const SETTING = /^(?:alias\..+|include(?:if\..+)?\.path|protocol\..*allow|core\.(?:sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|alternaterefscommand)|sequence\.editor|diff\.external|pager\..+|.+\.(?:helper|program|command|cmd|textconv|clean|smudge|process|driver|receivepack|uploadpack|packobjectshook|difffilter|path))$/iu;
 // (an editor or pager that does nothing, or a helper emptied, as one clears those inherited)
@@ -501,14 +513,19 @@ const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "bla
   "sparse-checkout", "stash", "status", "submodule", "switch", "symbolic-ref", "tag", "update-index", "update-ref", "var", "verify-commit",
   "version", "whatchanged", "worktree", "write-tree", "stage", "mergetool", "merge-tree", "merge-file", "rerere", "request-pull", "show-branch",
   "interpret-trailers", "fast-export", "fast-import", "pack-refs", "verify-tag", "check-attr", "credential", "bugreport"]);
-const TEXT_OPTS = /^(?:-[A-Za-z]*m|--?(?:body|title|subject|notes|description|b|t))$/u;
+// (the options whose word is text: git's `-m` and short forms, read by git's readers too (settingAt, textAt), and the
+// full names, `--description` among them, one list)
+const TEXT_NAMES = "body|title|subject|notes";
+const TEXT_OPTS = new RegExp(`^(?:-[A-Za-z]*m|--?(?:${TEXT_NAMES}|b|t))$`, "u"), TEXT_FULL = new RegExp(`^--(?:${TEXT_NAMES}|description)$`, "u");
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
-function pushesIn(words) {
-  const heads = headsOf(words);
+// (whether a part pushes, carrying along the parts whether one before it may move or link the folder)
+const partPushes = (moved = false) => words => { moved ||= leads(words); return pushesIn(words, moved); };
+function pushesIn(words, near) {
+  const heads = headsOf(words), at = programsOf(words, heads), subs = new Map();
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
   for (let i = 0, end = -1; i < words.length; i++) {
     const git = isGit(words[i]);
-    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i))) return true;
+    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, at, subs, near))) return true;
     if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
     const opts = optionsOf(words, i + 1);
     if (PUSHES.has(opts.next) || (git && heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
@@ -516,17 +533,123 @@ function pushesIn(words) {
   }
   return false;
 }
-// (a script joined to `env`'s `-S` (`-S'…'`, `-vS'…'`, a cluster whose `S` comes before any `m`, getopt's cut) or to
-// any long option's `=` (`--split-string=…`, `--command=…`), read as one given apart, `env`'s `\_` as the space it
-// splits at; only a message's or a title's joined text (`--body=…`, `--message=…`, `-m…`), named in full but for git's
-// own short forms of a message, a trailer and an author, is data, so an option of text
-// missing from that list is refused, never a script let through; its push a word that no name's character goes on
-// from, so one a redirection or a quote ends (`push>x`, `push"`) is read too)
-const scriptPushes = (words, i) => {
-  const w = words[i].replace(/\\_/gu, " "), opt = /^--[^=\s]+(?==)/u.exec(w)?.[0];
-  const text = opt !== undefined && (TEXTS.test(opt) || /^--(?:body|title|subject|notes|description)$/u.test(opt));
-  return /\s/u.test(w) && !w.replace(/^-[A-RT-Za-ln-z]*S/u, "").replace(opt === undefined || text ? "" : `${opt}=`, "").startsWith("-")
-    && !TEXT_OPTS.test(words[i - 1] ?? "") && !TEXTS.test(words[i - 1] ?? "") && /(?<![\w.])(?:push|send-pack)(?![\w.-])/u.test(w);
+// (a script given to a program: joined to a short option that runs it, by the program's own letter (`env`'s `-S`, a
+// shell's or `su`'s `-c`, `ssh`'s `-o`, `rsync`'s `-e`, git's own by its command), or to any long option's `=`, read
+// as one given apart, `env`'s `\_` as the space it splits at, whatever the script starts with (`env -S'-i git …'`); only
+// a message's or a title's text is data, joined to its long option (`--body=…`, `--message=…`) or, after git or gh,
+// given apart, named in full but for git's own short forms, and only git's and gh's own options stay options, where
+// they start with a letter, a digit or a dash, and not where git or gh may be a wrapper option's value
+// (`sudo -u gh watch …`): another program's joined short option (`python3 -c'…'`) is read as the script it may be. A
+// blank may be a `$` or a backtick the shell fills, and the push word is read too with the quotes, the escapes
+// (`$'\x73'`) and the fills (`$1`, `$@`, `$((…))`, nested ones) of the program that runs the text taken out; a git
+// whose command word the shell builds pushes (builtPushes); a word that no name's character goes on from, so one a
+// redirection or a quote ends (`push>x`, `push"`) is read too, and a dash before it only after git's own name or
+// `http`, git's push over HTTP)
+const SCRIPT_SHORT = new Map(/** @type {[string, RegExp][]} */ ([["env", /^-[A-Za-z]*?S/u],
+  ...["su", "runuser", "script", "flock", ...SHELLS].map(p => [p, /^-[A-Za-z]*?c/u]),
+  ...["ssh", "scp", "sftp"].map(p => [p, /^-[A-Za-z]*?o/u]), ["rsync", /^-[A-Za-z]*?e/u]]));
+const OPTION = /^-[\w-]/u, PUSH_WORD = /(?:(?<![\w.-])|(?<=(?:^|[^\w.-])(?:git-|(?:git-)?http-)))(?:push|send-pack)(?![\w.-])/u;
+const FILL_FORMS = /\$\{[^{}$]*\}|\$\(\([^()$]*\)\)|\$\([^()$`]*\)|(?<!\\)`(?:[^`\\]|\\[^])*`|\$(?:[\d@*#?!$-]|[A-Za-z_]\w*)/gu;
+const emptied = t => {
+  for (let k = 0, last = ""; k < 8 && t !== last; k++) [last, t] = [t, t.replace(FILL_FORMS, "")];
+  return t;
+};
+const readsAs = w => {
+  const bare = w.replace(/\$?["']|\\/gu, ""), once = heard(w), twice = heard(once);
+  return [w, bare, once, twice, emptied(w), emptied(bare), emptied(once), emptied(twice)];
+};
+// (whether a script's git, past its options, or a `git-…` name, has a command word the shell builds, as pushesIn reads
+// one at the top: a fill, a backtick, a pattern or braces, at any depth, which may make the push word; git there is its
+// name, or, wherever it stands, a word the shell fills or a pattern that may be git (`$G`, `gi${E}t`, `g?t`), never an
+// assignment: a refusal on the safe side where such a word is data)
+// (a path, or a name with a dash, whose last part is a pattern or braces that may be git's push program, read in each
+// reading and past its openers and closers. Where its folder is written out (no fill or pattern, no part `git` or
+// `git-…`, nothing in the command that may lead it to git's own (leads)), its last part must keep a dash and three
+// letters, or four letters, written out (`[t]` one), so a plain one (`dist/*`, `out/*.exe`, `.github/workflows/*`) is
+// data; any other folder (a fill's, `./…` after a `cd "$D"`) is read whatever its last part keeps. A bare name with no
+// dash, `gi*`, is read as before)
+const PUSH_FILES = ["push", "send-pack", "http-push"].flatMap(p => [`git-${p}`, `git-${p}.exe`]);
+const pushFile = (w, moved) => {
+  const path = w.replace(/(?<![)`])[)`]+$/u, ""), cut = path.lastIndexOf("/"), last = path.slice(cut + 1), folder = path.slice(0, Math.max(cut, 0));
+  const letters = last.replace(/\[([A-Za-z])\]/gu, "$1").replace(/\[[^\][]*\]/gu, "").replace(/[^A-Za-z]/gu, "").length;
+  const written = !moved && /^[\w./~+@:,-]*$/u.test(folder) && !folder.split("/").some(p => /^git(?:-|$)/iu.test(p));
+  return /(?<!\\)[*?[{]/u.test(w) && /[/-]/u.test(w) && couldBeGit(path, PUSH_FILES) && (!written || letters >= (last.includes("-") ? 3 : 4));
+};
+const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
+const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
+// (whether a command may lead a folder written out to git's own program folder, where its push programs lie: a part
+// that opens a substitution, cut from its words, or a word that holds a fill, either of which may build any path, or,
+// in some reading, git's exec path by name, a path part `git` or `git-…`, or a pattern or braces in a folder part, or
+// in a last part that may be `git` or `git-core` (`*` alone is no such part: `dist/*`). A move, a link, a copy or a mount must name its source, so none is listed; a folder a command
+// before this one left (`~-`, the folder it starts in) is not read here)
+const FILL = /\$[\w{(@*#?!$-]|`/u;
+const dirPart = (p, k, ps) => (/^git(?:-|$)/iu.test(p) ? ps.length > 1 || p.toLowerCase() !== "git"
+  : /(?<!\\)[*?[{]/u.test(p) && (k < ps.length - 1 || (!/^\*+$/u.test(p) && couldBeGit(p, ["git", "git-core"]))));
+const leads = words => Boolean(words.opens) || words.some(w => FILL.test(w)
+  || (/["'\\]/u.test(w) ? readsAs(w) : [w]).some(r => /exec-path|EXEC_PATH/u.test(r) || r.split(/[/=:\\]+/u).some(dirPart)));
+const builtPushes = (t, around = false) => {
+  const raws = t.split(/[\s;&|<>]+/u).filter(w => w.replace(OPENERS, "") !== ""), ws = raws.map(w => w.replace(OPENERS, "")), moved = around || leads(ws);
+  for (let k = 0, end = -1; k < ws.length; k++) {
+    const named = ws[k].search(/(?:^|\/)git-/u);
+    if ((named >= 0 && BUILDS.test(ws[k].slice(named))) || pushFile(ws[k], moved)) return true;
+    if (k < end || !mayBeGit(ws[k])) continue;
+    end = optionsEnd(ws, k + 1);
+    if (BUILDS.test(raws[end] ?? "")) return true;
+  }
+  return false;
+};
+// (for each word, the word of the program it is given to: its command's, or the wrapper's whose options it stands
+// among, or a program that runs a joined script standing past its command's word (`sudo -u me env …`, `xargs sh …`),
+// save among the words of a command that only touches data or of git's, as `envAt` reads `env`; and git or gh where
+// what stands before it runs it as its command: the value of a wrapper's option that takes one, or `xargs` or `parallel`, only options and numbers
+// between (`sudo -u me git rebase …`, `xargs -n 1 gh …`), or a find's or an fd's option that runs a command, never an
+// argument an interpreter or another program is given (`node r.js git -m …`); carried along in one pass)
+const runsGit = (words, heads, i, optsOnly) => {
+  const head = heads[i], runner = nameOf(words[head]);
+  if (!OWNED.has(programName(words, i))) return false;
+  if (optsOnly && ((heads.wrapped.has(head) && wrapValued(words, head - 1)) || FEEDS.has(runner))) return true;
+  return (runner === "find" && EXECS.has(words[i - 1])) || (FD.has(runner) && FD_EXECS.has(words[i - 1]));
+};
+const runsPast = (words, heads, i, optsOnly) => !DATA.has(nameOf(words[heads[i]])) && !isGit(words[heads[i]])
+  && (SCRIPT_SHORT.has(nameOf(words[i])) || runsGit(words, heads, i, optsOnly));
+// (git or gh, as a command's word or past it, that may be the value of a wrapper's option before it (`sudo -u gh
+// watch …`, `sudo -u x -g gh watch …`))
+const valuedAt = (words, heads, i) => heads.wrapped.has(heads[i]) && OWNED.has(programName(words, i)) && /^-/u.test(words[i - 1] ?? "");
+function programsOf(words, heads) {
+  const at = Object.assign([], { valued: new Set() });
+  for (let i = 0, optsOnly = true; i < words.length; i++) {
+    const head = heads[i], before = at[i - 1] ?? -1, past = head >= 0 && head !== i;
+    if (!past) optsOnly = true;
+    if (past) at.push(runsPast(words, heads, i, optsOnly) ? i : before > head ? before : head);
+    else at.push(head >= 0 ? head : WRAPS.has(nameOf(words[i])) ? i : before);
+    if (at[i] === i && valuedAt(words, heads, i)) at.valued.add(i);
+    if (past) optsOnly &&= /^[-+\d]/u.test(words[i]);
+  }
+  return at;
+}
+const programName = (words, at) => at < 0 ? "" : isGit(words[at]) ? "git" : nameOf(words[at]);
+// (the short option a program runs its joined script by: git's by its command word, read once a git, in `subs`)
+const shortOf = (words, at, program, subs) => {
+  if (program !== "git") return SCRIPT_SHORT.get(program);
+  if (!subs.has(at)) subs.set(at, optionsOf(words, at + 1).next);
+  return RUNS_OF.get(subs.get(at));
+};
+// (the script a word may hold, or null where it is data: the text joined to an option of text, or an option of git's
+// or gh's own that runs no script; what follows a script's option, whatever it starts with, is the script)
+const OWNED = new Set(["git", "gh"]);
+const scriptOf = (w, program, short) => {
+  const opt = /^--[^=\s]+(?==)/u.exec(w)?.[0];
+  if (opt !== undefined) return TEXTS.test(opt) || TEXT_FULL.test(opt) ? null : w.slice(opt.length + 1);
+  if (short?.test(w)) return w.replace(short, "");
+  return OWNED.has(program) && OPTION.test(w) ? null : w;
+};
+const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
+const scriptPushes = (words, i, ats, subs, near) => {
+  const w = words[i].replace(/\\_/gu, " ");
+  if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{]/u.test(w)) return false;
+  const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
+  return script !== null && !textGiven(words[i - 1] ?? "", program, w)
+    && [...new Set(readsAs(script))].some(t => PUSH_WORD.test(t) || builtPushes(t, near));
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
@@ -620,7 +743,7 @@ function wordAt(words, i, end, got) {
   if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
   else if (isGit(w) && i >= end) return gitAt(words, i, got);
   else if (GIT_COMMIT.test(w)) place(got, []);
-  else if (/[\s\x1c-\x1f\x85]|\\_/u.test(w) && w.includes("commit")) new Set([w, w.replace(JOINED_TEXT, "")].flatMap(t => [t, t.replace(/\\_/gu, " ")])).forEach(t => quotedAt(t, got));
+  else if (/[\s\x1c-\x1f\x85]|\\_/u.test(w) && readsAs(w)[1].includes("commit")) new Set([w, w.replace(JOINED_TEXT, "")].flatMap(t => [t, t.replace(/\\_/gu, " ")])).forEach(t => quotedAt(t, got));
   return end;
 }
 // (an option's name joined to its text (`--message=…`, `-m…`, `-am…`, `env`'s `-S…`, `-vS…`), or a redirection's
@@ -1201,7 +1324,7 @@ function inertOf(text) {
   inert = true;
   try {
     const listed = text.replace(/^\* /gmu, ""), command = joined(listed);
-    return commitOf(listed, true) === null && !partsOf(command, command !== listed).some(pushesIn);
+    return commitOf(listed, true) === null && !partsOf(command, command !== listed).some(partPushes());
   } finally { inert = false; }
 }
 // (a command's pieces, each part followed by the character that cut it, as cutsOf cuts it, else at each such character;
@@ -1263,7 +1386,7 @@ export function commitOf(text, away = false, at = process.cwd(), top = null, fol
 // (in a command that pushes (pushesIn), what may commit where the hook reads it only after the push, a move the hook
 // does not follow left out, since it commits nothing)
 function windowOf(parts, unsure, away, at, folders) {
-  if (!parts.some(pushesIn)) return undefined;
+  if (!parts.some(partPushes())) return undefined;
   return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? hiddenIn(parts, away, at, folders);
 }
 // (`folders`, placeOf's: a file written by its path that, as the disk holds it, lands in one of git's folders, through
