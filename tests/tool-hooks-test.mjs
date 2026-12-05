@@ -796,8 +796,14 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const message = ["git commit -q -F - <<'EOF'\nfix bash and the thing\nEOF", "git commit -F - <<'EOF'\n* item\n. x\ncd /x; git commit -m y `z` $(w)\nEOF\ngit push",
     "cd sub && git ls-remote origin refs/heads/agents-stop; git add QUEUE.md && git commit -q -F - <<'EOF'\nfix the hook\n. it was\nEOF",
     "git commit -F - <<EOF\nfix bash and the thing (see #1\nEOF", "git commit -a -s --no-verify --author=A -F - <<'EOF'\n* item\nEOF",
-    "git -C sub commit -q --file - -- a.txt <<'EOF'\nfix bash\nEOF"];
-  const kept = ["printf 'commit\n. x' | sh", "printf 'commit\n. x' >> /tmp/l && git status", "printf 'cd /x; git commit' | git ci", "echo 'cd /x; git commit -m x' | sh",
+    "git -C sub commit -q --file - -- a.txt <<'EOF'\nfix bash\nEOF", "git add . && git commit -F - <<'EOF'\nrun bash to commit it\nEOF",
+    "git add -- . && git commit -q -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git -C sub add .; git commit -F - <<'EOF'\nfix bash\nEOF"];
+  // (a `.` that is an argument of a command sources nothing (#2090); one that may be a command, as a source stands, is
+  // read as one wherever it stands, beside a `git add .` too)
+  const sourced = [". x", "A=1 . x", "<f . x", "< f . x", "time -p . x", "coproc . x", "noglob . x", "command -p . x", "builtin . x", "{ . x; }", "(. x)", "! . x",
+    "case a in a) . x;; esac", "if :; then :; else . x; fi", "'.' x", "\\. x", "* . x"].flatMap(r => [`git add . && ${r}; git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF`,
+    `git add .; git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n${r}`]);
+  const kept = [...sourced, "printf 'commit\n. x' | sh", "printf 'commit\n. x' >> /tmp/l && git status", "printf 'cd /x; git commit' | git ci", "echo 'cd /x; git commit -m x' | sh",
     "printf 'cd /x; git commit -m x' > f; ./f", "printf 'cd /x; git commit -m x' > f; sh f", "watch 'cd /x; git commit -m x'", "eval 'cd /x; git commit -m x'",
     "ssh h 'cd /x; git commit -m x'", "echo 'cd /x; git commit' | xargs -0 sh -c", "sh <<'EOF'\ncd /x; git commit -m x\nEOF", "cat <<'EOF' | bash\ncd /x; git commit -m x\nEOF",
     "git commit -F - <<'EOF' | sh\n* x commit\nEOF", "git commit -F - <<EOF\n$(cd /x; git commit -m y)\nEOF", "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n./x.sh",

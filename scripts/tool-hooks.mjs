@@ -950,7 +950,20 @@ function bodyRead(s, d, from, to) {
 // is cut as a script's, save one no shell can reach (keptAt))
 const READS = /^(?:python[\d.]*|node|ruby|perl|psql|sqlite3)$/u;
 const RUNNERS = [...SHELLS, ...FEEDS, ...[...SOURCES].filter(w => w !== "."), "mksh", "yash", "fish", "csh", "tcsh", "busybox", "eval", "exec", "su", "sudo", "env", "nohup", "script", "pwsh", "powershell"];
-const RUNS = new RegExp(`(?:^|[\\s;&|()\`/"'])(?:${RUNNERS.join("|")})(?:\\.exe)?(?=$|[\\s;&|()<>"'])|(?:^|[\\s;&|(])\\.(?=\\s)|[$\`|>]`, "u");
+const RUNS = new RegExp(`(?:^|[\\s;&|()\`/"'])(?:${RUNNERS.join("|")})(?:\\.exe)?(?=$|[\\s;&|()<>"'])|[$\`|>]`, "u");
+// (whether a command, as RUNS reads its text and in its parts' words, may run a script: RUNS, or a part that sources one
+// with a `.` (sourcesIn), as a `.` that is an argument of a command, `git add .`'s, does not (#2090))
+const runsIn = (outside, parts) => RUNS.test(outside) || parts.some(sourcesIn);
+// (whether a part's words hold a `.` that may be a command, read as one wherever it is not an argument of a command
+// whose word stands before it (headsOf, past assignments, STARTS and WRAPS with their options), that word a plain name:
+// never one a redirection (`<f . x`), an option (`time -p . x`), a pattern or quote leaves in front, nor a word that
+// runs the next (`coproc`, zsh's `noglob` and `nocorrect`))
+const PRECEDES = new Set(["coproc", "noglob", "nocorrect"]);
+function sourcesIn(words) {
+  if (!words.includes(".")) return false;
+  const heads = headsOf(words);
+  return words.some((w, i) => w === "." && !(heads[i] >= 0 && heads[i] < i && /^[\w/][\w./+-]*$/u.test(words[heads[i]]) && !PRECEDES.has(words[heads[i]])));
+}
 // (a text with each range blanked, in one pass however many there are)
 function blanked(text, ranges) {
   const out = [];
@@ -966,7 +979,8 @@ function bodiesAt(s) {
   const lineEnd = at => lineEndIn(s.text, at);
   const outside = blanked(s.text, s.bodies.map(b => [b.from, lineEnd(b.to)])), outer = [...s.cuts].sort((a, b) => a - b);
   const docs = catDocsOf(s);
-  const around = { text: s.text, outside, outer, runs: RUNS.test(outside), parts: null, plain: null, inputs: new Map(), doc: docs.length === 1 ? docs[0] : null };
+  const parts = [-1, ...outer].map((c, k) => wordsOf(outside.slice(c + 1, outer[k] ?? outside.length)));
+  const around = { text: s.text, outside, outer, runs: runsIn(outside, parts), parts, plain: null, inputs: new Map(), doc: docs.length === 1 ? docs[0] : null };
   const read = new Map(), shown = { first: outside.search(/\S/u), last: outside.trimEnd().length - 1 };
   for (let i = 0, c = 0; i < s.bodies.length; i++) {
     const b = s.bodies[i];
@@ -1022,15 +1036,14 @@ function catDocsOf(s) {
 }
 // (a here-document's text, with no `$` the shell would expand in it, that no shell can reach is data too: the message
 // of a `git commit` that keeps it (messageOf's `input`), whatever it holds, where the command,
-// outside each text, holds no runner, pipe, `>`, `$` or backtick (RUNS) and every part of it is plain as HIDDEN's reading
+// outside each text, holds no runner, pipe, `>`, `$` or backtick (runsIn) and every part of it is plain as HIDDEN's reading
 // says, each git opening no editor and printing no message (showsNone), so nothing in it runs a program that could read
 // the message back; or the text `cat` prints (printedAt) where it
 // reads as no commit (inertOf). The parts are the command's own, cut where it cuts, each text and its delimiter's line
 // left out, read once a command, as are whether they are plain (`plain`) and where what `cat` prints may reach, and
 // once a part whether its git takes its message on its input (`inputs`), however many texts the command holds.)
 function keptAt(words, around, text) {
-  const at = words.findIndex(w => !ASSIGNS.test(w) && !STARTS.has(w)), head = words[at] ?? "", { outside, outer } = around;
-  const parts = (around.parts ??= [-1, ...outer].map((c, k) => wordsOf(outside.slice(c + 1, outer[k] ?? outside.length))));
+  const at = words.findIndex(w => !ASSIGNS.test(w) && !STARTS.has(w)), head = words[at] ?? "", { outside, parts } = around;
   const input = around.inputs.get(words) ?? around.inputs.set(words, isGit(head) && !!messageOf(words, at + 1)?.input).get(words);
   if (isGit(head)) return input && !words.built.size && !around.runs && (around.plain ??= parts.every(p => hiddenOf(p, false) === null && showsNone(p)));
   return nameOf(head) === "cat" && (around.printed ??= printedAt(outside, parts)) && inertOf(text);
@@ -1107,7 +1120,7 @@ function silentAt(words, heads, i) {
 // find the file by a name of its own (`make`, `node .`, `npm test`, `python3 -m m`, `node < x.js`), so inertOf reads
 // the text too.)
 function printedAt(outside, parts) {
-  if (RUNS.test(outside.replace(/>(?!\()/gu, " "))) return false;
+  if (runsIn(outside.replace(/>(?!\()/gu, " "), parts)) return false;
   const { files, given } = writesOf(parts);
   if (files.some(t => !/^[\w./-]+$/u.test(t) || t.split("/").some(f => /^\.git/iu.test(f)))) return false;
   return !given.some(w => isGit(w) || BRACES.test(w) || files.some(t => w.includes(t.slice(t.lastIndexOf("/") + 1))));
