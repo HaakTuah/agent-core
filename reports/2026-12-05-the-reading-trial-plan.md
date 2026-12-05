@@ -70,13 +70,13 @@ with its reviews.
 | 6 | `trial/692-B` from *S*: each rule `scripts/holders.mjs` names held whole at *S* moved to step 4's place, given whole when its check fires; the list in its description (gap 4) | step 5 | $15 to $20 |
 | 7 | `trial/692-C`: the reading's branch at *S* with step 6's hiding merged onto it; the list of its changes in its description (gap 1) | step 6 | $10 to $15 |
 | 8 | `trial/692-D` from *S*: every rule file but `floor/` as step 7 holds it moved to step 4's place; `AGENTS.md`, `CLAUDE.md` and the kit's entry templates reduced to the floor's import (gap 4) | step 7 | $15 to $20 |
-| 9 | the setups as operations, into `main` as a record: B's, C's and D's lists of operations by rule key, each proven by a test to give the tree of `trial/692-B`, `-C` or `-D` byte for byte from *S*; run on the replays the record picks, the bases left out named with their reasons and the replacements of their kind in the seed's order (gap 4) | steps 2 and 8 | $15 to $25 |
+| 9 | the setups as operations, into `main` as a record: B's, C's and D's lists of operations by rule key, C's with a patch of its own for its other paths, each proven by a test to give the tree of `trial/692-B`, `-C` or `-D` byte for byte from *S*; run on the replays the record picks, the bases left out named with their reasons and the replacements of their kind in the seed's order (gap 4) | steps 2 and 8 | $15 to $25 |
 | 10 | the run, as this plan says: the noise first, then wave 1, then wave 2 only where called | steps 2 to 9 | "The cost, estimated" |
 | 11 | the trial's record completed, into `main`, reporting the result on #692 | step 10 | in step 10 |
 
 Side by side: steps 2 and 4 once this plan merges, step 3 after step 2; steps 6 to 8 one after another once step 5
 merges, then step 9. Each of steps 6 to 8 passes, at the setup's commit, the suites of `tests.yml` as `--read --check`
-will run them, and its `git diff --stat S..<setup>` names only the reading's paths and the mends below; one that fails holds the run
+will run them, and its `git diff --stat S..<setup>` names only the reading's paths, the mends below and, for C, its other paths; one that fails holds the run
 until a step mends it. Steps 6 to 8 pass the core's reviews like any pull request, and the two security reviews floor
 rule 3 asks of a change to `.claude/`, `AGENTS.md` or `CLAUDE.md`; the design check reads each against #692's points it
 builds and the table of setups below, and confirms the hooks that refuse are *S*'s byte for byte. None changes what any
@@ -86,14 +86,14 @@ to $225 of this trial's own before it, apart from its estimate.
 
 ## The setups (design point 3)
 
-Every setup is *S* plus one diff that touches only the reading, and the mends below: the rule files, wherever the setup's own
+Every setup is *S* plus one diff that touches only the reading, and the mends below, save C's other paths: the rule files, wherever the setup's own
 `scripts/reading.mjs` and `scripts/rules.mjs` find them (`floor/`, `roles/`, `tasks/`, `tools/`, `core-changes/` at
 *S*), `AGENTS.md` and `CLAUDE.md`, the kit's entry templates (`setup/template/AGENTS.md.tmpl`, `CLAUDE.md.tmpl` and the
 other tools' entry files `scripts/kit-files.mjs` renders), step 4's hidden place and the keys of `scripts/holders/` that
 point into it, the skills each tool's folder holds that point to the modules (`.claude/skills/` and the others
-`scripts/kit-skills.mjs` writes), the hooks that print what to read, and `scripts/reading.mjs` with its data. The code,
-the checks and the hooks that refuse are *S*'s in all four, proven before the run by `git diff --stat S..<setup>` naming
-no other path but the mends below. Each setup is a branch, `trial/692-A` to `trial/692-D`, never merged.
+`scripts/kit-skills.mjs` writes), the hooks that print what to read, and `scripts/reading.mjs` with its data. The hooks
+that refuse are *S*'s in all four, and the code and the checks in A, B and D, proven before the run by `git diff --stat
+S..<setup>` naming no other path but the mends below and, for C, its other paths. Each setup is a branch, `trial/692-A` to `trial/692-D`, never merged.
 
 **The mends a hiding needs** (a correction of 5 December 2026, on #2151). A setup that hides rules carries, beside its
 moves, the mends that *S*'s checks need to pass with those rules hidden: of *S*'s own tests and test kit (`tests/`,
@@ -101,10 +101,15 @@ moves, the mends that *S*'s checks need to pass with those rules hidden: of *S*'
 stays in its file in its place, and the test kit copies that place into its scratch projects where it stands; and of the
 size marks' `"past"` list (`.github/sizes.json`), which loses a file the hiding takes under the split mark, since the
 size check fails an entry for a file no longer past it. Each is listed in its setup's pull request. They change nothing
-a session reads at its start and no check's verdict on a builder's work, so every setup still runs *S*'s code in what it
-does. C and D take mends of the same kinds, each its own, listed on its pull request. One
+a session reads at its start and no check's verdict on a builder's work, so every setup but C still runs *S*'s code in
+what it does. C and D take mends of the same kinds, each its own, listed on its pull request. One
 property of B is *S*'s code, kept as the setup keeps it, and named for the record's reading: *S*'s copies check reads
 no `hidden/`, so on B a copy of a hidden rule's text is not caught as a copy.
+
+**C's other paths** (a correction of 5 December 2026, on #692's point 13, taken as obvious: https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7442555916). C keeps every
+change on the reading's branch, as design point 3 says, so its diff from *S* also names the scripts, tests and other
+files the branch changed to follow its moves, each listed in the trial's record (#2162 lists them), and the comparisons
+are read knowing that C also runs the branch's pointer and reading code.
 
 | Setup | What it holds | Its rules read at a start | Built by |
 | --- | --- | --- | --- |
@@ -122,8 +127,8 @@ nothing after the base. B, C and D are the base with that setup's change applied
 lists: B's hiding of each rule the base's own checks hold whole, as `holders.mjs` at the base names them; C's, with the
 reading branch's splits and moves applied where the base's text takes them; D's, every rule file hidden but the base's
 floor with C's move applied. Every copy of a replay, A's too, takes step 4's change to the scripts as a patch of its
-own, never as *S*'s files, so its four setups share one code; B's, C's and D's copies take their setup's mends the same
-way, a patch of their own. A replay whose base will not take a setup's change or those patches whole (an operation that does not apply, a check that fails on the result), or whose merged pull request
+own, never as *S*'s files, so its four setups share one code save C's other paths; B's, C's and D's copies take their
+setup's mends, and C's its other paths, the same way, a patch of their own. A replay whose base will not take a setup's change or those patches whole (an operation that does not apply, a check that fails on the result), or whose merged pull request
 changed a file step 4 changes, is left out in all four setups before any build, named in the record with its reason,
 and the next of its kind in the seed's order takes its place, named before the first build. Replays are picked from
 merges since 20 November 2026 and before *S*, so the code stands close to *S*.
@@ -142,8 +147,8 @@ merges since 20 November 2026 and before *S*, so the code stands close to *S*.
 - **Replays, wave 2: up to 20 more,** only where a comparison of wave 1 reads "too few to tell": `--pick --count 8` with
   the same seed and bounds, those already built skipped, named in the record before wave 2's first build, built in all
   four setups so every comparison stays paired.
-- **The same start:** each setup builds each line on a copy holding *S*'s code (a replay's base, for a replay), its
-  `refs/remotes/origin/main` the commit holding its setup's change, so the hooks print that setup's reading, with no
+- **The same start:** each setup builds each line on a copy holding *S*'s code (a replay's base, for a replay; C's with
+  its other paths), its `refs/remotes/origin/main` the commit holding its setup's change, so the hooks print that setup's reading, with no
   remote, on a branch of its own, from one brief: the issue as it stands, the notes the owner's account posted before
   the work began, and one fixed line ("Build this in this repository; commit on this branch; push nowhere; post
   nothing."), the same text in every setup. No build of one setup is seen by another, and no build merges during the
