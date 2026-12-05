@@ -1310,7 +1310,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
       .map(p => `./s.sh; su x -c'/usr/lib/${p}'`), ...["/usr/lib/g*/g*-pu${E}sh", "/usr/lib/g*/g*-pu\\sh", "/usr/lib/g*/g*-pu$(:)sh",
       "(/usr/lib/g*/g*-push)", "$(/usr/lib/g*/g*-push)", "$(git --exec-path)/g??????h", "$GIT_EXEC_PATH/g??????h", "cd /usr/lib/git-core && ./g??????h",
-      "$(git --exec-path)/*[t]-?[u]?[h]", "cd /usr/lib/git-core && ./*[t]-?[u]?[h]", "$(git --exec-path)/*-?u?h"].map(p => `./s.sh; su x -c'${p}'`), "./s.sh; su x -c '/usr/lib/g*-core/g*-push'", "./s.sh; script -qc'/usr/lib/g*/g*-*sh' /dev/null",
+      "$(git --exec-path)/*[t]-?[u]?[h]", "cd /usr/lib/git-core && ./*[t]-?[u]?[h]", "$(git --exec-path)/*-?u?h", "{cd,} /usr/lib/git-core; ./g??????h",
+      "ln -s /usr/lib/git-core d; d/g??????h", "ln -s \"$(git --exec-path)\" d; d/g??????h"].map(p => `./s.sh; su x -c'${p}'`),
+    "./s.sh; cd /usr/lib/git-core && su x -c './g??????h'", "./s.sh; cd /usr/lib/git-core; script -qc './g??????h' /dev/null",
+    "./s.sh; sudo -D /usr/lib/git-core su x -c './g??????h'", "./s.sh; su x -c '/usr/lib/g*-core/g*-push'", "./s.sh; script -qc'/usr/lib/g*/g*-*sh' /dev/null",
     "./s.sh; su x -c\"gi''t-pu''sh\"","PATH=$PATH:/usr/lib/git-core su x -c\"gi''t-pu''sh\"","./s.sh; su x -c 'echo $( $G pu?h)'",
     ...["exec $G", "if :; then $G", "{ $G", "! $G", "time $G", "env $G", "command $G", "while :; do $G", "true\n$G", "exec gi${E}t", "exec g?t"]
       .map(g => `./s.sh; su x -c'G=git; ${g} $(rev<<<hsup)'`),

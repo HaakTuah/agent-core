@@ -518,12 +518,14 @@ const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "bla
 const TEXT_NAMES = "body|title|subject|notes";
 const TEXT_OPTS = new RegExp(`^(?:-[A-Za-z]*m|--?(?:${TEXT_NAMES}|b|t))$`, "u"), TEXT_FULL = new RegExp(`^--(?:${TEXT_NAMES}|description)$`, "u");
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
-function pushesIn(words) {
-  const heads = headsOf(words), at = programsOf(words, heads), subs = new Map();
+// (whether a part pushes, carrying along the parts whether one before it may move or link the folder)
+const partPushes = (moved = false) => words => { const pushes = pushesIn(words, moved); moved ||= words.some(shifts); return pushes; };
+function pushesIn(words, before = false) {
+  const near = before || words.some(shifts), heads = headsOf(words), at = programsOf(words, heads), subs = new Map();
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
   for (let i = 0, end = -1; i < words.length; i++) {
     const git = isGit(words[i]);
-    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, at, subs))) return true;
+    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, at, subs, near))) return true;
     if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
     const opts = optionsOf(words, i + 1);
     if (PUSHES.has(opts.next) || (git && heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
@@ -574,8 +576,11 @@ const pushFile = (w, moved) => {
 };
 const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
 const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
-const builtPushes = t => {
-  const raws = t.split(/[\s;&|<>]+/u).filter(w => w.replace(OPENERS, "") !== ""), ws = raws.map(w => w.replace(OPENERS, "")), moved = ws.some(w => MOVES.has(w));
+// (a word that may move the folder a script runs in or link one there: a move, one the shell builds from braces, `ln`,
+// or sudo's option that moves)
+const shifts = w => MOVES.has(w) || /(?:^|\/)ln$/u.test(w) || w === "-D" || w.startsWith("--chdir") || /\{[^}]*,/u.test(w);
+const builtPushes = (t, around = false) => {
+  const raws = t.split(/[\s;&|<>]+/u).filter(w => w.replace(OPENERS, "") !== ""), ws = raws.map(w => w.replace(OPENERS, "")), moved = around || ws.some(shifts);
   for (let k = 0, end = -1; k < ws.length; k++) {
     const named = ws[k].search(/(?:^|\/)git-/u);
     if ((named >= 0 && BUILDS.test(ws[k].slice(named))) || pushFile(ws[k], moved)) return true;
@@ -631,12 +636,12 @@ const scriptOf = (w, program, short) => {
   return OWNED.has(program) && OPTION.test(w) ? null : w;
 };
 const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
-const scriptPushes = (words, i, ats, subs) => {
+const scriptPushes = (words, i, ats, subs, near) => {
   const w = words[i].replace(/\\_/gu, " ");
   if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{]/u.test(w)) return false;
   const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
   return script !== null && !textGiven(words[i - 1] ?? "", program, w)
-    && [...new Set(readsAs(script))].some(t => PUSH_WORD.test(t) || builtPushes(t));
+    && [...new Set(readsAs(script))].some(t => PUSH_WORD.test(t) || builtPushes(t, near));
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
@@ -1311,7 +1316,7 @@ function inertOf(text) {
   inert = true;
   try {
     const listed = text.replace(/^\* /gmu, ""), command = joined(listed);
-    return commitOf(listed, true) === null && !partsOf(command, command !== listed).some(pushesIn);
+    return commitOf(listed, true) === null && !partsOf(command, command !== listed).some(partPushes());
   } finally { inert = false; }
 }
 // (a command's pieces, each part followed by the character that cut it, as cutsOf cuts it, else at each such character;
@@ -1373,7 +1378,7 @@ export function commitOf(text, away = false, at = process.cwd(), top = null, fol
 // (in a command that pushes (pushesIn), what may commit where the hook reads it only after the push, a move the hook
 // does not follow left out, since it commits nothing)
 function windowOf(parts, unsure, away, at, folders) {
-  if (!parts.some(pushesIn)) return undefined;
+  if (!parts.some(partPushes())) return undefined;
   return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? hiddenIn(parts, away, at, folders);
 }
 // (`folders`, placeOf's: a file written by its path that, as the disk holds it, lands in one of git's folders, through
