@@ -2,13 +2,14 @@
 // PAGE, written each month by the session that takes the core's state report (state-report.mjs, beside this file), from
 // what the core's own scripts print, each section under the command that printed it and the day it ran, so anyone can
 // run it again. It prints what each script printed and chooses nothing, so a number that got worse stands as plainly as
-// one that got better; a script that failed stands with its failure. --check fails a page on which a line stands
-// outside a script's output and is not the page's own fixed text, so no number stands there that names no script and day.
+// one that got better; a script that failed stands with its failure. --check fails a page whose form is not
+// the one --write writes (the fixed opening, each section's heading, command, day and note, no path of a machine, nothing
+// after the last): it runs no script and compares no number, so a number changed by hand inside an output passes it.
 // The core's own repository alone. Git, gh (through the scripts it runs) and Node's own modules.
 //
 //   node scripts/evidence.mjs --write [--month YYYY-MM]   runs each measure's script, its span from the first day of
 //                                                         the month before (the month: this one), and writes PAGE
-//   node scripts/evidence.mjs --check [<page>]            fails, with its mend, a line PAGE (or <page>) may not hold
+//   node scripts/evidence.mjs --check [<page>]            fails, with its mend, PAGE (or <page>) where its form is not the one --write writes
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -28,12 +29,15 @@ export const MOST = 80;
 export const WIDE = 300;
 const FENCE = "````text", END = "````";
 
+// What the check's ok line says it checked, no more: the form, since `check` runs no script and compares no number.
+export const CHECKED = "its form is the one --write writes (the opening, each section's heading, command, day and note, and no path of a machine); no script was run and no number compared";
+
 export const INTRO = [
   "# The core's evidence",
   "",
   "What the core's own scripts read of its effect: the staged cases' pass rates by agent tool, what the reviews found and how many rounds they took, the bugs that reached `main` all the same, what a merged pull request cost, the effect of each rule pruned, the trials of how its builders are run, and the precision and recall of each check that asks a small model. The session that takes the core's monthly state report writes this page again with `node scripts/evidence.mjs --write`.",
   "",
-  "Each section gives what one script printed, under the command and the day it ran: run it again in a full clone of this repository, where `gh` answers, to check it. Nothing here is chosen: a number that got worse stands as plainly as one that got better, and a script that failed stands with its failure. `node scripts/evidence.mjs --check` fails the page where a line stands outside a script's output.",
+  "Each section gives what one script printed, under the command and the day it ran: run it again in a full clone of this repository, where `gh` answers, to check it. Nothing here is chosen: a number that got worse stands as plainly as one that got better, and a script that failed stands with its failure. `node scripts/evidence.mjs --check` fails the page where its form is not the one `--write` writes; it runs no script and compares no number, so to check a number, run its command again.",
 ];
 
 // Each measure: its section's title, the script under scripts/ and its arguments for `month`, which lines of its output
@@ -142,7 +146,7 @@ function main(argv) {
     try { text = readOwn(file, { root: path.dirname(file) }); } catch { console.error(own`FAIL: ${file} cannot be read. Mend: write it with \`node scripts/evidence.mjs --write\``); process.exitCode = 1; return; }
     const wrong = check(text);
     if (wrong) { console.error(`FAIL: ${wrong}`); process.exitCode = 1; return; }
-    console.log(`ok   ${PAGE}: each number on it stands in the output of the script its section names, with the day it ran`);
+    console.log(`ok   ${PAGE}: ${CHECKED}`);
     return;
   }
   console.error(own`FAIL: no command given. Mend: run it with --write or --check`);
