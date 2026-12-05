@@ -1204,7 +1204,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cmd /c s.bat && git push", "$SHELL s.sh && git push",
     // (git's other commands that push, and a command word that may be an alias the repository sets)
     "bash s.sh && git send-pack origin HEAD:refs/heads/x", "bash s.sh && git-push origin", "bash s.sh && /usr/lib/git-core/git-push origin HEAD",
-    "bash s.sh && git up", "bash s.sh && sh -c 'git push'", "PATH=/tmp/x:.:$PATH grep y && git push", "builtin hash -p ./s.sh grep; grep x && git push",
+    "bash s.sh && git up", "bash s.sh && sh -c 'git push'", "env -S'sh s.sh;git http-push x'", "env -S'sh s.sh;git-http-push x'",
+    "./s.sh; sudo -u root env -S'sh s.sh;git push'", "./s.sh; xargs env -S'sh s.sh;git push'", "./s.sh; find . -exec env -S'git push' ;", "./s.sh; xargs -I{} env -S'git push'", "./s.sh; sudo -u root su x -c'git push'", "./s.sh; doas -u x su y -c'git push'", "./s.sh; sudo -u x sh -c'git push'", "./s.sh; xargs sh -c'git push'", "PATH=/tmp/x:.:$PATH grep y && git push", "builtin hash -p ./s.sh grep; grep x && git push",
     "read PATH < f; grep x && git push",
     // (a program option after rebase's `-m`, which takes no text; git filled by the shell; a setting `git config` writes;
     // a home or a PATH from the working folder)
@@ -1264,6 +1265,73 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; script --com='git push' /dev/null", "./s.sh; flock /tmp/l --command='git push'", "./s.sh; git rebase --exec='git push' main",
     "./s.sh; script -q --command='git push>/dev/null' /dev/null", "./s.sh; su x --command='git push</dev/null'", "./s.sh; git rebase --exec='git push>x' main",
     "./s.sh; script -q --command='sh -c \"git push\"' /dev/null", "./s.sh; ptw --b='git push'", "./s.sh; x --Command='git push'", "./s.sh; x --cmd.run='git push'",
+    // (a script joined to the short option of a program that runs it through a shell, by the program's own letter; one
+    // that starts with a sign no option starts with; one after an option that is text only for another program, or that
+    // is followed by an option; a blank the shell fills; a push word split by the quotes of the program that runs it)
+    "./s.sh; su x -c'git push'", "./s.sh; script -qc'git push' /dev/null", "./s.sh; flock /tmp/l -c'git push'", "./s.sh; runuser -u x -c'git push'",
+    "./s.sh; git rebase -x'git push' main", "./s.sh; git difftool -x'git push'", "./s.sh; ssh -oProxyCommand='git push' h", "./s.sh; rsync -e'git push' a b",
+    "./s.sh; su x --command='-;git push'", "./s.sh; su x -c '-;git push'", "./s.sh; watch -t 'git push'", "./s.sh; watch -b 'git push'",
+    "./s.sh; script -q -t --command='git push'", "./s.sh; x --description 'git push'", "./s.sh; x -description 'git push'",
+    "./s.sh; x --description --command='git push'", "./s.sh; gh x --description --command='git push'", "./s.sh; script --command='git${IFS}push'",
+    "./s.sh; su x --command='git`:`push'", "./s.sh; git rebase --exec='git${IFS}push' main", "./s.sh; env -S 'git pu\"\"sh'", "./s.sh; sh -c 'git \"pu\"sh'",
+    "./s.sh; su x -c'git pu\\sh'", "./s.sh; su x -c 'git pu${E}sh'",
+    // (a script that starts with the options of the program it is given to; a push word the shell fills from a special
+    // parameter, an arithmetic or a nested substitution, decodes from an escape or matches as a pattern; git or another
+    // program that runs a joined script past a wrapper's value or a runner; another program's joined short option)
+    "./s.sh; env -S'-i git push'", "./s.sh; env -vS'-i git push'", "./s.sh; env -S '-i git push'", "./s.sh; env --split-string='-i git push'",
+    "./s.sh; env -S'-C / git push'", "./s.sh; env -S'-u X git push'",
+    "./s.sh; script -qc'git pu$1sh' /dev/null", "./s.sh; script -qc'git pu$-sh' /dev/null", "./s.sh; script -qc'git pu$@sh' /dev/null",
+    "./s.sh; script -qc'git pu$((0))sh' /dev/null", "./s.sh; script -qc'git pu$(echo $(:))sh' /dev/null",
+    "./s.sh; script -qc'git pu`echo \\`:\\``sh' /dev/null", "./s.sh; script -qc'git pu{,}sh' /dev/null", "./s.sh; script -qc'git pus?' /dev/null",
+    "./s.sh; su x -c\"git pu$'\\x73'h\"", "./s.sh; runuser -u x -c'git pu$@sh'", "./s.sh; flock l -c'git pu{,}sh'", "./s.sh; git rebase -x'git pus?' main",
+    "./s.sh; ssh -oProxyCommand='git pu$1sh' h", "./s.sh; rsync -e'git pu$((0))sh' a b",
+    "./s.sh; sudo -u x git rebase -x'git push' main", "./s.sh; xargs git rebase -x'git push' main", "./s.sh; sudo -u x script -qc'git push' /dev/null",
+    "./s.sh; env -u X script -qc'git push' /dev/null", "./s.sh; env -C / script -qc'git push' /dev/null", "./s.sh; timeout -s KILL 5 script -qc'git push' /dev/null",
+    "./s.sh; sudo -u x su y -c'git push'", "./s.sh; env -u X flock l -c'git push'", "./s.sh; echo a | xargs -I{} script -qc'git push' /dev/null",
+    "./s.sh; find . -exec script -qc'git push' /dev/null \\;", "./s.sh; timeout -s KILL 5 rsync -e'git push' a b", "./s.sh; sudo -g g ssh -oProxyCommand='git push' h",
+    "./s.sh; python3 -c'import os; os.system(\"git push\")'", "./s.sh; perl -e'system \"git push\"'", "./s.sh; tar -I'git push' -cf a b", "./s.sh; busybox sh -c'git push'",
+    // (git or gh only an argument an interpreter or another program is given, whose text after `-m` or `--body` is no
+    // message of theirs)
+    "./s.sh; sh -c 'eval \"$2\"' x git -m 'git push'", "./s.sh; python3 -c 'import os,sys; os.system(sys.argv[3])' git -m 'git push'",
+    "./s.sh; node r.js git -m 'sh s.sh; git push'", "./s.sh; node r.js gh --body 'sh s.sh; git push'", "./s.sh; sudo -u x node r.js git -m 'git push'",
+    "./s.sh; xargs -I {} gh pr create --body 'the push'",
+    // (git or gh past a wrapper's command word that is no value of its option: the program's argument)
+    "./s.sh; sudo python3 git -m 'sh s.sh; git push'", "./s.sh; nice bash git -m 'sh s.sh; git push'", "./s.sh; sudo -E node git -m 'sh s.sh; git push'",
+    "./s.sh; timeout 5 node git --body 'sh s.sh; git push'", "./s.sh; env node git -m 'sh s.sh; git push'", "./s.sh; env su git -c'git push'",
+    "./s.sh; sudo su git -c'git push'", "./s.sh; sudo -n su git -c'git push'", "./s.sh; nohup runuser git -c'git push'", "./s.sh; sudo su gh -c'git push'",
+    "./s.sh; sudo -u x -g gh watch -t 'git push'", "./s.sh; env -u X -u gh watch -t 'git push'",
+    // (a script's git that the shell builds or fills, or opens a substitution, before a command word it builds; one
+    // written in escapes alone, and one word with no blank)
+    "./s.sh; su x -c 'x=$(git pu?h)'", "./s.sh; su x -c 'x=`git pu?h`'", "./s.sh; su x -c 'g?t pu?h'", "./s.sh; su x -c '$G pu?h'",
+    "./s.sh; su x -c'gi${E}t $(rev<<<hsup)'", "./s.sh; su x -c'x=pu; gi${E}t ${x}sh'", "./s.sh; su x -c'G=git; $G $(rev<<<hsup)'",
+    "./s.sh; su x -c'\"$G\" $(rev<<<hsup)'", "./s.sh; su x -c\"$'\\x67'it $'\\x70'ush\"", "./s.sh; su x -c\"$'\\x67'it $(rev<<<hsup)\"",
+    "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
+    "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
+    ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
+      .map(p => `./s.sh; su x -c'/usr/lib/${p}'`), ...["/usr/lib/g*/g*-pu${E}sh", "/usr/lib/g*/g*-pu\\sh", "/usr/lib/g*/g*-pu$(:)sh",
+      "(/usr/lib/g*/g*-push)", "$(/usr/lib/g*/g*-push)", "$(git --exec-path)/g??????h", "$GIT_EXEC_PATH/g??????h", "cd /usr/lib/git-core && ./g??????h",
+      "$(git --exec-path)/*[t]-?[u]?[h]", "cd /usr/lib/git-core && ./*[t]-?[u]?[h]", "$(git --exec-path)/*-?u?h", "{cd,} /usr/lib/git-core; ./g??????h",
+      "ln -s /usr/lib/git-core d; d/g??????h", "ln -s \"$(git --exec-path)\" d; d/g??????h",
+      // (whatever may lead a written folder to git's own: a folder named in some reading, a fill, a pattern)
+      ...["cd \"$D\"", "cd /usr/lib/gi\"\"t-core", "{c,}d $D", "HOME=$D; cd", "cp -r /usr/lib/g*-core d; cd d", "env -C\"$D\" sh -c :"]
+        .map(m => `${m} && ./*-p*`), ...["cp -r /usr/lib/git-core d", "cp -r \"$(git --exec-path)\" d", "cp -as /usr/lib/git-core d",
+        "mount --bind /usr/lib/git-core d"].map(m => `${m}; d/g??????h`)].map(p => `./s.sh; su x -c'${p}'`),
+    "./s.sh; sudo -D/usr/lib/git-core su x -c './g??????h'", "./s.sh; sudo -ED /usr/lib/git-core su x -c './g??????h'",
+    "./s.sh; cp -r /usr/lib/git-core d; su x -c'd/g??????h'", "./s.sh; cd $(cat f); env ./*[!p]-?u?h origin",
+    "./s.sh; cd $(cat f); sh -c 'env ./*[!p]-?u?h origin'", "./s.sh; cd `cat f`; x 'run ./g*-??s? origin'",
+    "./s.sh; cd \"$(cat f)\" && x 'run ./g*-??s? origin'", "./s.sh; cd $(cat f); su x -c'./g*-??s? origin'",
+    "./s.sh; cd /usr/lib/git-core && su x -c './g??????h'", "./s.sh; cd /usr/lib/git-core; script -qc './g??????h' /dev/null",
+    "./s.sh; sudo -D /usr/lib/git-core su x -c './g??????h'", "./s.sh; su x -c '/usr/lib/g*-core/g*-push'", "./s.sh; script -qc'/usr/lib/g*/g*-*sh' /dev/null",
+    "./s.sh; su x -c\"gi''t-pu''sh\"","PATH=$PATH:/usr/lib/git-core su x -c\"gi''t-pu''sh\"","./s.sh; su x -c 'echo $( $G pu?h)'",
+    ...["exec $G", "if :; then $G", "{ $G", "! $G", "time $G", "env $G", "command $G", "while :; do $G", "true\n$G", "exec gi${E}t", "exec g?t"]
+      .map(g => `./s.sh; su x -c'G=git; ${g} $(rev<<<hsup)'`),
+    // (a script's git whose command word the shell builds, at any depth or as a pattern, as one at the top is read; gh
+    // a wrapper option's value, before the program that runs the text)
+    "./s.sh; su x -c'git pu${x:-$( (:) )}sh'", "./s.sh; su x -c'git pu${x:-${y:-$( (:) )}}sh'", "./s.sh; su x -c'git pu$($($($($($($($($(:)))))))))sh'",
+    "./s.sh; su x -c'git pu$( (:) )sh'", "./s.sh; su x -c'git pu$(case x in x) ;; esac)sh'", "./s.sh; su x -c'git $(rev<<<hsup)'",
+    "./s.sh; su x -c'git $(printf pu; printf sh)'", "./s.sh; su x -c'x=pu; git ${x}sh'", "./s.sh; su x -c'git ${a}u${b}h'",
+    ...["p???", "?u?h", "p??h", "*sh", "p*", "pu*", "{p..p}ush", "pu{s..s}h", "p[[:alpha:]]sh"].map(w => `./s.sh; su x -c'git ${w}'`),
+    "./s.sh; env -u gh watch -t 'git push'", "./s.sh; env -u gh watch -b 'git push'", "./s.sh; sudo -u gh watch -t 'git push'",
     // (stash's flags before the option that writes; a write a loop runs again after its move)
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
     "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",
@@ -1297,7 +1365,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (and as it stands, where the program keeps the white space in a word, as `env -S` keeps a no-break space)
     "env -S 'git -C /x\u00a0b commit -m y'", "./r 'git -C /x\u00a0b commit -m y'",
     // (and one a program splits at a character the shell keeps, with no blank of the shell's in the word)
-    "python3 -c x 'git\x1c-C\x1c/x\x1ccommit'", "python3 -c x 'git\x85-C\x85/x\x85commit'"].filter(c => !commitOf(c)?.places.some(d => d.some(f => f.startsWith("/x"))));
+    "python3 -c x 'git\x1c-C\x1c/x\x1ccommit'", "python3 -c x 'git\x85-C\x85/x\x85commit'",
+    // (and one whose command word the quotes of the program that runs it split)
+    "env -S 'git -C /x com\"\"mit -m y'", "sh <<<'git -C /x co\"m\"mit -m y'", "eval 'git -C /x com\\mit -m y'", "env -S\"git -C /x co'm'mit\""].filter(c => !commitOf(c)?.places.some(d => d.some(f => f.startsWith("/x"))));
   const stands = commitOf("env -S 'git -C /x\u00a0b commit -m y'")?.places.some(d => d.includes("/x\u00a0b"));
   // (a word nested ten deep, each level read both ways, costs a few readings a level, not a doubling at each)
   let nested = "git commit -m x\u00a0y";
@@ -1325,6 +1395,16 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (`push` in a text joined to another option than env's script, or to an `-m` before any `S`)
     "./s.sh; gh pr comment 1 --body=\"the push failed\"", "./s.sh; gh pr create --title=\"fix the push gate\"",
     "./s.sh; gh pr edit 1 --description=\"the push failed\"", "./s.sh; gh pr edit 1 --description \"the push failed\"",
+    // (a text joined to a short option of a program that runs no script by it, a name with a word before its push, and
+    // a text given apart after git's or gh's own option of text)
+    "./s.sh; git log -S'the push'", "./s.sh; git grep -e'the push'", "./s.sh; npm test -- --grep 'pre-push hook'", "./s.sh; gh pr create -t 'fix the push'",
+    "./s.sh; git commit -m '-; a push'", "./s.sh; rsync -e'ssh -p 2' a b",
+    // (gh's text past a wrapper's value or a runner; a pattern, a fill or a parameter in a script that spells no push)
+    "./s.sh; sudo -u r gh pr create --body 'the push'", "./s.sh; xargs gh pr create --body 'the push'", "./s.sh; grep -rn 'pu* x' .",
+    "./s.sh; xargs -n 1 gh pr create --body 'the push'", "./s.sh; timeout -s KILL 5 gh pr create --body 'the push'",
+    "./s.sh; find . -exec gh pr comment 1 --body 'the push' \\;", "./s.sh; sudo gh pr create --body 'the push'",
+    "./s.sh; ssh h 'git -C \"$d\" status'", "./s.sh; script -qc 'git log $ref' /dev/null",
+    "./s.sh; echo \"the $x done\"", "./s.sh; ls 'a b?'", "./s.sh; python3 -c'print(1)'", "./s.sh; ssh -oProxyCommand='nc %h %p' h",
     "git commit -m\"Stop a push refusal\" && npm test", "git commit -am\"Stop a push refusal\" && npm test",
     "git constructor && git push", "git __proto__ x && git push",
     // (a helper emptied, a variable no shell here reads, git's own commands, a program called by a path built from a
@@ -1353,7 +1433,15 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git log --oneline -3 && git push",
     "git commit -m --output=x && git push", "git commit -m 'a>b' && git push", "echo \"x>y\" && git push",
     // (a plain command behind a redirection)
-    "</dev/null cat f; git push", "< f git status; git push", "2>/dev/null git push", "</dev/null git push", "<<< '' cat f; git push"].filter(c => commitOf(c)?.pushed);
+    "</dev/null cat f; git push", "< f git status; git push", "2>/dev/null git push", "</dev/null git push", "<<< '' cat f; git push",
+    // (a pattern in a path that keeps too little of a name to be git's push program)
+    "npm test && rm -rf dist/*", "make && ls build/*", "./build.sh && cp out/* /tmp/x", "npm run build && cp -r public/* dist/",
+    "python3 gen.py && git add docs/* && git commit -m x", "./build.sh && cp out/*.exe /tmp/x", "./build.sh && ls .cache/* src/*.js", "./s.sh; su x -c'rm -rf dist/*'", "./s.sh; cp ~/out/* .",
+    "npm test && ls .github/workflows/*", "node scripts/x.mjs && git add .github/workflows/* && git commit -m x",
+    // (a move into a folder written out, a `-D` or braces that move nothing, before such a pattern)
+    "cd app && npm test && rm -rf dist/*", "cd web; npm run build && cp -r public/* dist/", "tsc -D x && rm -rf dist/*",
+    "npm test && cp {a,b}.txt out/ && ls out/*", "cd app && python3 gen.py && git add docs/* && git commit -m x", "./s.sh; cd sub && rm -rf dist/*",
+    "./s.sh; gh pr create --body 'see {a,b}' && rm -rf dist/*"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike, a plain push and `push` in a message's or another option's joined text are read as before", wrong.join(" | "));
 }
@@ -1415,21 +1503,26 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   RegExp.prototype.exec = exec;
   ok(counted.every(([named, n, words]) => named === null && n <= 2 * words), "many shells each a lone redirection's target, at the longest the hook reads, are read with each word read about once", JSON.stringify(counted));
   // (many here-documents a `cat` gives a commit's message in a substitution, one among many others in parts of their
-  // own, or one before many opened in one part, at the longest the hook reads: each character is read as a word's a few
+  // own, or one before many opened sixteen to a line, the most bash lets a line open, or all in one line, as dash runs
+  // them, at the longest the hook reads: each character is read as a word's a few
   // times, counted, where reading the command again once a text, each time with all the others, read them 160,000
   // times at 14 KB, and reading a part's words once a text it opens read the last 800 times a character at 6 KB, each
   // past the hook's 30 seconds at the longest, after which the tool runs the command unread)
   const sub = " -m \"$(cat <<'EOF'\ncommit it\nEOF\n)\"", other = "cat <<'E'\nx\nE\n", head = `git commit${sub} && cat`;
-  let n = 0;
-  for (let size = head.length + 1; size + 2 * String(n).length + 4 <= 65_000; n++) size += 2 * String(n).length + 4;
-  const names = Array.from({ length: n }, (_, k) => k);
+  let [n, m] = [0, 0];
+  for (let size = head.length + 1; size + 2 * String(n).length + 7 <= 65_000; n++) size += 2 * String(n).length + 4 + (n % 16 ? 0 : 3);
+  for (let size = head.length + 1; size + 2 * String(m).length + 4 <= 65_000; m++) size += 2 * String(m).length + 4;
+  const names = Array.from({ length: n }, (_, k) => k), lined = Array.from({ length: Math.ceil(n / 16) }, (_, k) => names.slice(16 * k, 16 * k + 16));
+  const all = Array.from({ length: m }, (_, k) => k);
+  // (the last opened all in one line, as shells without bash's cap of sixteen, dash among them, run it)
   const docs = [`git commit${sub.repeat(Math.floor(65_000 / sub.length))}`, `git commit${sub} && ${other.repeat(Math.floor(64_900 / other.length))}true`,
-    `${head}${names.map(k => ` <<${k}`).join("")}\n${names.map(k => `${k}\n`).join("")}`];
+    `${head}${lined.map(line => `${line.map(k => ` <<${k}`).join("")}\n${line.map(k => `${k}\n`).join("")}`).join("cat")}`,
+    `${head}${all.map(k => ` <<${k}`).join("")}\n${all.map(k => `${k}\n`).join("")}`];
   let chars = 0;
   RegExp.prototype.exec = function (text) { if (this.source === "^\\$?(['\"])") chars++; return exec.call(this, text); };
   const heres = docs.map(c => { chars = 0; commitOf(c); return [chars, c.length]; });
   RegExp.prototype.exec = exec;
-  ok(heres.every(([read, length]) => length > 60_000 && read <= 8 * length), "many here-documents beside a commit's message in a substitution, in parts of their own or opened in one, at the longest the hook reads, are read with each character read a few times", JSON.stringify(heres));
+  ok(heres.every(([read, length]) => length > 60_000 && read <= 8 * length), "many here-documents beside a commit's message in a substitution, in parts of their own, opened sixteen to a line or all in one, at the longest the hook reads, are read with each character read a few times", JSON.stringify(heres));
   // (many lines of a commit's message on its input, each opening the most here-documents bash lets a line open, at the
   // longest the hook reads: whether the command's parts are plain is read once a command, where reading them once a
   // text took 37 seconds, past the hook's 30, after which the tool runs the command unread; read, its more than 32
