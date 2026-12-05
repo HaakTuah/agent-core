@@ -967,7 +967,7 @@ function bodiesAt(s) {
   const outside = blanked(s.text, s.bodies.map(b => [b.from, lineEnd(b.to)])), outer = [...s.cuts].sort((a, b) => a - b);
   const docs = catDocsOf(s);
   const around = { text: s.text, outside, outer, runs: RUNS.test(outside), parts: null, doc: docs.length === 1 ? docs[0] : null };
-  const read = new Map(), shown = [outside.search(/\S/u), outside.trimEnd().length - 1];
+  const read = new Map(), shown = { first: outside.search(/\S/u), last: outside.trimEnd().length - 1 };
   for (let i = 0, c = 0; i < s.bodies.length; i++) {
     const b = s.bodies[i];
     if (outer[c - 1] > b.at) c = 0;
@@ -983,7 +983,7 @@ function bodiesAt(s) {
 // (the part a here-document's `<<` stands in, between the cuts before and at `outer[c]`, its words read once a part,
 // however many texts it opens: its program, and whether it stands alone in the command, nothing outside the texts
 // shown before or after it (`shown`: where the first and the last character that is no blank stand))
-function partAt(text, [first, last], outer, c) {
+function partAt(text, { first, last }, outer, c) {
   const prev = outer[c - 1] ?? -1, next = outer[c] ?? text.length, words = wordsOf(text.slice(prev + 1, next));
   const name = words.find(w => !ASSIGNS.test(w)) ?? "", reads = READS.test(name.slice(name.lastIndexOf("/") + 1));
   return { words, reads, alone: words[0] === name && (first < 0 || (first > prev && last < next)) };
