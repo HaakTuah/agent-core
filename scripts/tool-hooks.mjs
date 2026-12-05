@@ -538,9 +538,9 @@ const readsAs = w => {
 // (`at`: the word of the program the word is given to, its command's or the wrapper's whose options it stands among;
 // git's command word read once a git, in `subs`)
 const scriptPushes = (words, i, at, subs) => {
-  if (!/[\s$`]/u.test(words[i]) || !words[i].includes("p")) return false;
-  const program = at < 0 ? "" : isGit(words[at]) ? "git" : nameOf(words[at]);
-  const w = words[i].replace(/\\_/gu, " "), opt = /^--[^=\s]+(?==)/u.exec(w)?.[0], prev = words[i - 1] ?? "";
+  const w = words[i].replace(/\\_/gu, " ");
+  if (!/[\s$`]/u.test(w) || !w.includes("p")) return false;
+  const program = at < 0 ? "" : isGit(words[at]) ? "git" : nameOf(words[at]), opt = /^--[^=\s]+(?==)/u.exec(w)?.[0], prev = words[i - 1] ?? "";
   if (program === "git" && !subs.has(at)) subs.set(at, optionsOf(words, at + 1).next);
   const short = program === "git" ? RUNS_OF.get(subs.get(at)) : SCRIPT_SHORT.get(program);
   const script = opt === undefined ? (short ? w.replace(short, "") : w) : TEXTS.test(opt) || TEXT_FULL.test(opt) ? w : w.slice(opt.length + 1);
