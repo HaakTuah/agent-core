@@ -560,9 +560,10 @@ const readsAs = w => {
 // one at the top: a fill, a backtick, a pattern or braces, at any depth, which may make the push word; git there is its
 // name, or, wherever it stands, a word the shell fills or a pattern that may be git (`$G`, `gi${E}t`, `g?t`), never an
 // assignment: a refusal on the safe side where such a word is data)
-// (a path, or a name with a `g` or a dash, whose last part is a pattern or braces that may be git's push program)
+// (a path, or a name with a dash, whose last part is a pattern or braces that may be git's push program; a bare name
+// with none, `gi*`, is read as before)
 const PUSH_FILES = ["push", "send-pack", "http-push"].flatMap(p => [`git-${p}`, `git-${p}.exe`]);
-const pushFile = w => /(?<!\\)[*?[{]/u.test(w) && (w.includes("/") || /[g-]/u.test(w)) && couldBeGit(w, PUSH_FILES);
+const pushFile = w => /(?<!\\)[*?[{]/u.test(w) && /[/-]/u.test(w) && couldBeGit(w, PUSH_FILES);
 const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
 const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
 const builtPushes = t => {
