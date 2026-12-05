@@ -561,9 +561,16 @@ const readsAs = w => {
 // name, or, wherever it stands, a word the shell fills or a pattern that may be git (`$G`, `gi${E}t`, `g?t`), never an
 // assignment: a refusal on the safe side where such a word is data)
 // (a path, or a name with a dash, whose last part is a pattern or braces that may be git's push program, read in each
-// reading and past its openers and closers; a bare name with none, `gi*`, is read as before)
+// reading and past its openers and closers: where its folder is a pattern too, or its last part keeps a dash and three
+// letters, or four letters, written out (`g*-push`, `g*/g*sh`), never a plain one (`dist/*`, `out/*.exe`); a bare name
+// with no dash, `gi*`, is read as before)
 const PUSH_FILES = ["push", "send-pack", "http-push"].flatMap(p => [`git-${p}`, `git-${p}.exe`]);
-const pushFile = w => /(?<!\\)[*?[{]/u.test(w) && /[/-]/u.test(w) && couldBeGit(w.replace(/[)`]+$/u, ""), PUSH_FILES);
+const pushFile = w => {
+  const path = w.replace(/[)`]+$/u, ""), cut = path.lastIndexOf("/"), last = path.slice(cut + 1);
+  const letters = last.replace(/\[[^\]]*\]/gu, "").replace(/[^A-Za-z]/gu, "").length;
+  return /(?<!\\)[*?[{]/u.test(w) && /[/-]/u.test(w) && couldBeGit(path, PUSH_FILES)
+    && (/[*?[{]/u.test(path.slice(0, Math.max(cut, 0))) || letters >= (last.includes("-") ? 3 : 4));
+};
 const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
 const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
 const builtPushes = t => {
