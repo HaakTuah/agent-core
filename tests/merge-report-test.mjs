@@ -11,7 +11,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMAND, COMMIT_COMMAND, EDITS, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
+import { pipe, quick } from "../scripts/hostile.mjs";
+import { BUDGET, COMMAND, COMMIT_COMMAND, DEEPEST, EDITS, LONGEST, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -114,8 +115,32 @@ ok(["git status", "git log --oneline -3", "git commit-tree x", 'echo "git push"'
   "a command that neither commits nor pushes, or names them only in quotes, is let through");
 ok(commits("cd a && git add -A && git commit -q -m x") && commits("GIT_X=1 git -c a.b=c --no-pager push") && !commits("git commit-tree x") && !commits(null),
   "a commit or push is read in any command of the line, git's options before it skipped");
-ok(!commits(`git${"\t-C\t--".repeat(20000)}x`) && !commits(`git\t-${"--\t-".repeat(20000)}`) && commits(`git${" -C a".repeat(20000)} push`),
+ok(!commits(`git${"\t-C\t--".repeat(1600)}x`) && !commits(`git\t-${"--\t-".repeat(2400)}`) && commits(`git${" -C a".repeat(1900)} push`),
   "a long line of options is read word by word, at once, never by a pattern that backtracks (CodeQL's alert on 81ed5c0)");
+
+// Hostile records and commands (SECURITY.md, rule 5): each read within its limits and answered within 5 s.
+const nested = n => { let v = 1; for (let i = 0; i < n; i++) v = [v]; return v; };
+ok(refusal(record(ORCH, call("x__enable_pr_auto_merge", { pullNumber: 7, x: nested(DEEPEST) }))) === null
+  && refusal(record(ORCH, call("x__enable_pr_auto_merge", { pullNumber: 7, x: nested(DEEPEST - 10) }))) === WHY
+  && verdict(JSON.stringify({ transcript_path: file, x: nested(DEEPEST) })) === null,
+  "a line of the record, or the hook's input, nested deeper than DEEPEST is read as no JSON");
+const long = ";".repeat(LONGEST);
+ok(kind("Bash", { command: `${long}${AUTO}` }) === null && !commits(`${long}git push`) && kind("Bash", { command: `${long.slice(AUTO.length)}${AUTO}` }) === "on",
+  "a shell line longer than LONGEST is read as doing nothing");
+const late = () => { let t = 0; return () => (t++ ? BUDGET + 1 : 0); };
+ok(refusal(record(ORCH, ON), late()) === null && editRefusal(record(ORCH, ON), PUSH, late()) === null,
+  "a record still read past BUDGET lets the turn end and the command go on");
+const hostile = record(ORCH, ON, ...['"\\', "gh api ", ";", "git -C "].flatMap(u => [sh(u.repeat(5 * LONGEST)), sh(u.repeat(LONGEST / u.length - 1))]));
+ok(quick(() => refusal(hostile) === WHY && editRefusal(hostile, PUSH) === EDITS), "shell lines that would backtrack, long or many-piece, are answered within 5 s");
+const fifo = path.join(tmp, "fifo");
+ok(verdict(JSON.stringify({ transcript_path: tmp })) === null && (!pipe(fifo) || quick(() => verdict(JSON.stringify({ transcript_path: fifo })) === null)),
+  "a record's path that is a folder or a pipe is not read, and nothing waits on it");
+ok(pullOf("x__enable_pr_auto_merge", { pullNumber: "9".repeat(20) }) === null && pullOf("Bash", { command: `gh pr merge ${"9".repeat(20)} --auto` }) === null
+  && pullOf("x__enable_pr_auto_merge", { pullNumber: Number.MAX_SAFE_INTEGER }) === Number.MAX_SAFE_INTEGER,
+  "a pull request's number past a safe integer names none");
+ok(refusal(record(ORCH, call("Bash", { command: 7 }), { type: "assistant", message: { content: 7 } }, call(["x"], { pullNumber: {} }))) === null
+  && refusal(record(ORCH, ON, call("Read", { file_path: "<img src=x onerror=alert(1)>" }))) === WHY && refusal("") === null && editRefusal("", PUSH) === null,
+  "a field of the wrong type, markup (the hook's fixed reason given, nothing of it) or nothing at all does nothing");
 ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), COMMIT) === null, "the very same command made again at once goes on");
 ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), PUSH) === EDITS && editRefusal(record(ORCH, ON, refusedAs(COMMIT), sh("git status")), COMMIT) === EDITS
   && editRefusal(record(ORCH, ON, refusedAs(COMMIT), call("Read"), refusedAs(PUSH)), COMMIT) === EDITS,

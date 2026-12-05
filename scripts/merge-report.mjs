@@ -16,7 +16,8 @@
 // A tool's name is read by its last part after `__`, so the same tool under another server's name counts. A helper's
 // lines in the record (`isSidechain`) are not the builder's and are skipped.
 // It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot read
-// (no input, no record, a record past MAX bytes) lets the turn end too; a line that is no JSON is skipped.
+// (no input, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end too, and a command go on;
+// a line that is no JSON, or nests past DEEPEST, is skipped, and a shell line past LONGEST does nothing.
 // Exit 0 lets the turn end; exit 2 refuses it once, the reason on stderr, which Claude Code gives the session. Run by a
 // Stop hook in .claude/settings.json from the copy merged into main, its command COMMAND below, as the starter kit
 // writes it (setup/template/claude-settings.json.tmpl; the core's own reads scripts/). Node's own modules.
@@ -42,8 +43,21 @@ export const COMMAND = `bash -c 'f=$(git -C "\${CLAUDE_PROJECT_DIR:-.}" --no-rep
 // The hook's command before a shell command: COMMAND, given the word "commit".
 export const COMMIT_COMMAND = COMMAND.replace(`-e "$f"'`, `-e "$f" commit'`);
 
-// A record larger than this is not read: the turn ends.
-export const MAX = 64 * 1024 * 1024;
+// A record larger than this is not read: the turn ends. Past BUDGET ms of reading it, the turn ends, or the command
+// goes on, too; a shell line longer than LONGEST characters is read as doing nothing; a line of the record, or the
+// hook's input, nested deeper than DEEPEST objects and lists is read as no JSON, as the core's scripts/guards.mjs holds
+// every JSON the core reads (written again here, since the hook runs as text and loads none of the core's files).
+export const MAX = 64 * 1024 * 1024, BUDGET = 3000, LONGEST = 10000, DEEPEST = 200;
+const tooDeep = value => {
+  const stack = [[value, 0]];
+  while (stack.length) {
+    const [v, d] = stack.pop();
+    if (!v || typeof v !== "object") continue;
+    if (d >= DEEPEST) return true;
+    for (const x of Object.values(v)) stack.push([x, d + 1]);
+  }
+  return false;
+};
 
 export const WHY = `This session's record shows its pull request put on auto-merge and no check-in set since: ` +
   `the session that started you hears of the merge only at its next wake (the core's roles/builder.md, ` +
@@ -91,7 +105,7 @@ const piecesOf = command => {
   pieces.push(command.slice(from));
   return pieces;
 };
-const acting = command => typeof command !== "string" ? null : piecesOf(command).filter(one).pop() ?? null;
+const acting = command => typeof command !== "string" || command.length > LONGEST ? null : piecesOf(command).filter(one).pop() ?? null;
 const shell = command => { const c = acting(command); return c && one(c); };
 // Whether a shell's line commits or pushes: one of its commands is a plain git call (after any `VAR=value`; one inside
 // brackets, or behind `env` or `command`, is not read), its options before the subcommand skipped (`-C` and `-c` with
@@ -105,7 +119,7 @@ const subcommand = piece => {
   while (i < words.length && words[i].startsWith("-")) i += words[i] === "-C" || words[i] === "-c" ? 2 : 1;
   return words[i] ?? null;
 };
-export const commits = command => typeof command === "string" && piecesOf(command).some(p => ["commit", "push"].includes(subcommand(p)));
+export const commits = command => typeof command === "string" && command.length <= LONGEST && piecesOf(command).some(p => ["commit", "push"].includes(subcommand(p)));
 
 // What a call does, by its tool's name and input: "on", "off", "merge", "checkin", "subscribe", "unsubscribe", or null.
 export function kind(name, input) {
@@ -125,7 +139,7 @@ export function kind(name, input) {
 // or in a shell the acting command's `pulls/<n>/` or `gh pr merge <n>`.
 export function pullOf(name, input) {
   const n = short(name) === "Bash" ? /\/pulls\/(\d+)\/|\bgh\s+pr\s+merge\s+#?(\d+)\b/u.exec(acting(input?.command) ?? "")?.slice(1).find(Boolean) : input?.pullNumber;
-  return /^\d+$/u.test(String(n ?? "")) ? Number(n) : null;
+  return /^\d+$/u.test(String(n ?? "")) && Number.isSafeInteger(Number(n)) ? Number(n) : null;
 }
 
 // One block of a message's content, into read()'s lists: a call, or a result and whether it failed.
@@ -140,18 +154,18 @@ function block(b, { calls, failed, results }) {
 // The record's text (JSON lines) read: { brief, calls, steps }, the brief the first message's words (null where
 // none), the calls those that did something, in order, each with no error, as { kind, pr } (pullOf()), and the steps
 // those calls and the shell calls that have their result, in order, as { kind, pr, failed, command, refused }, a
-// shell's `refused` where its result holds EDITS's mark.
-export function read(record) {
-  const calls = [], failed = new Set(), results = new Map();
+// shell's `refused` where its result holds EDITS's mark; or null, read no further, once `clock` passes BUDGET ms.
+export function read(record, clock = Date.now) {
+  const calls = [], failed = new Set(), results = new Map(), until = clock() + BUDGET;
   let brief = null;
   for (const line of String(record).split("\n")) {
     let e;
     try { e = JSON.parse(line); } catch { continue; }
-    if (!e || typeof e !== "object" || e.isSidechain === true) continue;
+    if (!e || typeof e !== "object" || e.isSidechain === true || tooDeep(e)) continue;
     const content = e.message?.content;
     if (e.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
     if (!Array.isArray(content)) continue;
-    for (const b of content) block(b, { calls, failed, results });
+    for (const b of content) { if (clock() > until) return null; block(b, { calls, failed, results }); }
   }
   const steps = calls.filter(c => c.command !== undefined ? results.has(c.id) : c.kind)
     .map(c => ({ kind: c.kind, pr: c.pr, failed: failed.has(c.id), command: c.command, refused: c.command !== undefined && results.get(c.id).includes(MARK) }));
@@ -171,10 +185,10 @@ function autoMerge(calls) {
   return { on, pr };
 }
 
-// Why the turn may not end, given the record's text, or null where it may. A subscription is to the pull request
-// auto-merge went on for where both name one, else to any.
-export function refusal(record) {
-  const { brief, calls } = read(record);
+// Why the turn may not end, given the record's text, or null where it may (read() past BUDGET too). A subscription is
+// to the pull request auto-merge went on for where both name one, else to any.
+export function refusal(record, clock = Date.now) {
+  const { brief, calls } = read(record, clock) ?? {};
   if (!brief || !/\borchestrator\b/iu.test(brief)) return null;
   const { on, pr } = autoMerge(calls), subscribed = new Map();
   calls.forEach(c => { if (c.kind === "subscribe" || c.kind === "unsubscribe") subscribed.set(c.pr, c.kind === "subscribe"); });
@@ -200,10 +214,10 @@ function clearedOf(steps) {
 
 // Why a shell command may not run, given the record's text and the command, or null where it may: one that commits,
 // pushes or turns auto-merge off for the pull request while its head stands cleared, save where the last shell call
-// before it was the very same command, refused so.
-export function editRefusal(record, command) {
+// before it was the very same command, refused so, or where read() passes BUDGET.
+export function editRefusal(record, command, clock = Date.now) {
   if (!edits(command)) return null;
-  const { cleared, pr, last } = clearedOf(read(record).steps);
+  const { cleared, pr, last } = clearedOf(read(record, clock)?.steps ?? []);
   if (!cleared || (!commits(command) && !same(pullOf("Bash", { command }), pr))) return null;
   return last?.refused && last.command === command ? null : EDITS;
 }
@@ -214,9 +228,10 @@ export function editRefusal(record, command) {
 export function verdict(text, read = file => fs.readFileSync(file, "utf8"), mode = "") {
   try {
     const input = JSON.parse(text);
-    if (input?.stop_hook_active === true || typeof input?.transcript_path !== "string") return null;
+    if (tooDeep(input) || input?.stop_hook_active === true || typeof input?.transcript_path !== "string") return null;
     if (mode === "commit" && (input.agent_id || !edits(input.tool_input?.command))) return null;
-    if (fs.statSync(input.transcript_path).size > MAX) return null;
+    const s = fs.statSync(input.transcript_path);
+    if (!s.isFile() || s.size > MAX) return null;
     const record = read(input.transcript_path);
     return mode === "commit" ? editRefusal(record, input.tool_input?.command) : refusal(record);
   } catch { return null; }
