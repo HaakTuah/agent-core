@@ -16,14 +16,14 @@ not read as "ahead".
 1. **The reading's branch, setup C, does not exist.** On 5 December 2026 no branch holds the change to what sessions
    read: #1778 (point 5's splits) is open and labelled `later`, #1796 (the floor's move) is open, and point 7's hiding
    and point 8's moves are queued after this trial ("#692, point 13, then 7"). No line of `QUEUE.md` builds that branch
-   before the trial, so C cannot be built from the queue as it stands.
+   before the trial, so C cannot be built from the queue as it stands; step 4 below builds it for the trial.
 2. **The replays cannot put a setup's reading on their copy.** `scripts/replay.mjs --setup` takes the setup's letter as
    a label only: every copy holds the reading as it stood at its base, so all four setups of a replay would read the
    same. It needs a way to lay a setup's reading over the base's code, as "The setups" below says.
 3. **The replays take merged pull requests alone.** A queue line built four times from the start commit (point 4 of
    the design) needs the same copy from an issue and a commit, which `--setup` does not make.
 4. **Setups B and D have no branch,** and nothing builds them; each is a short pull request of its own onto a branch
-   kept off `main` (as below).
+   kept off `main` (steps 3 and 5 below).
 5. **The checks this plan relies on are few.** On 5 December 2026 `node scripts/holders.mjs` gives 19 of 471 rules held
    whole by a check, so B hides 19 rules. The queue's line waits on #1118's line, which is open. The trial can run on
    the count at its start; a run started before the sweep ends tests a smaller hiding than release 7 means, and its
@@ -31,6 +31,30 @@ not read as "ahead".
 6. **The start commit.** The runs start from a `main` commit that holds #2064's merge (#1110, step 3), named in the
    pull request that merges this plan and in the trial's record as *S*. A full clone (`git fetch --unshallow`) is
    needed for the replays' pick.
+
+## The steps, in order (`tasks/planning.md`, "Every merge leaves `main` releasable")
+
+The line lands in steps, each a pull request the orchestrator starts once the steps it needs have merged, each saying
+in its description which step it is. Only steps 1, 2 and 7 merge into `main`, and each works there by itself; steps 3
+to 5 merge into the setups' branches, which no step merges into `main`, so no commit of `main` carries part of the
+reading's change. Gaps 5 and 6 above need no build: gap 5's count is taken at *S*, and *S* is named before this plan
+merges. Costs are rough, at the prices of "The cost, estimated", each with its reviews.
+
+| Step | What it builds (gap) | What it needs | Rough cost |
+| --- | --- | --- | --- |
+| 1 | this plan, merged into `main` | nothing | — |
+| 2 | `scripts/replay.mjs`, with its tests, merged into `main` as a tool change: a mode that lays a setup's reading over a base's code, and the checks of the rules hidden there where the base lacks them, naming a base that will not take it (gap 2); the same copy made from an issue and a commit, for a queue line (gap 3) | step 1 | $20 to $30 |
+| 3 | `trial/692-B` from *S*: each rule `scripts/holders.mjs` names held whole at *S* taken out of its file, given whole by `scripts/rule.mjs` when its check fires; the list in its description (gap 4) | step 1 | $10 |
+| 4 | `trial/692-C` from step 3's head, in three pull requests one after another, since they touch the same files: (a) #1778's splits (point 5); (b) point 8's moves, each rule still read at the start that is not of point 7's three kinds moved to the moment point 8 gives it, the list in its description; (c) #1796's move of the floor's start-file candidates to its topics, on the owner's yes of 30 November 2026 to the list as its note sets it out, a block changed since then measured again first, as #1796 says (gap 1) | step 3 | $15 to $25 each |
+| 5 | `trial/692-D` from *S*: every rule file taken out but the floor's start file as step 4c leaves it, `AGENTS.md` and `CLAUDE.md` reduced to its import (gap 4) | step 4c | $10 |
+| 6 | the run, as this plan says: the noise first, then wave 1, then wave 2 only where called | steps 2 to 5, each setup's `git diff --stat S..<setup>` naming only the reading | "The cost, estimated" |
+| 7 | the trial's record, merged into `main`, reporting the result on #692 | step 6 | in step 6 |
+
+Side by side: steps 2 and 3 once this plan merges; step 2 beside all of step 4 and step 5. Steps 3 to 5 pass the core's
+reviews like any pull request, the design check reading each against #692's points it builds and the table of setups
+below. None changes what any session outside the trial reads: the floor's move of step 4c, and each rule a setup hides,
+reach `main` only through point 7's own lines after the trial, on the owner's yes where floor rule 3 asks it. The run
+waits on steps 2 to 5 merged, about $85 to $125 in all before it, apart from its own estimate.
 
 ## The setups (design point 3)
 
@@ -42,9 +66,9 @@ S..<setup>` naming no other path. Each setup is a branch, `trial/692-A` to `tria
 | Setup | What it holds | Its rules read at a start | Built by |
 | --- | --- | --- | --- |
 | A | *S* as it stands: `main`'s reading when the trial starts | as `node scripts/reading.mjs <role>` prints at *S* | nothing to build |
-| B | *S*, each rule `scripts/holders.mjs` names held whole by a check at *S* taken out of its file, given whole when its check fires (#692, points 9 and 12); nothing else moved | A's, less the hidden rules | a pull request onto `trial/692-B` |
-| C | the reading's branch at a commit named before the run: B's hiding; point 8's moves (each rule at its moment, a session's start keeping point 7's three kinds); #1778's splits (point 5); #1796's move of the floor's start-file candidates to its topics (point 6); and every other change on that branch, each listed in the trial's record | point 7's three kinds, the floor's start file as #1796 leaves it | the reading's own lines (not yet queued: above) |
-| D | *S* with every rule file taken out but the floor's start file as C holds it; `AGENTS.md` and `CLAUDE.md` reduced to its import; the checks, hooks that refuse and scripts kept; a check that fires gives its own message and mend, never a rule's text | the floor's start file alone | a pull request onto `trial/692-D` |
+| B | *S*, each rule `scripts/holders.mjs` names held whole by a check at *S* taken out of its file, given whole when its check fires (#692, points 9 and 12); nothing else moved | A's, less the hidden rules | step 3 |
+| C | the reading's branch at a commit named before the run: B's hiding; point 8's moves (each rule at its moment, a session's start keeping point 7's three kinds); #1778's splits (point 5); #1796's move of the floor's start-file candidates to its topics (point 6); and every other change on that branch, each listed in the trial's record | point 7's three kinds, the floor's start file as #1796 leaves it | step 4 |
+| D | *S* with every rule file taken out but the floor's start file as C holds it; `AGENTS.md` and `CLAUDE.md` reduced to its import; the checks, hooks that refuse and scripts kept; a check that fires gives its own message and mend, never a rule's text | the floor's start file alone | step 5 |
 
 D keeps the floor's start file because every session under the owner's account is bound by it and the trial's sessions
 hold the owner's sign-ins; its rules guard against rare and severe harm, which point 13 judges by the staged cases
@@ -178,8 +202,8 @@ build in all.
 | Wave 2, where called | 4 setups × 20 replays, and their judges | $8, $2 | $680 |
 | **At most** | | | **about $1,700 (range $1,000 to $2,800)** |
 
-Beside it, before the run: setups B and D, about $10 each; the replays' two missing modes, about $20 to $30; the
-reading's branch is the reading's own lines, not this trial's. On the owner's plan these are usage, not dollars; the
+Beside it, before the run: the steps that build what is not yet in place, about $85 to $125 ("The steps, in order").
+On the owner's plan these are usage, not dollars; the
 dollars make the parts comparable. With eight builds side by side, wave 1 takes about a day of wall time.
 
 ## The record
