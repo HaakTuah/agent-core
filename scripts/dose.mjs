@@ -130,14 +130,23 @@ function shareGot(config, at, root) {
 // (a baseline lists each old breach of a project, so a large project's can pass a mebibyte: it is read up to sixteen)
 const BASELINE_MAX = 16 * MIB;
 
+// The config of the shape check alone, as the project's rules name it: { at, config }, null where it has no config yet;
+// it throws where the config cannot be read. What needs no baseline and no parser (the mark "wait", for one) is read
+// from it, never through the whole reading, which throws where the parser is not installed (#1966).
+export function configOf(rules, root = ".") {
+  const at = where(rules);
+  if (!fs.existsSync(notLinked(at, root))) return null;
+  return { at, config: parseConfig(readOwn(path.join(root, at), { root }), at) };
+}
+
 // The project at `root` as the dose reads it: null where it has no config of the shape check yet; else its config,
 // what the baseline lists, what the check reads (`found`, the survey's own: its counts and what stands today), the state
 // and the last audit. It throws where the config or the baseline cannot be read, with the mend the shape check gives.
 // The measures a choice's sign may name are read from it (choices-records.mjs, MEASURES).
 export function reading(rules, root = ".") {
-  const at = where(rules);
-  if (!fs.existsSync(notLinked(at, root))) return null;
-  const config = parseConfig(readOwn(path.join(root, at), { root }), at);
+  const got = configOf(rules, root);
+  if (!got) return null;
+  const { at, config } = got;
   const baseline = parseBaseline(readOwn(notLinked(config.baseline, root), { root, bound: BASELINE_MAX }), config.baseline, "run the shape check, which says how");
   const now = standing(config, root), found = survey(now.texts, config, now.tests);
   const counts = { listed: baseline.listed.size, read: found.read.functions + found.read.imports };

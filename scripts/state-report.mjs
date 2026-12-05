@@ -24,7 +24,7 @@ import { CORE } from "./core-address.mjs";
 import { classify } from "./core-cost.mjs";
 import { HEADING as OUTCOMES, outcomesFrom } from "./outcomes.mjs";
 import { pinOf } from "./core-moved.mjs";
-import { reading, rulesOf } from "./dose.mjs";
+import { configOf, reading, rulesOf } from "./dose.mjs";
 import { baselineOf } from "./strength.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { counts as holderCounts, heldThere, ownHolders, report as holdersReport, shareLine } from "./holders.mjs";
@@ -77,8 +77,8 @@ function strength(root, config) {
 // What a push waits on (wait.mjs), against the shape check's mark "wait", and the minutes GitHub bills a pull request,
 // read through gh: the report's two lines, which say "not read", and why, where GitHub did not answer.
 export function pushWait(repo, root, manifest, gh) {
-  let mark;
-  try { mark = reading(rulesOf(manifest, root).rules, root)?.config.wait; } catch { mark = undefined; }
+  let mark; // (undefined: the config gives none; null: it could not be read)
+  try { mark = configOf(rulesOf(manifest, root).rules, root)?.config.wait; } catch { mark = null; }
   try { const m = measureWait({ repo, mark, ...(gh ? { gh } : {}) }); return `${waitLine(m)}\n${billedLine(m, selfHosted(root))}`; }
   catch {
     const why = "GitHub did not answer for the pull requests' checks: the look's job needs `pull-requests: read` and `checks: read`";

@@ -73,7 +73,7 @@ export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
 }
 
 // The median wait of the last `count` merged pull requests of `repo`, read through `gh`, and their median billed
-// minutes: { median, read, mark, billed, billedRead }, mark the config's, or undefined where it gives none.
+// minutes: { median, read, mark, billed, billedRead }, mark the config's, undefined where it gives none, or null where it could not be read.
 export function measure({ repo, count = COUNT, mark, gh = ghApi }) {
   if (!aRepository(repo)) throw new Refused(own`${JSON.stringify(String(repo)).slice(0, 80)} names no repository. Mend: name it as <owner>/<name>`);
   // (a head that is no commit's whole name, as GitHub gives one, is not read: it would name another route than the commit's)
@@ -87,7 +87,7 @@ export function measure({ repo, count = COUNT, mark, gh = ghApi }) {
 export function line(m) {
   if (m.median === null) return `- what a push waits on: not read (no merged pull request's checks could be read).`;
   const minutes = s => `${(s / 60).toFixed(1)} min`;
-  const against = m.mark === undefined ? "; the shape check's config gives no mark under \"wait\"" : m.median > m.mark ? `, past its mark of ${minutes(m.mark)}: a task brings it down (tasks/tests.md)` : `, within its mark of ${minutes(m.mark)}`;
+  const against = m.mark === null ? "; the shape check's config could not be read, so no mark is held to" : m.mark === undefined ? "; the shape check's config gives no mark under \"wait\"" : m.median > m.mark ? `, past its mark of ${minutes(m.mark)}: a task brings it down (tasks/tests.md)` : `, within its mark of ${minutes(m.mark)}`;
   return `- what a push waits on: ${minutes(m.median)}, the median of the last ${m.read} merged pull requests' checks${against}.`;
 }
 
@@ -104,7 +104,7 @@ function main(argv) {
   if (!aRepository(repo) || !(Number.isInteger(count) && count > 0)) refuse("no repository was named, or the count is no whole number", `run node ${asNamed(import.meta.url)} [<config>] --repo <owner>/<name> [--count <n>]`);
   const rules = rulesFile(), at = named ?? where(rules ? readOwn(rules) : "");
   let mark;
-  try { mark = fs.existsSync(notLinked(at)) ? parseConfig(readOwn(at), at).wait : undefined; } catch { mark = undefined; }
+  try { mark = fs.existsSync(notLinked(at)) ? parseConfig(readOwn(at), at).wait : undefined; } catch { mark = null; }
   const m = measure({ repo, count, mark });
   console.log(`${line(m)}\n${billedLine(m, selfHosted())}`);
   return 0;
