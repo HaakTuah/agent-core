@@ -327,9 +327,9 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
 // as the check runs a checker (a stand-in for Pyright that tries each call and gives what it got as its report): a file
 // outside the project, by its path (as text, a file URL or bytes) or through a link inside it, reads as not there to each (existsSync false, statSync
 // and lstatSync told not to throw giving none, the rest failing as ENOENT, so no openSync gives readSync a descriptor),
-// sync, by callback, by promise and by stream, and a file of the project's as it stands (the security review of
-// 74f1874); and, walking node:fs and node:fs/promises, none of their functions is left unwrapped but one that takes no
-// path (#2075, point 4).
+// sync, by callback, by promise and by stream, a listing that would go down through such a link refused, and a file of
+// the project's as it stands (the security review of 74f1874); and, walking node:fs and node:fs/promises, none of their
+// functions is left unwrapped but those named here as taking a descriptor alone (#2075, point 4).
 {
   const dir = scratchDir("types-calls-"), proj = path.join(dir, "proj"), out = path.join(dir, "outside.txt"), own = path.join(proj, "own.txt");
   const bin = path.join(proj, ".packages/types/node_modules/pyright");
@@ -339,20 +339,24 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   fs.writeFileSync(out, "LEAK1110CALLS\n");
   fs.writeFileSync(own, "own\n");
   fs.symlinkSync(out, path.join(proj, "link.txt"));
+  // (a link to a folder outside, and a path that goes up from it)
+  fs.mkdirSync(path.join(dir, "sub"));
+  fs.symlinkSync(path.join(dir, "sub"), path.join(proj, "d"));
+  const dots = [proj, "d", "..", "outside.txt"].join(path.sep);
   // (a link named by one byte that is no text, where the volume takes such a name)
   const odd = Buffer.concat([Buffer.from(proj + path.sep), Buffer.from([0xff])]);
   let oddMade = true;
   try { fs.symlinkSync(out, odd); } catch { oddMade = false; }
   // (the paths the stand-in tries given in a file beside it, so that its source holds none)
-  fs.writeFileSync(path.join(bin, "given.json"), JSON.stringify({ out, link: path.join(proj, "link.txt"), own, odd: oddMade ? [...odd] : null, none: path.join(dir, "none") }));
+  fs.writeFileSync(path.join(bin, "given.json"), JSON.stringify({ out, link: path.join(proj, "link.txt"), dots, own, odd: oddMade ? [...odd] : null, none: path.join(dir, "none") }));
   fs.writeFileSync(path.join(bin, "index.js"), `const fs = require("node:fs"), { pathToFileURL } = require("node:url"), given = require("./given.json"), r = {};
 const t = async (name, f) => { try { r[name] = await f(); } catch (e) { r[name] = e.code; } };
 const streamed = p => new Promise((done, failed) => { let s = ""; fs.createReadStream(p, "utf8").on("data", c => { s += c; }).on("end", () => done(s.slice(0, 3))).on("error", failed); });
 const called = p => new Promise((done, failed) => fs.readFile(p, "utf8", (e, s) => (e ? failed(e) : done(s.slice(0, 3)))));
-// (a function that takes no path refuses one by its type, given alone and with a callback)
-const throws = (g, ...args) => { try { const v = g(...args); v?.catch?.(() => {}); v?.on?.("error", () => {}); v?.close?.(); return null; } catch (e) { return e; } };
+// (the calls of node:fs that take a descriptor alone, or a time, by their names without "Sync")
+const byDescriptor = new Set(["close", "fchmod", "fchown", "fdatasync", "fstat", "fsync", "ftruncate", "futimes", "read", "readv", "write", "writev", "_toUnixTimestamp"]);
 (async () => {
-  for (const k of ["out", "link", "own"]) {
+  for (const k of ["out", "link", "dots", "own"]) {
     const p = given[k];
     await t(k + ".exists", () => fs.existsSync(p));
     await t(k + ".stat", () => fs.statSync(p).isFile());
@@ -370,13 +374,16 @@ const throws = (g, ...args) => { try { const v = g(...args); v?.catch?.(() => {}
     await t(k + ".native", () => typeof fs.realpathSync.native(p));
   }
   if (given.odd) await t("odd.read", () => fs.readFileSync(Buffer.from(given.odd), "utf8").slice(0, 3));
-  // (every function node:fs and node:fs/promises export, and each it carries, wrapped, or one that takes no path)
-  const left = [], none = given.none;
-  for (const [w, o] of [["fs", fs], ["promises", fs.promises]]) for (const name of Object.getOwnPropertyNames(o)) {
+  await t("list", () => fs.readdirSync(".").includes("own.txt"));
+  await t("recursive", () => fs.readdirSync(".", { recursive: true }).length);
+  // (every function node:fs and node:fs/promises export, and each it carries, wrapped, or one that takes a descriptor
+  // alone; the constants' names passed unread, as the wrapper passes them)
+  const left = [];
+  for (const [w, o] of [["fs", fs], ["promises", fs.promises]]) for (const name of Object.getOwnPropertyNames(o).filter(n => !(n in fs.constants))) {
     const f = o[name];
     if (typeof f !== "function") continue;
     for (const [key, g] of [[name, f], ...Reflect.ownKeys(f).filter(x => x !== "prototype" && typeof f[x] === "function").map(x => [name + "." + String(x), f[x]])]) {
-      if (g[Symbol.for("types-hidden")] === true || (throws(g, none) instanceof TypeError && throws(g, none, () => {}))) continue;
+      if (g[Symbol.for("types-hidden")] === true || (w === "fs" && key === name && byDescriptor.has(name.replace(/Sync$/u, "")))) continue;
       left.push(w + "." + key);
     }
   }
@@ -391,11 +398,11 @@ const throws = (g, ...args) => { try { const v = g(...args); v?.catch?.(() => {}
   try { got = JSON.parse(said); } catch { /* (said below) */ }
   const hiddenAs = { exists: false, stat: "ENOENT", lstat: "ENOENT", quiet: "none,none", open: "ENOENT", read: "ENOENT", urlExists: false, urlRead: "ENOENT",
     bytesExists: false, bytesRead: "ENOENT", stream: "ENOENT", promise: "ENOENT", callback: "ENOENT", native: "ENOENT" };
-  ok(["out", "link"].every(k => Object.entries(hiddenAs).every(([c, v]) => got[`${k}.${c}`] === v)) && (!oddMade || got["odd.read"] === "ENOENT") && !said.includes("LEA"),
-    "each call of node:fs the checkers reach a file by, sync, by callback, by promise or by stream, reads a file outside the project, by its path, a link, a file URL or its bytes, as not there", said);
-  ok(Object.entries({ exists: true, open: "own", read: "own", quiet: "some,some", urlExists: true, urlRead: "own", bytesExists: true, bytesRead: "own", stream: "own", promise: "own", callback: "own", native: "string" }).every(([c, v]) => got[`own.${c}`] === v),
-    "and a file of the project's as it stands, by each of them", said);
-  ok(got.left === "", "every function node:fs and node:fs/promises export, and each it carries, is wrapped, or takes no path and refuses one by its type", `left unwrapped: ${got.left}`);
+  ok(["out", "link", "dots"].every(k => Object.entries(hiddenAs).every(([c, v]) => got[`${k}.${c}`] === v)) && (!oddMade || got["odd.read"] === "ENOENT") && got.recursive === "ENOENT" && !said.includes("LEA"),
+    "each call of node:fs the checkers reach a file by, sync, by callback, by promise or by stream, reads a file outside the project, by its path, a link, a path up from a link or its bytes, as not there, and a listing that would go down through a link is refused", said);
+  ok(Object.entries({ exists: true, open: "own", read: "own", quiet: "some,some", urlExists: true, urlRead: "own", bytesExists: true, bytesRead: "own", stream: "own", promise: "own", callback: "own", native: "string" }).every(([c, v]) => got[`own.${c}`] === v) && got.list === true,
+    "and a file of the project's as it stands, by each of them, and its folder listed", said);
+  ok(got.left === "", "every function node:fs and node:fs/promises export, and each it carries, is wrapped, or is one that takes a descriptor alone", `left unwrapped: ${got.left}`);
 }
 
 // The pinned compiler, where it is installed, reads nothing outside the project but its own install: a value of a file

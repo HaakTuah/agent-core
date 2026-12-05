@@ -15,7 +15,6 @@ import childProcess from "node:child_process";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { guardProcess } from "./revision.mjs";
 
@@ -24,38 +23,39 @@ guardProcess();
 const install = process.env.TYPES_INSTALL, root = process.env.TYPES_ROOT;
 if (!install || !root) throw new Error("types-hidden.mjs: TYPES_INSTALL or TYPES_ROOT names nothing; it runs only as types.mjs runs it");
 const native = fs.realpathSync.native;
-// (each path compared as the file system names it, every link followed and, where the system gives it, in the case its
-// names are stored in, never folded, since a volume may hold names apart by case alone; a path that is not there is
-// compared as written, and refused where that leaves the project)
+// (the project's root, the install and the config's folder each named as the file system names it, every link
+// followed and, where the system gives it, in the case its names are stored in, never folded, since a volume may hold
+// names apart by case alone)
 const real = p => { try { return native(p); } catch { return path.resolve(p); } };
 // (and the folder of the check's own config for Pyright, made for the run, where TYPES_CONFIG names one)
 const shown = [install, ...(process.env.TYPES_CONFIG ? [process.env.TYPES_CONFIG] : [])].map(f => real(f) + path.sep), inside = [real(root) + path.sep, ...shown];
 const within = (at, folders) => folders.some(s => (at + path.sep).startsWith(s));
 const allowed = at => within(at, inside) && (within(at, shown) || !at.split(path.sep).includes("node_modules"));
 // (a path is hidden where what it leads to lies outside the project and the install, or in a node_modules folder but
-// the install's; one given as a file URL read as the path it names, as bytes only where they are text that encodes back
-// to the same bytes, a descriptor let through, and one in any other form hidden)
-const named = p => {
+// the install's, judged by what the file system itself makes of the argument as given, in whatever form, so that the
+// path judged is the path read; one the system cannot name is hidden, being not there to read in any case, as is one
+// whose name is no text that encodes back to the same bytes; a descriptor let through)
+const hidden = p => {
+  if (typeof p === "number") return false;
   try {
-    if (p instanceof URL) return fileURLToPath(p);
-    if (!Buffer.isBuffer(p)) return p;
-    const text = p.toString("utf8");
-    return Buffer.from(text, "utf8").equals(p) ? text : null;
-  } catch { return null; }
+    const at = native(p, { encoding: "buffer" }), text = at.toString("utf8");
+    return !Buffer.from(text, "utf8").equals(at) || !allowed(text);
+  } catch { return true; }
 };
-const hidden = p => { const at = named(p); return typeof at !== "number" && (typeof at !== "string" || !allowed(real(path.resolve(at)))); };
 const gone = p => {
   let as = "a path";
-  try { as = String(named(p) ?? p); } catch { /* (named as a path) */ }
+  try { as = String(p); } catch { /* (named as a path) */ }
   return Object.assign(new Error(`ENOENT: no such file or directory, '${as}'`), { code: "ENOENT", errno: -2, path: as });
 };
 
 // Those that take a descriptor alone (or a time), by their names without "Sync"; each refuses a path by its type.
 const NO_PATH = new Set(["close", "fchmod", "fchown", "fdatasync", "fstat", "fsync", "ftruncate", "futimes", "read", "readv", "write", "writev", "_toUnixTimestamp"]);
-// (those that take two paths, both held, a link's target as written, since it is in any case followed when read; and a
-// search by pattern, whose matches no path can bound, refused whatever it is given)
-const TWO_PATHS = new Set(["rename", "copyFile", "cp", "link", "symlink"]);
-const SEARCH = new Set(["glob"]);
+// (those that take two paths, both held, a link's target as written, since it is in any case followed when read; a
+// search by pattern and a copy of a folder, whose files no path given bounds, refused whatever they are given; and a
+// listing told to go down into folders, which would follow a link inside the project out of it, refused)
+const TWO_PATHS = new Set(["rename", "copyFile", "link", "symlink"]);
+const REFUSED = new Set(["glob", "cp"]);
+const LISTS = new Set(["readdir", "opendir", "watch"]);
 const MARK = Symbol.for("types-hidden");
 
 // (a hidden path refused as one that is not there, as each kind of call gives it: by promise rejected, by callback
@@ -78,7 +78,7 @@ const wrap = (f, name, kind) => {
   if (done.has(f)) return done.get(f);
   const base = name.replace(/Sync$/u, ""), refuse = refusal(name, kind), paths = TWO_PATHS.has(base) ? 2 : 1;
   const held = function (...args) {
-    const at = SEARCH.has(base) ? 0 : Array.from({ length: paths }, (_, i) => i).find(i => hidden(args[i])) ?? -1;
+    const at = REFUSED.has(base) || (LISTS.has(base) && args[1]?.recursive) ? 0 : Array.from({ length: paths }, (_, i) => i).find(i => hidden(args[i])) ?? -1;
     if (at >= 0) { if (new.target) throw gone(args[at]); return refuse(args[at], args); }
     return new.target ? Reflect.construct(f, args, new.target) : Reflect.apply(f, this, args);
   };
@@ -95,7 +95,9 @@ const wrap = (f, name, kind) => {
   return held;
 };
 for (const [where, isPromises] of [[fs, false], [fs.promises, true]]) {
-  for (const name of Object.getOwnPropertyNames(where)) {
+  // (the constants' names passed unread, since a getter of theirs warns that it is deprecated, a warning the check
+  // would read as the checker's)
+  for (const name of Object.getOwnPropertyNames(where).filter(n => !(n in fs.constants))) {
     const d = Object.getOwnPropertyDescriptor(where, name), f = d.get ? where[name] : d.value;
     if (typeof f !== "function" || NO_PATH.has(name.replace(/Sync$/u, ""))) continue;
     const kind = isPromises ? "promise" : !name.endsWith("Sync") && typeof where[`${name}Sync`] === "function" ? "callback" : "sync";
