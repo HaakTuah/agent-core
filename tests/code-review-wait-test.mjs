@@ -144,7 +144,29 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
   const merged = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD, M)];
   ok(is(had([reviewed(), note()], merged), false, "no code review"), "nor is a merge part of a nit's fix");
 }
-ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but updates from main") && is(had([said(`Code review: of ${OLD}`)], updated), true, "nothing but updates"), "one of an earlier commit followed only by merges from main stands");
+// Codex's code-review verdict is read commit by commit, on every path (#2074): no commit a blocking finding of it names
+// counts as reviewed, on the head or before it, save the head where a code review posted after that finding, naming it,
+// declares none blocking, as a security review after Codex's newest security finding settles that
+{
+  const p1 = (on, at) => ({ id: 1, user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, body: "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-red?style=flat)</sub></sub>  A finding**", commit_id: on, original_commit_id: on, created_at: at });
+  const codexOn = (state) => ({ ...summary(), body: summary(state).body.replace(`"security_review":${JSON.stringify(secDone)}`, `"security_review":${JSON.stringify({ ...secDone, commit_sha: OLD })}`) });
+  const on = (comments, findings, commits = line) => judge({ commits: commits.length, changed_files: 1, ...pull }, comments, commits, code, [], true, undefined, null, { findings });
+  const clean = (sha) => said(`Code review: ${sha}\nBlocking findings: 0.\nOther findings: 0.`);
+  ok(is(on([summary(done)], []), true, "a code review has run") && is(on([summary(done)], [p1(HEAD, "2026-11-14T11:20:00Z")]), false, "found something blocking in")
+    && is(on([summary({ ...done, has_any_findings: true, has_unresolved_findings: true })], []), false, "found something blocking in"),
+    "Codex's completed code review of the head does not settle it where it holds a blocking finding on the head, or says it found something none of which is read here");
+  ok(is(on([summary(done), clean(HEAD)], [p1(HEAD, "2026-11-14T11:40:00Z")]), true, "a code review has run") && is(on([summary(done), clean(HEAD)], [p1(HEAD, "2026-11-14T12:00:00Z")]), false, "found something blocking in")
+    && is(on([summary({ ...done, has_any_findings: true, has_unresolved_findings: true }), clean(HEAD)], []), true, "a code review has run")
+    && is(on([summary(done), said(`Code review: ${HEAD}\nBlocking findings: 1.\nOther findings: 0.`)], [p1(HEAD, "2026-11-14T11:40:00Z")]), false, "found something blocking in"),
+    "a code review of the head posted after the finding, or after the summary last changed, that declares none blocking settles it; one posted before, or that blocks, does not");
+  ok(is(on([codexOn({ ...done, commit_sha: OLD })], [p1(OLD, "2026-11-14T11:20:00Z")], updated), false, "no code review") && is(on([codexOn({ ...done, commit_sha: OLD })], [], updated), true, "nothing but updates from main"),
+    "nor does one of an earlier commit with a blocking finding stand across updates from main, as a clear one does");
+  const Z = "1".repeat(40);
+  ok(is(on([codexOn({ ...done, commit_sha: Z }), clean(OLD), said(`Security review: ${HEAD}\nBlocking findings: 0.\nOther findings: 0.`)], [p1(OLD, "2026-11-14T11:20:00Z")]), false, "no code review")
+    && is(on([codexOn({ ...done, commit_sha: Z }), clean(OLD), said(`Security review: ${HEAD}\nBlocking findings: 0.\nOther findings: 0.`)], []), true, "only checked fixes"),
+    "and a blocking finding on an earlier commit bars a carry from it though Codex's summary has moved to a commit off the pull request's line");
+}
+ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but updates from main") &&is(had([said(`Code review: of ${OLD}`)], updated), true, "nothing but updates"), "one of an earlier commit followed only by merges from main stands");
 // Given the merges clean-merges.mjs proved (#323), only those carry a review past them; the status names the one that
 // stops it, with its mend
 // The marks reviews leave (review-marks.mjs; #551): a session's posted review declares its two lines and its score
