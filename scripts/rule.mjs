@@ -27,9 +27,9 @@ const FILE_REF = "`[\\w.-]+(?:/[\\w.-]+)*(?:\\.(?:md|mjs|js|json|yml|yaml|sh|tmp
 // The other pointers: an issue (with its point), the archive's number, a rule, topic, point, part or step by number.
 const OTHER_REF = "#\\d+(?:'s)?|(?:the core's |core )?archive(?: item)? #?\\d+(?:\\.\\d+)?|(?:floor )?(?:rules?|topics?) \\d+|" +
   "points? \\d+(?:(?: to |, | and )\\d+)*|parts? [A-Z0-9]\\b|steps? \\d+|(?:the core's )?(?:README|AGENTS|SECURITY|CLAUDE)\\.md";
-const QUOTE = /"([^"]+)"|“([^”]+)”/gu;
+const QUOTE = /"([^"]+)"|“([^“”]+)”/gu;
 // (a title or a rule's name as it is matched: its italics, its closing stop and its case left out)
-const key = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").toLowerCase();
+const key = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/(?<![.:,;])[.:,;]+$/u, "").toLowerCase();
 
 /** The titles a quoted citation may name: each rule's lead and each heading of the files `texts` holds. */
 export function titlesOf(all, texts = []) {
@@ -68,7 +68,7 @@ export function uncited(line, titles) {
 
 // (a line's spaces mended where something was taken out: none before a stop that ends a word's run, one between words,
 // its indent kept)
-const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + line.slice(indent.length).replace(/ +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
+const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + line.slice(indent.length).replace(/(?<! ) +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
 
 // ---- what holds it, left out ----
 
