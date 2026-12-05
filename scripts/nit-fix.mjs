@@ -6,8 +6,9 @@
 // whole and from the root, whatever git's settings hide: a submodule, a folder's view), reads each one's `git diff -U0`
 // of its two blobs by their SHAs, no path read as a pattern, and passes only where HEAD stands on it through commits of
 // one parent each, every file changed is a file of text or one that runs, already there and still there, its mode
-// kept, and each hunk's old lines lie within one place named in its file, widened by SLACK lines on each side, adding
-// no more lines than that widened place holds. It prints the line the note carries, "Nit fix proved:
+// kept, and each hunk's old lines lie within one place named in its file, widened by SLACK lines on each side, those
+// that meet or overlap joined into one, the hunks within one such place adding, all together, no more lines than it
+// holds (within). It prints the line the note carries, "Nit fix proved:
 // <HEAD> on <the commit>", which the code-review status reads (code-review-wait.mjs, nitFixes) to let the reviews of
 // that commit stand across the revision; otherwise each failure with its mend. What it does not prove: that the places
 // are those the findings named, or that the findings were non-blocking, which the note's reader and the reviews that

@@ -3,8 +3,8 @@
 // (a merge whose second parent is no commit of the pull request's) counts with the commit before it, as a review of that
 // commit stands for it (review-stands.mjs, standsFrom). A round found something blocking where a review on it did.
 // It is a count, read at the reviews of the core the owner asks for and at the pruning of the rules, and at the
-// orchestrator's wake, where a pull request at round LOOP is named with the files unchanged since (loopOf; #1182):
-// nothing fails or waits for it. What a comment says (which review it is, the head it names, whether it blocks) review-record.mjs reads;
+// orchestrator's wake, where a pull request at round LOOP is named with the files unchanged since (loopOf; #1182), and
+// one with a round asked after a round that found nothing blocking (afterCleared; #2043): nothing fails or waits for it. What a comment says (which review it is, the head it names, whether it blocks) review-record.mjs reads;
 // this file folds those heads into rounds. Node's own modules.
 import { standsFrom } from "./review-stands.mjs";
 
@@ -76,16 +76,27 @@ export function loopOf(events, commits, changed) {
   return { rounds: heads.length, files, unread: [...since].filter(([, set]) => !set).map(([j]) => j + 1) };
 }
 
-// The lines the orchestrator reads at its wake (stalled.mjs), from `loops` as { number, title, rounds, files, unread }
-// (loopOf's answer, or { number, title, problem } where the pull request could not be read), each naming the mend.
+// The rounds asked after one that found nothing blocking (tasks/reviews.md, point 5, "Cleared reviews end the edits";
+// #2043, point 2): of `heads` (roundHeads's answer), the number, from 1, of each round whose round before it cleared:
+// a review answered in it, and each of its events an ask or a review that answered with nothing blocking (one whose
+// count cannot be read clears nothing). Whether a failing check's mend, an update from main with a conflict or a late
+// blocking finding explains it, the orchestrator asks the builder: nothing here fails.
+const cleared = h => h.events.some(e => e.answered) && h.events.every(e => e.blocking === false && (e.answered || e.asked));
+export const afterCleared = heads => heads.flatMap((h, i) => i > 0 && cleared(heads[i - 1]) ? [i + 1] : []);
+
+// The lines the orchestrator reads at its wake (stalled.mjs), from `loops` as { number, title, rounds, files, unread,
+// after } (loopOf's answer, where the pull request is in a loop, and afterCleared's; or { number, title, problem }
+// where it could not be read), each naming the mend.
 export function loopLines(loops, clean = String) {
-  const read = loops.filter(l => !l.problem), not = loops.filter(l => l.problem);
-  if (!read.length && !not.length) return `No pull request at its round ${LOOP} of review or past it.`;
-  return [
-    ...(read.length ? [`At round ${LOOP} of review or past it (tasks/reviews.md, point 6, "Loops end by themselves"): ${read.length} open. Its builder files each finding its reviewer says is new, in code an earlier round read and unchanged since, in the pull request's follow-up issue, and does not fix it there, so that it holds no merge; a security finding, or one a failing test shows, still blocks and is fixed. The orchestrator escalates a builder that does not.`] : []),
+  const read = loops.filter(l => !l.problem && l.files), not = loops.filter(l => l.problem), after = loops.filter(l => !l.problem && l.after?.length);
+  const out = !read.length && !not.length ? [`No pull request at its round ${LOOP} of review or past it.`] : [
+    ...(read.length ? [`At round ${LOOP} of review or past it (tasks/reviews.md, point 6, "Loops end by themselves"): ${read.length} open. Its builder files each finding its reviewer says is new, in code an earlier round read and unchanged since, in a follow-up issue for the pull request, and does not fix it there, so that it holds no merge; a security finding, or one a failing test shows, still blocks and is fixed. It chooses, saying which in the pull request: repair the one blocker it names, simplify the approach, or park the work: it stops, the pull request left open, its line "Waits on:" saying what would end the loop, and hands its line back to the orchestrator. The orchestrator escalates a builder that does not.`] : []),
     ...read.map(l => `  #${l.number} (${clean(l.title)}): ${l.rounds} rounds; files a finding of round ${LOOP} or later names, unchanged since an earlier round: ${l.files.length ? l.files.map(f => `${clean(f.file)} (since round ${f.round}, ${f.sha.slice(0, 12)})`).join(", ") : "none read"}${l.unread.length ? `; the changes since round${l.unread.length > 1 ? "s" : ""} ${l.unread.join(", ")} could not be read` : ""}`),
     ...not.map(l => `  #${l.number} (${clean(l.title)}): its rounds could not be read (${clean(l.problem)})`),
-  ].join("\n");
+  ];
+  if (after.length) out.push(`Asked again after a round that found nothing blocking (tasks/reviews.md, point 5, "Cleared reviews end the edits"): ${after.length} open. A cleared pull request takes no push but a nit's fix that needs no review, an update from main, a failing check's mend or the fix of a blocking finding made after it cleared; the orchestrator asks its builder which it was.`,
+    ...after.map(l => `  #${l.number} (${clean(l.title)}): round${l.after.length > 1 ? "s" : ""} ${l.after.join(", ")} of ${l.rounds}`));
+  return out.join("\n");
 }
 
 export function median(ns) {

@@ -5,13 +5,13 @@ Read at the start of every task.
 1. **Review in the background.**
    - When the work is done, read the task's spec again: build what changed, or queue it if large.
    - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
-   - Once every review the order names has answered on the head commit with no finding open, turn on auto-merge
+   - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge
      (a sync or pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
      the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
      12 says. A check that then fails on `main` is yours while you run (`tasks/tests.md`).
    - A push after that turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
-   - **Ready pull requests merge in a line** (#702). By default only the first whose reviews answered with no
-     finding open is brought up to date; one in a round of fixes keeps its place and lets the next go first. The
+   - **Ready pull requests merge in a line** (#702). By default only the first whose reviews answered, none
+     blocking, is brought up to date; one in a round of fixes keeps its place and lets the next go first. The
      orchestrator keeps the order; with none, the oldest goes first, and each builder brings its own up to date once
      the one ahead merged. Where the host's merge queue is on, it keeps the line (`tasks/hosts.md`). It does not
      mean a builder holds back its own fixes, nor that anything waits where no up-to-date branch is asked. Reason:

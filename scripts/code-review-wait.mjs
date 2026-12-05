@@ -36,7 +36,8 @@
 // does not hold what a review says, that docs another provider built got their code review, nor, given no list of the
 // merges proved (a workflow older than this script), that a merge from `main` brought no change of its own: those stay
 // with the builder and the reviews. Once a review has run, it waits too on the marks reviews leave (review-marks.mjs,
-// beside this file; #551): the newest posted review of each kind declaring its lines and its score (#710), the newest
+// beside this file; #551): the newest posted review of each kind declaring its lines and its score (#710; none asked
+// of a routine pull request's from 5 December 2026: tasks/reviews.md, point 3), the newest
 // posted code review its stance (#1118), and, in the core's own
 // repository, a design-checked pull request's design check of its head; a review counts for these only as the
 // security-review status counts one (REVIEWERS, RIGHTS). It prints, as JSON, the commit to
@@ -83,12 +84,14 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
-  const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, anchorsOf(flat(comments), read.state?.code_review, pull, bound, more))]);
+  const barred = barredOf(flat(comments), read.state?.code_review, more);
+  const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, anchorsOf(flat(comments), read.state?.code_review, pull, bound, more, barred), barred)]);
   const verdict = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked), pull, flat(comments), commits, files, bound, merges, more, checked);
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
 }
-// the marks reviews leave (review-marks.mjs; #551), once the review has run: a posted review's lines and score, and, in the
+// the marks reviews leave (review-marks.mjs; #551), once the review has run: a posted review's lines and score where
+// one is asked, and, in the
 // core, a design-checked pull request's design check of the head; a review counts for them only as security-review.mjs
 // counts one (more: the accounts the project names, and the host's rights read for those who posted one), never by
 // GitHub's association alone, since in an organisation a member who may only read has it too
@@ -132,11 +135,11 @@ function checkedOf(list, state, pull, bound, more) {
 // security-review.mjs counts and, where the pull request is held, as first posted, holding the line nit-fix.mjs prints
 // ("Nit fix proved: <head> on <the commit>"): each commit of the pull request's own from that head back to that
 // commit, one parent each; none where the line does not lead back to it so, or that commit is neither one a code
-// review found nothing blocking in (`reviewed`, clearOf's: a review of another kind that passed it is not enough) nor
-// the head of a proof that counts: a commit inside another
-// proof's run was never itself compared, so a proof on it carries nothing. A review of that commit stands across
+// review found nothing blocking in (`reviewed`, anchorsOf's: a review of another kind that passed it is not enough) nor
+// the head of a proof that counts, save the commit Codex's code review bars (`barred`, barredOf's): a commit inside
+// another proof's run was never itself compared, so a proof on it carries nothing. A review of that commit stands across
 // them only where it found nothing blocking (fixesOf, reviewRan), as across a checked fix
-function nitFixes(list, commits, pull, bound, more, reviewed = new Set()) {
+function nitFixes(list, commits, pull, bound, more, reviewed = new Set(), barred = null) {
   const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
   const by = new Map(flat(commits).filter((commit) => typeof commit.sha === "string").map((commit) => [commit.sha, commit]));
   const proofs = list.filter((comment) => typeof comment.body === "string" && postedKind(comment.body) === "none-needed" && /^\s*(?:\*\*)?Code review:/u.test(comment.body)
@@ -149,17 +152,23 @@ function nitFixes(list, commits, pull, bound, more, reviewed = new Set()) {
     for (const proof of proofs) {
       if (proof.counted || !anchors.has(proof.base)) continue;
       proof.counted = grew = true;
-      anchors.add(proof.head);
+      if (proof.head !== barred) anchors.add(proof.head);
       for (const sha of proof.walked) out.add(sha);
     }
   }
   return out;
 }
+// the commit Codex's code review bars as a nit's fix's start, whatever a posted review said of it (#2071): the one it is
+// still running on, or whose completed review holds a blocking finding; null where none
+function barredOf(list, review, more) {
+  if (review === null || typeof review !== "object" || typeof review.commit_sha !== "string") return null;
+  return RUNNING.includes(review.status) || (review.status === "completed" && !codexClear(review, list, more?.findings)) ? review.commit_sha : null;
+}
 // the commits a nit's fix may start from: those a code review found nothing blocking in (clearOf's), save the one
-// Codex's completed code review holds a blocking finding on, whatever a posted review said of it
-function anchorsOf(list, review, pull, bound, more) {
+// Codex's code review bars (`barred`, barredOf's), which nitFixes holds to each proof's head too
+function anchorsOf(list, review, pull, bound, more, barred = barredOf(list, review, more)) {
   const anchors = clearOf(list, review, pull, bound, more);
-  if (review !== null && typeof review === "object" && review.status === "completed" && typeof review.commit_sha === "string" && !codexClear(review, list, more?.findings)) anchors.delete(review.commit_sha);
+  if (barred !== null) anchors.delete(barred);
   return anchors;
 }
 // the commits from `head` back to `base`, `base` left out, each of one parent among `by` (the pull request's own);
