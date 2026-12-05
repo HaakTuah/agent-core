@@ -83,9 +83,14 @@ ok(near(costOf([`${usage("m1", 1e6)}\n${usage("m1", 1e6)}`, usage("m2", 0)], [4,
   "a build's cost prices each answer once at the prices given");
 const use = (cwd, name, input) => JSON.stringify({ type: "assistant", cwd, message: { id: "m", content: [{ type: "tool_use", name, input }] } });
 const opened = openedIn([[use("/w", "Read", { file_path: "/w/floor/a.md" }), use("/w", "Read", { file_path: "/elsewhere/x.md" }), use("/w", "Bash", { command: "cat 'AGENTS.md' | head; sed -n 1p ../out/tasks/x.md" }),
-  use("/w", "Edit", { file_path: "/w/./tasks/b.md" }), "{ not json", JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: "/w/roles/c.md" } }] } })].join("\n")]);
-ok(opened.has("floor/a.md") && opened.has("AGENTS.md") && opened.has("tasks/b.md") && !opened.has("x.md") && ![...opened].some(f => f.includes("..") || f.startsWith("/")) && !opened.has("roles/c.md"),
-  "the files a session opened are those its tools named inside its folder, through Read, Edit or a shell command; a record with no folder, or a line that does not read, names none", JSON.stringify([...opened]));
+  use("/w", "Edit", { file_path: "/w/./tasks/b.md" }), "{ not json", JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: "/w/roles/c.md" } }] } }),
+  use("w", "Read", { file_path: "roles/d.md" })].join("\n")], ["/w"]);
+// (a session or helper in a folder below the copy's root, or in a link to it, names the same files from the root)
+const below = openedIn([[use("/w/tasks", "Read", { file_path: "/w/tasks/reviews.md" }), use("/w/tasks", "Bash", { command: "cat ../floor/z.md roles.md" }),
+  use("/real/w/tools", "Read", { file_path: "/real/w/roles/e.md" })].join("\n")], ["/w", "/real/w"]);
+ok(opened.has("floor/a.md") && opened.has("AGENTS.md") && opened.has("tasks/b.md") && !opened.has("x.md") && ![...opened].some(f => f.includes("..") || f.startsWith("/")) && !opened.has("roles/c.md") && !opened.has("roles/d.md")
+  && same([...below].filter(f => f.endsWith(".md")).sort(),["floor/z.md", "roles/e.md", "tasks/reviews.md", "tasks/roles.md"]),
+  "the files a session opened are those its tools named inside the copy, through Read, Edit or a shell command, each from the copy's root wherever in it, or in a link to it, the tool ran; a record with no whole folder, or a line that does not read, names none", JSON.stringify([...opened, ...below]));
 const texts = { "CLAUDE.md": "@AGENTS.md\n@tools/claude.md\n", "AGENTS.md": "@floor/security.md\n@AGENTS.md\n", "floor/security.md": "", "tools/claude.md": "@../../etc/passwd\n", "chain/0.md": "" };
 for (let i = 1; i <= 7; i++) texts[`chain/${i}.md`] = `@${i - 1}.md\n`;
 const start = startReading(f => texts[f] ?? null), deep = startReading(f => f === "CLAUDE.md" ? "@chain/7.md\n" : texts[f] ?? null);

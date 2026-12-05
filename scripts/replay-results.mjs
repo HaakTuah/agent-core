@@ -47,31 +47,35 @@ export function costOf(records, prices) {
   return dollars;
 }
 
-// (a path the session named, as a path inside its folder `cwd`, with forward slashes; null where it lies outside it)
-function inside(cwd, named) {
-  const rel = path.posix.normalize((path.isAbsolute(named) ? path.relative(cwd, named) : named).replaceAll("\\", "/"));
-  return rel && !rel.startsWith("../") && rel !== ".." && !path.posix.isAbsolute(rel) ? rel.replace(/^\.\//u, "") : null;
+// (a relative path, with forward slashes, where it stays inside the folder it is relative to; null where it leaves it)
+function inside(rel) {
+  const n = path.posix.normalize(rel.replaceAll("\\", "/"));
+  return n && !n.startsWith("../") && n !== ".." && !path.posix.isAbsolute(n) ? n.replace(/^\.\//u, "") : null;
 }
 
-/** The files a session opened, from its records, each a path inside its folder: the file each Read, Edit, MultiEdit
+/** The files a session opened, from its records, each a path inside the copy, whose root the session's tools saw as
+ *  one of `roots` (the copy's folder, and that folder with its links resolved): the file each Read, Edit, MultiEdit
  *  and NotebookEdit names, and each whole word of a shell command (Bash) that names a path there, as a read through
- *  the shell (cat, sed, grep) names it. */
-export function openedIn(records) {
+ *  the shell (cat, sed, grep) names it, a relative one from the folder the record says the tool ran in. */
+export function openedIn(records, roots) {
   const out = new Set();
   for (const text of records) for (const row of text.split("\n")) {
     const { cwd, uses } = usesIn(row);
-    for (const n of uses.flatMap(namedBy)) { const rel = inside(cwd, n); if (rel) out.add(rel); }
+    for (const n of uses.flatMap(namedBy)) {
+      const at = path.resolve(cwd, n), rel = roots.map(root => inside(path.relative(root, at))).find(Boolean);
+      if (rel) out.add(rel);
+    }
   }
   return out;
 }
 
 // (a record's line as the session's folder and the tools it used there; none where the line does not read or names
-// no folder)
+// no whole folder)
 function usesIn(row) {
   if (!row.includes('"tool_use"')) return { cwd: null, uses: [] };
   let entry;
   try { entry = JSON.parse(row); } catch { return { cwd: null, uses: [] }; }
-  const cwd = typeof entry?.cwd === "string" ? entry.cwd : null, content = entry?.message?.content;
+  const cwd = typeof entry?.cwd === "string" && path.isAbsolute(entry.cwd) ? entry.cwd : null, content = entry?.message?.content;
   return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
 }
 
@@ -87,7 +91,7 @@ export function startReading(textAt) {
     const text = out.has(file) || depth > LIMITS.imports ? null : textAt(file);
     if (text === null) return;
     out.add(file);
-    for (const m of text.matchAll(/^@(\S+)\s*$/gmu)) { const next = inside(".", path.posix.join(path.posix.dirname(file), m[1])); if (next) walk(next, depth + 1); }
+    for (const m of text.matchAll(/^@(\S+)\s*$/gmu)) { const next = inside(path.posix.join(path.posix.dirname(file), m[1])); if (next) walk(next, depth + 1); }
   };
   walk("CLAUDE.md", 0);
   return out;

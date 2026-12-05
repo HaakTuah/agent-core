@@ -420,7 +420,7 @@ function makeCopy(root, dest, o, { branch, base, brief, record, what }) {
   fs.writeFileSync(path.join(dest, "brief.md"), brief);
   fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, start, brief: sha256(brief), made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on ${branch} at ${what}${start === base ? "" : `, the setup's list committed on it as ${start}`}; origin/main at ${start}, so its hooks print the setup's reading; brief.md and replay.json in it.`,
-    `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form.`,
+    `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form, its fix round's in reviews/fix/.`,
     ...(o.brief === null ? ["Its brief was made from the host's text now: the trial makes each build's brief once with --write-brief and every setup's copy with --brief, so each is briefed with the same text."] : [])].join("\n"));
 }
 

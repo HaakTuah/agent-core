@@ -10,7 +10,8 @@
 //                    the command --check gives, else the base's quick check, never one of the replay's own, run on
 //                    each commit but the last as replay-run.mjs says (exit code 0 passes, else, or where it cannot
 //                    start, it fails), a head that failed and was then changed counted; none named, not read;
-//   reviews          of the rebuild, the files reviews/*.md in its folder, each in the posted form (review-lines.mjs);
+//   reviews          of the rebuild, the files reviews/*.md in its folder, each in the posted form (review-lines.mjs),
+//                    the first round's, which the decision rule tests, and its fix round's in reviews/fix/, kept apart;
 //                    of the pull request merged, its comments on the host (gh), through review-comments.mjs's perPull,
 //                    the owner's account the repository's; one not read is "not read", never none;
 //   blind verdicts   <folder>/blind/<id>/verdict.md's ranking and guesses (replay-judge.mjs), the letters read through
@@ -52,7 +53,7 @@ guardProcess();
 export const OWN_FILES = ["brief.md", "replay.json", "reviews"];
 const EXCLUDED = OWN_FILES.map(f => `:(exclude,top)${f}`);
 const MEASURES = [["overlap", "overlap"], ["added", "lines added"], ["removed", "lines removed"], ["twice", "work done twice"],
-  ["blocking", "blocking findings"], ["other", "other findings"], ["score", "review score"], ["rank", "blind rank"], ["cost", "cost ($)"], ["read", "rules read (bytes)"]];
+  ["blocking", "blocking findings"], ["fixBlocking", "blocking findings, fix round"], ["other", "other findings"], ["score", "review score"], ["rank", "blind rank"], ["cost", "cost ($)"], ["read", "rules read (bytes)"]];
 
 /** The paths and lines a `git diff --numstat` gives: { paths, added, removed } (a binary file is a path with no lines). */
 export function numstatOf(text) {
@@ -206,7 +207,8 @@ const splitBases = replays => {
 export const commitsOf = (dir, base, tip) => git(dir, ["rev-list", "--reverse", "--parents", `${base}..${tip}`]).split("\n").filter(Boolean)
   .map(l => { const [sha, ...parents] = l.split(" "); return { sha, parents: parents.map(p => ({ sha: p })) }; });
 
-const reviewFiles = dir => { const at = path.join(dir, "reviews");
+// (a rebuild's reviews in the posted form: the first round's in reviews/, its fix round's in reviews/fix/)
+const reviewFiles = (dir, round = "reviews") => { const at = path.join(dir, round);
   return fs.existsSync(at) ? fs.readdirSync(at).filter(f => f.endsWith(".md")).sort().map(name => ({ name, body: readOwn(path.join(at, name), { root: dir }) })) : []; };
 
 /** One replay as its row: what it changed against what was merged (and the merged change's lines, `mergedLines`), the
@@ -223,7 +225,8 @@ export function readReplay(dir, record, source, runsOf = checkRun, check = null,
   const checks = command ? checksOn(commitsOf(dir, record.start, tip), sha => runsOf(dir, sha, command)) : null;
   return { id: idOf(record), pr: record.pr, line: record.line, setup: record.setup, tool: record.tool, model: record.model, effort: record.effort ?? null,
     overlap: rebuilt && merged ? overlapOf(merged.paths, rebuilt.paths) : null, added: rebuilt?.added ?? null, removed: rebuilt?.removed ?? null,
-    twice: checks?.failed ?? null, mergedLines: merged, ...reviewsOf(reviewFiles(dir)), ...measuredIn(dir, record, results) };
+    twice: checks?.failed ?? null, mergedLines: merged, ...reviewsOf(reviewFiles(dir)), fixBlocking: reviewsOf(reviewFiles(dir, path.join("reviews", "fix"))).blocking,
+    ...measuredIn(dir, record, results) };
 }
 
 // (a build's cost, what it read and whether it repeats its merge's later fault, from the results kept outside the
@@ -238,7 +241,7 @@ const readOf = (dir, start, records) => {
   const sizes = new Map(git(dir, ["ls-tree", "-r", "-l", "-z", "--full-tree", start]).split("\0").filter(Boolean)
     .map(l => { const [meta, file] = l.split("\t"); return /** @type {[string, number]} */ ([file, Number(meta.trim().split(/\s+/u)[3])]); }).filter(([, size]) => Number.isSafeInteger(size)));
   const textAt = f => sizes.has(f) ? git(dir, ["cat-file", "blob", `${start}:${f}`]) : null;
-  return readBytes(startReading(textAt), openedIn(records), sizes);
+  return readBytes(startReading(textAt), openedIn(records, [dir, fs.realpathSync(dir)]), sizes);
 };
 
 /** The replay folders in `folder`: [{ dir, name, record }], each a folder holding a replay.json (record null where it

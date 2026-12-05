@@ -166,6 +166,7 @@ write(dest, "ok", "");
 write(dest, "c.txt", "x\ny\n");
 commit(dest, "the last step, SECRET-MESSAGE");
 write(dest, "reviews/code.md", "Code review: abc1234\n\nBlocking findings: 1.\nOther findings: 2.\nScore: 6 of 10.\n");
+write(dest, "reviews/fix/code.md", "Code review: def5678\n\nBlocking findings: 2.\nOther findings: 0.\nScore: 8 of 10.\n");
 
 ok(same(numstatOf("2\t1\ta.txt\n-\t-\timg.png\n"), { paths: ["a.txt", "img.png"], added: 2, removed: 1 }) && overlapOf(["a", "b"], ["b", "c"]) === 1 / 3 && overlapOf([], []) === null && overlapOf(["a"], ["a"]) === 1,
   "a diff's paths and lines, and the overlap as the paths shared over those either changed");
@@ -254,8 +255,8 @@ const unrefused = Object.entries(refusals).filter(([, e]) => !(e instanceof Unpr
 ok(!unrefused.length && fs.existsSync(valuable), "an install is refused, npm never started, where the rebuild's package folder leads out, holds an install folder, a shrinkwrap, an .npmrc line beside the core's two settings, the etc/npmrc npm would read as its global settings or a source not of npm's registry, and nothing outside is emptied", JSON.stringify(unrefused));
 const coreSettings = runOf("the core's .npmrc", () => write(lockRepo, ".packages/.npmrc", "# the core's own\nignore-scripts=true\nmin-release-age=7\n"));
 ok(!(coreSettings instanceof Error) && coreSettings[0]?.conclusion === "success", "the core's own .npmrc and a lock of npm's registry alone are installed", String(coreSettings?.message ?? ""));
-ok(row.blocking === 1 && row.other === 2 && row.score === 6 && mergedRow.blocking === null && mergedRow.twice === null,
-  "the rebuild's review in the posted form is read; the merged pull request's, with no host to read, is not read, never none");
+ok(row.blocking === 1 && row.fixBlocking === 2 && row.other === 2 && row.score === 6 && mergedRow.blocking === null && mergedRow.twice === null,
+  "the rebuild's review in the posted form is read, its first round's counts apart from its fix round's, whose blocking findings are kept beside them; the merged pull request's, with no host to read, is not read, never none", JSON.stringify(row));
 ok(same(reviewsOf([{ name: "a.md", body: "Security review: abc\n\nSome prose and no counts." }, { name: "b.md", body: "Code review: abc\n\nNo finding.\nScore: 9 of 10." }]), { read: 2, blocking: null, other: null, score: 9 })
   && same(reviewsOf([]), { read: 0, blocking: null, other: null, score: null }),
   "a review that declares no count makes the count not read, and no review at all is not read");
