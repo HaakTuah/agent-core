@@ -32,8 +32,8 @@ might attack: `floor/threat-model.md`.
   for the change as asked; one beyond it waits for a new yes.
   Reason: the yes keeps a session from widening its own mandate, a floor change made to get some other task through
   above all; it is never a second question about what the owner asked for.
-- A change to what runs with power (`tasks/reviews.md`, point 3) passes two security reviews instead, the security
-  reviewer's and the fallback reviewer's, each by a session that did not write it, a fresh one of the same tool
+- A change to what runs with power (`tasks/reviews.md`, point 3) passes two security reviews instead, the revision's
+  reviewer's and the second's, each by a session that did not write it, a fresh one of the same tool
   serving.
   - Save an action's pinned version alone (rule 17).
   - One that changes, of what runs with power, only comments and steps' names passes rule 8's one:
