@@ -519,8 +519,8 @@ function pushesIn(words) {
 // (a script joined to `env`'s `-S` (`-S'…'`, `-vS'…'`) or to an option's `=` (`--split-string=…`), none of a message,
 // read as one given apart, `env`'s `\_` as the space it splits at)
 const scriptPushes = (words, i) => {
-  const w = words[i].replace(/\\_/gu, " "), opt = /^--[a-z][\w-]*(?==\S)/u.exec(w)?.[0];
-  return /\s/u.test(w) && !w.replace(/^-[A-Za-z]*?S(?=\S)/u, "").replace(opt && !TEXTS.test(opt) ? `${opt}=` : "", "").startsWith("-")
+  const w = words[i].replace(/\\_/gu, " "), opt = /^--[a-z][\w-]*(?==)/u.exec(w)?.[0];
+  return /\s/u.test(w) && !w.replace(/^-[A-Za-z]*?S/u, "").replace(opt && !TEXTS.test(opt) ? `${opt}=` : "", "").startsWith("-")
     && !TEXT_OPTS.test(words[i - 1] ?? "") && !TEXTS.test(words[i - 1] ?? "") && /(?:^|[\s;|&(])(?:push|send-pack)(?:[\s;|&)]|$)/u.test(w);
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
@@ -1264,14 +1264,15 @@ function windowOf(parts, unsure, away, at, folders) {
 // (`folders`, placeOf's: a file written by its path that, as the disk holds it, lands in one of git's folders, through
 // a link or a folder git keeps its files in under another name, read from the start and from each folder a move leads
 // to, is no plain write, nor one that is a hard link, which may be a file of git's under another name; git's folders
-// read too for each repository a move or a git's `-C` leads to, whose push runs its own hooks; and any write a move
-// does not stay out for, or that a git beside it may turn into a link by putting files back (TREE_SUBS))
+// read too for each repository a move or a git's `-C` leads to, bare ones too, whose push runs its own hooks; and any
+// write a move does not stay out for, or that a git beside it may turn into a link by putting files back (TREE_SUBS)
+// or take into another repository by naming its folders (`--git-dir`, `--work-tree`))
 const hiddenIn = (parts, away, at, folders) => {
-  const moved = away || parts.some(movesOut) || parts.some(words => gitsOf(words).some(o => TREE_SUBS.has(o.next))), dirs = ledTo(parts, at);
+  const moved = away || parts.some(movesOut) || parts.some(words => gitsOf(words).some(o => TREE_SUBS.has(o.next) || o.named)), dirs = ledTo(parts, at);
   const hidden = parts.map(words => hiddenOf(words, moved)).find(Boolean);
   if (hidden) return hidden;
-  const led = folders.length ? [...new Set([...dirs.slice(1), ...parts.flatMap(gitsOf).flatMap(o => o.dirs).flatMap(c => dirs.map(d => path.resolve(d, c)))])] : [];
-  const all = [...folders, ...led.flatMap(d => { const [top] = revParse(d, ["--show-toplevel"]); return top ? gitFolders(top) : []; })];
+  const led = folders.length ? [...new Set([...dirs.slice(1), ...parts.flatMap(gitsOf).filter(o => o.dirs.length).flatMap(o => dirs.map(d => o.dirs.reduce((a, c) => path.resolve(a, c), d)))])] : [];
+  const all = [...folders, ...led.flatMap(gitFolders)];
   return writesOf(parts).files.some(t => dirs.some(d => inGit(real(path.resolve(d, t)), all))) ? HIDDEN : undefined;
 };
 const TREE_SUBS = new Set(["checkout", "switch", "restore", "reset", "stash", "merge", "pull", "rebase", "cherry-pick", "revert", "mv"]);
@@ -1827,9 +1828,9 @@ const startOf = input => path.resolve((typeof input.cwd === "string" && input.cw
 // start lies in, so another work tree of the project's repository is read as its own. Read only where the command
 // holds a `>`, the one way a plain word writes.)
 const revParse = (dir, args) => { const r = git(dir, ["rev-parse", "--path-format=absolute", ...args]); return r.status === 0 ? r.stdout.split("\n") : []; };
-function gitFolders(top) {
-  const [own, common] = revParse(top, ["--absolute-git-dir", "--git-common-dir"]);
-  return own && common ? [own, common, hooksOf(top, common)].map(d => real(d)) : [];
+function gitFolders(dir) {
+  const [own, common, bare, up] = revParse(dir, ["--absolute-git-dir", "--git-common-dir", "--is-bare-repository", "--show-cdup"]);
+  return own && common ? [own, common, hooksOf(bare === "true" ? own : path.resolve(dir, up ?? ""), common)].map(d => real(d)) : [];
 }
 function placeOf(input, root, command) {
   if (typeof command !== "string" || !command.includes(">")) return { away: false, folders: [] };
