@@ -1269,10 +1269,11 @@ function windowOf(parts, unsure, away, at, folders) {
 // to, is no plain write, nor one that is a hard link, which may be a file of git's under another name; git's folders
 // read too for each repository a move or a git's `-C` leads to, bare ones too, whose push runs its own hooks; and any
 // write a move does not stay out for, or that a git beside it may turn into a link by putting files back (TREE_SUBS)
-// or take into another repository by naming its folders (`--git-dir`, `--work-tree`) or by a `-C` the shell expands
-// (`~+/…`, `$PWD/…`), which the hook would read as written)
+// or take into another repository by naming its folders (`--git-dir`, `--work-tree`) or by a `-C` whose folder is no
+// plain one down from where it stands (staysOut: one the shell expands, `~+/…`, `$PWD/…`, or a `..` git takes after a
+// link where the hook would take it before))
 const hiddenIn = (parts, away, at, folders) => {
-  const moved = away || parts.some(movesOut) || parts.some(words => gitsOf(words).some(o => TREE_SUBS.has(o.next) || !plainOwn(o.next) || o.named || o.dirs.some(d => !/^[\w./-]+$/u.test(d)))), dirs = ledTo(parts, at);
+  const moved = away || parts.some(movesOut) || parts.some(words => gitsOf(words).some(o => TREE_SUBS.has(o.next) || !plainOwn(o.next) || o.named || !o.dirs.every(staysOut))), dirs = ledTo(parts, at);
   const hidden = parts.map(words => hiddenOf(words, moved)).find(Boolean);
   if (hidden) return hidden;
   const files = writesOf(parts).files;

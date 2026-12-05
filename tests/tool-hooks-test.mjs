@@ -796,9 +796,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const inner = path.join(dir, "inner");
   git(dir, "init", "-q", inner); git(inner, "config", "core.hooksPath", "h2"); fs.mkdirSync(path.join(inner, "h2"));
   git(dir, "init", "-q", "--bare", path.join(dir, "m")); fs.mkdirSync(path.join(dir, "q")); fs.renameSync(inner, path.join(dir, "q", "r"));
+  fs.symlinkSync(path.join(dir, "q", "r"), path.join(dir, "up"));
   const elsewhere = ["echo x > m/hooks/pre-push && git -C m push", "cd ./m && echo x > hooks/pre-push && git push", "echo x > m/config && git --git-dir=m push",
     "echo x > q/r/h2/pre-push && git -C q -C r push", "echo x > m/hooks/pre-push && git -C ~+/m push", "echo x > m/hooks/pre-push && git -C $PWD/m push",
-    "echo x > m/hooks/pre-push && git -C \"$PWD/m\" push", "echo x > m/hooks/pre-push && git -C ~/m push"].map(c => from(dir, c));
+    "echo x > m/hooks/pre-push && git -C \"$PWD/m\" push", "echo x > m/hooks/pre-push && git -C ~/m push",
+    "echo x > q/r/h2/pre-push && git -C up/../r push", "echo x > q/r/h2/pre-push && git -C up -C .. -C r push"].map(c => from(dir, c));
+  fs.rmSync(path.join(dir, "up"));
   fs.renameSync(path.join(dir, "q", "r"), inner); fs.rmSync(path.join(dir, "q"), { recursive: true }); fs.rmSync(path.join(dir, "m"), { recursive: true });
   elsewhere.push(...["cd ./inner && echo x > h2/pre-push && git push", "echo x > inner/h2/pre-push && git -C inner push",
     "git checkout HEAD~1 -- lk && echo x > lk/pre-push && git push", "git restore --source=HEAD~1 lk && echo x > lk/pre-push && git push", "git co HEAD~1 -- lk && echo x > lk/pre-push && git push",
