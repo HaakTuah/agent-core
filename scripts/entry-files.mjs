@@ -180,7 +180,7 @@ const loadsBy = (text, key, loads, mend) => {
   return loads(value) ? null : ownMend`its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
 // A file's text without its fenced blocks and HTML comments, which pull in nothing.
-const live = text => String(text).replace(/<!--[\s\S]*?(?:-->|$)/gu, "").replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gmu, "");
+const live = text => String(text).replace(/<!--[\s\S]*?(?:-->|$)/gu, "").replace(/^[ \t]*(```|~~~)[^\n\r\u2028\u2029]*(?:\r\n|[\n\r\u2028\u2029])[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gmu, "");
 
 // Each entry file: its tool, the paths it pulls in (each from the root), the line that pulls in one, and why its tool
 // would not load it at every session's start, with the mend (null where it would).
@@ -189,7 +189,7 @@ export const ENTRY = [
   { file: ENTRY_FILES.kiro, tool: "Kiro", line: p => `#[[file:${p}]]`, pulls: text => [...live(text).matchAll(/#\[\[file:([^\]:]+)\]\]/gu)].map(m => m[1].trim()), // (a line range pulls in part of a file, never the whole)
     off: text => loadsBy(text, "inclusion", v => v === undefined || v === "always", `set inclusion: always in its front matter, once, or, where it has none, open the file with ---, inclusion: always, --- on three lines`) },
   { file: ENTRY_FILES.antigravity, tool: "Antigravity", line: p => `@[${path.posix.basename(p)}](${path.posix.relative(path.posix.dirname(ENTRY_FILES.antigravity), p)})`,
-    pulls: text => [...live(text).matchAll(/@\[[^\]\n]*\]\(([^)\s]+)\)/gu)].map(m => path.posix.join(path.posix.dirname(ENTRY_FILES.antigravity), m[1])),
+    pulls: text => [...live(text).matchAll(/@\[[^[\]\n]*\]\(([^()\s]+)\)/gu)].map(m => path.posix.join(path.posix.dirname(ENTRY_FILES.antigravity), m[1])),
     off: text => loadsBy(text, "trigger", v => v === "always_on", `set trigger: always_on in its front matter, once, or, where it has none, open the file with ---, trigger: always_on, --- on three lines`) },
 ];
 

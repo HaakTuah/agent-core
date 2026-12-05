@@ -202,6 +202,9 @@ export function leftFor(tool, has, config = null, at = "checks/licences.json") {
   return left;
 }
 
+// A text without the line ends ("\n" or "\r\n") it ends in, read from its end.
+const withoutLineEnds = text => { let e = text.length; while (text[e - 1] === "\n") e -= text[e - 2] === "\r" ? 2 : 1; return text.slice(0, e); };
+
 // The manifest's text with the row written: in place of the one that stands, or after the last row of its slots.
 // Its line ends are the manifest's own, "\r\n" where it holds them.
 export function written(manifest, row) {
@@ -210,7 +213,7 @@ export function written(manifest, row) {
   const slots = lines.findIndex(l => /^## Slots\s*$/u.test(l));
   let last = slots;
   for (let i = slots + 1; slots >= 0 && i < lines.length && !lines[i].startsWith("## "); i++) if (lines[i].startsWith("| *")) last = i;
-  if (last < 0) return `${manifest.replace(/(?:\r?\n)*$/u, "")}${end}${end}## Slots${end}| Slot | Here |${end}| --- | --- |${end}${line}${end}`;
+  if (last < 0) return `${withoutLineEnds(manifest)}${end}${end}## Slots${end}| Slot | Here |${end}| --- | --- |${end}${line}${end}`;
   lines.splice(last + 1, 0, line);
   return lines.join(end);
 }
