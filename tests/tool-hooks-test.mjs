@@ -535,14 +535,15 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     `an input of ${HOOK_BYTES} bytes is read, one a byte past it is refused once by a safety hook and lets the stop end, and the bound is the shared reader's (scripts/own-read.mjs)`, bounded.map(x => `${x.status} ${x.stdout} ${x.stderr}`).join(" / "));
   // (the input itself counts, so lists nested DEEPEST - 1 deep in it stand at DEEPEST)
   const nest = n => `${"[".repeat(n)}${"]".repeat(n)}`;
-  // (the last, brackets in a string after an escaped quote, which count for nothing)
+  // (the last two: brackets in a string after an escaped quote, which count for nothing, and two lists DEEPEST deep side
+  // by side, each closing bracket a level back)
   const deep = [raw(t.edit, plain({}, nest(DEEPEST - 1))), raw(t.edit, plain({}, nest(DEEPEST))), raw(t.edit, plain({}, nest(DEEPEST))),
-    raw(t.edit, plain({}, JSON.stringify(`"${"[{".repeat(DEEPEST)}`)))];
+    raw(t.edit, plain({}, JSON.stringify(`"${"[{".repeat(DEEPEST)}`))), raw(t.edit, plain({}, `[${nest(DEEPEST - 2)},${nest(DEEPEST - 2)}]`))];
   const unnamedDeep = JSON.stringify({ session_id: id, cwd: dir, tool_name: "Edit", tool_input: { x: "" } }).replace('"x":""', `"x":${nest(100_000)}`);
   const deeper = [raw(t.edit, unnamedDeep), raw(t.edit, unnamedDeep)];
-  ok(deep[0].status === 0 && deep[1].status === 2 && /passed it \(one nested past 200 deep\)/.test(deep[1].stderr) && deep[2].status === 0 && deep[3].status === 0 && DEEPEST === GUARDS_DEEPEST
-    && deeper[0].status === 2 && /could not read what the tool passed it/.test(deeper[0].stderr) && deeper[1].status === 0,
-    "an input nested DEEPEST deep is read, one nested deeper is refused once, however deep, brackets in a string count for nothing, and DEEPEST is the core's own (scripts/guards.mjs)", [...deep, ...deeper].map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
+  ok(deep[0].status === 0 && deep[1].status === 2 && /passed it \(one nested past 200 deep\)/.test(deep[1].stderr) && deep[2].status === 0 && deep[3].status === 0 && deep[4].status === 0 && DEEPEST === GUARDS_DEEPEST
+    && deeper[0].status === 2 && /passed it \(one nested past 200 deep\)/.test(deeper[0].stderr) && deeper[1].status === 0,
+    "an input nested DEEPEST deep is read, one nested deeper is refused once, however deep, brackets in a string count for nothing, a closing one goes a level back, and DEEPEST is the core's own (scripts/guards.mjs)", [...deep, ...deeper].map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
   const unnamed = { session_id: id, cwd: dir, tool_name: "Edit", tool_input: {} };
   const named = [run(t.edit, unnamed), run(t.edit, unnamed)];
   ok(named[0].status === 2 && /names no file/.test(named[0].stderr) && named[1].status === 0, "an edit that names no file is refused once, then goes through", named.map(x => `${x.status} ${x.stderr}`).join(" / "));
