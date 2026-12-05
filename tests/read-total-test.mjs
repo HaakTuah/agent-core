@@ -1,7 +1,9 @@
 // Tests for the total read (scripts/read-total.mjs; tasks/cleaning.md, "A cut or a join lowers the total read"; #469):
 // on a small core held in memory, a cut that lets a kind of task read less passes the three conditions, and one that
 // makes a reader read more, that raises the sum, or that leaves a reader without a file it read fails, each saying its
-// mend, save a file the description says was never needed; a change that adds or takes out no file is no cut. And on
+// mend, save a file the description says was never needed; a change that adds or takes out no file is no cut. A
+// project's half is read beside the core's, and a split by place is held to the two halves' sum and the third
+// condition alone (#1778). And on
 // the core's own history and tree, the script runs and fails a call it does not know with its mend.
 //
 //   node tests/read-total-test.mjs
@@ -100,6 +102,31 @@ ok(entryBefore.readers.get("the role builder, at its start").files.includes("AGE
 const ranked = candidates(memory(core), given);
 ok(ranked.length === 1 && ranked[0][0] === "tasks/screens.md" && JSON.stringify(ranked[0][1]) === JSON.stringify(["polish", "screen"]) && ranked[0][2] === 2 * Buffer.byteLength(core["tasks/screens.md"]),
   "a file two kinds of task open is a candidate, with its kinds and what the readers read of it", JSON.stringify(ranked));
+
+// (a project's half (#1778): the core's own folder, 60 rules of which the last 20 a project reads, sent there by a
+// pointer in its start's module; the split moves those 20 to a module of tasks/, the pointer with them)
+const placed = { ...core, "AGENTS.md": text("# A", "agents", 10),
+  "roles/shared/work.md": text("# W\n\nRead at the start of every task. The rules of a rule: `core-changes/rules.md`.", "work", 40),
+  "core-changes/rules.md": text("# R\n\nRead in the core by a builder of a rule: the kind `rule`.", "rules", 60) };
+const placedBefore = total(memory(placed), given), start = placedBefore.project.readers.get("a project's role builder, at its start");
+ok(start.files.includes("core-changes/rules.md") && !start.files.includes("AGENTS.md") && placedBefore.readers.get("the role builder, at its start").files.includes("AGENTS.md")
+  && !placedBefore.project.kinds.includes("rule") && placedBefore.kinds.includes("rule") && ![...placedBefore.project.readers.keys()].some(n => / of [0-9a-f]{7}$/.test(n)),
+  "a project's half reads the core's own folder where a file it reads sends it there, not the core's entry file, no kind the core's own folder alone names, and no merged pull request", JSON.stringify(start.files));
+const split = to => ({ ...placed, "roles/shared/work.md": text("# W\n\nRead at the start of every task.", "work", 40),
+  "core-changes/rules.md": text("# R\n\nRead in the core by a builder of a rule: the kind `rule`.", "rules", 40), [to]: text("# T\n\nRead when a rule is written: the kind `rule`.", "rules", 20, 40) });
+const afterOf = texts => { const head = total(memory(texts), given, placedBefore); return [total(memory(placed), given, head), head]; };
+const NEVER = "Never needed: `core-changes/rules.md`, for a project's readers, whose lines for a project moved to `tasks/rules.md`.";
+got = conditions(...afterOf(split("tasks/rules.md")), NEVER);
+const [splitBase, splitHead] = afterOf(split("tasks/rules.md"));
+ok(got.cut && got.split && !got.failures.length && splitHead.readers.get("a builder's task of the kind rule").opens > splitBase.readers.get("a builder's task of the kind rule").opens
+  && splitHead.sum + splitHead.project.sum < splitBase.sum + splitBase.project.sum && splitHead.sum > splitBase.sum,
+  "a split by place, a project's lines moved out of the core's own folder, passes where the two halves' sum goes down, though the core's half and a reader of it read more", got.failures.join("\n"));
+got = conditions(...afterOf(split("tasks/rules.md")));
+ok(got.split && got.failures.some(f => /a project's role builder, at its start no longer reads core-changes\/rules\.md/.test(f)) && said(got.failures),
+  "a split by place is still held to the third condition: a project's reader that loses a file it read fails, saying the mend", got.failures.join("\n"));
+got = conditions(...afterOf(split("core-changes/more.md")), NEVER);
+ok(got.cut && !got.split && got.failures.some(f => /a builder's task of the kind rule reads more/.test(f)),
+  "a split within one place is a cut like any, held to the second condition too", got.failures.join("\n"));
 
 // (the core's own: its history gives tasks with their paths, and the script runs on its tree)
 const own = tasks("HEAD", 3);

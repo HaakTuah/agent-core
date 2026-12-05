@@ -2,10 +2,13 @@
 // file opened a cost of its own. Its readers: each role's start, each kind of task, and the builder and reviewer of each
 // of the last 30 merged pull requests, each reading AGENTS.md, its start with each tool's start part (as size.mjs counts
 // it) and what its kind or changed paths call for (reading.mjs); the starts and kinds are readers beside the tasks so
-// that a cut that helps a kind no recent pull request was of still counts. With --compare, on a cut or a join (CUT, cuts below) it
-// fails unless the sum goes down, no reader reads more, and none loses a file that still stands, save one a line
-// `Never needed:` of the description (PR_BODY) names and says why; a move between two files that both stand is not seen,
-// and stays with the reviews. --candidates lists the files several kinds open, most read first, for the core's audit.
+// that a cut that helps a kind no recent pull request was of still counts. Beside it, a project's half: the same roles'
+// starts and kinds as a project's copy reads them, `core-changes/` left out and every file of it that they name counted,
+// and no merged pull request, the core's history being no project's (#1778). With --compare, on a cut or a join (CUT,
+// cuts below) it fails unless the two halves' sum goes down, no reader of either reads more, and none loses a file that
+// still stands, save one a line `Never needed:` of the description (PR_BODY) names and says why; a split by place
+// (cuts below) is held to the sum and the last alone (core-changes/rules.md, "A file is taken or left whole"); a move
+// between two files that both stand is not seen, and stays with the reviews. --candidates lists the files several kinds open, most read first, for the core's audit.
 // It reads the core's own repository alone: in a project's copy it says so and decides nothing. It reads only, git's
 // settings that run commands off; what it reads of a pull request is data, held to LIMITS, its names printed safe.
 //
@@ -17,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { counted } from "./file-size.mjs";
-import { FLOOR, FLOOR_WHEN, STEPS, budget, gather, kindsOf, reading, shown, textOf } from "./reading.mjs";
+import { FLOOR, FLOOR_WHEN, HERE, STEPS, budget, gather, kindsOf, reading, shown, taken, textOf } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
@@ -119,19 +122,30 @@ export const ENTRY = "AGENTS.md";
 // A reading's files: the entry file, the parts each tool reads at the start, every tool's, as scripts/size.mjs counts
 // a start, and what the role and the task call for.
 const filesOf = (lib, r) => (r.error ? [] : [ENTRY, ...r.start, ...Object.entries(lib.modules).filter(([, w]) => w?.start && (w.tools.length || w.others.length)).map(([f]) => f), ...r.task.map(c => c.file)]);
+// The path of a project's copy of the core, as reading.mjs takes the core's rules in one (`taken`).
+const COPY = "core/";
+// A project's reading of the same files: not the core's entry file, which a project's sessions read only as the core's
+// text, and each file of the core's own folder (HERE) that one of them names in backticks, where a project's session is
+// sent by a pointer though the reading script leaves the folder out (#1778).
+const SENT = new RegExp(`\`(${HERE}/[^\`\\s]+\\.md)\``, "gu");
+const theirs = (t, files) => { const own = files.filter(f => f !== ENTRY); return [...new Set([...own, ...own.flatMap(f => [...(t.read(f) ?? "").matchAll(SENT)].map(m => m[1]))])]; };
+// The place a file stands in, by its folder (core-changes/rules.md, "Where a file stands says whom it is for"): the
+// core alone, a project alone, or every project and the core.
+export const placeOf = f => (f.startsWith(`${HERE}/`) ? "core" : f.startsWith("setup/") ? "project" : "shared");
 
-// The total on a tree for the tasks given: { sum, readers: Map(name → { files, bytes, opens, cost }), named: Set, read,
-// roles, kinds }. `like`, a total of the other side, adds its roles and kinds, so that one either side lacks is read
-// on both, as what it reads where its file or its kind's last module is gone. Its readers' changed paths are tried on
+// The total on a tree for the tasks given: { sum, readers: Map(name → { files, bytes, opens, cost }), project: { sum,
+// readers, kinds }, named: Set, read, roles, kinds }, `sum` and `readers` the core's half. `like`, a total of the other
+// side, adds its roles and kinds, so that one either side lacks is read on both, as what it reads where its file or its
+// kind's last module is gone. Its readers' changed paths are tried on
 // the path patterns within `steps`, a budget the tree spends alone, whatever another tree spent; past them it fails,
 // since a reading that takes every pattern left as matching weighs no cut or join.
 export function total(t, given, like = null, steps = LIMITS.steps) {
-  const lib = gather(t.read, t.list), readers = new Map();
+  const all = gather(t.read, t.list), lib = taken(all, new Set()), mine = taken(all, new Set(), COPY), readers = new Map();
   // (the names the rule files give, the files a role's start line names and each module's kinds, paths and tools,
   // counted before any is read, since the reading script's work grows with them beyond a straight line)
-  const names = Object.values(lib.roles).reduce((n, r) => n + (r.start?.length ?? 0), 0) + Object.values(lib.modules).reduce((n, w) => n + (w ? w.kinds.length + w.paths.length + w.tools.length + w.others.length : 0), 0);
+  const names = Object.values(all.roles).reduce((n, r) => n + (r.start?.length ?? 0), 0) + Object.values(all.modules).reduce((n, w) => n + (w ? w.kinds.length + w.paths.length + w.tools.length + w.others.length : 0), 0);
   if (names > LIMITS.names) throw new Error(ownMend`the rule files give ${names} names (the files a role reads at its start, and each module's kinds, paths and tools), past the ${LIMITS.names} the total read reads. Mend: keep each rule file's opening to the few kinds, paths and tools that read it, and each role's start line to the files it reads`);
-  const files = Object.keys(lib.roles).length + Object.keys(lib.modules).length, many = kindsOf(lib).size;
+  const files = Object.keys(all.roles).length + Object.keys(all.modules).length, many = kindsOf(all).size;
   if (files > LIMITS.files || many > LIMITS.kinds) throw new Error(ownMend`the rule files name ${files} files and ${many} kinds of task, past the ${LIMITS.files} files and ${LIMITS.kinds} kinds the total read reads. Mend: keep the rule files to what the core holds, a module for each subject, each naming the few kinds of task that read it`);
   const roles = [...new Set([...Object.values(lib.roles).map(r => r.name), ...(like?.roles ?? [])])].sort();
   const kinds = [...new Set([...kindsOf(lib).keys(), ...(like?.kinds ?? [])])].sort();
@@ -140,9 +154,14 @@ export function total(t, given, like = null, steps = LIMITS.steps) {
   const within = budget(steps);
   for (const task of given) for (const role of READERS.filter(r => roles.includes(r))) readers.set(`the ${role} of ${task.id}`, cost(t, filesOf(lib, reading(lib, { role, paths: task.paths, within }))));
   if (within.over) throw new Error(ownMend`the rule files' path patterns, tried on the paths of the ${given.length} merged pull requests read, take more than the ${steps} steps the total read gives one tree. Mend: keep each module's opening to the few path patterns that call it; where the merged pull requests' own paths take the base past them too, raise LIMITS.steps in scripts/read-total.mjs in this pull request`);
-  const sum = [...readers.values()].reduce((s, c) => s + c.cost, 0);
-  const named = new Set([ENTRY, FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib.roles), ...Object.keys(lib.modules)].filter(f => t.size(f) !== null));
-  return { sum, readers, named, read: t.read, roles, kinds };
+  // (a project's half: the same roles, and the kinds its modules name, with the other side's)
+  const project = { readers: new Map(), kinds: [...new Set([...kindsOf(mine).keys(), ...(like?.project.kinds ?? [])])].sort() };
+  for (const role of roles) project.readers.set(`a project's role ${role}, at its start`, cost(t, theirs(t, filesOf(mine, { ...reading(mine, { role }), task: [] }))));
+  for (const kind of project.kinds) project.readers.set(`a project's builder's task of the kind ${kind}`, cost(t, theirs(t, filesOf(mine, reading(mine, { role: "builder", kinds: [kind] })))));
+  const sumOf = m => [...m.values()].reduce((s, c) => s + c.cost, 0);
+  project.sum = sumOf(project.readers);
+  const named = new Set([ENTRY, FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(all.roles), ...Object.keys(all.modules)].filter(f => t.size(f) !== null));
+  return { sum: sumOf(readers), readers, project, named, read: t.read, roles, kinds };
 }
 
 const kb = n => `${(n / 1024).toFixed(1)} KB`;
@@ -158,8 +177,9 @@ function standIn(mine, there) {
 }
 const moved = s => s.hit >= CUT.lines && s.share >= CUT.share;
 
-// The files added and taken out that make a cut or a join: { added, gone }, each [file], renames and new or dropped
-// text left out (CUT).
+// The files added and taken out that make a cut or a join: { added, gone, byPlace }, each [file], renames and new or
+// dropped text left out (CUT); `byPlace`, the files added whose folder is another place than the base's file that held
+// the most of their text (placeOf; #1778).
 export function cuts(base, head) {
   const added = [...head.named].filter(f => !base.named.has(f)), gone = [...base.named].filter(f => !head.named.has(f));
   const of = new Map([...added.map(f => [`+${f}`, linesOf(head.read(f))]), ...gone.map(f => [`-${f}`, linesOf(base.read(f))])]);
@@ -170,9 +190,13 @@ export function cuts(base, head) {
   const sharing = a => [...new Set([...of.get(`+${a}`)].flatMap(l => holders.get(l) ?? []))];
   const renamed = new Set(added.flatMap(a => sharing(a).filter(g => rename(a, g)).flatMap(g => [a, g])));
   const baseAll = allOf([...base.named].map(f => base.read(f))), headAll = allOf([...head.named].map(f => head.read(f)));
+  const cut = added.filter(a => !renamed.has(a) && moved(standIn(of.get(`+${a}`), baseAll)));
+  // (the base's file that held the most of an added file's sentences, the first by name where two hold as many)
+  const from = a => [...base.named].sort().map(f => [f, standIn(of.get(`+${a}`), linesOf(base.read(f))).hit]).reduce((m, x) => (x[1] > m[1] ? x : m), [null, 0])[0];
   return {
-    added: added.filter(a => !renamed.has(a) && moved(standIn(of.get(`+${a}`), baseAll))),
+    added: cut,
     gone: gone.filter(g => !renamed.has(g) && moved(standIn(of.get(`-${g}`), headAll))),
+    byPlace: cut.filter(a => { const f = from(a); return f !== null && placeOf(f) !== placeOf(a); }),
   };
 }
 
@@ -189,22 +213,26 @@ export function neverNeeded(body) {
   return out;
 }
 
-// The three conditions, as failures each with its mend: [] where they hold, or where the change is no cut or join.
+// The three conditions, as failures each with its mend: [] where they hold, or where the change is no cut or join. They
+// weigh the two halves together, the core's and a project's; a split by place, where every file added is one and none
+// is taken out, is held to the first and the third alone (core-changes/rules.md, "A file is taken or left whole").
+export const both = t => t.sum + t.project.sum;
+const list = names => names.map(shown).join(", ");
+// (what a cut or a join does, as its failure says it)
+const howOf = (added, gone) => [added.length ? `adds ${list(added)}, holding text the base's files held` : "", gone.length ? `takes out ${list(gone)}, its text standing in another` : ""].filter(Boolean).join(", and ");
 export function conditions(base, head, body = "") {
-  const { added, gone } = cuts(base, head);
+  const { added, gone, byPlace } = cuts(base, head);
   if (!added.length && !gone.length) return { cut: false, failures: [] };
-  const never = neverNeeded(body), list = names => names.map(shown).join(", ");
-  const failures = [];
-  const how = `${added.length ? `adds ${list(added)}, holding text the base's files held` : ""}${added.length && gone.length ? ", and " : ""}${gone.length ? `takes out ${list(gone)}, its text standing in another` : ""}`;
-  if (head.sum >= base.sum) failures.push(ownMend`this pull request ${how}, a cut or a join, and the total read does not go down: ${kb(base.sum)} before, ${kb(head.sum)} after. Mend: cut or join the files along a seam where some reader reads less (tasks/cleaning.md, "A cut or a join lowers the total read"), or leave the text where it stood`);
-  const none = { files: [], bytes: 0, opens: 0, cost: 0 };
-  for (const [name, b] of base.readers) {
-    const h = head.readers.get(name) ?? none;
-    if (h.cost > b.cost) failures.push(ownMend`${shown(name)} reads more after this cut or join: ${kb(b.bytes)} in ${b.opens} files before, ${kb(h.bytes)} in ${h.opens} after. Mend: move what it reads back where it read it, or cut along another seam, so that no reader reads more`);
+  const never = neverNeeded(body), failures = [], how = howOf(added, gone);
+  if (both(head) >= both(base)) failures.push(ownMend`this pull request ${how}, a cut or a join, and the total read does not go down, the core's half and a project's together: ${kb(both(base))} before, ${kb(both(head))} after. Mend: cut or join the files along a seam where some reader reads less (tasks/cleaning.md, "A cut or a join lowers the total read"), or leave the text where it stood`);
+  const none = { files: [], bytes: 0, opens: 0, cost: 0 }, split = !gone.length && byPlace.length === added.length;
+  for (const [name, b] of [...base.readers, ...base.project.readers]) {
+    const h = head.readers.get(name) ?? head.project.readers.get(name) ?? none;
+    if (h.cost > b.cost && !split) failures.push(ownMend`${shown(name)} reads more after this cut or join: ${kb(b.bytes)} in ${b.opens} files before, ${kb(h.bytes)} in ${h.opens} after. Mend: move what it reads back where it read it, or cut along another seam, so that no reader reads more`);
     const lost = b.files.filter(f => head.named.has(f) && !h.files.includes(f) && !never.has(f));
     if (lost.length) failures.push(ownMend`${shown(name)} no longer reads ${list(lost)}, which it read before and which still stands. Mend: have the reading script call it for that reader again, or, where that reader never needed it, add to the description a line \`Never needed:\` naming it in backticks and saying why, then push`);
   }
-  return { cut: true, failures };
+  return { cut: true, split, failures };
 }
 
 // The files several kinds of task open, each with the kinds and the bytes all the readers read of it, most first: the
@@ -249,11 +277,14 @@ if (guard(import.meta.url)) {
   if (args.includes("--compare")) {
     const first = total(tree(rev), given), after = total(tree(), given, first), before = total(tree(rev), given, after);
     console.log(`the total read, each role's start, each kind of task and ${given.length} merged pull requests each read by its builder and its reviewer: ${kb(before.sum)} on the base, ${kb(after.sum)} here`);
-    const { cut, failures } = conditions(before, after, process.env.PR_BODY);
+    console.log(`a project's half, each role's start and each kind of task as a project's copy reads them: ${kb(before.project.sum)} on the base, ${kb(after.project.sum)} here; the two together ${kb(both(before))} on the base, ${kb(both(after))} here`);
+    const { cut, split, failures } = conditions(before, after, process.env.PR_BODY);
     if (!cut) { console.log("ok   no file the reading script names is added with text the base held, or taken out with its text standing in another: no cut or join to hold to the three conditions"); process.exit(0); }
     for (const f of failures) console.error(safe(`FAIL: ${f}`));
     if (failures.length) process.exit(1);
-    console.log("ok   a cut or a join: the sum goes down, no reader reads more, and none loses a file it read");
+    console.log(split
+      ? "ok   a split by place: the two halves' sum goes down, and no reader loses a file it read"
+      : "ok   a cut or a join: the two halves' sum goes down, no reader reads more, and none loses a file it read");
     process.exit(0);
   }
   const now = total(tree(), given);
