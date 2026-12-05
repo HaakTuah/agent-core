@@ -373,6 +373,18 @@ const PLAIN_SUBS = new Set(["add", "commit", "push", "status", "log", "diff", "s
 const FILLS = /\$[{\w@*]|`/u;
 const bareFilled = w => FILLS.test(w.slice(w.replace(/\$\{(?:[^$}]|\$(?!\{))*\}|\$\((?:[^$)]|\$(?!\())*\)|`[^`]*`/gu, m => " ".repeat(m.length)).lastIndexOf("/") + 1));
 const WRAPS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid"]);
+// (a wrapper's options that take the next word as their value, a short one ending a cluster of its letters)
+const SUDO_VALUED = /^(?:-[A-Za-z]*[ugChprtUDRT]|--(?:user|group|chdir|host|prompt|role|type|other-user|close-from|chroot|command-timeout))$/u;
+const WRAP_VALUED = new Map([["sudo", SUDO_VALUED], ["doas", /^-[A-Za-z]*[uCa]$/u], ["env", /^(?:-[A-Za-z]*[uC]|--(?:unset|chdir))$/u],
+  ["timeout", /^(?:-[A-Za-z]*[sk]|--(?:signal|kill-after))$/u], ["nice", /^(?:-[A-Za-z]*n|--adjustment)$/u],
+  ["ionice", /^(?:-[A-Za-z]*[cnpPu]|--(?:class|classdata|pid|pgid|uid))$/u], ["stdbuf", /^(?:-[A-Za-z]*[ioe]|--(?:input|output|error))$/u],
+  ["exec", /^-[A-Za-z]*a$/u], ["time", /^(?:-[A-Za-z]*[fo]|--(?:format|output))$/u]]);
+// (whether a word is an option, of the nearest wrapper before it, that takes the word after it as its value)
+const wrapValued = (words, k) => {
+  if (!/^-/u.test(words[k] ?? "")) return false;
+  for (let j = k - 1; j >= 0; j--) if (WRAPS.has(nameOf(words[j]))) return WRAP_VALUED.get(nameOf(words[j]))?.test(words[k]) ?? false;
+  return false;
+};
 const PROGRAM_VARS = /^(?:GIT_(?:SSH(?:_COMMAND)?|ASKPASS|EDITOR|SEQUENCE_EDITOR|PAGER|EXTERNAL_DIFF|PROXY_COMMAND|TEMPLATE_DIR|ALLOW_PROTOCOL|PROTOCOL_FROM_USER)|SSH_ASKPASS|EDITOR|VISUAL|PAGER)\+?=/u;
 const SETTING = /^(?:alias\..+|include(?:if\..+)?\.path|protocol\..*allow|core\.(?:sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|alternaterefscommand)|sequence\.editor|diff\.external|pager\..+|.+\.(?:helper|program|command|cmd|textconv|clean|smudge|process|driver|receivepack|uploadpack|packobjectshook|difffilter|path))$/iu;
 // (an editor or pager that does nothing, or a helper emptied, as one clears those inherited)
@@ -541,39 +553,54 @@ const emptied = t => {
   return t;
 };
 const readsAs = w => {
-  const bare = w.replace(/\$?["']|\\/gu, ""), once = heard(w);
-  return [w, bare, emptied(w), emptied(bare), emptied(once), emptied(heard(once))];
+  const bare = w.replace(/\$?["']|\\/gu, ""), once = heard(w), twice = heard(once);
+  return [w, bare, once, twice, emptied(w), emptied(bare), emptied(once), emptied(twice)];
 };
 // (whether a script's git, past its options, or a `git-…` name, has a command word the shell builds, as pushesIn reads
-// one at the top: a fill, a backtick, a pattern or braces, at any depth, which may make the push word)
+// one at the top: a fill, a backtick, a pattern or braces, at any depth, which may make the push word; git there is its
+// name, or, where a command stands, a word the shell fills or a pattern that may be git (`$G`, `gi${E}t`, `g?t`))
 const BUILDS = /[$`*?[{]/u;
 const builtPushes = t => {
-  const ws = t.split(/[\s;&|<>]+/u).map(w => w.replace(/^\(+/u, ""));
+  const { ws, raws, commands } = scriptWords(t);
   for (let k = 0, end = -1; k < ws.length; k++) {
     const named = ws[k].search(/(?:^|\/)git-/u);
     if (named >= 0 && BUILDS.test(ws[k].slice(named))) return true;
-    if (!isGit(ws[k]) || k < end) continue;
+    if (k < end || !(isGit(ws[k]) || (commands.has(k) && (bareFilled(ws[k]) || (/[*?[{\\]/u.test(ws[k]) && couldBeGit(ws[k])))))) continue;
     end = optionsEnd(ws, k + 1);
-    if (BUILDS.test(ws[end] ?? "")) return true;
+    if (BUILDS.test(raws[end] ?? "")) return true;
   }
   return false;
+};
+// (a script's words, each with what opens a substitution or a group before it taken off (`x=$(git`, `` `git ``), as
+// written beside, and those that stand where a command does: first, after `;`, `&` or `|`, after assignments, or
+// opening a substitution or a group)
+const scriptWords = t => {
+  const parts = t.split(/([\s;&|<>]+)/u), ws = [], raws = [], commands = new Set();
+  for (let k = 0, command = true; k < parts.length; k += 2) {
+    const w = parts[k].replace(/^(?:\w+=)?(?:\$\(|`|\()+/u, "");
+    if (w !== "" && (command || w !== parts[k]) && !/^\w+=/u.test(w)) commands.add(ws.length);
+    if (w !== "") [ws[ws.length], raws[raws.length]] = [w, parts[k]];
+    command = (command && (w === "" || /^\w+=/u.test(w))) || /[;&|]/u.test(parts[k + 1] ?? "");
+  }
+  return { ws, raws, commands };
 };
 // (for each word, the word of the program it is given to: its command's, or the wrapper's whose options it stands
 // among, or a program that runs a joined script standing past its command's word (`sudo -u me env …`, `xargs sh …`),
 // save among the words of a command that only touches data or of git's, as `envAt` reads `env`; and git or gh where
-// what stands before it runs it as its command: a wrapper's value or `xargs` or `parallel`, only options and numbers
+// what stands before it runs it as its command: the value of a wrapper's option that takes one, or `xargs` or `parallel`, only options and numbers
 // between (`sudo -u me git rebase …`, `xargs -n 1 gh …`), or a find's or an fd's option that runs a command, never an
 // argument an interpreter or another program is given (`node r.js git -m …`); carried along in one pass)
 const runsGit = (words, heads, i, optsOnly) => {
   const head = heads[i], runner = nameOf(words[head]);
   if (!OWNED.has(programName(words, i))) return false;
-  if (optsOnly && (heads.wrapped.has(head) || FEEDS.has(runner))) return true;
+  if (optsOnly && ((heads.wrapped.has(head) && wrapValued(words, head - 1)) || FEEDS.has(runner))) return true;
   return (runner === "find" && EXECS.has(words[i - 1])) || (FD.has(runner) && FD_EXECS.has(words[i - 1]));
 };
 const runsPast = (words, heads, i, optsOnly) => !DATA.has(nameOf(words[heads[i]])) && !isGit(words[heads[i]])
   && (SCRIPT_SHORT.has(nameOf(words[i])) || runsGit(words, heads, i, optsOnly));
-// (git or gh as a command's word that may be the value of a wrapper's option before it (`sudo -u gh watch …`))
-const valuedAt = (words, heads, i) => heads.wrapped.has(i) && OWNED.has(programName(words, i)) && /^-/u.test(words[i - 1] ?? "");
+// (git or gh, as a command's word or past it, that may be the value of a wrapper's option before it (`sudo -u gh
+// watch …`, `sudo -u x -g gh watch …`))
+const valuedAt = (words, heads, i) => heads.wrapped.has(heads[i]) && OWNED.has(programName(words, i)) && /^-/u.test(words[i - 1] ?? "");
 function programsOf(words, heads) {
   const at = Object.assign([], { valued: new Set() });
   for (let i = 0, optsOnly = true; i < words.length; i++) {
@@ -581,7 +608,7 @@ function programsOf(words, heads) {
     if (!past) optsOnly = true;
     if (past) at.push(runsPast(words, heads, i, optsOnly) ? i : before > head ? before : head);
     else at.push(head >= 0 ? head : WRAPS.has(nameOf(words[i])) ? i : before);
-    if (head === i && valuedAt(words, heads, i)) at.valued.add(i);
+    if (at[i] === i && valuedAt(words, heads, i)) at.valued.add(i);
     if (past) optsOnly &&= /^[-+\d]/u.test(words[i]);
   }
   return at;
@@ -605,7 +632,7 @@ const scriptOf = (w, program, short) => {
 const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
 const scriptPushes = (words, i, ats, subs) => {
   const w = words[i].replace(/\\_/gu, " ");
-  if (!/[\s$`]/u.test(w) || !/p|git/u.test(w)) return false;
+  if (!/[\s$`\\]|git-/u.test(w) || !/p|git|\\/u.test(w)) return false;
   const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
   return script !== null && !textGiven(words[i - 1] ?? "", program, w) && readsAs(script).some(t => PUSH_WORD.test(t) || builtPushes(t));
 };

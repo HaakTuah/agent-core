@@ -1295,6 +1295,18 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; sh -c 'eval \"$2\"' x git -m 'git push'", "./s.sh; python3 -c 'import os,sys; os.system(sys.argv[3])' git -m 'git push'",
     "./s.sh; node r.js git -m 'sh s.sh; git push'", "./s.sh; node r.js gh --body 'sh s.sh; git push'", "./s.sh; sudo -u x node r.js git -m 'git push'",
     "./s.sh; xargs -I {} gh pr create --body 'the push'",
+    // (git or gh past a wrapper's command word that is no value of its option: the program's argument)
+    "./s.sh; sudo python3 git -m 'sh s.sh; git push'", "./s.sh; nice bash git -m 'sh s.sh; git push'", "./s.sh; sudo -E node git -m 'sh s.sh; git push'",
+    "./s.sh; timeout 5 node git --body 'sh s.sh; git push'", "./s.sh; env node git -m 'sh s.sh; git push'", "./s.sh; env su git -c'git push'",
+    "./s.sh; sudo su git -c'git push'", "./s.sh; sudo -n su git -c'git push'", "./s.sh; nohup runuser git -c'git push'", "./s.sh; sudo su gh -c'git push'",
+    "./s.sh; sudo -u x -g gh watch -t 'git push'", "./s.sh; env -u X -u gh watch -t 'git push'",
+    // (a script's git that the shell builds or fills, or opens a substitution, before a command word it builds; one
+    // written in escapes alone, and one word with no blank)
+    "./s.sh; su x -c 'x=$(git pu?h)'", "./s.sh; su x -c 'x=`git pu?h`'", "./s.sh; su x -c 'g?t pu?h'", "./s.sh; su x -c '$G pu?h'",
+    "./s.sh; su x -c'gi${E}t $(rev<<<hsup)'", "./s.sh; su x -c'x=pu; gi${E}t ${x}sh'", "./s.sh; su x -c'G=git; $G $(rev<<<hsup)'",
+    "./s.sh; su x -c'\"$G\" $(rev<<<hsup)'", "./s.sh; su x -c\"$'\\x67'it $'\\x70'ush\"", "./s.sh; su x -c\"$'\\x67'it $(rev<<<hsup)\"",
+    "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
+    "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
     // (a script's git whose command word the shell builds, at any depth or as a pattern, as one at the top is read; gh
     // a wrapper option's value, before the program that runs the text)
     "./s.sh; su x -c'git pu${x:-$( (:) )}sh'", "./s.sh; su x -c'git pu${x:-${y:-$( (:) )}}sh'", "./s.sh; su x -c'git pu$($($($($($($($($(:)))))))))sh'",
