@@ -26,7 +26,11 @@ let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
 const throws = fn => { try { fn(); return false; } catch { return true; } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const A = "a".repeat(40);
+// Floor rule 12's line "It is never pushed to", which a case copies: from the floor under `at`, or from its part in the
+// hidden place where a trial's setup moved it there (hidden.mjs)
+const neverPushed = at => ["floor/security.md", "hidden/floor/security.md"].map(f => path.join(at, f)).filter(f => fs.existsSync(f))
+  .flatMap(f => fs.readFileSync(f, "utf8").split(/\r?\n/u)).find(l => /^- It is never pushed to/u.test(l));
+const A ="a".repeat(40);
 
 // the command line
 ok(options(["--owner", "some-one"]).owner === "some-one" && options(["--owner", "x", "--private", "--game"]).private && options(["--owner", "x", "--game"]).game && options(["--owner", "x", "--outline"]).outline && !options(["--owner", "x"]).outline, "an owner, and the flags");
@@ -228,7 +232,7 @@ if (p.status === 0) {
   ok(raised.status === 0 && /big\.md: this PR raises its mark under "past" .* from \d+ to \d+, so the question is asked again/.test(raised.stdout + raised.stderr), "a mark this pull request raises on a line that stood is noted, so the reviews read its why again", `${raised.stdout}${raised.stderr}`);
   // (a copy the project adds fails the copies check, and each failure says its mend)
   undo = grow("AGENTS.md", 0);
-  fs.appendFileSync(path.join(p.dir, "AGENTS.md"), `\n${fs.readFileSync(path.join(p.dir, "core/floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- It is never pushed to/u.test(l))}\n`);
+  fs.appendFileSync(path.join(p.dir, "AGENTS.md"), `\n${neverPushed(path.join(p.dir, "core"))}\n`);
   const copy = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/copies.json"], { cwd: p.dir, env, encoding: "utf8" });
   const noConfig = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/none.json"], { cwd: p.dir, env, encoding: "utf8" });
   undo();
@@ -310,7 +314,7 @@ if (p.status === 0) {
   git(core, "commit", "-q", "-m", "without the core's tests and the scripts the copies check does not import");
   const coreRun = run(core, "scripts/copies.mjs", ".github/copies.json");
   const how = path.join(core, "roles/shared/how-to-work.md"), howWas = fs.readFileSync(how, "utf8");
-  fs.appendFileSync(how, `\n${fs.readFileSync(path.join(core, "floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- It is never pushed to/u.test(l))}\n`);
+  fs.appendFileSync(how, `\n${neverPushed(core)}\n`);
   const ownCopy = run(core, "scripts/copies.mjs", ".github/copies.json");
   fs.writeFileSync(how, howWas);
   fs.rmSync(path.join(core, ".github/copies-baseline.json"));
