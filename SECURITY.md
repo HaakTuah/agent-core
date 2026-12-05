@@ -363,12 +363,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      own on time, as above; hostile tests: `tests/helper-call-test.mjs`.
    - what Claude Code, Codex or Kiro hands the work-saved hook at a session's start and at a stop
      (`scripts/work-saved.sh`; #2107), run from `main`'s copy as the hooks above are: only whether a stop follows one
-     is taken, the key `stop_hook_active` set to `true` matched on the text, never as a field's text that spells it, and
-     nothing else in it is read, run or followed; an input within the bound that lacks the key, none at all among
-     them, is a first stop, refused once where work is not yet on the host;
-     limits: 64 MB of the input (`bound`, the tool hooks' `HOOK_BYTES` written again, a test holding it to the shared
-     reader's `STDIN`), past which it is unread and a stop lets the reply end; none on its depth, since it is not
-     parsed; none of its own on time for it, matched once; hostile tests: `tests/work-saved-test.mjs`.
+     is taken, the key `stop_hook_active` set to `true`, at any depth, matched on the text (a field's text that spells
+     it holds its quotes escaped, so is not it), and nothing else in it is read, run or followed; an input within the
+     bound that lacks the key, none at all among them, is a first stop, refused once where work is not yet on the host;
+     limits: 64 MB of the input, counted in bytes, a NUL among them (`bound`, the tool hooks' `HOOK_BYTES` written
+     again, a test holding it to the shared reader's `STDIN`), past which it is unread and a stop lets the reply end;
+     none on its depth, since it is not parsed; none of its own on time for it, matched once; hostile tests:
+     `tests/work-saved-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,

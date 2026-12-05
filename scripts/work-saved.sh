@@ -17,12 +17,16 @@ plugin=; [ "${2:-}" = --plugin ] && plugin=1
 # The hook's input, read up to 64 MB, the core's shared reader's bound on a standard input (scripts/own-read.mjs,
 # STDIN), written again here, since the hook runs alone (its test holds the two in step): its first 64 MB and one byte
 # at most, so one past the bound is known by its length and never held whole, and is an input the hook cannot read, so
-# a stop lets the reply end (an x put after it keeps the newlines at its end, which $(…) drops, in the count; bytes
-# counted in the C locale).
+# a stop lets the reply end. Its bytes are counted exactly: a NUL, which $(…) drops, is read as a space, an x put after
+# it keeps the newlines at its end, which $(…) drops too, and it is read, cut and counted in the C locale, which keeps
+# the memory near its size (the user's locale set back after).
 bound=$((64 * 1024 * 1024))
-{ input=$(head -c $((bound + 1)) 2>/dev/null; printf x); } 2>/dev/null
-input=${input%x}
-[ "$mode" = stop ] && [ "$(LC_ALL=C; printf %s "${#input}")" -gt "$bound" ] && exit 0
+had=${LC_ALL+1} was=${LC_ALL-}
+LC_ALL=C
+{ input=$(head -c $((bound + 1)) 2>/dev/null | tr '\000' ' '; printf x); } 2>/dev/null
+input=${input%x} bytes=${#input}
+if [ -n "$had" ]; then LC_ALL=$was; else unset LC_ALL; fi
+[ "$mode" = stop ] && [ "$bytes" -gt "$bound" ] && exit 0
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 g() { git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false "$@"; }
 g rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
@@ -136,8 +140,7 @@ stashes=$(g stash list 2>/dev/null | wc -l | tr -d ' ')
 if [ ${#issues[@]} -gt 0 ]; then
   msg="Work not yet on GitHub in ${PWD##*/}: $(IFS=';'; printf '%s' "${issues[*]}" | sed 's/;/; /g')."
   if [ "$mode" = stop ]; then
-    # (the key after a { or , or at a line's start, so a field's text that spells it, its quotes escaped, is not it)
-    printf '%s' "$input" | grep -Eq '(^|[{,])[[:space:]]*"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
+    printf '%s' "$input" | grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
     echo "$msg Commit and push it to the task's branch before ending (\"Push after every commit\" in the core's roles/shared/work-flow.md), or say in your last message why it must stay." >&2
     exit 2
   fi

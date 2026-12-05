@@ -44,8 +44,14 @@ ok(r.status === 0, "a second stop in a row goes through", `${r.status} ${r.stder
 const sized = n => `{"x":"${"x".repeat(n - 9)}"}\n`;
 const bounded = [sized(STDIN), sized(STDIN + 1)].map(input => hook("stop", project, input).status);
 ok(bounded.join() === "2,0", `an input of ${STDIN} bytes is read, and one a byte past it lets the reply end`, bounded.join());
-// (only the key itself, true, lets a second stop through: not nothing at all, the wrong type, nor a field's text that
-// spells it; the key on a line of its own, or after another, does)
+// (bytes, never characters, in the user's UTF-8 locale too, and a NUL counted, which the shell would drop: each a byte
+// past the bound, the second with its key before its NULs, lets the reply end)
+const wide = `{"x":"${"€".repeat((STDIN + 1 - 8) / 3)}"}`, nul = `{"stop_hook_active":false,"x":"${"\0".repeat(STDIN + 1 - 34)}"}\n`;
+const utf8 = spawnSync("sh", ["-c", command("stop")], { input: wide, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: project, LC_ALL: "C.UTF-8" } });
+ok(Buffer.byteLength(wide) === STDIN + 1 && Buffer.byteLength(nul) === STDIN + 1 && utf8.status === 0 && hook("stop", project, nul).status === 0,
+  "an input a byte past the bound in characters of three bytes, or holding NULs, lets the reply end", `${utf8.status} ${utf8.stderr}`);
+// (rule 5's hostile tests: only the key itself, true, lets a second stop through, not nothing at all, the wrong type,
+// nor a field's text that spells it, its quotes escaped; the key on a line of its own, or after another, does)
 const kept = ["", "[]", '{"stop_hook_active": "true"}', '{"m": "<b>x</b>, \\"stop_hook_active\\": true"}', '{"m": "../x\\n\\"stop_hook_active\\":true"}'].map(input => hook("stop", project, input).status);
 const through = ['{\n  "a": 1,\n  "stop_hook_active": true\n}', '{"a":1,"stop_hook_active":true}'].map(input => hook("stop", project, input).status);
 ok(kept.join() === "2,2,2,2,2" && through.join() === "0,0", "only the key itself, true, is a second stop: nothing at all, the wrong type and a field's text that spells it are refused once", `${kept} / ${through}`);
