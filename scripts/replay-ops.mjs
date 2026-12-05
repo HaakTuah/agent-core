@@ -7,7 +7,7 @@
 //                                         F into G, a new file, its heading G's title and the headings under it raised
 //                                         by as many levels
 // Blank lines and lines opening with # are none. Each operation applies to what those before it left; one that does not
-// apply (a rule or heading not there, or there twice, or in a file's front matter or one whose front matter cannot be
+// apply (a rule or heading not there, or there twice, or in a file's front matter, or out of or onto one whose front matter cannot be
 // read for certain, a file made already, a move after
 // which a rule of either file would read otherwise than before, as rules.mjs reads it: a rule after a paragraph rule is
 // read as its text, so a list moves a file's item rules before its paragraph rules, and none onto a file that ends in
@@ -16,6 +16,7 @@
 // into a replay's copy. Node's own modules, and rules.mjs and kit-skills.mjs beside it.
 //
 //   import { applyOps, parseOps } from "./replay-ops.mjs";
+import { fenced } from "./front-fence.mjs";
 import { FORMS, named } from "./kit-skills.mjs";
 import { rulesOf } from "./rules.mjs";
 
@@ -66,15 +67,9 @@ export function parseOps(text) {
 }
 
 const linesOf = text => String(text).replace(/\r\n/gu, "\n").split("\n");
-// (the lines a file's front matter takes, a skill's name and description, read so as to take more, never less: from a
-// first line "---" to the next line that is "---" alone, 0 where the first line is no start of front matter, null
-// where readers differ (entry-files.mjs's fenced reads each form): one never closed, or a first line that only looks
-// like a start: holding ---, past a byte-order mark too, or opening with +++, or a lone { or })
-const frontOf = text => {
-  const lines = linesOf(text);
-  if (lines[0] === "---") { const end = lines.indexOf("---", 1); return end < 0 ? null : end + 1; }
-  return /^[\p{C}\p{Z}\uFFFD]*(?:\+\+\+|[{}][ \t]*$)/u.test(lines[0]) || lines[0].includes("---") ? null : 0;
-};
+// (the lines a file's front matter takes, a skill's name and description, as front-fence.mjs's one reader of its forms
+// finds them: 0 where the file has none, null where readers differ on where it stands or ends)
+const frontOf = text => { const f = fenced(text); return f.unsure ? null : f.lines.length && f.lines.length + 2; };
 const unsureFront = file => `the front matter of ${file} cannot be read for certain`;
 // (the text again, where a cut left two blank lines together or one at an end: one blank line between parts, one newline at the end)
 const tidy = lines => `${lines.join("\n").replace(/\n{3,}/gu, "\n\n").replace(/^\n+/u, "").trimEnd()}\n`;
@@ -93,7 +88,10 @@ function move(op, read) {
   if (front === null) return { why: unsureFront(op.file) };
   if (at[0] < front) return { why: `${op.key} stands in the front matter of ${op.file}` };
   const indent = /^ */u.exec(own[0])[0].length, moved = own.map(l => l.slice(Math.min(indent, /^ */u.exec(l)[0].length)));
-  const target = read(op.to), from = tidy([...lines.slice(0, at[0]), ...lines.slice(at[0] + own.length)]);
+  const target = read(op.to);
+  // (a rule put onto the end of a file whose front matter readers differ on may be read as part of it)
+  if (target !== null && frontOf(target) === null) return { why: unsureFront(op.to) };
+  const from = tidy([...lines.slice(0, at[0]), ...lines.slice(at[0] + own.length)]);
   const to = tidy([...(target === null ? [] : linesOf(target)), "", ...moved]);
   const otherwise = readsOtherwise(op, { was: found[0].text, moved: moved.join("\n").trimEnd() }, { text, from }, { target, to });
   return otherwise.length ? { why: `after it, ${otherwise.join(" and ")} would read otherwise than before` } : { files: [[op.file, from], [op.to, to]] };
