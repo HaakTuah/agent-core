@@ -1295,6 +1295,13 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; sh -c 'eval \"$2\"' x git -m 'git push'", "./s.sh; python3 -c 'import os,sys; os.system(sys.argv[3])' git -m 'git push'",
     "./s.sh; node r.js git -m 'sh s.sh; git push'", "./s.sh; node r.js gh --body 'sh s.sh; git push'", "./s.sh; sudo -u x node r.js git -m 'git push'",
     "./s.sh; xargs -I {} gh pr create --body 'the push'",
+    // (a script's git whose command word the shell builds, at any depth or as a pattern, as one at the top is read; gh
+    // a wrapper option's value, before the program that runs the text)
+    "./s.sh; su x -c'git pu${x:-$( (:) )}sh'", "./s.sh; su x -c'git pu${x:-${y:-$( (:) )}}sh'", "./s.sh; su x -c'git pu$($($($($($($($($(:)))))))))sh'",
+    "./s.sh; su x -c'git pu$( (:) )sh'", "./s.sh; su x -c'git pu$(case x in x) ;; esac)sh'", "./s.sh; su x -c'git $(rev<<<hsup)'",
+    "./s.sh; su x -c'git $(printf pu; printf sh)'", "./s.sh; su x -c'x=pu; git ${x}sh'", "./s.sh; su x -c'git ${a}u${b}h'",
+    ...["p???", "?u?h", "p??h", "*sh", "p*", "pu*", "{p..p}ush", "pu{s..s}h", "p[[:alpha:]]sh"].map(w => `./s.sh; su x -c'git ${w}'`),
+    "./s.sh; env -u gh watch -t 'git push'", "./s.sh; env -u gh watch -b 'git push'", "./s.sh; sudo -u gh watch -t 'git push'",
     // (stash's flags before the option that writes; a write a loop runs again after its move)
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
     "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",
@@ -1365,7 +1372,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (gh's text past a wrapper's value or a runner; a pattern, a fill or a parameter in a script that spells no push)
     "./s.sh; sudo -u r gh pr create --body 'the push'", "./s.sh; xargs gh pr create --body 'the push'", "./s.sh; grep -rn 'pu* x' .",
     "./s.sh; xargs -n 1 gh pr create --body 'the push'", "./s.sh; timeout -s KILL 5 gh pr create --body 'the push'",
-    "./s.sh; find . -exec gh pr comment 1 --body 'the push' \\;",
+    "./s.sh; find . -exec gh pr comment 1 --body 'the push' \\;", "./s.sh; sudo gh pr create --body 'the push'",
+    "./s.sh; ssh h 'git -C \"$d\" status'", "./s.sh; script -qc 'git log $ref' /dev/null",
     "./s.sh; echo \"the $x done\"", "./s.sh; ls 'a b?'", "./s.sh; python3 -c'print(1)'", "./s.sh; ssh -oProxyCommand='nc %h %p' h",
     "git commit -m\"Stop a push refusal\" && npm test", "git commit -am\"Stop a push refusal\" && npm test",
     "git constructor && git push", "git __proto__ x && git push",

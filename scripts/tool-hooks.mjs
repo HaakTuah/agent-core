@@ -511,7 +511,7 @@ function pushesIn(words) {
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
   for (let i = 0, end = -1; i < words.length; i++) {
     const git = isGit(words[i]);
-    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, at[i], subs))) return true;
+    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, at, subs))) return true;
     if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
     const opts = optionsOf(words, i + 1);
     if (PUSHES.has(opts.next) || (git && heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
@@ -524,11 +524,13 @@ function pushesIn(words) {
 // as one given apart, `env`'s `\_` as the space it splits at, whatever the script starts with (`env -S'-i git …'`); only
 // a message's or a title's text is data, joined to its long option (`--body=…`, `--message=…`) or, after git or gh,
 // given apart, named in full but for git's own short forms, and only git's and gh's own options stay options, where
-// they start with a letter, a digit or a dash: another program's joined short option (`python3 -c'…'`) is read as the
-// script it may be. A blank may be a `$` or a backtick the shell fills, and the push word is read too with the quotes,
-// the escapes (`$'\x73'`) and the fills (`$1`, `$@`, `$((…))`, nested ones) of the program that runs the text taken out,
-// and as a pattern (`pu{,}sh`, `pus?`); a word that no name's character goes on from, so one a redirection or a quote
-// ends (`push>x`, `push"`) is read too, and a dash before it only after git's own name or `http`, git's push over HTTP)
+// they start with a letter, a digit or a dash, and not where git or gh may be a wrapper option's value
+// (`sudo -u gh watch …`): another program's joined short option (`python3 -c'…'`) is read as the script it may be. A
+// blank may be a `$` or a backtick the shell fills, and the push word is read too with the quotes, the escapes
+// (`$'\x73'`) and the fills (`$1`, `$@`, `$((…))`, nested ones) of the program that runs the text taken out; a git
+// whose command word the shell builds pushes (builtPushes); a word that no name's character goes on from, so one a
+// redirection or a quote ends (`push>x`, `push"`) is read too, and a dash before it only after git's own name or
+// `http`, git's push over HTTP)
 const SCRIPT_SHORT = new Map(/** @type {[string, RegExp][]} */ ([["env", /^-[A-Za-z]*?S/u],
   ...["su", "runuser", "script", "flock", ...SHELLS].map(p => [p, /^-[A-Za-z]*?c/u]),
   ...["ssh", "scp", "sftp"].map(p => [p, /^-[A-Za-z]*?o/u]), ["rsync", /^-[A-Za-z]*?e/u]]));
@@ -542,15 +544,20 @@ const readsAs = w => {
   const bare = w.replace(/\$?["']|\\/gu, ""), once = heard(w);
   return [w, bare, emptied(w), emptied(bare), emptied(once), emptied(heard(once))];
 };
-// (whether a word of a script, in a pattern or with a fill left in it, may be the push word: its {…} alternatives
-// taken, a fill read as a pattern's `*`, and at least three of the word's letters standing as they are; a word past 64
-// characters is no pattern of a name, and is not read so, which would cost a pass over the word for each brace)
-const PUSH_NAMES = ["push", "send-pack"];
-const patternPushes = t => t.split(/[\s;&|()<>]+/u).some(word => word.length <= 64 && /[?*[{$`]/u.test(word)
-  && (bracesOf(word.replace(/[$`]+/gu, "*")) ?? []).some(way => {
-    const pieces = tokensOf(way);
-    return pieces.filter(p => p !== "*" && p !== "?").length >= 3 && PUSH_NAMES.some(name => globbed(pieces, name));
-  }));
+// (whether a script's git, past its options, or a `git-…` name, has a command word the shell builds, as pushesIn reads
+// one at the top: a fill, a backtick, a pattern or braces, at any depth, which may make the push word)
+const BUILDS = /[$`*?[{]/u;
+const builtPushes = t => {
+  const ws = t.split(/[\s;&|<>]+/u).map(w => w.replace(/^\(+/u, ""));
+  for (let k = 0, end = -1; k < ws.length; k++) {
+    const named = ws[k].search(/(?:^|\/)git-/u);
+    if (named >= 0 && BUILDS.test(ws[k].slice(named))) return true;
+    if (!isGit(ws[k]) || k < end) continue;
+    end = optionsEnd(ws, k + 1);
+    if (BUILDS.test(ws[end] ?? "")) return true;
+  }
+  return false;
+};
 // (for each word, the word of the program it is given to: its command's, or the wrapper's whose options it stands
 // among, or a program that runs a joined script standing past its command's word (`sudo -u me env …`, `xargs sh …`),
 // save among the words of a command that only touches data or of git's, as `envAt` reads `env`; and git or gh where
@@ -563,13 +570,18 @@ const runsGit = (words, heads, i, optsOnly) => {
   if (optsOnly && (heads.wrapped.has(head) || FEEDS.has(runner))) return true;
   return (runner === "find" && EXECS.has(words[i - 1])) || (FD.has(runner) && FD_EXECS.has(words[i - 1]));
 };
+const runsPast = (words, heads, i, optsOnly) => !DATA.has(nameOf(words[heads[i]])) && !isGit(words[heads[i]])
+  && (SCRIPT_SHORT.has(nameOf(words[i])) || runsGit(words, heads, i, optsOnly));
+// (git or gh as a command's word that may be the value of a wrapper's option before it (`sudo -u gh watch …`))
+const valuedAt = (words, heads, i) => heads.wrapped.has(i) && OWNED.has(programName(words, i)) && /^-/u.test(words[i - 1] ?? "");
 function programsOf(words, heads) {
-  const at = [];
+  const at = Object.assign([], { valued: new Set() });
   for (let i = 0, optsOnly = true; i < words.length; i++) {
-    const head = heads[i], before = at[i - 1] ?? -1, name = nameOf(words[i]), past = head >= 0 && head !== i;
+    const head = heads[i], before = at[i - 1] ?? -1, past = head >= 0 && head !== i;
     if (!past) optsOnly = true;
-    const runs = past && !DATA.has(nameOf(words[head])) && !isGit(words[head]) && (SCRIPT_SHORT.has(name) || runsGit(words, heads, i, optsOnly));
-    at.push(runs ? i : head >= 0 ? (past && before > head ? before : head) : WRAPS.has(name) ? i : before);
+    if (past) at.push(runsPast(words, heads, i, optsOnly) ? i : before > head ? before : head);
+    else at.push(head >= 0 ? head : WRAPS.has(nameOf(words[i])) ? i : before);
+    if (head === i && valuedAt(words, heads, i)) at.valued.add(i);
     if (past) optsOnly &&= /^[-+\d]/u.test(words[i]);
   }
   return at;
@@ -591,11 +603,11 @@ const scriptOf = (w, program, short) => {
   return OWNED.has(program) && OPTION.test(w) ? null : w;
 };
 const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
-const scriptPushes = (words, i, at, subs) => {
+const scriptPushes = (words, i, ats, subs) => {
   const w = words[i].replace(/\\_/gu, " ");
-  if (!/[\s$`]/u.test(w) || !w.includes("p")) return false;
-  const program = programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
-  return script !== null && !textGiven(words[i - 1] ?? "", program, w) && readsAs(script).some(t => PUSH_WORD.test(t) || patternPushes(t));
+  if (!/[\s$`]/u.test(w) || !/p|git/u.test(w)) return false;
+  const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
+  return script !== null && !textGiven(words[i - 1] ?? "", program, w) && readsAs(script).some(t => PUSH_WORD.test(t) || builtPushes(t));
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
