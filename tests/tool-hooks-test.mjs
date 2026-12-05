@@ -272,6 +272,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const many = spawnSync("bash", ["-c", commandOf(t.commit)], chain(2_000)), some = spawnSync("bash", ["-c", commandOf(t.commit)], chain(32));
   const spread = commit(`${Array.from({ length: 40 }, (_, i) => `cd x${i} && cd ..`).join(" && ")} && git commit -m x`);
   ok(many.status === 2 && /more commits, or moves through more folders, than the 32 the hook checks/.test(many.stderr) && /fewer commits and moves/.test(many.stderr) && some.status === 0 && !some.signal && spread.status === 2 && /more commits, or moves through more folders/.test(spread.stderr), `${tool}: a command of more commits or folders than the hook checks in its time is refused in a moment, saying its mend; one of as many as it checks goes through`, `${many.status} ${many.signal} ${many.stderr.slice(0, 300)} ${some.status} ${some.signal} ${some.stderr.slice(0, 300)} ${spread.status} ${spread.stderr.slice(0, 300)}`);
+  // (a word nested in words, each read again both ways, is read once a level, so a long one is refused in a moment
+  // where it passes the folders the hook checks, every time, never past the hook's budget)
+  let nested = "git commit -m x\u00a0y";
+  for (let d = 0; d < 14; d++) nested = `./r -m"${nested.replace(/[\\"$`]/gu, c => `\\${c}`)}" commit`;
+  const deep = [0, 1].map(() => commit(`./r -m'${nested}' commit; git commit -m x`));
+  ok(deep.every(x => x.status === 2 && /than the 32 the hook checks/.test(x.stderr)), `${tool}: a long nested word read again is refused in a moment, every time`, deep.map(x => `${x.status} ${x.signal} ${x.stderr}`).join(" / "));
   const other = path.join(dir, ".git", "other-index");
   fs.writeFileSync(path.join(dir, "held.js"), `export const k = "${key}";\n`);
   execFileSync("git", ["read-tree", "HEAD"], { cwd: dir, env: { ...env, GIT_INDEX_FILE: other } });
@@ -1231,12 +1237,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (and as it stands, where the program keeps the white space in a word, as `env -S` keeps a no-break space)
     "env -S 'git -C /x\u00a0b commit -m y'", "./r 'git -C /x\u00a0b commit -m y'"].filter(c => !commitOf(c).places.some(d => d.some(f => f.startsWith("/x"))));
   const stands = commitOf("env -S 'git -C /x\u00a0b commit -m y'").places.some(d => d.includes("/x\u00a0b"));
-  // (a word nested in words, each read both ways, is read once a level, so a long one is read in a moment)
-  let nested = "git commit -m x\u00a0y";
-  for (let d = 0; d < 14; d++) nested = `./r -m"${nested.replace(/[\\"$`]/gu, c => `\\${c}`)}" commit`;
-  const began = Date.now(), deep = commitOf(`./r -m'${nested}' commit; git commit -m x`), took = Date.now() - began;
-  ok(!again.length && !split.length && stands && commitOf("sh -c 'x\u00a0commit'").named === "sh -c" && deep !== null && took < 3000,
-    "a word read again as a command is read as the shell splits it and as a program may, a text once in a reading; a comment starts only after a blank", `${[...again, ...split].join(" | ")} ${stands} ${took} ms`);
+  ok(!again.length && !split.length && stands && commitOf("sh -c 'x\u00a0commit'").named === "sh -c",
+    "a word read again as a command is read as the shell splits it and as a program may, a text once in a reading; a comment starts only after a blank", `${[...again, ...split].join(" | ")} ${stands}`);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
     // (a value that is a commit's text, not a program: a message, a trailer, an author)
