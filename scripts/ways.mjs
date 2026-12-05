@@ -4,8 +4,7 @@
 // or setting the way writes into an agent tool's own folder, in backticks as the agent-tools check names it ("hook
 // Stop: <its command>"). Read by the agent-tools check (agent-tools.mjs, what a way installs), by the staged cases
 // (staged.mjs, the names a run may give) and by the tools' offer (tools-offer.mjs, which fails a part out of form).
-// The module beside this file's folder, so a project reads its copy's, with its part in a trial's hidden place
-// (hidden.mjs). Node's own modules and own-read.mjs and hidden.mjs beside it.
+// The module beside this file's folder, so a project reads its copy's. Node's own modules and own-read.mjs beside it.
 //
 //   import { readWays, waysOf } from "./ways.mjs";
 import { CORE_ROOT } from "./own-read.mjs";
@@ -70,8 +69,8 @@ function installed(name, rest) {
   return { installs: [], problem: own`${MODULE}: the part \`${name}\`'s line ${INSTALLS} is in no form read here. Mend: write "none", "not yet: #<the issue that reads it>", or each hook or setting the way writes into an agent tool's folder in backticks, as the agent-tools check names it, such as \`hook Stop: <its command>\`` };
 }
 
-// The ways as the module beside this script's folder holds them (a project's copy's, in a project), with its part in a
-// trial's hidden place (hidden.mjs), or none, with a problem, where it cannot be read.
+// The ways as the module beside this script's folder holds them (a project's copy's, in a project), its part in the
+// hidden place after it (hidden.mjs), or none, with a problem, where it cannot be read.
 export function waysOf(read = () => readWithHidden(CORE_ROOT, MODULE)) {
   let text;
   try { text = read(); } catch (e) { return { ways: [], problems: [own`${MODULE} cannot be read (${String(e.message).split("\n")[0]}). Mend: put the core's ${MODULE} back as the core holds it`] }; }
