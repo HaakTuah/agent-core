@@ -154,7 +154,7 @@ function wordsOf(part) {
 const literalAt = (words, ch, quote) => void ((ch === "~" || (ch === "$" && quote === "'")) && words.literal.add(words.length));
 // (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd` where the
 // environment or the command sets `CDPATH`, a `submodule foreach`, a `-execdir` or `-okdir`; an `env` or `sudo` given
-// `-C`, `-D` or `--chdir` before its git, an `eval`, a `source` or `.` where a command starts, a shell given `-c`
+// `-C`, `-D` or `--chdir` before its git, an `eval`, a `source` or `.` where a command's word may stand (commandAt), a shell given `-c`
 // among its leading options, or one given arguments for a script it reads from its input or a file (givenAt). Read
 // in one pass, a word's options looked up once, so a long command reads as fast as a
 // short one.)
@@ -184,8 +184,14 @@ function execAt(words, i, name) {
   }
   return null;
 }
-function runsAt(words, i, name, ahead) {
-  if (name === "eval" || (SOURCES.has(name) && (i === 0 || STARTS.has(words[i - 1])))) return name;
+// (whether a word may be its command's word: wherever it is not an argument of a command whose word stands before it
+// (headsOf, past assignments, STARTS and WRAPS with their options), that word a plain name: never one a redirection
+// (`<f . x`), an option (`time -p . x`), a pattern or quote leaves in front, nor a word that runs the next (`coproc`,
+// zsh's `noglob` and `nocorrect`). So the `.` of `git add .` sources nothing (#2090).)
+const PRECEDES = new Set(["coproc", "noglob", "nocorrect"]);
+const commandAt = (words, heads, i) => !(heads[i] >= 0 && heads[i] < i && /^[\w/][\w./+-]*$/u.test(words[heads[i]]) && !PRECEDES.has(words[heads[i]]));
+function runsAt(words, i, name, ahead, heads) {
+  if (name === "eval" || (SOURCES.has(name) && commandAt(words, heads, i))) return name;
   if ((name === "env" || name === "sudo") && ahead[i + 1]) return `${name} --chdir`;
   return SHELLS.has(name) ? shellAt(words, i, name) : null;
 }
@@ -252,12 +258,13 @@ function unsureOf(words) {
   // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)
   const ahead = [];
   for (let k = words.length - 1, seen = false; k >= 0; k--) ahead[k] = seen = !isGit(words[k]) && (seen || CHDIR.test(words[k]));
+  const heads = headsOf(words);
   for (let i = 0, started = false, data = false; i < words.length; i++) {
     if (words.texts?.has(i)) continue;
     const name = words[i].slice(words[i].lastIndexOf("/") + 1), command = !started && !ASSIGNS.test(words[i]);
     if (startsAt(words, i)) started = data = false;
     else if (command) [started, data] = [true, !words.before && QUIET.has(words[i])];
-    const said = movesAt(words, i, name) ?? (data && !command && !prefixOf(words).runs[i] ? null : runsAt(words, i, name, ahead)) ?? execAt(words, i, name);
+    const said = movesAt(words, i, name) ?? (data && !command && !prefixOf(words).runs[i] ? null : runsAt(words, i, name, ahead, heads)) ?? execAt(words, i, name);
     if (said) return said;
   }
   return words.filled;
@@ -954,15 +961,11 @@ const RUNS = new RegExp(`(?:^|[\\s;&|()\`/"'])(?:${RUNNERS.join("|")})(?:\\.exe)
 // (whether a command, as RUNS reads its text and in its parts' words, may run a script: RUNS, or a part that sources one
 // with a `.` (sourcesIn), as a `.` that is an argument of a command, `git add .`'s, does not (#2090))
 const runsIn = (outside, parts) => RUNS.test(outside) || parts.some(sourcesIn);
-// (whether a part's words hold a `.` that may be a command, read as one wherever it is not an argument of a command
-// whose word stands before it (headsOf, past assignments, STARTS and WRAPS with their options), that word a plain name:
-// never one a redirection (`<f . x`), an option (`time -p . x`), a pattern or quote leaves in front, nor a word that
-// runs the next (`coproc`, zsh's `noglob` and `nocorrect`))
-const PRECEDES = new Set(["coproc", "noglob", "nocorrect"]);
+// (whether a part's words hold a `.` that may be its command's word (commandAt))
 function sourcesIn(words) {
   if (!words.includes(".")) return false;
   const heads = headsOf(words);
-  return words.some((w, i) => w === "." && !(heads[i] >= 0 && heads[i] < i && /^[\w/][\w./+-]*$/u.test(words[heads[i]]) && !PRECEDES.has(words[heads[i]])));
+  return words.some((w, i) => w === "." && commandAt(words, heads, i));
 }
 // (a text with each range blanked, in one pass however many there are)
 function blanked(text, ranges) {
