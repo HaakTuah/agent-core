@@ -44,14 +44,14 @@ owner creates from any device to stop its agents and deletes to let them go on.
 - A session runs the *quick check* before its first change; a failure there is a bug outside its task ("Bugs don't
   wait"), and the task goes on with what does not hang on it. It does not mean the whole suite. Reason: one that
   starts on a broken `main` cannot tell its own faults from those it inherited.
-- **A builder hands over by its context** (#750, point 7; #1505, point 2). By default a builder carries its task to its
-  merge in one session; once its context passes the mark `core/scripts/session-cost.mjs --context` prints, given
-  `--condenses` where its own session's record shows it condenses, it commits and stops at its next passed gate (checks
-  green, a review answered), its hand-off note in its pull request's description, kept current at each gate
-  (`tasks/tools.md`), and the orchestrator starts a fresh one from that note. It does not mean it stops mid-step, nor
-  where the script prints nothing, nor that one no orchestrator started stops. Reason: each step costs more as a
-  context grows (one builder ran to 553,000), and a mark above condensing (224,000) never fired. Held by no check; that
-  reading shows it.
+- **A session condenses and goes on** (#2147). By default a builder or an orchestrator condenses where its project
+  sets and goes on, rereading its hand-off after each: an orchestrator its lease issue's current text, a builder its
+  PR's description and newest `Next:`. The one condition that changes it: where `core/scripts/session-cost.mjs
+  --context` says to hand over, or one that condensed several times cannot pick up from its hand-off, it stops at its
+  next passed gate (a builder's: checks green, a review answered; an orchestrator's: a wake's end), its hand-off note
+  current (`tasks/tools.md`) for a fresh one. It does not mean it stops mid-step, nor that a builder no orchestrator
+  started stops. Reason: on 5 December 2026 the core's orchestrator handed over nine times in eight hours, about $1.60
+  a start. Held, in part, by the kit's settings and `session-cost.mjs`.
 - A builder session that no orchestrator started, and the orchestrator on every wake, first checks whether the core
   has moved (`core/scripts/core-moved.mjs --dry`) and syncs it if so (`core/scripts/sync.mjs`, then each step and
   difference it reports), between tasks, a floor change at once (`tasks/planning.md`); where checks cost money, not on a day a sync PR was already opened. Then both read what reviews left after a merge (`tasks/reviews.md`, point 2), and take up a check failed on `main`'s newest commit that no running session owns (`tasks/tests.md`).

@@ -84,8 +84,8 @@ nothing yet.
     data.
   - Reason: an owner who never asks for an audit, or for anything else, is kept to the standard all the same.
 - **Hand over at once:** start the next session as soon as a task merges, where a lane merges sooner (below). One
-  session per task, continued for its review fixes while its context is under an hour old and under the mark of "A
-  builder hands over by its context"; otherwise a fresh one, from its hand-off note.
+  session per task, continued for its review fixes while its context is under an hour old; otherwise a fresh one, from
+  its hand-off note.
 - **A finished session is archived** by the orchestrator, never by itself, where the tool that runs the sessions can:
   once its task merged, or it stopped with its hand-off note in its PR, its last message read and nothing scheduled
   bound to it.
