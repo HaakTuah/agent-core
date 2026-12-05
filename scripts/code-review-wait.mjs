@@ -64,7 +64,7 @@ import path from "node:path";
 import { CORE } from "./core-address.mjs";
 import { copyHeld, coreItself } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { PROVED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
+import { PROVED, RECEIPT, REVIEWED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
 import { RUNNING, UNREAD, codexState, codexs, newest } from "./review-codex.mjs";
@@ -257,7 +257,7 @@ const codexClear = (review, list, inline) => {
 // its code review: the summary's two fields are the whole pull request's, so a finding on an earlier commit, settled or
 // not, keeps them true after a run that found nothing (#2092). The receipt names the commit by the first characters Codex
 // writes; the newest of its findings' times bars an older receipt from vouching for a later run
-const RECEIPT = /^<!-- codex-review-receipt:v1 -->/u, NOTHING = /^Codex Review: Didn't find any major issues\b/mu, REVIEWED = /^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`/mu;
+const NOTHING = /^Codex Review: Didn't find any major issues\b/mu; // (a receipt's words where its run found nothing, as Codex's app writes them)
 const foundNothing = (at, all) => {
   const last = newest(all.filter((comment) => codexFind(comment)?.review === "code").map((comment) => Date.parse(comment.created_at) || Infinity));
   return all.some((comment) => codexs(comment) && RECEIPT.test(comment.body) && NOTHING.test(comment.body) && at.startsWith(REVIEWED.exec(comment.body)?.[1] ?? "-") && Date.parse(comment.created_at) > last);

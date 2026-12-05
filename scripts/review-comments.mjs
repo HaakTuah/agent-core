@@ -11,8 +11,8 @@ import { named } from "./review-stands.mjs";
 
 export { blockingOf, otherOf, scoreOf };
 
-const RECEIPT = /^<!-- codex-review-receipt:v1 -->/u;
-const REVIEWED = /^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`/mu; // (the commit a receipt of Codex's names, as its app writes it)
+export const RECEIPT = /^<!-- codex-review-receipt:v1 -->/u;
+export const REVIEWED =/^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`/mu; // (the commit a receipt of Codex's names, as its app writes it)
 const BADGE = /!\[(P[0-3]) Badge\]/u;
 
 // (the first line that is not blank: a posted review's, which names its kind and the commit it read)
