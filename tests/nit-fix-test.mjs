@@ -61,8 +61,8 @@ reset();
 commit("c.txt", "new\n");
 ok(run(base, "c.txt:1").status === 1, "a file added fails");
 reset();
-fs.chmodSync(path.join(dir, "a.txt"), 0o755); git("add", "a.txt"); git("commit", "-q", "-m", "mode");
-ok(process.platform === "win32" || run(base, "a.txt:1").status === 1, "a mode changed fails");
+git("update-index", "--chmod=+x", "a.txt"); git("commit", "-q", "-m", "mode"); // the mode in git's index: Windows keeps none on disk
+ok(run(base, "a.txt:1").status === 1, "a mode changed fails");
 reset();
 ok(run(base, "a.txt:20").status === 1, "nothing changed since the commit fails");
 // What git's settings or a file's name could hide is read all the same (#2067's review): a folder's view, a submodule
