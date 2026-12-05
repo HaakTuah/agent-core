@@ -35,8 +35,10 @@ not read as "ahead".
    whole by a check, so B hides 19 rules. The queue's line waits on #1118's line, which is open. The trial can run on
    the count at its start; a run started before the sweep ends tests a smaller hiding than release 7 means, and its
    record says so.
-8. **The start commit.** The runs start from a `main` commit that holds #2064's merge (#1110, step 3), named in the
-   pull request that merges this plan and in the trial's record as *S*. A full clone (`git fetch --unshallow`) is
+8. **The start commit, *S*:** `fbafc08150fb9290e44c23386ec843c444b6b49a`, the first `main` commit holding #2064's merge
+   (#1110, step 3), merged on 5 December 2026. The trial's own tools (`scripts/replay.mjs`, its reader,
+   `scripts/staged.mjs`; steps 2 to 4) run from `main`'s newest commit, outside the copies; each build's checks are its
+   copy's own. A full clone (`git fetch --unshallow`) is
    needed for the replays' pick.
 
 ## The steps, in order (`tasks/planning.md`, "Every merge leaves `main` releasable")
@@ -45,7 +47,7 @@ The line lands in steps, each a pull request the orchestrator starts once the st
 in its description which step it is. Steps 1 to 4 and 9 merge into `main`, each working there by itself: a record, or
 a mode or reader nothing but the run calls. Steps 5 to 7 merge into the setups' branches, which no step merges into
 `main`, so no commit of `main` carries part of the reading's change. Gaps 7 and 8 need no build: gap 7's count is
-taken at *S*, and *S* is named before this plan merges. Costs are rough, at the prices of "The cost, estimated", each
+taken at *S*, and *S* is named above. Costs are rough, at the prices of "The cost, estimated", each
 with its reviews.
 
 | Step | What it builds (gap) | What it needs | Rough cost |
