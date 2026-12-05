@@ -1309,7 +1309,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
     ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
       .map(p => `./s.sh; su x -c'/usr/lib/${p}'`), ...["/usr/lib/g*/g*-pu${E}sh", "/usr/lib/g*/g*-pu\\sh", "/usr/lib/g*/g*-pu$(:)sh",
-      "(/usr/lib/g*/g*-push)", "$(/usr/lib/g*/g*-push)"].map(p => `./s.sh; su x -c'${p}'`), "./s.sh; su x -c '/usr/lib/g*-core/g*-push'", "./s.sh; script -qc'/usr/lib/g*/g*-*sh' /dev/null",
+      "(/usr/lib/g*/g*-push)", "$(/usr/lib/g*/g*-push)", "$(git --exec-path)/g??????h", "$GIT_EXEC_PATH/g??????h", "cd /usr/lib/git-core && ./g??????h",
+      "$(git --exec-path)/*[t]-?[u]?[h]", "cd /usr/lib/git-core && ./*[t]-?[u]?[h]", "$(git --exec-path)/*-?u?h"].map(p => `./s.sh; su x -c'${p}'`), "./s.sh; su x -c '/usr/lib/g*-core/g*-push'", "./s.sh; script -qc'/usr/lib/g*/g*-*sh' /dev/null",
     "./s.sh; su x -c\"gi''t-pu''sh\"","PATH=$PATH:/usr/lib/git-core su x -c\"gi''t-pu''sh\"","./s.sh; su x -c 'echo $( $G pu?h)'",
     ...["exec $G", "if :; then $G", "{ $G", "! $G", "time $G", "env $G", "command $G", "while :; do $G", "true\n$G", "exec gi${E}t", "exec g?t"]
       .map(g => `./s.sh; su x -c'G=git; ${g} $(rev<<<hsup)'`),
@@ -1424,7 +1425,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "</dev/null cat f; git push", "< f git status; git push", "2>/dev/null git push", "</dev/null git push", "<<< '' cat f; git push",
     // (a pattern in a path that keeps too little of a name to be git's push program)
     "npm test && rm -rf dist/*", "make && ls build/*", "./build.sh && cp out/* /tmp/x", "npm run build && cp -r public/* dist/",
-    "python3 gen.py && git add docs/* && git commit -m x", "./build.sh && cp out/*.exe /tmp/x", "./build.sh && ls .cache/* src/*.js"].filter(c => commitOf(c)?.pushed);
+    "python3 gen.py && git add docs/* && git commit -m x", "./build.sh && cp out/*.exe /tmp/x", "./build.sh && ls .cache/* src/*.js", "./s.sh; su x -c'rm -rf dist/*'", "./s.sh; cp ~/out/* ."].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike, a plain push and `push` in a message's or another option's joined text are read as before", wrong.join(" | "));
 }
