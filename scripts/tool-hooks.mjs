@@ -436,14 +436,17 @@ const writesAt = (words, i, sub) => { const opt = /^--[^=]+/u.exec(words[i])?.[0
 // other word)
 function redirectAt(words, i, moved) {
   const r = REDIRECT.exec(words[i]), alone = i > 0 && REDIRECT.exec(words[i - 1])?.[0] === words[i - 1];
-  if (r) return INPUT.test(r[0]) || keptOut(words[i].slice(r[0].length) || words[i + 1], moved);
-  if (alone || (words.before && i === 0)) return (alone && INPUT.test(words[i - 1])) || keptOut(words[i], moved);
+  if (r) return INPUT.test(r[0]) || keptOut(words[i].slice(r[0].length) || words[i + 1], moved, DUPS.test(r[0]));
+  if (alone || (words.before && i === 0)) return (alone && INPUT.test(words[i - 1])) || keptOut(words[i], moved, alone ? DUPS.test(words[i - 1]) : words.dups);
   return undefined;
 }
 // (where a redirection writes: nowhere yet (its target in the part after the cut), another output, /dev/null, or a file
-// of the working folder's by a path written out, none of git's own, and no file once a move may have left that folder)
-const OUTPUTS = /^(?:\d+-?|-|\/dev\/(?:null|stdout|stderr))$/u;
-const keptOut = (t, moved) => t === undefined || OUTPUTS.test(t)
+// of the working folder's by a path written out, none of git's own, and no file once a move may have left that folder.
+// A word is another output (`1`, `2-`, `-`) only after an operator that duplicates or closes one (`>&`, `<&`, `dups`);
+// after any other (`>`, `>>`, `>|`, `&>`, `<>`) the shell writes a file of that name.)
+const DEVICES = /^\/dev\/(?:null|stdout|stderr)$/u, DESCRIPTOR = /^(?:\d+-?|-)$/u, DUPS = /&$/u;
+const another = (t, dups) => DEVICES.test(t) || (dups && DESCRIPTOR.test(t));
+const keptOut = (t, moved, dups) => t === undefined || another(t, dups)
   || (!moved && /^[\w./-]+$/u.test(t) && !t.startsWith("/") && !t.split("/").some(p => p === ".." || /^\.git/iu.test(p)));
 // (a word before a command's that sets nothing up: one that starts a command (`if`, `{`, `!`), an editor or pager that
 // does nothing, or `GIT_TERMINAL_PROMPT=0`)
@@ -978,9 +981,9 @@ function printedAt(outside, parts) {
   if (files.some(t => !/^[\w./-]+$/u.test(t) || t.split("/").some(f => /^\.git/iu.test(f)))) return false;
   return !given.some(w => isGit(w) || BRACES.test(w) || files.some(t => w.includes(t.slice(t.lastIndexOf("/") + 1))));
 }
-// (the files a command's parts write by a redirection, another output and /dev/null aside, a target the part does not
-// hold read as none written out; and its other words, a file a redirection reads among them (`node < x.js`, `<>`), a
-// here-document's or here-string's word and any other redirection with its target left out)
+// (the files a command's parts write by a redirection, another output (as keptOut reads one) and /dev/null aside, a
+// target the part does not hold read as none written out; and its other words, a file a redirection reads among them
+// (`node < x.js`, `<>`), a here-document's or here-string's word and any other redirection with its target left out)
 function writesOf(parts) {
   const out = [], given = [];
   for (const p of parts) {
@@ -988,10 +991,10 @@ function writesOf(parts) {
       const r = REDIRECT.exec(p[k]), target = r && (p[k].slice(r[0].length) || p[++k]);
       if (!r) given.push(p[k]);
       if (r && /^\d*<>?$/u.test(r[0])) given.push(target ?? "");
-      if (r && !INPUT.test(r[0])) out.push(target ?? "");
+      if (r && !INPUT.test(r[0]) && !another(target ?? "", DUPS.test(r[0]))) out.push(target ?? "");
     }
   }
-  return { files: out.filter(t => !OUTPUTS.test(t)), given };
+  return { files: out, given };
 }
 // (whether a text `cat` writes, read as a command of its own, makes no commit (commitOf, from a folder the command may
 // have left) and no push (pushesIn), which might push what another command in it commits: so a program that finds the
@@ -1021,10 +1024,14 @@ function piecesOf(command, continued) {
 }
 // (a command's parts, each told whether it follows the close of a substitution, `$(…)` or a backtick's, that stood where
 // git could, and what filledOf finds in it; one cut at the `&` or `|` of a redirection (`>&`, `<&`, `&>`, `>|`) is
-// given the next as `then`, its words read on by givenAt)
+// given the next as `then`, its words read on by givenAt, and told whether that cut duplicates or closes an output
+// (`dups`: `>&`, `<&`), where alone its first word may name one)
 const redirectCut = (piece, sep, next) => (sep === "&" && (/[<>]$/u.test(piece) || next.startsWith(">"))) || (sep === "|" && piece.endsWith(">"));
 function thenOf(parts, pieces) {
-  for (let k = 2; k < pieces.length; k += 2) if (redirectCut(pieces[k - 2], pieces[k - 1], pieces[k])) [parts[k / 2 - 1].then, parts[k / 2].before] = [parts[k / 2], parts[k / 2 - 1]];
+  for (let k = 2; k < pieces.length; k += 2) if (redirectCut(pieces[k - 2], pieces[k - 1], pieces[k])) {
+    [parts[k / 2 - 1].then, parts[k / 2].before] = [parts[k / 2], parts[k / 2 - 1]];
+    parts[k / 2].dups = pieces[k - 1] === "&" && /[<>]$/u.test(pieces[k - 2]);
+  }
   return parts;
 }
 // (whether a part defines a shell function, `name()`: a plain word, no `$(`, `<(`, `>(` or `a=(`, then an empty `()`)
