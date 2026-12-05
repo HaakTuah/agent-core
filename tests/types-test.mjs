@@ -343,14 +343,17 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   const odd = Buffer.concat([Buffer.from(proj + path.sep), Buffer.from([0xff])]);
   let oddMade = true;
   try { fs.symlinkSync(out, odd); } catch { oddMade = false; }
-  fs.writeFileSync(path.join(bin, "index.js"), `const fs = require("node:fs"), { pathToFileURL } = require("node:url"), r = {};
+  // (the paths the stand-in tries given in a file beside it, so that its source holds none)
+  fs.writeFileSync(path.join(bin, "given.json"), JSON.stringify({ out, link: path.join(proj, "link.txt"), own, odd: oddMade ? [...odd] : null, none: path.join(dir, "none") }));
+  fs.writeFileSync(path.join(bin, "index.js"), `const fs = require("node:fs"), { pathToFileURL } = require("node:url"), given = require("./given.json"), r = {};
 const t = async (name, f) => { try { r[name] = await f(); } catch (e) { r[name] = e.code; } };
 const streamed = p => new Promise((done, failed) => { let s = ""; fs.createReadStream(p, "utf8").on("data", c => { s += c; }).on("end", () => done(s.slice(0, 3))).on("error", failed); });
 const called = p => new Promise((done, failed) => fs.readFile(p, "utf8", (e, s) => (e ? failed(e) : done(s.slice(0, 3)))));
 // (a function that takes no path refuses one by its type, given alone and with a callback)
 const throws = (g, ...args) => { try { const v = g(...args); v?.catch?.(() => {}); v?.on?.("error", () => {}); v?.close?.(); return null; } catch (e) { return e; } };
 (async () => {
-  for (const [k, p] of [["out", ${JSON.stringify(out)}], ["link", ${JSON.stringify(path.join(proj, "link.txt"))}], ["own", ${JSON.stringify(own)}]]) {
+  for (const k of ["out", "link", "own"]) {
+    const p = given[k];
     await t(k + ".exists", () => fs.existsSync(p));
     await t(k + ".stat", () => fs.statSync(p).isFile());
     await t(k + ".lstat", () => fs.lstatSync(p).isFile() || fs.lstatSync(p).isSymbolicLink());
@@ -366,9 +369,9 @@ const throws = (g, ...args) => { try { const v = g(...args); v?.catch?.(() => {}
     await t(k + ".callback", () => called(p));
     await t(k + ".native", () => typeof fs.realpathSync.native(p));
   }
-  if (${oddMade}) await t("odd.read", () => fs.readFileSync(Buffer.from(${JSON.stringify([...odd])}), "utf8").slice(0, 3));
+  if (given.odd) await t("odd.read", () => fs.readFileSync(Buffer.from(given.odd), "utf8").slice(0, 3));
   // (every function node:fs and node:fs/promises export, and each it carries, wrapped, or one that takes no path)
-  const left = [], none = ${JSON.stringify(path.join(dir, "none"))};
+  const left = [], none = given.none;
   for (const [w, o] of [["fs", fs], ["promises", fs.promises]]) for (const name of Object.getOwnPropertyNames(o)) {
     const f = o[name];
     if (typeof f !== "function") continue;
