@@ -15,6 +15,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
 import { CHECK_FILES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { tableFiles } from "../scripts/tools-offer.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -1153,8 +1154,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(far.stdout === Array(forms.length).fill(true).join() && !far.signal, "each form, four times the longest the hook reads, with no commit, which no cap holds, is read in a moment", `${far.stdout} ${far.signal} ${far.stderr}`);
 }
 
-// The tool table names each hook for each tool.
-const table = fs.readFileSync(fileURLToPath(new URL("../tasks/tools.md", import.meta.url)), "utf8");
+// The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.
+const coreRoot = fileURLToPath(new URL("..", import.meta.url));
+const placed = ["tasks", "core-changes"].flatMap(d => fs.readdirSync(path.join(coreRoot, d)).map(f => `${d}/${f}`));
+const readPlaced = f => fs.readFileSync(path.join(coreRoot, f), "utf8");
+const table = readPlaced(tableFiles(placed, readPlaced)[0]);
 ok(/^\| The hooks before an edit of a protected file, before a commit and at a stop[^|\n]* \| carried: [^|]*tool-hooks\.mjs[^|]* \| carried: `setup\/template\/codex-hooks\.json\.tmpl`[^|]* \| carried: [^|]*`setup\/template\/kiro-hook\.json\.tmpl`[^|]* \|/mu.test(table), "the tool table carries the hooks for Claude Code, Codex and Kiro");
 
 fs.rmSync(tmp, { recursive: true, force: true });

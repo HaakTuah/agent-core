@@ -11,7 +11,7 @@ import { SKILLS, SKILL_MARK, dropped } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
 import { own } from "./own-mend.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { HERE, UNITS, whenOf } from "./reading.mjs";
+import { HERE, THERE, UNITS, whenOf } from "./reading.mjs";
 
 // Each tool's form, by the folder it reads (its documentation, read on 30 November 2026: tools/<its part>.md):
 // Claude Code's skills; the shared skill format, which Codex, Copilot, Antigravity and Kiro's command line read; and
@@ -49,9 +49,11 @@ export function describedBy(text) {
 // says when it is read and not at a role's start, nor in the core alone, nor among the core's own rules for a kind of
 // change (core-changes/), nor a module the project leaves out by its name (`out`, reading.mjs `leftOut`), a topic of
 // the floor never left out. `list(folder)` gives the Markdown files of a folder of the core by their paths in it,
-// `read(file)` a file's text. A name the shared format does not take fails the kit (`fail`), saying the mend.
-export function onNeed(list, read, out = new Set(), fail = msg => { throw new Error(msg); }) {
-  return UNITS.filter(u => u !== HERE).flatMap(list).sort().flatMap(file => {
+// `read(file)` a file's text. A name the shared format does not take fails the kit (`fail`), saying the mend. `inCore`:
+// rendered for the core's own repository, which leaves out the rules a project alone reads (THERE), as a project
+// leaves out the core's (HERE).
+export function onNeed(list, read, out = new Set(), fail = msg => { throw new Error(msg); }, inCore = false) {
+  return UNITS.filter(u => u !== HERE && !(inCore && u === THERE)).flatMap(list).sort().flatMap(file => {
     if (!file.startsWith("floor/") && out.has(path.posix.basename(file))) return [];
     const text = read(file), when = whenOf(text);
     if (!when || when.start || when.core) return [];
@@ -88,7 +90,7 @@ export const skillAt = (text, copy) => {
 // A module whose name the shared format does not take fails, with onNeed's mend.
 export function rendered(root, copy, out = new Set()) {
   const core = coreFiles(path.join(root, copy), ownText);
-  return core ? new Map(skillFiles(onNeed(core.list, core.read, out)).map(([to, text]) => [to, skillAt(text, copy)])) : new Map();
+  return core ? new Map(skillFiles(onNeed(core.list, core.read, out, undefined, copy === "")).map(([to, text]) => [to, skillAt(text, copy)])) : new Map();
 }
 
 // The core's folders these files are rendered from: the floor and the first folder of each unit onNeed reads.

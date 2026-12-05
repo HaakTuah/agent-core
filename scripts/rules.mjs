@@ -18,7 +18,7 @@ import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const FOLDERS = ["floor", "floor/topics", "roles", "roles/shared", "tasks", "tools"];
+export const FOLDERS = ["floor", "floor/topics", "roles", "roles/shared", "tasks", "tools", "setup/rules"];
 
 // A line that opens a rule: its depth (the spaces before its marker, or -1 for a paragraph) and its lead.
 const OPENS = /^( *)(?:(?:[-*]|\d+\.) +)?\*\*(.+?)\*\*/u;
