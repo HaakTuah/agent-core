@@ -514,7 +514,7 @@ if (p.status === 0) {
   const sizesAt = path.join(p.dir, "checks/sizes.json"), was = fs.readFileSync(sizesAt, "utf8"), own = JSON.parse(was).total;
   const coreBytes = Object.keys(JSON.parse(was).read).filter(f => f.startsWith("core/")).reduce((n, f) => n + Buffer.byteLength(fs.readFileSync(path.join(p.dir, f), "utf8").replace(/\r\n/g, "\n")), 0);
   const setTotal = t => fs.writeFileSync(sizesAt, JSON.stringify({ ...JSON.parse(was), total: t }));
-  setTotal(own + coreBytes + 1024);
+  setTotal(own + coreBytes + 2048);
   const roomy = sizeCheck();
   setTotal(own + 3 * coreBytes);
   const roomier = sizeCheck();
@@ -523,7 +523,7 @@ if (p.status === 0) {
   const grownPast = sizeCheck();
   undo();
   fs.writeFileSync(sizesAt, was);
-  ok(roomy.status === 0 && roomy.stdout.includes(`set it to ${own + 1024}`) && grownPast.status === 0 && grownPast.stdout.includes(`set it to ${own}`) && roomier.stdout.includes(`set it to ${own}`) && !/leaves [0-9]+ bytes of room/.test(sizeCheck().stdout),
+  ok(roomy.status === 0 && roomy.stdout.includes(`set it to ${own + 2048}`) && grownPast.status === 0 && grownPast.stdout.includes(`set it to ${own}`) && roomier.stdout.includes(`set it to ${own}`) && !/leaves [0-9]+ bytes of room/.test(sizeCheck().stdout),
     "a total set when it counted the core's copy passes, and a note gives the mark that keeps the project's room in one step, a KB above its own at least, after the core grew past that room too; a total of the project's own says nothing", `${roomy.stdout}\n${grownPast.stdout}\n${roomier.stdout}`);
   // (run again, the project holds the core: the kit hands it to the sync, the one process for such a project (#1083),
   // which reaches the scratch core by the core's own address; at the same pin it moves nothing, and the process finds
