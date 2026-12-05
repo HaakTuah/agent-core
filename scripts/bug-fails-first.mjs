@@ -22,7 +22,7 @@
 //            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each, until one
 //            fails; a test stopped at its limit counts as no failure, and a test file that is a link in HEAD is named
 //            and not run. BUGS, the line --bugs wrote, names the issues in what it says.
-// How a test file runs is read, never guessed (core-changes/rules.md, "What can be read is never asked or declared"):
+// How a test file runs is read, never guessed (tasks/rules.md, "What can be read is never asked or declared"):
 // from the test script of the package.json at the base's root, as mutation-tools.mjs's testRunner reads it for the
 // *mutation tool*, as it stood before the pull request. Where it names no runner or node itself, each file ending .js,
 // .mjs or .cjs is run with `node <file>`; a file of another kind, or tests run by another runner (vitest, jest, pytest,
