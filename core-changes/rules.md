@@ -120,7 +120,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   three places, told apart by folder: what every project and the core read (`floor/`, `roles/`, `tasks/` and `tools/`,
   the folder for a kind of project that #484's point 11 makes among them); what a project reads and the core does not
   (`setup/`: how a project takes the core in and keeps in step with it, and how the machine its agents run on is set
-  up); and what the core alone reads (`core-changes/`). Whoever adds a rule file to the core, or moves one, puts it in
+  up, its rule files in `setup/rules/`, which the reading script reads in a project alone); and what the core alone
+  reads (`core-changes/`). Whoever adds a rule file to the core, or moves one, puts it in
   the place of those who read it, and a file of `core-changes/` opens "Read in the core by", as no file of the first
   place does. The one condition that changes it: a file that holds lines for two of the places stands where it does
   until "A file is taken or left whole" splits it, and until no file of `core-changes/` holds a line a project reads,
@@ -157,8 +158,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   place's lines into a file of that place's folder, read by those who read them before and at the same moment, where
   what the core's readers and a project's read together goes down, each file opened counted, even where a reader opens
   one file more, and no reader loses a file it read before: the core's half as "A cut or a join lowers the total read"
-  (`tasks/cleaning.md`) sums it, a project's by the same sum taken in a project, which the line that files the splits
-  teaches `read-total.mjs` and its size check. It does not mean a template language in the rules, nor a split for a
+  (`tasks/cleaning.md`) sums it, a project's by the same sum taken as a project's copy reads it (`read-total.mjs`;
+  #1778). It does not mean a template language in the rules, nor a split for a
   kind's or a fact's lines, which point 3's mark decides ("A fact earns a module of its own by the measure"), nor a
   split of the floor or the review guidelines but on the owner's yes to the list the measure gives (floor rule 3; #692,
   points 6 and 11), nor that a split goes out before point 13's trial finds the change to what sessions read ahead.
@@ -166,8 +167,9 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   the core alone in files a project reads and 14.1 KB for a project alone in files the core reads, while a condition
   inside a file would have every reader of it, and every check that reads the rules, read a template; and a split is
   weighed by what everyone reads as a whole (#469). Held, in part, by `scripts/applies.mjs`, which names each such file
-  with its places' bytes when the measure is taken, and its test; that the split is made, by the review guidelines ("A
-  rule file changed").
+  with its places' bytes when the measure is taken, and its test, and by `read-total.mjs --compare` in the core's size
+  workflow, which fails a split by place where the two halves' sum does not go down or a reader loses a file it read;
+  that the split is made, by the review guidelines ("A rule file changed").
 - **The floor's start file keeps what any task can break and no check catches then** (#692, point 6). By default a line
   of `floor/security.md` stays where every session reads it at its start. The one condition that changes it: whoever
   adds or changes a line there, or takes the measure again, asks of each line whether a task in any case could break it

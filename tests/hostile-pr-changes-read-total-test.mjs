@@ -35,7 +35,23 @@ const { tmp, p, NAMES, run, lines, link, outside } = prProject("read-total");
   const binary = run({ ...base, "tasks/bin.md": Buffer.from(Array.from({ length: 65536 }, (_, i) => i % 256)).toString("latin1") });
   ok(!binary.cut && !binary.failures.length, "read-total: a file of binary text is no cut, and fails nothing");
   ok(!run({ ...base, "tasks/../../etc.md": base["tasks/s.md"] }).failures.some(f => /[\u0000-\u001f]/u.test(f)), "read-total: a path that climbs out of its folder is a name, printed as it is, and opens nothing");
-  ok(!run(base).cut && !run({}).failures.some(f => !mended(`FAIL: ${f}`)) && JSON.stringify(cuts(total(memory({}), []), total(memory({}), []))) === JSON.stringify({ added: [], gone: [] }), "read-total: nothing at all is no cut, and each failure on an empty tree says its mend");
+  // (many files added, each holding the base's text: the base's files are read for where each came from once, not once
+  // for each file added; #1778)
+  const many = Object.fromEntries(Array.from({ length: 98 }, (_, i) => [`tasks/m${i}.md`, `# M\n\nRead when a screen changes: the kind \`screen\`.\n\n${lines(`m${i}`, 500)}\n`]));
+  const copied = { ...base, ...many, ...Object.fromEntries(Array.from({ length: 98 }, (_, i) => [`core-changes/c${i}.md`, `# C\n\nRead in the core by a builder of a screen: the kind \`screen\`.\n\n${lines(`m${i}`, 500)}\n`])) };
+  const manyBase = total(memory({ ...base, ...many }), []);
+  slow = Date.now();
+  const placed = cuts(manyBase, total(memory(copied), [], manyBase));
+  ok(placed.byPlace.length === 98 && Date.now() - slow < 5000, `read-total: 98 files added each holding 500 sentences of the base's 98 are each told where they came from within 5 s (${Date.now() - slow} ms)`);
+  // (start modules each filled with distinct names in the core's own folder, read by a reader of each of 96 kinds: a
+  // project's half reads each file's names once, and only those of modules gathered; #1778)
+  const sent = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`tasks/t${i}.md`, `# T\n\nRead at the start by the tool \`x\`.\n\n${Array.from({ length: 40000 }, (_, j) => `\`core-changes/a${i}x${j}.md\``).join(" ")}\n`]));
+  const kinds = { "tasks/k.md": `# K\n\nRead when anything is done: ${Array.from({ length: 96 }, (_, i) => `the kind \`k${i}\``).join(", ")}.\n` };
+  slow = Date.now();
+  const named = total(memory({ ...base, ...sent, ...kinds }), []);
+  ok(named.project.readers.size >= 96 && [...named.project.readers.values()].every(r => !r.files.some(f => f.startsWith("core-changes/"))) && Date.now() - slow < 5000,
+    `read-total: 7 start modules each naming 40,000 files of the core's own folder that stand nowhere, read by a project's ${named.project.readers.size} readers, take ${Date.now() - slow} ms, within 5 s`);
+  ok(!run(base).cut && !run({}).failures.some(f => !mended(`FAIL: ${f}`)) && JSON.stringify(cuts(total(memory({}), []), total(memory({}), []))) === JSON.stringify({ added: [], gone: [], byPlace: [] }), "read-total: nothing at all is no cut, and each failure on an empty tree says its mend");
 }
 
 // read-total.mjs's reader of the working tree, as the size workflow reads a fork's checkout (#469): a link to a pipe, to

@@ -14,8 +14,9 @@
 # which fails a line under "past" for a file no longer past the mark and notes, failing nothing, a file past it that the
 # pull request changes with no line under "past" saying why it stays whole or naming its split's issue, a question the
 # scheduled look keeps as a task (scripts/look-split.mjs; #1413, point 6); and the total
-# read (scripts/read-total.mjs), which fails a pull request that cuts or joins the rule files where the total does not
-# go down, a reader reads more or loses a file it read, reading the description's line "Never needed:" alone. This
+# read (scripts/read-total.mjs), which fails a pull request that cuts or joins the rule files where the total, the
+# core's half and a project's, does not go down, a reader reads more (save in a split by place, #1778) or loses a file
+# it read, reading the description's line "Never needed:" alone. This
 # repository only; no project calls it. Reads only, with no secret: the raise is read from git alone, the merge commit against its
 # first parent, the base, and of the pull request's comments only who wrote each and how it opens is used, in a file
 # the script reads, with the host's rights of each who posted a "Leanness check:", at most twenty, their login, checked

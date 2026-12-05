@@ -4,9 +4,11 @@
 //
 //   node tests/reading-check-test.mjs
 import { mended } from "../scripts/mend.mjs";
-import { FLOOR, START, coreAt, faults, gather } from "../scripts/reading.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { FLOOR, START, THERE, coreAt, faults, gather } from "../scripts/reading.mjs";
 import { eq, run, texts } from "../scripts/reading-scratch.mjs";
-import { root, tally } from "../scripts/scratch-core.mjs";
+import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 
@@ -26,11 +28,22 @@ const each = [
   // where a file stands says whom it is for (#692, point 2): the core's own folder, and every other, by the opening
   [{ "core-changes/new.md": "# N\n\nRead by whoever builds a release: the kind `trial`.\n" }, /core-changes\/new\.md stands in core-changes\/, which holds what the core alone reads, and its opening does not say it is read in the core alone\. Mend:/],
   [{ "tasks/new.md": "# N\n\nRead in the core by whoever builds a release: the kind `trial`.\n" }, /tasks\/new\.md says it is read in the core alone, and stands where every project reads it\. Mend: move it to core-changes\//],
+  [{ [`${THERE}/new.md`]: "# N\n\nRead in the core by whoever builds a release: the kind `trial`.\n" }, /setup\/rules\/new\.md says it is read in the core alone, and stands in setup\/rules\/, which a project alone reads\. Mend: move it to core-changes\//],
 ];
 ok(eq(fault({ "core-changes/new.md": "# N\n\nRead in the core by whoever builds a release: the kind `trial`.\n", "tasks/new.md": "# N\n\nRead by whoever reads the core's text: the kind `trial`.\n" }), []),
   "a file of core-changes/ read in the core alone, and one of tasks/ whose opening names the core without being read in it alone, stand where they should");
 for (const [change, said] of each) { const found = fault(change); ok(found.some(f => said.test(f)) && mended(found.map(f => `FAIL: ${f}`).join("\n")), `a fault is found, each saying its mend: ${String(said).slice(1, 60)}`, found.join("\n")); }
 
 ok(coreAt(root) === "" && run(root, "--check").status === 0 && /each of the \d+ modules and 7 roles says when it is read/.test(run(root, "--check").out), "in the core, every module and role says when it is read", run(root, "--check").out);
+// (a scratch core, its rules and scripts, with two files of the project's place, THERE, which the core's own reading
+// leaves out: one read in the core alone, one that says no time)
+const core = scratchDir("reading-check-there-");
+for (const part of ["floor", "tasks", "roles", "tools", "scripts", "core-changes"]) fs.cpSync(path.join(root, part), path.join(core, part), { recursive: true });
+fs.mkdirSync(path.join(core, THERE), { recursive: true });
+fs.writeFileSync(path.join(core, THERE, "updates.md"), "# U\n\nRead in the core by whoever builds a release: the kind `trial`.\n");
+fs.writeFileSync(path.join(core, THERE, "silent.md"), "# S\n\nA module about something.\n");
+const there = run(core, "--check");
+ok(there.status === 1 && /setup\/rules\/updates\.md says it is read in the core alone, and stands in setup\/rules\/, which a project alone reads\. Mend:/u.test(there.out) && /setup\/rules\/silent\.md does not say when it is read\. Mend:/u.test(there.out),
+  "in the core, the check reads the project's place too, which the core's reading leaves out, and fails a file there in the wrong place or saying no time", there.out);
 
 done("the reading script's check that every file says when it is read");
