@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-reviews
-description: "Read with `tasks/reviews.md`, by whoever plans the queue or syncs the core, and by a security review: the kinds `review`, `planning` and `security-review`; the path `core-manifest.md`."
+description: "Read with `tasks/reviews.md`, and by whoever plans the queue or syncs the core: the kinds `review` and `planning`; the path `core-manifest.md`."
 ---
 # The core's `floor/topics/reviews.md`
 

@@ -27,7 +27,7 @@ kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENS
     by the owner, is those terms. Reason: one reading took this line as standing against a licence file for a product
     that is sold.
 
-**11. Nothing personal: the names excepted.** The rest of rule 11: `floor/security.md`.
+**11. Nothing personal, ever.** The names excepted; the rest of rule 11: `floor/security.md`.
 - Excepted: the GitHub account in the repository's own address; the name and address GitHub itself writes as the
   author of a commit it makes and signs (a merge, an edit on github.com), from the profile of the account that acts,
   where its owner keeps them there; the company name a project is sold under, naming no person; and, since an

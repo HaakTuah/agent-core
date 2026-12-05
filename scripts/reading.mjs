@@ -613,9 +613,7 @@ async function main(argv) {
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = await taskOf(argv, dir, lib, self);
   const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
   if (argv.includes("--line")) {
-    const called = calledByPaths(lib, task.paths, own);
-    // (and what the kind `power` calls for, which the changed paths give)
-    for (const c of calledByKinds(lib, task.kinds.filter(k => k.kind === POWER))) if (!called.some(d => d.file === c.file)) called.push(c);
+    const called = lineCalled(lib, task, own);
     console.log(`${READ_LINE} ${called.length ? called.map(c => `\`${at(c.file)}\``).join(", ") : "nothing its paths call for"}`);
     return 0;
   }
@@ -626,6 +624,12 @@ async function main(argv) {
   if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
   print(role, got, at, tools.length > 0, notes);
   return 0;
+}
+// The modules `--line` names: what the task's paths call for, and what the kind `power` calls for, which those paths give.
+function lineCalled(lib, task, own) {
+  const called = calledByPaths(lib, task.paths, own);
+  for (const c of calledByKinds(lib, task.kinds.filter(k => k.kind === POWER))) if (!called.some(d => d.file === c.file)) called.push(c);
+  return called;
 }
 // What a session reads, printed: the start, then what the task calls for with why, then the notes.
 function print(role, got, at, tool, notes) {

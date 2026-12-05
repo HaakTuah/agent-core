@@ -1,5 +1,5 @@
 {
-  "rule": "floor/topics/reviews.md: 8. Reviews: the pull requests that need none of their own",
+  "rule": "floor/topics/reviews.md: 8. Reviews look for breaks of any floor rule",
   "holder": [
     "check: scripts/pure-sync.mjs, in part",
     "check: scripts/queue-only.mjs, in part",

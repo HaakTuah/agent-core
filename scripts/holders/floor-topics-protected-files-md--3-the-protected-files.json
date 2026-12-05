@@ -1,5 +1,5 @@
 {
-  "rule": "floor/topics/protected-files.md: 3. The protected files: how they are changed",
+  "rule": "floor/topics/protected-files.md: 3. The protected files",
   "holder": [
     "check: .github/workflows/security-review.yml, in part",
     "check: setup/template/claude-settings.json.tmpl, in part"

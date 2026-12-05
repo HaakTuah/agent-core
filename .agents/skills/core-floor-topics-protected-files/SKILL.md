@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-protected-files
-description: "Read before a task changes the floor, the review guidelines or what runs with power, and by a security review: the kinds `power` and `security-review`; the paths `floor/`, `SECURITY.md` and `roles/shared/review-guidelines.md`."
+description: "Read before a task changes the floor, the review guidelines or what runs with power: the kind `power`; the paths `floor/`, `SECURITY.md` and `roles/shared/review-guidelines.md`."
 ---
 # The core's `floor/topics/protected-files.md`
 

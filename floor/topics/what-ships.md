@@ -1,7 +1,7 @@
 # The floor, by topic: what runs on users' machines
 
-Read before a task adds or updates what ships or what builds it, publishes it or takes up a package found bad, and by
-a security review: the kinds `dependency`, `update`, `alert`, `release` and `security-review`.
+Read before a task adds or updates what ships or what builds it, or takes up a package found bad, and by a security
+review: the kinds `dependency`, `update`, `alert` and `security-review`.
 
 **7. What runs on users' machines.**
 - Every package, tool and script at one exact version, never a range.
@@ -31,8 +31,3 @@ a security review: the kinds `dependency`, `update`, `alert`, `release` and `sec
     issue for the owner, labelled `needs-owner`, and no second while it is open; the rest goes on.
   - It does not mean a page in a browser, which installs nothing. Reason: an installed program runs with its user's
     rights, and a saved file is input too.
-
-**12. What users get.** The rest of rule 12: `floor/security.md`.
-- What users get is published only from a green `main`'s newest commit or a release cut there, never on a merge
-  alone; a red `main` is fixed first (save as `tasks/hosts.md` says), and while a project publishes per merge, a pull
-  request is brought up to date first.

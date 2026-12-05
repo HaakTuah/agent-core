@@ -1,10 +1,9 @@
-# The floor, by topic: the protected files' procedure
+# The floor, by topic: the protected files
 
-Read before a task changes the floor, the review guidelines or what runs with power, and by a security review: the
-kinds `power` and `security-review`; the paths `floor/`, `SECURITY.md` and `roles/shared/review-guidelines.md`.
+Read before a task changes the floor, the review guidelines or what runs with power: the kind `power`; the paths
+`floor/`, `SECURITY.md` and `roles/shared/review-guidelines.md`.
 
-**3. The protected files: how they are changed.** Who may change them, and what they are: rule 3 of
-`floor/security.md`.
+**3. The protected files.** The rest: `floor/security.md`.
 - **The owner's yes in the PR** is needed only for a change to the floor or the review guidelines that alters what a
   session must or may do, what protects the owner or who decides (one that keeps the meaning, stated by a reviewer who
   did not write it: `roles/shared/review-guidelines.md`): the owner's word that asked for it, quoted there, is that yes

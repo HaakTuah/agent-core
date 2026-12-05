@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-what-ships
-description: "Read before a task adds or updates what ships or what builds it, publishes it or takes up a package found bad, and by a security review: the kinds `dependency`, `update`, `alert`, `release` and `security-review`."
+description: "Read before a task adds or updates what ships or what builds it, or takes up a package found bad, and by a security review: the kinds `dependency`, `update`, `alert` and `security-review`."
 ---
 # The core's `floor/topics/what-ships.md`
 
