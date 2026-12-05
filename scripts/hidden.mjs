@@ -5,12 +5,13 @@
 // under its old key and give it whole where its check fires. A file may stand in both places, a part of it in each, or
 // in the hidden place alone. On `main` it stands empty, so nothing any session reads and nothing any check gives
 // changes there: `--empty` fails where it holds anything, run by the tests workflow on a pull request into `main` alone,
-// so a trial's own branches and the runs of their checks never meet it. Node's own modules and reading.mjs beside it.
+// so a trial's own branches and the runs of their checks never meet it. Node's own modules and the core's scripts beside it.
 //
 //   node scripts/hidden.mjs --empty   fails where the hidden place, at the root of the repository it lies in, holds anything
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { coreItself } from "./core-path.mjs";
 import { realFiles, regular } from "./reading.mjs";
 import { readOwn } from "./own-read.mjs";
 import { asText } from "./guards.mjs";
@@ -33,6 +34,17 @@ export function withHidden(root, file) {
 /** As withHidden, but where neither stands, or the file is none the checkout's own holds, it throws as own-read.mjs's
  *  readOwn does, saying why: what a check that read the file with readOwn reads it with. */
 export const readWithHidden = (root, file) => withHidden(root, file) ?? readOwn(path.join(root, file), { root });
+
+/** `text`, the file `file` of the repository at `root` as a script read it (null where none stood), with, in the core's
+ *  own repository alone (core-path.mjs, coreItself), its part in the hidden place after it, read by `read` (a text, or
+ *  null where none stands; left out, regular): what a script that reads the core's AGENTS.md for its slots, or a rule
+ *  file in its own way, reads, so that what a trial's setup moved there changes nothing it gives. A project's own folder
+ *  of that name is never read: the place is the copy's. */
+export function andHidden(root, file, text, read = f => regular(root, f)) {
+  const more = coreItself(root) ? read(`${HIDDEN}/${file}`) : null;
+  if (typeof more !== "string") return text;
+  return typeof text === "string" && text !== "" ? `${text}\n\n${more}` : more;
+}
 
 /** The Markdown files of `folder` (a path from `root`), by name, sorted: those standing there and those standing under
  *  the hidden place at the same path, each name once, a link at either place read as nothing (reading.mjs, realFiles). */

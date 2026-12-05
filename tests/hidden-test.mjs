@@ -1,13 +1,14 @@
 // Tests the hidden place (scripts/hidden.mjs; #692, point 13's plan, step 4): a file's own text and its hidden part read
 // apart and joined, a folder's files read where they stand, in the hidden place or both, a link at either place read as
 // nothing; and the check that fails where the place holds anything, a file, a folder of files or anything standing in
-// its stead, saying its mend, and passes where it is not there or an empty folder. On scratch folders alone, never the
-// core's own checkout, so that it passes on a trial's branch whose place holds rules as on main. Node's own modules.
+// its stead, saying its mend, and passes where it is not there or an empty folder; and that a reader of the core's own
+// slots adds a file's hidden part in the core's own repository alone. On scratch folders alone, never the core's own
+// checkout, so that it passes on a trial's branch whose place holds rules as on main. Node's own modules.
 //
 //   node tests/hidden-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { HIDDEN, filesWithHidden, held, partsOf, readWithHidden, report, run, withHidden } from "../scripts/hidden.mjs";
+import { HIDDEN, andHidden, filesWithHidden, held, partsOf, readWithHidden, report, run, withHidden } from "../scripts/hidden.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -48,5 +49,13 @@ ok(held(made, 2).length === 2, "and names at most as many as it is asked");
 // ---- the script's arguments ----
 const bare = run([], made), asked = run(["--empty"], made);
 ok(bare.status === 1 && mended(bare.err.join("\n")) && asked.status === 1 && asked.err[0] === full.err[0], "run with nothing to check it fails, saying its mend; with --empty it checks the place", bare.err.join("\n"));
+
+// ---- the readers of the core's own slots: in the core's own repository alone ----
+const project = scratchDir("hidden-test-project-");
+fs.mkdirSync(path.join(project, HIDDEN)); fs.writeFileSync(path.join(project, HIDDEN, "AGENTS.md"), "a project's own folder");
+ok(andHidden(project, "AGENTS.md", "own") === "own" && andHidden(made, "AGENTS.md", "own") === "own", "outside the core, or where no hidden part stands, the text is as it was read");
+put("scripts/core-path.mjs", "// the core's own"); put(`${HIDDEN}/AGENTS.md`, "the *slot*: `x`\n");
+ok(andHidden(made, "AGENTS.md", "own") === "own\n\nthe *slot*: `x`\n" && andHidden(made, "AGENTS.md", null) === "the *slot*: `x`\n" && andHidden(made, "AGENTS.md", "", f => f) === `${HIDDEN}/AGENTS.md`,
+  "in the core its hidden part goes after it, or stands alone where it read as nothing, read by the reader given", JSON.stringify(andHidden(made, "AGENTS.md", "own")));
 
 done("the hidden place");

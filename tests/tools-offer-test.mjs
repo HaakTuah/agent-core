@@ -10,13 +10,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { readWithHidden } from "../scripts/hidden.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { TABLE, TOOL_DIRS, WAYS, table, wrong } from "../scripts/tools-offer.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const text = fs.readFileSync(path.join(root, TABLE), "utf8");
+const text = readWithHidden(root, TABLE);
 const tools = JSON.parse(fs.readFileSync(path.join(root, "scripts/staged-tools.json"), "utf8")).tools;
 // (the files of a tool's own folders and the root's Markdown files, read from the checkout in place of the list of git's
 // the script asks for; so a clean checkout, as CI's is: a file a tool wrote there and git does not track fails the first case)
@@ -53,10 +54,10 @@ ok(kit.wrong.length === 2 && kit.wrong[0].startsWith("setup/template/kiro-steeri
 ok(says(check(cell("The map of the tiers to its models", "Codex", "carried: `tools/other-builders.md`")), "says no day its documentation was read"), "a map whose part says no day its documentation was read fails");
 // (the row of a session of its own, its file read through `read` with its line written anew: #492)
 const startsRow = "Starts a session of its own, for the adviser (`roles/adviser.md`)";
-const sessions = fs.readFileSync(path.join(root, "tools/claude-sessions.md"), "utf8");
+const sessions = readWithHidden(root, "tools/claude-sessions.md");
 ok(/^- \*Starts a session:\*/mu.test(sessions) && check(text).wrong.length === 0, "Claude Code's file of a session of its own holds the line with its day, and passes");
 ok(says(check(cell(startsRow, "Codex", "carried: `tools/other-builders.md`")), "holds no line *Starts a session:*"), "a carried cell of that row whose file holds no such line fails, saying its mend");
-const withSessions = to => check(text, { read: f => (f === "tools/claude-sessions.md" ? to : fs.readFileSync(path.join(root, f), "utf8")) });
+const withSessions = to => check(text, { read: f => (f === "tools/claude-sessions.md" ? to : readWithHidden(root, f)) });
 ok(says(withSessions("- *Starts a session:* yes, by its command.\n\n- Another item, read on 20 November 2026.\n"), "holds no line *Starts a session:*")
   && says(withSessions("- *Starts a session:* yes, by its command.\n- Another item, read on 20 November 2026.\n"), "holds no line *Starts a session:*"),
   "a line that says no day before its item ends fails, a day in a later item or paragraph not counting for it");
@@ -68,8 +69,8 @@ ok(says(withSessions("A note that names, as its prose wraps,\n*Starts a session:
   && withSessions("- *Starts a session:* yes, as\n  #492 asks; read on 20 November 2026.\n").wrong.length === 0,
   "the label counts only as a list item's lead or at a paragraph's start, and its item ends at a heading, not at a line that opens with an issue's number");
 // (Kiro's part as it stands, read through `read`, with its ways' lines written anew)
-const kiro = fs.readFileSync(path.join(root, "tools/kiro.md"), "utf8");
-const withKiro = to => check(text, { read: f => (f === "tools/kiro.md" ? to : fs.readFileSync(path.join(root, f), "utf8")) });
+const kiro = readWithHidden(root, "tools/kiro.md");
+const withKiro = to => check(text, { read: f => (f === "tools/kiro.md" ? to : readWithHidden(root, f)) });
 ok(WAYS.every(w => kiro.includes(w)) && withKiro(kiro).wrong.length === 0, "each tool's part says how a review is asked by each way, and passes");
 ok(says(withKiro(kiro.replace("*Through a plug-in:*", "Through a plug-in:")), 'by the way "*Through a plug-in:*"'), "a part that leaves out a way fails, naming it and saying its mend");
 const swapped = kiro.replace("*Side by side:*", "\u0000").replace("*On the host:*", "*Side by side:*").replace("\u0000", "*On the host:*");
@@ -78,8 +79,8 @@ const heading = to => text.replace("Kiro (`tools/kiro.md`)", `Kiro (\`${to}\`)`)
 ok(says(check(heading("tools")), "which is no file in the repository") && says(check(heading("../outside.md")), "which is no file in the repository"), "a heading that names a folder, or a file outside the repository, as a part fails, saying its mend");
 // (tasks/ways.md as it stands, read through `read`, with a part written anew: tasks/ways.md, "A way of running sessions
 // has a part of its own")
-const waysText = fs.readFileSync(path.join(root, "tasks/ways.md"), "utf8");
-const withWays = to => check(text, { read: f => (f === "tasks/ways.md" ? to : fs.readFileSync(path.join(root, f), "utf8")) });
+const waysText = readWithHidden(root, "tasks/ways.md");
+const withWays = to => check(text, { read: f => (f === "tasks/ways.md" ? to : readWithHidden(root, f)) });
 ok(withWays(waysText).wrong.length === 0 && (waysText.match(/^## /gmu) ?? []).length === 3, "each way's part holds its labels in order, and passes");
 ok(says(withWays(waysText.replace("- *Floor:*", "-")), "the part `cloud` holds *Task:*, *State:*, *Review:*, *Installs:*, where each part holds"), "a part that leaves out a label fails, naming it and saying its mend");
 ok(says(withWays(waysText.replace("- *Task:* the owner starts", "- *Statex:* x\n- *Task:* the owner starts").replace("- *State:* none given", "- *Task:* none given")), "the part `terminal` holds"), "a part with a label twice or out of order fails");

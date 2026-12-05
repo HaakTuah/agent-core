@@ -16,6 +16,7 @@ import { aRepository, oneLine } from "./guards.mjs";
 import { LOOK_HOURS, TERM_HOURS, chosenIssue, entriesOf, hostOf } from "./lease.mjs";
 import { timeOf } from "./moment.mjs";
 import { ownText } from "./own-read.mjs";
+import { andHidden } from "./hidden.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 guardProcess();
@@ -40,7 +41,8 @@ export const sessionsOf = message => String(message ?? "").split(/\r?\n/u)
 // The progress file's path: the manifest's slot, or in the core, where no manifest stands, AGENTS.md's.
 function progressHere(manifest, dir) {
   if (manifest !== null && manifest !== undefined) return progressOf(manifest);
-  return progressOf(ownText(`${dir}/AGENTS.md`, { root: dir, bound: MOST, linked: false }) ?? "");
+  const read = f => ownText(`${dir}/${f}`, { root: dir, bound: MOST, linked: false });
+  return progressOf(andHidden(dir, "AGENTS.md", read("AGENTS.md"), read) ?? "");
 }
 
 // The commits from `since` to `until` (times in milliseconds, `until` given a few minutes' slack for a clock's skew) that
