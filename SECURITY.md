@@ -302,10 +302,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      with its control characters written out; the brief that `--brief` gives `--setup` or `--line`, which
      `--write-brief` makes once for every setup: a file of at most 1 MiB with no second name, outside every git
      repository as git itself tells, so never a copy's own, read through the one reader and taken only where its first
-     line is the build's; the commit `--staged` gives the staged cases' clone as its origin/main: one on the line of
-     main or of a setup's branch (`trial/692-A` to `-D`) as the trial's clone knows them, never one trusted by its
-     author's name (a setup's branch, unlike main, has no ruleset, so any session with a write sign-in can push one:
-     the trial stages a setup at the commit its reviewed pull request names, which nothing checks); a review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
+     line is the build's; the commit `--staged` gives the staged cases' clone as its origin/main: only the one
+     `setups.json` on main, as the trial's clone knows it, names for a setup A to D, its tree the one named beside it,
+     checked before the clone is made and again in it, never a setup branch's tip or another commit (`trial/692-A` to
+     `-D` have no ruleset, unlike main); a review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
      its key once and its lines "Guess" each in its shape (`scripts/replay-judge.mjs`); the folders `--lists` and
      `--results` give, which the trial's runner fills and no build writes in, each refused where it lies inside the
      replays' folder or holds it: each setup's list, `<setup>.ops`, through the one reader; each build's session records,
