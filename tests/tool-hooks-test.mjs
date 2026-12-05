@@ -800,7 +800,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     "echo x > q/r/h2/pre-push && git -C q -C r push"].map(c => from(dir, c));
   fs.renameSync(path.join(dir, "q", "r"), inner); fs.rmSync(path.join(dir, "q"), { recursive: true }); fs.rmSync(path.join(dir, "m"), { recursive: true });
   elsewhere.push(...["cd ./inner && echo x > h2/pre-push && git push", "echo x > inner/h2/pre-push && git -C inner push",
-    "git checkout HEAD~1 -- lk && echo x > lk/pre-push && git push", "git restore --source=HEAD~1 lk && echo x > lk/pre-push && git push"].map(c => from(dir, c)));
+    "git checkout HEAD~1 -- lk && echo x > lk/pre-push && git push", "git restore --source=HEAD~1 lk && echo x > lk/pre-push && git push", "git co HEAD~1 -- lk && echo x > lk/pre-push && git push",
+    `${Array.from({ length: 9 }, (_, k) => `cd ./d${k}`).join(" && ")} && echo x > notes.txt && git push`].map(c => from(dir, c)));
   fs.rmSync(inner, { recursive: true, force: true });
   git(dir, "config", "--unset", "core.hooksPath");
   const unhooked = from(dir, "echo x > tools/h/pre-push && git push");

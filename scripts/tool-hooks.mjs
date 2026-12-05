@@ -1268,13 +1268,18 @@ function windowOf(parts, unsure, away, at, folders) {
 // write a move does not stay out for, or that a git beside it may turn into a link by putting files back (TREE_SUBS)
 // or take into another repository by naming its folders (`--git-dir`, `--work-tree`))
 const hiddenIn = (parts, away, at, folders) => {
-  const moved = away || parts.some(movesOut) || parts.some(words => gitsOf(words).some(o => TREE_SUBS.has(o.next) || o.named)), dirs = ledTo(parts, at);
+  const moved = away || parts.some(movesOut) || parts.some(words => gitsOf(words).some(o => TREE_SUBS.has(o.next) || !plainOwn(o.next) || o.named)), dirs = ledTo(parts, at);
   const hidden = parts.map(words => hiddenOf(words, moved)).find(Boolean);
   if (hidden) return hidden;
   const led = folders.length ? [...new Set([...dirs.slice(1), ...parts.flatMap(gitsOf).filter(o => o.dirs.length).flatMap(o => dirs.map(d => o.dirs.reduce((a, c) => path.resolve(a, c), d)))])] : [];
-  const all = [...folders, ...led.flatMap(gitFolders)];
+  if (led.length > LED) return HIDDEN;
+  const all = [...folders, ...led.filter(d => fs.existsSync(d)).flatMap(gitFolders)];
   return writesOf(parts).files.some(t => dirs.some(d => inGit(real(path.resolve(d, t)), all))) ? HIDDEN : undefined;
 };
+// (at most LED folders a move or a `-C` leads to are read, each two calls of git's, so the hook ends in its time; a
+// command past it is no plain write; and a git's word not its own, an alias, may be any of TREE_SUBS)
+const LED = 8;
+const plainOwn = sub => sub === undefined || PLAIN_SUBS.has(sub) || OWN.has(sub.split(",")[0]);
 const TREE_SUBS = new Set(["checkout", "switch", "restore", "reset", "stash", "merge", "pull", "rebase", "cherry-pick", "revert", "mv"]);
 const gitsOf = words => words.flatMap((w, i) => isGit(w) ? [optionsOf(words, i + 1)] : []);
 // (the folders a command's moves lead to, the start first, each move's one operand read from the folder the one
