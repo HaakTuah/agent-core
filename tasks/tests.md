@@ -227,9 +227,11 @@ reads is the *shape check*'s config.
   (`core/scripts/printer.mjs`) no longer gives, after the output of a check of the core's that failed, unless the step
   reads its status itself (`--read-status`), the rules it holds
   and this rule, as `core/scripts/rule.mjs` gives them; that the session mends or files, by nothing yet.
+- **The smallest setup that tests the rule:** each test sets up only what it needs; what the tests
+  cost and when they run: `tasks/tests.md`.
 - **A new test says what it guards.** By default a test file opens with a line that names the rule it holds or the
-  fault it catches (a module's rule, an issue, a bug's number), and sets up only what that needs (`roles/shared/how-to-work.md`,
-  "The smallest setup that tests the rule"). The trigger is a test file a pull request adds: its builder writes that
+  fault it catches (a module's rule, an issue, a bug's number), and sets up only what that needs ("The smallest setup
+  that tests the rule", above). The trigger is a test file a pull request adds: its builder writes that
   line. It does not mean a line for each case inside it, nor that the tests that stand are reworded on demand. Reason:
   a test that names nothing it guards cannot be weighed by the record, and is kept or cut by guess. Held by nothing
   yet: no check can tell whether a line names a rule without guessing, so it is listed, and the reviews read it.

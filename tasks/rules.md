@@ -43,6 +43,8 @@ Read by whoever writes or changes a rule: the kind `rule` and the paths `AGENTS.
   description check (`scripts/pr-form.mjs`), which fails a pull request that adds or changes a rule no check (named by the
   path of a script, test, workflow or setup file, or by a setting `scripts/holder-form.mjs` lists: #1708) or staged case holds without a line `Reading only: <its lead>: <why>` under "What holds it"; whether a form exists, by no check,
   since none can tell without guessing.
+- **Rule files state rules,** briefly, with at most a pointer to the archive; a new rule replaces text rather than
+  adding to it.
 - **What can be read is never asked or declared** (#481). By default a fact about a project's set-up
   that can be read exactly, from its repository, its host, the tools at hand or the record of its past work, is read by
   a script, and a row of its manifest, or the owner's word, only overrides what was read; what the owner wants (a pace,

@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/tests.md: The smallest setup that tests the rule",
+  "behind": [12],
+  "moment": "task"
+}

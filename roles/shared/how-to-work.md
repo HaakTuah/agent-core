@@ -10,9 +10,6 @@ The aim: as much finished work of full quality as the week's usage allows, at th
 - **Match effort to the task:** the cheapest approach that does it well; docs, small fixes and config in one pass.
 - **A choice that one pull request cannot reverse gets a record:** `tasks/choices.md`, read before one is made or
   advised.
-- **A need is stated in numbers where there is one:** whoever writes a task for a feature whose users will feel its
-  speed, size or memory writes that need as a number. It does not mean a number made up where users feel none.
-  Reason: a need nobody wrote down never shows a miss.
 - **Read little, print little:** read only what the task names, never a *large file* whole (grep, then read that range);
   scripts print a summary and the failures, never a full log; long runs go in the background, never polled.
 - **No one is asked before a read** the task needs: any repository, the owner's private ones too, and the web. A tool
@@ -41,7 +38,3 @@ The aim: as much finished work of full quality as the week's usage allows, at th
 - **A project's own rules add to the core's:** one that replaces a module's yields unless its
   manifest lists it under "Differences", on its owner's word; never against who reviews or merges, or the
   review guidelines, which hold it to the core's test for a rule.
-- **The smallest setup that tests the rule:** each test sets up only what it needs; what the tests
-  cost and when they run: `tasks/tests.md`.
-- **Rule files state rules,** briefly, with at most a pointer to the archive; a new rule replaces text rather than
-  adding to it.

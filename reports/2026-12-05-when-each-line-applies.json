@@ -24,10 +24,10 @@
    "3b3642f7cf": "core",
    "17215d7cbc": "core",
    "3458884b14": "core",
-   "1b3fd1754b": "core",
    "4e9dc2f9e9": "core",
    "ac5812488f": "core",
-   "ad25ea4dcb": "core"
+   "ad25ea4dcb": "core",
+   "bb4ec56ab9": "core"
   },
   "core-changes/parts.md": {
    "8a102a4d71": "core",
@@ -433,7 +433,6 @@
    "881b497884": "always",
    "f96bb33899": "always",
    "cedb6b5119": "always",
-   "b44cfd75af": "always",
    "f89b293cb2": "always",
    "cc603d523c": "always",
    "21eb3749ef": "always",
@@ -445,9 +444,7 @@
    "24e2f5b1de": "always",
    "3dfd35afaa": "always",
    "f24212bc4a": "always",
-   "ee7600735f": "project",
-   "0deb9fa9d2": "always",
-   "fc81880c8f": "always"
+   "ee7600735f": "project"
   },
   "roles/shared/inbox.md": {
    "a5c3f49a83": "always",
@@ -748,7 +745,8 @@
    "3716305dfa": "always",
    "f7cb5e30ff": "always",
    "88dc01d22e": "always",
-   "28f66a8367": "always"
+   "28f66a8367": "always",
+   "b44cfd75af": "always"
   },
   "tasks/game-design.md": {
    "2666031347": "kind:game",
@@ -1020,7 +1018,8 @@
    "53885d5bfb": "always",
    "f249a81746": "always",
    "5f44d5758c": "always",
-   "389d75d7e6": "always"
+   "389d75d7e6": "always",
+   "fc81880c8f": "always"
   },
   "tasks/screens.md": {
    "b1f78b3428": "kind:screen",
@@ -1089,7 +1088,6 @@
    "074400a0fb": "always",
    "61543f8d5f": "always",
    "ac7f416feb": "always",
-   "f127d8a93c": "always",
    "1b384f8530": "kind:screen",
    "d63d34ec99": "always",
    "5f389daea4": "always",
@@ -1099,7 +1097,9 @@
    "a070b6435e": "always",
    "11b7ba9074": "always",
    "a3971967fd": "always",
-   "e31a8fccd5": "always"
+   "e31a8fccd5": "always",
+   "0deb9fa9d2": "always",
+   "8a52e477c0": "always"
   },
   "tasks/tools.md": {
    "2586607424": "always",
@@ -1324,9 +1324,9 @@
    "389470215a": "always",
    "a21988841a": "always",
    "8466cda065": "always",
-   "ebf967b6e6": "always",
    "5212be92b0": "always",
-   "f2ac534fd0": "always"
+   "f2ac534fd0": "always",
+   "d3dd68af88": "always"
   },
   "core-changes/trials.md": {
    "5fd996b15c": "core",

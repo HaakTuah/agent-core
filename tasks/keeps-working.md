@@ -66,7 +66,7 @@ here to act on.
   defaults of `tasks/screens.md`, point 7; for a kind of project with a module of its own, what that module names;
   memory and the download's size where users feel them. The numbers are first guesses, which use tunes, each the first
   one measured where none is named, and whoever
-  writes a need in numbers for speed (`roles/shared/how-to-work.md`, "A need is stated in numbers where there is one")
+  writes a need in numbers for speed (`tasks/done-when.md`, "A need is stated in numbers where there is one")
   adds it there. A fixed run measures them: a script the project runs on the same kind of machine, repeated until a
   change stands out from noise, checking a count where one stands for the time (steps computed, bytes sent, frames
   dropped), since a count does not vary with the machine; in the checks where the runner is steady enough, else as "A
