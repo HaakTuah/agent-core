@@ -12,7 +12,6 @@
 // where it is installed, which reads no file outside the project and its install.
 //
 //   node tests/types-test.mjs
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -324,19 +323,23 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   else console.log("(the hiding of the project's packages was not tried: the pinned compiler is not installed; install.mjs types)");
 }
 
-// Each call of node:fs by which the checkers reach a file by its path, in the wrapper types.mjs loads before them: a file
+// Each call of node:fs by which the checkers reach a file by its path, in the wrapper types.mjs loads before them, run
+// as the check runs a checker (a stand-in for Pyright that tries each call and gives what it got as its report): a file
 // outside the project, by its path or through a link inside it, reads as not there to each (existsSync false, statSync
 // and lstatSync told not to throw giving none, the rest failing as ENOENT, so no openSync gives readSync a descriptor),
 // and a file of the project's as it stands (the security review of 74f1874).
 {
   const dir = scratchDir("types-calls-"), proj = path.join(dir, "proj"), out = path.join(dir, "outside.txt"), own = path.join(proj, "own.txt");
-  fs.mkdirSync(proj);
+  const bin = path.join(proj, ".packages/types/node_modules/pyright");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(path.join(proj, "src"));
+  fs.writeFileSync(path.join(proj, "src/a.py"), "x: int = 1\n");
   fs.writeFileSync(out, "LEAK1110CALLS\n");
   fs.writeFileSync(own, "own\n");
   fs.symlinkSync(out, path.join(proj, "link.txt"));
-  const probe = `const fs = require("node:fs"), r = {};
+  fs.writeFileSync(path.join(bin, "index.js"), `const fs = require("node:fs"), r = {};
 const t = (name, f) => { try { r[name] = f(); } catch (e) { r[name] = e.code; } };
-for (const [k, p] of [["out", process.env.OUT_PATH], ["link", process.env.LINK_PATH], ["own", process.env.OWN_PATH]]) {
+for (const [k, p] of [["out", ${JSON.stringify(out)}], ["link", ${JSON.stringify(path.join(proj, "link.txt"))}], ["own", ${JSON.stringify(own)}]]) {
   t(k + ".exists", () => fs.existsSync(p));
   t(k + ".stat", () => fs.statSync(p).isFile());
   t(k + ".lstat", () => fs.lstatSync(p).isFile() || fs.lstatSync(p).isSymbolicLink());
@@ -344,15 +347,17 @@ for (const [k, p] of [["out", process.env.OUT_PATH], ["link", process.env.LINK_P
   t(k + ".open", () => { const fd = fs.openSync(p, "r"), b = Buffer.alloc(3); fs.readSync(fd, b, 0, 3, 0); fs.closeSync(fd); return b.toString(); });
   t(k + ".read", () => fs.readFileSync(p, "utf8").slice(0, 3));
 }
-process.stdout.write(JSON.stringify(r));`;
-  const r = spawnSync(process.execPath, ["--import", new URL("../scripts/types-hidden.mjs", import.meta.url).href, "-e", probe],
-    { cwd: proj, encoding: "utf8", env: { ...process.env, TYPES_INSTALL: path.join(root, ".packages/types"), TYPES_ROOT: proj, OUT_PATH: out, LINK_PATH: path.join(proj, "link.txt"), OWN_PATH: own } });
+process.stdout.write(JSON.stringify({ generalDiagnostics: [{ file: process.cwd() + "/src/a.py", severity: "error", rule: "probe", message: JSON.stringify(r), range: { start: { line: 0 } } }], summary: { filesAnalyzed: 1 } }));
+process.exit(1);
+`);
+  const real = fs.realpathSync(proj), ran = compile(real, { ...CONFIG, language: "python", paths: ["src"] }, () => ({ files: ["src/a.py"] }), path.join(real, ".packages/types"));
+  const said = ran.result?.by["src/a.py"]?.probe?.[0]?.message ?? JSON.stringify(ran);
   let got = {};
-  try { got = JSON.parse(r.stdout); } catch { /* (said below) */ }
+  try { got = JSON.parse(said); } catch { /* (said below) */ }
   const hiddenAs = { exists: false, stat: "ENOENT", lstat: "ENOENT", quiet: "none,none", open: "ENOENT", read: "ENOENT" };
-  ok(["out", "link"].every(k => Object.entries(hiddenAs).every(([c, v]) => got[`${k}.${c}`] === v)) && !r.stdout.includes("LEA"),
-    "each call of node:fs the checkers reach a file by, existsSync, statSync, lstatSync, openSync and readSync among them, reads a file outside the project, by its path or a link, as not there", r.stdout || r.stderr);
-  ok(got["own.exists"] === true && got["own.open"] === "own" && got["own.read"] === "own" && got["own.quiet"] === "some,some", "and a file of the project's as it stands", r.stdout || r.stderr);
+  ok(["out", "link"].every(k => Object.entries(hiddenAs).every(([c, v]) => got[`${k}.${c}`] === v)) && !said.includes("LEA"),
+    "each call of node:fs the checkers reach a file by, existsSync, statSync, lstatSync, openSync and readSync among them, reads a file outside the project, by its path or a link, as not there", said);
+  ok(got["own.exists"] === true && got["own.open"] === "own" && got["own.read"] === "own" && got["own.quiet"] === "some,some", "and a file of the project's as it stands", said);
 }
 
 // The pinned compiler, where it is installed, reads nothing outside the project but its own install: a value of a file
