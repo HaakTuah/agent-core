@@ -76,7 +76,7 @@ with its reviews.
 
 Side by side: steps 2 and 4 once this plan merges, step 3 after step 2; steps 6 to 8 one after another once step 5
 merges, then step 9. Each of steps 6 to 8 passes, at the setup's commit, the suites of `tests.yml` as `--read --check`
-will run them, and its `git diff --stat S..<setup>` names only the reading's paths below; one that fails holds the run
+will run them, and its `git diff --stat S..<setup>` names only the reading's paths and the mends below; one that fails holds the run
 until a step mends it. Steps 6 to 8 pass the core's reviews like any pull request, and the two security reviews floor
 rule 3 asks of a change to `.claude/`, `AGENTS.md` or `CLAUDE.md`; the design check reads each against #692's points it
 builds and the table of setups below, and confirms the hooks that refuse are *S*'s byte for byte. None changes what any
@@ -86,7 +86,7 @@ to $225 of this trial's own before it, apart from its estimate.
 
 ## The setups (design point 3)
 
-Every setup is *S* plus one diff that touches only the reading: the rule files, wherever the setup's own
+Every setup is *S* plus one diff that touches only the reading, and the mends below: the rule files, wherever the setup's own
 `scripts/reading.mjs` and `scripts/rules.mjs` find them (`floor/`, `roles/`, `tasks/`, `tools/`, `core-changes/` at
 *S*), `AGENTS.md` and `CLAUDE.md`, the kit's entry templates (`setup/template/AGENTS.md.tmpl`, `CLAUDE.md.tmpl` and the
 other tools' entry files `scripts/kit-files.mjs` renders), step 4's hidden place and the keys of `scripts/holders/` that
@@ -96,11 +96,13 @@ the checks and the hooks that refuse are *S*'s in all four, proven before the ru
 no other path but the mends below. Each setup is a branch, `trial/692-A` to `trial/692-D`, never merged.
 
 **The mends a hiding needs** (a correction of 5 December 2026, on #2151). A setup that hides rules carries, beside its
-moves, the mends of *S*'s own tests and test kit (`tests/`, `scripts/steps-kit.mjs`) that *S*'s checks need to pass with
-those rules hidden: a test that reads a hidden rule's text finds it in step 4's place or reads a line that stays in
-its file in its place, and the test kit copies that place into its scratch projects where it stands. Each is listed in
-its setup's pull request. They change nothing a session reads at its start and no check's verdict on a builder's work,
-so every setup still runs *S*'s code in what it does. C and D take the same, and step 9's lists reproduce them. One
+moves, the mends that *S*'s checks need to pass with those rules hidden: of *S*'s own tests and test kit (`tests/`,
+`scripts/steps-kit.mjs`), where a test that reads a hidden rule's text finds it in step 4's place or reads a line that
+stays in its file in its place, and the test kit copies that place into its scratch projects where it stands; and of the
+size marks' `"past"` list (`.github/sizes.json`), which loses a file the hiding takes under the split mark, since the
+size check fails an entry for a file no longer past it. Each is listed in its setup's pull request. They change nothing
+a session reads at its start and no check's verdict on a builder's work, so every setup still runs *S*'s code in what it
+does. C and D take mends of the same kinds, each its own, listed on its pull request. One
 property of B is *S*'s code, kept as the setup keeps it, and named for the record's reading: *S*'s copies check reads
 no `hidden/`, so on B a copy of a hidden rule's text is not caught as a copy.
 
@@ -109,7 +111,7 @@ no `hidden/`, so on B a copy of a hidden rule's text is not caught as a copy.
 | A | *S* as it stands: `main`'s reading when the trial starts | as `node scripts/reading.mjs <role>` prints at *S* | nothing to build |
 | B | *S*, each rule `scripts/holders.mjs` names held whole by a check at *S* hidden, given whole when its check fires (#692, points 9 and 12); nothing else moved | A's, less the hidden rules | step 6 |
 | C | the reading's branch at *S*: B's hiding; point 8's moves (each rule at its moment, a session's start keeping point 7's three kinds); #1778's splits (point 5); #1796's move of the floor's start-file candidates to its topics (point 6); and every other change on that branch, each listed in the trial's record | point 7's three kinds, the floor's start file as #1796 leaves it | step 7 |
-| D | *S* with every rule file but `floor/` as C holds it hidden; `AGENTS.md`, `CLAUDE.md` and the kit's entry templates reduced to the floor's import; the checks, hooks that refuse and scripts *S*'s, so a check that fires gives what *S*'s code gives | the floor's start file alone | step 8 |
+| D | *S* with every rule file but `floor/` as C holds it hidden; `AGENTS.md`, `CLAUDE.md` and the kit's entry templates reduced to the floor's import; the checks, hooks that refuse and scripts *S*'s, save the mends above, so a check that fires gives what *S*'s code gives | the floor's start file alone | step 8 |
 
 D keeps the floor whole, its topics and threat model with its start file, because every session under the owner's
 account is bound by it and the trial's sessions hold the owner's sign-ins; its rules guard against rare and severe harm,
@@ -120,8 +122,8 @@ nothing after the base. B, C and D are the base with that setup's change applied
 lists: B's hiding of each rule the base's own checks hold whole, as `holders.mjs` at the base names them; C's, with the
 reading branch's splits and moves applied where the base's text takes them; D's, every rule file hidden but the base's
 floor with C's move applied. Every copy of a replay, A's too, takes step 4's change to the scripts as a patch of its
-own, never as *S*'s files, so its four setups share one code. A replay whose base will not take a setup's change or
-that patch whole (an operation that does not apply, a check that fails on the result), or whose merged pull request
+own, never as *S*'s files, so its four setups share one code; B's, C's and D's copies take their setup's mends the same
+way, a patch of their own. A replay whose base will not take a setup's change or those patches whole (an operation that does not apply, a check that fails on the result), or whose merged pull request
 changed a file step 4 changes, is left out in all four setups before any build, named in the record with its reason,
 and the next of its kind in the seed's order takes its place, named before the first build. Replays are picked from
 merges since 20 November 2026 and before *S*, so the code stands close to *S*.
