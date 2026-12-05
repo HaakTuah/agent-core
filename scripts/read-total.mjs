@@ -236,7 +236,7 @@ export function neverNeeded(body) {
 // is taken out, is held to the first and the third alone (core-changes/rules.md, "A file is taken or left whole").
 export const both = t => t.sum + t.project.sum;
 // The topics of the moves of the floor the owner agreed to, each move named with its issue in .github/read-total.json (#2141)
-const AGREED = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, ".github/read-total.json"), "utf8")).agreed.flatMap(m => m.topics); } catch { return []; } })();
+const AGREED = (() => { try { return JSON.parse(ownText(path.join(ROOT, ".github/read-total.json"), { root: ROOT })).agreed.flatMap(m => m.topics); } catch { return []; } })();
 // A merged pull request's reader reads more only by opening an agreed topic that is new on the head, by no more than that
 // opening costs: the case the agreed design names, no rise of another kind.
 function agreedRise(name, b, h, base, head, agreed) {
