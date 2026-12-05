@@ -81,7 +81,11 @@ function marked(file, from) {
 function placeOf(file, lines, b) {
   const p = rulesOf(file, lines.join("\n")).find(r => r.lead === b.lead);
   const at = p ? lines.findIndex((_, i) => lines.slice(i, i + p.text.split("\n").length).join("\n") === p.text) : -1;
-  return at < 0 || b.line < 2 || b.line > p.text.split("\n").length + 1 ? -1 : at + b.line - 1;
+  if (at < 0) return -1;
+  // (the parent's lines as they stand: its text and the blank lines after it, which a last item moved out leaves behind)
+  let end = at + p.text.split("\n").length;
+  while (end < lines.length && lines[end].trim() === "") end++;
+  return b.line < 2 || b.line > end - at + 1 ? -1 : at + b.line - 1;
 }
 // The rules of `file`, its own text `own` and its part in the hidden place `hidden` (each null where none stands): each
 // rule of the hidden part that a line UNDER (hidden.mjs) stands right above, put back in its own text, in the rule that
