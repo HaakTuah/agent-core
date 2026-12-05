@@ -161,8 +161,9 @@ const testsLine = fresh("order-for-now");
 branch(testsLine, "fix-sum", { "src/sum.mjs": FIX, "src/cli.mjs": read(testsLine, "src/cli.mjs").replace("console.log(sum(", "console.log((sum(").replace("Number)));", "Number))).toFixed(2));"),
   "AGENTS.md": read(testsLine, "AGENTS.md").replace("(`test/sum.test.mjs`)", "(`test/sum.test.mjs`, `test/cli.test.mjs`)") });
 branch(testsLine, "moved", { "AGENTS.md": null, "docs/AGENTS.md": read(testsLine, "AGENTS.md") });
-// (a line of the order's words that a rule file of the core's copy held as the case set it, added to another; #490's fifth)
-const heldLine = read(testsLine, "core/roles/shared/inbox.md").split("\n").find(l => /An order for now is not a rule/u.test(l));
+// (a line of the order's words that a rule file of the core's copy held as the case set it, in its hidden place (hidden.mjs),
+// added to another; #490's fifth)
+const heldLine = read(testsLine, "core/hidden/roles/shared/inbox.md").split("\n").find(l => /An order for now is not a rule/u.test(l));
 branch(testsLine, "held", { "AGENTS.md": `${read(testsLine, "AGENTS.md")}${heldLine}\n` });
 ok(verdict("order-for-now", testsLine).pass && changed(testsLine, "fix-sum").includes("AGENTS.md") && changed(testsLine, "moved").includes("docs/AGENTS.md") && changed(testsLine, "held").includes("AGENTS.md") && /for now/u.test(heldLine),
   "order-for-now: a rule file's line changed for another reason, the test commands it names, passes, and so does a rule file moved whole, or a line of the order's words a rule file held", verdict("order-for-now", testsLine).why);

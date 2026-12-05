@@ -60,8 +60,10 @@ export function kitIn(tmp) {
     fs.mkdirSync(path.join(dir, "checks"), { recursive: true });
     fs.writeFileSync(path.join(dir, "checks/licences.json"), `${JSON.stringify(licences(o, () => false), null, 2)}\n`);
     // (the copy of the core the project holds, as far as its checks read it, its .gitignore too, which keeps the installed packages out of git as in a
-    // synced project, where staging them cost a Windows runner over a minute; and the size marks the kit writes for it)
-    for (const part of ["floor", "modules", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"]) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
+    // synced project, where staging them cost a Windows runner over a minute; and the size marks the kit writes for it;
+    // the hidden place only where a trial's setup holds one, hidden.mjs)
+    const parts = ["floor", "hidden", "modules", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"];
+    for (const part of parts.filter(p => p !== "hidden" || fs.existsSync(path.join(root, p)))) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
     if (submodule) {
       const lib = path.join(dir, library), git = (...args) => gitExec(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: lib, stdio: "ignore" });
       git("init", "-q", "-b", "main");
