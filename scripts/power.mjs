@@ -55,8 +55,67 @@ const ACTION = /(?:^|\/)action\.ya?ml$/iu;
 // what a workflow's line says of power, comment lines aside, in any letters: a write permission (`<scope>: write`, the
 // scope quoted or not, the value after a tag or an anchor, or on the next line), write-all, or the secrets in any form
 // (`secrets.NAME`, an index, `inherit`, a declared one, `toJSON(secrets)`) but the token the job's own permissions
-// bound (secrets.GITHUB_TOKEN)
-const POWERED = /(?:^|\n)[^#\n][^\n]*?(?:\bwrite-all\b|\b[a-z-]+["']?[ \t]*:(?:[ \t]*#(?:[^\n]*?write["']?[ \t]*(?:[,}#]|\n|$)|[^\n]*\n\s*(?:[!&][^\s]*\s+)*["']?write["']?[ \t]*(?:[,}#]|\n|$))|\s*(?:[!&][^\s]*\s+)*["']?write["']?[ \t]*(?:[,}#]|\n|$))|\bsecrets\b(?!\.GITHUB_TOKEN\b))/iu;
+// bound (secrets.GITHUB_TOKEN): each read past a line's first character, on a line that does not start with "#", as
+//   /(?:^|\n)[^#\n][^\n]*?(?:\bwrite-all\b|\b[a-z-]+["']?[ \t]*:(?:[ \t]*#(?:[^\n]*?WRITE|[^\n]*\nVALUE)|VALUE)|
+//   \bsecrets\b(?!\.GITHUB_TOKEN\b))/iu
+// reads it, VALUE being \s*(?:[!&][^\s]*\s+)*["']?WRITE and WRITE write["']?[ \t]*(?:[,}#]|\n|$); read here in one
+// pass (#2100), since that pattern, tried from each line, read each scope to its line's end and each value to its end
+const NAMED = /\bwrite-all\b|\bsecrets\b(?!\.GITHUB_TOKEN\b)/giu; // write-all or the secrets
+const SCOPE = /(?<![a-z-])([a-z-]+)["']?[ \t]*:/giu; // a scope's run of letters, to its colon
+const WRITE = /write["']?[ \t]*(?:[,}#]|\n|$)/giu;
+const BOUNDARY = /\b/iuy, COMMENTED = /[ \t]*#/uy, BLANKS = /\s*/uy, WORD = /\S*/uy, WRITTEN = /["']?write["']?[ \t]*(?:[,}#]|\n|$)/iuy;
+// (where sticky `re` ends that matches `text` at `at`, or -1)
+const stuck = (re, text, at) => { re.lastIndex = at; return re.test(text) ? re.lastIndex : -1; };
+// (a reader of runs, each from a place of a text of `size` characters: `step(at)` gives the place the run goes on
+// from, or { end } where it ends, -1 where it fails; each place a run passes keeps its end, so the text is read once
+// however many runs start in it, as a pattern tried from each start would not)
+function ends(size, step) {
+  let known;
+  return (from) => {
+    known ??= new Int32Array(size + 2).fill(-2);
+    const passed = [];
+    let at = from;
+    while (known[at] === -2) {
+      const next = step(at);
+      if (typeof next === "number") { passed.push(at); at = next; } else known[at] = next.end;
+    }
+    for (const place of passed) known[place] = known[at];
+    return known[at];
+  };
+}
+// (the first of ascending `sorted` at or after `at`)
+function firstFrom(sorted, at) {
+  let low = 0, high = sorted.length;
+  while (low < high) { const mid = (low + high) >> 1; if (sorted[mid] < at) low = mid + 1; else high = mid; }
+  return sorted[low] ?? Infinity;
+}
+function poweredText(text) {
+  const starts = [0]; // where each line starts
+  for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) starts.push(at + 1);
+  let line = 0;
+  const lineAt = (at) => { while (line + 1 < starts.length && starts[line + 1] <= at) line++; return starts[line]; }; // (for places in order)
+  for (const m of text.matchAll(NAMED)) { const start = lineAt(m.index); if (m.index > start && text[start] !== "#") return true; }
+  line = 0;
+  const writes = [...text.matchAll(WRITE)].map((m) => m.index);
+  // (whether VALUE stands at a place: its blanks, then each tag or anchor with the blanks after it, then WRITE)
+  const value = ends(text.length, (at) => {
+    const word = stuck(BLANKS, text, at);
+    if (text[word] !== "!" && text[word] !== "&") return { end: stuck(WRITTEN, text, word) >= 0 ? 1 : 0 };
+    const blank = stuck(WORD, text, word + 1);
+    return blank < text.length ? blank : { end: 0 };
+  });
+  for (const m of text.matchAll(SCOPE)) {
+    const start = lineAt(m.index), run = m.index + m[1].length, colon = m.index + m[0].length;
+    if (text[start] === "#") continue;
+    let begins = false; // (a word's start in the run, past the line's first character)
+    for (let at = Math.max(m.index, start + 1); at < run && !begins; at++) begins = stuck(BOUNDARY, text, at) >= 0;
+    if (!begins) continue;
+    if (value(colon) === 1) return true;
+    const hash = stuck(COMMENTED, text, colon), end = line + 1 < starts.length ? starts[line + 1] - 1 : text.length;
+    if (hash >= 0 && (firstFrom(writes, hash) < end || (end < text.length && value(end + 1) === 1))) return true;
+  }
+  return false;
+}
 const PERMISSIONS = /(?:^|\n)permissions[ \t]*:/u;
 // a call to GitHub, the network or `git push`, as a script's text shows it
 export const CALLS = /\bfetch[ \t]*\(|\bnode:(?:https?|http2|net|tls|dgram)\b|\b(?:require\([ \t]*|from[ \t]+|import[ \t]+)["'](?:https?|http2|net|tls|dgram)["']|\bXMLHttpRequest\b|\bWebSocket\b|\bcurl\b|\bwget\b|\bInvoke-(?:WebRequest|RestMethod)\b|\burllib\b|\bsocket\b|\bhttp\.client\b|\bhttpx\b|\baiohttp\b|\bNet::HTTP\b|["']net\/http["']|\bjava\.net\b|\bSystem\.Net\b|\bHttpClient\b|\breqwest\b|\bURLSession\b|\b(?:ssh|scp|rsync|nc)[ \t]+|\brequests\.(?:get|post|put|patch|delete|request)\b|\bgh[ \t]+(?:api|pr|issue|release|run|repo|workflow|auth|secret|label|search)\b|["']gh["']|api\.github\.com|\bGH_TOKEN\b|\bGITHUB_TOKEN\b|\bgit[ \t]+(?:push|fetch|clone|pull|ls-remote)\b|["'](?:push|fetch|clone|pull|ls-remote)["']/u;
@@ -67,7 +126,7 @@ export const CALLS = /\bfetch[ \t]*\(|\bnode:(?:https?|http2|net|tls|dgram)\b|\b
 // any built one, may call out
 const LOCAL = new Set(["assert", "async_hooks", "buffer", "child_process", "cluster", "console", "constants", "crypto", "diagnostics_channel", "events", "fs", "module", "os", "path", "perf_hooks", "process", "querystring", "readline", "stream", "string_decoder", "test", "timers", "tty", "url", "util", "v8", "vm", "worker_threads", "zlib"]);
 function outward(text) {
-  const strings = [], marked = text.replace(STRING, (...string) => { strings.push(string[1] ?? string[2] ?? string[3]); return `\u0001${strings.length - 1}\u0001`; });
+  const strings = [], marked = joined(text, partsOf(text, "strings"), (found) => { strings.push(found.slice(1, -1)); return `\u0001${strings.length - 1}\u0001`; });
   return UNPLACED.test(bare(text)) || [...marked.matchAll(/(?:(?:^|[^\w$.])from|(?:^|[^\w$])(?:import|require))\s*(?:\(\s*)?\u0001(\d+)\u0001/gu)].map(([, at]) => strings[Number(at)])
     .some((name) => /^[^\s\\]+$/u.test(name) && !/^(?:\.{0,2}\/|#|file:)/u.test(name) && !LOCAL.has(name.replace(/^node:/u, "").split("/")[0]));
 }
@@ -79,20 +138,98 @@ const UNPLACED = new RegExp(`${LOADING}|[\`"'](?:\\.{0,2}\\/)|[\\w.]*pathToFileU
 const MODULE = /\.(?:[cm]?[jt]sx?)$/iu;
 // a module's code with its comments out (`code`), a `///` directive of TypeScript's, which may add a file, and each
 // string and regular expression kept (so a `//` inside one is no comment); and with its strings left empty but for a
-// path's start (`bare`)
-const COMMENTS = /(?<!\\)\/\*[\s\S]*?\*\/|(?<![/\\])\/\/(?!\/)[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|(?<=(?:^|[(,=:[!&|?{};]|\breturn)[ \t]*)\/(?![/*])(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/gmu;
-const code = (text) => text.replace(COMMENTS, (found) => (/^\/[/*]/u.test(found) ? " " : found));
-const bare = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\$]|\\.|\$(?!\{))*`/gu,
-  (found) => (/^["'`]/u.test(found) ? `"${found.slice(1).match(/^\.{0,2}\//u)?.[0] ?? ""}"` : " "));
-// a quoted string, its text the first group of the three that matches
-const STRING = /`([^`]*)`|"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'/gu;
+// path's start (`bare`); and each quoted string (`outward`)
+const code = (text) => joined(text, partsOf(text, "code"), (found, comment) => (comment ? " " : found));
+const bare = (text) => joined(text, partsOf(text, "bare"), (found, comment) => (comment ? " " : `"${found.slice(1).match(/^\.{0,2}\//u)?.[0] ?? ""}"`));
+// (the text with each part put in its place by `put`, given the part's text and whether it is a comment)
+function joined(text, parts, put) {
+  let out = "", at = 0;
+  for (const { from, to, comment } of parts) { out += text.slice(at, from) + put(text.slice(from, to), comment); at = to; }
+  return out + text.slice(at);
+}
+// The comments, strings and regular expressions of a module's text, in order, each { from, to, comment }, as a global
+// search for the pattern of `form` finds them, a regular expression's flags aside:
+//   code     /(?<!\\)\/\*[\s\S]*?\*\/|(?<![/\\])\/\/(?!\/)[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|
+//            (?<=(?:^|[(,=:[!&|?{};]|\breturn)[ \t]*)\/(?![/*])(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/gmu
+//   bare     /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\$]|\\.|\$(?!\{))*`/gu
+//   strings  /`[^`]*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/gu
+// read in one pass (#2100), since each of those, tried from each start, read on from each escaped quote, "/*" or
+// "/" with no end after it to the end
+function partsOf(text, form) {
+  const parts = [], read = readersOf(text, form), starts = form === "strings" ? /["'`]/g : /[/"'`]/g;
+  for (let at = 0; at < text.length;) {
+    starts.lastIndex = at;
+    if (!starts.test(text)) break;
+    at = starts.lastIndex - 1;
+    const end = text[at] === "/" ? null : read[text[at]](at + 1);
+    const part = end === null ? slashed(text, at, form, read) : end < 0 ? null : { from: at, to: end + 1, comment: false };
+    if (part) { parts.push(part); at = part.to; } else at++;
+  }
+  return parts;
+}
+// (the part a "/" starts in a search of `form`, a comment or a regular expression, or null)
+function slashed(text, at, form, read) {
+  const next = text[at + 1], before = text[at - 1], code = form === "code";
+  if (next === "*") {
+    const end = code && before === "\\" ? -1 : read["*"](at + 2);
+    return end < 0 ? null : { from: at, to: end + 2, comment: true };
+  }
+  if (next === "/") {
+    if (code && (before === "/" || before === "\\" || text[at + 2] === "/")) return null;
+    const end = text.indexOf("\n", at);
+    return { from: at, to: end < 0 ? text.length : end, comment: true };
+  }
+  const end = code && patternMayStart(text, at) ? read["/"](at + 1) : -1;
+  return end < 0 ? null : { from: at, to: end + 1, comment: false }; // (its flags after it, as written, start nothing)
+}
+// (where each run of a search of `form` ends, by the character it starts after: a quote's, "/" for a regular
+// expression's, and "*" for a block comment's, the first "*/" at or after where it starts, which reads the text once
+// since one that stands nowhere after one start stands nowhere after a later one)
+function readersOf(text, form) {
+  const line = (at) => text[at] === "\n", never = () => false, inClass = quoted(text, "]", null, line);
+  const backquoted = { strings: quoted(text, "`", /[^`]+/y, never, false), bare: quoted(text, "`", /[^`\\$]+/y, (at) => text[at] === "$" && text[at + 1] === "{") };
+  let closing = -2;
+  return { '"': quoted(text, '"', /[^"\\\n]+/y, line), "'": quoted(text, "'", /[^'\\\n]+/y, line), "`": backquoted[form] ?? quoted(text, "`", /[^`\\]+/y, never),
+    "/": ends(text.length, (at) => patternStep(text, at, inClass)),
+    "*": (from) => (closing === -1 || closing >= from ? closing : (closing = text.indexOf("*/", from))) };
+}
+// (where a run inside a quote ends, at `close`: a backslash takes the next character, a line's end aside, where it
+// `escapes`; `stop` ends it unclosed; `plain`, sticky, reads on to what is none of those, or, where a run may start
+// inside another's, as a class's may, each character is read alone)
+const quoted = (text, close, plain, stop, escapes = true) => ends(text.length, (at) => {
+  const c = text[at];
+  if (c === close) return { end: at };
+  if (c === undefined || stop(at)) return { end: -1 };
+  if (c === "\\" && escapes) return escaped(text, at);
+  return plain ? Math.max(stuck(plain, text, at), at + 1) : at + 1;
+});
+const escaped = (text, at) => (at + 1 < text.length && !BREAK.test(text[at + 1]) ? at + 2 : { end: -1 });
+// (a step of a regular expression's run, its classes read by `inClass`)
+function patternStep(text, at, inClass) {
+  const c = text[at];
+  if (c === "/") return { end: at };
+  if (c === undefined || c === "\n") return { end: -1 };
+  if (c === "\\") return escaped(text, at);
+  if (c !== "[") return Math.max(stuck(PATTERN_PLAIN, text, at), at + 1);
+  const end = inClass(at + 1);
+  return end < 0 ? { end: -1 } : end + 1;
+}
+const BREAK = /[\n\r\u2028\u2029]/u; // a line's end, which no escape takes
+const PATTERN_PLAIN = /[^/\\\n[]+/y; // a run of a regular expression's own characters, each read as written
+// (whether a regular expression may start at a "/": after a line's start, one of (,=:[!&|?{}; or `return`, and blanks)
+function patternMayStart(text, at) {
+  let from = at;
+  while (from > 0 && (text[from - 1] === " " || text[from - 1] === "\t")) from--;
+  const before = text[from - 1];
+  return from === 0 || BREAK.test(before) || "(,=:[!&|?{};".includes(before) || (from >= 6 && text.startsWith("return", from - 6) && !/\w/u.test(text[from - 7] ?? ""));
+}
 // the largest text read: a file past it is held in the set, unread
 const LARGEST = 1 << 20;
 
 // a text with its line ends as LF alone, so a file written with CRLF (as Windows may) reads as one written with LF
 const lf = (text) => (text === null ? null : text.replace(/\r\n?/gu, "\n"));
 // whether a workflow's text gives it power
-export const powered = (text) => text === null || POWERED.test(lf(text)) || !PERMISSIONS.test(lf(text));
+export const powered = (text) => text === null || poweredText(lf(text)) || !PERMISSIONS.test(lf(text));
 // whether a path has no extension: an executable named so (`deploy`, `bin/release`) is run as a script is
 const unextended = (name) => path.posix.extname(name) === "";
 // whether a path is in the set by where it stands alone

@@ -39,8 +39,16 @@ ok(powered("on: push\npermissions:\n  contents: read\njobs:\n  a:\n    env:\n   
 "a workflow given the secrets whole, or declaring one it is called with, is powered; one given only the job's token is not");
 ok(powered("on: push\npermissions:\n  contents:\n    write\n") && powered("on: push\npermissions:\n  \"contents\": &w write\n") && powered("on: push\npermissions:\n  contents: read\njobs:\n  a:\n    env:\n      K: ${{ SECRETS.KEY }}\n"),
   "a write permission on the line after its scope or after an anchor, and a secret written in capitals, give power");
+// a scope's value read as before on a comment's line and on the line after it, past a line's first character, on a
+// line that does not start with "#"; and a workflow the old pattern read in time out of step with its length read in
+// one pass, as it read it (#2100)
+ok(powered("permissions:\n  contents: # write\n") && powered("permissions:\n  contents: # a note\n    write\n") && powered("permissions:\n  contents: !t &a\n    write\n") && powered("permissions:\n 1a-b: write\n")
+  && !powered("permissions:\ncontents: write\n") && !powered("permissions:\n# contents: write\n") && !powered("permissions:\n 1ab: write\n"),
+"a scope's write is read after a comment or tags, from a word's start past the line's first character, and on no line that starts with \"#\"");
+ok(!powered(`permissions:\n${"a\n!a:!".repeat(40000)}a\n`) && !powered(`permissions:\n ${"a-".repeat(100000)}\n`) && !powered(`permissions:\n ${"a: #".repeat(50000)}\n`) && powered(`permissions:\n a: ${"!b: ".repeat(50000)}write\n`),
+  "a workflow of 200 KB that the old pattern read from each line to its end is read in one pass, as it read it");
 // with a seed, every file that may run is in the set, whatever names it or none
-const fetches = "await fetch(\"https://example.invalid\");\n";
+const fetches ="await fetch(\"https://example.invalid\");\n";
 const files = {
   ".github/workflows/powered.yml": "on: push\npermissions:\n  issues: write\njobs:\n  a:\n    steps:\n      - run: echo hi\n",
   ".github/workflows/readonly.yml": "on: push\npermissions:\n  contents: read\njobs:\n  a:\n    steps:\n      - run: node scripts/plain.mjs\n",
@@ -95,6 +103,20 @@ setOf(tree({
 }), outward);
 ok([..."abcdefgh"].every((f) => outward.get(`${f}.${f === "c" ? "cjs" : "mjs"}`) === "calls") && outward.get("i.mjs") === "runs",
   "a script that loads a module by a plain name that is no path and none of Node's own that stay on the machine calls out, by any form of load, as does one that loads by a name it builds; Node's own, a path, and a load inside a string do not", JSON.stringify([...outward]));
+// a module's comments, strings and regular expressions read as the old patterns read them, in one pass (#2100): a call
+// after a string that holds an escaped quote and "//", a class that holds "//", a "/*" never closed or a "${" is read;
+// one after "//" outside a string, a "/" that starts no expression, a string a line's end breaks, is not
+const lexed = new Map();
+setOf(tree({
+  "a.mjs": "const s = \"a\\\"// \"; fetch(u);\n", "b.mjs": "const r = /[//]/; fetch(u);\n", "c.mjs": "/* never closed\nfetch(u);\n", "e.mjs": "const t = `${a}//`; fetch(u);\n",
+  "h.mjs": "import x from `y`;\n", "j.cjs": "require(\"\\\\\" + \"https\");\n", "k.mjs": "const t = `${\"./x\"}`; import(t);\n",
+  "d.mjs": "const r = x /[//]/; fetch(u);\n", "f.mjs": "return /[/]/ // fetch(u)\n", "g.mjs": "const s = 'it\\'s' // fetch(u)\n", "i.mjs": "const s = \"\\\n\"; // fetch(u)\n",
+}), lexed);
+ok([..."abcehjk"].every((f) => lexed.get(`${f}.${f === "j" ? "cjs" : "mjs"}`) === "calls") && [..."dfgi"].every((f) => lexed.get(`${f}.mjs`) === "runs"),
+  "a call is read past a string with an escaped quote, a class, a comment never closed and a template's ${, and not inside a comment", JSON.stringify([...lexed]));
+const long = new Map();
+setOf(tree({ "a.mjs": `${"\\\"".repeat(100000)}\nfetch(u);\n`, "b.mjs": `${"\n/*".repeat(70000)}\nfetch(u);\n`, "c.mjs": `${"=/[".repeat(70000)}\nfetch(u);\n`, "d.mjs": `${"a/*".repeat(70000)}\nimport("x");\n` }), long);
+ok(["a", "b", "c", "d"].every((f) => long.get(`${f}.mjs`) === "calls"), "a module of 200 KB that the old patterns read from each escaped quote, \"/*\" or \"/\" to its end is read in one pass, as they read it", JSON.stringify([...long]));
 // ---- the light commits, with stand-ins ----
 const sha = (n) => String(n).repeat(40).slice(0, 40);
 const [A, B, C, D, E, M] = ["a", "b", "c", "d", "e", "f"].map(sha);
