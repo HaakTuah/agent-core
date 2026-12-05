@@ -31,7 +31,9 @@ them, it says `not run:`. C's list holds step 6's hiding alone: the reading's ow
 not as operations by rule key as the plan's step 9 asks, since the only bases a replay comes from, `2a26bd5` and
 `cb794a4`, take that patch whole, and operations would only carry them to a base whose text differs, which no replay
 has.
-Step 9 does not touch `replay.mjs --staged`, so Codex's advisory finding on it (#2132) is left for step 10.
+Step 9 does not touch `replay.mjs --staged`; Codex's advisory finding on it (#2132) is mended at the start of step 10:
+`--staged` takes only a commit `setups.json` on `main` names for A to D, its tree checked against the one named there,
+before the staged clone is made and in it, and never a branch's tip or another commit under `trial/692-*`.
 
 The reading's branch at *S* holds these changes over *S* (`git log --no-merges S..cef70df`, grouped by issue): 0811792
 (#1796's move, #2140); 977bd0e, 020275e, 0d293ee and c71f54f (#692, point 8); abffa9e (after #2109); 4f32ff7, 97fc6e0,
@@ -103,7 +105,7 @@ the orchestrator gives none of them a lane until this record's last step merges.
 | --- | --- | --- | --- |
 | 11 | #636 | bug fix | by the queue lines' fallback, the queue holding no bug line a session can take: an open `bug` filed by the *owner's account*, the next after #522 (#438's mend is the host's), with no open pull request and no wait |
 | 12 | #484, points 8 to 10 | rule | the first rule line past the ten; it changes `tasks/game-design.md`; no wait |
-| 13 | #485 | rule | the next; floor rules 7 and 10, so two security reviews; no wait |
+| 13 | #485 | rule | the next; it changes the floor, a protected file, so its merge passes floor rule 3's gates as the plan's note on the protected lines says ("The lines", under the added queue lines); no wait |
 | 14 | #650 | rule | the next; floor rule 15's lookup with its rule text; no wait |
 | 15 | #1391 | tests | "Beside any line", the first tests line: a split of `tests/checks-test.mjs` and `tests/trial-test.mjs`; no wait |
 | 16 | #1326 | tests | the next: a split of `tests/nuget-gate-test.mjs`; no wait |

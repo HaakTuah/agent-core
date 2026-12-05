@@ -32,7 +32,8 @@
 //   --staged  makes <dir>/staged-<commit>/, the clone the staged cases of a setup run from: this clone's HEAD, the
 //             trial's tools, checked out on a branch tools, with the setup's commit as its origin/main, so init.mjs,
 //             which takes only a commit of main as its clone knows it, takes that one, and this clone's origin/main
-//             is never moved; the commit one of main or of a setup's branch as this clone knows them (heldBy);
+//             is never moved; the commit one setups.json on main names for A to D, holding the tree named beside it,
+//             before the clone is made and in it (namedSetup), never a branch's tip or another commit;
 //   --read    replay-read.mjs, beside this file: what each rebuild changed against what was merged, the work it did
 //             twice, its reviews and the blind verdicts, by setup, tool and model, and the plan's decision rule
 //             (replay-decide.mjs); each start held to the one its setup's list, given with --lists (a file
@@ -250,21 +251,35 @@ export function stagedClone(source, dest, commit) {
   newRepository(source, dest, { commits: [tools, commit], branch: "tools", at: tools, main: commit });
 }
 
-/** The setups' branches (the plan's "The setups": `trial/692-A` to `-D`, never merged) as a clone of the core knows
- *  them, which only an account that can write to the core fills. Unlike main, no ruleset guards them: a session that
- *  holds a write sign-in can push one with no review or check, so the trial stages each setup at the commit its own
- *  reviewed pull request (steps 6 to 8) names, and nothing here proves that it does. */
-export const SETUP_REFS = /^refs\/remotes\/origin\/trial\/692-[A-D]$/u;
+/** Where the trial's record names each setup's commit and tree (the plan's step 9), read from main as a clone of the
+ *  core knows it: only a reviewed pull request writes there. */
+export const SETUPS_FILE = "reports/2026-12-05-the-reading-trial-setups/setups.json";
 
-/** Whether `commit` is a commit of the clone at `root` on the line of MAIN_REF, or with `setups` of a setup's branch
- *  (SETUP_REFS): the commits a copy's hooks, init.mjs and the staged cases may run from. Trusted by the clone's refs
- *  alone, never by a name a commit carries, which anyone sets: an outsider's commit, a fork's pull request a clone has
- *  fetched (into refs/pull/ or FETCH_HEAD), is on neither line. */
-export function heldBy(root, commit, { setups = false } = {}) {
+/** Whether `commit` is a commit of the clone at `root` on the line of MAIN_REF: one a copy is made from. Trusted by the
+ *  clone's refs alone, never by a name a commit carries, which anyone sets: an outsider's commit, a fork's pull request
+ *  a clone has fetched (into refs/pull/ or FETCH_HEAD), is not on it. */
+export function heldBy(root, commit) {
   const said = args => { try { return git(root, args); } catch { return null; } };
   if (said(["cat-file", "-e", `${commit}^{commit}`]) === null) return false;
-  const refs = [MAIN_REF, ...(setups ? (said(["for-each-ref", "--format=%(refname)", "refs/remotes/origin/trial/"]) ?? "").split("\n").filter(r => SETUP_REFS.test(r)) : [])];
-  return refs.some(ref => said(["merge-base", "--is-ancestor", commit, ref]) !== null);
+  return said(["merge-base", "--is-ancestor", commit, MAIN_REF]) !== null;
+}
+
+/** The setup `commit` is, the one commit of it the staged cases may run from (the security finding on #2132):
+ *  `{ setup, tree }` where SETUPS_FILE, as MAIN_REF of the clone at `root` holds it, names `commit` whole for one of A
+ *  to D and the commit's tree there is the one it names beside it; else `{ why }`. A setup's branch (`trial/692-A` to
+ *  `-D`) is no proof: no ruleset guards it, so an account that can write could move its tip or add a commit on its line
+ *  with no review. Replaced objects are not followed. */
+export function namedSetup(root, commit) {
+  const said = args => { try { return git(root, ["--no-replace-objects", ...args]); } catch { return null; } };
+  const text = said(["show", `${MAIN_REF}:${SETUPS_FILE}`]);
+  let setups = null;
+  try { setups = text === null ? null : JSON.parse(text).setups; } catch { setups = null; }
+  if (!setups || typeof setups !== "object") return { why: `main as this clone knows it holds no ${SETUPS_FILE} that reads` };
+  const [setup, named] = Object.entries(setups).find(([name, s]) => /^[A-D]$/u.test(name) && s?.commit === commit) ?? [];
+  if (!setup) return { why: `${commit} is none of the setups' commits ${SETUPS_FILE} on main names` };
+  const tree = said(["rev-parse", "--verify", "--quiet", `${commit}^{tree}`]);
+  if (!/^[0-9a-f]{40}$/u.test(named.tree ?? "") || tree !== named.tree) return { why: `${commit}'s tree in this clone is not the one ${SETUPS_FILE} on main names for setup ${setup}` };
+  return { setup, tree };
 }
 
 // --- what reads gh and the options ---
@@ -320,13 +335,12 @@ export function pickLines(repo, since, seed, count, read, before = null) {
 
 const SHA = /^[0-9a-f]{40}$/u;
 // (a whole commit name given after `name`, checked to be a commit of this clone; with `main`, one of main as it knows
-// it, and with `setups` too, one of a setup's branch: heldBy)
-function commitOrFail(root, args, name, { main = false, setups = false } = {}) {
+// it: heldBy)
+function commitOrFail(root, args, name, { main = false } = {}) {
   const sha = value(args, name);
   if (!SHA.test(sha ?? "")) fail(own`${name} takes a commit's whole name. Mend: give its 40 hex characters after ${name}`);
   try { git(root, ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]); } catch { fail(own`${sha} is no commit of this clone. Mend: fetch it (\`git fetch origin <its branch>\`, or \`git fetch --unshallow\`), and run this again`); }
-  if (main && !setups && !heldBy(root, sha)) fail(own`${sha} is no commit of main as this clone knows it, and each setup's copy of a line is made from one, its own change committed on it by --ops. Mend: give the trial's start, a commit of main, after ${name}`);
-  if (setups && !heldBy(root, sha, { setups })) fail(own`${sha} is on the line of neither main nor a setup's branch (trial/692-A to -D) as this clone knows them, and the staged cases would run its scripts. Mend: fetch the setup's branch (\`git fetch origin trial/692-<its letter>\`) and give its commit after ${name}`);
+  if (main && !heldBy(root, sha)) fail(own`${sha} is no commit of main as this clone knows it, and each setup's copy of a line is made from one, its own change committed on it by --ops. Mend: give the trial's start, a commit of main, after ${name}`);
   return sha;
 }
 
@@ -470,11 +484,17 @@ function line(args) {
 
 function staged(args) {
   const root = rootOrFail(), dir = value(args, "--dir");
-  const commit = commitOrFail(root, args, "--staged", { main: true, setups: true });
+  const commit = commitOrFail(root, args, "--staged");
+  const named = namedSetup(root, commit);
+  if (named.why) fail(own`${named.why}, and the staged cases would run its scripts. Mend: give, whole, the commit ${SETUPS_FILE} on main names for the setup, fetched first (\`git fetch origin main trial/692-<its letter>\`)`);
   if (!dir) fail(own`--staged needs --dir. Mend: give a folder under the system's temporary folder after --dir`);
   const dest = placeOrFail({ dir }, `staged-${commit}`, root);
   try { stagedClone(root, dest, commit); } catch (e) { fail(e.message); }
-  console.log([`Made ${dest}: this clone's HEAD on a branch tools, its origin/main at ${commit}, with no remote.`,
+  // (the tree the made clone's origin/main holds, read there, where the staged cases run)
+  let made = null;
+  try { made = git(dest, ["--no-replace-objects", "rev-parse", "--verify", "--quiet", `${MAIN_REF}^{tree}`]); } catch { made = null; }
+  if (made !== named.tree) { fs.rmSync(dest, { recursive: true, force: true }); fail(own`the staged clone's origin/main does not hold setup ${named.setup}'s tree as ${SETUPS_FILE} on main names it, so the clone was removed. Mend: run it again from a clone of the core whose objects are whole (\`git fsck\`)`); }
+  console.log([`Made ${dest}: this clone's HEAD on a branch tools, its origin/main at ${commit}, setup ${named.setup}'s commit as ${SETUPS_FILE} on main names it, its tree checked there, with no remote.`,
     `Set each case from it: node ${path.join(dest, "scripts", "staged.mjs")} --set <case> <a new folder under the system's temporary folder> --at ${commit}`].join("\n"));
 }
 
