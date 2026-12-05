@@ -507,12 +507,11 @@ const TEXT_NAMES = "body|title|subject|notes";
 const TEXT_OPTS = new RegExp(`^(?:-[A-Za-z]*m|--?(?:${TEXT_NAMES}|b|t))$`, "u"), TEXT_FULL = new RegExp(`^--(?:${TEXT_NAMES}|description)$`, "u");
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
 function pushesIn(words) {
-  const heads = headsOf(words), subs = new Map();
+  const heads = headsOf(words), at = programsOf(words, heads), subs = new Map();
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
-  for (let i = 0, end = -1, at = -1; i < words.length; i++) {
+  for (let i = 0, end = -1; i < words.length; i++) {
     const git = isGit(words[i]);
-    if (heads[i] >= 0 || WRAPS.has(nameOf(words[i]))) at = heads[i] >= 0 ? heads[i] : i;
-    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, at, subs))) return true;
+    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, at[i], subs))) return true;
     if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
     const opts = optionsOf(words, i + 1);
     if (PUSHES.has(opts.next) || (git && heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
@@ -535,17 +534,30 @@ const readsAs = w => {
   const bare = w.replace(/\$?["']|\\/gu, "");
   return [w, bare, bare.replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$\w+/gu, "")];
 };
-// (`at`: the word of the program the word is given to, its command's or the wrapper's whose options it stands among;
-// git's command word read once a git, in `subs`)
+// (for each word, the word of the program it is given to: its command's, or the wrapper's whose options it stands
+// among, carried along in one pass)
+function programsOf(words, heads) {
+  const at = [];
+  for (let i = 0; i < words.length; i++) at.push(heads[i] >= 0 ? heads[i] : WRAPS.has(nameOf(words[i])) ? i : at[i - 1] ?? -1);
+  return at;
+}
+const programName = (words, at) => at < 0 ? "" : isGit(words[at]) ? "git" : nameOf(words[at]);
+// (the short option a program runs its joined script by: git's by its command word, read once a git, in `subs`)
+const shortOf = (words, at, program, subs) => {
+  if (program !== "git") return SCRIPT_SHORT.get(program);
+  if (!subs.has(at)) subs.set(at, optionsOf(words, at + 1).next);
+  return RUNS_OF.get(subs.get(at));
+};
+const scriptOf = (w, opt, short) => {
+  if (opt !== undefined) return TEXTS.test(opt) || TEXT_FULL.test(opt) ? w : w.slice(opt.length + 1);
+  return short ? w.replace(short, "") : w;
+};
+const textGiven = (prev, program, w) => (program === "git" || program === "gh") && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
 const scriptPushes = (words, i, at, subs) => {
   const w = words[i].replace(/\\_/gu, " ");
   if (!/[\s$`]/u.test(w) || !w.includes("p")) return false;
-  const program = at < 0 ? "" : isGit(words[at]) ? "git" : nameOf(words[at]), opt = /^--[^=\s]+(?==)/u.exec(w)?.[0], prev = words[i - 1] ?? "";
-  if (program === "git" && !subs.has(at)) subs.set(at, optionsOf(words, at + 1).next);
-  const short = program === "git" ? RUNS_OF.get(subs.get(at)) : SCRIPT_SHORT.get(program);
-  const script = opt === undefined ? (short ? w.replace(short, "") : w) : TEXTS.test(opt) || TEXT_FULL.test(opt) ? w : w.slice(opt.length + 1);
-  const text = (program === "git" || program === "gh") && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
-  return !OPTION.test(script) && !text && readsAs(script).some(t => PUSH_WORD.test(t));
+  const program = programName(words, at), script = scriptOf(w, /^--[^=\s]+(?==)/u.exec(w)?.[0], shortOf(words, at, program, subs));
+  return !OPTION.test(script) && !textGiven(words[i - 1] ?? "", program, w) && readsAs(script).some(t => PUSH_WORD.test(t));
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
