@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/reviews.md: The score is asked of the hard work alone, on trial",
+  "holder": "check: scripts/review-marks.mjs",
+  "behind": [
+    "#2043.2"
+  ],
+  "number": "check fires; outcome: fast"
+}

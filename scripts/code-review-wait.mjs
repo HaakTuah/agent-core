@@ -132,7 +132,7 @@ function checkedOf(list, state, pull, bound, more) {
 // security-review.mjs counts and, where the pull request is held, as first posted, holding the line nit-fix.mjs prints
 // ("Nit fix proved: <head> on <the commit>"): each commit of the pull request's own from that head back to that
 // commit, one parent each; none where the line does not lead back to it so, or that commit is neither one a code
-// review found nothing blocking in (`reviewed`, clearOf's: a review of another kind that passed it is not enough) nor
+// review found nothing blocking in (`reviewed`, anchorsOf's: a review of another kind that passed it is not enough) nor
 // the head of a proof that counts: a commit inside another
 // proof's run was never itself compared, so a proof on it carries nothing. A review of that commit stands across
 // them only where it found nothing blocking (fixesOf, reviewRan), as across a checked fix
@@ -156,10 +156,12 @@ function nitFixes(list, commits, pull, bound, more, reviewed = new Set()) {
   return out;
 }
 // the commits a nit's fix may start from: those a code review found nothing blocking in (clearOf's), save the one
-// Codex's completed code review holds a blocking finding on, whatever a posted review said of it
+// Codex's code review is still running on, or whose completed review holds a blocking finding, whatever a posted
+// review said of it (#2071)
 function anchorsOf(list, review, pull, bound, more) {
   const anchors = clearOf(list, review, pull, bound, more);
-  if (review !== null && typeof review === "object" && review.status === "completed" && typeof review.commit_sha === "string" && !codexClear(review, list, more?.findings)) anchors.delete(review.commit_sha);
+  if (review === null || typeof review !== "object" || typeof review.commit_sha !== "string") return anchors;
+  if (RUNNING.includes(review.status) || (review.status === "completed" && !codexClear(review, list, more?.findings))) anchors.delete(review.commit_sha);
   return anchors;
 }
 // the commits from `head` back to `base`, `base` left out, each of one parent among `by` (the pull request's own);

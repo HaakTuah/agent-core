@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/reviews.md: Cleared reviews end the edits",
+  "holder": "check: scripts/stalled.mjs, in part",
+  "behind": [
+    "#2043.2"
+  ],
+  "number": "findings; outcome: fast"
+}

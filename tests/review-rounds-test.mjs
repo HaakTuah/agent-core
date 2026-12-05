@@ -5,7 +5,7 @@
 //
 //   node tests/review-rounds-test.mjs
 import { reviewEvents } from "../scripts/review-record.mjs";
-import { commitOf, headAt, LOOP, loopLines, loopOf, median, roundHeads, roundsLines, roundsOf, wanted } from "../scripts/review-rounds.mjs";
+import { afterCleared, commitOf, headAt, LOOP, loopLines, loopOf, median, roundHeads, roundsLines, roundsOf, wanted } from "../scripts/review-rounds.mjs";
 import { findingPaths, pathsIn } from "../scripts/review-comments.mjs";
 
 let failed = 0, count = 0;
@@ -104,12 +104,22 @@ ok(roundsLines(counted, all, null, few).endsWith("- the most rounds among them: 
   ok(same(gone, { rounds: 4, files: [], unread: [1] }), "a file changed since every round it could be read from is not listed, and a round whose changes could not be read is named", JSON.stringify(gone));
   const text = loopLines([{ number: 7, title: "A lane", ...at4 }, { number: 8, title: "Other", ...gone }, { number: 9, title: "Unread", problem: "rate limit" }]);
   ok(text.startsWith("At round 4 of review or past it (tasks/reviews.md, point 6, \"Loops end by themselves\"): 2 open. Its builder files each finding its reviewer says is new")
-    && text.includes("does not fix it there, so that it holds no merge; a security finding, or one a failing test shows, still blocks and is fixed. The orchestrator escalates a builder that does not.")
+    && text.includes("does not fix it there, so that it holds no merge; a security finding, or one a failing test shows, still blocks and is fixed. It chooses, saying which in the pull request: repair the one blocker it names, simplify the approach, or park the work, its line \"Waits on:\" saying what would end the loop. The orchestrator escalates a builder that does not.")
     && text.includes(`\n  #7 (A lane): 4 rounds; files a finding of round 4 or later names, unchanged since an earlier round: x.mjs (since round 2, ${"b".repeat(12)}), y.mjs (since round 3, ${"c".repeat(12)}), w.mjs (since round 1, ${"a".repeat(12)})\n`)
     && text.includes("\n  #8 (Other): 4 rounds; files a finding of round 4 or later names, unchanged since an earlier round: none read; the changes since round 1 could not be read\n")
     && text.endsWith("\n  #9 (Unread): its rounds could not be read (rate limit)"),
     "the lines name the mend in words a session acts on, each pull request's rounds, its files and what could not be read", text);
   ok(loopLines([]) === "No pull request at its round 4 of review or past it.", "none in a loop is one line");
+  // A round asked after one that found nothing blocking (tasks/reviews.md, point 5, "Cleared reviews end the edits";
+  // #2043, point 2), as on #1907: a round with a blocker, a round that cleared, then a test label's nit reviewed again
+  const nit = roundHeads([round("a", [], true), round("b"), round("b"), round("c")], five);
+  ok(same(afterCleared(nit), [3]) && same(afterCleared(roundHeads([round("a", [], true), round("b", [], true), round("c")], five)), [])
+    && same(afterCleared(roundHeads([round("a"), round("b"), round("c", [], true), round("e")], five)), [2, 3]) && same(afterCleared([]), []),
+    "a round whose round before it found nothing blocking is named, one after a blocker's round is not, and the first never");
+  const cleared = loopLines([{ number: 1907, title: "A lane", rounds: 3, after: [3] }, { number: 5, title: "Two", rounds: 4, after: [2, 4] }]);
+  ok(cleared.startsWith("No pull request at its round 4 of review or past it.\nAsked again after a round that found nothing blocking (tasks/reviews.md, point 5, \"Cleared reviews end the edits\"): 2 open. A cleared pull request takes no push but a nit's fix that needs no review, an update from main or a failing check's mend; the orchestrator asks its builder which, and stops one that edits on.")
+    && cleared.endsWith("\n  #1907 (A lane): round 3 of 3\n  #5 (Two): rounds 2, 4 of 4") && loopLines([{ ...at4, number: 7, title: "A lane", after: [] }]).split("\n").length === 2,
+    "each such pull request is named with its rounds, beside the loops, its mend in words a session acts on; one with none is not", cleared);
   ok(same(pathsIn("Blocking: `scripts/a.mjs:12` breaks, and `tests/b.mjs:3-9`, `scripts/a.mjs`.\n> `quoted.mjs`\n```\n`fenced.mjs`\n```\n`node x --y` <!-- `hidden.mjs` -->"), ["scripts/a.mjs", "tests/b.mjs"]),
     "a posted review names the paths in its code spans, a line or range left out, none quoted, fenced or hidden; a span with a space names none");
   const evs = reviewEvents([issue(OWNER, `Code review: ${sha("d")}\n\nBlocking findings: 1.\nOther findings: 0.\n\n1. \`x.mjs:4\` reads past the end.`, 41)],
