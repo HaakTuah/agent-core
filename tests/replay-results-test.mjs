@@ -74,6 +74,9 @@ ok(!calm.raised && calm.cost === RULE.cost && calm.comparison.verdict === "level
 const printed = decide([...noisy, ...build(8, id => [row(id, "C", { cost: 6 })])]).join("\n");
 ok(printed.includes("raised from 0.1 to 0.500") && printed.includes("- C against A: TOO FEW TO TELL") && printed.includes("- C against B: TOO FEW TO TELL, over 0 lines"),
   "the printout gives the noise first, then each comparison at the raised difference: C at 6 of A's 10 is no longer lower", printed);
+const startKept = decide(build(10, (id, i) => [row(id, "B", { cost: 7 + i % 3 }), row(id, "C", { cost: 10 + i % 3 })])).join("\n");
+ok(startKept.includes("- B against C: AHEAD") && startKept.includes("- C against B: BEHIND"),
+  "B is read against C on its own, so the plan's \"B ahead\" (keep the rules at the start) can be read, not only C behind", startKept);
 
 // --- the results kept outside the copies ---
 const tmp = scratchDir("replay-results-");

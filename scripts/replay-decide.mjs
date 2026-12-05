@@ -14,8 +14,9 @@ import { NOISE } from "./replay-record.mjs";
  *  z, the smallest differences that count, the band a level cost lies in, and the bootstrap's resamples and seed. */
 export const RULE = { alpha: 0.1, z: 1.282, blocking: 0.55, cost: 0.10, band: [0.80, 1.25], resamples: 10_000, seed: "692" };
 /** The comparisons the plan reads, each X against Y: whether C (release 7's design) is ahead of A, of B (reading by
- *  task), and whether D (the checks alone) is ahead of C. */
-export const COMPARISONS = [["C", "A"], ["C", "B"], ["D", "C"]];
+ *  task), and B of C (keeping the rules at the start), each of the two read apart, as "ahead" asks quality no worse and
+ *  cost lower of the one named first, and whether D (the checks alone) is ahead of C. */
+export const COMPARISONS = [["C", "A"], ["C", "B"], ["B", "C"], ["D", "C"]];
 /** The setups whose builder reads many rules at its start, as the judge is asked to guess: A, its second build, and B. */
 export const READS_MANY = new Set(["A", NOISE, "B"]);
 
