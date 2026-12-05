@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { realFiles, regular } from "./reading.mjs";
+import { readOwn } from "./own-read.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
@@ -28,6 +29,10 @@ export function withHidden(root, file) {
   const parts = partsOf(root, file);
   return parts.length ? parts.join("\n\n") : null;
 }
+
+/** As withHidden, but where neither stands, or the file is none the checkout's own holds, it throws as own-read.mjs's
+ *  readOwn does, saying why: what a check that read the file with readOwn reads it with. */
+export const readWithHidden = (root, file) => withHidden(root, file) ?? readOwn(path.join(root, file), { root });
 
 /** The Markdown files of `folder` (a path from `root`), by name, sorted: those standing there and those standing under
  *  the hidden place at the same path, each name once, a link at either place read as nothing (reading.mjs, realFiles). */

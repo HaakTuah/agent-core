@@ -55,6 +55,15 @@ ok(JSON.stringify(hooked.hooked) === JSON.stringify(["tasks/x.md: 1. A rule of a
 const bad = holders(project({ "tasks/x.md: Gone": "check: scripts/a-check.mjs", "tasks/x.md: Numbered": "check: scripts/missing.mjs", "tasks/x.md: A last item": "case: a-case", "tasks/x.md: The second numbered": "reviews" }), []);
 ok(bad.wrong.length === 4 && bad.wrong.every(w => /Mend: /.test(w)), "a key that names no rule, a check not there, a staged case named here and a holder in no form each fail, saying the mend", bad.wrong.join("\n"));
 ok(holders(project("{ not json"), []).wrong.length === 1, "an entry that cannot be read fails");
+{
+  // (the hidden place, #692 point 13's plan, step 4: a rule a trial's setup moved there keeps its key, its entry and its
+  // holder, a whole file moved there among them, and its text is read for a pointer to the archive as its file's is)
+  const moved = holders(project({ "tasks/x.md: Numbered": "check: scripts/a-check.mjs", "tasks/y.md: Moved whole": "check: scripts/a-check.mjs" }, {
+    "tasks/x.md": text.replace(/^1\. \*\*Numbered[\s\S]*?(?=^2\.)/mu, ""), "hidden/tasks/x.md": "1. **Numbered** and its text.\n   - **Its own item,** indented.\n",
+    "hidden/tasks/y.md": "# Y\n\n- **Moved whole** (core archive 1).\n" }), []);
+  ok(moved.wrong.length === 1 && moved.wrong[0].startsWith("hidden/tasks/y.md:3 points to the archive") && counts(moved).check === 2 && moved.rules.some(r => r.key === "tasks/x.md: Its own item"),
+    "a rule moved to the hidden place keeps its key and its holder, and its text is read for a pointer to the archive", JSON.stringify({ ...counts(moved), wrong: moved.wrong }));
+}
 ok(report(root).length >= 1 && /^- Of \d+ rules/.test(report(root)[0]), "the state report's lines begin with the counts");
 
 // ---- each rule's entry stands in a file of its own, named from the rule (#750, point 1; #853) ----
@@ -117,7 +126,7 @@ ok(own.status === 0 && !own.stderr, "the core's own entries in scripts/holders/ 
 const failing = project({ "tasks/x.md: Gone": "audit" });
 fs.mkdirSync(path.join(failing, "scripts", "staged"));
 fs.mkdirSync(path.join(failing, "scripts", "schemas"));
-for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "own-mend.mjs", "holder-form.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "revision.mjs", "git-entry.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
+for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "own-mend.mjs", "holder-form.mjs", "hidden.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "revision.mjs", "git-entry.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
 fs.writeFileSync(path.join(failing, "scripts", "staged.mjs"), "export const CASES = [];\n");
 fs.writeFileSync(path.join(failing, "scripts", "outcomes.mjs"), "export const NUMBER = /^$/u;\n");
 const run = spawnSync(process.execPath, [path.join(failing, "scripts", "holders.mjs")], { encoding: "utf8" });

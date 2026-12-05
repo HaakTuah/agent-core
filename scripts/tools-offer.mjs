@@ -11,7 +11,8 @@
 // that writes it, a skill of a module (core-owned.mjs, SKILLS) by kit-skills.mjs; and a part a column's heading names that does not say how the tool is asked for a review by each way,
 // in the order of tasks/reviews.md, point 1 (WAYS; #397); and a part of tasks/ways.md, a way of running sessions, out
 // of the form ways.mjs reads (tasks/ways.md, "A way of running sessions has a part of its own"). With --open it asks gh, as the account it answers for,
-// whether each issue a "not yet" names is open, and fails one that is not; where gh cannot answer, it says so and fails nothing for it. The core's own repository
+// whether each issue a "not yet" names is open, and fails one that is not; where gh cannot answer, it says so and fails nothing for it. The table's
+// file and each tool's part are read with what a trial's setup moved of them to the hidden place (hidden.mjs). The core's own repository
 // alone, run by its tests workflow. Git, gh and Node's own modules.
 //
 //   node scripts/tools-offer.mjs [--open]
@@ -26,7 +27,8 @@ import { ENTRY_FILES } from "./rule-files.mjs";
 import { MODULE as WAYS_MODULE, readWays } from "./ways.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { coreText, readOwn } from "./own-read.mjs";
+import { readWithHidden } from "./hidden.mjs";
+import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -97,7 +99,7 @@ function carriedWrong({ root, what, cell, where, read }) {
   const out = [];
   for (const m of cell.matchAll(/`([^`][^`/]*\/[^`]+|[^`/]+\.(?:md|json|mjs|sh|tmpl))`/gu)) {
     if (!fs.existsSync(path.join(root, m[1]))) out.push(ownMend`${where} names ${m[1]}, which is not there. Mend: name the file that carries it as it now stands`);
-    else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(readOwn(path.join(root, m[1]), { root }))) out.push(ownMend`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
+    else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(read(m[1]))) out.push(ownMend`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
     else if (STARTS.test(what) && !startsDated(read(m[1]))) out.push(ownMend`${where}: ${m[1]} holds no line ${LABEL} that says the day its documentation was read. Mend: write in it the line ${LABEL}, whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived, from the tool's documentation, ending with its pages and "read on <the day>"`);
   }
   return out;
@@ -107,7 +109,7 @@ function carriedWrong({ root, what, cell, where, read }) {
 // `isOpen(n)`: whether issue n is open, null where it cannot be read (no --open: never asked).
 // `text`: the table's file as it stands, read from `root` where left out; `read(file)`: a tool's part, read from `root`
 // where left out.
-export function wrong({ root = ROOT, text = readOwn(path.join(root, TABLE), { root }), tools, tracked, isOpen = () => null, read = f => readOwn(path.join(root, f), { root }) }) {
+export function wrong({ root = ROOT, text = readWithHidden(root, TABLE), tools, tracked, isOpen = () => null, read = f => readWithHidden(root, f) }) {
   const t = table(text);
   if (!t) return { wrong: [ownMend`${TABLE} holds no table whose first heading is "What the core offers". Mend: put back the table of "What the core offers one tool, it offers each", a row for each thing the core offers and a column for each tool of scripts/staged-tools.json`], unread: [] };
   const out = [], unread = [], named = new Set();

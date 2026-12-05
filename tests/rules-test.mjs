@@ -32,8 +32,9 @@ const repository = (commits, names = {}) => {
     }
     if (command === "ls-tree") {
       asked.list++;
-      const files = Object.keys(commits[rest.find(a => commits[a])]);
-      return rest.includes("AGENTS.md") ? files.filter(f => f === "AGENTS.md").join("\n") : files.filter(f => f !== "AGENTS.md").join("\n");
+      // (each file a path after "--" names, itself or a folder above it, as git lists them)
+      const files = Object.keys(commits[rest.find(a => commits[a])]), specs = rest.slice(rest.indexOf("--") + 1);
+      return files.filter(f => specs.some(s => f === s || f.startsWith(`${s}/`))).join("\n");
     }
     if (command === "show") { asked.show++; const [id, file] = rest[0].split(":"); return commits[id][file]; }
     throw new Error(`unexpected ${args.join(" ")}`);
@@ -70,6 +71,27 @@ const commits = {
   const { git } = repository(commits);
   ok(leads(rulesAt("/r3", B, { git })) === "Rule one,Rule two" && leads(rulesAt("/r3", B, { git, agents: true })) === "Own rule,Rule one,Rule two" && leads(rulesAt("/r3", B, { git })) === "Rule one,Rule two",
     "a commit asked with its AGENTS.md and without are each their own");
+}
+{
+  // (the hidden place, #692 point 13's plan, step 4: a rule moved there is read under its old file, after the file's
+  // own rules, and a file standing there alone is read too)
+  const D = ID("d");
+  const { git } = repository({ [D]: { [one]: "- **Rule one.** Its text.\n", [`hidden/${one}`]: "- **Rule two.** Moved.\n", "hidden/tasks/b.md": "- **Rule four.** Only there.\n", "hidden/AGENTS.md": "- **Own rule.** Moved too.\n" } });
+  const read = rulesAt("/r7", D, { git, agents: true });
+  ok(read.map(r => r.key).join() === "AGENTS.md: Own rule,tasks/a.md: Rule one,tasks/a.md: Rule two,tasks/b.md: Rule four" && read[1].text === "- **Rule one.** Its text.",
+    `a commit's hidden place is read under each rule's old key, each part apart: ${read.map(r => r.key)}`);
+}
+{
+  const made = scratchDir("rules-hidden-test-");
+  try {
+    const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true }); fs.writeFileSync(path.join(made, f), t); };
+    put("AGENTS.md", "@floor/security.md\n"); put("hidden/AGENTS.md", "- **Own rule.** Moved.\n");
+    put("tasks/a.md", "- **Rule one.** Its text,\n  wrapped.\n"); put("hidden/tasks/a.md", "  and not run on.\n- **Rule two.** Moved.\n");
+    put("hidden/tools/c.md", "**Rule five.** Only there.\n");
+    const keys = rules(made, { agents: true }).map(r => r.key).join();
+    ok(keys === "AGENTS.md: Own rule,tasks/a.md: Rule one,tasks/a.md: Rule two,tools/c.md: Rule five" && rules(made)[0].text === "- **Rule one.** Its text,\n  wrapped.",
+      `a folder's hidden place is read the same way, and a rule never runs on into the hidden part: ${keys}`);
+  } finally { fs.rmSync(made, { recursive: true, force: true }); }
 }
 {
   const other = repository({ [A]: { [one]: "- **Elsewhere.** Another repository, the same id.\n" } });
