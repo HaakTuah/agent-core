@@ -1263,7 +1263,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; env --s='git push'", "./s.sh; env --spl='git\\_push'", "./s.sh; script -q --command='git push' /dev/null", "./s.sh; su x --command='git push'",
     "./s.sh; script --com='git push' /dev/null", "./s.sh; flock /tmp/l --command='git push'", "./s.sh; git rebase --exec='git push' main",
     "./s.sh; script -q --command='git push>/dev/null' /dev/null", "./s.sh; su x --command='git push</dev/null'", "./s.sh; git rebase --exec='git push>x' main",
-    "./s.sh; script -q --command='sh -c \"git push\"' /dev/null",
+    "./s.sh; script -q --command='sh -c \"git push\"' /dev/null", "./s.sh; ptw --b='git push'", "./s.sh; x --Command='git push'", "./s.sh; x --cmd.run='git push'",
     // (stash's flags before the option that writes; a write a loop runs again after its move)
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
     "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",
