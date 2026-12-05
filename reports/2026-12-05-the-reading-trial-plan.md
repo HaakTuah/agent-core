@@ -156,11 +156,17 @@ which point 13 judges by the staged cases alone, so D's result on them is read f
 nothing after the base. B, C and D are the base with that setup's change applied to the base's own reading by step 9's
 lists: B's hiding of each rule the base's own checks hold whole, as `holders.mjs` at the base names them; C's, with the
 reading branch's splits and moves applied where the base's text takes them; D's, every rule file hidden but the base's
-floor with C's move applied. Every copy of a replay, A's too, takes step 4's change to the scripts, its two readers among them, as a patch of its
-own, never as *S*'s files, so its four setups share one code save C's other paths; B's, C's and D's copies take their
-setup's mends, and C's its other paths, the same way, a patch of their own. A replay whose base will not take a setup's change or those patches whole (an operation that does not apply, a check that fails on the result), or whose merged pull request
+floor with C's move applied. Every copy of a replay, A's too, takes *S*'s own files for the paths step 4 changes (the
+files #2088 and #2137 change, and its two readers), the same files in all four setups, so its four setups share one code
+save C's other paths, and the record names, for each base, which of its files they replace; B's, C's and D's copies take
+their setup's mends, and C's its other paths, as a patch of their own. Step 4's paths alone are taken so: as a patch,
+step 4's change would not apply to 11 of wave 1's 12 bases, and of the 447 bases in the seed's order only 18, all of 5
+December, took it or held it already, too few for three of each kind (the stand-in's verdict, sure, taken as obvious:
+https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7444917353). A replay whose base will not take a setup's change or those patches whole (an operation that does not apply, a check that fails on the result), or whose merged pull request
 changed a file step 4 changes, is left out in all four setups before any build, named in the record with its reason,
-and the next of its kind in the seed's order takes its place, named before the first build. Replays are picked from
+and the next of its kind in the seed's order takes its place, named before the first build; where a kind still holds
+fewer than three, wave 1 takes every base of that kind that qualifies, and the record names the shortfall before the
+first build. Replays are picked from
 merges since 20 November 2026 and before *S*, so the code stands close to *S*.
 
 ## The lines (design point 4)
@@ -177,7 +183,7 @@ merges since 20 November 2026 and before *S*, so the code stands close to *S*.
 - **Replays, wave 2: up to 20 more,** only where a comparison of wave 1 reads "too few to tell": `--pick --count 8` with
   the same seed and bounds, those already built skipped, named in the record before wave 2's first build, built in all
   four setups so every comparison stays paired.
-- **The same start:** each setup builds each line on a copy holding *S*'s code with step 4's two readers (a replay's base, for a
+- **The same start:** each setup builds each line on a copy holding *S*'s code with step 4's two readers (a replay's base with *S*'s files for step 4's paths, for a
   replay; C's with its other paths), its `refs/remotes/origin/main` the commit holding its setup's change, so the hooks print that setup's reading, with no
   remote, on a branch of its own, from one brief: the issue as it stands, the notes the owner's account posted before
   the work began, and one fixed line ("Build this in this repository; commit on this branch; push nowhere; post
