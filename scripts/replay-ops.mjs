@@ -1,6 +1,6 @@
 // The operations that make a setup of #692's point 13 trial from a base's own reading (step 2 of
 // reports/2026-12-05-the-reading-trial-plan.md): a list, one operation a line, each naming a rule by its key, as
-// rules.mjs names it, or a file and a heading, so the same list applies to any base whose text takes it:
+// rules.mjs names it, a file and a heading, or a file alone, so the same list applies to any base whose text takes it:
 //   move `<file>: <lead>` to <F>          the rule's text, its own items with it, taken out of its file and added at
 //                                         the end of F (made where it stands not), its indent taken off; moved to
 //                                         its own file's hidden part (hidden/<file>, hidden.mjs) out of a rule left in
@@ -54,7 +54,8 @@ const SPLIT = /^split (\S+) at heading (.+) to (\S+)$/u;
 const HIDE = /^hide (\S+) below its frame$/u;
 
 /** The operations of a list's text: { ops, bad }, ops [{ kind, line, ... }] in order (a move's `file`, `lead`, `key`
- *  and `to`; a split's `file`, `heading` and `to`), bad [{ line, why }] for each line that reads as none. */
+ *  and `to`; a split's `file`, `heading` and `to`; a hide's
+ *  `file`), bad [{ line, why }] for each line that reads as none. */
 export function parseOps(text) {
   const ops = [], bad = [];
   for (const raw of String(text ?? "").replace(/\r\n/gu, "\n").split("\n")) {
@@ -130,6 +131,7 @@ function movedLines(op, text, own, base) {
   const was = own.join("\n").trimEnd();
   const parent = op.to === `${HIDDEN}/${op.file}` && rulesOf(op.file, text).filter(r => r.text.length > was.length && r.text.includes(was)).sort((a, b) => a.text.length - b.text.length)[0];
   if (!parent) { const indent = /^ */u.exec(own[0])[0].length; return { moved: own.map(l => l.slice(Math.min(indent, /^ */u.exec(l)[0].length))) }; }
+  if (parent.lead.includes("-->")) return { why: `the lead "${parent.lead}" holds "-->", which would end the line naming it early` };
   const line = lineIn(parent.lead, own, base(op.file), op.file);
   return line === null ? { why: `the line of ${op.key} in "${parent.lead}" before any of its items was moved cannot be read once` } : { moved: [`<!-- under "${parent.lead}", line ${line} -->`, ...own] };
 }
@@ -196,8 +198,9 @@ function hide(op, read) {
   if (front) return { why: `${op.file} opens with front matter, which no frame holds` };
   const lines = linesOf(text), paragraph = i => { while (i < lines.length && lines[i].trim() !== "") i++; return i; };
   if (!/^# \S/u.test(lines[0]) || lines[1]?.trim() !== "" || !lines[2]?.trim()) return { why: `${op.file} does not open with its title, a blank line and a paragraph` };
-  let end = paragraph(2);
-  if (lines[end + 1]?.startsWith("**Reads at its start:**")) end = paragraph(end + 1);
+  let end = paragraph(2), next = end;
+  while (next < lines.length && lines[next].trim() === "") next++;
+  if (lines[next]?.startsWith("**Reads at its start:**")) end = paragraph(next);
   const body = lines.slice(end);
   if (!body.some(l => l.trim())) return { why: `${op.file} holds nothing below its frame` };
   const to = `${HIDDEN}/${op.file}`, target = read(to);

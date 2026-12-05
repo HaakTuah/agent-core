@@ -138,6 +138,12 @@ ok(hid.files.get("tasks/a.md") === "# A\n\nRead when a task touches the path `li
   && hid.files.get("roles/r.md") === "# R\n\nRead by r.\n\n**Reads at its start:** x.\n" && hid.files.get("hidden/roles/r.md") === "- **One.** y.\n"
   && same(hid.notApplied.map(n => n.why), ["tasks/other.md holds nothing below its frame", "tasks/none.md is not there", "x.md does not open with its title, a blank line and a paragraph"]),
   "a hide leaves a file its frame (its title, opening paragraph and start list) and takes the rest to its hidden part; a file with nothing below it, none, or no frame is named", JSON.stringify([[...hid.files], hid.notApplied]));
+const twoBlank = run("hide roles/r.md below its frame", { "roles/r.md": "# R\n\nRead by r.\n\n\n**Reads at its start:** x.\n\n- **One.** y.\n" });
+ok(twoBlank.files.get("hidden/roles/r.md") === "- **One.** y.\n" && twoBlank.files.get("roles/r.md").includes("**Reads at its start:** x."),
+  "a role's start list stays in its frame with more than one blank line before it", JSON.stringify([...twoBlank.files]));
+const arrow = run("move `tasks/c.md: Inner` to hidden/tasks/c.md", { "tasks/c.md": "# C\n\nRead when asked.\n\n- **A --> B.** Text.\n  - **Inner.** Held.\n" });
+ok(same(arrow.notApplied.map(n => n.why), ['the lead "A --> B" holds "-->", which would end the line naming it early']) && !arrow.files.size,
+  "an item moved to its hidden part out of a rule whose lead would end the line naming it early is named and changes nothing", JSON.stringify(arrow.notApplied));
 ok(same(parseOps("hide ../x.md below its frame\nhide x.md below it").bad.map(b => b.why.slice(0, 20)), ["../x.md is no path i", "it reads as none of "]), "a hide of a path out of the copy, or of no form, is named");
 
 // --- a copy with its setup's list, and the hooks ---

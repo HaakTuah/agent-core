@@ -20,13 +20,17 @@ record"), on the owner's design of 30 November 2026 on #692. Opened by step 5; e
 | --- | --- | --- |
 | A | `trial/692-A`, `0993691` (#2187), *S* with step 4's two readers (the plan, "Step 4's two readers") | `readers.patch` alone: `main`'s reading at *S* |
 | B | `trial/692-B`, `3566bab` (#2176) | `readers.patch`; `B.ops`, 19 moves to `hidden/`; `B.patch`, its mends |
-| C | `trial/692-C`, `d47a56d` (#2177) | `readers.patch`; `B.ops`, the reading branch's moves; `C.patch`, its other paths, from the changes of the reading's branch below |
+| C | `trial/692-C`, `d47a56d` (#2177) | `readers.patch`; `B.ops`, step 6's hiding, merged onto the reading's branch (step 7); `C.patch`, the reading's branch's changes below: #692 point 8's moves, #1778's splits, #1796's floor move and its other paths |
 | D | `trial/692-D`, `952783e` (#2171) | `readers.patch`; `D.ops`, 50 rule files hidden below their frames; `D.patch`, #1796's floor move, the entry files and the frames' residue |
 
 Step 9 gives each setup as operations on *S* (gap 4): the lists and patches stand in
 `reports/2026-12-05-the-reading-trial-setups/`, and `setups.json` there names each one's list, patch, commit and tree.
 `tests/trial-setups-test.mjs` proves each, made from *S* by `scripts/replay-start.mjs`'s `applySetup` and `git apply`,
-gives its branch's tree byte for byte. That test runs on a full clone; in a shallow checkout it says it was not run.
+gives its branch's tree byte for byte. That test runs on a full clone; in a shallow checkout, the suites' jobs among
+them, it says `not run:`. C's list holds step 6's hiding alone: the reading's own moves and splits stand in `C.patch`,
+not as operations by rule key as the plan's step 9 asks, since the only bases a replay comes from, `2a26bd5` and
+`cb794a4`, take that patch whole, and operations would only carry them to a base whose text differs, which no replay
+has.
 Step 9 does not touch `replay.mjs --staged`, so Codex's advisory finding on it (#2132) is left for step 10.
 
 The reading's branch at *S* holds these changes over *S* (`git log --no-merges S..cef70df`, grouped by issue): 0811792
@@ -90,8 +94,9 @@ below.
 Picked by the plan's rule before any build, and checked by the orchestrator: `QUEUE.md` at *S* walked from top to
 bottom, the first lines of each kind that are (i) not among the ten above, (ii) not held for files or a wait in the
 orchestrator's hand-off (#1551), (iii) not a line of this trial or of release 9's own work, nor one that changes the
-reading itself, and (iv) buildable from *S* without another open line's result. Each line's kind is the one
-`replay.mjs --pick` would give a merged pull request of it. They are built at *S* in every setup, as the ten are, and
+reading itself, and (iv) buildable from *S* without another open line's result. Each line's kind is forecast before any
+build as `replay.mjs --pick` would read its merged pull request; a line about a script and a test, such as a split of
+both, is forecast a script, by what it asks about. They are built at *S* in every setup, as the ten are, and
 the orchestrator gives none of them a lane until this record's last step merges.
 
 | # | Line | Kind | Why it qualifies |
@@ -112,8 +117,9 @@ The queue's bug lines are each out: #355 waits on #530; #1966, #1969 and #2019 a
 anyone read less, so each may end in a small diff, an answer of no split with its reasons; no line is swapped for it.
 
 Passed over on the way, each for its reason (beside those the ten passed over): one of the ten, #2043, #1758, #812,
-#593's points, #308, #457, #884, #685; release 9's own work, #1185, #1123 and #1566; held in #1551, #1867; waiting on
-another open line, #1052, #1060, the line of #1534, #1503, #1484, #971, #1626 and #1532, #1255 on #1161, and #259.
+#593's points, #308, #457, #884, #685; release 9's own work, #1185, #1123 and #1566; a script once the three were taken,
+#1431, a split of `scripts/lookup-pypi.mjs` and its test; held in #1551, #1867; waiting on another open line, #1052,
+#1060, the line of #1534, #1503, #1484, #971, #1626 and #1532, #1255 on #1161, and #259.
 
 ## Still to come
 
