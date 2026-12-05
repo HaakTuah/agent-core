@@ -1,0 +1,11 @@
+{
+  "rule": "floor/topics/licences.md: 11. Nothing personal, ever",
+  "holder": [
+    "check: .github/workflows/personal-terms.yml, in part"
+  ],
+  "behind": [
+    202,
+    221,
+    "#1796"
+  ]
+}
