@@ -519,9 +519,9 @@ const TEXT_NAMES = "body|title|subject|notes";
 const TEXT_OPTS = new RegExp(`^(?:-[A-Za-z]*m|--?(?:${TEXT_NAMES}|b|t))$`, "u"), TEXT_FULL = new RegExp(`^--(?:${TEXT_NAMES}|description)$`, "u");
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
 // (whether a part pushes, carrying along the parts whether one before it may move or link the folder)
-const partPushes = (moved = false) => words => { const pushes = pushesIn(words, moved); moved ||= words.some(shifts); return pushes; };
-function pushesIn(words, before = false) {
-  const near = before || words.some(shifts), heads = headsOf(words), at = programsOf(words, heads), subs = new Map();
+const partPushes = (moved = false) => words => { moved ||= leads(words); return pushesIn(words, moved); };
+function pushesIn(words, near) {
+  const heads = headsOf(words), at = programsOf(words, heads), subs = new Map();
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
   for (let i = 0, end = -1; i < words.length; i++) {
     const git = isGit(words[i]);
@@ -564,23 +564,31 @@ const readsAs = w => {
 // assignment: a refusal on the safe side where such a word is data)
 // (a path, or a name with a dash, whose last part is a pattern or braces that may be git's push program, read in each
 // reading and past its openers and closers. Where its folder is written out (no fill or pattern, no part `git` or
-// `git-…`, no move in the script), its last part must keep a dash and three letters, or four letters, written out
-// (`[t]` one), so a plain one (`dist/*`, `out/*.exe`, `.github/workflows/*`) is data; any other folder (a fill's,
-// `./…` after a cd) is read whatever its last part keeps. A bare name with no dash, `gi*`, is read as before)
+// `git-…`, nothing in the command that may lead it to git's own (leads)), its last part must keep a dash and three
+// letters, or four letters, written out (`[t]` one), so a plain one (`dist/*`, `out/*.exe`, `.github/workflows/*`) is
+// data; any other folder (a fill's, `./…` after a `cd "$D"`) is read whatever its last part keeps. A bare name with no
+// dash, `gi*`, is read as before)
 const PUSH_FILES = ["push", "send-pack", "http-push"].flatMap(p => [`git-${p}`, `git-${p}.exe`]);
 const pushFile = (w, moved) => {
-  const path = w.replace(/[)`]+$/u, ""), cut = path.lastIndexOf("/"), last = path.slice(cut + 1), folder = path.slice(0, Math.max(cut, 0));
-  const letters = last.replace(/\[([A-Za-z])\]/gu, "$1").replace(/\[[^\]]*\]/gu, "").replace(/[^A-Za-z]/gu, "").length;
+  const path = w.replace(/(?<![)`])[)`]+$/u, ""), cut = path.lastIndexOf("/"), last = path.slice(cut + 1), folder = path.slice(0, Math.max(cut, 0));
+  const letters = last.replace(/\[([A-Za-z])\]/gu, "$1").replace(/\[[^\][]*\]/gu, "").replace(/[^A-Za-z]/gu, "").length;
   const written = !moved && /^[\w./~+@:,-]*$/u.test(folder) && !folder.split("/").some(p => /^git(?:-|$)/iu.test(p));
   return /(?<!\\)[*?[{]/u.test(w) && /[/-]/u.test(w) && couldBeGit(path, PUSH_FILES) && (!written || letters >= (last.includes("-") ? 3 : 4));
 };
 const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
 const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
-// (a word that may move the folder a script runs in or link one there: a move, one the shell builds from braces, `ln`,
-// or sudo's option that moves)
-const shifts = w => MOVES.has(w) || /(?:^|\/)ln$/u.test(w) || w === "-D" || w.startsWith("--chdir") || /\{[^}]*,/u.test(w);
+// (whether a command may lead a folder written out to git's own program folder, where its push programs lie: a word
+// that holds a fill, which may build any path, or, in some reading, git's exec path by name, a path part `git` or
+// `git-…`, or a pattern or braces in a folder part, or in a last part that may be `git` or `git-core` (`*` alone is no
+// such part: `dist/*`). A move, a link, a copy or a mount must name its source, so none is listed; a folder a command
+// before this one left (`~-`, the folder it starts in) is not read here)
+const FILL = /\$[\w{(@*#?!$-]|`/u;
+const dirPart = (p, k, ps) => (/^git(?:-|$)/iu.test(p) ? ps.length > 1 || p.toLowerCase() !== "git"
+  : /(?<!\\)[*?[{]/u.test(p) && (k < ps.length - 1 || (!/^\*+$/u.test(p) && couldBeGit(p, ["git", "git-core"]))));
+const leads = words => words.some(w => FILL.test(w)
+  || (/["'\\]/u.test(w) ? readsAs(w) : [w]).some(r => /exec-path|EXEC_PATH/u.test(r) || r.split(/[/=:\\]+/u).some(dirPart)));
 const builtPushes = (t, around = false) => {
-  const raws = t.split(/[\s;&|<>]+/u).filter(w => w.replace(OPENERS, "") !== ""), ws = raws.map(w => w.replace(OPENERS, "")), moved = around || ws.some(shifts);
+  const raws = t.split(/[\s;&|<>]+/u).filter(w => w.replace(OPENERS, "") !== ""), ws = raws.map(w => w.replace(OPENERS, "")), moved = around || leads(ws);
   for (let k = 0, end = -1; k < ws.length; k++) {
     const named = ws[k].search(/(?:^|\/)git-/u);
     if ((named >= 0 && BUILDS.test(ws[k].slice(named))) || pushFile(ws[k], moved)) return true;

@@ -1311,7 +1311,13 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
       .map(p => `./s.sh; su x -c'/usr/lib/${p}'`), ...["/usr/lib/g*/g*-pu${E}sh", "/usr/lib/g*/g*-pu\\sh", "/usr/lib/g*/g*-pu$(:)sh",
       "(/usr/lib/g*/g*-push)", "$(/usr/lib/g*/g*-push)", "$(git --exec-path)/g??????h", "$GIT_EXEC_PATH/g??????h", "cd /usr/lib/git-core && ./g??????h",
       "$(git --exec-path)/*[t]-?[u]?[h]", "cd /usr/lib/git-core && ./*[t]-?[u]?[h]", "$(git --exec-path)/*-?u?h", "{cd,} /usr/lib/git-core; ./g??????h",
-      "ln -s /usr/lib/git-core d; d/g??????h", "ln -s \"$(git --exec-path)\" d; d/g??????h"].map(p => `./s.sh; su x -c'${p}'`),
+      "ln -s /usr/lib/git-core d; d/g??????h", "ln -s \"$(git --exec-path)\" d; d/g??????h",
+      // (whatever may lead a written folder to git's own: a folder named in some reading, a fill, a pattern)
+      ...["cd \"$D\"", "cd /usr/lib/gi\"\"t-core", "{c,}d $D", "HOME=$D; cd", "cp -r /usr/lib/g*-core d; cd d", "env -C\"$D\" sh -c :"]
+        .map(m => `${m} && ./*-p*`), ...["cp -r /usr/lib/git-core d", "cp -r \"$(git --exec-path)\" d", "cp -as /usr/lib/git-core d",
+        "mount --bind /usr/lib/git-core d"].map(m => `${m}; d/g??????h`)].map(p => `./s.sh; su x -c'${p}'`),
+    "./s.sh; sudo -D/usr/lib/git-core su x -c './g??????h'", "./s.sh; sudo -ED /usr/lib/git-core su x -c './g??????h'",
+    "./s.sh; cp -r /usr/lib/git-core d; su x -c'd/g??????h'",
     "./s.sh; cd /usr/lib/git-core && su x -c './g??????h'", "./s.sh; cd /usr/lib/git-core; script -qc './g??????h' /dev/null",
     "./s.sh; sudo -D /usr/lib/git-core su x -c './g??????h'", "./s.sh; su x -c '/usr/lib/g*-core/g*-push'", "./s.sh; script -qc'/usr/lib/g*/g*-*sh' /dev/null",
     "./s.sh; su x -c\"gi''t-pu''sh\"","PATH=$PATH:/usr/lib/git-core su x -c\"gi''t-pu''sh\"","./s.sh; su x -c 'echo $( $G pu?h)'",
@@ -1429,7 +1435,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a pattern in a path that keeps too little of a name to be git's push program)
     "npm test && rm -rf dist/*", "make && ls build/*", "./build.sh && cp out/* /tmp/x", "npm run build && cp -r public/* dist/",
     "python3 gen.py && git add docs/* && git commit -m x", "./build.sh && cp out/*.exe /tmp/x", "./build.sh && ls .cache/* src/*.js", "./s.sh; su x -c'rm -rf dist/*'", "./s.sh; cp ~/out/* .",
-    "npm test && ls .github/workflows/*", "node scripts/x.mjs && git add .github/workflows/* && git commit -m x"].filter(c => commitOf(c)?.pushed);
+    "npm test && ls .github/workflows/*", "node scripts/x.mjs && git add .github/workflows/* && git commit -m x",
+    // (a move into a folder written out, a `-D` or braces that move nothing, before such a pattern)
+    "cd app && npm test && rm -rf dist/*", "cd web; npm run build && cp -r public/* dist/", "npm install -D x && rm -rf dist/*",
+    "npm test && cp {a,b}.txt out/ && ls out/*", "cd app && python3 gen.py && git add docs/* && git commit -m x", "./s.sh; cd sub && rm -rf dist/*",
+    "./s.sh; gh pr create --body 'see {a,b}' && rm -rf dist/*"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike, a plain push and `push` in a message's or another option's joined text are read as before", wrong.join(" | "));
 }
