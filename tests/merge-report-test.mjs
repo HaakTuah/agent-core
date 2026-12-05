@@ -13,8 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { pipe, quick } from "../scripts/hostile.mjs";
-import { BUDGET, COMMAND, COMMIT_COMMAND, DEEPEST, EDITS, HOOK_BYTES, LINE, LONGEST, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
-import { STDIN } from "../scripts/own-read.mjs";
+import { BUDGET, COMMAND, COMMIT_COMMAND, DEEPEST, EDITS, LINE, LONGEST, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -184,12 +183,6 @@ ok(verdict(helperInput(PUSH), undefined, "commit") === null && verdict(helperInp
 const pushed = run(shellInput(PUSH), ["commit"]);
 ok(pushed.status === 2 && pushed.stderr.includes("Cleared reviews end the edits") && run(shellInput("git status"), ["commit"]).status === 0 && run("", ["commit"]).status === 0,
   "the program refuses with exit 2, the reason on stderr, and lets through what it does not refuse or cannot read");
-// (the input's bound, as SECURITY.md's rule 5 names it: HOOK_BYTES bytes, the shared reader's bound on a standard input,
-// read and refused at the end and before the push; a byte past it unread, so the turn ends and the push goes on)
-const sized = (input, n) => { const bare = JSON.stringify({ ...input, x: "" }); return bare.replace('"x":""', `"x":"${"x".repeat(n - bare.length)}"`); };
-const bounded = [{ transcript_path: file, stop_hook_active: false }, JSON.parse(shellInput(PUSH))].flatMap((input, i) =>
-  [HOOK_BYTES, HOOK_BYTES + 1].map(n => run(sized(input, n), i ? ["commit"] : []).status));
-ok(bounded.join() === "2,0,2,0" && HOOK_BYTES === STDIN, `an input of ${HOOK_BYTES} bytes is read, one a byte past it lets the turn end and the push go on, and the bound is the shared reader's (scripts/own-read.mjs)`);
 const evaluated = spawnSync(process.execPath, ["--input-type=module", "-e", fs.readFileSync(script, "utf8"), "commit"], { input: shellInput(PUSH), encoding: "utf8" });
 ok(evaluated.status === 2 && evaluated.stderr.includes("Cleared reviews end the edits"), "given as text, as the hook runs main's copy, its first argument is the word");
 ok(JSON.parse(run("", ["--command", "commit"]).stdout) === COMMIT_COMMAND && COMMIT_COMMAND === COMMAND.replace(`"$f"'`, `"$f" commit'`), "--command commit prints that hook's command");

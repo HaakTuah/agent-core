@@ -331,8 +331,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      is read no further, 4,194,304 characters of a line (`LINE`), 10,000 characters of a shell line (`LONGEST`), past
      which a shell line in the record is read as doing nothing, and a line of the record or the input nested past 200
      deep (`DEEPEST`, written again from `scripts/guards.mjs`, a test holding the two in step), a line past either read
-     as no JSON; 64 MB of the input (`HOOK_BYTES`, the bound of the tool hooks' input below), past which it is unread,
-     so the turn ends and the command goes on; hostile tests: `tests/merge-report-test.mjs`.
+     as no JSON; no bound yet on the input's bytes, which it reads whole: it waits for a reader the hooks that run
+     alone can share (#2107); hostile tests: `tests/merge-report-test.mjs`.
    - what an agent tool hands the core's hooks before an edit, before a shell command and at a stop, which the tool
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
      `scripts/tool-hooks.mjs` (#1115, #1861), run from `main`'s copy alone, so past the shared reader below, as the
