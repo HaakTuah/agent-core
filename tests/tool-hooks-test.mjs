@@ -755,7 +755,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const message = ["git commit -m \"run bash to commit it\"", "git commit -m \"a commit\n. x\"", "git add -A && git commit -qm 'fix the commit hook\n. x' && git push",
     "git commit -am \"commit * all\"", `git commit --message=${y}`, `git commit -m${y}`, `git -C sub commit -s -m ${y} -m "and bash" -- a.txt`, "git commit -m eval",
     `git commit --amend --no-edit -m ${y} < /dev/null`, "git add -A && git commit -m \"$(cat <<'EOF'\nrun bash to commit it\n. x\ncd /x; git commit -m y\nEOF\n)\" && git push",
-    "git commit -m \"$(cat <<EOF\ncd /x; git commit -m y\nEOF\n)\"", "git commit -m \"$(cat <<'EOF'\n$(cd /x; git commit -m y)\nEOF\n)\""];
+    "git commit -m \"$(cat <<EOF\ncd /x; git commit -m y\nEOF\n)\"", "git commit -m \"$(cat <<'EOF'\n$(cd /x; git commit -m y)\nEOF\n)\"",
+    "git commit -m ''\"$(cat <<'EOF'\ncd /x; git commit -m y\nEOF\n)\"", `git commit --amend --no-edit -qm ${y} && git -C sub push`,
+    `git ls-remote origin refs/heads/agents-stop; git add -A x && git commit -qm ${y} && git status && git rev-parse HEAD`];
   const doc = "cat <<'EOF'\ncd /x; git commit -m y\nEOF\n";
   const quoted = ["gh api repos/o/r/pulls/1/commits --jq '.[] | \"\\(.sha[0:7]) \\(.commit.message | split(\"\\n\")[0])\"'", "gh api x | jq '.[] | .commit.message'",
     "gh api x --jq '.commit [0:7]' | head -3", "gh api x --paginate --jq '.[] | .commit.message'"];
@@ -770,7 +772,12 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     `git commit -e -m "$(${doc})"`, `git commit -m "$(${doc})" | sh`, "git commit -m \"$(cat <<'EOF' | sh\ncd /x; git commit -m y\nEOF\n)\"", `git commit -m "$(${doc}sh x)"`,
     "git commit -m \"$(sh <<'EOF'\ncd /x; git commit -m y\nEOF\n)\"", `git commit -m "$(${doc})" > x.sh`, `git commit -m "a$(${doc})"`, `git commit -m "$(${doc})"x`,
     `git commit -m "$(${doc})" -m "$(${doc})"`, `git tag -m "$(${doc})" t`, `echo "$(${doc})" | sh`, "git commit -m \"$(cat <<EOF\n$(cd /x; git commit -m y)\nEOF\n)\"",
-    "git commit -m \"$(cat <<'EOF' <<'E'\ncd /x; git commit -m y\nEOF\nx\nE\n)\"", `git commit -m "$(${doc})" message-from-a-here-document`];
+    "git commit -m \"$(cat <<'EOF' <<'E'\ncd /x; git commit -m y\nEOF\nx\nE\n)\"", `git commit -m "$(${doc})" message-from-a-here-document`,
+    `git commit -m ""$(${doc})""`, `git commit -m ""$(${doc})"" -e`, `git commit -m "x"$(${doc})`, `git commit -m "$(${doc}  )"x`,
+    ...["git commit --amend -q", "git commit --amend -e -m z", "git commit --fixup=reword:HEAD", "git commit --allow-empty", "git rebase -i HEAD~1", "git tag -a v1",
+      "git cherry-pick -e x", "git merge --edit x", "git revert HEAD", "git log -1", "git show", "git add -p", "git add --edi", "git -p status", "git -c core.pager=sh status"]
+      .flatMap(g => [`git commit -qm ${y} && ${g}`, `git commit -q -F - <<'EOF' && ${g}\ncd /x; git commit -m y\nEOF`, `git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n${g}`]),
+    `git commit --message=${y} -e`, `git commit -m${y} -e`, `git commit -qm${y} --edit`];
   const wrong = [...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1 || read(c)),
     ...quoted.filter(c => commitOf(c) !== null), ...kept.filter(c => !read(c))];
   ok(!wrong.length, "a commit's message given by -m, and the words of a gh api or jq, are data where nothing can hand them to a shell; where anything may, they are read as before", wrong.join(" | "));
@@ -1173,16 +1180,22 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const counted = lone.map(c => { reads = 0; const named = commitOf(c)?.named ?? null; return [named, reads, c.split(" ").length]; });
   RegExp.prototype.exec = exec;
   ok(counted.every(([named, n, words]) => named === null && n <= 2 * words), "many shells each a lone redirection's target, at the longest the hook reads, are read with each word read about once", JSON.stringify(counted));
-  // (many here-documents a `cat` gives a commit's message in a substitution, or one among many others, at the longest
-  // the hook reads: each here-document is read about once, counted, where reading the command again once a text, each
-  // time with all the others, read them 160,000 times at 14 KB and took longer than the hook's 30 seconds at 37 KB)
-  const sub = " -m \"$(cat <<'EOF'\ncommit it\nEOF\n)\"", other = "cat <<'E'\nx\nE\n";
-  const docs = [`git commit${sub.repeat(Math.floor(65_000 / sub.length))}`, `git commit${sub} && ${other.repeat(Math.floor(64_900 / other.length))}true`];
-  let opened = 0;
-  RegExp.prototype.exec = function (text) { if (this.source.startsWith("^<<(-?)")) opened++; return exec.call(this, text); };
-  const heres = docs.map(c => { opened = 0; commitOf(c); return [opened, c.split("<<").length - 1]; });
+  // (many here-documents a `cat` gives a commit's message in a substitution, one among many others in parts of their
+  // own, or one before many opened in one part, at the longest the hook reads: each character is read as a word's a few
+  // times, counted, where reading the command again once a text, each time with all the others, read them 160,000
+  // times at 14 KB, and reading a part's words once a text it opens read the last 800 times a character at 6 KB, each
+  // past the hook's 30 seconds at the longest, after which the tool runs the command unread)
+  const sub = " -m \"$(cat <<'EOF'\ncommit it\nEOF\n)\"", other = "cat <<'E'\nx\nE\n", head = `git commit${sub} && cat`;
+  let n = 0;
+  for (let size = head.length + 1; size + 2 * String(n).length + 4 <= 65_000; n++) size += 2 * String(n).length + 4;
+  const names = Array.from({ length: n }, (_, k) => k);
+  const docs = [`git commit${sub.repeat(Math.floor(65_000 / sub.length))}`, `git commit${sub} && ${other.repeat(Math.floor(64_900 / other.length))}true`,
+    `${head}${names.map(k => ` <<${k}`).join("")}\n${names.map(k => `${k}\n`).join("")}`];
+  let chars = 0;
+  RegExp.prototype.exec = function (text) { if (this.source === "^\\$?(['\"])") chars++; return exec.call(this, text); };
+  const heres = docs.map(c => { chars = 0; commitOf(c); return [chars, c.length]; });
   RegExp.prototype.exec = exec;
-  ok(heres.every(([n, made]) => n <= 2 * made), "many here-documents giving a commit's message in a substitution, at the longest the hook reads, are read with each read about once", JSON.stringify(heres));
+  ok(heres.every(([read, length]) => length > 60_000 && read <= 8 * length), "many here-documents beside a commit's message in a substitution, in parts of their own or opened in one, at the longest the hook reads, are read with each character read a few times", JSON.stringify(heres));
   // (a command with no "commit" has no length cap, so each form above is read in a moment at four times that length too,
   // in one process of its own: read in quadratic time, one took 50 seconds, past the hook's 30, after which the tool
   // runs the command unread)

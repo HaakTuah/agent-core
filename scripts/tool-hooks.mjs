@@ -591,9 +591,12 @@ function wordAt(words, i, end, got) {
   if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
   else if (isGit(w) && i >= end) return gitAt(words, i, got);
   else if (GIT_COMMIT.test(w)) place(got, []);
-  else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
+  else if (/\s/u.test(w) && w.includes("commit")) [w, w.replace(JOINED_TEXT, "")].filter((t, k) => !k || t !== w).forEach(t => quotedAt(t, got));
   return end;
 }
+// (an option's name joined to its text (`--message=…`, `-m…`, `-am…`), taken off before the text is read again, so its
+// first word is read as the command it may be)
+const JOINED_TEXT = /^(?:-[A-Za-z]*m|--[a-z][\w-]*=)(?=\S)/u;
 // (the script a shell is given by `-c` among its leading options, as any shell reads them, `-o` and `+o` taking the
 // next word: read again as a command of its own whatever it holds, since what it is given after it, "commit" say, may
 // fill it)
@@ -809,7 +812,7 @@ const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n"
 const STRICT = new Set(["`", "(("]), CUTS = new RegExp(PARTS.source, "gu");
 const startsWord = (t, k) => k === 0 || /[\s;&|()<>`]/u.test(t[k - 1]);
 function cutsOf(text, continued, body = false) {
-  const s = { text, continued, body, stack: ["top"], cuts: [], docs: [], bodies: [], skips: [], stray: false };
+  const s = { text, continued, body, stack: ["top"], cuts: [], docs: [], bodies: [], skips: [], stray: false, quotes: new Map(), opened: new Map(), subs: [] };
   for (let k = 0; k < text.length;) {
     const frame = s.stack.at(-1);
     k = frame === '"' || frame === "${" ? quotedStep(s, k, frame) : commandStep(s, k, frame);
@@ -831,7 +834,7 @@ function commandStep(s, k, frame) {
 function openAt(s, k, frame) {
   const t = s.text, ch = t[k], next = t[k + 1];
   if (ch === "'" || (ch === "$" && next === "'")) return quoteEnd(s, k);
-  if (ch === '"' || (ch === "$" && next === '"')) return s.stack.push('"') && t.indexOf('"', k) + 1;
+  if (ch === '"' || (ch === "$" && next === '"')) return s.quotes.set(s.stack.push('"'), t.indexOf('"', k)).get(s.stack.length) + 1;
   if (ch === "$" && next === "{") return STRICT.has(frame) ? -1 : braceAt(s, k);
   return ch === "$" && next === "[" ? -1 : k + 1;
 }
@@ -845,11 +848,17 @@ function quotedStep(s, k, frame) {
   if (ch === (frame === "${" ? "}" : '"')) s.stack.pop();
   return k + 1;
 }
-// (inside double quotes, a `$(…)` or a backtick's command, cut out, or a `${…}`; a `$[…]` the hook does not read)
+// (inside double quotes, a `$(…)` or a backtick's command, cut out, or a `${…}`; a `$[…]` the hook does not read. A
+// `$(` right after the `"` that opened the quote it stands in is marked (`opened`), so closeAt can tell where it is the
+// quote's whole word, as the shell reads it, never from the characters beside it)
 function substitutionAt(s, k) {
   const t = s.text, next = t[k + 1];
   if (t[k] === "`") return s.cuts.push(k) && s.stack.push("`") && k + 1;
-  if (next === "(") return s.cuts.push(k + 1) && s.stack.push("(") && k + 2;
+  if (next === "(") {
+    const quoted = s.stack.at(-1) === '"' && s.quotes.get(s.stack.length) === k - 1, depth = s.cuts.push(k + 1) && s.stack.push("(");
+    if (quoted) s.opened.set(depth, k);
+    return k + 2;
+  }
   if (next === "{") return braceAt(s, k);
   return next === "[" ? -1 : k + 1;
 }
@@ -878,11 +887,18 @@ function cutAt(s, k, frame) {
   else if (ch === ")") return closeAt(s, k, frame);
   return k + 1;
 }
-// (a parenthesis that closes a subshell, a `$(…)` or an arithmetic one; one that closes none is marked, as a `case`'s)
+// (a parenthesis that closes a subshell, a `$(…)` or an arithmetic one; one that closes none is marked, as a `case`'s.
+// A `$(` substitutionAt marked, back in its quote, whose `)` that quote's closing `"` follows, is the quote's whole
+// word (`subs`: where the `"`, the `$` and the `)` stand, and where the `)"` ends))
 function closeAt(s, k, frame) {
   if (frame === "top") s.stray = true;
   else if (s.docs.some(d => d.depth >= s.stack.length)) return -1;
-  else s.stack.pop();
+  else {
+    const dollar = frame === "(" ? s.opened.get(s.stack.length) : undefined;
+    s.opened.delete(s.stack.length);
+    s.stack.pop();
+    if (dollar !== undefined && s.text[k + 1] === '"') s.subs.push({ open: dollar - 1, dollar, paren: k, close: k + 2 });
+  }
   return k + 1;
 }
 // (a here-document's delimiter: plain characters, any of them quoted or after a backslash, which quotes its text)
@@ -935,23 +951,42 @@ function bodyRead(s, d, from, to) {
 const READS = /^(?:python[\d.]*|node|ruby|perl|psql|sqlite3)$/u;
 const RUNNERS = [...SHELLS, ...FEEDS, ...[...SOURCES].filter(w => w !== "."), "mksh", "yash", "fish", "csh", "tcsh", "busybox", "eval", "exec", "su", "sudo", "env", "nohup", "script", "pwsh", "powershell"];
 const RUNS = new RegExp(`(?:^|[\\s;&|()\`/"'])(?:${RUNNERS.join("|")})(?:\\.exe)?(?=$|[\\s;&|()<>"'])|(?:^|[\\s;&|(])\\.(?=\\s)|[$\`|>]`, "u");
-const blanked = (text, ranges) => ranges.reduce((t, [from, to]) => t.slice(0, from) + " ".repeat(to - from) + t.slice(to), text);
+// (a text with each range blanked, in one pass however many there are)
+function blanked(text, ranges) {
+  const out = [];
+  let at = 0;
+  for (const [from, to] of [...ranges].sort((a, b) => a[0] - b[0])) {
+    const start = Math.max(at, from);
+    if (to > start) { out.push(text.slice(at, start), " ".repeat(to - start)); at = to; }
+  }
+  return out.join("") + text.slice(at);
+}
 const lineEndIn = (text, at) => (text.indexOf("\n", at) + 1 || text.length + 1) - 1;
 function bodiesAt(s) {
   const lineEnd = at => lineEndIn(s.text, at);
   const outside = blanked(s.text, s.bodies.map(b => [b.from, lineEnd(b.to)])), outer = [...s.cuts].sort((a, b) => a - b);
-  const docs = s.bodies.flatMap(b => catDocOf(b, s.text) ?? []);
+  const docs = catDocsOf(s);
   const around = { text: s.text, outside, outer, runs: RUNS.test(outside), parts: null, doc: docs.length === 1 ? docs[0] : null };
-  for (const b of s.bodies) {
-    const next = outer.find(c => c > b.at) ?? s.text.length, prev = outer.findLast(c => c < b.at) ?? -1;
-    const words = wordsOf(s.text.slice(prev + 1, next)), name = words.find(w => !ASSIGNS.test(w)) ?? "", base = name.slice(name.lastIndexOf("/") + 1);
-    const reads = READS.test(base), alone = words[0] === name && !/\S/u.test(outside.slice(0, prev + 1) + outside.slice(next));
-    if (dataAt(b, reads && alone, words, around)) s.skips.push([b.from, lineEnd(b.to)]);
-    else if (reads || b.cuts === null) return null;
+  const read = new Map(), shown = [outside.search(/\S/u), outside.trimEnd().length - 1];
+  for (let i = 0, c = 0; i < s.bodies.length; i++) {
+    const b = s.bodies[i];
+    if (outer[c - 1] > b.at) c = 0;
+    while (c < outer.length && outer[c] < b.at) c++;
+    const part = read.get(c) ?? read.set(c, partAt(s.text, shown, outer, c)).get(c);
+    if (dataAt(b, part.reads && part.alone, part.words, around)) s.skips.push([b.from, lineEnd(b.to)]);
+    else if (part.reads || b.cuts === null) return null;
     else s.cuts.push(...b.cuts);
   }
   s.cuts.sort((a, b) => a - b);
   return s;
+}
+// (the part a here-document's `<<` stands in, between the cuts before and at `outer[c]`, its words read once a part,
+// however many texts it opens: its program, and whether it stands alone in the command, nothing outside the texts
+// shown before or after it (`shown`: where the first and the last character that is no blank stand))
+function partAt(text, [first, last], outer, c) {
+  const prev = outer[c - 1] ?? -1, next = outer[c] ?? text.length, words = wordsOf(text.slice(prev + 1, next));
+  const name = words.find(w => !ASSIGNS.test(w)) ?? "", reads = READS.test(name.slice(name.lastIndexOf("/") + 1));
+  return { words, reads, alone: words[0] === name && (first < 0 || (first > prev && last < next)) };
 }
 // (whether a here-document's text is data: one READS's program reads alone, as above, or one no shell can reach)
 const dataAt = (b, alone, words, around) => (alone && !around.runs && !b.may)
@@ -959,11 +994,11 @@ const dataAt = (b, alone, words, around) => (alone && !around.runs && !b.may)
 // (whether a here-document's text, with no `$` the shell would expand in it, is the whole of the message a `git commit`
 // is given in double quotes by a `cat` alone in a substitution (`-m "$(cat <<'EOF'`, the text, `EOF`, `)"`), its
 // delimiter's line and the line after the text holding nothing else: data where the command, the substitution taken as
-// a plain message (MARK), keeps it (messagesOf; #2065). Read only where the command holds one such text (catDocOf,
+// a plain message (MARK), keeps it (messagesOf; #2065). Read only where the command holds one such text (catDocsOf,
 // counted once before any is read): with two, the `$` of the other's substitution leaves no part plain (keepsText), so
 // each is read as before, and the command read again once at most, never once a text. The command read again holds
 // none, so it reads none again.)
-const MARK = "message-from-a-here-document", CAT_DOC = /"\$\([ \t]*cat[ \t]+$/u, CLOSE = /^\n[ \t]*\)"/u;
+const MARK = "message-from-a-here-document", CAT = /^[ \t]*cat[ \t]+/u;
 const DOC_LINE = /^<<-?[ \t]*(?:[\w.-]|'[\w.-]*'|"[\w.-]*"|\\[\w.-])+[ \t]*\n$/u;
 function substitutedAt(b, around) {
   const { text, doc } = around;
@@ -973,24 +1008,29 @@ function substitutedAt(b, around) {
   const marks = parts.flatMap(words => words.flatMap((w, i) => (w === MARK ? [words.texts?.has(i) ?? false] : [])));
   return marks.length > 0 && marks.every(Boolean);
 }
-// (where a here-document's text is the whole of a `cat` alone in a substitution in double quotes, as substitutedAt
-// reads: the `"` that opens it and the end of the `)"` that closes it, each read in the 64 characters beside the text,
-// so a command of many texts is read in one pass; null where it is not, or where the blanks run past them)
-function catDocOf(b, text) {
-  const from = Math.max(0, b.at - 64), before = CAT_DOC.exec(text.slice(from, b.at)), end = lineEndIn(text, b.to);
-  const after = CLOSE.exec(text.slice(end, end + 64));
-  return before && after && DOC_LINE.test(text.slice(b.at, b.from)) ? { body: b, open: from + before.index, close: end + after[0].length } : null;
+// (each here-document's text that is the whole of a `cat` alone in a substitution that is the whole of a double quote,
+// as substitutedAt reads: the scanner's own `subs` (closeAt), so the quote is the one the shell reads, never a `"` that
+// closes one; the `"` that opens it and the end of the `)"` that closes it, with the text. Read once a substitution,
+// the blanks beside the text at most 64 characters, so a command of many texts is read in one pass.)
+function catDocsOf(s) {
+  const t = s.text, bodies = new Map(s.bodies.map(b => [b.at, b]));
+  return s.subs.flatMap(({ open, dollar, paren, close }) => {
+    const cat = CAT.exec(t.slice(dollar + 2, dollar + 66)), b = cat ? bodies.get(dollar + 2 + cat[0].length) : undefined, end = b ? lineEndIn(t, b.to) : -1;
+    const whole = b && paren - end <= 64 && /^\n[ \t]*$/u.test(t.slice(end, paren)) && DOC_LINE.test(t.slice(b.at, b.from));
+    return whole ? [{ body: b, open, close }] : [];
+  });
 }
 // (a here-document's text, with no `$` the shell would expand in it, that no shell can reach is data too: the message
 // of a `git commit` that keeps it (messageOf's `input`), whatever it holds, where the command,
 // outside each text, holds no runner, pipe, `>`, `$` or backtick (RUNS) and every part of it is plain as HIDDEN's reading
-// says, so nothing in it runs a program that could read the message back; or the text `cat` prints (printedAt) where it
+// says, each git opening no editor and printing no message (showsNone), so nothing in it runs a program that could read
+// the message back; or the text `cat` prints (printedAt) where it
 // reads as no commit (inertOf). The parts are the command's own, cut where it cuts, each text and its delimiter's line
 // left out, read once a command, as is where what `cat` prints may reach.)
 function keptAt(words, around, text) {
   const at = words.findIndex(w => !ASSIGNS.test(w) && !STARTS.has(w)), head = words[at] ?? "", { outside, outer } = around;
   const parts = (around.parts ??= [-1, ...outer].map((c, k) => wordsOf(outside.slice(c + 1, outer[k] ?? outside.length))));
-  if (isGit(head)) return !!messageOf(words, at + 1)?.input && !words.built.size && !around.runs && parts.every(p => hiddenOf(p, false) === null);
+  if (isGit(head)) return !!messageOf(words, at + 1)?.input && !words.built.size && !around.runs && parts.every(p => hiddenOf(p, false) === null && showsNone(p));
   return nameOf(head) === "cat" && (around.printed ??= printedAt(outside, parts)) && inertOf(text);
 }
 // (how the words of a git from `k` on give a commit its message, read as an allow-list, each word written out whole,
@@ -998,13 +1038,13 @@ function keptAt(words, around, text) {
 // editor or a prompt on it. Before the command word, only `-C` with a folder; the command word `commit`; after it, the
 // message from git's input (`-F -`, `-F-`, `--file=-`, `--file -`: `input`), the message given (`texts`, where each
 // stands: the word after `-m` or `--message`, which git takes whatever it holds, or one joined, `--message=…`, `-m…`),
-// `-m` run together after short options of MESSAGE_OPTS alone (`-am`), the options of MESSAGE_OPTS and MESSAGE_SET, and
-// any word that is no option (a path, a redirection), every word after `--` a path. Null for any other word, which
+// `-m` run together after short options of MESSAGE_OPTS alone (`-am`), `--no-edit` (`kept`), the options of MESSAGE_OPTS
+// and MESSAGE_SET, and any word that is no option (a path, a redirection), every word after `--` a path. Null for any other word, which
 // reads the message as before.)
-const MESSAGE_OPTS = new Set(["-q", "--quiet", "-a", "--all", "-s", "--signoff", "-n", "--no-verify", "--amend", "--allow-empty", "--no-edit"]);
+const MESSAGE_OPTS = new Set(["-q", "--quiet", "-a", "--all", "-s", "--signoff", "-n", "--no-verify", "--amend", "--allow-empty"]);
 const MESSAGE_SET = /^--(?:author|date|cleanup)=/u, GIVEN = /^(?:-[aqsn]*m|--message)$/u, JOINED = /^(?:-[aqsn]*m|--message=)./su;
 function messageOf(words, k) {
-  const given = { input: false, texts: [] };
+  const given = { input: false, texts: [], kept: false };
   while (words[k] === "-C" && /^[\w./]/u.test(words[k + 1] ?? "")) k += 2;
   if (words[k] !== "commit") return null;
   for (k++; k < words.length && words[k] !== "--"; k++) if (words[k].startsWith("-") && (k = optionAt(words, k, given)) < 0) return null;
@@ -1018,13 +1058,14 @@ function optionAt(words, k, given) {
   else if (w === "-F-" || w === "--file=-") given.input = true;
   else if (GIVEN.test(w) && k + 1 < words.length) given.texts.push(k + 1);
   else if (JOINED.test(w)) given.texts.push(k);
+  else if (w === "--no-edit") given.kept = true;
   else return MESSAGE_OPTS.has(w) || MESSAGE_SET.test(w) ? k : -1;
   return w === "-F" || w === "--file" || GIVEN.test(w) ? k + 1 : k;
 }
 // (the words of a command that give a `git commit` its message (messageOf's `texts`), set on each part as `texts`
 // where nothing in the command can hand them to a shell, as keptAt reads a message on git's input: every part plain as
-// HIDDEN's reading says, each git's command word git's own (OWN, PUSHES), never an alias, which may read the message back
-// (`git log -1 --format=%B | sh`); no word the shell builds; no `$` or backtick in any word, the message's own among
+// HIDDEN's reading says, each git one that opens no editor and prints no message (showsNone), never an alias, which may
+// read the message back (`git log -1 --format=%B | sh`); no word the shell builds; no `$` or backtick in any word, the message's own among
 // them, nor a backtick's cut; no pipe; and no redirection but one that reads. Such a word is data, never read again as a
 // command (#2065); in any other command, every word is read as before.)
 function messagesOf(parts) {
@@ -1035,12 +1076,28 @@ function messagesOf(parts) {
   if (!given.some(t => t.length) || !parts.every(keepsText)) return;
   parts.forEach((words, k) => { if (given[k].length) words.texts = new Set(given[k]); });
 }
-const ownSub = sub => OWN.has(sub.split(",")[0]) || PUSHES.has(sub);
 function keepsText(words) {
+  return !words.built.size && !words.open && words.cut !== "|" && words.cut !== "`" && hiddenOf(words, false) === null && showsNone(words)
+    && words.every((w, i) => !/[$`]/u.test(w) && (redirectOf(words, i) === null || INPUT.test(redirectOf(words, i)[0])));
+}
+// (whether each git of a part neither opens an editor nor prints a message, so no program the repository's settings
+// name (an editor, a sequence editor, a pager, set before the command) is handed the message a commit in the command
+// keeps: a `git commit` messageOf reads that is given its message or `--no-edit`, one that `--amend`s among them; a
+// `git add` with no option but SILENT_ADD's (`-e`, `-p`, `-i` open one); and a `push`, `status`, `ls-remote` or
+// `rev-parse`, before each command word no option but `-C` with a folder (`-p` opens a pager). Any other git, one
+// of git's own commands that opens one (`rebase -i`, `tag -a`, `merge`, `revert`, `cherry-pick -e`, `commit -e`) or
+// prints a message (`log`, `show`) or an alias, leaves the message read as before.)
+const SILENT_GITS = new Set(["push", "status", "ls-remote", "rev-parse"]), SILENT_ADD = new Set(["-A", "--all", "-u", "--update", "-f", "--force", "-v", "--verbose", "-N", "--intent-to-add", "--"]);
+function showsNone(words) {
   const heads = headsOf(words);
-  return !words.built.size && !words.open && words.cut !== "|" && words.cut !== "`" && hiddenOf(words, false) === null
-    && words.every((w, i) => !/[$`]/u.test(w) && (redirectOf(words, i) === null || INPUT.test(redirectOf(words, i)[0]))
-      && (heads[i] !== i || !isGit(w) || ownSub(subOf(words, heads, i) ?? "commit")));
+  return words.every((w, i) => heads[i] !== i || !isGit(w) || silentAt(words, heads, i));
+}
+function silentAt(words, heads, i) {
+  const { next, end } = optionsOf(words, i + 1), given = next === "commit" ? messageOf(words, i + 1) : null;
+  if (given) return given.texts.length > 0 || given.input || given.kept;
+  if (!words.slice(i + 1, end).every((w, k) => k % 2 === 1 || w === "-C")) return false;
+  if (next === "add") return words.every((w, j) => j <= end || heads[j] !== i || !w.startsWith("-") || SILENT_ADD.has(w));
+  return SILENT_GITS.has(next);
 }
 // (whether what `cat` prints reaches no shell: the command runs no git, whose hooks may run a file it writes, holds no
 // runner, pipe, `$`, backtick or `>(`, writes into none of git's files, and gives no other word the name of a file it
