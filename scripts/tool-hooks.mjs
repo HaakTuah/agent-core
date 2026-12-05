@@ -1792,19 +1792,21 @@ const blobAt = (root, sha, file) => { const r = git(root, ["--no-replace-objects
 // (the folder the command starts in: the tool's, else the hook's own)
 const startOf = input => path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd());
 // (where the command starts, as a file it writes by its path may lie in git's files: `folders`, those git keeps the
-// files of the repository the start lies in, as git names them from that repository's work tree, never from the start
-// alone, which an earlier command may have made a repository of its own (its own folder, the one its work trees share
-// and its hooks', wherever the configuration sets that), each as the disk holds it; `away` wherever the start lies in
-// no work tree, in another repository than its tree's, outside that tree or inside one of those folders, as an earlier
-// command may have left the shell there. Read against the work tree the start lies in, not the project's root, so
-// another work tree of the same repository is read as its own.)
-function placeOf(input) {
-  const start = startOf(input), lines = (dir, args) => { const r = git(dir, ["rev-parse", "--path-format=absolute", ...args]); return r.status === 0 ? r.stdout.split("\n") : []; };
-  const [inTree, top, dir] = lines(start, ["--is-inside-work-tree", "--show-toplevel", "--absolute-git-dir"]);
-  const [own, common] = inTree === "true" && top && dir ? lines(top, ["--absolute-git-dir", "--git-common-dir"]) : [];
-  if (!own || !common) return { away: true, folders: [] };
-  const folders = [own, common, hooksOf(top, common)].map(d => real(d)), at = real(start);
-  return { away: real(dir) !== folders[0] || !within(real(top), at) || folders.some(d => within(d, at)), folders };
+// files of the repository whose work tree the start lies in and of the project's (`root`), as git names them from each
+// work tree, never from the start alone, which an earlier command may have made a repository of its own (its own
+// folder, the one its work trees share and its hooks', wherever the configuration sets that), each as the disk holds
+// it; `away` wherever the start lies in no work tree, in another repository than its tree's, outside that tree or
+// inside one of those folders, as an earlier command may have left the shell there. Read against the work tree the
+// start lies in, so another work tree of the project's repository is read as its own.)
+const revParse = (dir, args) => { const r = git(dir, ["rev-parse", "--path-format=absolute", ...args]); return r.status === 0 ? r.stdout.split("\n") : []; };
+function gitFolders(top) {
+  const [own, common] = revParse(top, ["--absolute-git-dir", "--git-common-dir"]);
+  return own && common ? [own, common, hooksOf(top, common)].map(d => real(d)) : [];
+}
+function placeOf(input, root) {
+  const start = startOf(input), at = real(start), [inTree, top, dir] = revParse(start, ["--is-inside-work-tree", "--show-toplevel", "--absolute-git-dir"]);
+  const own = inTree === "true" && top && dir ? gitFolders(top) : [], folders = [...own, ...(root === null || root === top ? [] : gitFolders(root))];
+  return { away: !own.length || real(dir) !== own[0] || !within(real(top), at) || folders.some(d => within(d, at)), folders };
 }
 // (the folder of a repository's hooks: the last core.hooksPath its configuration sets, the hook's own setting aside,
 // `~/` read from the home and a relative one from the work tree's root, as git reads it; else the hooks of the folder
@@ -1822,7 +1824,7 @@ function commit(input) {
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
-  const { away, folders } = typeof command === "string" && command.includes(">") ? placeOf(input) : { away: false, folders: [] };
+  const { away, folders } = typeof command === "string" && command.includes(">") ? placeOf(input, early) : { away: false, folders: [] };
   const made = typeof command === "string" ? commitOf(command, away, startOf(input), early, folders) : null;
   if (made === null) return;
   const root = early;
