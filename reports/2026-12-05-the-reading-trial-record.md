@@ -85,6 +85,36 @@ comes before `2a26bd5`, so it holds step 4 only as *S*'s code, which no replay i
 twelve; the shortfall, one bug fix, three tests, three rules and three scripts, is made up by the added queue lines
 below.
 
+## The added queue lines (the plan's "The lines")
+
+Picked by the plan's rule before any build, and checked by the orchestrator: `QUEUE.md` at *S* walked from top to
+bottom, the first lines of each kind that are (i) not among the ten above, (ii) not held for files or a wait in the
+orchestrator's hand-off (#1551), (iii) not a line of this trial or of release 9's own work, nor one that changes the
+reading itself, and (iv) buildable from *S* without another open line's result. Each line's kind is the one
+`replay.mjs --pick` would give a merged pull request of it. They are built at *S* in every setup, as the ten are, and
+the orchestrator gives none of them a lane until this record's last step merges.
+
+| # | Line | Kind | Why it qualifies |
+| --- | --- | --- | --- |
+| 11 | #636 | bug fix | by the queue lines' fallback, the queue holding no bug line a session can take: an open `bug` filed by the *owner's account*, the next after #522 (#438's mend is the host's), with no open pull request and no wait |
+| 12 | #484, points 8 to 10 | rule | the first rule line past the ten; it changes `tasks/game-design.md`; no wait |
+| 13 | #485 | rule | the next; floor rules 7 and 10, so two security reviews; no wait |
+| 14 | #650 | rule | the next; floor rule 15's lookup with its rule text; no wait |
+| 15 | #1391 | tests | "Beside any line", the first tests line: a split of `tests/checks-test.mjs` and `tests/trial-test.mjs`; no wait |
+| 16 | #1326 | tests | the next: a split of `tests/nuget-gate-test.mjs`; no wait |
+| 17 | #1283 | tests | the next: a split of `tests/converge-test.mjs`; no wait |
+| 18 | #1161, #1176 and #1178 | script | the first line no rule path holds: `SECURITY.md`'s rule 5, one pull request; a script by `--pick`'s kind, since `SECURITY.md` is no path of its rule kind, though it is a rule file |
+| 19 | #1064 | script | "Beside any line": the splits weighed of `scripts/check.mjs`, `checks.mjs` and `code-scan.mjs`; no wait |
+| 20 | #1625 | script | the next: a split of `scripts/look.mjs`; no wait |
+
+The queue's bug lines are each out: #355 waits on #530; #1966, #1969 and #2019 are held with pull requests #2029,
+#2032 and #2031; #1970 is one of the ten. A known limit: #1391, #1326, #1283 and #1064 ask whether a split lets
+anyone read less, so each may end in a small diff, an answer of no split with its reasons; no line is swapped for it.
+
+Passed over on the way, each for its reason (beside those the ten passed over): one of the ten, #2043, #1758, #812,
+#593's points, #308, #457, #884, #685; release 9's own work, #1185, #1123 and #1566; held in #1551, #1867; waiting on
+another open line, #1052, #1060, the line of #1534, #1503, #1484, #971, #1626 and #1532, #1255 on #1161, and #259.
+
 ## Still to come
 
 - wave 2's lines, where called, named before its first build;
