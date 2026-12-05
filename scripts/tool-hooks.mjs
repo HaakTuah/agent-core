@@ -516,9 +516,13 @@ function pushesIn(words) {
   }
   return false;
 }
-// (a script joined to `env`'s `-S` (`-S'…'`, `-vS'…'`) read as one given apart)
-const scriptPushes = (words, i) => /\s/u.test(words[i]) && !words[i].replace(/^-[A-Za-z]*S(?=\S)/u, "").startsWith("-") && !TEXT_OPTS.test(words[i - 1] ?? "")
-  && !TEXTS.test(words[i - 1] ?? "") && /(?:^|[\s;|&(])(?:push|send-pack)(?:[\s;|&)]|$)/u.test(words[i]);
+// (a script joined to `env`'s `-S` (`-S'…'`, `-vS'…'`) or to an option's `=` (`--split-string=…`), none of a message,
+// read as one given apart, `env`'s `\_` as the space it splits at)
+const scriptPushes = (words, i) => {
+  const w = words[i].replace(/\\_/gu, " "), opt = /^--[a-z][\w-]*(?==\S)/u.exec(w)?.[0];
+  return /\s/u.test(w) && !w.replace(/^-[A-Za-z]*?S(?=\S)/u, "").replace(opt && !TEXTS.test(opt) ? `${opt}=` : "", "").startsWith("-")
+    && !TEXT_OPTS.test(words[i - 1] ?? "") && !TEXTS.test(words[i - 1] ?? "") && /(?:^|[\s;|&(])(?:push|send-pack)(?:[\s;|&)]|$)/u.test(w);
+};
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
 // after `xargs` or `parallel`, which give it its words; whether a word before a substitution at the part's end is so
@@ -611,13 +615,13 @@ function wordAt(words, i, end, got) {
   if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
   else if (isGit(w) && i >= end) return gitAt(words, i, got);
   else if (GIT_COMMIT.test(w)) place(got, []);
-  else if (/[\s\x1c-\x1f\x85]/u.test(w) && w.includes("commit")) [w, w.replace(JOINED_TEXT, "")].filter((t, k) => !k || t !== w).forEach(t => quotedAt(t, got));
+  else if (/[\s\x1c-\x1f\x85]|\\_/u.test(w) && w.includes("commit")) new Set([w, w.replace(JOINED_TEXT, "")].flatMap(t => [t, t.replace(/\\_/gu, " ")])).forEach(t => quotedAt(t, got));
   return end;
 }
 // (an option's name joined to its text (`--message=…`, `-m…`, `-am…`, `env`'s `-S…`, `-vS…`), or a redirection's
 // operator joined to its target (`<<<'…'`), taken off before the text is read again, so its first word is read as the
-// command it may be)
-const JOINED_TEXT = new RegExp(`^(?:-[A-Za-z]*[mS]|--[a-z][\\w-]*=|${REDIRECT.source.slice(1)})(?=\\S)`, "u");
+// command it may be; read again too with `env`'s `\_` as the space it splits at)
+const JOINED_TEXT = new RegExp(`^(?:-[A-Za-z]*?[mS]|--[a-z][\\w-]*=|${REDIRECT.source.slice(1)})(?=\\S)`, "u");
 // (the script a shell is given by `-c` among its leading options, as any shell reads them, `-o` and `+o` taking the
 // next word: read again as a command of its own whatever it holds, since what it is given after it, "commit" say, may
 // fill it)
@@ -1258,10 +1262,33 @@ function windowOf(parts, unsure, away, at, folders) {
   return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? hiddenIn(parts, away, at, folders);
 }
 // (`folders`, placeOf's: a file written by its path that, as the disk holds it, lands in one of git's folders, through
-// a link or a folder git keeps its files in under another name, is no plain write)
+// a link or a folder git keeps its files in under another name, read from the start and from each folder a move leads
+// to, is no plain write, nor one that is a hard link, which may be a file of git's under another name; git's folders
+// read too for each repository a move or a git's `-C` leads to, whose push runs its own hooks; and any write a move
+// does not stay out for, or that a git beside it may turn into a link by putting files back (TREE_SUBS))
 const hiddenIn = (parts, away, at, folders) => {
-  const moved = away || parts.some(movesOut);
-  return parts.map(words => hiddenOf(words, moved)).find(Boolean) ?? (writesOf(parts).files.some(t => folders.some(d => within(d, real(path.resolve(at, t))))) ? HIDDEN : undefined);
+  const moved = away || parts.some(movesOut) || parts.some(words => gitsOf(words).some(o => TREE_SUBS.has(o.next))), dirs = ledTo(parts, at);
+  const hidden = parts.map(words => hiddenOf(words, moved)).find(Boolean);
+  if (hidden) return hidden;
+  const led = folders.length ? [...new Set([...dirs.slice(1), ...parts.flatMap(gitsOf).flatMap(o => o.dirs).flatMap(c => dirs.map(d => path.resolve(d, c)))])] : [];
+  const all = [...folders, ...led.flatMap(d => { const [top] = revParse(d, ["--show-toplevel"]); return top ? gitFolders(top) : []; })];
+  return writesOf(parts).files.some(t => dirs.some(d => inGit(real(path.resolve(d, t)), all))) ? HIDDEN : undefined;
+};
+const TREE_SUBS = new Set(["checkout", "switch", "restore", "reset", "stash", "merge", "pull", "rebase", "cherry-pick", "revert", "mv"]);
+const gitsOf = words => words.flatMap((w, i) => isGit(w) ? [optionsOf(words, i + 1)] : []);
+// (the folders a command's moves lead to, the start first, each move's one operand read from the folder the one
+// before it led to: movesOut has the rest read as moving out)
+const ledTo = (parts, at) => parts.reduce((dirs, words) => {
+  const heads = headsOf(words);
+  words.forEach((w, i) => {
+    const to = heads[i] === i && MOVES.has(w) ? words.find((x, j) => heads[j] === i && j > i && redirectAt(words, j) === undefined) : undefined;
+    if (to !== undefined) dirs.push(path.resolve(dirs.at(-1), to));
+  });
+  return dirs;
+}, [at]);
+const inGit = (file, folders) => {
+  if (folders.some(d => within(d, file))) return true;
+  try { const st = fs.lstatSync(file); return st.isFile() && st.nlink > 1; } catch { return false; }
 };
 // (whether nothing in a command can run a text it holds: no git anywhere in it, whose aliases may run what it reads, and
 // every part plain as HIDDEN's reading says (a `gh api` among them, plainAt's `quiet`), so it runs no program, script, shell, wrapper or runner, sets nothing up
@@ -1811,13 +1838,12 @@ function placeOf(input, root, command) {
   return { away: !own.length || real(dir) !== own[0] || !within(real(top), at) || folders.some(d => within(d, at)), folders };
 }
 // (the folder of a repository's hooks: the last core.hooksPath its configuration sets, the hook's own setting aside,
-// `~/` read from the home and a relative one from the work tree's root, as git reads it; else the hooks of the folder
-// its work trees share)
+// expanded as git expands a path (`~/`, `~user/`, `%(prefix)/`), a relative one read from the work tree's root, as git
+// reads it; else the hooks of the folder its work trees share)
 function hooksOf(top, common) {
-  const r = git(top, ["config", "--show-scope", "--get-all", "core.hooksPath"]);
+  const r = git(top, ["config", "--type=path", "--show-scope", "--get-all", "core.hooksPath"]);
   const set = (r.status === 0 ? r.stdout.split("\n") : []).filter(l => l && !l.startsWith("command\t")).at(-1)?.split("\t").slice(1).join("\t");
-  if (!set) return path.join(common, "hooks");
-  return set.startsWith("~/") ? path.join(os.homedir(), set.slice(2)) : path.resolve(top, set);
+  return set ? path.resolve(top, set) : path.join(common, "hooks");
 }
 function commit(input) {
   const early = rootOf(input);
