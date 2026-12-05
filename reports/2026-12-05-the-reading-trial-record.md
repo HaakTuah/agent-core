@@ -18,7 +18,7 @@ record"), on the owner's design of 30 November 2026 on #692. Opened by step 5; e
 
 | Setup | Commit | Its list of changes |
 | --- | --- | --- |
-| A | `trial/692-A` (#2187), *S* with step 4's two readers (the plan, "Step 4's two readers") | `readers.patch` alone: `main`'s reading at *S* |
+| A | `trial/692-A`, `0993691` (#2187), *S* with step 4's two readers (the plan, "Step 4's two readers") | `readers.patch` alone: `main`'s reading at *S* |
 | B | `trial/692-B`, `3566bab` (#2176) | `readers.patch`; `B.ops`, 19 moves to `hidden/`; `B.patch`, its mends |
 | C | `trial/692-C`, `d47a56d` (#2177) | `readers.patch`; `B.ops`, the reading branch's moves; `C.patch`, its other paths, from the changes of the reading's branch below |
 | D | `trial/692-D`, `952783e` (#2171) | `readers.patch`; `D.ops`, 50 rule files hidden below their frames; `D.patch`, #1796's floor move, the entry files and the frames' residue |
