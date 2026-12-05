@@ -58,13 +58,19 @@ const DAY = String.raw`\d{1,2}\s+(?:January|February|March|April|May|June|July|A
 const FORMS = [/^carried: \S.*$/u, new RegExp(String.raw`^cannot: \S.*, read ${DAY}$`, "u"), /^not yet(?:: #\d+)?$/u];
 const ISSUES = /^Its issue for what is not yet carried$/u;
 const MAP = /^The map of the tiers/u;
-// The row of a session of its own (tasks/tools.md, "Each tool's part says whether it starts a session of its own";
-// #492): its file holds the line *Starts a session:*, as a list item's lead or at a paragraph's start, which says,
-// before the next item, paragraph or heading, the day its documentation was read.
-const STARTS = /^Starts a session of its own/u;
-const LABEL = "*Starts a session:*";
-const LEADS = [/^[ \t]*- \*Starts a session:\*/mu, /(?:^|\n[ \t]*\n)[ \t]*\*Starts a session:\*/u];
-const startsDated = text => { const at = Math.min(...LEADS.map(r => r.exec(text)?.index ?? Infinity)); return at < Infinity && new RegExp(`read on ${DAY}`, "u").test(text.slice(at).replace(/^\s+/u, "").split(/\n\s*\n|\n\s*- |\n[ \t]*#{1,6}[ \t]/u)[0]); };
+// The rows whose carried cell names a file that holds a dated line: a session of its own (tasks/tools.md, "Each tool's
+// part says whether it starts a session of its own"; #492) and the point a session condenses at (#2147, point 3;
+// #2155). The line, its label as a list item's lead or at a paragraph's start, says, before the next item, paragraph or
+// heading, the day its documentation was read; `says`, what the mend asks it to say.
+const DATED = [
+  { row: /^Starts a session of its own/u, label: "Starts a session:", says: "whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived" },
+  { row: /^The point a session condenses at/u, label: "Condenses at:", says: "whether a project can set the point a session of the tool condenses at, and how, and whether the session is given its hand-off again after each condense" },
+];
+const dated = (text, label) => {
+  const lead = String.raw`\*${label}\*`, leads = [new RegExp(String.raw`^[ \t]*- ${lead}`, "mu"), new RegExp(String.raw`(?:^|\n[ \t]*\n)[ \t]*${lead}`, "u")];
+  const at = Math.min(...leads.map(r => r.exec(text)?.index ?? Infinity));
+  return at < Infinity && new RegExp(String.raw`read on\s+${DAY}`, "u").test(text.slice(at).replace(/^\s+/u, "").split(/\n\s*\n|\n\s*- |\n[ \t]*#{1,6}[ \t]/u)[0]);
+};
 // The ways a review is asked, in the order a session takes them (tasks/reviews.md, point 1; #397): each a label in
 // italics in each tool's part, the project's own way named in tasks/reviews.md alone.
 export const WAYS = ["*Side by side:*", "*Through a plug-in:*", "*On the host:*"];
@@ -112,15 +118,16 @@ export function toolFiles(root, tracked) {
   return [...parts, ...templates.map(({ file, by }) => ({ file, by })), ...hooks, ...own];
 }
 
-// What is wrong with the files a cell that says "carried" names: one not there, a map whose part says no day, and a file
-// of a session of its own with no dated line *Starts a session:*.
+// What is wrong with the files a cell that says "carried" names: one not there, a map whose part says no day, and, in a
+// row of DATED, no file among them that holds its dated line.
 function carriedWrong({ root, what, cell, where, read }) {
-  const out = [];
+  const out = [], files = [], need = DATED.find(d => d.row.test(what));
   for (const m of cell.matchAll(/`([^`][^`/]*\/[^`]+|[^`/]+\.(?:md|json|mjs|sh|tmpl))`/gu)) {
     if (!stands(root, m[1])) out.push(ownMend`${where} names ${m[1]}, which is not there. Mend: name the file that carries it as it now stands`);
     else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(read(m[1]))) out.push(ownMend`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
-    else if (STARTS.test(what) && !startsDated(read(m[1]))) out.push(ownMend`${where}: ${m[1]} holds no line ${LABEL} that says the day its documentation was read. Mend: write in it the line ${LABEL}, whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived, from the tool's documentation, ending with its pages and "read on <the day>"`);
+    else files.push(m[1]);
   }
+  if (need && files.length && !files.some(f => dated(read(f), need.label))) out.push(ownMend`${where}: ${files.join(" and ")} hold${files.length > 1 ? "" : "s"} no line *${need.label}* that says the day its documentation was read. Mend: write in the file of the tool's part the cell names the line *${need.label}*, ${need.says}, from the tool's documentation, ending with its pages and "read on <the day>"`);
   return out;
 }
 

@@ -175,7 +175,8 @@ tools or their models are equal, that a project must use more than one tool (whi
 preference: `tasks/roles.md`), or that a `not yet` goes ahead of a project's own work: each is an ordinary task. Reason:
 the core grew up with one tool, and a project whose owner has another got less of it for no reason a rule gives. Held by
 `scripts/tools-offer.mjs`, which fails an empty cell, a `cannot` with no page and day, a `not yet` with no issue, a map
-with no day, a tool of the list with no column and a file of a tool's own that no row names; that the issue is still
+with no day, a `carried` cell of the point a session condenses at whose files hold no line *Condenses at:* with its day
+(#2155), a tool of the list with no column and a file of a tool's own that no row names; that the issue is still
 open, only where it is run with `--open` and gh answers.
 
 | What the core offers | Claude Code (`tools/claude.md`) | Codex (`tools/codex.md`) | Kiro (`tools/kiro.md`) | Antigravity (`tools/antigravity.md`) | GitHub Copilot (`tools/copilot.md`) |
