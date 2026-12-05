@@ -62,9 +62,8 @@ export function kitIn(tmp) {
     // (the copy of the core the project holds, as far as its checks read it, its .gitignore too, which keeps the installed packages out of git as in a
     // synced project, where staging them cost a Windows runner over a minute; and the size marks the kit writes for it;
     // the hidden place only where a trial's setup holds one, hidden.mjs)
-    for (const part of ["floor", "hidden", "modules", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"]) {
-      if (part !== "hidden" || fs.existsSync(path.join(root, part))) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
-    }
+    const parts = ["floor", "hidden", "modules", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"];
+    for (const part of parts.filter(p => p !== "hidden" || fs.existsSync(path.join(root, p)))) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
     if (submodule) {
       const lib = path.join(dir, library), git = (...args) => gitExec(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: lib, stdio: "ignore" });
       git("init", "-q", "-b", "main");
