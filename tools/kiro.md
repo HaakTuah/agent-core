@@ -33,7 +33,7 @@ With none of these, a new chat in its editor is handed the brief.
   sent to the agent); what Kiro does with a stop
   hook's exit and words, its documentation does not say, so #400's run shows it.
 - *Condenses at:* from its command line's 3.3.0, `compaction.autoCompactionThreshold`, the percentage of the context
-  window at which a session condenses (80 unset), which a workspace's `.kiro/settings/cli.json` sets for it; its editor
+  window at which a session condenses (80 unset), which a workspace's .kiro/settings/cli.json sets for it; its editor
   condenses as a conversation nears the model's limit, by no setting stated. A Post Compaction hook (its editor from
   1.4.121, its command line from 3.1.0) runs once the summary has replaced the older history, its output added to the
   conversation, where a hook may restate the hand-off. Neither that point nor such a hook is in the starter kit yet

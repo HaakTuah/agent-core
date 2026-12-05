@@ -42,7 +42,7 @@ owner's to accept: floor rule 18):
   hook's copy merged into `main` at both (its documentation on hooks, read on 15 November 2026), and `tool-hooks.mjs`'s
   before `apply_patch` and `Bash` and at its stop (its page on hooks, learn.chatgpt.com, read on 30 November 2026:
   before a tool, exit 2 and a reason on stderr refuse the call; `apply_patch` gives its patch in `tool_input.command`).
-- *Condenses at:* the point a project sets as `model_auto_compact_token_limit`, in tokens, in its `.codex/config.toml`,
+- *Condenses at:* the point a project sets as `model_auto_compact_token_limit`, in tokens, in its .codex/config.toml,
   which Codex loads once the owner trusts the project; unset, the model's own, which its documentation gives in no number. After
   it condenses a root session, a `SessionStart` hook whose matcher takes the source `compact` runs before the next
   request, mid-turn too, its words added to the context, so a hook can give the hand-off again. The starter kit sets
