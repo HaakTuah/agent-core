@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { TOOL_DIRS, WAYS, table, tableFiles, wrong } from "../scripts/tools-offer.mjs";
+import { PLACE, TOOL_DIRS, WAYS, table, tableFiles, wrong } from "../scripts/tools-offer.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
@@ -90,9 +90,12 @@ ok(says(withWays(waysText.replace("- *Installs:* none: a terminal", "- *Installs
 // then, each with the text given, every other file of the checkout as it stands, the table's own file without it)
 const gone = text.replace(/^\|\s*What the core offers\s*\|/mu, "| What it offers |");
 const moved = to => wrong({ root, tools, tracked: [...tracked, ...Object.keys(to).filter(f => !tracked.includes(f))], read: f => to[f] ?? (f === home ? gone : disk(f)) });
-ok(home === "tasks/tools.md" && moved({ "core-changes/offers.md": text }).wrong.length === 0, "the table is found in the file of tasks/ or core-changes/ that holds it, and passes there");
-ok(says(moved({ "core-changes/offers.md": cell("The orchestrator", "Kiro", "") }), "core-changes/offers.md, the row \"The orchestrator\", the column Kiro is empty"), "a failure in a moved table names the file it stands in");
-ok(says(moved({ [home]: text, "core-changes/offers.md": text }), "stands in tasks/tools.md and core-changes/offers.md"), "the table in two files fails, saying its mend");
+// (a file of the places git does not hold, so never the table's own, wherever a split has put it)
+const away = ["core-changes/offers.md", "tasks/offers.md"].find(f => !tracked.includes(f));
+ok(PLACE.test(home) && moved({ [away]: text }).wrong.length === 0, "the table is found in the file of tasks/ or core-changes/ that holds it, and passes there");
+ok(says(moved({ [away]: cell("The orchestrator", "Kiro", "") }), `${away}, the row "The orchestrator", the column Kiro is empty`), "a failure in a moved table names the file it stands in");
+ok(says(moved({ [home]: text, [away]: text }), `stands in ${home} and ${away}`), "the table in two files fails, saying its mend");
+ok(says(check("nothing"), `${home} holds no table whose first heading is "What the core offers"`), "a file found that then holds no table fails, naming it and saying its mend");
 ok(says(moved({ "reports/offers.md": text, "tasks/sub/offers.md": text }), "No file of tasks/ or core-changes/ holds a table"), "a table in no file of tasks/ or core-changes/, one elsewhere or in a subfolder, fails, saying its mend");
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
