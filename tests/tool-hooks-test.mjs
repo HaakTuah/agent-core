@@ -949,7 +949,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit -F - {-e,x} <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -qe <<'EOF'\ncd /x; git commit -m y\nEOF", "git -c core.editor=sh commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git tag -a t --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git merge x --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
     // (a program, or a git that opens an editor, behind a redirection)
     "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n</dev/null ./x.sh", "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n</dev/null git commit -e",
-    "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n<<<'' ./x.sh"];
+    "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n<<<'' ./x.sh",
+    "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n<<<''\u00a0cat ./x.sh"];
   // (and its text is cut as a script's where the source stands, not only named: each place it may move to is read)
   const unread = sourced.filter(c => !commitOf(c).places.some(p => p.includes("/x")));
   ok(!unread.length, "a here-document's text beside a `.` that may be its command's word is read as a script's, its moves followed", unread.join(" | "));
@@ -982,7 +983,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const landed = [`${text} > bin/head; head f`, `> bin/head ${text}; head f`, `${text} >> bin/head; head f`, `${text} > out; head f`, `${text} > away/head; head f`, `${text} > hard; head f`, `${text} > bin; head f`,
     `${text} > 1; head f`, `${text} >> 2; head f`, `${text} > -; head f`, `${text} 2> 1; head f`, `${text} &> 1; head f`, `${text} &>> 2; head f`,
     `${text} >| -; head f`, `${text} <> 1; head f`, `${text} >'&1'; head f`, `${text} >"&1"; head f`, `${text} >\\&1; head f`,
-    `${text} 2>'&1'; head f`, `${text} >'&1-'; head f`, `${text} >'&' 1; head f`].filter(c => !readAt(c));
+    `${text} 2>'&1'; head f`, `${text} >'&1-'; head f`, `${text} >'&' 1; head f`, `${text} <<<'' > bin/head; head f`, `${text} 3<<<'' > bin/head; head f`].filter(c => !readAt(c));
   const plain = [`${text} > lib.sh; head f`, `${text} > 'lib.sh'; head f`, `${text} >> log && grep -c y log`, `${text} > bin/new; head f`].filter(c => commitOf(c, false, at) !== null);
   fs.mkdirSync(path.join(at, "sub"));
   const onPath = [path.join(at, "bin"), "bin", ""].map(d => { process.env.PATH = `${d}${path.delimiter}${PATH}`; return readAt(`${text} > lib.sh; head f`); });
@@ -1058,6 +1059,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "printf commit | xargs > grep bash s.sh", "printf commit | xargs sudo -u grep bash s.sh", "printf commit | xargs nice 2>&1 bash s.sh",
     "printf commit | xargs flock /tmp/ls bash s.sh", "fd commit -x flock /tmp/cat bash s.sh", "printf commit | xargs env PATH=/x/echo bash s.sh",
     "find . -name commit -exec chroot /srv bash s.sh {} \\;", "printf commit | xargs flock cat bash s.sh", "printf commit | xargs chroot true bash s.sh",
+    "xargs -a f <<<'' sh s.sh; git commit -m y", "xargs -a f 3<<<'' sh s.sh; git commit -m y", "parallel <<<'' sh s.sh; git commit -m y",
     // (a shell among a data command's arguments where that command is no bare name, or a runner or a cut stands before)
     "./cat bash s.sh commit", "/bin/grep bash s.sh commit", "printf commit | xargs >| cat bash s.sh", "grep x >| bash s.sh commit",
     // (or among the words of any data command that writes something out, a file's name bare or in a message, which a
@@ -1092,7 +1094,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "if true; then alias g=git; fi; g commit",
     // (behind `builtin`, `command` or `exec`, with `env` wherever it stands, a PATH a builtin reads into or a name
     // reaches, an entry empty or from the working folder; a library, git's programs or a setting that runs one)
-    "builtin alias g=git; g commit", "command alias g=git; g commit -m x", "<<<'' alias g=git; g commit -m x", "builtin enable -n echo; echo commit", "command export PATH=.:$PATH; grep x commit",
+    "builtin alias g=git; g commit", "command alias g=git; g commit -m x", "<<<'' alias g=git; g commit -m x", "<<<''\u00a0echo alias g=git; g commit -m x", "<<<''\u00a0echo hash -p ./s.sh grep; grep x commit", "builtin enable -n echo; echo commit", "command export PATH=.:$PATH; grep x commit",
     "builtin hash -p ./s.sh grep; grep x commit", "sudo -u me env PATH=. grep commit", "nice env PATH=. grep x commit", "exec env PATH=. grep x commit",
     "printf -v PATH %s .; grep x commit", "read PATH <<< .; grep x commit", "IFS= read -r PATH < p; grep x commit", "mapfile -t PATH < p; grep x commit",
     "declare -n p=PATH; p=.; grep x commit", "PATH=$PWD/bin:$PATH grep x commit", "PATH=bin:$PATH grep x commit", "export PATH=:$PATH; grep commit", "PATH+=:. ; grep x commit",
@@ -1213,7 +1215,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     ">out ./s.sh && git push", "0</dev/null npm test && git push", "<f git -c core.sshCommand=sh push", "<f alias p=x; git push",
     "<f cd .git && echo x > config && git push",
     // (and one joined to an empty quoted target, a here-string's or a here-document's, which takes no word after it)
-    "<<<'' ./s.sh; git push", "<<<\"\" ./s.sh cat; git push", "<<<$'' ./s.sh cat; git push", "<<<'' npm test && git push", "<<'' ./s.sh\n\ngit push"]
+    "<<<'' ./s.sh; git push", "<<<\"\" ./s.sh cat; git push", "<<<$'' ./s.sh cat; git push", "<<<'' npm test && git push", "<<'' ./s.sh\n\ngit push",
+    // (and one whose target runs on past white space the shell keeps in a word, which splits only at a space, a tab
+    // or a line break)
+    ...["\u00a0", "\r", "\v", "\f", "\u2003", "\u3000", "\ufeff"].map(w => `<<<''${w}cat ./s.sh; git push`), "<<<''\u00a0git status ./s.sh; git push",
+    "<<<''\u00a0echo cd .git && echo x > config && git push", "<<<x\u00a0cat ./s.sh; git push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",

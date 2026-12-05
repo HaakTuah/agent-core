@@ -35,7 +35,8 @@
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
 // where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault or runs
 // past its budget, inside the tool's timeout (BUDGET), since the tool lets a call through on any exit but 2, and where
-// the work around it ends on a fault, it refuses every time. A hook of quality fails open: where the fault is the core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
+// the work around it ends on a fault, it refuses every time. A hook of quality fails open: where the fault is the
+// core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
 // stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
 // user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
 // of the session (the tool's id for it, else the day), never opened or written through. What a hook holds is held too where the tool
@@ -101,7 +102,8 @@ export const SECRETS = [
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
 const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))\+?=/iu;
 const PARTS = /[;&|()`\n]/u;
-// (a part's words: split at white space outside quotes, a quoted run kept whole with its quotes taken off, a backslash
+// (a part's words: split at a blank outside quotes, as the shell splits them (`BLANK`: a space, tab or line break, never
+// other white space, which the shell keeps in the word), a quoted run kept whole with its quotes taken off, a backslash
 // taking the next character as itself, in double quotes only one of $, `, " and \; read character by character,
 // `open` where the part ends inside a quote or on a backslash; a $'…' quote read as a '…' one and a $"…" quote as a
 // "…" one; `built`, the words the shell builds, by a $'…' quote in a part with a backslash, whose escapes it does not
@@ -112,7 +114,7 @@ const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote 
 // (an fd's `--exec=` or `--exec-batch=` joined to its command, and a `-x` or `-X` among its short options or joined to
 // its command (`-Hx`, `-xgit`), read as the words fd reads: the option, then its command where it is joined)
 const FD_JOINED = /^(--exec(?:-batch)?)=(.+)$|^-[A-WYZa-wyz]*([xX])=?(.*)$/su;
-const OPENS = /^\$?(['"])/u, BRACES = /\{[^{}]*(?:,|\.\.)|[*?]|\[[^[\]]*\]/u;
+const BLANK = /[ \t\n]/u, OPENS = /^\$?(['"])/u, BRACES = /\{[^{}]*(?:,|\.\.)|[*?]|\[[^[\]]*\]/u;
 // (a word that holds a redirection after its start (`x>f`, `"|">f`), marked where it is pushed: one whose text before
 // the `<` or `>` holds anything but a redirection's own fd and signs, or anything quoted or escaped)
 function innerAt(words, inner, rest) {
@@ -144,7 +146,7 @@ function wordsOf(part) {
     if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); bare = Math.min(bare, word.length); word += part[++k] ?? ""; }
     else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); word += ch; } }
     else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; bare = Math.min(bare, word.length); built ||= opens[0] === "$'" && slashed; }
-    else if (/\s/u.test(ch)) end();
+    else if (BLANK.test(ch)) end();
     else { braced ||= /[{*?[]/u.test(ch); inner ||= innerOf(ch, word, bare); word += ch; }
   }
   end();
@@ -826,7 +828,7 @@ const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n"
 // line or a parenthesis crossed while its text waits, or, where its delimiter is not quoted, a substitution in its
 // text. The command is then cut at each such character, quoted or not, and read as the shell might.)
 const STRICT = new Set(["`", "(("]), CUTS = new RegExp(PARTS.source, "gu");
-const startsWord = (t, k) => k === 0 || /[\s;&|()<>`]/u.test(t[k - 1]);
+const startsWord = (t, k) => k === 0 || /[ \t\n;&|()<>`]/u.test(t[k - 1]);
 function cutsOf(text, continued, body = false) {
   const s = { text, continued, body, stack: ["top"], cuts: [], docs: [], bodies: [], skips: [], stray: false, quotes: new Map(), opened: new Map(), subs: [] };
   for (let k = 0; k < text.length;) {
@@ -918,7 +920,7 @@ function closeAt(s, k, frame) {
   return k + 1;
 }
 // (a here-document's delimiter: plain characters, any of them quoted or after a backslash, which quotes its text)
-const DELIMITER = /^((?:[\w.-]|'[\w.-]*'|"[\w.-]*"|\\[\w.-])+)(?![^\s;&|()<>])/u;
+const DELIMITER = /^((?:[\w.-]|'[\w.-]*'|"[\w.-]*"|\\[\w.-])+)(?![^ \t\n;&|()<>])/u;
 function hereAt(s, k) {
   const t = s.text, frame = s.stack.at(-1), m = /^<<(-?)[ \t]*/u.exec(t.slice(k, k + 64)), at = k + m[0].length;
   const word = DELIMITER.exec(t.slice(at, at + 256))?.[1] ?? "", plain = word.replace(/['"\\]/gu, "");
