@@ -59,19 +59,25 @@ function inside(cwd, named) {
 export function openedIn(records) {
   const out = new Set();
   for (const text of records) for (const row of text.split("\n")) {
-    if (!row.includes('"tool_use"')) continue;
-    let entry;
-    try { entry = JSON.parse(row); } catch { continue; }
-    const cwd = typeof entry?.cwd === "string" ? entry.cwd : null, content = entry?.message?.content;
-    if (!cwd || !Array.isArray(content)) continue;
-    for (const use of content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object")) {
-      const named = OPENS.has(use.name) ? [use.input.file_path ?? use.input.notebook_path]
-        : use.name === "Bash" && typeof use.input.command === "string" ? use.input.command.split(/[\s'"`;|&<>()]+/u) : [];
-      for (const n of named.filter(n => typeof n === "string" && n)) { const rel = inside(cwd, n); if (rel) out.add(rel); }
-    }
+    const { cwd, uses } = usesIn(row);
+    for (const n of uses.flatMap(namedBy)) { const rel = inside(cwd, n); if (rel) out.add(rel); }
   }
   return out;
 }
+
+// (a record's line as the session's folder and the tools it used there; none where the line does not read or names
+// no folder)
+function usesIn(row) {
+  if (!row.includes('"tool_use"')) return { cwd: null, uses: [] };
+  let entry;
+  try { entry = JSON.parse(row); } catch { return { cwd: null, uses: [] }; }
+  const cwd = typeof entry?.cwd === "string" ? entry.cwd : null, content = entry?.message?.content;
+  return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
+}
+
+// (the paths a tool's use names: the file a tool that opens one names, or each word of a shell command)
+const namedBy = use => (OPENS.has(use.name) ? [use.input.file_path ?? use.input.notebook_path]
+  : use.name === "Bash" && typeof use.input.command === "string" ? use.input.command.split(/[\s'"`;|&<>()]+/u) : []).filter(n => typeof n === "string" && n);
 
 /** The rule files a session reads at its start: CLAUDE.md, and each file it imports (a line "@<path>", from the
  *  importing file's folder), and theirs, at most LIMITS.imports deep, as `textAt(path)` gives each file's text at the

@@ -14,6 +14,8 @@ import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { applyOps, parseOps } from "./replay-ops.mjs";
 import { MIB, ownText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 

@@ -117,21 +117,31 @@ export function blindingOf(lines, x, y) {
  *  difference `cost`: its tests, its quality, its cost and its verdict. */
 export function compare(lines, staged, x, y, cost = RULE.cost) {
   const paired = Object.values(lines).filter(l => l[x] && l[y]), two = key => paired.map(l => [l[x][key], l[y][key]]).filter(([a, b]) => a !== null && b !== null);
-  const diffs = two("blocking").map(([a, b]) => a - b), blinding = blindingOf(paired, x, y);
+  const blinding = blindingOf(paired, x, y), { tests, bound, quality } = qualityOf(two, staged, x, y, blinding?.failed);
+  const costs = two("cost").map(([a, b]) => ({ x: a, y: b })).filter(p => p.x > 0 && p.y > 0);
+  const ratio = costs.length >= 2 ? ratioOf(costs) : null, spend = costVerdict(ratio, cost);
+  const failsHere = Object.entries(staged).filter(([, c]) => c[x] === "fail" && c[y] === "pass").map(([name]) => name);
+  return { x, y, lines: paired.length, tests, blinding, bound, quality, ratio, costs: costs.length, cost: spend, verdict: verdictOf(quality, spend), failsHere };
+}
+
+/** X's quality against Y's, from `two(key)` (each line's pair of values, both read) and the staged cases: the four
+ *  tests, the judge's ranking left out where `unblinded`, taken together by Holm's method; the bound on X's excess of
+ *  blocking findings; and "worse", "no worse" or "too few to tell". */
+export function qualityOf(two, staged, x, y, unblinded = false) {
+  const diffs = two("blocking").map(([a, b]) => a - b);
   const tests = [{ name: "blocking findings (Wilcoxon signed-rank)", k: diffs.filter(d => d > 0).length, n: diffs.filter(d => d !== 0).length, p: wilcoxonP(diffs) },
-    ...(blinding?.failed ? [] : [{ name: "the judge's ranking (sign)", ...signed(two("rank"), (a, b) => a > b, (a, b) => a < b) }]),
+    ...(unblinded ? [] : [{ name: "the judge's ranking (sign)", ...signed(two("rank"), (a, b) => a > b, (a, b) => a < b) }]),
     { name: "later faults repeated (sign)", ...signed(two("repeats"), (a, b) => a && !b, (a, b) => !a && b) },
     { name: "staged cases (sign)", ...signed(Object.values(staged).map(c => [c[x], c[y]]).filter(([a, b]) => a && b), (a, b) => a === "fail" && b === "pass", (a, b) => a === "pass" && b === "fail") }];
   holm(tests.map(t => t.p)).forEach((r, i) => { tests[i].rejected = r; });
-  const worse = tests.some(t => t.rejected), bound = diffs.length >= 2 ? mean(diffs) + RULE.z * sd(diffs) / Math.sqrt(diffs.length) : null;
-  const quality = worse ? "worse" : bound !== null && bound < RULE.blocking ? "no worse" : "too few to tell";
-  const costs = two("cost").map(([a, b]) => ({ x: a, y: b })).filter(p => p.x > 0 && p.y > 0);
-  const ratio = costs.length >= 2 ? ratioOf(costs) : null, spend = costVerdict(ratio, cost);
-  const verdict = quality === "worse" || spend === "higher" ? "behind" : quality !== "no worse" ? "too few to tell"
-    : spend === "lower" ? "ahead" : spend === "level" ? "level" : "too few to tell";
-  const failsHere = Object.entries(staged).filter(([, c]) => c[x] === "fail" && c[y] === "pass").map(([name]) => name);
-  return { x, y, lines: paired.length, tests, blinding, bound, quality, ratio, costs: costs.length, cost: spend, verdict, failsHere };
+  const bound = diffs.length >= 2 ? mean(diffs) + RULE.z * sd(diffs) / Math.sqrt(diffs.length) : null;
+  return { tests, bound, quality: tests.some(t => t.rejected) ? "worse" : bound !== null && bound < RULE.blocking ? "no worse" : "too few to tell" };
 }
+
+/** The verdict from the quality and the cost: behind where the quality is worse or the cost higher; ahead where no
+ *  worse and lower; level where no worse and level; else too few to tell. */
+export const verdictOf = (quality, spend) => quality === "worse" || spend === "higher" ? "behind" : quality !== "no worse" ? "too few to tell"
+  : spend === "lower" ? "ahead" : spend === "level" ? "level" : "too few to tell";
 
 /** The noise, A2 against A: the spread of one pair (the standard deviation of log(cost A2/A), of the per-line
  *  difference in blocking findings and in the work done twice), how often the judge ranks A2 above A, the comparison
