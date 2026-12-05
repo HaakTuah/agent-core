@@ -13,7 +13,7 @@ import { SKILLS, SKILL_MARK, whole } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
 import { project as held } from "../scripts/steps.mjs";
 import { FORMS, describedBy, nameOf, named, onNeed, rendered, skillAt, skillFiles } from "../scripts/kit-skills.mjs";
-import { HERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
+import { HERE, THERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
 import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { faults, read as ownRead, write as ownWrite } from "../scripts/own-skills.mjs";
@@ -36,6 +36,10 @@ ok(!out.includes("tasks/reviews.md") && out.includes("floor/topics/dependencies.
 let said = "";
 onNeed(() => ["tasks/Two_Words.md"], () => "# A module\n\nRead when a task calls for it.\n", new Set(), msg => { said = msg; });
 ok(/Mend: /u.test(said), "a module whose name the shared format cannot carry fails, with its mend", said);
+// (a module of the project's own place, THERE, beside one shared, read on need)
+const placed = folder => ({ tasks: ["tasks/shared.md"], [THERE]: [`${THERE}/updates.md`] })[folder] ?? [];
+const onNeedText = () => "# A module\n\nRead when a task calls for it: the kind `update`.\n";
+ok(onNeed(placed, onNeedText).map(m => m.file).join() === `${THERE}/updates.md,tasks/shared.md` && onNeed(placed, onNeedText, new Set(), undefined, true).map(m => m.file).join() === "tasks/shared.md", "a module a project alone reads gets a skill in a project, and none in the core's own render (#692, point 2)");
 
 // ---- the description ----
 const long = `# A module\n\nRead when ${"a task of one kind or another calls for it. ".repeat(40)}\n\nThe rest.\n`;

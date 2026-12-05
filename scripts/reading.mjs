@@ -428,7 +428,7 @@ function moduleFaults(f, w, named) {
   // where a file stands says whom it is for (core-changes/rules.md, "Where a file stands says whom it is for"): the core's own folder holds what the core alone reads, and no other what it alone reads
   const own = f.startsWith(`${HERE}/`);
   if (own && !w.core) found.push(ownMend`${f} stands in ${HERE}/, which holds what the core alone reads, and its opening does not say it is read in the core alone. Mend: where only the core reads it, open it "Read in the core by" whom and when; where a project reads it too, move it to the folder of those who read it (roles/shared/, tasks/ or tools/), its pointers with it`);
-  if (!own && w.core) found.push(ownMend`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
+  if (!own && w.core) found.push(f.startsWith(`${THERE}/`) ? ownMend`${f} says it is read in the core alone, and stands in ${THERE}/, which a project alone reads. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it, say when without "in the core"` : ownMend`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
   return found;
 }
 export function faults(lib, exists) {
@@ -559,11 +559,13 @@ export function hookLine(dir, ms = 8000) {
   return [both, said].filter(Boolean).join("\n") || null;
 }
 // The modes that print of the core alone: the check, the kinds. Null where the arguments ask neither.
-function alone(argv, dir, prefix, lib) {
+// The check, run in the core alone, reads both places, the project's (THERE) among them, which taken() leaves out here.
+function alone(argv, dir, prefix, lib, all) {
   if (argv.includes("--check")) {
-    const found = faults(lib, f => real(dir, `${prefix}${f}`) === "file");
+    const checked = prefix ? lib : { roles: all.roles, modules: all.modules };
+    const found = faults(checked, f => real(dir, `${prefix}${f}`) === "file");
     failed(found.map(f => `FAIL: ${f}`));
-    if (!found.length) console.log(`each of the ${Object.keys(lib.modules).length} modules and ${Object.keys(lib.roles).length} roles says when it is read, in words the reading script matches`);
+    if (!found.length) console.log(`each of the ${Object.keys(checked.modules).length} modules and ${Object.keys(checked.roles).length} roles says when it is read, in words the reading script matches`);
     return found.length ? 1 : 0;
   }
   if (!argv.includes("--kinds")) return null;
@@ -594,7 +596,7 @@ function main(argv) {
   if (typeof core === "number") return core;
   const { prefix, all, manifest } = core;
   const lib = taken(all, leftOut(manifest), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
-  const mode = alone(argv, dir, prefix, lib);
+  const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
   const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
