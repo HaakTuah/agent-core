@@ -115,6 +115,7 @@ if (process.platform !== "win32") {
   const found = withGit("git-finds-none", atProbe(128, none), [linked, path.join(linked, "new"), outside]);
   const failed = withGit("git-refuses", atProbe(128, "fatal: detected dubious ownership in repository"), [outside]);
   const odd = withGit("git-ends-otherwise", atProbe(1, none), [outside]);
+  const atMount = withGit("git-stops-at-a-mount", atProbe(128, "fatal: not a git repository (or any parent up to mount point /mnt)"), [outside]);
   // (a git that fails at its settings read, so the look before the probe stops it: a folder of its own, read afresh)
   const unread = path.join(tmp, "unread");
   fs.mkdirSync(unread);
@@ -127,9 +128,9 @@ if (process.platform !== "win32") {
   process.env.GIT_CEILING_DIRECTORIES = path.join(bare, "inner");
   let ceiled;
   try { ceiled = insideRepository(under, outside); } finally { if (CEILING === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = CEILING; }
-  ok(JSON.stringify([found, failed, odd, stopped, ceiled]) === JSON.stringify([[true, true, false, false], [true, false], [true, false], [true, true], true]),
-    "a folder linked into a repository is refused by its real place where git finds none there; where git fails but by finding no repository (a refusal, an exit of another code, a look that stops it, which says why), a folder is refused, not taken as outside; and git looks past a ceiling the caller sets",
-    JSON.stringify([found, failed, odd, stopped, ceiled]));
+  ok(JSON.stringify([found, failed, odd, atMount, stopped, ceiled]) === JSON.stringify([[true, true, false, false], [true, false], [true, false], [true, false], [true, true], true]),
+    "a folder linked into a repository is refused by its real place where git finds none there; where git fails but by finding no repository in a search to the top (a refusal, an exit of another code, a stop at a mount point, a look that stops it, which says why), a folder is refused, not taken as outside; and git looks past a ceiling the caller sets",
+    JSON.stringify([found, failed, odd, atMount, stopped, ceiled]));
 }
 const dest = path.join(folder, "A-7");
 fs.mkdirSync(folder);
