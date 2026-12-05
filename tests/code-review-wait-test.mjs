@@ -236,6 +236,9 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
   // check, a running review is waited for, an open finding or a posted review of the head notwithstanding)
   const security1 = { ...p1(HEAD, "2026-11-14T11:20:00Z"), body: `<!-- codex-security-review-finding:v1 -->\n${p1(HEAD).body}` };
   ok(is(on([summary(done)], [security1]), true, "a code review has run"), "a blocking finding of Codex's security review holds no code review");
+  ok(is(on([summary(done)], [{ ...p1(HEAD, "2026-11-14T11:20:00Z"), body: p1(HEAD).body.replace(/P1/gu, "P3") }]), true, "a code review has run")
+    && is(on([summary(done)], [{ ...p1(HEAD, "2026-11-14T11:20:00Z"), in_reply_to_id: 7 }]), true, "a code review has run"),
+    "nor does a P3 finding, or a reply of Codex's under a finding, its badge quoted");
   ok(is(judge({ commits: line.length, changed_files: 1, ...pull }, [summary(running), clean(HEAD)], line, code, [], false, undefined, null, { findings: [p1(HEAD, "2026-11-14T12:00:00Z")] }), false, "still running"),
     "from before the check, Codex's running code review of the head is waited for while a finding of it is open there, though a review of the head is posted");
 }
