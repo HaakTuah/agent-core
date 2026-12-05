@@ -323,7 +323,7 @@
   },
   "roles/auditor.md": {
    "6a71951418": "always",
-   "76e3064d63": "always",
+   "3f61080b20": "always",
    "4740249a55": "always",
    "ef6e0af5de": "always",
    "c02f27a11e": "always",
@@ -878,7 +878,7 @@
    "8b25c6d8ee": "always",
    "67c630d3f6": "always",
    "4f1965e678": "always",
-   "5823b9efc6": "always"
+   "6fa2773d8a": "always"
   },
   "tasks/planning.md": {
    "70c48f65b3": "always",
@@ -1319,7 +1319,8 @@
   "setup/rules/moves.md": {
    "8a3b5d4d56": "project",
    "dbffba8b29": "project",
-   "e5de741b2a": "project"
+   "e5de741b2a": "project",
+   "49b3017a39": "project"
   },
   "setup/rules/updates.md": {
    "40d233f1cf": "project",

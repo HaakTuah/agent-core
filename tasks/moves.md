@@ -60,7 +60,6 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
   November 2026 that were a case a check's writer had not thought of stood on the NuGet and copies checks, and whether a
   tool tried in their place reads those cases is the best evidence that the move pays.
 
-Held by: the sync's step of "What the project would be built on today" (`core/scripts/steps.mjs`), which reads done
-where a record so headed names its issue on its line `The suggestion:`; the inventory's check, in the core
-(`tests/mend-test.mjs`), which fails a part's line that records a trial and replays none of its bugs; and, for the rest,
-the reviews alone: the gates of a move, the description of the pull request that makes it.
+Held by: the inventory's check, in the core (`tests/mend-test.mjs`), which fails a part's line that records a trial and
+replays none of its bugs; and, for the rest, the reviews alone: the gates of a move, the description of the pull request
+that makes it.
