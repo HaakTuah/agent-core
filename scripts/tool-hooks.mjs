@@ -501,14 +501,17 @@ const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "bla
   "sparse-checkout", "stash", "status", "submodule", "switch", "symbolic-ref", "tag", "update-index", "update-ref", "var", "verify-commit",
   "version", "whatchanged", "worktree", "write-tree", "stage", "mergetool", "merge-tree", "merge-file", "rerere", "request-pull", "show-branch",
   "interpret-trailers", "fast-export", "fast-import", "pack-refs", "verify-tag", "check-attr", "credential", "bugreport"]);
-const TEXT_OPTS = /^(?:-[A-Za-z]*m|--?(?:body|title|subject|notes|description|b|t))$/u;
+// (the options whose word is text: git's `-m` and short forms, read by git's readers too (settingAt, textAt), and the
+// full names, `--description` among them, one list)
+const TEXT_NAMES = "body|title|subject|notes";
+const TEXT_OPTS = new RegExp(`^(?:-[A-Za-z]*m|--?(?:${TEXT_NAMES}|b|t))$`, "u"), TEXT_FULL = new RegExp(`^--(?:${TEXT_NAMES}|description)$`, "u");
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
 function pushesIn(words) {
   const heads = headsOf(words);
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
   for (let i = 0, end = -1; i < words.length; i++) {
     const git = isGit(words[i]);
-    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i))) return true;
+    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, heads))) return true;
     if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
     const opts = optionsOf(words, i + 1);
     if (PUSHES.has(opts.next) || (git && heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
@@ -516,17 +519,33 @@ function pushesIn(words) {
   }
   return false;
 }
-// (a script joined to `env`'s `-S` (`-S'…'`, `-vS'…'`, a cluster whose `S` comes before any `m`, getopt's cut) or to
-// any long option's `=` (`--split-string=…`, `--command=…`), read as one given apart, `env`'s `\_` as the space it
-// splits at; only a message's or a title's joined text (`--body=…`, `--message=…`, `-m…`), named in full but for git's
-// own short forms of a message, a trailer and an author, is data, so an option of text
-// missing from that list is refused, never a script let through; its push a word that no name's character goes on
-// from, so one a redirection or a quote ends (`push>x`, `push"`) is read too)
-const scriptPushes = (words, i) => {
-  const w = words[i].replace(/\\_/gu, " "), opt = /^--[^=\s]+(?==)/u.exec(w)?.[0];
-  const text = opt !== undefined && (TEXTS.test(opt) || /^--(?:body|title|subject|notes|description)$/u.test(opt));
-  return /\s/u.test(w) && !w.replace(/^-[A-RT-Za-ln-z]*S/u, "").replace(opt === undefined || text ? "" : `${opt}=`, "").startsWith("-")
-    && !TEXT_OPTS.test(words[i - 1] ?? "") && !TEXTS.test(words[i - 1] ?? "") && /(?<![\w.])(?:push|send-pack)(?![\w.-])/u.test(w);
+// (a script given to a program: joined to a short option that runs it, by the program's own letter (`env`'s `-S`, a
+// shell's or `su`'s `-c`, `ssh`'s `-o`, `rsync`'s `-e`, git's own by its command), or to any long option's `=`, read
+// as one given apart, `env`'s `\_` as the space it splits at; only a message's or a title's text is data, joined to its
+// option (`--body=…`, `--message=…`, `-m…`) or, after git or gh, given apart, named in full but for git's own short
+// forms; what stays an option starts with a letter, a digit or a dash. A blank may be a `$` or a backtick the shell
+// fills, and the push word is read too with the quotes and the fills of the program that runs the text taken out; a word
+// that no name's character goes on from, so one a redirection or a quote ends (`push>x`, `push"`) is read too, and a
+// dash before it only after git's own name)
+const SCRIPT_SHORT = new Map([["env", /^-[A-Za-z]*?S/u], ...["su", "runuser", "script", "flock", ...SHELLS].map(p => [p, /^-[A-Za-z]*?c/u]),
+  ...["ssh", "scp", "sftp"].map(p => [p, /^-[A-Za-z]*?o/u]), ["rsync", /^-[A-Za-z]*?e/u]]);
+const OPTION = /^-[\w-]/u, PUSH_WORD = /(?:(?<![\w.-])|(?<=(?:^|[^\w.-])git-))(?:push|send-pack)(?![\w.-])/u;
+const programAt = (words, heads, i) => {
+  if (heads[i] >= 0) return heads[i];
+  for (let k = i - 1; k >= 0; k--) if (heads[k] === k || (heads[k] < 0 && WRAPS.has(nameOf(words[k])))) return k;
+  return -1;
+};
+const readsAs = w => {
+  const bare = w.replace(/\$?["']|\\/gu, "");
+  return [w, bare, bare.replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$\w+/gu, "")];
+};
+const scriptPushes = (words, i, heads) => {
+  const at = programAt(words, heads, i), program = at < 0 ? "" : isGit(words[at]) ? "git" : nameOf(words[at]);
+  const w = words[i].replace(/\\_/gu, " "), opt = /^--[^=\s]+(?==)/u.exec(w)?.[0], prev = words[i - 1] ?? "";
+  const short = program === "git" ? RUNS_OF.get(optionsOf(words, at + 1).next) : SCRIPT_SHORT.get(program);
+  const script = opt === undefined ? (short ? w.replace(short, "") : w) : TEXTS.test(opt) || TEXT_FULL.test(opt) ? w : w.slice(opt.length + 1);
+  const text = (program === "git" || program === "gh") && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
+  return /[\s$`]/u.test(w) && !OPTION.test(script) && !text && readsAs(script).some(t => PUSH_WORD.test(t));
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
@@ -620,7 +639,7 @@ function wordAt(words, i, end, got) {
   if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
   else if (isGit(w) && i >= end) return gitAt(words, i, got);
   else if (GIT_COMMIT.test(w)) place(got, []);
-  else if (/[\s\x1c-\x1f\x85]|\\_/u.test(w) && w.includes("commit")) new Set([w, w.replace(JOINED_TEXT, "")].flatMap(t => [t, t.replace(/\\_/gu, " ")])).forEach(t => quotedAt(t, got));
+  else if (/[\s\x1c-\x1f\x85]|\\_/u.test(w) && readsAs(w)[1].includes("commit")) new Set([w, w.replace(JOINED_TEXT, "")].flatMap(t => [t, t.replace(/\\_/gu, " ")])).forEach(t => quotedAt(t, got));
   return end;
 }
 // (an option's name joined to its text (`--message=…`, `-m…`, `-am…`, `env`'s `-S…`, `-vS…`), or a redirection's

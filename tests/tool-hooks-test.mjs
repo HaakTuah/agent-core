@@ -1264,6 +1264,16 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; script --com='git push' /dev/null", "./s.sh; flock /tmp/l --command='git push'", "./s.sh; git rebase --exec='git push' main",
     "./s.sh; script -q --command='git push>/dev/null' /dev/null", "./s.sh; su x --command='git push</dev/null'", "./s.sh; git rebase --exec='git push>x' main",
     "./s.sh; script -q --command='sh -c \"git push\"' /dev/null", "./s.sh; ptw --b='git push'", "./s.sh; x --Command='git push'", "./s.sh; x --cmd.run='git push'",
+    // (a script joined to the short option of a program that runs it through a shell, by the program's own letter; one
+    // that starts with a sign no option starts with; one after an option that is text only for another program, or that
+    // is followed by an option; a blank the shell fills; a push word split by the quotes of the program that runs it)
+    "./s.sh; su x -c'git push'", "./s.sh; script -qc'git push' /dev/null", "./s.sh; flock /tmp/l -c'git push'", "./s.sh; runuser -u x -c'git push'",
+    "./s.sh; git rebase -x'git push' main", "./s.sh; git difftool -x'git push'", "./s.sh; ssh -oProxyCommand='git push' h", "./s.sh; rsync -e'git push' a b",
+    "./s.sh; su x --command='-;git push'", "./s.sh; su x -c '-;git push'", "./s.sh; watch -t 'git push'", "./s.sh; watch -b 'git push'",
+    "./s.sh; script -q -t --command='git push'", "./s.sh; x --description 'git push'", "./s.sh; x -description 'git push'",
+    "./s.sh; x --description --command='git push'", "./s.sh; gh x --description --command='git push'", "./s.sh; script --command='git${IFS}push'",
+    "./s.sh; su x --command='git`:`push'", "./s.sh; git rebase --exec='git${IFS}push' main", "./s.sh; env -S 'git pu\"\"sh'", "./s.sh; sh -c 'git \"pu\"sh'",
+    "./s.sh; su x -c'git pu\\sh'", "./s.sh; eval 'git pu${E}sh'",
     // (stash's flags before the option that writes; a write a loop runs again after its move)
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
     "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",
@@ -1297,7 +1307,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (and as it stands, where the program keeps the white space in a word, as `env -S` keeps a no-break space)
     "env -S 'git -C /x\u00a0b commit -m y'", "./r 'git -C /x\u00a0b commit -m y'",
     // (and one a program splits at a character the shell keeps, with no blank of the shell's in the word)
-    "python3 -c x 'git\x1c-C\x1c/x\x1ccommit'", "python3 -c x 'git\x85-C\x85/x\x85commit'"].filter(c => !commitOf(c)?.places.some(d => d.some(f => f.startsWith("/x"))));
+    "python3 -c x 'git\x1c-C\x1c/x\x1ccommit'", "python3 -c x 'git\x85-C\x85/x\x85commit'",
+    // (and one whose command word the quotes of the program that runs it split)
+    "env -S 'git -C /x com\"\"mit -m y'", "sh <<<'git -C /x co\"m\"mit -m y'", "eval 'git -C /x com\\mit -m y'", "env -S\"git -C /x co'm'mit\""].filter(c => !commitOf(c)?.places.some(d => d.some(f => f.startsWith("/x"))));
   const stands = commitOf("env -S 'git -C /x\u00a0b commit -m y'")?.places.some(d => d.includes("/x\u00a0b"));
   // (a word nested ten deep, each level read both ways, costs a few readings a level, not a doubling at each)
   let nested = "git commit -m x\u00a0y";
@@ -1325,6 +1337,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (`push` in a text joined to another option than env's script, or to an `-m` before any `S`)
     "./s.sh; gh pr comment 1 --body=\"the push failed\"", "./s.sh; gh pr create --title=\"fix the push gate\"",
     "./s.sh; gh pr edit 1 --description=\"the push failed\"", "./s.sh; gh pr edit 1 --description \"the push failed\"",
+    // (a text joined to a short option of a program that runs no script by it, a name with a word before its push, and
+    // a text given apart after git's or gh's own option of text)
+    "./s.sh; git log -S'the push'", "./s.sh; git grep -e'the push'", "./s.sh; npm test -- --grep 'pre-push hook'", "./s.sh; gh pr create -t 'fix the push'",
+    "./s.sh; git commit -m '-; a push'", "./s.sh; rsync -e'ssh -p 2' a b",
     "git commit -m\"Stop a push refusal\" && npm test", "git commit -am\"Stop a push refusal\" && npm test",
     "git constructor && git push", "git __proto__ x && git push",
     // (a helper emptied, a variable no shell here reads, git's own commands, a program called by a path built from a
@@ -1415,21 +1431,21 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   RegExp.prototype.exec = exec;
   ok(counted.every(([named, n, words]) => named === null && n <= 2 * words), "many shells each a lone redirection's target, at the longest the hook reads, are read with each word read about once", JSON.stringify(counted));
   // (many here-documents a `cat` gives a commit's message in a substitution, one among many others in parts of their
-  // own, or one before many opened in one part, at the longest the hook reads: each character is read as a word's a few
+  // own, or one before many opened sixteen to a line, the most bash lets a line open, at the longest the hook reads: each character is read as a word's a few
   // times, counted, where reading the command again once a text, each time with all the others, read them 160,000
   // times at 14 KB, and reading a part's words once a text it opens read the last 800 times a character at 6 KB, each
   // past the hook's 30 seconds at the longest, after which the tool runs the command unread)
   const sub = " -m \"$(cat <<'EOF'\ncommit it\nEOF\n)\"", other = "cat <<'E'\nx\nE\n", head = `git commit${sub} && cat`;
   let n = 0;
-  for (let size = head.length + 1; size + 2 * String(n).length + 4 <= 65_000; n++) size += 2 * String(n).length + 4;
-  const names = Array.from({ length: n }, (_, k) => k);
+  for (let size = head.length + 1; size + 2 * String(n).length + 7 <= 65_000; n++) size += 2 * String(n).length + 4 + (n % 16 ? 0 : 3);
+  const names = Array.from({ length: n }, (_, k) => k), lined = Array.from({ length: Math.ceil(n / 16) }, (_, k) => names.slice(16 * k, 16 * k + 16));
   const docs = [`git commit${sub.repeat(Math.floor(65_000 / sub.length))}`, `git commit${sub} && ${other.repeat(Math.floor(64_900 / other.length))}true`,
-    `${head}${names.map(k => ` <<${k}`).join("")}\n${names.map(k => `${k}\n`).join("")}`];
+    `${head}${lined.map(line => `${line.map(k => ` <<${k}`).join("")}\n${line.map(k => `${k}\n`).join("")}`).join("cat")}`];
   let chars = 0;
   RegExp.prototype.exec = function (text) { if (this.source === "^\\$?(['\"])") chars++; return exec.call(this, text); };
   const heres = docs.map(c => { chars = 0; commitOf(c); return [chars, c.length]; });
   RegExp.prototype.exec = exec;
-  ok(heres.every(([read, length]) => length > 60_000 && read <= 8 * length), "many here-documents beside a commit's message in a substitution, in parts of their own or opened in one, at the longest the hook reads, are read with each character read a few times", JSON.stringify(heres));
+  ok(heres.every(([read, length]) => length > 60_000 && read <= 8 * length), "many here-documents beside a commit's message in a substitution, in parts of their own or opened sixteen to a line, at the longest the hook reads, are read with each character read a few times", JSON.stringify(heres));
   // (many lines of a commit's message on its input, each opening the most here-documents bash lets a line open, at the
   // longest the hook reads: whether the command's parts are plain is read once a command, where reading them once a
   // text took 37 seconds, past the hook's 30, after which the tool runs the command unread; read, its more than 32
