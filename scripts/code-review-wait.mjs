@@ -17,10 +17,12 @@
 // status naming the one where that stops it; a review that found nothing blocking stands too across a nit's fix that a
 // note opening "Code review: none needed" proves with the line scripts/nit-fix.mjs printed (#2048, point 3), a note
 // that is no review of its own. No commit counts as reviewed, nor does a review stand from or across it, that Codex's
-// code review found something blocking in (a finding with a blocking badge naming it, or its completed review of it
-// not read as clear), save the head where a code review posted after that finding names it and declares none blocking,
-// as a security review after Codex's newest security finding settles that; nor does a review stand from or across one
-// Codex's code review is still running on, save the head (#2074). None is needed where every changed file
+// code review found something blocking in (a finding with a blocking badge made on it, as its original_commit_id names
+// it, else its commit_id, since GitHub moves the latter forward to later heads; or its completed review of it not read
+// as clear); while one such is the head or a commit only updates from main lead from to it, the status holds on it,
+// whatever else passed, save where a code review posted after that finding names one of those commits and declares none
+// blocking, as a security review after Codex's newest security finding settles that; nor does a review stand from or
+// across one Codex's code review is still running on, save the head (#2074). None is needed where every changed file
 // is a Markdown file outside the rule files (docs alone; the rule files: floor rule 3's names in any folder, such as
 // CLAUDE.local.md too, the copy under core/ or the path the default branch's manifest names, .github/, .claude/ and
 // each agent tool's own folder (.agents/, .agent/, .kiro/, .codex/ and the like: rule-files.mjs, RULES), each link on
@@ -90,12 +92,15 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   const read = codexState(flat(comments));
   // (one reading of Codex's code review, commit by commit, every path takes: no carry passes a commit it bars, neither
   // from it nor across it, save the head, whose own review judgeWith judges, a posted one taking over Codex's running
-  // there; and no commit it found something blocking in counts as reviewed, save the head where a review settled it; #2074)
+  // there; and no commit it found something blocking in counts as reviewed while that finding is open: on the head or a
+  // commit only updates from main lead from to it, the status holds on it, whatever else passed; #2074)
   const { blocked, barred } = verdictOf(flat(comments), read.state?.code_review, more?.findings, read.at);
-  const open = new Set([...blocked].filter(([at, when]) => at !== sha || !settled(flat(comments), pull, bound, more, at, when)).map(([at]) => at));
+  const chain = standsFrom(pull, flat(commits), sha, merges);
+  const open = new Set([...blocked].filter(([at, when]) => !chain.has(at) || !settled(flat(comments), pull, bound, more, chain, when)).map(([at]) => at));
+  const held = [...chain].find((at) => open.has(at));
   const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more, barred), barred)]);
   for (const at of barred) if (at !== sha) checked.delete(at);
-  const verdict = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked, barred, open), pull, flat(comments), commits, files, bound, merges, more, checked);
+  const verdict = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked, barred, open, held), pull, flat(comments), commits, files, bound, merges, more, checked);
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
 }
@@ -124,10 +129,11 @@ function postedOf(list, pull, bound, more, clear = false, kind = POSTED) {
   return list.filter((comment) => typeof comment.body === "string" && kind.test(comment.body) && postedKind(comment.body) !== "none-needed" && WRITERS.includes(comment.author_association) && whose(comment.user) && (!bound || asPosted(comment)) && (!clear || blockingOf(comment.body) === 0));
 }
 const postedShas = (list, pull, bound, more, clear = false, kind = POSTED) => new Set(postedOf(list, pull, bound, more, clear, kind).flatMap((comment) => named(comment.body)));
-// whether a code review posted after `after` (the newest time Codex found something blocking in `sha`: verdictOf's)
-// names `sha` and declares no blocking finding: its reviewer's answer to the finding, as a security review posted after
-// Codex's newest security finding settles that (security-review.mjs, codexFound)
-const settled = (list, pull, bound, more, sha, after) => postedOf(list, pull, bound, more, true).some((comment) => (Date.parse(comment.created_at) || -Infinity) > after && named(comment.body).includes(sha));
+// whether a code review posted after `after` (the newest time Codex found something blocking in a commit: verdictOf's)
+// names a commit of `chain` (the head and those only updates from main lead from to it, standsFrom's) and declares no
+// blocking finding: its reviewer's answer to the finding, as a security review posted after Codex's newest security
+// finding, naming such a commit, settles that (security-review.mjs, codexFound); so an update from main loses no settle
+const settled = (list, pull, bound, more, chain, after) => postedOf(list, pull, bound, more, true).some((comment) => (Date.parse(comment.created_at) || -Infinity) > after && named(comment.body).some((at) => chain.has(at)));
 // the commits a review checked and found nothing blocking in (#1134, point 1: a commit that answers a blocking finding
 // is checked by that finding's reviewer, on its diff, and every other review stands across it): each named by its whole
 // SHA in a review of any kind posted by an account security-review.mjs counts (as first posted, where the pull request
@@ -172,12 +178,13 @@ function nitFixes(list, commits, pull, bound, more, reviewed = new Set(), barred
   return out;
 }
 // Codex's code-review verdict, commit by commit, whatever a posted review said (#2071, #2074). `blocked`: each commit a
-// finding of its code review with a blocking badge names (commit_id, original_commit_id; inline, given as `inline`, or
-// an issue comment), and the one its summary names where that review completed and, its findings given, is not read as
-// clear (codexClear's: a blocking finding on no commit named, or findings its summary says it has and none read here),
-// each with the newest time it was so found (a finding's, or the summary's last change, `changed`; Infinity where none
-// can be read). `barred`, which no carry passes: those, the one it is still running on, and the one whose completed
-// review's findings were not given at all
+// finding of its code review with a blocking badge was made on (onOf's; inline, given as `inline`, or an issue
+// comment), and the one its summary names where that review completed and, its findings given, is not read as clear
+// (codexClear's: a blocking finding on no commit named, or findings its summary says it has and none read here), each
+// with the newest time it was so found: a finding's, or, only where no finding read gives one, the summary's last
+// change (`changed`), which a later security review of Codex's moves too; Infinity where none can be read. `barred`,
+// which no carry passes: those, the one it is still running on, and the one whose completed review's findings were not
+// given at all
 function verdictOf(list, review, inline, changed) {
   const blocked = findsOn(list, inline), barred = new Set(blocked.keys());
   const at = review !== null && typeof review === "object" && typeof review.commit_sha === "string" ? review.commit_sha : null;
@@ -185,20 +192,23 @@ function verdictOf(list, review, inline, changed) {
   if (RUNNING.includes(review.status)) barred.add(at);
   if (review.status === "completed" && !codexClear(review, list, inline)) {
     barred.add(at);
-    if (inline !== undefined) marked(blocked, at, Date.parse(changed));
+    if (inline !== undefined && !blocked.has(at)) marked(blocked, at, Date.parse(changed));
   }
   return { blocked, barred };
 }
-// the commits a finding of Codex's code review with a blocking badge names, each with the newest time one was made
+// the commits a finding of Codex's code review with a blocking badge was made on, each with the newest time one was made
 function findsOn(list, inline) {
   const blocked = new Map();
   for (const comment of [...list, ...flat(inline)]) {
-    const find = codexFind(comment);
-    if (find?.review !== "code" || !find.blocking) continue;
-    for (const sha of new Set([comment.commit_id, comment.original_commit_id])) if (typeof sha === "string") marked(blocked, sha, Date.parse(comment.created_at));
+    const find = codexFind(comment), on = onOf(comment);
+    if (find?.review === "code" && find.blocking && on !== undefined) marked(blocked, on, Date.parse(comment.created_at));
   }
   return blocked;
 }
+// the commit a finding was made on: its original_commit_id where given, else its commit_id (GitHub moves an inline
+// comment's commit_id forward to each later head while its line stands, so that one may name a commit it never saw);
+// undefined where it names none (an issue comment)
+const onOf = (comment) => [comment.original_commit_id, comment.commit_id].find((sha) => typeof sha === "string");
 const marked = (blocked, sha, at) => blocked.set(sha, Math.max(blocked.get(sha) ?? -Infinity, Number.isNaN(at) ? Infinity : at));
 // the commits from `head` back to `base`, `base` left out, each of one parent among `by` (the pull request's own);
 // none where the run does not reach `base` so
@@ -226,17 +236,17 @@ const fixesOf = (commits, checked) => {
 const codexClear = (review, list, inline) => {
   if (inline === undefined) return false;
   const at = review.commit_sha;
-  const finds = [...list, ...flat(inline)].map((comment) => ({ find: codexFind(comment), on: [comment.commit_id, comment.original_commit_id].filter((sha) => typeof sha === "string") }))
-    .filter(({ find, on }) => find?.review === "code" && (on.length === 0 || on.includes(at)));
+  const finds = [...list, ...flat(inline)].map((comment) => ({ find: codexFind(comment), on: onOf(comment) }))
+    .filter(({ find, on }) => find?.review === "code" && (on === undefined || on === at));
   if (review.has_any_findings === true && finds.length === 0) return false;
   return !finds.some(({ find }) => find.blocking);
 };
-function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges, copy, more, checked = new Set(), barred = new Set(), open = new Set()) {
+function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges, copy, more, checked = new Set(), barred = new Set(), open = new Set(), held = undefined) {
   const short = sha.slice(0, 7);
   const posted = postedShas(list, pull, bound, more);
   const running = review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status);
   if (running) {
-    if (posted.has(sha) && !open.has(sha)) return { sha, done: true, why: `a code review of ${short} is posted, so Codex's running one is not waited for` };
+    if (posted.has(sha) && held === undefined) return { sha, done: true, why: `a code review of ${short} is posted, so Codex's running one is not waited for` };
     return { sha, done: false, why: own`Codex's code review of ${short} is still running. Mend: wait for it` };
   }
   if (commits === undefined || files === undefined || (whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true))) return { sha, done: true, why: "no code review is running" };
@@ -244,7 +254,7 @@ function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges
   if (more?.queue === true && queueOnly(pull, files, copy)) return { sha, done: true, why: "queue-only, as queue-only.mjs proves: no code review needed" };
   // (nor one the workflow proved a pure revert of the newest merge with the default branch's pure-revert.mjs: #309)
   if (more?.revert === true) return { sha, done: true, why: `${PASSED}, as pure-revert.mjs proves: no code review needed` };
-  return reviewRan(sha, posted, review, pull, commits, bound, merges, clearOf(list, review, pull, bound, more, barred), checked, open);
+  return reviewRan(sha, posted, review, pull, commits, bound, merges, clearOf(list, review, pull, bound, more, barred), checked, open, held);
 }
 // the commits a code review that found nothing blocking ran on, from which a review stands across checked fixes and a
 // nit's fix may start: posted with no blocking finding, or Codex's completed review with none of its findings blocking;
@@ -258,8 +268,13 @@ function clearOf(list, review, pull, bound, more, barred) {
 // whether a code review has run on the head, or on a commit only updates from main follow: posted, or Codex's
 // completed; or one that found nothing blocking (`clear`) on a commit only the pull request's own commits that a
 // review checked (`checked`) follow; never one Codex's code review found something blocking in (`open`: verdictOf's
-// blocked, save the head where a review settled it)
-function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = new Set(), checked = new Set(), open = new Set()) {
+// blocked, save where a review settled it), and none at all while such a one is the head or a commit only updates from
+// main lead from to it (`held`), whatever else passed it
+function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = new Set(), checked = new Set(), open = new Set(), held = undefined) {
+  if (held !== undefined) {
+    const why = own`Codex's code review found something blocking in ${held.slice(0, 7)}. Mend: fix it; or a fresh reviewer who read it posts ${formOf("Code review")}`;
+    return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
+  }
   const seen = new Set(posted);
   if (review !== null && typeof review === "object" && review.status === "completed" && typeof review.commit_sha === "string") seen.add(review.commit_sha);
   for (const at of open) seen.delete(at);
@@ -268,8 +283,7 @@ function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = ne
   if ([...standsFrom(pull, flat(commits), sha, merges, fixesOf(commits, checked))].some((at) => clear.has(at))) return { sha, done: true, why: "a code review found nothing blocking, and only checked fixes or updates from main since" };
   // (where a merge from main that git would not make stops it, the status names that merge: #323)
   const cut = unproved(pull, flat(commits), sha, merges);
-  const why = open.has(sha) ? own`Codex's code review found something blocking in ${sha.slice(0, 7)}. Mend: fix it; or a fresh reviewer who read it posts ${formOf("Code review")}`
-    : cut !== undefined && [...standsFrom(pull, flat(commits), sha)].some((at) => seen.has(at))
+  const why = cut !== undefined && [...standsFrom(pull, flat(commits), sha)].some((at) => seen.has(at))
       ? own`merge ${cut.slice(0, 7)} unproved. Mend: another posts ${formOf("Code review")}`
       : own`no code review. Mend: a fresh reviewer posts ${formOf("Code review")}`;
   // a pull request whose head does not hold this check as the default branch does stood before it came: reported only
