@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/reviews.md: One review session a revision, Codex the second",
+  "behind": [
+    "#2048"
+  ],
+  "number": "findings; outcome: fast"
+}
