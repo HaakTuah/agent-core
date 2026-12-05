@@ -46,3 +46,5 @@ Read before a task adds or updates a dependency or a tool of an agent's own, and
   lock files the project names (or an action's pinned version), and it passes the review, the release notes read and
   rule 7's source check, with the checks green.
 - One that fails a condition is closed with the reason, and the update made in a PR of the builder's own.
+- Of rule 4: Dependabot's own PRs are the one exception, under rule 17.
+- Of rule 8, a PR's security review before it merges: Dependabot's own: rule 17.

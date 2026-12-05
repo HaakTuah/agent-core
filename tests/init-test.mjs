@@ -364,22 +364,22 @@ if (p.status === 0) {
   // (a file renamed out of every spec and rewritten past half, which git reads as deleted and added, or whose lines
   // move into a file no spec reads, is followed to the file that took in most of its lines; one that took in half or
   // less passes; #434)
-  const howText = fs.readFileSync(path.join(core, "roles/shared/how-to-work.md"), "utf8");
+  const howText = fs.readFileSync(path.join(core, "floor/topics/input.md"), "utf8");
   const fresh = Array.from({ length: howText.split("\n").length * 3 }, (_, i) => `A line of new text, the ${i}th.`).join("\n");
-  git(core, "mv", "roles/shared/how-to-work.md", "elsewhere.md");
+  git(core, "mv", "floor/topics/input.md", "elsewhere.md");
   fs.appendFileSync(path.join(core, "elsewhere.md"), `\n${fresh}\n`);
   git(core, "add", "elsewhere.md");
   const status = git(core, "diff", "-M", "--name-status", "--cached", "main");
   const rewritten = baseRun();
   git(core, "reset", "-q", "--hard", "main");
   fs.appendFileSync(path.join(core, "CHOICES.md"), `\n${howText}`);
-  git(core, "rm", "-q", "roles/shared/how-to-work.md");
+  git(core, "rm", "-q", "floor/topics/input.md");
   git(core, "add", "CHOICES.md");
   const movedIn = baseRun();
   git(core, "reset", "-q", "--hard", "main");
   // (exactly half of a file's lines, each holding a word and counted once, is not most of them)
   const distinct = f => [...new Set(fs.readFileSync(path.join(core, f), "utf8").split("\n").map(l => l.trim()).filter(l => /[\p{L}\p{N}]/u.test(l)))];
-  const even = ["roles/shared/how-to-work.md", ...fs.readdirSync(path.join(core, "tasks")).map(f => `tasks/${f}`)].find(f => f.endsWith(".md") && distinct(f).length % 2 === 0);
+  const even = ["floor/topics/input.md", ...fs.readdirSync(path.join(core, "tasks")).map(f => `tasks/${f}`)].find(f => f.endsWith(".md") && distinct(f).length % 2 === 0);
   fs.writeFileSync(path.join(core, "notes.md"), `${distinct(even).slice(0, distinct(even).length / 2).join("\n")}\n`);
   git(core, "rm", "-q", even);
   git(core, "add", "notes.md");
@@ -418,7 +418,7 @@ if (p.status === 0) {
   // in is named; off Windows, where a name may hold a colon)
   let decoy = null;
   if (process.platform !== "win32") {
-    git(core, "rm", "-q", "roles/shared/how-to-work.md");
+    git(core, "rm", "-q", "floor/topics/input.md");
     fs.writeFileSync(path.join(core, "u.md"), `${howText}\n${fresh}\n`);
     fs.writeFileSync(path.join(core, "0:u.md"), "Decoy.\n");
     git(core, "add", "u.md", "0:u.md");
@@ -426,8 +426,8 @@ if (p.status === 0) {
     git(core, "reset", "-q", "--hard", "main");
     for (const f of ["u.md", "0:u.md"]) fs.rmSync(path.join(core, f), { force: true });
   }
-  const tookIn = file => new RegExp(`reads 1 files fewer than main's config read: ${file} \\(prose, which took in most of the lines of roles/shared/how-to-work\\.md, deleted\\)\\. Mend: take the config back`, "u");
-  ok(/^D\troles\/shared\/how-to-work\.md$/mu.test(status) && rewritten.status === 1 && tookIn("elsewhere\\.md").test(rewritten.out) && mended(rewritten.out)
+  const tookIn = file => new RegExp(`reads 1 files fewer than main's config read: ${file} \\(prose, which took in most of the lines of floor/topics/input\\.md, deleted\\)\\. Mend: take the config back`, "u");
+  ok(/^D\tfloor\/topics\/input\.md$/mu.test(status) && rewritten.status === 1 && tookIn("elsewhere\\.md").test(rewritten.out) && mended(rewritten.out)
     && movedIn.status === 1 && tookIn("CHOICES\\.md").test(movedIn.out) && mended(movedIn.out) && partly.status === 0 && alphabet.status === 0 && stub.status === 0
     && (decoy === null || (decoy.status === 1 && tookIn("u\\.md").test(decoy.out) && !/0:u\.md \(prose/u.test(decoy.out))),
     "against the base, a file its config read, renamed out of every spec and rewritten past half or moved into a file no spec reads, fails by the file that took in its lines, with its mend; one that took in half of them, only the lines in one alphabet of a file in two, or a file of two lines, passes; a decoy named as an index path steers nothing", `${status}${rewritten.out}${movedIn.out}${partly.out}${alphabet.stdout}${alphabet.stderr}${stub.stdout}${stub.stderr}${decoy?.out ?? ""}`);
@@ -514,7 +514,7 @@ if (p.status === 0) {
   const sizesAt = path.join(p.dir, "checks/sizes.json"), was = fs.readFileSync(sizesAt, "utf8"), own = JSON.parse(was).total;
   const coreBytes = Object.keys(JSON.parse(was).read).filter(f => f.startsWith("core/")).reduce((n, f) => n + Buffer.byteLength(fs.readFileSync(path.join(p.dir, f), "utf8").replace(/\r\n/g, "\n")), 0);
   const setTotal = t => fs.writeFileSync(sizesAt, JSON.stringify({ ...JSON.parse(was), total: t }));
-  setTotal(own + coreBytes + 4000);
+  setTotal(own + coreBytes + 2048);
   const roomy = sizeCheck();
   setTotal(own + 3 * coreBytes);
   const roomier = sizeCheck();
@@ -523,7 +523,7 @@ if (p.status === 0) {
   const grownPast = sizeCheck();
   undo();
   fs.writeFileSync(sizesAt, was);
-  ok(roomy.status === 0 && roomy.stdout.includes(`set it to ${own + 4000}`) && grownPast.status === 0 && grownPast.stdout.includes(`set it to ${own}`) && roomier.stdout.includes(`set it to ${own}`) && !/leaves [0-9]+ bytes of room/.test(sizeCheck().stdout),
+  ok(roomy.status === 0 && roomy.stdout.includes(`set it to ${own + 2048}`) && grownPast.status === 0 && grownPast.stdout.includes(`set it to ${own}`) && roomier.stdout.includes(`set it to ${own}`) && !/leaves [0-9]+ bytes of room/.test(sizeCheck().stdout),
     "a total set when it counted the core's copy passes, and a note gives the mark that keeps the project's room in one step, a KB above its own at least, after the core grew past that room too; a total of the project's own says nothing", `${roomy.stdout}\n${grownPast.stdout}\n${roomier.stdout}`);
   // (run again, the project holds the core: the kit hands it to the sync, the one process for such a project (#1083),
   // which reaches the scratch core by the core's own address; at the same pin it moves nothing, and the process finds

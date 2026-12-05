@@ -1,0 +1,19 @@
+# The floor's start file, measured again (5 December 2026)
+
+The blocks #1796's move adds to `floor/security.md`, put to the test of `reports/2026-11-30-the-floor-s-start-file-measured.md`
+and read the same way: can any task break it, and would no check catch the breach at that moment, with its mend. The
+move takes the candidates that record listed, as the owner agreed to them on #1796 (the note of 30 November 2026), out
+to the files read in their case; each rule keeps at least a pointer at the start, and these are the new pointers. Rule 12's line on what users get
+(`737234fc03`) stays as it was: any task's pull request merges, and in a project that publishes each merge it
+publishes, so no kind of task reaches its case. Every row of the earlier record that the move leaves in the file
+stands as measured there.
+
+**Read:** `floor/security.md` on the branch `reading-692` with #1796's move, 7,832 bytes in 53 blocks, keyed as
+`node scripts/applies.mjs --blocks floor/security.md` gives them. **Both counts** (#593, point 10): 3 blocks are new, and
+all 3 are tested below.
+
+| Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `cb30129546` | 76 | Its procedure, the owner's yes in it: `floor/topics/prot… | yes: a task that changes a protected file finds here that a procedure binds it, and where | none | stays |
+| `2cad8ee6d9` | 71 | The PRs that need no review of their own: `floor/topics/… | yes: a task that leaves a pull request unreviewed on its own reading, with no proof | pure-sync.mjs, queue-only.mjs, pure-revert.mjs, in part: a proof a session runs, not a gate | stays |
+| `7d9108f5f0` | 92 | Excepted: the repository's own account, and the names fl… | yes: a task writing a name finds here that only those listed are excepted | personal-terms.yml and issue-terms.mjs, in part, after the push or post | stays |

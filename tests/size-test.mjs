@@ -158,7 +158,7 @@ const standIn = Number(new RegExp(`the role stand-in reads at its start \\(.*\\)
 fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), "x".repeat(standInCap - standIn));
 ok(at2("--base", "HEAD").status === 0 && new RegExp(`stand-in reads at its start \\(.*\\): ${standInCap} bytes of`).test(at2().out) && !/::warning::/.test(at2().out), "a start exactly at its cap is not past it", at2().out);
 git("checkout", "-q", "--", "roles/stand-in.md");
-fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), `\n${"x".repeat(CAPS["stand-in"])}\n`);
+fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), `\n${"x".repeat(standInCap)}\n`);
 let r = at2("--base", "HEAD");
 ok(r.status === 1 && /what the role stand-in reads at its start is \d+ bytes over its cap\. Mend: say the rules/.test(r.out) && mended(r.out) && !/the role builder reads at its start is/.test(r.out), "a role whose start this change takes past its cap fails, it alone, saying the mend", r.out);
 ok(at2().status === 0 && /::warning::what the role stand-in reads at its start is \d+ bytes over its cap, which fails nothing/.test(at2().out), "with no base, as on the default branch, it is a warning and a task (#750, point 6)", at2().out);
@@ -170,7 +170,7 @@ r = at2("--base", "HEAD");
 ok(r.status === 1 && /over its cap, 14 of them this change's own\. Mend:/.test(r.out) && mended(r.out), "one that grows it further fails, saying how much is its own", r.out);
 git("checkout", "-q", "--", "roles/stand-in.md");
 for (const bad of [at2("--base", "no-such-revision"), at2("--base"), at2("--other"), at2("--base", "--output=x"), at2("--base", "HEAD:roles")]) ok(bad.status === 1 && mended(bad.out), "a base git cannot read, or an option it does not know, fails, saying the mend", bad.out);
-fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), `\n${"x".repeat(CAPS["stand-in"])}\n`);
+fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), `\n${"x".repeat(standInCap)}\n`);
 fs.writeFileSync(path.join(tmp, "roles", "planner.md"), "# The planner\n\nRead at its start by the role `planner`.\n\n**Reads at its start:** `roles/shared/git.md`.\n");
 ok(/the role planner has no cap\. Mend: give it a line in CAPS/.test(at2().out) && mended(at2().out), "a role with a file and no cap fails, saying the line to add", at2().out);
 fs.rmSync(path.join(tmp, "roles", "planner.md")); fs.rmSync(path.join(tmp, "roles", "reviewer.md"));
