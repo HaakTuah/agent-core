@@ -17,7 +17,7 @@
 // file of its own and whether they earn a module (#692, point 3); each file whose lines are for two of the places of
 // #692's point 2, to be split (point 5); and, in a project, whether a builder's start passes the mark past which its
 // rules are rendered (#692, point 4). A block no tag covers fails, with its key, so the
-// record cannot skip one. The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
+// record cannot skip one; so does a tag no block of the core's files has, a block moved, reworded or gone (#2118). The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
 // It reads files and writes none of its own; in a copy, loading `marked` may run the copy's installer once
 // (packages.mjs). It imports Node's own modules, `marked` through markdown.mjs, and the scripts beside it:
 // file-size.mjs, guards.mjs, markdown.mjs, mend.mjs, own-read.mjs, owner-yes.mjs (for `asks` alone) and reading.mjs.
@@ -159,9 +159,21 @@ export function report({ tags, profile, md, manifest = null, tool = "claude", ro
   const all = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib0.roles), ...Object.keys(lib0.modules)])].sort();
   for (const c of cases(all, read, tags, md)) out.push(caseLine(c));
   for (const s of splits(all, read, tags, md)) out.push(splitLine(s));
+  const stale = staleTags(tags, all, read, md);
   // The same sum as the line "start, builder" above, so the two cannot disagree.
   if (manifest !== null) out.push(renderLine(starts.get("builder")));
-  return { lines: out, untagged: [...untagged.keys()] };
+  return { lines: out, untagged: [...untagged.keys()], stale };
+}
+
+// Each key the tags file gives that names no block of the files measured, by file and key (#2118): a tag left behind by a
+// block moved, reworded or gone, which counts in no sum and would say the record read a block it did not.
+export function staleTags(tags, files, read, md) {
+  const have = new Set(files), out = [];
+  for (const [f, keys] of Object.entries(tags)) {
+    const now = new Set(have.has(f) ? blocks(read(f), md).map(b => b.key) : []);
+    for (const k of Object.keys(keys !== null && typeof keys === "object" ? keys : {})) if (!now.has(k)) out.push(`${f} ${k}`);
+  }
+  return out;
 }
 
 // The command line, run in the process that calls it: what it prints goes to `say`, and it returns the exit code.
@@ -193,13 +205,18 @@ function profileOf(args, data) {
 }
 
 function printMeasure(file, data, { profile, manifest }, md, say) {
-  const { lines, untagged } = report({ tags: data.tags ?? {}, profile, md, manifest });
+  const { lines, untagged, stale } = report({ tags: data.tags ?? {}, profile, md, manifest });
   say.log(`Profile: ${profile.join(", ")}`);
   for (const l of lines) say.log(l);
-  if (!untagged.length) return 0;
-  say.log(own`FAIL: ${untagged.length} blocks have no tag, so the measure skipped them. Mend: tag each in ${file} (node scripts/applies.mjs --blocks <file> lists a file's keys), then run it again`);
-  for (const u of untagged.slice(0, 20)) say.log(`  ${u}`);
-  return 1;
+  if (untagged.length) {
+    say.log(own`FAIL: ${untagged.length} blocks have no tag, so the measure skipped them. Mend: tag each in ${file} (node scripts/applies.mjs --blocks <file> lists a file's keys), then run it again`);
+    for (const u of untagged.slice(0, 20)) say.log(`  ${u}`);
+  }
+  if (stale.length) {
+    say.log(own`FAIL: ${stale.length} tags name no block of the files read, a block moved, reworded or gone. Mend: take each out of ${file} (node scripts/applies.mjs --blocks <file> lists a file's keys), then run it again`);
+    for (const u of stale.slice(0, 20)) say.log(`  ${u}`);
+  }
+  return untagged.length || stale.length ? 1 : 0;
 }
 
 export function main(args, md, say = { log: console.log, error: console.error }) {
