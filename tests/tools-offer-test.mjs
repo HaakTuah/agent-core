@@ -9,17 +9,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { TABLE, TOOL_DIRS, WAYS, table, wrong } from "../scripts/tools-offer.mjs";
+import { PLACE, TOOL_DIRS, WAYS, table, tableFiles, wrong } from "../scripts/tools-offer.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const text = fs.readFileSync(path.join(root, TABLE), "utf8");
 const tools = JSON.parse(fs.readFileSync(path.join(root, "scripts/staged-tools.json"), "utf8")).tools;
-// (the files of a tool's own folders and the root's Markdown files, read from the checkout in place of the list of git's
-// the script asks for; so a clean checkout, as CI's is: a file a tool wrote there and git does not track fails the first case)
+// (the files of a tool's own folders, of the folders the table may stand in and the root's Markdown files, read from the
+// checkout in place of the list of git's the script asks for; so a clean checkout, as CI's is: a file a tool wrote there
+// and git does not track fails the first case)
 const under = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? under(`${d}/${e.name}`) : [`${d}/${e.name}`]));
-const tracked = [...TOOL_DIRS.filter(d => fs.existsSync(path.join(root, d))).flatMap(under), ...fs.readdirSync(root).filter(f => /\.md$/u.test(f))];
+const tracked = [...[...TOOL_DIRS, "tasks", "core-changes"].filter(d => fs.existsSync(path.join(root, d))).flatMap(under), ...fs.readdirSync(root).filter(f => /\.md$/u.test(f))];
+const disk = f => fs.readFileSync(path.join(root, f), "utf8");
+const [home] = tableFiles(tracked, disk), text = disk(home);
 // (the core's table with the cell of one row and one tool's column written anew)
 const cell = (row, tool, to, from = text) => {
   const t = table(from), col = t.tools.findIndex(x => x.name === tool) + 1;
@@ -83,6 +85,18 @@ ok(says(withWays(waysText.replace("- *Floor:*", "-")), "the part `cloud` holds *
 ok(says(withWays(waysText.replace("- *Task:* the owner starts", "- *Statex:* x\n- *Task:* the owner starts").replace("- *State:* none given", "- *Task:* none given")), "the part `terminal` holds"), "a part with a label twice or out of order fails");
 ok(says(withWays(waysText.replace("## A plain terminal: `terminal`", "## A plain terminal")), "names no way") && says(withWays(waysText.replace("`terminal`", "`cloud`")), "has two parts"), "a heading that names no way, or a way named twice, fails");
 ok(says(withWays(waysText.replace("- *Installs:* none: a terminal", "- *Installs:* a terminal")), "line *Installs:* is in no form read here"), "a line *Installs:* in no form read fails");
+
+// (the table moved out of its file, as a split of the reading may move it (#692, point 5): `to` the files that hold it
+// then, each with the text given, every other file of the checkout as it stands, the table's own file without it)
+const gone = text.replace(/^\|\s*What the core offers\s*\|/mu, "| What it offers |");
+const moved = to => wrong({ root, tools, tracked: [...tracked, ...Object.keys(to).filter(f => !tracked.includes(f))], read: f => to[f] ?? (f === home ? gone : disk(f)) });
+// (a file of the places git does not hold, so never the table's own, wherever a split has put it)
+const away = ["core-changes/offers.md", "tasks/offers.md"].find(f => !tracked.includes(f));
+ok(PLACE.test(home) && moved({ [away]: text }).wrong.length === 0, "the table is found in the file of tasks/ or core-changes/ that holds it, and passes there");
+ok(says(moved({ [away]: cell("The orchestrator", "Kiro", "") }), `${away}, the row "The orchestrator", the column Kiro is empty`), "a failure in a moved table names the file it stands in");
+ok(says(moved({ [home]: text, [away]: text }), `stands in ${home} and ${away}`), "the table in two files fails, saying its mend");
+ok(says(check("nothing"), `${home} holds no table whose first heading is "What the core offers"`), "a file found that then holds no table fails, naming it and saying its mend");
+ok(says(moved({ "reports/offers.md": text, "tasks/sub/offers.md": text }), "No file of tasks/ or core-changes/ holds a table"), "a table in no file of tasks/ or core-changes/, one elsewhere or in a subfolder, fails, saying its mend");
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);
