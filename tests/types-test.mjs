@@ -376,9 +376,10 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   const loosening = ["x = 1  # pyright: ignore", "# pyright: basic", "# pyright: reportAssignmentType=false", "# pyright: strict, reportAssignmentType=false",
     "#pyright:strict,reportGeneralTypeIssues = warning", "# pyright: reportUnusedImport=true, basic", "# pyright: analyzeUnannotatedFunctions=false",
     "# pyright: strictParameterNoneValue=false", "# pyright: disableBytesTypePromotions=false", "# pyright: strict, enableTypeIgnoreComments=true", "# pyright:",
-    "@typing.no_type_check", "@no_type_check", "from typing import no_type_check as checked", "from typing_extensions import no_type_check_decorator"];
-  ok(loosening.every(l => off.test(l)) && !["# pyright: strict", "# pyright: strict, reportAssignmentType=error", "# pyright: standard, reportUnusedImport=true", "x = 1  # pyright: strict\r"].some(l => off.test(l)),
-    "a `# pyright:` comment passes only where each of its settings tightens the check, and no_type_check fails however it is imported", JSON.stringify(loosening.filter(l => !off.test(l))));
+    "@typing.no_type_check", "@no_type_check", "from typing import no_type_check as checked", "from typing_extensions import no_type_check_decorator",
+    "@typing.\uff4e\uff4f_type_check", "from typing import \uff4e\uff4f_type_check", "# \uff50yright: basic"];
+  ok(loosening.every(l => off.test(l)) && !["# pyright: strict", "# pyright: strict, reportAssignmentType=error", "# pyright: standard, reportUnusedImport=true", "x = 1  # pyright: strict\r", "NO_TYPE_CHECK_PATHS = []"].some(l => off.test(l)),
+    "a `# pyright:` comment passes only where each of its settings tightens the check, and no_type_check fails however it is imported or its letters written, a name in another case passing", JSON.stringify(loosening.filter(l => !off.test(l))));
   const dir = scratchDir("types-python-"), outside = scratchDir("types-python-out-");
   fs.mkdirSync(path.join(dir, "src"));
   fs.mkdirSync(path.join(outside, "leak"));

@@ -172,7 +172,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      3.13 on Linux fixed for it so that its count does not hang on the Python the runner or the project holds, and no
      project's `pyproject.toml` or `pyrightconfig.json` read; no child process started in either checker's process, so
      that Pyright starts no interpreter; a `# pyright:` comment that does more than tighten the check, and
-     `no_type_check`, failing; that report counted and printed
+     `no_type_check`, in the files the paths hold, failing; that report counted and printed
      only for the files the config's paths give it, never a file of the copy's;
      limits: 1 MiB of the config, 256 MB of the compiler's report, 180 s of its run, past which a copy is said not to be
      checked and the core fails; hostile tests: `tests/types-test.mjs`.

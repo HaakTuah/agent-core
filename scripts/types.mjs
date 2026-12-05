@@ -81,10 +81,12 @@ export const DEFAULT = ".github/types.json";
 export const PYTHON = /\.pyi?$/u;
 // (an allow-list: a `# pyright:` comment passes only where each of its comma-separated settings tightens the check, a
 // mode of `strict` or `standard` or a rule made an error; any other, `ignore`, `basic`, a rule lowered or any other
-// setting turned off, fails; and so does `no_type_check` wherever it stands, which as a decorator, by any name it is
-// imported as, hides every error of what it decorates)
+// setting turned off, fails; and so does `no_type_check` in any file the paths hold, which as a decorator, by any
+// name it is imported as, hides every error of what it decorates; each line read as Python reads a name, after NFKC,
+// so that one written in other forms of its letters is found too, and in its case, as Pyright reads both)
 const TIGHT = String.raw`\s*(?:strict|standard|report\w+\s*=\s*(?:error|true))\s*`;
-const PY_DIRECTIVE = new RegExp(String.raw`#\s*pyright\s*:(?!${TIGHT}(?:,${TIGHT})*$)|\bno_type_check`, "iu");
+class Normalized extends RegExp { test(/** @type {string} */ line) { return super.test(String(line).normalize("NFKC")); } }
+const PY_DIRECTIVE = new Normalized(String.raw`#\s*pyright\s*:(?!${TIGHT}(?:,${TIGHT})*$)|\bno_type_check`, "u");
 export const PYTHON_DEFAULT = ".github/types-python.json";
 const PYRIGHT = { typeCheckingMode: "standard", enableTypeIgnoreComments: false, pythonVersion: "3.13", pythonPlatform: "Linux" };
 /** Each language's checker: its config where none is named, the endings it reads, the lines that turn it off, its
@@ -197,7 +199,7 @@ function unhidden(real, { files, hits }, { bare, listed }, language) {
   if (bare.length) fail(ownMend`the compiler refused its setup, so its count cannot be read: ${bare.map(b => b.message).join("; ")}. Mend: install it again (${installStep("types")}); where it still refuses, mend OPTIONS in scripts/types.mjs to what the pinned compiler takes, in a pull request of its own`);
   const unread = files.filter(f => !listed.has(path.resolve(real, f)));
   if (unread.length) fail(ownMend`the compiler did not read ${unread.length} of the ${files.length} files it was given, so its count is not the walk's: ${unread.join(", ")}. Mend: write each as UTF-8 text the compiler reads, in a pull request of its own`);
-  if (hits.length) fail(ownMend`${hits.length} ${language.off(hits.length)} the type checker off, which keeps errors out of its count: ${hits.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the error it hid, in a pull request of its own`);
+  if (hits.length) fail(ownMend`${hits.length} ${language.off(hits.length)} the type checker off, which keeps errors out of its count: ${hits.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each out and mend the error it hid, in a pull request of its own`);
 }
 
 function written(real, c, by, then) {
