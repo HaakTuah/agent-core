@@ -3,6 +3,7 @@
 Read at its start by the adviser and the design session, and by any session before it records the owner's decision.
 
 - **The owner's words are kept once** (floor rule 11).
+  - Of floor rule 11: the owner's archived words leave such details out as "[…]".
   - A session the owner works with records an instruction in the issue, PR or report that acts on it, and nothing
     more (floor rule 4).
   - The design session (where the owner writes the rules; in a project with none, the session the owner gives a

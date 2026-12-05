@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-licences
-description: "Read before a task adds or updates a package, a font, an image, a sound or a data set, and by a security review: the kinds `licence`, `update`, `dependency` and `security-review`."
+description: "Read before a task adds or updates a package, a font, an image, a sound or a data set, and by a security review: the kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENSE` and `NOTICE`."
 ---
 # The core's `floor/topics/licences.md`
 

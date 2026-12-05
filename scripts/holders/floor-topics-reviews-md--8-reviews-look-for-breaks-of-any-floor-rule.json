@@ -1,0 +1,14 @@
+{
+  "rule": "floor/topics/reviews.md: 8. Reviews look for breaks of any floor rule",
+  "holder": [
+    "check: scripts/pure-sync.mjs, in part",
+    "check: scripts/queue-only.mjs, in part",
+    "check: scripts/pure-revert.mjs, in part"
+  ],
+  "behind": [
+    "#750.2",
+    "#1083",
+    "#309",
+    "#1796"
+  ]
+}

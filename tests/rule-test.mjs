@@ -85,10 +85,15 @@ ok(ofCheck(all, holders, "scripts/z.mjs").map(r => r.key).join() === "tasks/x.md
 // ---- the rules it points to ----
 const near = [rule, { file: "tasks/x.md", lead: "Its own", key: "tasks/x.md: Its own", text: "**Its own.** Mine (#4). Held by x." },
   { file: "floor/security.md", lead: "8. Reviews look", key: "floor/security.md: 8. Reviews look", text: "**8. Reviews look.** Here." },
+  { file: "floor/topics/reviews.md", lead: "8. Reviews: none", key: "floor/topics/reviews.md: 8. Reviews: none", text: "**8. Reviews: none.** There." },
+  { file: "tasks/x.md", lead: "8. Not the floor's", key: "tasks/x.md: 8. Not the floor's", text: "**8. Not the floor's.** Elsewhere." },
   { file: "roles/b.md", lead: "Another", key: "roles/b.md: Another", text: "**Another.** Text." }];
 ok(pointed(rule, 'As `roles/b.md`, "Another", says, and "Its own", floor rule 8, `roles/b.md`\'s "Another" again, "A rule", `roles/b.md`, "No such" and "Its own".', near).map(r => r.key).join("|") ===
-  "roles/b.md: Another|floor/security.md: 8. Reviews look|tasks/x.md: Its own",
-  "the rules a text names are those by a file and a quoted lead, by a rule of the floor's number or by a lead of its own file, each once, never itself nor a title that is no rule");
+  "roles/b.md: Another|floor/security.md: 8. Reviews look|floor/topics/reviews.md: 8. Reviews: none|tasks/x.md: Its own",
+  "the rules a text names are those by a file and a quoted lead, by a rule of the floor's number (its part in the start file and each a topic of the floor holds, none of another file) or by a lead of its own file, each once, never itself nor a title that is no rule");
+const topic = { file: "floor/topics/protected-files.md", lead: "3. The protected files", key: "floor/topics/protected-files.md: 3. The protected files", text: "**3. The protected files.** Of rule 8's one." };
+ok(pointed(topic, "Of rule 8's one.", [topic, ...near]).map(r => r.key).join("|") === "floor/security.md: 8. Reviews look|floor/topics/reviews.md: 8. Reviews: none" && !pointed(near[0], "Of rule 8's one.", near).length,
+  "in a topic of the floor, as in its start file, a bare \"rule 8\" names the floor's rule 8; in any other file it names none");
 ok(whole({ ...rule, text: '**A rule.** As `roles/b.md`, "Another", says, and "Its own".' }, { titles, all: near, copy: "core/" }) ===
   '**A rule.** As `core/roles/b.md`, "Another", says, and "Its own".\n\nIt names `core/roles/b.md`, "Another":\n**Another.** Text.\n\nIt names `core/tasks/x.md`, "Its own":\n**Its own.** Mine.',
   "each rule a rule names is given whole after it, one level deep, its citations and holder out and its path the copy's");
@@ -103,12 +108,12 @@ ok(!cited.length, "no rule of the core is given with a bracket of citations alon
 // (read from each rule's own text, as written, so a citation taken out is read too, its holder's sentence apart)
 const norm = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").toLowerCase();
 const byFileLead = new Map(ctx.all.map(r => [`${r.file}|${norm(r.lead)}`, r]));
-const floorRule = n => ctx.all.find(r => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
+const floorRule = n => ctx.all.filter(r => (r.file === "floor/security.md" || r.file.startsWith("floor/topics/")) && r.lead.startsWith(`${n}. `));
 const unresolved = ctx.all.flatMap(r => {
   // (its holder's sentence apart, which is left out with what it names)
   const text = joined(r.text).map(unheld).join(" "), out = whole(r, ctx), named = [];
   for (const m of text.matchAll(/`([\w./-]+\.md)`(?:'s)?,? "([^"]+)"/gu)) named.push(byFileLead.get(`${m[1]}|${norm(m[2])}`));
-  for (const m of text.matchAll(/\bfloor rule (\d+)\b/gu)) named.push(floorRule(m[1]));
+  for (const m of text.matchAll(/\bfloor rule (\d+)\b/gu)) named.push(...floorRule(m[1]));
   return named.filter(n => n && n.key !== r.key && !out.includes(`It names \`${n.file}\`, "${n.lead}":`)).map(n => `${r.key} -> ${n.key}`);
 });
 ok(!unresolved.length && given.filter(g => g.text.includes("\n\nIt names ")).length > 100,

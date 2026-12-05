@@ -53,10 +53,10 @@
   },
   "core-changes/releases.md": {
    "a379fbfe37": "core",
-   "860b8b5a5a": "core",
    "028f586121": "core",
    "148b5c53bc": "core",
    "8ffd5cdccf": "core",
+   "deebabc393": "core",
    "57c39fefd1": "core",
    "5739941352": "core",
    "e39126227a": "core"
@@ -85,30 +85,24 @@
    "6b6295cae8": "always",
    "958a5ee295": "always",
    "ece3ed55a9": "always",
-   "9ba8a6df13": "always",
-   "d7d89af441": "always",
-   "2b4a50611c": "always",
-   "13c6aa4751": "fact:claude",
+   "cb30129546": "always",
    "86449d2339": "always",
    "68e801455a": "always",
-   "fd86759a33": "always",
    "b4eac77e26": "always",
    "d3f220d3e9": "always",
    "103696b487": "always",
    "86431c9b93": "always",
    "3ff7a25f53": "always",
-   "311cf49aee": "always",
    "99592372c8": "always",
    "39b8ade90f": "always",
-   "e0ec435400": "project",
+   "2cad8ee6d9": "always",
    "b2b1f903fa": "always",
    "22a610ab5a": "always",
    "4be195923b": "fact:owner-computer",
    "49e882cfb7": "always",
    "e9de91b9ce": "always",
    "e39501caa3": "always",
-   "f01b93e82b": "always",
-   "0905ee0d0e": "always",
+   "7d9108f5f0": "always",
    "8498a86cec": "always",
    "63c8fc81cf": "always",
    "671092e650": "always",
@@ -121,7 +115,6 @@
    "d52ddce37e": "always",
    "2b7da05978": "always",
    "31bbcb0421": "kind:team",
-   "c1f534536d": "core",
    "62727a03ec": "always",
    "36ce95fbb8": "always",
    "d305def2f0": "always",
@@ -134,12 +127,7 @@
    "d924668d18": "always",
    "0cca957599": "always",
    "bf1d0dd144": "always",
-   "6eabad8771": "always",
-   "8ad6bb1d72": "always",
-   "c1aba12a5c": "always",
-   "17718e8c5c": "always",
-   "b0f6abafa8": "always",
-   "8ce7d0e352": "always"
+   "8ad6bb1d72": "always"
   },
   "floor/threat-model.md": {
    "3c57c6356e": "always",
@@ -180,6 +168,8 @@
    "2c210403b7": "always",
    "9420ab7af0": "always",
    "6622f493e0": "always",
+   "757ae3a670": "always",
+   "5f2dda5f0a": "always",
    "9f7ee561c0": "always"
   },
   "floor/topics/input.md": {
@@ -202,7 +192,7 @@
   },
   "floor/topics/licences.md": {
    "7714105ddf": "always",
-   "c043fceb13": "always",
+   "74c6d3919f": "always",
    "501f857c0e": "always",
    "e586e833d6": "always",
    "a4232a08f2": "always",
@@ -213,7 +203,28 @@
    "d114145089": "always",
    "d0205c54c9": "always",
    "5b6fa6ed7f": "always",
-   "d99a945b36": "kind:sold"
+   "d99a945b36": "kind:sold",
+   "0aa3e69cc8": "always",
+   "f01b93e82b": "always"
+  },
+  "floor/topics/protected-files.md": {
+   "1da2fc77aa": "always",
+   "6077ac0ce8": "always",
+   "b89e53a2d2": "always",
+   "9ba8a6df13": "always",
+   "c1aba12a5c": "always",
+   "d7d89af441": "always",
+   "2b4a50611c": "always",
+   "13c6aa4751": "fact:claude"
+  },
+  "floor/topics/reviews.md": {
+   "527f203764": "always",
+   "5a05528d9d": "always",
+   "d733ad207e": "always",
+   "17718e8c5c": "always",
+   "e0ec435400": "project",
+   "b0f6abafa8": "always",
+   "8ce7d0e352": "always"
   },
   "floor/topics/weaknesses.md": {
    "0cfd62e229": "always",
@@ -455,6 +466,7 @@
    "d530605690": "always",
    "09f345889d": "always",
    "2136851e28": "always",
+   "0e505ac58d": "always",
    "e8056c2001": "always",
    "2f9b932254": "always",
    "3266db4649": "always"
