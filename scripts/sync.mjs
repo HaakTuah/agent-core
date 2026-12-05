@@ -185,7 +185,7 @@ function sayAsks({ at, old, pin }, tmp, done = null) {
       ? `This sync asks more of the project than the copy (${at}${NOTES}). Not in this PR, a pure sync: do each in a PR of its own once this one is merged, or file it for the queue where it is large.${briefly}${besides}\n${given.join("\n")}`
       : `This sync asks nothing of the project beyond the copy (${at}${NOTES}).${besides}`);
   // (a jump past two releases makes the next reading of the project against the core whole: #464)
-  if (jumped(old, tmp)) console.log(`This sync jumps from a copy older than the core's last two releases, so the project is read against the core whole again (${at}tasks/cleaning.md, "A project is read against the core once, then for what each release changes"): once this pull request is merged, take checks/core-reading.json out in a pull request of its own, and the step that reads it asks the whole reading.`);
+  if (jumped(old, tmp)) console.log(`This sync jumps from a copy older than the core's last two releases, so the project is read against the core whole again (${at}setup/rules/cleaning.md, "A project is read against the core once, then for what each release changes"): once this pull request is merged, take checks/core-reading.json out in a pull request of its own, and the step that reads it asks the whole reading.`);
 }
 
 // The folder of the earlier starter kits, each in a folder named for its commit.

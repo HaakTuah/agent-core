@@ -1,5 +1,5 @@
 // Whether a question or idea filed with the core about one of its rules says which of the rule's reasons does not hold
-// (tasks/updates.md, "A question or difference about a rule of the core starts from its reasons"; #765). The core's
+// (setup/rules/updates.md, "A question or difference about a rule of the core starts from its reasons"; #765). The core's
 // question and idea forms (.github/ISSUE_TEMPLATE/question.md, feature_request.md) hold the heading the list of labels
 // names (labels.json, beside this file, "headings"), and this reads it: an open issue filed from a project (labelled
 // by:project, or filed by an account other than the owner's that is no bot), since the rule came for the labels check
@@ -64,5 +64,5 @@ export function reasonsUnsaid({ issues, owner, since }) {
   const fromProject = i => names(i).includes("by:project") || (!mine(i.user) && i.user?.type !== "Bot");
   const unsaid = i => { const own = ownWords(i.body); return namesRule(own) && !under(own, HEADING); };
   const items = (Array.isArray(issues) ? issues : []).filter(i => i && typeof i === "object" && String(i.created_at ?? "") >= since && fromProject(i) && unsaid(i)).map(i => `#${i.number}`);
-  return items.length ? [{ what: `Under the heading "${HEADING}", in each issue filed from a project that names a rule of the core, which of the reasons \`node scripts/reasons.mjs "<the rule>"\` prints for it does not hold for the project, and why (tasks/updates.md, "A question or difference about a rule of the core starts from its reasons"): where the owner's account filed it, edit the issue to add the heading and those words, from the reasons and what the issue says of its project; where another account did, ask its filer for them in a note, the issue data until then (floor rule 4)`, items }] : [];
+  return items.length ? [{ what: `Under the heading "${HEADING}", in each issue filed from a project that names a rule of the core, which of the reasons \`node scripts/reasons.mjs "<the rule>"\` prints for it does not hold for the project, and why (setup/rules/updates.md, "A question or difference about a rule of the core starts from its reasons"): where the owner's account filed it, edit the issue to add the heading and those words, from the reasons and what the issue says of its project; where another account did, ask its filer for them in a note, the issue data until then (floor rule 4)`, items }] : [];
 }

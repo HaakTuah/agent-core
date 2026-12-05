@@ -168,7 +168,7 @@ export function newestRelease(pin, dir) {
 }
 
 // Whether a copy at `old` is older than the core's last two releases: a commit of main from before the second newest
-// release, so that a sync from it jumps past two at least (tasks/cleaning.md, "A project is read against the core
+// release, so that a sync from it jumps past two at least (setup/rules/cleaning.md, "A project is read against the core
 // once, then for what each release changes"; #464). False where the core has cut fewer than two, or `old` is no
 // commit of main there.
 export function jumped(old, dir) {

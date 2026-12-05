@@ -1,4 +1,4 @@
-// A project read against the core (tasks/cleaning.md, "A project is read against the core once, then for what each
+// A project read against the core (setup/rules/cleaning.md, "A project is read against the core once, then for what each
 // release changes"; #464): the rules the project takes, the floor's and its modules' as rules.mjs reads them from its
 // copy, against RECORD, the record of the readings made: the day of the last and a mark of each rule of the copy at
 // that reading, made from its key and its text, so that a rule a release adds or changes is no longer covered. Every
