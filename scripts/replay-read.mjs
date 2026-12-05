@@ -179,21 +179,27 @@ const tipOf = (dir, record) => { try { return git(dir, ["rev-parse", "--verify",
 export function faultOf(dir, record, source) {
   const said = (args, at = dir) => { try { return git(at, args).trim(); } catch { return null; } };
   if (record.merged && said(["rev-parse", "--verify", "--quiet", `${record.merged}^1`], source) !== record.base) return "its base is not the first parent of its merge in the core's clone";
+  // (A is the base's own reading, and every other setup a list's change: a start another setup's shape would show its change blind)
+  if ((record.setup === "A") !== (record.start === record.base)) return "its start is not its setup's: A starts at its base, and every other setup at its list's commit on it";
+  if (said(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"]) !== record.start) return "its start is not the copy's origin/main, where the copy was made to start";
   if (record.start !== record.base && (said(["rev-list", "--parents", "-n", "1", record.start]) !== `${record.start} ${record.base}`
     || said(["log", "-1", "--format=%an", record.start]) !== "replay")) return "its start is not the copy's start made on its base";
   const tip = tipOf(dir, record);
   if (tip && said(["merge-base", "--is-ancestor", record.start, tip]) === null) return "its start is not on the line of its branch";
-  // (where the branch's first commit after the base is the copy's start, the record names it: never the base, which would show the setup's change)
-  const first = tip ? said(["rev-list", "--reverse", "--first-parent", `${record.base}..${tip}`])?.split("\n")[0] : null;
-  if (first && first !== record.start && said(["log", "-1", "--format=%an%n%P", first]) === `replay\n${record.base}`) return "its start is not the copy's start its branch holds";
+  // (where the branch's work holds a copy's start, by any parent, the record names it: never the base, which would show the setup's change)
+  const starts = tip ? (said(["log", "--format=%H %an %P", `${record.base}..${tip}`]) ?? "").split("\n").filter(l => l.endsWith(` replay ${record.base}`)).map(l => l.split(" ")[0]) : [];
+  if (starts.some(s => s !== record.start)) return "its start is not the copy's start its branch holds";
   return null;
 }
 
-// (the ids whose builds in `folder` stand on more than one base: the same line is built from one start in every setup)
+// (the ids whose builds in `folder`, each in the folder named for it, stand on more than one base or were briefed with
+// more than one text: the same line is built from one start and one brief in every setup)
 const splitBases = replays => {
-  const bases = new Map();
-  for (const { record } of replays.filter(r => r.record)) bases.set(idOf(record), new Set([...(bases.get(idOf(record)) ?? []), record.base]));
-  return new Set([...bases].filter(([, b]) => b.size > 1).map(([id]) => id));
+  const seen = new Map();
+  for (const { dir, record } of replays.filter(r => r.record && path.basename(r.dir) === `${r.record.setup}-${idOf(r.record)}`)) {
+    seen.set(idOf(record), [...(seen.get(idOf(record)) ?? []), `${record.base} ${record.brief}`]);
+  }
+  return new Set([...seen].filter(([, b]) => new Set(b).size > 1).map(([id]) => id));
 };
 
 /** The rebuild's commits after `base`, oldest first, as checksOn takes them: { sha, parents: [{ sha }] }. */
@@ -265,7 +271,7 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
   for (const { dir, name, record } of replays) {
     if (!record) { unread.push(shown(`${name} (its replay.json does not read)`)); continue; }
     if (name !== `${record.setup}-${idOf(record)}`) { unread.push(shown(`${name} (its replay.json names another setup, pull request or line than its folder)`)); continue; }
-    if (split.has(idOf(record))) { unread.push(shown(`${name} (the builds of ${idOf(record)} stand on more than one base)`)); continue; }
+    if (split.has(idOf(record))) { unread.push(shown(`${name} (the builds of ${idOf(record)} stand on more than one base or were briefed with more than one text)`)); continue; }
     try {
       const fault = faultOf(dir, record, source);
       if (fault) throw new Error(fault);

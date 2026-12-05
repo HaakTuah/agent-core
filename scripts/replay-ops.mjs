@@ -8,18 +8,21 @@
 //                                         by as many levels
 // Blank lines and lines opening with # are none. Each operation applies to what those before it left; one that does not
 // apply (a rule or heading not there, or there twice, a file made already, a move after which a rule of either file
-// would read otherwise than before, as rules.mjs reads it) is named with why, and the rest still apply,
+// would read otherwise than before, as rules.mjs reads it: a rule after a paragraph rule is read as its text, so a list
+// moves a file's item rules before its paragraph rules, and none onto a file that ends in a paragraph rule) is named
+// with why, and the rest still apply,
 // so a base left out of the trial is left out for each reason at once. Pure: it reads through the function it is given
 // and writes nothing; replay.mjs writes what it gives into a replay's copy. Node's own modules, and rules.mjs beside it.
 //
 //   import { applyOps, parseOps } from "./replay-ops.mjs";
 import { rulesOf } from "./rules.mjs";
 
-/** A path an operation names: relative, of letters, digits and . _ / - alone, no part empty, "." or "..", and none
- *  ".git", so no operation reaches out of the copy or into its repository. */
+/** A path an operation names: a Markdown file (".md"), relative, of letters, digits and . _ / - alone, no part empty
+ *  or opening with a dot, so no operation reaches out of the copy, into its repository (".git", or ".git." as Windows
+ *  reads it) or into what runs by itself there (.claude, .github, an agent tool's folder), nor writes code. */
 export function pathFit(p) {
-  if (typeof p !== "string" || p.length > 200 || !/^[A-Za-z0-9._/-]+$/u.test(p)) return false;
-  return p.split("/").every(part => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+  if (typeof p !== "string" || p.length > 200 || !/^[A-Za-z0-9._/-]+\.md$/u.test(p)) return false;
+  return p.split("/").every(part => part !== "" && !part.startsWith("."));
 }
 
 const bare = s => s.trim().replace(/^`(.*)`$/u, "$1").trim();

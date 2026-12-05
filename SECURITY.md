@@ -291,10 +291,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
      field read has its shape (`scripts/replay-record.mjs`: a number, whole commit names, a setup's letter, words; a
      key's letters V to Z, each mapped to the merged change or a setup, none twice) and a record's setup and number
-     are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base or the one
-     commit made on it by the name "replay", on its branch's line and the one that branch holds, and every build of one
-     pull request or queue line on one base, else named not read and left out of the blind packets, a folder's
-     name printed with its control characters written out; a review and
+     are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base for setup A
+     and for any other the one commit made on it by the name "replay", the copy's origin/main, on its branch's line and
+     the one that branch holds, and every build of one pull request or queue line on one base and briefed with one
+     text (its SHA-256), else named not read and left out of the blind packets, a folder's
+     name printed with its control characters written out; the brief that `--brief` gives `--setup` or `--line`, which
+     `--write-brief` makes once for every setup: a file of at most 1 MB outside every git repository, so never a copy's
+     own, read through the one reader and taken only where its first line is the build's; a review and
      a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
      given to the reading, else the base's quick check, and it runs in a detached worktree on a home of its own, with
      only the environment names `scripts/replay-run.mjs` keeps, its packages installed from that home, so no program

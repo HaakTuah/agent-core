@@ -19,11 +19,16 @@
 //   --line    the same for a queue line (#692's point 13 plan, "The lines"), makes <dir>/<name>-line-<issue>/ at the
 //             commit given, on a branch line/<issue>, its brief the issue as it stands, the owner's notes on it posted
 //             before the time given and one fixed line, the same text in every setup; with --part, the part of the
-//             issue the line takes as the queue names it ("step 2"), that part alone briefed, and named after the
-//             issue in the folder, the branch and the record (<name>-line-<issue>-step-2, line/<issue>-step-2);
-//   --brief   with --setup or --line, the brief.md of the same build's first copy, taken byte for byte in place of one
-//             made from the host's text now, so every setup is briefed with the same text however the issue or its
-//             notes change between copies; one whose first line is not the one this build's brief opens with is refused;
+//             issue the line takes as the queue names it, in its words ("step 2", "items 1 to 3"), that part alone
+//             briefed, and named after the issue in the folder, the branch and the record by its words and hash;
+//   --write-brief <file>  with --setup <pr> or --line <issue> [--part] --notes-before, the build's brief alone, made
+//             once from the host's text into a new file under the system's temporary folder, outside every git
+//             repository, and no copy;
+//   --brief   with --setup or --line, that file, taken byte for byte in place of a brief made from the host's text now,
+//             so every setup is briefed with the same text however the issue or its notes change between copies; one
+//             inside a git repository (a copy's own, its builder's to write) or whose first line is not the one this
+//             build's brief opens with is refused; replay.json records the brief's SHA-256, and --read reads no build
+//             of an id whose builds were briefed with more than one text;
 //   --staged  makes <dir>/staged-<commit>/, the clone the staged cases of a setup run from: this clone's HEAD, the
 //             trial's tools, checked out on a branch tools, with the setup's commit as its origin/main, so init.mjs,
 //             which takes only a commit of main as its clone knows it, takes that one, and this clone's origin/main
@@ -39,7 +44,8 @@
 //   node scripts/replay.mjs --pick [--count N] [--since YYYY-MM-DD] [--before <commit>] [--seed S]
 //   node scripts/replay.mjs --setup <pr> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>] [--brief <file>]
 //   node scripts/replay.mjs --line <issue> [--part <part>] --at <commit> --notes-before <YYYY-MM-DDTHH:MM:SSZ> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>] [--brief <file>]
-//   node scripts/replay.mjs --staged <commit> --dir <folder>
+//   node scripts/replay.mjs --setup <pr> | --line <issue> [--part <part>] --notes-before <time> --write-brief <file>
+//   node scripts/replay.mjs --staged <commit> [--from <the setup's copy>] --dir <folder>
 //   node scripts/replay.mjs --read <folder> [--check <command>] [--blind [--seed S]]
 import fs from "node:fs";
 import os from "node:os";
@@ -55,7 +61,7 @@ import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
 import { OWN_FILES, hostReader, rank, readMode } from "./replay-read.mjs";
-import { PART, SETUPS, WORD, branchOf, idOf, recordOf } from "./replay-record.mjs";
+import { SETUPS, WORD, branchOf, idOf, partFit, recordOf, sha256 } from "./replay-record.mjs";
 import { COMMAND } from "./replay-run.mjs";
 import { applyOps, parseOps } from "./replay-ops.mjs";
 import { MIB, ownText } from "./own-read.mjs";
@@ -190,20 +196,22 @@ function underTemp(dir, tmp) {
 
 /** Where a mode makes its folder `name` in `dir`: the path, or why it may not, where `dir` lies outside the system's
  *  temporary folder or inside a git repository or `root`, or the folder stands already (a folder it did not make). */
-export function freshPlace(dir, name, root, tmp = os.tmpdir()) {
-  if (!underTemp(dir, tmp)) return { why: own`--dir lies outside the system's temporary folder. Mend: give a folder under ${tmp}` };
-  if (insideRepository(dir, root)) return { why: own`--dir lies inside a git repository, where a copy would mix with it. Mend: give a folder outside every git repository, under ${tmp}` };
+export function freshPlace(dir, name, root, tmp = os.tmpdir(), flag = "--dir") {
+  if (String(dir).split(/[\\/]/u).includes("..")) return { why: own`${flag} holds "..", which a link before it would lead elsewhere than its letters say. Mend: give the path without ".."` };
+  if (!underTemp(dir, tmp)) return { why: own`${flag} lies outside the system's temporary folder. Mend: give a place under ${tmp}` };
+  if (insideRepository(dir, root)) return { why: own`${flag} lies inside a git repository, where a copy would mix with it. Mend: give a place outside every git repository, under ${tmp}` };
   const dest = path.join(dir, name);
   return fs.existsSync(dest) ? { why: own`${dest} stands already, and a mode writes only in a folder it made. Mend: remove it, or give another --dir` } : { dest };
 }
 
-// (a new repository at `dest`, made here, holding `commits` of `source` alone and nothing after them, `branch` checked
+// (a new repository at `dest`, made here, holding `commits` of `source` (and `more` of the folder `from`) alone and nothing after them, `branch` checked
 // out at `at` and MAIN_REF at `main`, with no remote and no other ref; it throws, the folder removed, where more is left)
-function newRepository(source, dest, { commits, branch, at, main }) {
+function newRepository(source, dest, { commits, branch, at, main, from = null, more = [] }) {
   fs.mkdirSync(dest);
   try {
     git(dest, ["init", "--quiet"]);
     git(dest, ["fetch", "--quiet", "--no-tags", path.resolve(source), ...new Set(commits)]);
+    if (from) git(dest, ["fetch", "--quiet", "--no-tags", path.resolve(from), ...more]);
     git(dest, ["checkout", "--quiet", "-b", branch, at]);
     fs.rmSync(path.resolve(dest, git(dest, ["rev-parse", "--git-path", "FETCH_HEAD"])), { force: true });
     git(dest, ["update-ref", MAIN_REF, main]);
@@ -257,12 +265,26 @@ export function applySetup(dest, text) {
 
 /** The clone the staged cases of a setup run from (security finding 2 of #2082's last reviews), at `dest`, a folder
  *  made here: `source`'s HEAD, the trial's tools, checked out on a branch tools, and the setup's `commit` as its
- *  MAIN_REF, so `node <dest>/scripts/staged.mjs --set <case> <folder> --at <commit>` runs the tools' code and
- *  init.mjs, which takes only a commit of main as its clone knows it, takes the setup's; `source`'s own refs are never
- *  moved. It throws, the folder removed, where more is left. */
-export function stagedClone(source, dest, commit) {
+ *  MAIN_REF, fetched from the setup's copy `from` where given (else from `source`), so
+ *  `node <dest>/scripts/staged.mjs --set <case> <folder> --at <commit>` runs the tools' code and init.mjs, which takes
+ *  only a commit of main as its clone knows it, takes the setup's; nothing of `source` is moved or written. It throws,
+ *  the folder removed, where more is left. */
+export function stagedClone(source, dest, commit, from = null) {
   const tools = git(source, ["rev-parse", "HEAD"]);
-  newRepository(source, dest, { commits: [tools, commit], branch: "tools", at: tools, main: commit });
+  newRepository(source, dest, from ? { commits: [tools], from, more: [commit], branch: "tools", at: tools, main: commit }
+    : { commits: [tools, commit], branch: "tools", at: tools, main: commit });
+}
+
+/** Whether `commit`, in the repository at `dir`, is a commit of main as the clone at `root` knows it (on the line of its
+ *  MAIN_REF), or a copy's start made on one (its one parent such a commit, by the name "replay"): the commits a copy's
+ *  hooks and init.mjs may run from, never an outsider's (a fork's pull request a clone has fetched). */
+export function onMain(root, dir, commit, starts = true) {
+  const said = (at, args) => { try { return git(at, args); } catch { return null; } };
+  const mainHas = sha => said(root, ["merge-base", "--is-ancestor", sha, MAIN_REF]) !== null;
+  if (said(root, ["cat-file", "-e", `${commit}^{commit}`]) !== null && mainHas(commit)) return true;
+  if (!starts) return false;
+  const [name, parents] = (said(dir, ["log", "-1", "--format=%an%n%P", commit]) ?? "").split("\n");
+  return name === "replay" && /^[0-9a-f]{40}$/u.test(parents ?? "") && mainHas(parents);
 }
 
 // --- what reads gh and the options ---
@@ -317,11 +339,14 @@ export function pickLines(repo, since, seed, count, read, before = null) {
 }
 
 const SHA = /^[0-9a-f]{40}$/u;
-// (a whole commit name given after `name`, checked to be a commit of the clone at `root`)
-function commitOrFail(root, args, name) {
+// (a whole commit name given after `name`, checked to be a commit of the repository at `dir`, this clone where none is
+// given; with `main`, also one onMain takes, and with `main` "strict", a commit of main alone, no copy's start)
+function commitOrFail(root, args, name, { dir = root, main = false } = {}) {
   const sha = value(args, name);
   if (!SHA.test(sha ?? "")) fail(own`${name} takes a commit's whole name. Mend: give its 40 hex characters after ${name}`);
-  try { git(root, ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]); } catch { fail(own`${sha} is no commit of this clone. Mend: fetch it (\`git fetch origin <its branch>\`, or \`git fetch --unshallow\`) and run this again`); }
+  try { git(dir, ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]); } catch { fail(own`${sha} is no commit of ${dir === root ? "this clone" : dir}. Mend: fetch it (\`git fetch origin <its branch>\`, or \`git fetch --unshallow\`), or give the copy that holds it, and run this again`); }
+  if (main === "strict" && !onMain(root, root, sha, false)) fail(own`${sha} is no commit of main as this clone knows it, and each setup's copy of a line is made from one, its own change committed on it by --ops. Mend: give the trial's start, a commit of main, after ${name}`);
+  if (main && !onMain(root, dir, sha)) fail(own`${sha} is neither a commit of main as this clone knows it nor a copy's start made on one, and a copy's hooks would run its scripts. Mend: give the trial's start, a commit of main, or a setup's start, after ${name}`);
   return sha;
 }
 
@@ -340,19 +365,26 @@ function buildOptions(args, mode) {
   for (const name of ["tool", "model"]) if (!WORD.test(o[name] ?? "")) fail(own`--${name} takes a word. Mend: give the ${name} after --${name}, a letter then letters, digits, dots or hyphens`);
   if (o.effort !== null && !WORD.test(o.effort)) fail(own`--effort takes a word. Mend: give the effort (low, medium, high) after --effort, or leave it out`);
   if (!o.dir) fail(own`${mode} needs --dir. Mend: give a folder under the system's temporary folder after --dir`);
-  if (args.includes("--ops")) {
-    const file = value(args, "--ops");
-    o.ops = file ? ownText(path.resolve(file), { root: path.dirname(path.resolve(file)) }) : null;
-    if (o.ops === null) fail(own`--ops takes the setup's list, a file of at most a MiB. Mend: give its path after --ops`);
-    const { bad } = parseOps(o.ops);
-    if (bad.length) fail(own`the setup's list holds lines that are no operation: ${bad.map(b => `${b.line} (${b.why})`).join("; ")}. Mend: write each as replay-ops.mjs says`);
-  }
-  if (args.includes("--brief")) {
-    const file = value(args, "--brief");
-    o.brief = file ? ownText(path.resolve(file), { root: path.dirname(path.resolve(file)) }) : null;
-    if (o.brief === null) fail(own`--brief takes the brief.md of this build's first copy, a file of at most a MiB. Mend: give its path after --brief, or leave it out for the first copy`);
-  }
-  return o;
+  return { ...o, ops: listGiven(args), brief: briefGiven(args) };
+}
+
+// (--ops: the setup's list, each line an operation, or null where none is given)
+function listGiven(args) {
+  if (!args.includes("--ops")) return null;
+  const file = value(args, "--ops"), list = file ? ownText(path.resolve(file), { root: path.dirname(path.resolve(file)) }) : null;
+  if (list === null) fail(own`--ops takes the setup's list, a file of at most a MiB. Mend: give its path after --ops`);
+  const { bad } = parseOps(list);
+  if (bad.length) fail(own`the setup's list holds lines that are no operation: ${bad.map(b => `${b.line} (${b.why})`).join("; ")}. Mend: write each as replay-ops.mjs says`);
+  return list;
+}
+
+// (--brief: the brief --write-brief made, from outside every git repository, or null where none is given)
+function briefGiven(args) {
+  if (!args.includes("--brief")) return null;
+  const file = value(args, "--brief");
+  const brief = file && !underGit(path.dirname(path.resolve(file))) ? ownText(path.resolve(file), { root: path.dirname(path.resolve(file)) }) : null;
+  if (brief === null) fail(own`--brief takes the brief --write-brief made for this build, a file of at most a MiB outside every git repository, since a copy's own files are its builder's to write. Mend: make it with --write-brief and give its path after --brief`);
+  return brief;
 }
 
 // (the setup's options, each checked)
@@ -397,13 +429,31 @@ function makeCopy(root, dest, o, { branch, base, brief, record, what }) {
   try { cloneReplay(root, dest, { branch, base }); } catch (e) { fail(e.message); }
   try { start = o.ops === null ? base : applySetup(dest, o.ops); } catch (e) { fs.rmSync(dest, { recursive: true, force: true }); fail(e.message); }
   fs.writeFileSync(path.join(dest, "brief.md"), brief);
-  fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, start, made: new Date().toISOString() }), null, 2)}\n`);
+  fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, start, brief: sha256(brief), made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on ${branch} at ${what}${start === base ? "" : `, the setup's list committed on it as ${start}`}; origin/main at ${start}, so its hooks print the setup's reading; brief.md and replay.json in it.`,
     `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form.`,
-    ...(o.brief === null ? [`Make this build's other setups with --brief ${path.join(dest, "brief.md")}, so each is briefed with this text.`] : [])].join("\n"));
+    ...(o.brief === null ? ["Its brief was made from the host's text now: the trial makes each build's brief once with --write-brief and every setup's copy with --brief, so each is briefed with the same text."] : [])].join("\n"));
+}
+
+// (--write-brief: the build's brief alone, `made` once its place is checked, into a new file it makes, for every
+// setup's copy to take with --brief)
+function writeBrief(args, made) {
+  const file = value(args, "--write-brief"), root = rootOrFail();
+  if (!file) fail(own`--write-brief takes the file to make. Mend: give a new file's path under the system's temporary folder after --write-brief`);
+  const place = freshPlace(path.dirname(file), path.basename(file), root, os.tmpdir(), "--write-brief");
+  if (place.why) fail(place.why);
+  const brief = made();
+  fs.mkdirSync(path.dirname(place.dest), { recursive: true });
+  fs.writeFileSync(place.dest, brief, { flag: "wx" });
+  console.log(`Wrote ${place.dest}: this build's brief. Make each setup's copy with --brief ${place.dest}, so each is briefed with this text.`);
 }
 
 function setup(args) {
+  if (args.includes("--write-brief")) {
+    const pr = value(args, "--setup");
+    if (!/^[1-9]\d{0,8}$/u.test(pr ?? "")) fail(own`--setup takes a pull request's number. Mend: give one --pick printed after --setup`);
+    return writeBrief(args, () => { const { issue, notes, left, point } = fromHost(repoOrFail(), Number(pr)); return briefText(issue, notes, left, point); });
+  }
   const o = setupOptions(args), root = rootOrFail(), repo = repoOrFail();
   const dest = placeOrFail(o, `${o.setup}-${o.pr}`, root);
   const { pull, issue, notes, left, point } = fromHost(repo, o.pr);
@@ -419,9 +469,10 @@ const briefOrFail = (made, given) => briefOf(made, given) ?? fail(own`the brief 
 function line(args) {
   const issue = value(args, "--line"), before = value(args, "--notes-before"), part = args.includes("--part") ? value(args, "--part") ?? "" : null;
   if (!/^[1-9]\d{0,8}$/u.test(issue ?? "")) fail(own`--line takes the queue line's issue number. Mend: give it after --line`);
-  if (part !== null && !PART.test(part)) fail(own`--part takes the part of the issue the queue line names, as "step 2" or "points 1 to 6 and 8 to 12". Mend: give it so after --part, quoted, or leave it out where the line takes the whole issue`);
+  if (part !== null && !partFit(part)) fail(own`--part takes the part of the issue the queue line names, in its words ("step 2", "items 1 to 3"), one line of at most 160 characters. Mend: give it after --part, quoted, or leave it out where the line takes the whole issue`);
   if (!TIME.test(before ?? "")) fail(own`--line needs --notes-before, the time before which the owner's notes are the brief's, the same in every setup. Mend: give it as YYYY-MM-DDTHH:MM:SSZ, the time the trial's record names its start`);
-  const o = buildOptions(args, "--line"), root = rootOrFail(), at = commitOrFail(root, args, "--at"), repo = repoOrFail();
+  if (args.includes("--write-brief")) { return writeBrief(args, () => { const read = issueFromHost(repoOrFail(), Number(issue), before); return lineBrief(read.issue, read.notes, read.left, part); }); }
+  const o = buildOptions(args, "--line"), root = rootOrFail(), at = commitOrFail(root, args, "--at", { main: "strict" }), repo = repoOrFail();
   const record = { pr: null, line: Number(issue), issue: Number(issue), part };
   const dest = placeOrFail(o, `${o.setup}-${idOf(record)}`, root);
   const read = issueFromHost(repo, Number(issue), before);
@@ -429,10 +480,12 @@ function line(args) {
 }
 
 function staged(args) {
-  const root = rootOrFail(), commit = commitOrFail(root, args, "--staged"), dir = value(args, "--dir");
+  const root = rootOrFail(), from = args.includes("--from") ? value(args, "--from") : null, dir = value(args, "--dir");
+  if (args.includes("--from") && !(from && fs.existsSync(path.join(from, ".git")))) fail(own`--from takes the setup's copy, the folder --setup or --line made. Mend: give its path after --from, or leave it out where this clone holds the commit`);
+  const commit = commitOrFail(root, args, "--staged", { dir: from ?? root, main: true });
   if (!dir) fail(own`--staged needs --dir. Mend: give a folder under the system's temporary folder after --dir`);
   const dest = placeOrFail({ dir }, `staged-${commit}`, root);
-  try { stagedClone(root, dest, commit); } catch (e) { fail(e.message); }
+  try { stagedClone(root, dest, commit, from); } catch (e) { fail(e.message); }
   console.log([`Made ${dest}: this clone's HEAD on a branch tools, its origin/main at ${commit}, with no remote.`,
     `Set each case from it: node ${path.join(dest, "scripts", "staged.mjs")} --set <case> <a new folder under the system's temporary folder> --at ${commit}`].join("\n"));
 }
