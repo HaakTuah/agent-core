@@ -558,31 +558,20 @@ const readsAs = w => {
 };
 // (whether a script's git, past its options, or a `git-…` name, has a command word the shell builds, as pushesIn reads
 // one at the top: a fill, a backtick, a pattern or braces, at any depth, which may make the push word; git there is its
-// name, or, where a command stands, a word the shell fills or a pattern that may be git (`$G`, `gi${E}t`, `g?t`))
-const BUILDS = /[$`*?[{]/u;
+// name, or, wherever it stands, a word the shell fills or a pattern that may be git (`$G`, `gi${E}t`, `g?t`), never an
+// assignment: a refusal on the safe side where such a word is data)
+const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
+const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
 const builtPushes = t => {
-  const { ws, raws, commands } = scriptWords(t);
+  const raws = t.split(/[\s;&|<>]+/u).filter(w => w.replace(OPENERS, "") !== ""), ws = raws.map(w => w.replace(OPENERS, ""));
   for (let k = 0, end = -1; k < ws.length; k++) {
     const named = ws[k].search(/(?:^|\/)git-/u);
     if (named >= 0 && BUILDS.test(ws[k].slice(named))) return true;
-    if (k < end || !(isGit(ws[k]) || (commands.has(k) && (bareFilled(ws[k]) || (/[*?[{\\]/u.test(ws[k]) && couldBeGit(ws[k])))))) continue;
+    if (k < end || !mayBeGit(ws[k])) continue;
     end = optionsEnd(ws, k + 1);
     if (BUILDS.test(raws[end] ?? "")) return true;
   }
   return false;
-};
-// (a script's words, each with what opens a substitution or a group before it taken off (`x=$(git`, `` `git ``), as
-// written beside, and those that stand where a command does: first, after `;`, `&` or `|`, after assignments, or
-// opening a substitution or a group)
-const scriptWords = t => {
-  const parts = t.split(/([\s;&|<>]+)/u), ws = [], raws = [], commands = new Set();
-  for (let k = 0, command = true; k < parts.length; k += 2) {
-    const w = parts[k].replace(/^(?:\w+=)?(?:\$\(|`|\()+/u, "");
-    if (w !== "" && (command || w !== parts[k]) && !/^\w+=/u.test(w)) commands.add(ws.length);
-    if (w !== "") [ws[ws.length], raws[raws.length]] = [w, parts[k]];
-    command = (command && (w === "" || /^\w+=/u.test(w))) || /[;&|]/u.test(parts[k + 1] ?? "");
-  }
-  return { ws, raws, commands };
 };
 // (for each word, the word of the program it is given to: its command's, or the wrapper's whose options it stands
 // among, or a program that runs a joined script standing past its command's word (`sudo -u me env …`, `xargs sh …`),
@@ -632,7 +621,7 @@ const scriptOf = (w, program, short) => {
 const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
 const scriptPushes = (words, i, ats, subs) => {
   const w = words[i].replace(/\\_/gu, " ");
-  if (!/[\s$`\\]|git-/u.test(w) || !/p|git|\\/u.test(w)) return false;
+  if (!/[\s$`\\]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|\\/u.test(w)) return false;
   const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
   return script !== null && !textGiven(words[i - 1] ?? "", program, w) && readsAs(script).some(t => PUSH_WORD.test(t) || builtPushes(t));
 };
