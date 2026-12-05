@@ -14,7 +14,7 @@ Read in the core by the sessions that read `tasks/cleaning.md`, with it: the kin
   files the same readers always open together are joined where the sum goes down by it, and a file of any size that
   several kinds of task open is a candidate, the core's audit's reader being shown those most read first (`--candidates`).
   It does not mean reading is cut by keeping a session from what its task calls for, nor anything in a project, whose
-  copy of the core changes only by a sync and whose own files "Size asks" holds, nor a split of a file whose lines are
+  copy of the core changes only by a sync and whose own files "Size asks" (`tasks/cleaning.md`) holds, nor a split of a file whose lines are
   for two places, which the core's "A file is taken or left whole" (`core-changes/rules.md`) weighs by what the core
   and a project read together. Reason: the lowest total has an optimum, since each file opened is a call and one more
   file a session can miss. Held by `read-total.mjs --compare` in the core's size workflow, which fails a cut or a join
