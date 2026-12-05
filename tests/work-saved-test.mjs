@@ -50,6 +50,25 @@ const wide = `{"x":"${"€".repeat((STDIN + 1 - 8) / 3)}"}`, nul = `{"stop_hook_
 const utf8 = spawnSync("sh", ["-c", command("stop")], { input: wide, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: project, LC_ALL: "C.UTF-8" } });
 ok(Buffer.byteLength(wide) === STDIN + 1 && Buffer.byteLength(nul) === STDIN + 1 && utf8.status === 0 && hook("stop", project, nul).status === 0,
   "an input a byte past the bound in characters of three bytes, or holding NULs, lets the reply end", `${utf8.status} ${utf8.stderr}`);
+// (the C locale reaches the commands the input is read through, not the shell alone, where the user's LC_ALL is unset
+// as where it is set, and the user's own is back for the commands after: a tr on the path that notes the locale each
+// call sees, then runs the real one)
+const seen = path.join(tmp, "locale-seen"), shim = path.join(tmp, "shim");
+fs.mkdirSync(shim);
+const realTr = spawnSync("sh", ["-c", "command -v tr"], { encoding: "utf8" }).stdout.trim();
+fs.writeFileSync(path.join(shim, "tr"), `#!/bin/sh\nprintf '%s %s\\n' "$1" "\${LC_ALL-unset}" >> '${seen}'\nexec '${realTr}' "$@"\n`, { mode: 0o755 });
+const shimKey = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
+const localeSeen = locale => {
+  fs.rmSync(seen, { force: true });
+  const { LC_ALL: _, ...rest } = env;
+  spawnSync("sh", ["-c", command("stop")], { input: "{}", encoding: "utf8", env: { ...rest, ...(locale && { LC_ALL: locale }), LANG: "C.UTF-8", [shimKey]: `${shim}${path.delimiter}${env[shimKey]}`, CLAUDE_PROJECT_DIR: project } });
+  return fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").trim().split("\n") : [];
+};
+for (const [locale, own] of [[undefined, "unset"], ["C.UTF-8", "C.UTF-8"]]) {
+  const calls = localeSeen(locale), read = calls.filter(c => c.startsWith("\\000 ")), after = calls.filter(c => c.startsWith("-d "));
+  ok(read.length === 1 && read[0] === "\\000 C" && after.length > 0 && after.every(c => c === `-d ${own}`),
+    `the input is read through tr in the C locale, the user's LC_ALL ${locale ?? "unset"}, and the commands after see the user's own again`, calls.join(" | "));
+}
 // (rule 5's hostile tests: only the key itself, true, lets a second stop through, not nothing at all, the wrong type,
 // nor a field's text that spells it, its quotes escaped; the key on a line of its own, or after another, does)
 const kept = ["", "[]", '{"stop_hook_active": "true"}', '{"m": "<b>x</b>, \\"stop_hook_active\\": true"}', '{"m": "../x\\n\\"stop_hook_active\\":true"}'].map(input => hook("stop", project, input).status);
