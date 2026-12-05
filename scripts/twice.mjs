@@ -1,4 +1,4 @@
-// What a project holds twice, or against the core (tasks/cleaning.md, "The reading asks what a project holds twice";
+// What a project holds twice, or against the core (setup/rules/cleaning.md, "The reading asks what a project holds twice";
 // #1087): the scripts' part of the reading of a project against the core, run at every sync (sync.mjs, beside this
 // file, prints it for the sync's pull request) and by the session that takes the reading's task. It lists what it reads
 // without guessing, and with --fix corrects only what is exact; what reads close it lists for the auditor
@@ -180,7 +180,7 @@ export function fix(p, found) {
 // What the command prints; past MOST lines for the auditor, the count of the rest, unless `all`.
 export const MOST = 40;
 export function report(found, copy, fixed = null, all = false, since = null) {
-  const head = `What the project holds twice, or against the core (${copy}tasks/cleaning.md, "The reading asks what a project holds twice"):`;
+  const head = `What the project holds twice, or against the core (${copy}setup/rules/cleaning.md, "The reading asks what a project holds twice"):`;
   if (!found.length) return `${head} nothing the scripts read.`;
   const exact = found.filter(f => f.fix), close = found.filter(f => !f.fix);
   const lines = [head];
