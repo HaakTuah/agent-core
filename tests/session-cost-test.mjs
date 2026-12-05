@@ -204,7 +204,11 @@ ok(contextLine(200001, 300000, 200000) === "Context now: 200,001 tokens, past th
 r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000" }, "--context");
 ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens; the session condenses at about 200,000, as its project sets, and goes on: no hand-over.\n", "as a program, the point set is read", `${r.status} ${r.stdout}`);
 r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000" }, "--context", "--condenses", "224000");
-ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens, under the hand-over mark of 200,000.\n", "as a program, where the session's record shows where it condenses, --condenses goes before the point set", `${r.status} ${r.stdout}`);
+ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens, under the hand-over mark of 200,000.\n", "as a program, where the session's tool shows it condenses past the point set, --condenses goes before it", `${r.status} ${r.stdout}`);
+for (const at of ["200000", "150000"]) {
+  r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000" }, "--context", "--condenses", at);
+  ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens; the session condenses at about 200,000, as its project sets, and goes on: no hand-over.\n", `as a program, where the session's tool shows it condenses at ${at}, at or under the point set, the point holds`, `${r.status} ${r.stdout}`);
+}
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the session's cost line`);
 process.exitCode = failed ? 1 : 0;

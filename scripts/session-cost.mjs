@@ -19,8 +19,9 @@
 //   node core/scripts/session-cost.mjs
 //   node core/scripts/session-cost.mjs --context [--condenses <tokens>]
 //        the tokens of context the session's newest answer was given: against the point the project sets for Claude
-//        Code to condense at (`setPoint`), where it sets one, and else against the hand-over mark (`markOf`): given where
-//        the session's tool shows it condenses (in a cloud session of Claude Code, the session tool's record gives it as
+//        Code to condense at (`setPoint`), where it sets one and --condenses gives no higher one, a context past it
+//        asking a hand-over; else against the hand-over mark (`markOf`): given where the session's tool shows it
+//        condenses (in a cloud session of Claude Code, the session tool's record gives it as
 //        `autocompact_state.threshold`), the mark sits MARGIN below that where it is lower than MARK
 import fs from "node:fs";
 import os from "node:os";
@@ -277,7 +278,8 @@ if (started(import.meta.url)) {
         process.exitCode = 2;
       } else {
         const now = context(ownRecord(home, process.env.CLAUDE_CODE_SESSION_ID));
-        if (now) console.log(contextLine(now, markOf(at >= 0 ? Number(given) : undefined), at >= 0 ? 0 : setPoint())); // (where the session's own record shows where it condenses, that goes first)
+        const point = setPoint(); // (set aside where the session's tool shows it condenses past it: it does not condense there)
+        if (now) console.log(contextLine(now, markOf(at >= 0 ? Number(given) : undefined), at >= 0 && Number(given) > point ? 0 : point));
       }
     } else if (file) {
       const text = tallyText(file), made = new Map();
