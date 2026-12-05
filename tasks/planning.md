@@ -77,21 +77,23 @@ and by whoever builds a line in more than one pull request, or design-checks one
   no loss of quality), a follow-up filed during the batch ranked among the batch's lines with no word of the owner's. A
   line of no such kind, such as an ordinary audit finding, a rule with no check or a cleanup that only seems worth
   doing, stays queued and unstarted, and no word of the owner's is asked to leave it so; the cleaning share of "A new
-  lane only where it merges sooner" (`roles/orchestrator.md`) goes only to a cleanup this rule chooses. The one
+  lane only where it merges sooner" (`roles/orchestrator.md`) goes only to a cleanup this rule chooses: one that removes
+  such a cost, or one of the files a line it chooses will touch (`tasks/cleaning.md`, "where the work is"). The one
   condition that changes it: an urgent incident (a secret or users' data leaked, a security alert, a check failed on
   `main`) goes ahead of the batch. The trigger is each start of builders on free lines: the orchestrator at each wake,
   or with none a builder at its start, chooses from what `core/scripts/queue.mjs` prints before it starts any. It does
   not mean that filing or queueing an idea costs more, that a line the owner queued leaves the file or its yes is asked
-  again, that a count of rules with no check orders the work (it stays a diagnostic), that a bug or a sync of the core
-  and its steps waits ("Bugs don't wait", `roles/shared/inbox.md`; `roles/shared/work-flow.md`, "Sessions"), that a line
-  waits where no milestone is named, that a line it leaves unstarted counts as one a session can take where a rule asks
-  whether any is left (the core's `AGENTS.md`, "An orchestrator may work the file"; `tasks/tools.md`, "One orchestrator
-  works a queue"), that leaving it so is a session's own choice to save usage ("The pace is the owner's",
-  `roles/orchestrator.md`): this rule is the owner's word, nor that a session changes the outcome or a budget the owner
-  or the project set: one that finds reason to names it to the owner, the work going on meanwhile. Reason: a recorded
-  decision can stay wanted without deserving the next builder; the core's December state report queued 46 check and case
-  proposals (#2021) while what the projects got stood unmeasured (#1962). Held by nothing yet: which line advances the
-  milestone, and what a measured cost is worth, are readings no file states.
+  again, that a count of rules with no check orders the work (it stays a diagnostic), that work another rule starts by
+  itself waits (a bug: "Bugs don't wait", `roles/shared/inbox.md`; a sync of the core and its steps:
+  `roles/shared/work-flow.md`, "Sessions"), save the cleaning share above, that a line waits where no milestone is
+  named, that a line it leaves unstarted counts as one a session can take where a rule asks whether any is left (the
+  core's `AGENTS.md`, "An orchestrator may work the file"; `tasks/tools.md`, "One orchestrator works a queue"), that
+  leaving it so is a session's own choice to save usage ("The pace is the owner's", `roles/orchestrator.md`): this rule
+  is the owner's word, nor that a session changes the outcome or a budget the owner or the project set: one that finds
+  reason to names it to the owner, the work going on meanwhile. Reason: a recorded decision can stay wanted without
+  deserving the next builder; the core's December state report queued 46 check and case proposals (#2021) while what the
+  projects got stood unmeasured (#1962). Held by nothing yet: which line advances the milestone, and what a measured
+  cost is worth, are readings no file states.
 - **One at a time orders the merges, not the building** (#1180). By default the lines a project runs *one at a time*
   are built side by side, each by a builder of its own from `main`, and merge in the *progress file*'s order. Where a
   later line changes a file a line ahead of it also changes, it builds and reviews all of its change now and holds back

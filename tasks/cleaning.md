@@ -15,19 +15,21 @@ code is held to: `tasks/code-shape.md`.
   | Paying down | less | a fixed part, a quarter | every 30 days |
   | In standard | 0.5% or less | nothing beyond "Never worse" | only once what the check reads has moved by a quarter since the last |
 
-  The numbers are first guesses, which use tunes. The one condition that changes the state: the project's owner names
-  it in one line of the manifest, its *dose*, and is not asked to. The trigger is the scheduled look
-  (`roles/orchestrator.md`): it keeps one issue for the cleaning the state makes due and one for each audit that
-  is due, each a task an agent takes alone, and the orchestrator hands out lanes by the share. The share is shown: the
-  cleaning issue says what the lane got, of the changes of the last 30 days those that lowered the baseline, against
-  its target. In debt the baseline is smaller at each audit than at the last; where an audit comes due by its days
-  and it is not, the look labels the audit's issue `needs-owner`. It does not mean that a check blocks a feature for a
-  missed share, that anything fails or waits where the baseline did not shrink, or that all work goes to cleaning:
-  some of a project's own work goes on in every state. What is hard, in every state, is "Never worse" and that the
-  measures run on every pull request, so the state is always current. Reason: a codebase already in standard needs
-  little auditing, one in debt gives cleaning most of its work for a time, and neither should rest on someone
-  remembering to measure. Held by the shape check and by the scheduled look, which opens the tasks; the share by no
-  check, on purpose.
+  The numbers are first guesses, which use tunes. The one condition that changes the state: the project's owner names it
+  in one line of the manifest, its *dose*, and is not asked to. The trigger is the scheduled look
+  (`roles/orchestrator.md`): it keeps one issue for the cleaning the state makes due and one for each audit that is due,
+  each a task an agent takes alone, and the orchestrator hands out lanes by the share, to the cleanups alone that
+  "Choose work before starting builders" (`tasks/planning.md`) chooses, the share left unspent where it chooses none
+  (#2043.1). The share is shown: the cleaning issue says what the lane got, of the changes of the last 30 days those
+  that lowered the baseline, against its target. In debt the baseline is smaller at each audit than at the last; where
+  an audit comes due by its days and it is not, the look labels the audit's issue `needs-owner`, which, where the share
+  went unspent because that rule chose no cleanup, shows the owner the debt and asks no word to leave it so. It does not
+  mean that a check blocks a feature for a missed share, that anything fails or waits where the baseline did not shrink,
+  or that all work goes to cleaning: some of a project's own work goes on in every state. What is hard, in every state,
+  is "Never worse" and that the measures run on every pull request, so the state is always current. Reason: a codebase
+  already in standard needs little auditing, one in debt gives cleaning most of its work for a time, and neither should
+  rest on someone remembering to measure. Held by the shape check and by the scheduled look, which opens the tasks; the
+  share by no check, on purpose.
 - **How cleaning is done.** By default a cleaning task is a small pull request that proves, by the project's tests,
   that behaviour is unchanged, and takes what it mended out of the baseline; a fault the tests' strength baseline lists
   is mended by a test that catches it, and taken out by `core/scripts/strength.mjs --lower <its file>`. Its builder

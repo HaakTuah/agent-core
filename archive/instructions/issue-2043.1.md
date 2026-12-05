@@ -14,4 +14,5 @@ The index, and how an item is written: `archive/instructions.md`.
      and case proposals (#2021) while what the projects got stood unmeasured (#1962). It stands behind "Choose work
      before starting builders" in `tasks/planning.md`, the lines it lets start in "One at a time orders the merges,
      not the building" there, and the word "chosen" in "A new lane only where it merges sooner" in
-     `roles/orchestrator.md`, whose cleaning share goes only to a cleanup the rule chooses.
+     `roles/orchestrator.md`, whose cleaning share goes only to a cleanup the rule chooses, as "The state of a
+     codebase sets the dose" in `tasks/cleaning.md` now says.

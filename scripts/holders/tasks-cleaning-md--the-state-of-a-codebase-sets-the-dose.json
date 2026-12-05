@@ -1,4 +1,5 @@
 {
   "rule": "tasks/cleaning.md: The state of a codebase sets the dose",
+  "behind": ["#2043.1"],
   "holder": "check: scripts/look.mjs, in part"
 }
