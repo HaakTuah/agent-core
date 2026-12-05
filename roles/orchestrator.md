@@ -64,7 +64,7 @@ nothing yet.
   - sync the core in a routine lane;
   - run the scheduled look, which does nothing more where it ran less than 20 hours before;
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
-  - turn back on any scheduled workflow GitHub switched off for want of activity;
+  - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);
   - start free lines, plan what is new in the *progress file* (`tasks/planning.md`);
   - once an open idea has waited a week with no verdict of the stand-in's, call the stand-in.
 - **The scheduled look:** once a day, `core/scripts/look.mjs` keeps one issue, labelled `by:look` and `queued`
@@ -91,14 +91,15 @@ nothing yet.
   bound to it.
   - It first checks that the session cleaned up and does so for one that could not.
   - Never deleted; never one the owner works in or that waits only on the owner's yes.
-- **A new lane only where it merges sooner** (#702). By default each independent entry chosen (`tasks/planning.md`) gets
-  a lane, cleaning its share by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most
-  while in debt, a quarter while paying down. Where a PR opened now could not merge before the wait ahead is over (the
-  ready PRs times a merge's time: `core/scripts/merge-line.mjs --measure`), it starts none and keeps its builders on the
-  line: the next few kept ready, what makes a merge faster, long or blocked work others wait on. It does not mean a
-  session idles where a lane would speed things up, that a bug waits, nor that an entry the owner asked for waits for
-  cleaning's share, a target the look shows. Reason: a PR opened behind a day of line cannot merge for a day, goes stale
-  and starts runs that hold the front back; a share nobody hands out is never got. Held, in part, by that measure.
+- **A new lane only where it merges sooner** (#702). By default each independent entry chosen gets a lane, cleaning
+  its share by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
+  while paying down. Where a PR opened now could not merge before the wait ahead is over (the ready PRs times a
+  merge's time: `core/scripts/merge-line.mjs --measure`), it starts none and keeps its builders on the line: the next few
+  kept ready, what makes a merge faster, long or blocked work others wait on. It does not mean a session idles where a
+  lane would speed things up, that a bug waits, nor that an entry the owner asked
+  for waits for cleaning's share, a target the look shows. Reason: a PR opened behind a day of line cannot merge for a
+  day, goes stale and starts runs that hold the front back; a share nobody hands out is never got. Held, in part, by
+  that measure.
 - **One queue-only pull request at a time** (#1413, point 7). By default the orchestrator keeps open at most one pull
   request that changes the *progress file* alone, adding each new line to it. Nothing changes it. It does not mean a
   line waits to gather others. Reason: 47 of the core's 392 pull requests merged from 19 to 26 November 2026 were such,

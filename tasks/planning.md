@@ -71,23 +71,27 @@ and by whoever builds a line in more than one pull request, or design-checks one
   the description check, which holds that the pull request reaching a milestone names it; the sitting itself, by none.
 - **Choose work before starting builders** (#2043, point 1). By default whoever starts builders on the *progress file*'s
   lines starts one only on a line that advances the milestone the file works toward, mends a regression or a bug on
-  `main`, or removes a cost measured to recur (a number a script records, such as a check's wait or a review's rounds)
+  `main`, or removes a cost measured to recur on the project's own record (such as a check's wait or a review's rounds)
   worth the builder it takes; of those, first the line that advances most the one outcome the milestone's issue states
   (in the core, the objective of the release's plan, #692's for release 9: the lowest total cost of a merged change at
-  no loss of quality), a follow-up filed during the batch ranked within it. A line of no such kind, such as an ordinary
-  audit finding, a rule with no check or a cleanup that only seems worth doing, stays queued and unstarted, and no word
-  of the owner's is asked to leave it so. The one condition that changes it: an urgent incident (a secret or users' data
-  leaked, a security alert, a check failed on `main`) goes ahead of the batch. The trigger is each start of builders on
-  free lines: the orchestrator at each wake, or with none a builder at its start, chooses from what
-  `core/scripts/queue.mjs` prints before it starts any. It does not mean that filing or queueing an idea costs more,
-  that a line the owner queued leaves the file or its yes is asked again, that a count of rules with no check orders the
-  work (it stays a diagnostic), that work another rule starts by itself waits (a bug: "Bugs don't wait",
-  `roles/shared/inbox.md`; a sync of the core and its steps; the cleaning share of "A new lane only where it merges
-  sooner", `roles/orchestrator.md`), that a line waits where no milestone is named, nor that a session changes the
-  outcome or a budget the owner or the project set: one that finds reason to names it to the owner, the work going on
-  meanwhile. Reason: a recorded decision can stay wanted without deserving the next builder; the core's December state
-  report queued 46 check and case proposals (#2021) while what the projects got stood unmeasured (#1962). Held by
-  nothing yet: which line advances the milestone, and what a measured cost is worth, are readings no file states.
+  no loss of quality), a follow-up filed during the batch ranked among the batch's lines with no word of the owner's. A
+  line of no such kind, such as an ordinary audit finding, a rule with no check or a cleanup that only seems worth
+  doing, stays queued and unstarted, and no word of the owner's is asked to leave it so; the cleaning share of "A new
+  lane only where it merges sooner" (`roles/orchestrator.md`) goes only to a cleanup this rule chooses. The one
+  condition that changes it: an urgent incident (a secret or users' data leaked, a security alert, a check failed on
+  `main`) goes ahead of the batch. The trigger is each start of builders on free lines: the orchestrator at each wake,
+  or with none a builder at its start, chooses from what `core/scripts/queue.mjs` prints before it starts any. It does
+  not mean that filing or queueing an idea costs more, that a line the owner queued leaves the file or its yes is asked
+  again, that a count of rules with no check orders the work (it stays a diagnostic), that a bug or a sync of the core
+  and its steps waits ("Bugs don't wait", `roles/shared/inbox.md`; `roles/shared/work-flow.md`, "Sessions"), that a line
+  waits where no milestone is named, that a line it leaves unstarted counts as one a session can take where a rule asks
+  whether any is left (the core's `AGENTS.md`, "An orchestrator may work the file"; `tasks/tools.md`, "One orchestrator
+  works a queue"), that leaving it so is a session's own choice to save usage ("The pace is the owner's",
+  `roles/orchestrator.md`): this rule is the owner's word, nor that a session changes the outcome or a budget the owner
+  or the project set: one that finds reason to names it to the owner, the work going on meanwhile. Reason: a recorded
+  decision can stay wanted without deserving the next builder; the core's December state report queued 46 check and case
+  proposals (#2021) while what the projects got stood unmeasured (#1962). Held by nothing yet: which line advances the
+  milestone, and what a measured cost is worth, are readings no file states.
 - **One at a time orders the merges, not the building** (#1180). By default the lines a project runs *one at a time*
   are built side by side, each by a builder of its own from `main`, and merge in the *progress file*'s order. Where a
   later line changes a file a line ahead of it also changes, it builds and reviews all of its change now and holds back
@@ -98,11 +102,11 @@ and by whoever builds a line in more than one pull request, or design-checks one
   a line that is only merged after (for example `#1092` and `after #1092`; each "#n" after the word `after`, up to a
   ";", is of the second). The trigger is each wake of the orchestrator, or the start of a builder with no
   orchestrator: it runs `node core/scripts/queue.mjs`, which prints every line free to start, meaning each line whose
-  wait names no open line whose code it needs, and starts a builder for each the rule before chooses not yet in a
-  lane, as many as the rules allow, with no cap on the number beyond the tools' usage and the pace the owner set. It
-  does not mean that two lines' changes to the same file merge out of order, that a line starts a part that needs
-  code not yet merged, or that the script sets a cap. Reason: on 23 November 2026 the chain #1092, #1094 and #1095 was built one link after
-  another at about two hours each, while only #1095's point 4 needs #1092's code; #1134 and #1107 (#1143) had already
+  wait names no open line whose code it needs, and starts a builder for each that "Choose work before starting
+  builders" chooses and is not yet in a lane, as many as the rules allow, with no cap on the number beyond the tools'
+  usage and the pace the owner set. It does not mean that two lines' changes to the same file merge out of order, that
+  a line starts a part that needs code not yet merged, or that the script sets a cap. Reason: on 23 November 2026 the
+  chain #1092, #1094 and #1095 was built one link after another at about two hours each, while only #1095's point 4 needs #1092's code; #1134 and #1107 (#1143) had already
   built beside a line ahead of them and held back their shared edits until it merged; and with what a line waits on
   not saying which kind of wait it is, the number of builders was guessed, and the guess was taken as a cap. Held by
   `scripts/queue.mjs`, its test reading both forms; that lines merge in order, by "Ready pull requests merge in a line"

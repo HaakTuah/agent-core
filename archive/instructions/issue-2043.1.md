@@ -12,5 +12,6 @@ The index, and how an item is written: `archive/instructions.md`.
      The owner asked that the core get the most from the usage spent on it, without spending slowly: a recorded
      decision could stay wanted without deserving the next builder, and the December state report had queued 46 check
      and case proposals (#2021) while what the projects got stood unmeasured (#1962). It stands behind "Choose work
-     before starting builders" in `tasks/planning.md`, and the word "chosen" in "A new lane only where it merges
-     sooner" in `roles/orchestrator.md`.
+     before starting builders" in `tasks/planning.md`, the lines it lets start in "One at a time orders the merges,
+     not the building" there, and the word "chosen" in "A new lane only where it merges sooner" in
+     `roles/orchestrator.md`, whose cleaning share goes only to a cleanup the rule chooses.
