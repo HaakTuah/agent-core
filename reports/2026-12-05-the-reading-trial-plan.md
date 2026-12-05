@@ -97,10 +97,12 @@ no other path but the mends below. Each setup is a branch, `trial/692-A` to `tri
 
 **The mends a hiding needs** (a correction of 5 December 2026, on #2151). A setup that hides rules carries, beside its
 moves, the mends of *S*'s own tests and test kit (`tests/`, `scripts/steps-kit.mjs`) that *S*'s checks need to pass with
-those rules hidden: a test that reads a hidden rule's text finds it in step 4's place, and the test kit copies that
-place into its scratch projects where it stands. Each is listed in its setup's pull request. They change nothing a
-session reads at its start and no check's verdict on a builder's work, so every setup still runs *S*'s code in what it
-does. C and D take the same, and step 9's lists reproduce them.
+those rules hidden: a test that reads a hidden rule's text finds it in step 4's place or reads a line that stays in
+its file in its place, and the test kit copies that place into its scratch projects where it stands. Each is listed in
+its setup's pull request. They change nothing a session reads at its start and no check's verdict on a builder's work,
+so every setup still runs *S*'s code in what it does. C and D take the same, and step 9's lists reproduce them. One
+property of B is *S*'s code, kept as the setup keeps it, and named for the record's reading: *S*'s copies check reads
+no `hidden/`, so on B a copy of a hidden rule's text is not caught as a copy.
 
 | Setup | What it holds | Its rules read at a start | Built by |
 | --- | --- | --- | --- |
