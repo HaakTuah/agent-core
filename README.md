@@ -66,7 +66,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   "content put where its readers must read past it" (`roles/shared/review-guidelines.md`). What a cap decides, and when one
   may rise: `core-changes/rules.md`, "The size caps keep the rules lean and decide nothing else".
 - **What holds each rule:** a check that fails where it is broken, a staged case, or the scheduled audit
-  (`scripts/holders/`, an entry for each rule, which names too the archive's items behind it); the rules with none are listed in the core's monthly state report (`scripts/holders.mjs`).
+  (`scripts/holders/`, an entry for each rule, which names too the archive's items behind it and the moment it reaches a session); the rules with none are listed in the core's monthly state report (`scripts/holders.mjs`).
   A project's own rules are read the same way, against its list `checks/holders.json`, and those with none listed in
   its own monthly state report, failing nothing (`node core/scripts/holders.mjs --own`; `core-changes/holders.md`'s "A project's own
   rules name what holds them"), where the session that takes that report also answers whom each rule is about, in the
