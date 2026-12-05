@@ -41,7 +41,7 @@ const finding = (at, who = { login: "chatgpt-codex-connector[bot]", type: "Bot" 
 const open = { ...done, has_any_findings: true, has_unresolved_findings: true };
 // the mend of each status that asks for a review posted names who posts it, the actor first (#395)
 // (and what the posted review carries: its kind, the whole SHA it read, and its two lines of counts; #403)
-const POSTS = "reviews, posts Security review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.";
+const POSTS = "reviews, opens: Security review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.";
 const CHECKS = `Mend: reviewer ${POSTS}`;
 const OWN = `Mend: your reviewer ${POSTS}`;
 const NOT_FOUND = `Codex open finding hidden. ${CHECKS}`;
@@ -452,7 +452,7 @@ try {
   ok(JSON.stringify(run({ ...pull, draft: true }, [])) === "{}", "a draft prints nothing to mark");
   ok(run(pull, [[real(REAL_CLEAN.replace("codex-review-state:v1", "codex-review-state:v2"))]]).warning === UNREAD && run(pull, [[real(REAL_CLEAN)]]).warning === undefined, "run as the workflow runs it, it prints the warning beside the status, for the workflow to show");
   // ---- the code-review status's verdict folded in (#1339): the status a ruleset requires passes only where that one does ----
-  const NONE = "no code review. Mend: a fresh reviewer posts Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.";
+  const NONE = "no code review. Mend: a fresh reviewer opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.";
   const passed = { sha: HEAD, done: true, why: "a security review is posted" };
   const shortWhy = { sha: HEAD, done: false, why: "Codex's code review of aaaaaaa is still running. Mend: wait for it" };
   // (whys whose whole form, "code-review waits: " and all, is 112 and 127 characters: past the budget that leaves room for

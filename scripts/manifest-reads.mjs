@@ -119,7 +119,7 @@ export function listOf(line) {
   const ticks = body.includes("`");
   // (the tail is a full stop and the blanks after the list, or the blanks alone; each blank read once)
   const [, list, tail] = (ticks ? /^(.*`)([^`\n\r\u2028\u2029]*)$/u : /^((?:[^\S\n\r\u2028\u2029]*[^\s.]|[^\S\n\r\u2028\u2029]*\.(?!\s*$))*(?:[^\S\n\r\u2028\u2029]+(?=\.\s*$))?)(\.?\s*)$/u).exec(body);
-  const raws = ticks ? [...list.matchAll(/`([^`\n]*)`/gu)].map(m => m[1]) : list.split(/\s*,\s*(?:and\s+)?|\s+and\s+/u);
+  const raws = ticks ? [...list.matchAll(/`([^`\n]*)`/gu)].map(m => m[1]) : list.split(/(?:(?<!\s)\s+)?,\s*(?:and\s+)?|(?<!\s)\s+and\s+/u);
   const items = raws.map(raw => ({ raw, name: (m => m && `${m[1]}.md`)(MODULE_NAME.exec(raw.trim())) }));
   return items.length && (ticks || items.every(i => i.name)) ? { head, list, tail, ticks, items } : null;
 }
@@ -189,7 +189,7 @@ export function placed(manifest, places) {
   // lines, and the line to confirm made a paragraph of its own after theirs, so the kit's paragraph stays as it writes it)
   const add = (head, what) => {
     const i = lines.findIndex(l => l.startsWith(head));
-    if (i >= 0) { lines[i] = `${lines[i].replace(/\.?\s*$/u, "")}, ${what}.`; return; }
+    if (i >= 0) { const t = lines[i].trimEnd(); lines[i] = `${t.endsWith(".") ? t.slice(0, -1) : t}, ${what}.`; return; }
     let after = at;
     if (head === CONFIRM) while ((lines[after + 1] ?? "").trim()) after++;
     else while (/^Not taken:/u.test(lines[after + 1] ?? "")) after++;

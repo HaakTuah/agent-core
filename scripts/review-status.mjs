@@ -19,14 +19,15 @@ import { own } from "./own-mend.mjs";
 export const NEW_LINE = "⏎";
 export const form = kind => [`${kind} review: <whole SHA>`, "Blocking findings: N.", "Other findings: M."].join(NEW_LINE);
 const FORM = form("Security");
-export const CHECKS = `reviewer reviews, posts ${FORM}`;
+const POSTS = "opens: "; // (the review line opens the comment, before any opener line: review-writers.mjs reads a body that begins with it)
+export const CHECKS = `reviewer reviews, ${POSTS}${FORM}`;
 export const HIDDEN = own`Codex open finding hidden. Mend: ${CHECKS}`;
 export function mendsFor(read) {
   const app = read.unread === true || (read.review !== null && typeof read.review === "object");
   // (one begun gets about 30 minutes, one not begun about 5: point 3)
   const begun = RUNNING.includes(read.review?.status);
   return app ? { post: CHECKS, none: `wait ${begun ? "30 min for Codex's" : "5 min"}; then the fallback reviewer reviews, posts one` }
-    : { post: `your reviewer reviews, posts ${FORM}`, none: "your security reviewer reviews; with Codex's app, the fallback reviewer after 5 min" };
+    : { post: `your reviewer reviews, ${POSTS}${FORM}`, none: "your security reviewer reviews; with Codex's app, the fallback reviewer after 5 min" };
 }
 export const CONTEXT = "security-review";
 

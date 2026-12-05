@@ -181,7 +181,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - the files an agent tool takes its instructions from (`GEMINI.md`, an entry file, each file of a tool's folders), as
      the work tree and a pull request's base hold them: read by the copies, pointer and entry-file checks
      (`scripts/copies.mjs`, `scripts/pointers.mjs`, through `scripts/rule-files.mjs`, and `scripts/entry-files.mjs`, an
-     entry file's front matter by the YAML reader, `scripts/parse-yaml.mjs`);
+     entry file's front matter, found by `scripts/front-fence.mjs`, by the YAML reader, `scripts/parse-yaml.mjs`);
      limits: 1 MB of a file, past which it is not read, 4,096 characters of an entry file's front matter, past which it fails as
      not read for certain, 40 links followed from one path, and of the copies check's code
      8 MB of a file, of its prose 1 MB, and 256 MB of each of its two runs, a file counted once however many links lead
@@ -286,14 +286,25 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
      runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
-   - a replay's folder, which the session that rebuilds a merged pull request writes in, and the blind packets' folder,
+   - a replay's folder, which the session that rebuilds a merged pull request or builds a queue line writes in, and the
+     blind packets' folder,
      which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each
      `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
      field read has its shape (`scripts/replay-record.mjs`: a number, whole commit names, a setup's letter, words; a
      key's letters V to Z, each mapped to the merged change or a setup, none twice) and a record's setup and number
-     are its folder's name and its base its merge's first parent in the core's clone, else named not read, a folder's
-     name printed with its control characters written out; a review and
-     a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
+     are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base for setup A
+     and for any other the one commit made on it by the name "replay", the copy's origin/main, on its branch's line and
+     the one that branch holds (each checked against the copy's own refs, which its session can move, so a session that
+     forges its start and moves them too can still show its setup's change blind, until step 3's reader makes each
+     start again from its base and its setup's list), and every build of one pull request or queue line on one base and
+     briefed with one text (its SHA-256), else named not read and left out of the blind packets, a folder's name printed
+     with its control characters written out; the brief that `--brief` gives `--setup` or `--line`, which
+     `--write-brief` makes once for every setup: a file of at most 1 MiB with no second name, outside every git
+     repository as git itself tells, so never a copy's own, read through the one reader and taken only where its first
+     line is the build's; the commit `--staged` gives the staged cases' clone as its origin/main: one on the line of
+     main or of a setup's branch (`trial/692-A` to `-D`) as the trial's clone knows them, never one trusted by its
+     author's name (a setup's branch, unlike main, has no ruleset, so any session with a write sign-in can push one:
+     the trial stages a setup at the commit its reviewed pull request names, which nothing checks); a review and a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
      given to the reading, else the base's quick check, and it runs in a detached worktree on a home of its own, with
      only the environment names `scripts/replay-run.mjs` keeps, its packages installed from that home, so no program
      of the folder's starts for it, npm given empty global and user settings, and only where their folder leads
@@ -304,7 +315,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      keeps the reader's sign-ins out by accident alone and is no isolation: the checks run as the reader's own account,
      so they can read what it can, reach the network and leave a process running past their limit, and `--read` runs
      only where the rebuild's code may run with whatever that account holds (floor rule 18); hostile tests:
-     `tests/replay-test.mjs`.
+     `tests/replay-test.mjs`, `tests/replay-setups-test.mjs`.
    - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
      a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
      anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
