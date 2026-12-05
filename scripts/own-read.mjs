@@ -51,9 +51,12 @@ export function named(file, root) {
 export const CORE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const coreText = (file, options = {}) => readOwn(path.join(CORE_ROOT, file), { ...options, root: CORE_ROOT });
 
-/** What the script was given on its standard input, as text: at most `bound` bytes (64 mebibytes, so that a hook's whole
- *  input is read), else it throws. `from`, the descriptor read, is the standard input's where none is given. */
-export function inputText({ bound = 64 * MIB, from = 0 } = {}) {
+/** The bound on a standard input: 64 mebibytes, so that a hook's whole input is read (the hooks that run alone write it
+ *  again, each held in step by its test). */
+export const STDIN = 64 * MIB;
+/** What the script was given on its standard input, as text: at most `bound` bytes (STDIN), else it throws. `from`, the
+ *  descriptor read, is the standard input's where none is given. */
+export function inputText({ bound = STDIN, from = 0 } = {}) {
   const text = readAtMost(from, bound);
   if (text === null) throw Object.assign(new Error(`the standard input is past ${bound} bytes, and is not read`), { code: "ENOTOWN" });
   return text.toString("utf8");

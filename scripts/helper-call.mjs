@@ -90,6 +90,29 @@ export function firstTry(input, dir = os.tmpdir()) {
   try { fs.writeFileSync(mark, "", { flag: "wx" }); return true; } catch { return false; }
 }
 
+// The most of the hook's input read: HOOK_BYTES bytes, the core's shared reader's bound on a standard input
+// (scripts/own-read.mjs, STDIN), written again here, since this text imports nothing beside it (a test holds the two
+// in step); past it, the call goes on unread. It is held to no depth: only the call's own fields are taken, as text,
+// nothing beneath them is walked, and the parse reads a nested value without recursion. Its first HOOK_BYTES + 1 bytes are
+// read at most, so one past HOOK_BYTES is known by its length and never held whole; null where it is past or cannot be read.
+export const HOOK_BYTES = 64 * 1024 * 1024;
+export function inputText(fd = 0) {
+  const chunks = [];
+  let total = 0;
+  try {
+    while (total <= HOOK_BYTES) {
+      const chunk = Buffer.alloc(Math.min(1 << 16, HOOK_BYTES + 1 - total));
+      let n;
+      // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
+      try { n = fs.readSync(fd, chunk, 0, chunk.length, null); } catch (e) { if (e.code === "EOF") break; throw e; }
+      if (n === 0) break;
+      chunks.push(chunk.subarray(0, n));
+      total += n;
+    }
+  } catch { return null; }
+  return total > HOOK_BYTES ? null : Buffer.concat(chunks).toString("utf8");
+}
+
 // Run as a program (also when node is given this text itself, with no file: the hook runs main's copy that way). The
 // exit code is set rather than exited with, so the reason reaches stderr whole.
 // Asked here as started.mjs asks, since this text imports nothing beside it.
@@ -99,7 +122,8 @@ if (direct()) {
   else {
     let why = null;
     const own = type => defines(process.env.CLAUDE_PROJECT_DIR || process.cwd(), type);
-    try { why = refusal(fs.readFileSync(0, "utf8"), own, firstTry); } catch { /* no input to read: the call goes on */ }
+    const text = inputText();
+    if (text !== null) why = refusal(text, own, firstTry); // (no input to read, or one past HOOK_BYTES: the call goes on)
     if (why) { console.error(why); process.exitCode = 2; }
   }
 }
