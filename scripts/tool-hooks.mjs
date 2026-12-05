@@ -527,8 +527,9 @@ function pushesIn(words) {
 // fills, and the push word is read too with the quotes and the fills of the program that runs the text taken out; a word
 // that no name's character goes on from, so one a redirection or a quote ends (`push>x`, `push"`) is read too, and a
 // dash before it only after git's own name)
-const SCRIPT_SHORT = new Map([["env", /^-[A-Za-z]*?S/u], ...["su", "runuser", "script", "flock", ...SHELLS].map(p => [p, /^-[A-Za-z]*?c/u]),
-  ...["ssh", "scp", "sftp"].map(p => [p, /^-[A-Za-z]*?o/u]), ["rsync", /^-[A-Za-z]*?e/u]]);
+const SCRIPT_SHORT = new Map(/** @type {[string, RegExp][]} */ ([["env", /^-[A-Za-z]*?S/u],
+  ...["su", "runuser", "script", "flock", ...SHELLS].map(p => [p, /^-[A-Za-z]*?c/u]),
+  ...["ssh", "scp", "sftp"].map(p => [p, /^-[A-Za-z]*?o/u]), ["rsync", /^-[A-Za-z]*?e/u]]));
 const OPTION = /^-[\w-]/u, PUSH_WORD = /(?:(?<![\w.-])|(?<=(?:^|[^\w.-])git-))(?:push|send-pack)(?![\w.-])/u;
 const readsAs = w => {
   const bare = w.replace(/\$?["']|\\/gu, "");
