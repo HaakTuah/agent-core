@@ -536,10 +536,16 @@ const readsAs = w => {
   return [w, bare, bare.replace(/\$\{(?:[^}$]|\$(?!\{))*\}|\$\((?:[^)$]|\$(?!\())*\)|`[^`]*`|\$\w+/gu, "")];
 };
 // (for each word, the word of the program it is given to: its command's, or the wrapper's whose options it stands
-// among, carried along in one pass)
+// among, or a program that runs a joined script standing past its command's word (`sudo -u me env …`, `xargs sh …`),
+// save among the words of a command that only touches data or of git's, as `envAt` reads `env`, carried along in one
+// pass)
 function programsOf(words, heads) {
   const at = [];
-  for (let i = 0; i < words.length; i++) at.push(heads[i] >= 0 ? heads[i] : WRAPS.has(nameOf(words[i])) ? i : at[i - 1] ?? -1);
+  for (let i = 0; i < words.length; i++) {
+    const head = heads[i], before = at[i - 1] ?? -1, name = nameOf(words[i]);
+    const runs = head >= 0 && head !== i && SCRIPT_SHORT.has(name) && !DATA.has(nameOf(words[head])) && !isGit(words[head]);
+    at.push(runs ? i : head >= 0 ? (head !== i && before > head ? before : head) : WRAPS.has(name) ? i : before);
+  }
   return at;
 }
 const programName = (words, at) => at < 0 ? "" : isGit(words[at]) ? "git" : nameOf(words[at]);
