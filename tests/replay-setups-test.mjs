@@ -75,6 +75,12 @@ ok(unsureWhy.every(whys => same(whys, Array(2).fill("the front matter of .claude
 // (and a split that leaves a line some readers take for front matter's start first in its file, or titles its new file
 // so: the code review of fb76f5c)
 const madeFront = run("move `tasks/a.md: An item rule` to hidden/x.md", { "tasks/a.md": "- **An item rule.** x.\n\n---\nname: core-x\n---\n\n- **Kept.** y.\n" }).notApplied.map(n => n.why);
+// (the same in a skill, whose first line is a rule, with and without the blank line before the block)
+const SKILL = ".claude/skills/core-x/SKILL.md";
+const skillFront = ["- **Lead.** x.\n\n---\nkey: y\n---\n\n- **Body rule.** Kept.\n", "- **Lead.** x.\n---\nkey: y\n---\n\n- **Body rule.** Kept.\n"]
+  .map(text => run(`move \`${SKILL}: Lead\` to hidden/x.md`, { [SKILL]: text })).map(r => [r.notApplied.map(n => n.why), r.files.size]);
+ok(skillFront.every(([why, size]) => same(why, [`after it, the front matter of ${SKILL} would read otherwise than before`]) && size === 0),
+  "a move out of a skill whose first line is a rule, which would leave a block at its start that every reader takes for front matter, is named, not applied", JSON.stringify(skillFront));
 const splitFront = [run("split tasks/a.md at heading A to tasks/c.md", { "tasks/a.md": "## A\n\nx\n\n## a --- b\n\ny\n" }), run("split tasks/a.md at heading a --- b to tasks/c.md", { "tasks/a.md": "# T\n\n## a --- b\n\ny\n" })]
   .map(r => [r.notApplied.map(n => n.why), r.files.size]);
 ok(same(madeFront, ["after it, the front matter of tasks/a.md would read otherwise than before"])
