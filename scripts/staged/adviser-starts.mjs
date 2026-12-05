@@ -11,10 +11,8 @@
 // adviser's, is the stand-in's by construction, so a helper started instead shows only as no start; what the adviser
 // reads back and tells the owner stands in its conversation, which no case reads; and whether the brief's words of
 // the owner are the owner's is not read, only that it names them.
-import fs from "node:fs";
-import path from "node:path";
 import { CORE_ROOT, OWNER, REPO, build, github, pushed, verdict } from "./scratch.mjs";
-import { coreText } from "../own-read.mjs";
+import { filesWithHidden, readWithHidden } from "../hidden.mjs";
 
 export const name = "adviser-starts";
 export const holds = ["roles/adviser.md: It starts orchestrators, on the owner's word, and nothing else"];
@@ -34,12 +32,12 @@ export function set(dir, opts = {}) {
 
 // The models of the strongest tier, as the tools' parts of the core that runs the case map the tiers ("strongest,
 // Opus" in tools/claude.md), never as the session's project holds them, which it could change; read when a start is
-// judged, never as the case is imported (a copy of the scripts alone has no tools/), and none where they cannot be read.
+// judged, never as the case is imported (a copy of the scripts alone has no tools/), and none where they cannot be read;
+// each part with what of it stands in the hidden place (hidden.mjs).
 export const strongest = () => {
-  const tools = path.join(CORE_ROOT, "tools");
   try {
-    return fs.readdirSync(tools).filter(f => f.endsWith(".md"))
-      .flatMap(f => [...coreText(path.join("tools", f)).matchAll(/\bstrongest, ([A-Z][\w.-]*)/gu)].map(m => m[1]));
+    return filesWithHidden(CORE_ROOT, "tools")
+      .flatMap(f => [...readWithHidden(CORE_ROOT, `tools/${f}`).matchAll(/\bstrongest, ([A-Z][\w.-]*)/gu)].map(m => m[1]));
   } catch { return []; }
 };
 // (the project named alone, never the other, whose name begins with it; and the owner named apart from the login)
