@@ -1,5 +1,5 @@
 // Tests the measure of when each line of what a session reads applies (scripts/applies.mjs; #692, point 1): a file's
-// blocks, their keys, the slots read from the README, what a block counts as for a repository, the sums, each kind's
+// blocks, their keys, the slots read from the README, what a block counts as for a repository, the sums, a tag that names no block, each kind's
 // and fact's lines outside a file of its own against the mark of #692's point 3, each file whose lines are for two
 // places, to be split (point 5), a builder's start in a project against the mark of point 4, the core's reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
 // each with its mend. Run by the core's tests workflow (.github/workflows/tests.yml).
@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, placeOf, RENDER_MARK, renderLine, report, slots, splitLine, splits, TAG, verdict } from "../scripts/applies.mjs";
+import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, placeOf, RENDER_MARK, renderLine, report, slots, splitLine, splits, staleTags, TAG, verdict } from "../scripts/applies.mjs";
 import { markdownReader } from "../scripts/markdown.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -47,6 +47,8 @@ const ka = blocks(files["a.md"]).map(x => x.key);
 const tags = { "a.md": { [ka[0]]: "always", [ka[1]]: "always", [ka[2]]: "core" } };
 const s = measure(["a.md", "b.md"], f => files[f], tags, ["project"], ["progress file"], md);
 ok(s.blocks === 4 && s.tagged === 3 && same(s.untagged, [["b.md", blocks(files["b.md"])[0].key]]), "both counts are given, the blocks the files hold beside those tagged, and each untagged block is named by file and key");
+const stale = staleTags({ ...tags, "a.md": { ...tags["a.md"], "0000000000": "core" }, "gone.md": { [ka[0]]: "always" }, "c.md": "always" }, ["a.md", "b.md"], f => files[f], md);
+ok(same(stale, ["a.md 0000000000", `gone.md ${ka[0]}`]), "a tag whose key names no block of its file, or whose file is not read, is named stale by file and key, and the tags that name a block are not", JSON.stringify(stale));
 ok(s.bytes === Buffer.byteLength(files["a.md"] + files["b.md"]) && s.byVerdict["not about it"] === Buffer.byteLength("- a core line\n") && s.byVerdict.placeholder === Buffer.byteLength("- a *progress file* line\n") && s.byTag.core === s.byVerdict["not about it"],
   "the bytes are summed under each tag and each verdict, for the repository's profile");
 ok(line("x", measure(["a.md"], f => files[f], tags, ["project"], ["progress file"], md)) === "x: 0.0 KB in 1 files; blocks 3, tagged 3; applies 0.0 KB, placeholder 0.0 KB, not about it 0.0 KB (89% of it either); always 0.0 KB, core 0.0 KB",
@@ -142,6 +144,10 @@ ok([none, bad, gone, half, otherHalf].every(r => r.status === 1 && mended(r.stde
   "with no tags file, one not there, one that is no JSON, or --is or --manifest without the other, it fails with its mend", [none, bad, gone, half, otherHalf].map(r => r.stderr).join("\n"));
 const empty = run(path.join(tmp, "empty.json"));
 ok(empty.status === 1 && mended(empty.stdout, { from: root }) && /FAIL: \d+ blocks have no tag/u.test(empty.stdout) && empty.stdout.includes("Profile: core"), "a block left untagged fails the measure, with its mend and the keys", empty.stdout.slice(-400));
+fs.writeFileSync(path.join(tmp, "left.json"), JSON.stringify({ core: ["core"], tags: { "roles/builder.md": { "0000000000": "always" } } }));
+const left = run(path.join(tmp, "left.json"));
+ok(left.status === 1 && mended(left.stdout, { from: root }) && /FAIL: 1 tags name no block of the files read/u.test(left.stdout) && left.stdout.includes("  roles/builder.md 0000000000"),
+  "a tag left behind by a block moved or gone fails the measure, with its mend and its file and key", left.stdout.slice(-400));
 fs.writeFileSync(path.join(tmp, "wrong.json"), JSON.stringify({ core: ["core", "Kind:x"], tags: {} }));
 const wrong = run(path.join(tmp, "wrong.json"));
 ok(wrong.status === 1 && mended(wrong.stderr) && wrong.stderr.includes("Kind:x"), "a profile that holds no tag fails, naming it", wrong.stderr);
