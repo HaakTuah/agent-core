@@ -208,15 +208,19 @@ code is held to: `tasks/code-shape.md`.
   that stood, and a mark a pull request raises on a line that stood, for the reviews to read that its why still holds;
   and by the look's reader (`core/scripts/look-split.mjs`), which keeps each such file the default branch changed in
   one issue until it is answered.
-- **A cut or a join lowers the total read** (#469). By default what a change to how the core's rule files are cut
+- **A cut or a join lowers the total read** (#469; #2141). By default what a change to how the core's rule files are cut
   brings down is the sum of what the core's tasks read, each file opened counted as a cost of its own, never one file's
   size: `core/scripts/read-total.mjs` works it out from what the reading script gives each role and kind of task and
   from the last 30 merged pull requests, each read as the kinds of task its changed paths make it. A cut or a join is
   a file the reading script names added with text the base's files held, or taken out with its text standing in
   another; a file of new rules, one taken out whose rules go and a rename are none. Whoever cuts or joins such files
   runs it on the base and on the branch (`--compare`) and shows both in the pull request, which passes three
-  conditions: the sum goes down; no role or kind of task reads more, its extra opens counted; and none loses a file it
-  read before, unless the pull request says why it never needed it, on a line `Never needed:`. It goes both ways: two
+  conditions: the sum goes down; no reader, a role, a kind of task or a merged pull request's, reads more, its extra
+  opens counted; and none loses a file it read before, unless the pull request says why it never needed it, on a line
+  `Never needed:`. Where the floor's or the review guidelines' lines move on the owner's yes to the measure's list, the
+  move named with its issue in `.github/read-total.json`, a merged pull request's reader that reads more only because
+  its case now opens the topic that agreed list names does not fail the move, while every role and kind of task reads
+  less and the sum falls. It goes both ways: two
   files the same readers always open together are joined where the sum goes down by it, and a file of any size that
   several kinds of task open is a candidate, the core's audit's reader being shown those most read first (`--candidates`).
   It does not mean reading is cut by keeping a session from what its task calls for, nor anything in a project, whose
@@ -225,7 +229,8 @@ code is held to: `tasks/code-shape.md`.
   and a project read together. Reason: the lowest total has an optimum, since each file opened is a call and one more
   file a session can miss. Held by `read-total.mjs --compare` in the core's size workflow, which fails a cut or a join
   where a condition fails, and any pull request whose tree's path patterns run past the total read's budget of steps,
-  and by the state report, which gives the sum beside the last one's.
+  and by the state report, which gives the sum beside the last one's; that every role and kind of task reads less in an
+  agreed move, rather than no more, by nothing yet.
 - **A role's start holds what any of its tasks can break** (#469). By default a line of a file a role reads at its
   start, as `scripts/reading.mjs` gives it, stays there only where any task of that role can break it, the test the
   floor's own file keeps; a line only some kinds of task can break moves to a module read when a task calls for it.
