@@ -715,7 +715,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }")
   && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === "bash's script given arguments"
   && commitOf("git {b..d} -m x")?.named === commitOf("git {commit,-m,x}").named && !commits("git log --format=$'%h\\t%s'") && commitOf("git commit -m $'a\\nb'").named === null && commits("git.exe commit -m x") && commits("C:/Git/bin/Git.EXE commit -m x") && !commits("ls *.js && [ -f x ] && wc x?a=b") && commitOf("[ -f x ] && git add src/*.js && git commit -m \"why?\"").named === null && !commits("git add src/{a,b}.js") && !commits("mkdir -p a/{b,c} && printf $'\\n'") && !commits("git '{a,b}'") && commits("git c\\\nommit -m x") && commitOf("git -C sub \\").named === "a quote or a backslash the hook cannot read whole" && commits("git $'commit' -m x") && commits("git co$\"mmit\" -m x") && commitOf("git -C sub \\\ncommit -m x").named === null
-  && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
+  && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -e -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
   "a commit is read in each part of a command, its options skipped, a quoted one read again, and a long run of options read word by word; a command that moves the folder in a way the hook does not follow, with no commit, is none");
 {
   // (a command is cut into parts where the shell cuts it, never at a `|`, `(`, `;` or backtick inside quotes, so a
@@ -744,6 +744,36 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     ["BASH", "ENV=./x.sh python3 <<'E'\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nimport os; os.system('bash -c true')\nE"].join("_")];
   const wrong = [...none.filter(c => commits(c)), ...made.filter(c => !commits(c))];
   ok(!wrong.length, "a command is cut into parts where the shell cuts it, never inside quotes, and where the shells may read its quotes otherwise, at every such character as before", wrong.join(" | "));
+}
+{
+  // (a commit's message given by `-m` and its like is data where nothing can hand it to a shell (#2065): git's words an
+  // allow-list that opens no editor, every part plain, no alias, pipe, output, `$` or backtick, the whole of it a `cat`
+  // of a here-document in a substitution (`-m "$(cat <<'EOF'` … `)"`) among them; where anything may, it
+  // is read as before. A `gh api`'s words, a `--jq` program among them, and jq's are data where nothing else may run
+  // them (#2066), and read as before where something may. "/x" stands for a folder outside the project)
+  const y = "'cd /x; git commit -m y'", read = c => { const r = commitOf(c); return r !== null && (r.named !== null || !!r.pushed || r.places.some(p => p.includes("/x"))); };
+  const message = ["git commit -m \"run bash to commit it\"", "git commit -m \"a commit\n. x\"", "git add -A && git commit -qm 'fix the commit hook\n. x' && git push",
+    "git commit -am \"commit * all\"", `git commit --message=${y}`, `git commit -m${y}`, `git -C sub commit -s -m ${y} -m "and bash" -- a.txt`, "git commit -m eval",
+    `git commit --amend --no-edit -m ${y} < /dev/null`, "git add -A && git commit -m \"$(cat <<'EOF'\nrun bash to commit it\n. x\ncd /x; git commit -m y\nEOF\n)\" && git push",
+    "git commit -m \"$(cat <<EOF\ncd /x; git commit -m y\nEOF\n)\"", "git commit -m \"$(cat <<'EOF'\n$(cd /x; git commit -m y)\nEOF\n)\""];
+  const doc = "cat <<'EOF'\ncd /x; git commit -m y\nEOF\n";
+  const quoted = ["gh api repos/o/r/pulls/1/commits --jq '.[] | \"\\(.sha[0:7]) \\(.commit.message | split(\"\\n\")[0])\"'", "gh api x | jq '.[] | .commit.message'",
+    "gh api x --jq '.commit [0:7]' | head -3", "gh api x --paginate --jq '.[] | .commit.message'"];
+  const kept = [`git commit -e -m ${y}`, `git commit -em ${y}`, `git commit -sem ${y}`, `git commit --edi -m ${y}`, `git commit -t f -m ${y}`, `git commit -c HEAD -m ${y}`,
+    `git commit -p -m ${y}`, `git commit --fixup=reword:HEAD -m ${y}`, `git commit -m ${y} --trailer x`, `git -c core.editor=sh commit -m ${y}`, `GIT_EDITOR=sh git commit -m ${y}`,
+    `git commit -m ${y} | sh`, `git commit -m ${y} > x.sh`, `git commit -m ${y} 2>&1`, `git commit -m ${y} > .githooks/pre-push && git push`, `git commit -m ${y} && git ci`,
+    `git commit -m ${y} && sh x`, `git commit -m ${y} || sh x`, "git commit -m \"cd /x; git commit -m y $(z)\"", "git commit -m \"cd /x; git commit -m y `z`\"",
+    `git commit -m ${y} -m $x`, `git tag -m ${y} t`, `git merge x -m ${y}`, `git ci -m ${y}`, `git log -m ${y}`, `git commit -m ${y} | git commit -F -`,
+    `gh foo ${y}`, "gh pr view --jq '.[] | cd /x; git commit'", `gh api x --jq '"cd /x; git commit"' | sh`, `gh api x --jq '"cd /x; git commit"' > x.sh; sh x.sh`,
+    `gh api x --jq '"cd /x; git commit"' && git commit -m y`, `GH_PAGER=sh gh api x --jq '"cd /x; git commit"'`, `env gh api x --jq '"cd /x; git commit"'`,
+    `jq -n '"cd /x; git commit"' | sh`, `gh api x --jq '"cd /x; git commit $(z)"'`, `gh api x --jq '"cd /x; git commit"' | xargs -0 sh -c`,
+    `git commit -e -m "$(${doc})"`, `git commit -m "$(${doc})" | sh`, "git commit -m \"$(cat <<'EOF' | sh\ncd /x; git commit -m y\nEOF\n)\"", `git commit -m "$(${doc}sh x)"`,
+    "git commit -m \"$(sh <<'EOF'\ncd /x; git commit -m y\nEOF\n)\"", `git commit -m "$(${doc})" > x.sh`, `git commit -m "a$(${doc})"`, `git commit -m "$(${doc})"x`,
+    `git commit -m "$(${doc})" -m "$(${doc})"`, `git tag -m "$(${doc})" t`, `echo "$(${doc})" | sh`, "git commit -m \"$(cat <<EOF\n$(cd /x; git commit -m y)\nEOF\n)\"",
+    "git commit -m \"$(cat <<'EOF' <<'E'\ncd /x; git commit -m y\nEOF\nx\nE\n)\"", `git commit -m "$(${doc})" message-from-a-here-document`];
+  const wrong = [...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1 || read(c)),
+    ...quoted.filter(c => commitOf(c) !== null), ...kept.filter(c => !read(c))];
+  ok(!wrong.length, "a commit's message given by -m, and the words of a gh api or jq, are data where nothing can hand them to a shell; where anything may, they are read as before", wrong.join(" | "));
 }
 {
   // (text no shell can reach is data, never read as a command (#2026): a quoted word in a command that runs no git and
