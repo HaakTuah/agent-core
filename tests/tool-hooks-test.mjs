@@ -1013,24 +1013,6 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   ok(!unread.length, "a here-document's text beside a `.` that may be its command's word is read as a script's, its moves followed", unread.join(" | "));
   const wrong = [...data.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1), ...kept.filter(c => !read(c))];
   ok(!wrong.length, "text no shell can reach, a quoted word given to what only prints, a commit's message on its input or what cat prints, is data; where anything may hand it to a shell, it is read as before", wrong.join(" | "));
-}
-{
-  // (a command that records nothing passes, and a commit's message is read as its text however it is given (#2161): a
-  // pattern in a gh api's route, a `cat` that is the whole command, a here-document's message beside a pipe or a git
-  // that prints; a pattern that may be a redirection's target or an option of `test`, a $'…' quote, a program run after
-  // the `cat`, or a message that holds a commit, is read as before)
-  const read = c => { const r = commitOf(c); return r !== null && (r.named !== null || !!r.pushed || r.places.some(p => p.includes("/x"))); };
-  const passes = ["gh api repos/o/r/commits?per_page=5 --jq '.[] | {sha: .sha[0:7], m: .commit.message}'", "cat > notes.txt <<'EOF'\nrun \"git commit\" then {a,b}\nEOF",
-    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF"];
-  const said = "Fix the gate (see #1).\n\nNext: push.";
-  const message = [`git commit -F - <<'EOF' 2>&1 | tail -3\n${said}\nEOF`, `git commit -q -F - <<'EOF' && git log --oneline -1\n${said}\nEOF`,
-    `git commit -m "$(cat <<'EOF'\n${said}\nEOF\n)" 2>&1 | tail -3`, `git commit -m "$(cat <<'EOF'\n${said}\nEOF\n)" && git log --oneline -1`];
-  const kept = ["echo 'cd /x; git commit -m y' > ?ead; head x", "test -* 'a[x]' && echo 'cd /x; git commit -m y'", "echo x?y $'\\x27' 'cd /x; git commit -m y'",
-    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF\nmake", "git commit -F - <<'EOF' 2>&1 | tail -3\ncd /x; git commit -m y\nEOF",
-    "git commit -m \"$(cat <<'EOF'\ncd /x; git commit -m y\nEOF\n)\" | tail -1"];
-  const wrong = [...passes.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1),
-    ...kept.filter(c => !read(c))];
-  ok(!wrong.length, "a command that records nothing passes, and a commit's message given by a here-document is read as -m's is; where a pattern, a quote or a program may reach a shell, it is read as before", wrong.join(" | "));
   // (a `.` or `source` that may be its command's word, behind what may stand before one, is named as a script run
   // before the commit; one that is an argument of a command, `git add .`'s, is not (#2090))
   const behind = ["", "A=1 ", "A='1 2' ", "<f ", "< f ", "0<f ", "<<<'' ", "<<<\"\" ", "<<<$'' ", "time ", "time -p ", "coproc ", "noglob ", "nocorrect ", "repeat 1 ", "command ", "command -p ", "builtin ", "exec ",
@@ -1068,6 +1050,36 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   process.env.PATH = PATH;
   ok(!landed.length && !plain.length, "a file a quiet command writes that is, or reaches, a program, a link or a folder out of the project is read; a plain file, or none yet, is data", `${landed.join(" | ")} || ${plain.join(" | ")}`);
   ok(onPath.every(Boolean), "a file written where PATH holds a folder of the project's, by its path, relative or empty, or one outside the folder the command starts in, is no data", `${onPath}`);
+}
+{
+  // (a command that records nothing passes, and a commit's message is read as its text however it is given (#2161): a
+  // pattern in a gh api's route, a `cat` that is the whole command and writes into the project, a here-document's
+  // message beside a pipe or a git that prints; a pattern that may be a redirection's target or an option of `test`, a
+  // $'…' quote, a program run after the `cat`, a `cat` read again inside a command, one that writes outside the project
+  // or starts outside it, a message that holds a commit, or one beside a program that runs a script, is read as before)
+  const read = (c, away = false) => { const r = commitOf(c, away); return r !== null && (r.named !== null || !!r.pushed || r.places.some(p => p.includes("/x"))); };
+  const passes = ["gh api repos/o/r/commits?per_page=5 --jq '.[] | {sha: .sha[0:7], m: .commit.message}'", "cat > notes.txt <<'EOF'\nrun \"git commit\" then {a,b}\nEOF",
+    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF"];
+  const said = "Fix the gate (see #1).\n\nNext: push.";
+  const message = [`git commit -F - <<'EOF' 2>&1 | tail -3\n${said}\nEOF`, `git commit -q -F - <<'EOF' && git log --oneline -1\n${said}\nEOF`,
+    `git commit -m "$(cat <<'EOF'\n${said}\nEOF\n)" 2>&1 | tail -3`, `git commit -m "$(cat <<'EOF'\n${said}\nEOF\n)" && git log --oneline -1`];
+  const kept = ["echo 'cd /x; git commit -m y' > ?ead; head x", "test -* 'a[x]' && echo 'cd /x; git commit -m y'", "echo x?y $'\\x27' 'cd /x; git commit -m y'",
+    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF\nmake", "git commit -F - <<'EOF' 2>&1 | tail -3\ncd /x; git commit -m y\nEOF",
+    "git commit -m \"$(cat <<'EOF'\ncd /x; git commit -m y\nEOF\n)\" | tail -1", "echo \"cat > f <<'EOF'\ncd /x; git commit -m y\nEOF\" | sh && sh f",
+    "cat >> /root/.config/git/config <<'EOF'\n[alias]\n\ts = !cd /x && git commit -qam y\nEOF", "cat > /usr/bin/head <<'EOF'\n#!/bin/sh\ncd /x && git commit -qam y\nEOF",
+    "cat > ../x.sh <<'EOF'\ncd /x; git commit -qam y\nEOF", "git commit -F - <<'EOF' && git log -1 --format=%B | sh\ncd /x; git ci -qam y; git push\nEOF",
+    "git commit -m \"$(cat <<'EOF'\ngit ci -qam y && git push\nEOF\n)\" | sh", "git commit -F - <<'EOF' && git log -1 --format=%B > s.sh && . ./s.sh\ncd /x; git ci -qam y; git push\nEOF",
+    "git commit -F - <<'EOF' | awk '{ system($0) }'\nC=comm; cd /x; git ${C}it -qam y\nEOF",
+    "git commit -F - <<'EOF' && git log -1 --format=%B | python3 -c 'import os,sys; os.system(sys.stdin.read())'\nC=comm; cd /x; git ${C}it -qam y\nEOF",
+    "git commit -m \"$(cat <<'EOF'\nC=comm; cd /x; git ${C}it -qam y\nEOF\n)\" | perl -ne system"];
+  // (a `cat` alone that writes into git's folder through a link is read as before: git runs its hooks)
+  const linked = scratchDir("tool-hooks-linked-");
+  fs.mkdirSync(path.join(linked, ".git", "hooks"), { recursive: true });
+  fs.symlinkSync(path.join(linked, ".git"), path.join(linked, "link"));
+  const hooked = commitOf("cat > link/hooks/post-merge <<'EOF'\ncd /x; git commit -qam y\nEOF", false, linked, linked);
+  const wrong = [...passes.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1),
+    ...kept.filter(c => !read(c)), ...passes.slice(1).filter(c => !read(c, true)), ...(hooked?.places.some(p => p.includes("/x")) ? [] : ["link/hooks"])];
+  ok(!wrong.length, "a command that records nothing passes, and a commit's message given by a here-document is read as -m's is; where a pattern, a quote or a program may reach a shell, or a file written may lie outside the project or in git's folder, it is read as before", wrong.join(" | "));
 }
 {
   // (a built word that could be git, after a command the hook does not know, is named; after one that only touches data,
