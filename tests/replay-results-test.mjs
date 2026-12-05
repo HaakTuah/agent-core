@@ -128,9 +128,10 @@ ok(opened.has("floor/a.md") && opened.has("AGENTS.md") && opened.has("tasks/b.md
 // reads a folder through, and a command that only names a folder, as a `cd` does, reads none)
 const searched = openedIn([[use("/w", "Grep", { pattern: "x", path: "/w/tasks/reviews.md" }), use("/w/tasks", "Grep", { pattern: "x" }), use("/w", "Grep", { pattern: "x", path: "/elsewhere" }),
   use("/w", "Bash", { command: "grep -rn foo floor/" }), use("/w", "Bash", { command: "rg foo roles" }), use("/w", "Bash", { command: "cd /w/tools && grep foo x.md" }),
-  use("/w", "Bash", { command: "cd /w && grep -rn setup scripts/ ; ls reports && rg foo core-changes\ngrep foo agents -r" })].join("\n")], ["/w"]);
+  use("/w", "Bash", { command: "cd /w && grep -rn setup scripts/ ; ls reports && rg foo core-changes\ngrep foo agents -r" }),
+  use("/w", "Bash", { command: "grep -rnE \"foo|bar\" boards/ && rg 'a\\|b' guides; grep -rn \"two kits\" cases/" })].join("\n")], ["/w"]);
 ok(searched.has("tasks/reviews.md") && searched.has("tasks/") && searched.has("floor/") && searched.has("roles/") && !searched.has("./") && !searched.has("tools/") && !searched.has("/elsewhere/")
-  && searched.has("scripts/") && searched.has("core-changes/") && searched.has("agents/") && !searched.has("setup/") && !searched.has("reports/") && !searched.has("foo/"),
+  && searched.has("scripts/") && searched.has("core-changes/") && searched.has("agents/") && !searched.has("setup/") && !searched.has("reports/") && !searched.has("foo/") && searched.has("boards/") && searched.has("guides/") && searched.has("cases/") && !searched.has("kits/") && !searched.has("bar/"),
   "Grep's path counts as read, a file or a folder, and so does a folder a recursive shell search names; a folder only named, or searched outside the copy, none", JSON.stringify([...searched]));
 const folderSizes = new Map([["tasks/a.md", 4], ["tasks/sub/b.md", 8], ["tasks/c.mjs", 16], ["taskz/d.md", 32], ["roles/e.md", 64], ["AGENTS.md", 128]]);
 ok(readBytes(new Set(), new Set(["tasks/"]), folderSizes) === 12 && readBytes(new Set(["AGENTS.md"]), new Set(["./"]), folderSizes) === 4 + 8 + 64 + 128

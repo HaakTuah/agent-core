@@ -108,12 +108,33 @@ function usesIn(row) {
   return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
 }
 
+// (a shell command as its parts, each the words of one command: a part ends at `;`, `&`, `|` or a line break, a word at
+// a space or a redirect's mark, none inside quotes, and a backslash outside single quotes keeps the next character; the
+// quotes themselves are dropped. Written by hand: the core has no package that reads shell, and this reads only which
+// words a command names, in one pass.)
+function partsOf(command) {
+  const parts = [[]];
+  let word = "", open = false, quote = null;
+  const endWord = () => { if (open) parts.at(-1).push(word); word = ""; open = false; };
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) { if (c === quote) quote = null; else if (c === "\\" && quote === '"' && i + 1 < command.length) word += command[++i]; else word += c; }
+    else if (c === "'" || c === '"') { quote = c; open = true; }
+    else if (c === "\\" && i + 1 < command.length) { word += command[++i]; open = true; }
+    else if (";&|\n".includes(c)) { endWord(); parts.push([]); }
+    else if (/[\s<>()`]/u.test(c)) endWord();
+    else { word += c; open = true; }
+  }
+  endWord();
+  return parts;
+}
+
 // (the paths a tool's use names, each with whether it may be a folder read through: the file a tool that opens one
 // names, the path Grep searches, or each word of a shell command)
 const namedBy = use => {
   const { input } = use, shell = use.name === "Bash" && typeof input.command === "string";
-  if (shell) return input.command.split(/[;&|\n]+/u).flatMap(part => {
-    const words = part.split(/[\s'"`<>()]+/u).filter(Boolean), through = reads(words);
+  if (shell) return partsOf(input.command).flatMap(words => {
+    const through = reads(words);
     // (a recursive search's folders are its path words: not the command, a flag, nor the first other word, its pattern)
     const pattern = through ? words.findIndex((w, i) => i > 0 && !w.startsWith("-")) : -1;
     return words.map((w, i) => [w, through && i > 0 && i !== pattern && !w.startsWith("-")]);
