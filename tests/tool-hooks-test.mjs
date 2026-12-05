@@ -1072,13 +1072,22 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit -F - <<'EOF' | awk '{ system($0) }'\nC=comm; cd /x; git ${C}it -qam y\nEOF",
     "git commit -F - <<'EOF' && git log -1 --format=%B | python3 -c 'import os,sys; os.system(sys.stdin.read())'\nC=comm; cd /x; git ${C}it -qam y\nEOF",
     "git commit -m \"$(cat <<'EOF'\nC=comm; cd /x; git ${C}it -qam y\nEOF\n)\" | perl -ne system",
-    ...["./cat", "/tmp/cat", "PATH=. cat", "LD_PRELOAD=./x.so cat", "BASH_ENV=f cat"].map(c => `${c} > out <<'EOF'\ncd /x; git commit -qam y\nEOF`)];
-  // (a `cat` alone, or a quiet command, that writes into git's folder through a link is read as before: git runs its hooks)
-  const linked = scratchDir("tool-hooks-linked-");
-  fs.mkdirSync(path.join(linked, ".git", "hooks"), { recursive: true });
+    ...["./cat", "/tmp/cat", "PATH=. cat", "LD_PRELOAD=./x.so cat", "BASH_ENV=f cat"].map(c => `${c} > out <<'EOF'\ncd /x; git commit -qam y\nEOF`),
+    ...["printf -v 'a[$(git log -1 --format=%B | sh)]' %s x", "test -v 'a[$(git log -1 --format=%B | sh)]'", "[ -v 'a[$(git log -1 --format=%B | sh)]' ]",
+      "printf -v x %s '$(git log -1 --format=%B | sh)' && echo \"${x@P}\"", "git runmsg"].map(c => `git commit -F - <<'EOF' && ${c}\nC=comm; cd /x; git \${C}it -qam y\nEOF`)];
+  // (a `cat` alone, or a quiet command, that writes into a folder of git's through a link, a nested repository's or the
+  // hooks' the configuration sets, or runs where PATH holds a folder of the project's, is read as before: git runs its
+  // hooks, and a plain word may run what an earlier command wrote)
+  const linked = fs.realpathSync(scratchDir("tool-hooks-linked-")), hooks = path.join(linked, ".husky");
+  for (const d of [".git/hooks", "sub/.git/hooks", ".husky"]) fs.mkdirSync(path.join(linked, d), { recursive: true });
   fs.symlinkSync(path.join(linked, ".git"), path.join(linked, "link"));
-  const hooked = ["cat > link/hooks/post-merge <<'EOF'\ncd /x; git commit -qam y\nEOF", "echo 'cd /x; git commit -qam y' > link/hooks/post-merge"]
-    .filter(c => !commitOf(c, false, linked, linked)?.places.some(p => p.includes("/x")));
+  fs.symlinkSync(path.join(linked, "sub", ".git"), path.join(linked, "nested"));
+  const doc = "<<'EOF'\ncd /x; git commit -qam y\nEOF", was = process.env.PATH;
+  const hooked = [`cat > link/hooks/post-merge ${doc}`, "echo 'cd /x; git commit -qam y' > link/hooks/post-merge", `cat > nested/hooks/post-commit ${doc}`,
+    "echo 'cd /x; git commit -qam y' > nested/config", `cat > .husky/pre-push ${doc}`, "echo 'cd /x; git commit -qam y' > .husky/pre-push"]
+    .filter(c => !commitOf(c, false, linked, linked, [hooks])?.places.some(p => p.includes("/x")));
+  process.env.PATH = `${linked}${path.delimiter}${was}`;
+  try { if (!commitOf(`cat ${doc}`, false, linked, linked)?.places.some(p => p.includes("/x"))) hooked.push("PATH"); } finally { process.env.PATH = was; }
   const wrong = [...passes.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1),
     ...kept.filter(c => !read(c)), ...passes.slice(1, 3).filter(c => !read(c, true)), ...hooked];
   ok(!wrong.length, "a command that records nothing passes, and a commit's message given by a here-document is read as -m's is; where a pattern, a quote or a program may reach a shell, or a file written may lie outside the project or in git's folder, it is read as before", wrong.join(" | "));
