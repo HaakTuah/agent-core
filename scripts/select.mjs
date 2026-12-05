@@ -40,6 +40,7 @@ import { git, passedWhole } from "./select-passed.mjs";
 import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
+import { andHidden } from "./hidden.mjs";
 
 class Refused extends Error {}
 const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
@@ -130,7 +131,8 @@ async function chosen({ config, at, base, passed, select, unread }) {
 function rulesRead(named) {
   const rules = named ? null : (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
   const read = rules ? manifestRead(rules, { linked: false }) : { text: "", unread: null };
-  return { text: read.text ?? "", unread: read.unread ? rules : null };
+  // (the core's AGENTS.md with its part in the hidden place, hidden.mjs)
+  return { text: (rules === "AGENTS.md" ? andHidden(".", rules, read.text) : read.text) ?? "", unread: read.unread ? rules : null };
 }
 
 async function main(argv) {

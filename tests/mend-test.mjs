@@ -19,6 +19,7 @@ import { logged } from "../scripts/guards.mjs";
 import { asLogLine } from "../scripts/printer.mjs";
 import { ANSWERS } from "../scripts/check-runs-read.mjs";
 import { folders, partsIn, whole } from "../scripts/inventory.mjs";
+import { HIDDEN } from "../scripts/hidden.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -202,6 +203,7 @@ const CHECKS = {
   "scripts/tests-run.mjs": "tests/tests-run-test.mjs",
   "scripts/manifest-reads.mjs": "tests/manifest-reads-test.mjs",
   "scripts/holders.mjs": "tests/holders-test.mjs",
+  "scripts/hidden.mjs": "tests/hidden-test.mjs",
   "scripts/entry-files.mjs": "tests/entry-files-test.mjs",
   "scripts/tools-offer.mjs": "tests/tools-offer-test.mjs",
   "scripts/own-skills.mjs": "tests/kit-skills-test.mjs",
@@ -363,7 +365,9 @@ const stray = [...(entries("inventory") ?? []).filter(d => !named.includes(`inve
   ...named.flatMap(f => (entries(f) ?? []).filter(e => !e.isFile() || !e.name.endsWith(".md")).map(e => `${f}/${e.name}, no file of Markdown`))];
 ok(stray.length === 0, `each folder of inventory/ is named in INVENTORY.md, and holds its parts, each a file of Markdown directly in it${stray.length ? `: not so for ${stray.join("; ")}. Mend: name each folder under its heading in INVENTORY.md with the line "Its parts stand in \`inventory/<folder>/\`, a file each, read in the order of their names.", or take it out where it holds no part; and make each part a file NNN-<name>.md directly in a folder named there` : ""}`);
 const inv = inventoryOf(inventoryText);
-const left = unclaimed(tracked ?? [], inv);
+// (save the hidden place's files, which stand on a trial's branch alone, each a part of the rule file whose path it
+// mirrors, so claimed with it; on main the place stands empty: hidden.mjs)
+const left = unclaimed((tracked ?? []).filter(f => !f.startsWith(`${HIDDEN}/`)), inv);
 ok(left.length === 0, `each tracked file is claimed by a part of the inventory or left out there with its reason${left.length
   ? `: not so for ${left.length}, ${left.slice(0, 20).join(", ")}${left.length > 20 ? ", ..." : ""}. Mend: name each on the line of the part it belongs to, in its file under inventory/, or add a file for it to the folder INVENTORY.md names under the heading it belongs to, named to stand in order between its neighbours (NNN-<name>.md), its line as "How a line reads" says (what it does, where it must run, what else does it, searched on the web too, and a verdict); or, where it is no part (a rule file's content, a record), name it or its folder under "${LEAVES}" with the reason`
   : ""}`);

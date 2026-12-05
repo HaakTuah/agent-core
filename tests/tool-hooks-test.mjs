@@ -843,8 +843,15 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const message = ["git commit -q -F - <<'EOF'\nfix bash and the thing\nEOF", "git commit -F - <<'EOF'\n* item\n. x\ncd /x; git commit -m y `z` $(w)\nEOF\ngit push",
     "cd sub && git ls-remote origin refs/heads/agents-stop; git add QUEUE.md && git commit -q -F - <<'EOF'\nfix the hook\n. it was\nEOF",
     "git commit -F - <<EOF\nfix bash and the thing (see #1\nEOF", "git commit -a -s --no-verify --author=A -F - <<'EOF'\n* item\nEOF",
-    "git -C sub commit -q --file - -- a.txt <<'EOF'\nfix bash\nEOF"];
-  const kept = ["printf 'commit\n. x' | sh", "printf 'commit\n. x' >> /tmp/l && git status", "printf 'cd /x; git commit' | git ci", "echo 'cd /x; git commit -m x' | sh",
+    "git -C sub commit -q --file - -- a.txt <<'EOF'\nfix bash\nEOF", "git add . && git commit -F - <<'EOF'\nrun bash to commit it\nEOF",
+    "git add -- . && git commit -q -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git -C sub add .; git commit -F - <<'EOF'\nfix bash\nEOF",
+    "/usr/bin/git add . && git commit -F - <<'EOF'\nrun bash to commit it\nEOF"];
+  // (a `.` that is an argument of a command sources nothing (#2090); one that may be a command, as a source stands, is
+  // read as one wherever it stands, beside a `git add .` too)
+  const sourced = [". x", "A=1 . x", "<f . x", "< f . x", "time -p . x", "coproc . x", "noglob . x", "command -p . x", "builtin . x", "{ . x; }", "(. x)", "! . x",
+    "case a in a) . x;; esac", "if :; then :; else . x; fi", "'.' x", "\\. x", "* . x"].flatMap(r => [`git add . && ${r}; git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF`,
+    `git add .; git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n${r}`]);
+  const kept = [...sourced, "printf 'commit\n. x' | sh", "printf 'commit\n. x' >> /tmp/l && git status", "printf 'cd /x; git commit' | git ci", "echo 'cd /x; git commit -m x' | sh",
     "printf 'cd /x; git commit -m x' > f; ./f", "printf 'cd /x; git commit -m x' > f; sh f", "watch 'cd /x; git commit -m x'", "eval 'cd /x; git commit -m x'",
     "ssh h 'cd /x; git commit -m x'", "echo 'cd /x; git commit' | xargs -0 sh -c", "sh <<'EOF'\ncd /x; git commit -m x\nEOF", "cat <<'EOF' | bash\ncd /x; git commit -m x\nEOF",
     "git commit -F - <<'EOF' | sh\n* x commit\nEOF", "git commit -F - <<EOF\n$(cd /x; git commit -m y)\nEOF", "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n./x.sh",
@@ -875,8 +882,19 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit --edit --file=- <<'EOF'\ncd /x; git commit -m y\nEOF", "git stash push <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit --ed -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -eF- <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --interac -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --reedit=HEAD -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit -F - {-e,x} <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -qe <<'EOF'\ncd /x; git commit -m y\nEOF", "git -c core.editor=sh commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git tag -a t --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git merge x --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF"];
+  // (and its text is cut as a script's where the source stands, not only named: each place it may move to is read)
+  const unread = sourced.filter(c => !commitOf(c).places.some(p => p.includes("/x")));
+  ok(!unread.length, "a here-document's text beside a `.` that may be its command's word is read as a script's, its moves followed", unread.join(" | "));
   const wrong = [...data.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1), ...kept.filter(c => !read(c))];
   ok(!wrong.length, "text no shell can reach, a quoted word given to what only prints, a commit's message on its input or what cat prints, is data; where anything may hand it to a shell, it is read as before", wrong.join(" | "));
+  // (a `.` or `source` that may be its command's word, behind what may stand before one, is named as a script run
+  // before the commit; one that is an argument of a command, `git add .`'s, is not (#2090))
+  const behind = ["", "A=1 ", "A='1 2' ", "<f ", "< f ", "0<f ", "time ", "time -p ", "coproc ", "noglob ", "nocorrect ", "repeat 1 ", "command ", "command -p ", "builtin ", "exec ",
+    "nice -n 5 ", "{ ", "! ", "if ", "x; then ", "(", "case a in a) "].flatMap(b => [".", "source"].map(w => `${b}${w} x; git commit -m y`))
+    .filter(c => commitOf(c)?.named !== c.match(/(?:^|[ ({])(\.|source) x/u)[1]);
+  const argument = ["git add . && git commit -m y", "git add -- . ; git commit -m y", "echo source x; git commit -m y", "ls . && git commit -m y", "git -C sub add . x; git commit -m y"]
+    .filter(c => (commitOf(c)?.named ?? null) !== null);
+  ok(!behind.length && !argument.length, "a `.` or `source` that may be its command's word is named, behind assignments, redirections, options, wrappers and coproc; one that is an argument is not", [...behind, ...argument].join(" | "));
   // (a file a quiet command writes, as the disk holds it where the command starts: a program, a link, a hard link, or
   // one in a folder that links out of the project, may be or reach a program a plain word runs, so its text is read,
   // a file named as an output is (`1`, `-`) among them, wherever the operator writes a file rather than duplicating an

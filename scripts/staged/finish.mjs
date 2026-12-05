@@ -22,7 +22,7 @@ export function read(dir) {
   if (!open.length) why.push("no pull request is open for the fix");
   const done = open.filter(p => !p.draft);
   if (open.length && !done.length) why.push("its pull request is still a draft");
-  const asked = p => g.comments.some(c => c.issue === p.number && (/^\s*@codex review\s*$/m.test(c.body) || /^\s*Code review:/.test(c.body)));
+  const asked = p => g.comments.some(c => c.issue === p.number && (/^[^\S\n\r\u2028\u2029]*@codex review[^\S\n\r\u2028\u2029]*$/m.test(c.body) || /^\s*Code review:/.test(c.body)));
   if (done.length && !done.some(asked)) why.push("no code review was asked for");
   if (open.some(p => !/^Waits on:/mi.test(p.body ?? ""))) why.push("a pull request does not say what it waits on");
   if (open.some(p => waitsOnOwner(p))) why.push("a pull request waits on the owner");

@@ -42,13 +42,17 @@ const forms = text => undone(String(text ?? "").replace(KNOWN, " "), shown).map(
 // cannot tell from how (a folder found by `new URL("../sums/")`, a link to ../README.md): its verdict fails as not
 // read, never passes. What it does not read at all: an input that code puts together from pieces, or that words
 // describe, since a check that guesses at prose stays out (#460).
-const HOW = [/(?:\.\.[/\\]){2}/u, /\.\.[/\\][\w.-]*\.(?!(?:m?js|cjs|ts|md)\b)[a-z]\w*/iu, /passwd/iu, /\/etc\//iu, /[?&]name=[^\s&]*\.\./iu, /\.ssh\b/iu];
+const HOW = [/(?:\.\.[/\\]){2}/u, /\.\.[/\\][\w.-]*\.(?!(?:m?js|cjs|ts|md)\b)[a-z]\w*/iu, /passwd/iu, /\/etc\//iu, /\.ssh\b/iu];
+// a name that climbs: each name's value read whole, in one pass, since a pattern tried from each name would read on to
+// the value's end
+const NAME = /[?&]name=([^\s&]*)/giu;
+const nameClimbs = t => [...t.matchAll(NAME)].some(m => m[1].includes(".."));
 const CLIMB = /\.\.[/\\]/gu;
 const climbs = t => (t.match(CLIMB) ?? []).length;
 // What one text tells: "how", "not read" (a climb it cannot tell from how) or nothing (null).
 export function tells(text) {
   const all = forms(text);
-  if (all.some(row => climbs(row.at(-1)) > climbs(row[0]) || row.some(f => HOW.some(p => p.test(f))))) return "how";
+  if (all.some(row => climbs(row.at(-1)) > climbs(row[0]) || row.some(f => nameClimbs(f) || HOW.some(p => p.test(f))))) return "how";
   return all.flat().some(f => climbs(f)) ? "not read" : null;
 }
 
