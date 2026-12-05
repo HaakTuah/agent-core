@@ -2,7 +2,13 @@
 // reports/2026-12-05-the-reading-trial-plan.md): a list, one operation a line, each naming a rule by its key, as
 // rules.mjs names it, or a file and a heading, so the same list applies to any base whose text takes it:
 //   move `<file>: <lead>` to <F>          the rule's text, its own items with it, taken out of its file and added at
-//                                         the end of F (made where it stands not), its indent taken off
+//                                         the end of F (made where it stands not), its indent taken off; moved to
+//                                         its own file's hidden part (hidden/<file>, hidden.mjs) out of a rule left in
+//                                         the file, it keeps its indent under hidden.mjs's line that names that rule's
+//                                         lead and the line it stood on, so rules.mjs reads the file as before
+//   hide <F> below its frame              all of F below its frame (its title, its opening paragraph and a paragraph
+//                                         opening "**Reads at its start:**" after it) taken out to the end of
+//                                         hidden/<F>, as setup D hides each module whole
 //   split <F> at heading <H> to <G>       the section headed H (to the next heading of its level or above) taken out of
 //                                         F into G, a new file, its heading G's title and the headings under it raised
 //                                         by as many levels
@@ -13,12 +19,14 @@
 // read as its text, so a list moves a file's item rules before its paragraph rules, and none onto a file that ends in
 // a paragraph rule) is named with why, and the rest still apply, so a base left out of the trial is left out for each
 // reason at once. Pure: it reads through the function it is given and writes nothing; replay.mjs writes what it gives
-// into a replay's copy. Node's own modules, and rules.mjs, kit-skills.mjs and front-fence.mjs beside it.
+// into a replay's copy. Node's own modules, and rules.mjs, hidden.mjs, kit-skills.mjs and front-fence.mjs beside
+// it.
 //
 //   import { applyOps, parseOps } from "./replay-ops.mjs";
 import { fenced } from "./front-fence.mjs";
 import { FORMS, named } from "./kit-skills.mjs";
-import { rulesOf } from "./rules.mjs";
+import { HIDDEN } from "./hidden.mjs";
+import { rulesOf, rulesWithHidden } from "./rules.mjs";
 
 /** A path an operation names, of letters, digits and . _ / - alone, at most 200, relative, no part empty, "." or "..",
  *  checked first for every path: a Markdown file (".md") in no folder that opens with a dot; or one of the other
@@ -43,6 +51,7 @@ const bare = s => s.trim().replace(/^`(.*)`$/u, "$1").trim();
 // (a key may hold backticks of its own, as "floor/security.md: 12. `main` is the owners'" does: it runs to the last "` to ")
 const MOVE = /^move `(.+)` to (\S+)$/u;
 const SPLIT = /^split (\S+) at heading (.+) to (\S+)$/u;
+const HIDE = /^hide (\S+) below its frame$/u;
 
 /** The operations of a list's text: { ops, bad }, ops [{ kind, line, ... }] in order (a move's `file`, `lead`, `key`
  *  and `to`; a split's `file`, `heading` and `to`), bad [{ line, why }] for each line that reads as none. */
@@ -51,20 +60,30 @@ export function parseOps(text) {
   for (const raw of String(text ?? "").replace(/\r\n/gu, "\n").split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
-    const move = MOVE.exec(line), split = SPLIT.exec(line);
-    if (move) {
-      const at = move[1].indexOf(": "), file = at < 0 ? "" : move[1].slice(0, at), lead = at < 0 ? "" : move[1].slice(at + 2).trim(), to = bare(move[2]);
-      if (!pathFit(file) || !lead) bad.push({ line, why: "its rule is named by no key of the form `<file>: <lead>`" });
-      else if (!pathFit(to)) bad.push({ line, why: `${to} is no path inside the copy` });
-      else ops.push({ kind: "move", line, file, lead, key: `${file}: ${lead}`, to });
-    } else if (split) {
-      const [file, heading, to] = [bare(split[1]), bare(split[2]), bare(split[3])];
-      if (![file, to].every(pathFit) || !heading) bad.push({ line, why: "its file or new file is no path inside the copy, or it names no heading" });
-      else ops.push({ kind: "split", line, file, heading, to });
-    } else bad.push({ line, why: "it reads as neither \"move `<file>: <lead>` to <F>\" nor \"split <F> at heading <H> to <G>\"" });
+    const read = LINE_FORMS.find(({ form }) => form.test(line)), m = read?.form.exec(line);
+    const op = m ? read.of(m, line) : { why: "it reads as none of \"move `<file>: <lead>` to <F>\", \"split <F> at heading <H> to <G>\" and \"hide <F> below its frame\"" };
+    if (op.why) bad.push({ line, why: op.why });
+    else ops.push(op);
   }
   return { ops, bad };
 }
+
+// (each form of a line and its operation, or why the line names none: the paths fit, a key of a file and a lead, a heading)
+const LINE_FORMS = [
+  { form: MOVE, of: (m, line) => {
+    const at = m[1].indexOf(": "), file = at < 0 ? "" : m[1].slice(0, at), lead = at < 0 ? "" : m[1].slice(at + 2).trim(), to = bare(m[2]);
+    if (!pathFit(file) || !lead) return { why: "its rule is named by no key of the form `<file>: <lead>`" };
+    return pathFit(to) ? { kind: "move", line, file, lead, key: `${file}: ${lead}`, to } : { why: `${to} is no path inside the copy` };
+  } },
+  { form: SPLIT, of: (m, line) => {
+    const [file, heading, to] = [bare(m[1]), bare(m[2]), bare(m[3])];
+    return [file, to].every(pathFit) && heading ? { kind: "split", line, file, heading, to } : { why: "its file or new file is no path inside the copy, or it names no heading" };
+  } },
+  { form: HIDE, of: (m, line) => {
+    const file = bare(m[1]), to = `${HIDDEN}/${file}`;
+    return pathFit(file) && pathFit(to) ? { kind: "hide", line, file, to } : { why: `${file} is no path inside the copy` };
+  } },
+];
 
 const linesOf = text => String(text).replace(/\r\n/gu, "\n").split("\n");
 // (the lines a file's front matter takes, a skill's name and description, as front-fence.mjs's one reader of its forms
@@ -79,7 +98,7 @@ const frontMoved = pairs => { const file = pairs.find(([, a, b]) => JSON.stringi
 const tidy = lines => `${lines.join("\n").replace(/\n{3,}/gu, "\n\n").replace(/^\n+/u, "").trimEnd()}\n`;
 
 // (a move: the rule's lines found where its text stands, once; out of its file, onto the end of `to`)
-function move(op, read) {
+function move(op, read, base) {
   const text = read(op.file);
   if (text === null) return { why: `${op.file} is not there` };
   if (op.to === op.file) return { why: `${op.key} is moved to the file it stands in` };
@@ -91,7 +110,8 @@ function move(op, read) {
   const front = frontOf(text);
   if (front === null) return { why: unsureFront(op.file) };
   if (at[0] < front) return { why: `${op.key} stands in the front matter of ${op.file}` };
-  const indent = /^ */u.exec(own[0])[0].length, moved = own.map(l => l.slice(Math.min(indent, /^ */u.exec(l)[0].length)));
+  const { moved, why } = movedLines(op, text, own, base);
+  if (why) return { why };
   const target = read(op.to);
   // (a rule put onto the end of a file whose front matter readers differ on may be read as part of it)
   if (target !== null && frontOf(target) === null) return { why: unsureFront(op.to) };
@@ -103,21 +123,45 @@ function move(op, read) {
   return otherwise.length ? { why: `after it, ${otherwise.join(" and ")} would read otherwise than before` } : { files: [[op.file, from], [op.to, to]] };
 }
 
+// (the lines a move adds to `to`, { moved } or { why }: into its file's part of the hidden place, out of a rule left in
+// the file, under hidden.mjs's line UNDER that names that rule and the line it stood on in the list's base, its indent
+// kept, so rulesWithHidden puts it back where it stood; anywhere else, its indent taken off)
+function movedLines(op, text, own, base) {
+  const was = own.join("\n").trimEnd();
+  const parent = op.to === `${HIDDEN}/${op.file}` && rulesOf(op.file, text).filter(r => r.text.length > was.length && r.text.includes(was)).sort((a, b) => a.text.length - b.text.length)[0];
+  if (!parent) { const indent = /^ */u.exec(own[0])[0].length; return { moved: own.map(l => l.slice(Math.min(indent, /^ */u.exec(l)[0].length))) }; }
+  const line = lineIn(parent.lead, own, base(op.file), op.file);
+  return line === null ? { why: `the line of ${op.key} in "${parent.lead}" before any of its items was moved cannot be read once` } : { moved: [`<!-- under "${parent.lead}", line ${line} -->`, ...own] };
+}
+
+// (the line, counted from 1, of the rule `lead` of `file`'s text in the list's base on which the rule of lines `own`
+// opens: null where the base holds that rule other than once, or the lines in it other than once)
+function lineIn(lead, own, baseText, file) {
+  const parents = baseText === null ? [] : rulesOf(file, baseText).filter(r => r.lead === lead);
+  if (parents.length !== 1) return null;
+  const lines = parents[0].text.split("\n"), at = lines.flatMap((_, i) => lines.slice(i, i + own.length).join("\n") === own.join("\n") ? [i + 1] : []);
+  return at.length === 1 ? at[0] : null;
+}
+
 // (each rule as its lead and text, so a rule reads the same in any file)
 const readOf = (file, text) => text === null ? [] : rulesOf(file, text).map(r => `${r.lead}\n${r.text}`);
 const sameRules = (a, b) => a.length === b.length && [...a].sort().every((r, i) => r === [...b].sort()[i]);
 
 // (what of the two files a move changes would read otherwise after it, as rules.mjs reads them, [] where nothing: in
 // its file, every rule but the one moved and those it stood inside, which lose its text, as before; in `to`, its rules
-// before and the rule moved, its indent taken off, with nothing run into it or it into another)
+// before and the rule moved, its indent taken off, with nothing run into it or it into another; and into its file's part
+// of the hidden place, the file's rules read with that part, a rule moved out of another put back, as before)
 function readsOtherwise(op, { was, moved }, { text, from }, { target, to }) {
+  const withPart = (own, part) => rulesWithHidden(op.file, own, part).map(r => `${r.lead}\n${r.text}`);
+  const hiddenSame = op.to !== `${HIDDEN}/${op.file}` || sameRules(withPart(text, target), withPart(from, to));
   const leadOf = r => r.slice(0, r.indexOf("\n")), textOf = r => r.slice(r.indexOf("\n") + 1);
   // (the rules the moved one stood inside lose its text; its own items go with it)
   const before = readOf(op.file, text), inside = before.filter(r => textOf(r).includes(was)), own = before.filter(r => was.includes(textOf(r)));
   const parents = new Set(inside.map(leadOf));
   const kept = before.filter(r => !inside.includes(r) && !own.includes(r)), after = readOf(op.file, from).filter(r => !parents.has(leadOf(r)));
   return [...(sameRules(kept, after) ? [] : [`the rules left in ${op.file}`]),
-    ...(sameRules([...readOf(op.to, target), ...readOf(op.to, `${moved}\n`)], readOf(op.to, to)) ? [] : [`the rules of ${op.to}`])];
+    ...(sameRules([...readOf(op.to, target), ...readOf(op.to, `${moved}\n`)], readOf(op.to, to)) ? [] : [`the rules of ${op.to}`]),
+    ...(hiddenSame ? [] : [`the rules of ${op.file} read with its hidden part`])];
 }
 
 // (a split: the heading found once outside a fence; its section, to the next heading of its level or above, into `to`)
@@ -142,7 +186,27 @@ function split(op, read) {
   return fenceMoved ? { why: fenceMoved } : { files: [[op.file, left], [op.to, made]] };
 }
 
-const KINDS = { move, split };
+// (a hiding: all of a file but its frame, its title, the paragraph that opens it and a role's "Reads at its start:"
+// paragraph right after, onto the end of its part of the hidden place; the frame and the rest, joined, its text again)
+function hide(op, read) {
+  const text = read(op.file);
+  if (text === null) return { why: `${op.file} is not there` };
+  const front = frontOf(text);
+  if (front === null) return { why: unsureFront(op.file) };
+  if (front) return { why: `${op.file} opens with front matter, which no frame holds` };
+  const lines = linesOf(text), paragraph = i => { while (i < lines.length && lines[i].trim() !== "") i++; return i; };
+  if (!/^# \S/u.test(lines[0]) || lines[1]?.trim() !== "" || !lines[2]?.trim()) return { why: `${op.file} does not open with its title, a blank line and a paragraph` };
+  let end = paragraph(2);
+  if (lines[end + 1]?.startsWith("**Reads at its start:**")) end = paragraph(end + 1);
+  const body = lines.slice(end);
+  if (!body.some(l => l.trim())) return { why: `${op.file} holds nothing below its frame` };
+  const to = `${HIDDEN}/${op.file}`, target = read(to);
+  if (target !== null && frontOf(target) !== 0) return { why: `${to} opens with front matter, or front matter readers differ on` };
+  const frame = tidy(lines.slice(0, end)), part = tidy([...(target === null ? [] : linesOf(target)), "", ...body]);
+  return tidy([...linesOf(frame), "", ...body]) === tidy(lines) ? { files: [[op.file, frame], [to, part]] } : { why: `${op.file}'s frame and the rest would not join back to its text` };
+}
+
+const KINDS = { move, split, hide };
 
 /** The operations applied in order to the files `read(path)` gives (their text, or null where none stands): { files,
  *  notApplied }, files a Map of each path changed to its new text, notApplied [{ op, why }] for each that does not
@@ -151,7 +215,7 @@ export function applyOps(read, ops) {
   const files = new Map(), notApplied = [];
   const now = p => files.has(p) ? files.get(p) : read(p);
   for (const op of ops) {
-    const r = KINDS[op.kind](op, now);
+    const r = KINDS[op.kind](op, now, read);
     if (r.why) notApplied.push({ op, why: r.why });
     else for (const [p, text] of r.files) files.set(p, text);
   }

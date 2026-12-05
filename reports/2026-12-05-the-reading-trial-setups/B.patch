@@ -1,0 +1,64 @@
+diff --git a/.github/sizes.json b/.github/sizes.json
+index 9c7689b5..d1dff0a1 100644
+--- a/.github/sizes.json
++++ b/.github/sizes.json
+@@ -42,7 +42,6 @@
+     "tasks/cleaning.md": { "mark": 23083, "why": "the question of a split is asked in #1132" },
+     "tasks/code-shape.md": { "mark": 28394, "why": "the question of a split is asked in #1853" },
+     "tasks/reviews.md": { "mark": 21736, "why": "the question of a split is asked in #1156" },
+-    "tasks/tools.md": { "mark": 21896, "why": "the question of a split is asked in #1778" },
+     ".github/sizes.json": { "mark": 21377, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
+     ".github/workflows/security-review.yml": { "mark": 29919, "why": "One job that each project calls pinned, its shell inline so that nothing the pull request checks out runs with its token; a session reads the step it changes, found by its name, and a second called workflow would start a second job, billed a whole minute on a private repository's free plan" },
+     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
+diff --git a/scripts/steps-kit.mjs b/scripts/steps-kit.mjs
+index 632c6f7d..f7ffe646 100644
+--- a/scripts/steps-kit.mjs
++++ b/scripts/steps-kit.mjs
+@@ -60,8 +60,10 @@ export function kitIn(tmp) {
+     fs.mkdirSync(path.join(dir, "checks"), { recursive: true });
+     fs.writeFileSync(path.join(dir, "checks/licences.json"), `${JSON.stringify(licences(o, () => false), null, 2)}\n`);
+     // (the copy of the core the project holds, as far as its checks read it, its .gitignore too, which keeps the installed packages out of git as in a
+-    // synced project, where staging them cost a Windows runner over a minute; and the size marks the kit writes for it)
+-    for (const part of ["floor", "modules", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"]) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
++    // synced project, where staging them cost a Windows runner over a minute; and the size marks the kit writes for it;
++    // the hidden place only where a trial's setup holds one, hidden.mjs)
++    const parts = ["floor", "hidden", "modules", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"];
++    for (const part of parts.filter(p => p !== "hidden" || fs.existsSync(path.join(root, p)))) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
+     if (submodule) {
+       const lib = path.join(dir, library), git = (...args) => gitExec(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: lib, stdio: "ignore" });
+       git("init", "-q", "-b", "main");
+diff --git a/tests/init-test.mjs b/tests/init-test.mjs
+index b650eec5..7433701a 100644
+--- a/tests/init-test.mjs
++++ b/tests/init-test.mjs
+@@ -228,7 +228,7 @@ if (p.status === 0) {
+   ok(raised.status === 0 && /big\.md: this PR raises its mark under "past" .* from \d+ to \d+, so the question is asked again/.test(raised.stdout + raised.stderr), "a mark this pull request raises on a line that stood is noted, so the reviews read its why again", `${raised.stdout}${raised.stderr}`);
+   // (a copy the project adds fails the copies check, and each failure says its mend)
+   undo = grow("AGENTS.md", 0);
+-  fs.appendFileSync(path.join(p.dir, "AGENTS.md"), `\n${fs.readFileSync(path.join(p.dir, "core/floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- It is never pushed to/u.test(l))}\n`);
++  fs.appendFileSync(path.join(p.dir, "AGENTS.md"), `\n${fs.readFileSync(path.join(p.dir, "core/floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- A leak or loss of users' data is told/u.test(l))}\n`);
+   const copy = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/copies.json"], { cwd: p.dir, env, encoding: "utf8" });
+   const noConfig = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/none.json"], { cwd: p.dir, env, encoding: "utf8" });
+   undo();
+@@ -310,7 +310,7 @@ if (p.status === 0) {
+   git(core, "commit", "-q", "-m", "without the core's tests and the scripts the copies check does not import");
+   const coreRun = run(core, "scripts/copies.mjs", ".github/copies.json");
+   const how = path.join(core, "roles/shared/how-to-work.md"), howWas = fs.readFileSync(how, "utf8");
+-  fs.appendFileSync(how, `\n${fs.readFileSync(path.join(core, "floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- It is never pushed to/u.test(l))}\n`);
++  fs.appendFileSync(how, `\n${fs.readFileSync(path.join(core, "floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- A leak or loss of users' data is told/u.test(l))}\n`);
+   const ownCopy = run(core, "scripts/copies.mjs", ".github/copies.json");
+   fs.writeFileSync(how, howWas);
+   fs.rmSync(path.join(core, ".github/copies-baseline.json"));
+diff --git a/tests/upgrade-test.mjs b/tests/upgrade-test.mjs
+index 5edf2d03..32ab1fd3 100644
+--- a/tests/upgrade-test.mjs
++++ b/tests/upgrade-test.mjs
+@@ -670,7 +670,7 @@ function upgrade(p, from, ownChanges, expect) {
+   toolHooks(p);
+ 
+   // a change that makes something worse than it stood fails, and the mend as the failure words it passes
+-  const copied = fs.readFileSync(path.join(p.dir, "core/floor/security.md"), "utf8").split(/\r?\n/).find(l => /^- It is never pushed to/.test(l)) ?? "";
++  const copied = fs.readFileSync(path.join(p.dir, "core/floor/security.md"), "utf8").split(/\r?\n/).find(l => /^- A leak or loss of users' data is told/.test(l)) ?? "";
+   const worse = own(main1, dir => fs.appendFileSync(path.join(dir, "SECURITY.md"), `\n${copied}\n`));
+   const failing = checks(p, "pull_request", worse, { baseSha: main1, only: copiesIn(p) }).filter(([, r]) => !r.passed);
+   ok(copied && failing.length === 1 && failing[0][1].steps.some(x => /a new copy:[\s\S]*Mend: keep it in the one place it belongs and point there from the others/.test(x.out)), `${p.name}: a pull request that adds a copy fails, and its failure says the mend`, failures(failing) || "it passed");

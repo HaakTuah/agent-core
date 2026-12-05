@@ -1,0 +1,10 @@
+{
+  "start": "a2aa49d371b29bd1b3fb4e6cfff9040bffbf29d6",
+  "patch": "readers.patch",
+  "setups": {
+    "A": { "tree": "8bf92409c049481e43a8365c8c5d851703a0af2b" },
+    "B": { "ops": "B.ops", "patch": "B.patch", "commit": "3566bab17536328233d377b2fa21d039988bdfff", "tree": "47474aeacfbe051ab85223af953b8d3d0cb4e853" },
+    "C": { "ops": "B.ops", "patch": "C.patch", "commit": "d47a56df3dedb0ad5b0423801911d13a63c14c0c", "tree": "f2db5607f129464e7f8cd958ed4772ba033e4121" },
+    "D": { "ops": "D.ops", "patch": "D.patch", "commit": "952783e2c7dbb0b335e1acb41236e8ea0705de07", "tree": "bc8a871005f19e0827d96f70146901b8b71ff7ee" }
+  }
+}
