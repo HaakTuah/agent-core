@@ -337,26 +337,29 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
      `scripts/tool-hooks.mjs` (#1115, #1861), run from `main`'s copy alone, so past the shared reader below, as the
      merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
-     session's id and the folder are taken from the input, and the lines a commit may add (git's diff of what is staged
-     and not staged, and of each commit made that `main` lacks, with its message, author and committer), the files git
-     does not track yet, the copies of LICENSE and NOTICE and the owner's terms file are read for a secret or a personal
-     term alone, nothing in them run or followed; what a safety hook (edit, commit) cannot read it refuses once, and the
-     stop hook lets the reply end; limits: 64 MB of the input (`HOOK_BYTES`, written again from the shared reader's
-     `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`), a test holding each in step, past either an input it
-     cannot read; 64 KB of a command and 32 commits or folders on its way (`LONGEST`, `FOLDERS`), a commit in a longer
-     or wider command refused; 64 MB of git's output, past which what it gives is unread; 4 MB of a file read beside
-     git, a regular file alone, an untracked file past it skipped, which the pull request's checks read, and a copy of
-     LICENSE or NOTICE past it read as none; 32 made commits a call (`MADE`), the rest at the next; 1 MB of the terms
-     file, a regular file alone, else one it cannot read; and of the quick check, `main`'s command, 240 s and 16 MB of
-     its output (`QUICK_TIME`), past which the reply ends unchecked; hostile tests: `tests/tool-hooks-test.mjs`.
+     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, the
+     whole of an edit's input kept only hashed, to name a mark, and the lines a commit may add (git's diff of what is
+     staged and not staged, and of each commit made that `main` lacks, with its message, author and committer), the
+     files git does not track yet, the copies of LICENSE and NOTICE and the owner's terms file are read for a secret or
+     a personal term alone, nothing in them run or followed; what a safety hook (edit, commit) cannot read it refuses
+     once, and the stop hook lets the reply end; limits: 64 MB of the input (`HOOK_BYTES`, written again from the shared
+     reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`), a test holding each in step, past either an
+     input it cannot read; 64 KB of a command and 32 commits or folders on its way (`LONGEST`, `FOLDERS`), a commit in a
+     longer or wider command refused; 64 MB of git's output, past which what it gives is unread; 4 MB of a file read
+     beside git, looked at as a regular file, then read by its path, an untracked file past it skipped, which the pull
+     request's checks read, and a copy of LICENSE or NOTICE past it read as none; 32 made commits a call (`MADE`), the
+     rest at the next; 1 MB of the terms file, looked at as a regular file, then read by its path, else one it cannot
+     read; and of the quick check, `main`'s command, 240 s and 16 MB of its output (`QUICK_TIME`), past which the reply
+     ends unchecked; no time limit of its own on reading and checking the input, the tool's timeout for the hook its
+     only one, and a run that passes that timeout does not block the call; hostile tests: `tests/tool-hooks-test.mjs`.
    - what Claude Code hands the helper hook before a helper starts (`scripts/helper-call.mjs`; `tools/claude.md`, "Pass
      both model and effort"), run as the hooks above are: only the call's tool name, its type, model, effort and
      prompt and the session's id are taken, as text, the prompt and the id only hashed to name a mark, with the names
      in the project's `.claude/agents`, whose files it never opens; nothing in them is run or followed, and whatever it
      cannot read lets the call go on, the effort max refused before any step that can fail; limits: the input's bytes
      as the core's hooks bound them (`HOOK_BYTES`), past which the call goes on unread; none on its depth, since
-     nothing beneath the call's own fields is walked and the parse reads a nested value without recursion; hostile
-     tests: `tests/helper-call-test.mjs`.
+     nothing beneath the call's own fields is walked and the parse reads a nested value without recursion; none of its
+     own on time, as above; hostile tests: `tests/helper-call-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,

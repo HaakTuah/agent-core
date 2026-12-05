@@ -7,8 +7,8 @@
 // the call would overrule its definition's, and so does a helper of a plug-in's own type, for the same reason (its name
 // holds a colon, as in `codex:codex-rescue`, which Claude Code keeps for a plug-in's types and allows in no other
 // name): a plug-in that hands work to another tool does it through such a helper. Neither goes on with the effort max,
-// which is refused on every call but a fork's: a caller can always ask for less. Max is judged from the call alone,
-// before any step that can fail. A project keeps each definition as .claude/agents/<name>.md, the file named as its
+// which is refused on every call but a fork's and one past the input's bound (HOOK_BYTES below), which goes on unread:
+// a caller can always ask for less. Max is judged from the call alone, before any step that can fail. A project keeps each definition as .claude/agents/<name>.md, the file named as its
 // `name:` line says, holding its model and its effort: the hook only looks whether a file of that name is there,
 // comparing the type with the names it finds (never making a path of it), and what the file holds is the review's of
 // the PR that changes it.

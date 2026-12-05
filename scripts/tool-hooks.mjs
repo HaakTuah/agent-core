@@ -1906,25 +1906,32 @@ function inputBytes(fd = 0) {
   catch (e) { if (e?.code !== "EOF") return null; }
   return buffer.subarray(0, got);
 }
-// (only objects and lists are kept on its stack, so a long flat list costs one pass)
-const tooDeep = value => {
-  const stack = value && typeof value === "object" ? [[value, 0]] : [];
-  while (stack.length) {
-    const [v, d] = stack.pop();
-    if (d >= DEEPEST) return true;
-    for (const x of Array.isArray(v) ? v : Object.values(v)) if (x && typeof x === "object") stack.push([x, d + 1]);
+// (counted on the bytes before they are parsed, in one pass with no stack, so a wide input costs no more than its
+// length: a [ or { outside a string goes one deeper, a ] or } one back, and a byte after a backslash in a string is
+// skipped; exact for any JSON, and what is no JSON the parse refuses after)
+const tooDeep = bytes => {
+  let depth = 0, text = false;
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (text) { if (b === 0x5c) i++; else if (b === 0x22) text = false; }
+    else if (b === 0x22) text = true;
+    else if (b === 0x5b || b === 0x7b) { if (++depth > DEEPEST) return true; }
+    else if (b === 0x5d || b === 0x7d) depth--;
   }
   return false;
 };
-const UNREAD = "could not read what the tool passed it (no JSON object, or one past 64 MB or nested past 200 deep)";
+// (which of the three it was, so the message and the tests tell them apart)
+const unread = why => `could not read what the tool passed it (${why})`;
 
 const HOOKS = { edit, commit, stop };
 const which = process.argv.slice(1).find(a => Object.hasOwn(HOOKS, a));
 if (which) {
   const bytes = inputBytes(), raw = bytes?.toString("utf8") ?? "";
-  let input = null;
-  try { if (bytes !== null && bytes.length <= HOOK_BYTES) input = JSON.parse(raw); } catch {}
-  if (input !== null && typeof input === "object" && !Array.isArray(input) && !tooDeep(input)) HOOKS[which](input);
-  else if (which === "stop") say(0, `Not run: the stop hook ${UNREAD}.`);
-  else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook ${UNREAD}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
+  let input = null, why = "no JSON object";
+  if (bytes !== null && bytes.length > HOOK_BYTES) why = "one past 64 MB";
+  else if (bytes !== null && tooDeep(bytes)) why = "one nested past 200 deep";
+  else try { input = JSON.parse(raw); } catch {}
+  if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
+  else if (which === "stop") say(0, `Not run: the stop hook ${unread(why)}.`);
+  else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook ${unread(why)}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
 }

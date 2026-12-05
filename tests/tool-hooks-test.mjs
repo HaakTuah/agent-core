@@ -522,7 +522,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   let r;
   for (const h of ["edit", "commit"]) {
     const twice = ["not json", "[1]", ""].map(text => [raw(t[h], text), raw(t[h], text)]);
-    ok(twice.every(([a, b]) => a.status === 2 && /could not read what the tool passed it/.test(a.stderr) && b.status === 0), `a ${h} hook refuses once an input it cannot read (no JSON, a list, nothing at all), then lets the same call through`, twice.flat().map(x => `${x.status} ${x.stderr}`).join(" / "));
+    ok(twice.every(([a, b]) => a.status === 2 && /could not read what the tool passed it \(no JSON object\)/.test(a.stderr) && b.status === 0), `a ${h} hook refuses once an input it cannot read (no JSON, a list, nothing at all), then lets the same call through`, twice.flat().map(x => `${x.status} ${x.stderr}`).join(" / "));
   }
   // (the input's bounds, as SECURITY.md's rule 5 names them: HOOK_BYTES bytes, the shared reader's bound on a standard input,
   // and DEEPEST objects and lists, guards.mjs's; past either, a safety hook asks once and the stop hook lets the reply end)
@@ -530,17 +530,19 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const sized = n => { const bare = plain({}, '""'); return plain({}, `"${"x".repeat(n - bare.length)}"`); };
   const [atBound, pastBound] = [sized(HOOK_BYTES), sized(HOOK_BYTES + 1)];
   const bounded = [raw(t.edit, atBound), raw(t.edit, pastBound), raw(t.edit, pastBound), raw(t.stop, pastBound)];
-  ok(Buffer.byteLength(atBound) === HOOK_BYTES && bounded[0].status === 0 && bounded[1].status === 2 && /past 64 MB/.test(bounded[1].stderr) && bounded[2].status === 0
-    && bounded[3].status === 0 && /could not read what the tool passed it/.test(bounded[3].stdout) && HOOK_BYTES === STDIN,
+  ok(Buffer.byteLength(atBound) === HOOK_BYTES && bounded[0].status === 0 && bounded[1].status === 2 && /passed it \(one past 64 MB\)/.test(bounded[1].stderr) && bounded[2].status === 0
+    && bounded[3].status === 0 && /passed it \(one past 64 MB\)/.test(bounded[3].stdout) && HOOK_BYTES === STDIN,
     `an input of ${HOOK_BYTES} bytes is read, one a byte past it is refused once by a safety hook and lets the stop end, and the bound is the shared reader's (scripts/own-read.mjs)`, bounded.map(x => `${x.status} ${x.stdout} ${x.stderr}`).join(" / "));
   // (the input itself counts, so lists nested DEEPEST - 1 deep in it stand at DEEPEST)
   const nest = n => `${"[".repeat(n)}${"]".repeat(n)}`;
-  const deep = [raw(t.edit, plain({}, nest(DEEPEST - 1))), raw(t.edit, plain({}, nest(DEEPEST))), raw(t.edit, plain({}, nest(DEEPEST)))];
+  // (the last, brackets in a string after an escaped quote, which count for nothing)
+  const deep = [raw(t.edit, plain({}, nest(DEEPEST - 1))), raw(t.edit, plain({}, nest(DEEPEST))), raw(t.edit, plain({}, nest(DEEPEST))),
+    raw(t.edit, plain({}, JSON.stringify(`"${"[{".repeat(DEEPEST)}`)))];
   const unnamedDeep = JSON.stringify({ session_id: id, cwd: dir, tool_name: "Edit", tool_input: { x: "" } }).replace('"x":""', `"x":${nest(100_000)}`);
   const deeper = [raw(t.edit, unnamedDeep), raw(t.edit, unnamedDeep)];
-  ok(deep[0].status === 0 && deep[1].status === 2 && /nested past 200 deep/.test(deep[1].stderr) && deep[2].status === 0 && DEEPEST === GUARDS_DEEPEST
+  ok(deep[0].status === 0 && deep[1].status === 2 && /passed it \(one nested past 200 deep\)/.test(deep[1].stderr) && deep[2].status === 0 && deep[3].status === 0 && DEEPEST === GUARDS_DEEPEST
     && deeper[0].status === 2 && /could not read what the tool passed it/.test(deeper[0].stderr) && deeper[1].status === 0,
-    "an input nested DEEPEST deep is read, one nested deeper is refused once, however deep, and DEEPEST is the core's own (scripts/guards.mjs)", [...deep, ...deeper].map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
+    "an input nested DEEPEST deep is read, one nested deeper is refused once, however deep, brackets in a string count for nothing, and DEEPEST is the core's own (scripts/guards.mjs)", [...deep, ...deeper].map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
   const unnamed = { session_id: id, cwd: dir, tool_name: "Edit", tool_input: {} };
   const named = [run(t.edit, unnamed), run(t.edit, unnamed)];
   ok(named[0].status === 2 && /names no file/.test(named[0].stderr) && named[1].status === 0, "an edit that names no file is refused once, then goes through", named.map(x => `${x.status} ${x.stderr}`).join(" / "));
