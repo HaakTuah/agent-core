@@ -82,7 +82,10 @@ export function ways(part, text) {
 // holds none.
 // A heading's tool name: the cell with what stands from its first "(" left out where the cell ends in ")" (read in one
 // pass, since a pattern tried from each "(" would read on to the end of a cell with no ")" at its end)
-const nameOf = h => { const cut = h.trimEnd().endsWith(")") ? h.indexOf("(") : -1; return cut < 0 ? h : h.slice(0, cut).trimEnd(); };
+const nameOf = h => {
+  const t = h.trimEnd(), cut = t.endsWith(")") ? t.indexOf("(", Math.max(...["\r", "\n", " ", " "].map(c => t.lastIndexOf(c))) + 1) : -1;
+  return cut < 0 ? h : h.slice(0, cut).trimEnd();
+};
 export function table(text) {
   const lines = String(text).split(/\r?\n/u), at = lines.findIndex(l => /^\|\s*What the core offers\s*\|/u.test(l));
   if (at < 0) return null;
