@@ -26,8 +26,8 @@ it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #4
   at the window less 33,000, as its documentation gives it (400,000 at about 367,000; not measured here), so 270,000
   makes about 237,000, which `session-cost.mjs` names as the point; a window of 233,000 would make 200,000 there and
   170,400 in the cloud, so the kit keeps 270,000 and a project outside the cloud reads its own point from a
-  session's record. One earlier reading fits neither: a window of 100,000 condensed at about 79,000 (#2154), not
-  reconciled here. A `SessionStart` hook with the matcher `compact`, which fires after an
+  session's record. One earlier reading is of another kind: a window of 100,000 condensed with about 79,000 in
+  context (#2154: the context at the condense, counted from the cost lines, not a threshold), not reconciled here. A `SessionStart` hook with the matcher `compact`, which fires after an
   automatic condense (checked on Claude Code 2.1.337, three in a row: #2154), puts its hand-off back in its context
   (`roles/shared/work-flow.md`, "A
   session condenses and goes on"). A session no repository's settings reach, as one with several repositories (the
@@ -35,7 +35,8 @@ it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #4
   which Claude Code reads before the setting: set once per account, it holds no secret. Its point is not the
   setting's (280000 made 257,600, which is no part of the reading above), so the value that lands at about 200,000 is
   read from a session's `autocompact_state.threshold`, and `session-cost.mjs --context --condenses <it>` takes that as
-  the session's point, condensing there and going on, as it does wherever the record shows a point other than the
-  project's. Its documentation
+  the session's point, condensing there and going on, where that variable is set; where it is unset and the record
+  shows a point past the project's, the tool does not condense where the project sets, and it hands over 20,000 below
+  the point shown. Its documentation
   (code.claude.com, the pages "Hooks reference", "Hooks", "Model configuration" and "Environment variables"), read on
   5 December 2026.
