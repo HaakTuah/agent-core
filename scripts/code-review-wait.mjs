@@ -323,7 +323,7 @@ function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = ne
   return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
 // why the status holds on `held`, a commit with a blocking finding of Codex's code review open
-const openWhy = (held) => own`Codex's code review found something blocking in ${held.slice(0, 7)}. Mend: fix it; or a fresh reviewer who read it opens: ${formOf("Code review")}`;
+const openWhy = (held) => own`Blocked ${held.slice(0, 7)}. Mend: fix, or another opens: ${formOf("Code review")}`;
 // reviewRan's verdict where it is done, else why it holds
 function ranWhy(sha, posted, review, pull, commits, merges, clear, checked, open) {
   const seen = new Set(posted);
