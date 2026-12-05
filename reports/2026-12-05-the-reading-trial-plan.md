@@ -70,7 +70,7 @@ with its reviews.
 | 6 | `trial/692-B` from *S*: each rule `scripts/holders.mjs` names held whole at *S* moved to step 4's place, given whole when its check fires; the list in its description (gap 4) | step 5 | $15 to $20 |
 | 7 | `trial/692-C`: the reading's branch at *S* with step 6's hiding merged onto it; the list of its changes in its description (gap 1) | step 6 | $10 to $15 |
 | 8 | `trial/692-D` from *S*: every rule file but `floor/` as step 7 holds it moved to step 4's place; `AGENTS.md`, `CLAUDE.md` and the core's other entry files reduced to the floor's import, `AGENTS.md` keeping a sentence pointing to the floor and the slots *S*'s code reads there ("D's `AGENTS.md`"), the kit's entry templates kept as *S*'s (gap 4; "D's kit templates") | step 7 | $15 to $20 |
-| 9 | the setups as operations, into `main` as a record: B's, C's and D's lists of operations by rule key, C's with a patch of its own for its other paths, and the patch of step 4's two readers that all four take, each proven by a test to give the tree of `trial/692-B`, `-C` or `-D`, and A's (*S* with that patch alone), byte for byte from *S*; run on the replays the record picks, the bases left out named with their reasons and the replacements of their kind in the seed's order (gap 4) | steps 2 and 8 | $15 to $25 |
+| 9 | the setups as operations, into `main` as a record: B's, C's and D's lists of operations by rule key, C's with a patch of its own for its other paths, and the patch of step 4's two readers that all four take, each proven by a test to give the tree of `trial/692-B`, `-C` or `-D`, and A's (*S* with that patch alone), byte for byte from *S*; run on the replays the record picks, those whose base holds step 4 as its own code, the bases left out named with their reasons; and the added queue lines named, each with its kind and why it qualifies ("The lines") (gap 4) | steps 2 and 8 | $15 to $25 |
 | 10 | the run, as this plan says: the noise first, then wave 1, then wave 2 only where called | steps 2 to 9 | "The cost, estimated" |
 | 11 | the trial's record completed, into `main`, reporting the result on #692 | step 10 | in step 10 |
 
@@ -156,12 +156,17 @@ which point 13 judges by the staged cases alone, so D's result on them is read f
 nothing after the base. B, C and D are the base with that setup's change applied to the base's own reading by step 9's
 lists: B's hiding of each rule the base's own checks hold whole, as `holders.mjs` at the base names them; C's, with the
 reading branch's splits and moves applied where the base's text takes them; D's, every rule file hidden but the base's
-floor with C's move applied. Every copy of a replay, A's too, takes step 4's change to the scripts, its two readers among them, as a patch of its
-own, never as *S*'s files, so its four setups share one code save C's other paths; B's, C's and D's copies take their
-setup's mends, and C's its other paths, the same way, a patch of their own. A replay whose base will not take a setup's change or those patches whole (an operation that does not apply, a check that fails on the result), or whose merged pull request
-changed a file step 4 changes, is left out in all four setups before any build, named in the record with its reason,
-and the next of its kind in the seed's order takes its place, named before the first build. Replays are picked from
-merges since 20 November 2026 and before *S*, so the code stands close to *S*.
+floor with C's move applied. Replays come only from the picked bases that already hold step 4 as their own code (the
+owner agreed on 5 December 2026: https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7445434427): of the
+seed's order, the bases of #2123 and #2139, both bug fixes. Every copy of a replay, A's too, takes step 4's two readers
+as a patch of its own, never as *S*'s files, so its four setups share one code save C's other paths; B's, C's and D's
+copies take their setup's mends, and C's its other paths, the same way, a patch of their own. A replay whose base will
+not take a setup's change or those patches whole (an operation that does not apply, a check that fails on the result),
+or whose merged pull request changed a file step 4 changes, is left out in all four setups before any build, named in
+the record with its reason. Replays are picked from merges since 20 November 2026 and before *S*, so the code stands
+close to *S*. No base is given *S*'s code for a replay: a rebuild would no longer stand at the commit before its merge,
+as #1121 agreed. #2139's merged pull request mends the results' reader (`scripts/replay-results.mjs`); the trial's own
+tools run from one `main` commit outside the copies (gap 8), so a copy's reader is code built on, never what measures.
 
 ## The lines (design point 4)
 
@@ -172,11 +177,39 @@ merges since 20 November 2026 and before *S*, so the code stands close to *S*.
   the *owner's account* or carrying its comment to take them up (floor rule 4), where the queue holds none. The ten are
   named in the trial's record when *S* is (step 5), and the orchestrator gives none of them a lane from then until the
   record merges.
-- **Replays, wave 1: 12,** `node scripts/replay.mjs --pick --count 3 --since 2026-11-20 --before <S> --seed 692` on a
-  full clone, three of each kind, named in the record by step 9, before the first build.
-- **Replays, wave 2: up to 20 more,** only where a comparison of wave 1 reads "too few to tell": `--pick --count 8` with
-  the same seed and bounds, those already built skipped, named in the record before wave 2's first build, built in all
-  four setups so every comparison stays paired.
+- **Replays, wave 1: 2,** of the seed's whole order of merged pull requests with an issue, from 20 November 2026 and
+  before *S* (447, as `node scripts/replay.mjs --pick --count 3 --since 2026-11-20 --before <S> --seed 692` counts them
+  on a full clone; the twelve it picks hold neither), those whose base already holds step 4 as its own code ("A replay's
+  setup"): #2123 and #2139, both bug fixes, named in the record by step 9, before the first build.
+- **Added queue lines, wave 1: 10,** making up the replays' shortfall against three of each kind (one bug fix, three
+  tests, three rules, three scripts), built at *S* in every setup as the queue lines are, and given no lane by the
+  orchestrator from when the record names them until it merges. They are picked by a rule fixed before any build: walk
+  `QUEUE.md` at *S* from top to bottom and take the first lines of each kind that are (i) not among the ten queue lines
+  above, (ii) not held for files or a wait in the orchestrator's hand-off (#1551), (iii) not a line of this trial or of
+  release 9's own work, nor one that changes the reading itself, and (iv) buildable from *S* without another open
+  line's result. Each line's kind is forecast before any build, as near as the line's
+  text lets, to the one `replay.mjs --pick` would give its merged pull request (tests where over half its changed lines
+  would be under `tests/`); a line about a script and tests, such as a split of a script and of a test, is forecast a
+  script, the plan's own tie-break. Where the queue
+  holds none of a kind, the queue lines' fallback above fills it: open bugs filed by the *owner's account*. Where a kind
+  still runs short, the record names it. They are, as the orchestrator checked them before any build:
+  - bug fix: #636, by the fallback, since the queue's bug lines are each out (#355 waits on #530; #1966, #1969 and
+    #2019 are held with pull requests #2029, #2032 and #2031; #1970 is one of the ten);
+  - rules: #484's points 8 to 10, #485 and #650;
+  - tests: #1391, #1326 and #1283;
+  - scripts: the line of #1161, #1176 and #1178 (one pull request, `SECURITY.md`'s rule 5, a script by `--pick`'s kind
+    though it touches a rule file), #1064 and #1625.
+
+  #1391, #1326, #1283 and #1064 ask whether a split lets anyone read less, so each may end in a small diff, an answer
+  of no split with its reasons; that is a known limit, and no line is swapped for it. #485 changes the floor, and the
+  line of #1161, #1176 and #1178 changes `SECURITY.md`, both protected (floor rule 3): the pull request "A queue line's
+  merge" opens for each passes that rule's gates, a code review for both, two security reviews where it changes what
+  runs with power, and for #485, a change to the floor, the owner's yes, which its queued issue gives (`AGENTS.md`,
+  "Queued means wanted").
+- **Wave 2: up to 20 more lines,** only where a comparison of wave 1 reads "too few to tell": five of each kind, the
+  next added queue lines by the same rule in its order, those already taken skipped, since no other base the seed picks
+  holds step 4. They are named in the record before wave 2's first build, and built in all four setups so every
+  comparison stays paired.
 - **The same start:** each setup builds each line on a copy holding *S*'s code with step 4's two readers (a replay's base, for a
   replay; C's with its other paths), its `refs/remotes/origin/main` the commit holding its setup's change, so the hooks print that setup's reading, with no
   remote, on a branch of its own, from one brief: the issue as it stands, the notes the owner's account posted before
@@ -253,7 +286,8 @@ p < 0.1), the record says the blinding failed for those comparisons, and their b
 
 ## The decision rule and the noise (design point 1)
 
-**The noise, measured first.** Eight lines (the first four queue lines and the first four replays by the seed) are
+**The noise, measured first.** Eight lines (the first four queue lines, the two replays and the first two added queue
+lines as listed, #636 and #484's points 8 to 10) are
 built a second time in A, by fresh sessions (A'). From A against A' the record gives the spread of one pair: the
 standard deviation of log(cost A'/A), and of the per-line difference in blocking findings and in the work done twice,
 and how often the judge ranks A' above A. The spread checks the power guessed below. A against A' is then read by the
@@ -301,7 +335,9 @@ recent pull requests of the core), so the per-line difference of two builds abou
 three reviews summed; A against A' measures it. At 1.65 an X truly equal to Y reads "no worse" about three times in
 five at 22 lines and four in five at 42, as 0.55 × √n / 1.65 − 1.282 gives, so quality alone may call wave 2; where A
 against A' measures a wider spread, the record states the power it leaves. Blocking findings are rarer than costs vary,
-so quality is read for loss only, never as a gain.
+so quality is read for loss only, never as a gain. The later-fault test stays among the four Holm's method takes
+together, but with two replays at most, two pairs that differ give a one-sided p of 0.25 at best, so it never reads
+worse; it is reported, and the other three decide quality.
 
 ## The cost, estimated
 
@@ -319,9 +355,9 @@ build in all.
 | The noise, A' | 8 | $8 | $65 |
 | Blind judges, wave 1 | 22 lines | $2 | $45 |
 | Staged cases | 4 setups × 23 cases | $2 | $185 |
-| Later faults judged | about 10 | $1 | $10 |
+| Later faults judged | 2 replays × 5 builds (4 setups and A') | $1 | $10 |
 | **Wave 1** | | | **about $1,000 (range $600 to $1,700)** |
-| Wave 2, where called | 4 setups × 20 replays, and their judges | $8, $2 | $680 |
+| Wave 2, where called | 4 setups × 20 lines, and their judges | $8, $2 | $680 |
 | **At most** | | | **about $1,700 (range $1,000 to $2,800)** |
 
 Beside it: the steps that build what is not yet in place, about $145 to $225 before the run ("The steps, in order");
