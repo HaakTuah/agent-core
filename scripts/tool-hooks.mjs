@@ -501,7 +501,7 @@ const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "bla
   "sparse-checkout", "stash", "status", "submodule", "switch", "symbolic-ref", "tag", "update-index", "update-ref", "var", "verify-commit",
   "version", "whatchanged", "worktree", "write-tree", "stage", "mergetool", "merge-tree", "merge-file", "rerere", "request-pull", "show-branch",
   "interpret-trailers", "fast-export", "fast-import", "pack-refs", "verify-tag", "check-attr", "credential", "bugreport"]);
-const TEXT_OPTS = /^(?:-[A-Za-z]*m|--?(?:body|title|subject|notes|b|t))$/u;
+const TEXT_OPTS = /^(?:-[A-Za-z]*m|--?(?:body|title|subject|notes|description|b|t))$/u;
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
 function pushesIn(words) {
   const heads = headsOf(words);
@@ -519,12 +519,13 @@ function pushesIn(words) {
 // (a script joined to `env`'s `-S` (`-S'…'`, `-vS'…'`, a cluster whose `S` comes before any `m`, getopt's cut) or to
 // any long option's `=` (`--split-string=…`, `--command=…`), read as one given apart, `env`'s `\_` as the space it
 // splits at; only a message's or a title's joined text (`--body=…`, `--message=…`, `-m…`) is data, so an option of text
-// missing from that list is refused, never a script let through)
+// missing from that list is refused, never a script let through; its push a word that no name's character goes on
+// from, so one a redirection or a quote ends (`push>x`, `push"`) is read too)
 const scriptPushes = (words, i) => {
   const w = words[i].replace(/\\_/gu, " "), opt = /^--[a-z][\w-]*(?==)/u.exec(w)?.[0];
-  const text = opt !== undefined && (TEXTS.test(opt) || TEXT_OPTS.test(opt) || opt === "--description");
+  const text = opt !== undefined && (TEXTS.test(opt) || TEXT_OPTS.test(opt));
   return /\s/u.test(w) && !w.replace(/^-[A-RT-Za-ln-z]*S/u, "").replace(opt === undefined || text ? "" : `${opt}=`, "").startsWith("-")
-    && !TEXT_OPTS.test(words[i - 1] ?? "") && !TEXTS.test(words[i - 1] ?? "") && /(?:^|[\s;|&(])(?:push|send-pack)(?:[\s;|&)]|$)/u.test(w);
+    && !TEXT_OPTS.test(words[i - 1] ?? "") && !TEXTS.test(words[i - 1] ?? "") && /(?<![\w.])(?:push|send-pack)(?![\w.-])/u.test(w);
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
