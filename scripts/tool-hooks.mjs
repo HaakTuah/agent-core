@@ -560,6 +560,9 @@ const readsAs = w => {
 // one at the top: a fill, a backtick, a pattern or braces, at any depth, which may make the push word; git there is its
 // name, or, wherever it stands, a word the shell fills or a pattern that may be git (`$G`, `gi${E}t`, `g?t`), never an
 // assignment: a refusal on the safe side where such a word is data)
+// (a path, or a name with a `g` or a dash, whose last part is a pattern or braces that may be git's push program)
+const PUSH_FILES = ["push", "send-pack", "http-push"].flatMap(p => [`git-${p}`, `git-${p}.exe`]);
+const pushFile = w => /(?<!\\)[*?[{]/u.test(w) && (w.includes("/") || /[g-]/u.test(w)) && couldBeGit(w, PUSH_FILES);
 const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
 const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
 const builtPushes = t => {
@@ -621,9 +624,10 @@ const scriptOf = (w, program, short) => {
 const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
 const scriptPushes = (words, i, ats, subs) => {
   const w = words[i].replace(/\\_/gu, " ");
-  if (!/[\s$`\\]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|\\/u.test(w)) return false;
+  if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{]/u.test(w)) return false;
   const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
-  return script !== null && !textGiven(words[i - 1] ?? "", program, w) && readsAs(script).some(t => PUSH_WORD.test(t) || builtPushes(t));
+  return script !== null && !textGiven(words[i - 1] ?? "", program, w)
+    && (readsAs(script).some(t => PUSH_WORD.test(t) || builtPushes(t)) || script.replace(/["']/gu, "").split(/[\s;&|<>]+/u).some(pushFile));
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or

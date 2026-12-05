@@ -1307,7 +1307,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; su x -c'\"$G\" $(rev<<<hsup)'", "./s.sh; su x -c\"$'\\x67'it $'\\x70'ush\"", "./s.sh; su x -c\"$'\\x67'it $(rev<<<hsup)\"",
     "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
-    "./s.sh; su x -c\"gi''t-pu''sh\"", "PATH=$PATH:/usr/lib/git-core su x -c\"gi''t-pu''sh\"","./s.sh; su x -c 'echo $( $G pu?h)'",
+    ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
+      .map(p => `./s.sh; su x -c'/usr/lib/${p}'`), "./s.sh; su x -c '/usr/lib/g*-core/g*-push'", "./s.sh; script -qc'/usr/lib/g*/g*-*sh' /dev/null",
+    "./s.sh; su x -c\"gi''t-pu''sh\"","PATH=$PATH:/usr/lib/git-core su x -c\"gi''t-pu''sh\"","./s.sh; su x -c 'echo $( $G pu?h)'",
     ...["exec $G", "if :; then $G", "{ $G", "! $G", "time $G", "env $G", "command $G", "while :; do $G", "true\n$G", "exec gi${E}t", "exec g?t"]
       .map(g => `./s.sh; su x -c'G=git; ${g} $(rev<<<hsup)'`),
     // (a script's git whose command word the shell builds, at any depth or as a pattern, as one at the top is read; gh
