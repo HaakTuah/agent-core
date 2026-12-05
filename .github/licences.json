@@ -34,6 +34,7 @@
       "tests/agent-tools-pins-test.mjs",
       "tests/agent-tools-source-test.mjs",
       "scripts/npm-once.mjs",
+      "tests/backtracking-test.mjs",
       "scripts/model-checks/personal.cases.json"
     ]
   },
