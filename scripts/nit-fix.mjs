@@ -23,8 +23,7 @@ guardProcess();
 
 /** The lines on each side of a place a fix may touch too (a comment above it, a brace below). */
 export const SLACK = 3;
-/** The line the note carries, which code-review-wait.mjs reads: [the line, HEAD, the commit]. */
-export const PROVED = /^Nit fix proved: ([0-9a-f]{40}) on ([0-9a-f]{40})\b/mu;
+export { PROVED } from "./review-comments.mjs";
 const SHA = /^[0-9a-f]{40}$/u;
 /** The modes of a file of text or one that runs; a link (120000) or a submodule (160000) holds no line a fix keeps to. */
 const FILE_MODES = ["100644", "100755"];
@@ -59,11 +58,16 @@ export function rawOf(text) {
 }
 
 // Whether every hunk of a file lies within one place named in it, widened by SLACK: its old lines (or, where it only
-// adds, the line it adds after and the next) inside, and no more lines added than the widened place holds
+// adds, the line it adds after and the next) inside, and no more lines added, by all the hunks a place takes together,
+// than the widened place holds (git gives insertions after neighbouring lines as hunks of their own)
 export function within(hunks, places) {
+  const room = places.map(({ first, last }) => last - first + 1 + 2 * SLACK);
   return hunks.every(({ start, removed, added }) => {
     const hi = removed === 0 ? start + 1 : start + removed - 1;
-    return places.some(({ first, last }) => start >= first - SLACK && hi <= last + SLACK && added <= last - first + 1 + 2 * SLACK);
+    const at = places.findIndex(({ first, last }, i) => start >= first - SLACK && hi <= last + SLACK && added <= room[i]);
+    if (at < 0) return false;
+    room[at] -= added;
+    return true;
   });
 }
 

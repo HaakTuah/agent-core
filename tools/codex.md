@@ -15,7 +15,7 @@ Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
 - Its code review is asked by a comment `@codex review` alone: it answers every mention of itself, even in backticks, so
   other text says "the Codex mention".
 - Its security review runs by itself (`tasks/reviews.md`, point 3). Where its app starts it so, it is never asked
-  for one by a comment, which it answers with a code review: a later commit's security check is the fallback
+  for one by a comment, which it answers with a code review: a later commit's security check is the revision's
   reviewer's (point 3). Through its plug-in, below, it is asked again for one where a later commit touches a way in
   (point 3).
 - It cannot push there, so it builds nothing.

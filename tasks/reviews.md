@@ -125,7 +125,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      they named>` printed, by which the `code-review` status, and the design check it holds, carry over the revision.
      It does not mean that a blocking finding's fix goes unreviewed, that such a revision touching what runs with power
      goes without its security review, nor that a place no finding named is given. Reason: each nit's fix sent the
-     reviews round again (#2048). Held by `scripts/nit-fix.mjs`, which reads the diff against the places given, and
+     reviews round again (#2048). Held by `scripts/nit-fix.mjs`, which reads the diff against the places given, each
+     widened by the few lines on each side its `SLACK` allows (a comment above, a brace below), and
      the `code-review` status, which reads its line; that the places are the findings', by the next review.
    - **A pull request of the *progress file* alone needs no review of its own** (#750). By default every pull request
      gets its reviews. Where `scripts/queue-only.mjs`, run from the default branch on the head, proves that it changes

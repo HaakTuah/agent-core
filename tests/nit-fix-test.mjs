@@ -25,6 +25,9 @@ const at = [{ first: 10, last: 12 }];
 ok(within([{ start: 10, removed: 3, added: 3 }], at) && within([{ start: 10 - SLACK, removed: 1, added: 1 }], at) && within([{ start: 12 + SLACK - 1, removed: 0, added: 2 }], at), "a hunk on the place, or beside it within the slack, passes");
 ok(!within([{ start: 10 - SLACK - 1, removed: 1, added: 1 }], at) && !within([{ start: 12, removed: SLACK + 2, added: 1 }], at) && !within([{ start: 13, removed: 0, added: 3 + 2 * SLACK + 1 }], at), "one that starts before it, runs past it, or adds more lines than the widened place holds fails");
 ok(!within([{ start: 10, removed: 1, added: 1 }], []), "a file no place names fails");
+const one = [{ first: 20, last: 20 }], cap = 1 + 2 * SLACK;
+ok(within([{ start: 19, removed: 0, added: 3 }, { start: 20, removed: 0, added: cap - 3 }], one) && !within([17, 18, 19, 20, 21, 22].map((start) => ({ start, removed: 0, added: cap })), one) && !within([{ start: 19, removed: 0, added: 4 }, { start: 20, removed: 0, added: cap - 3 }], one),
+  "the lines added by all the hunks a place takes count together, so insertions after neighbouring lines, each a hunk of git's, add no more than the widened place holds (#2067's review)");
 
 // ---- the script, in a scratch repository ----
 const dir = scratchDir("nit-fix-");

@@ -57,8 +57,7 @@ import path from "node:path";
 import { CORE } from "./core-address.mjs";
 import { copyHeld, coreItself } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { blockingOf, codexFind, postedKind } from "./review-comments.mjs";
-import { PROVED } from "./nit-fix.mjs";
+import { PROVED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
 import { RUNNING, UNREAD, codexState } from "./review-codex.mjs";
@@ -84,8 +83,7 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
-  const reviewed = checkedOf(flat(comments), read.state, pull, bound, more);
-  const checked = new Set([...reviewed, ...nitFixes(flat(comments), commits, pull, bound, more, reviewed)]);
+  const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more))]);
   const verdict = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked), pull, flat(comments), commits, files, bound, merges, more, checked);
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
@@ -133,8 +131,9 @@ function checkedOf(list, state, pull, bound, more) {
 // proves, one that opens "Code review: none needed" (review-comments.mjs's postedKind), from an account
 // security-review.mjs counts and, where the pull request is held, as first posted, holding the line nit-fix.mjs prints
 // ("Nit fix proved: <head> on <the commit>"): each commit of the pull request's own from that head back to that
-// commit, one parent each; none where the line does not lead back to it so, or that commit is neither one a review
-// found nothing blocking in (`reviewed`, checkedOf's) nor the head of a proof that counts: a commit inside another
+// commit, one parent each; none where the line does not lead back to it so, or that commit is neither one a code
+// review found nothing blocking in (`reviewed`, clearOf's: a review of another kind that passed it is not enough) nor
+// the head of a proof that counts: a commit inside another
 // proof's run was never itself compared, so a proof on it carries nothing. A review of that commit stands across
 // them only where it found nothing blocking (fixesOf, reviewRan), as across a checked fix
 function nitFixes(list, commits, pull, bound, more, reviewed = new Set()) {
