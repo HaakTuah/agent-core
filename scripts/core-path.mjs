@@ -211,7 +211,9 @@ export function hookCommands(core) {
     helper: `bash -c 'f=$(${read("helper-call.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
     stop: `bash -c 'f=$(${read("work-saved.sh")}) || exit 0; bash -c "$f" work-saved stop'`,
     report: `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
-    ...Object.fromEntries(["edit", "commit", "stop"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || exit 0; node --input-type=module -e "$f" ${w}'`])),
+    // (tool-hooks.mjs, past the command line Windows takes, written to a folder of the hook's own and run from there:
+    // hook-source.mjs, RUN)
+    ...Object.fromEntries(["edit", "commit", "stop"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || exit 0; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; node "$d/tool-hooks.mjs" ${w}'`])),
   };
 }
 

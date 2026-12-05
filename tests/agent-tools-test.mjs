@@ -55,6 +55,11 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
     start.replace(`git -C "${own}" --git-dir="$m"`, `git --git-dir="${own}"/lib/.git`), start.replace('"$s:core/scripts/work-saved.sh"', '"$s:core/scripts/other.sh"'), start.replace("main:lib 2>", "main:other 2>").replace("modules/lib", "modules/other")];
   ok(variants.every(v => v !== start) && !variants.some(kitForm),
     "and a variation of them that reads the library's file from another folder or from the working tree, runs more, lets git find a repository a branch committed in the library's place, or shows another file of the library's commit than the one fetched first, is not");
+  // (tool-hooks.mjs's, which write main's copy into a folder of the hook's own and run it there, #2041: one that runs
+  // another file than the one written, writes it elsewhere, takes its folder from elsewhere or runs more, is not)
+  const edit = hookCommands(readCore(`Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`))["tool-edit"];
+  const written = [edit.replace('node "$d/tool-hooks.mjs"', 'node "$d/other.mjs"'), edit.replace('> "$d/tool-hooks.mjs"', '> "$d/../tool-hooks.mjs"'), edit.replace("d=$(mktemp -d)", "d=$(echo x)"), edit.replace(" EXIT;", " EXIT; rm -rf x;")];
+  ok(kitForm(edit) && written.every(v => v !== edit) && !written.some(kitForm), "and one that writes main's copy into a folder of its own and runs it there is, a variation that runs another file or more not", written.filter(kitForm).join("\n"));
   // (a core a library carries: the same)
   const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`, forCarried = JSON.parse(hooksAt(KIT, readCore(carried))), commandsFor = hookCommands(readCore(carried));
   passes(run(project({ "core-manifest.md": carried, ".claude/settings.json": forCarried, "checks/licences.json": empty })), "for a core a library carries, the commands core-path.mjs gives for it are the kit's own");
