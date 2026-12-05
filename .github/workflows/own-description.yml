@@ -14,7 +14,8 @@
 # written first as its proof, has the test files it adds or changes run on its base, where at least one must fail (the
 # job bugs; scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made to happen before it is mended"; #1807;
 # tasks/done-when.md; #1109), here so that a "Fixes #n" put in by an edit is read too, and the check fails unless that
-# job passed (skipped on a draft). This repository only;
+# job passed (skipped on a draft). One into main fails where the hidden place holds anything, a draft too, since a
+# change of base reruns this check (scripts/hidden.mjs; #692, point 13's plan, step 4). This repository only;
 # no project calls it. Reads only, with no secret: the description reaches the script through env and is never
 # written into a run line (floor rule 2).
 name: own-description

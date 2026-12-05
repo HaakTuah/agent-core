@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HIDDEN, filesWithHidden, withHidden } from "./hidden.mjs";
+import { HIDDEN, namesWithHidden, withHidden } from "./hidden.mjs";
 import { MODULES } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
@@ -94,7 +94,7 @@ export function report(root = path.resolve(path.dirname(fileURLToPath(import.met
     agents = withHidden(root, "AGENTS.md") ?? readOwn(path.join(root, "AGENTS.md"), { root });
     const gone = MODULES.find(d => ![d, `${HIDDEN}/${d}`].some(p => fs.existsSync(path.join(root, p))));
     if (gone) throw new Error(`${gone} stands nowhere`);
-    modules = MODULES.flatMap(d => filesWithHidden(root, d).map(f => `${d}/${f}`));
+    modules = MODULES.flatMap(d => namesWithHidden(root, d).map(f => `${d}/${f}`));
   } catch (e) {
     return { status: 1, out: [], err: [own`FAIL: AGENTS.md or a folder of the modules could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
   }

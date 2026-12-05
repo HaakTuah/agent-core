@@ -62,6 +62,14 @@ export function filesWithHidden(root, folder, links = new Set()) {
   return [...new Set([...realFiles(root, folder, links), ...realFiles(root, `${HIDDEN}/${folder}`, links)])].sort();
 }
 
+/** As filesWithHidden, with the name of each link to a Markdown file at either place among them: what a check that
+ *  refuses a link lists (holders.mjs, own-modules.mjs), so that it still meets one and fails it. */
+export function namesWithHidden(root, folder) {
+  const links = new Set(), files = filesWithHidden(root, folder, links), at = [folder, `${HIDDEN}/${folder}`];
+  const linked = [...links].filter(l => l.endsWith(".md") && at.includes(path.posix.dirname(l))).map(l => path.posix.basename(l));
+  return [...new Set([...files, ...linked])].sort();
+}
+
 /** What stands at the hidden place under `root`, each by its path from `root`, at most `most`: [] where nothing stands
  *  there or it is an empty folder; the place itself where it is no folder (a file, a link). */
 export function held(root, most = 20) {

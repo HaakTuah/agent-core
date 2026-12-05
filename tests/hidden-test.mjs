@@ -8,7 +8,7 @@
 //   node tests/hidden-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { HIDDEN, andHidden, filesWithHidden, held, partsOf, readWithHidden, report, run, withHidden } from "../scripts/hidden.mjs";
+import { HIDDEN, andHidden, filesWithHidden, held, namesWithHidden, partsOf, readWithHidden, report, run, withHidden } from "../scripts/hidden.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { rulesHere, toolOf } from "../scripts/strength.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -34,6 +34,7 @@ ok(JSON.stringify(filesWithHidden(made, "tasks")) === JSON.stringify(["a.md", "b
 let linked = true;
 try { put("outside.md", "**Outside.** A link's.\n"); fs.symlinkSync(path.join(made, "outside.md"), path.join(made, HIDDEN, "tasks", "e.md")); } catch { linked = false; }
 ok(!linked || (withHidden(made, "tasks/e.md") === null && !filesWithHidden(made, "tasks").includes("e.md")), "a link in the hidden place reads as nothing, as reading.mjs reads one where the rules stand");
+ok(!linked || namesWithHidden(made, "tasks").includes("e.md"), "and is named among the names a check that refuses a link lists, so that it meets it", JSON.stringify(namesWithHidden(made, "tasks")));
 
 // ---- the check that the place stands empty ----
 const empty = scratchDir("hidden-test-empty-");
