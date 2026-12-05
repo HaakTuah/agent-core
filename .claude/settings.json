@@ -1,5 +1,5 @@
 {
-  "autoCompactWindow": 200000,
+  "autoCompactWindow": 270000,
   "permissions": {
     "deny": [
       "Edit(//**/.git/**)",
