@@ -1907,12 +1907,48 @@ async function stop(input) {
   answer(root, dir, ids, command, await runQuick(root, command), kept);
 }
 
+// What the tool passes a hook is read up to HOOK_BYTES bytes, the core's shared reader's bound on a standard input
+// (scripts/own-read.mjs, STDIN), and taken only as a JSON object nested no deeper than DEEPEST objects and lists, as
+// scripts/guards.mjs holds every JSON the core reads, so nothing that reads it after, a hash of it among them, runs out
+// of stack; both written again here, since the hook runs alone (a test holds each in step). Past either, it is an input
+// the hook cannot read.
+export const HOOK_BYTES = 64 * 1024 * 1024, DEEPEST = 200;
+// (its first HOOK_BYTES + 1 bytes at most, so one past HOOK_BYTES is known by its length and never held whole; null where it
+// cannot be read)
+function inputBytes(fd = 0) {
+  const buffer = Buffer.allocUnsafe(HOOK_BYTES + 1);
+  let got = 0;
+  // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
+  try { for (let n; got < buffer.length && (n = fs.readSync(fd, buffer, got, buffer.length - got, null)) > 0;) got += n; }
+  catch (e) { if (e?.code !== "EOF") return null; }
+  return buffer.subarray(0, got);
+}
+// (counted on the bytes before they are parsed, in one pass with no stack, so a wide input costs no more than its
+// length: a [ or { outside a string goes one deeper, a ] or } one back, and a byte after a backslash in a string is
+// skipped; exact for any JSON, and what is no JSON the parse refuses after)
+const tooDeep = bytes => {
+  let depth = 0, text = false;
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (text) { if (b === 0x5c) i++; else if (b === 0x22) text = false; }
+    else if (b === 0x22) text = true;
+    else if (b === 0x5b || b === 0x7b) { if (++depth > DEEPEST) return true; }
+    else if (b === 0x5d || b === 0x7d) depth--;
+  }
+  return false;
+};
+// (which of the three it was, so the message and the tests tell them apart)
+const unread = why => `could not read what the tool passed it (${why})`;
+
 const HOOKS = { edit, commit, stop };
 const which = process.argv.slice(1).find(a => Object.hasOwn(HOOKS, a));
 if (which) {
-  let raw = "", input = null;
-  try { raw = fs.readFileSync(0, "utf8"); input = JSON.parse(raw); } catch {}
+  const bytes = inputBytes(), raw = bytes?.toString("utf8") ?? "";
+  let input = null, why = "no JSON object";
+  if (bytes !== null && bytes.length > HOOK_BYTES) why = "one past 64 MB";
+  else if (bytes !== null && tooDeep(bytes)) why = "one nested past 200 deep";
+  else try { input = JSON.parse(raw); } catch {}
   if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
-  else if (which === "stop") say(0, "Not run: the stop hook could not read what the tool passed it.");
-  else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook could not read what the tool passed it, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
+  else if (which === "stop") say(0, `Not run: the stop hook ${unread(why)}.`);
+  else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook ${unread(why)}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
 }

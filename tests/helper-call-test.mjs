@@ -8,7 +8,8 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMAND, defines, firstTry, refusal } from "../scripts/helper-call.mjs";
+import { COMMAND, HOOK_BYTES, defines, firstTry, refusal } from "../scripts/helper-call.mjs";
+import { STDIN } from "../scripts/own-read.mjs";
 import { OWNER, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -89,6 +90,11 @@ const deep = (effort, n = 20_000) => `{"session_id":"f5","tool_name":"Agent","to
 ok(run(deep('"max"')).status === 2 && run(deep('"max"')).status === 2 && run(deep("null")).status === 2 && run(deep("null")).status === 0, "a deeply nested call is judged like any other: max refused every time, a field left out once");
 const huge = text({ prompt: "p".repeat(8_000_000) }, "Agent", "f6");
 ok(run(huge).status === 2 && run(huge).status === 0, "a call with a huge prompt is refused once and goes on when made again");
+// (an input of HOOK_BYTES bytes is read whole, and one a byte past it goes on unread, the effort max too, as SECURITY.md's
+// rule 5 says; HOOK_BYTES is the shared reader's bound on a standard input)
+const sized = n => { const bare = text({ prompt: "sized", effort: "max", x: "" }, "Agent", "f9"); return bare.replace('"x":""', `"x":"${"x".repeat(n - bare.length)}"`); };
+const atBound = run(sized(HOOK_BYTES)), pastBound = run(sized(HOOK_BYTES + 1));
+ok(atBound.status === 2 && /effort max/u.test(atBound.stderr) && pastBound.status === 0 && !pastBound.stderr && HOOK_BYTES === STDIN, `an input of ${HOOK_BYTES} bytes is read, one a byte past it goes on unread, and the bound is the shared reader's (scripts/own-read.mjs)`);
 const twins = await Promise.all(Array.from({ length: 4 }, () => new Promise(done => {
   const child = spawn(process.execPath, [file], { env, stdio: ["pipe", "ignore", "ignore"] });
   child.on("close", done);
