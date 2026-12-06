@@ -897,7 +897,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const changes = [["core.hooksPath", "tools/e", "git checkout -q f && git commit -qm x && git push -q origin f"], ["include.path", "../more.cfg", "git checkout f -- more.cfg && git commit -qm x && git push"],
     ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git switch -qc feat && git commit -qm x && git push -u origin feat"],
     ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git branch -M feat && git commit -qm x && git push -u origin feat"],
-    ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git branch --copy feat && git switch -q feat && git commit -qm x && git push -u origin feat"]];
+    ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git branch --mo feat && git commit -qm x && git push -u origin feat"],
+    ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git branch --copy feat && git commit -qm x && git push -u origin feat"]];
   for (const [key, value, c] of changes) {
     git(dir, "config", key, value);
     asked.push([`${c} (${key} set)`, hook(c), "what a step before it may change"]);
