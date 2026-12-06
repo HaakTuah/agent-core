@@ -1,7 +1,7 @@
 From e3c0013560252872ef1b389e50ce14e39f29f200 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 6 Dec 2026 08:47:16 +0000
-Subject: [PATCH 1/5] A version is asked of npm's audit at the lookup, weekly
+Subject: [PATCH 1/6] A version is asked of npm's audit at the lookup, weekly
  by the look and at the release (#650)
 
 The lookup asks npm's own audit (the bulk advisory endpoint `npm audit`
@@ -1291,7 +1291,7 @@ index 74aa7c40..b9b5b6b6 100644
 From 89af97655e72b3d23d56627c0757fafa3c9e5761 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 6 Dec 2026 08:52:15 +0000
-Subject: [PATCH 2/5] npm's audit says what it does not read, mends a bundled
+Subject: [PATCH 2/6] npm's audit says what it does not read, mends a bundled
  version through its package, and loads without a cycle (#650)
 
 read-nothing.mjs names NuGet's lock files and PyPI's requirements files
@@ -1518,7 +1518,7 @@ index c5e8413d..27945e46 100644
 From 979983a204e3e99b36a809b1c02a3845f09db46e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 6 Dec 2026 08:57:32 +0000
-Subject: [PATCH 3/5] npm's audit shows a publisher's text as the lookup does;
+Subject: [PATCH 3/6] npm's audit shows a publisher's text as the lookup does;
  the files it changes stay under the split mark (#650)
 
 An advisory's title is shown with no sign-in and no mend marker of its
@@ -1659,7 +1659,7 @@ index 7107ca87..6dbff313 100644
 From 392c4ea485617612b52a236282aa0710ec6f0323 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 6 Dec 2026 09:09:58 +0000
-Subject: [PATCH 4/5] The audit's ranges read as npm reads them, its fixed
+Subject: [PATCH 4/6] The audit's ranges read as npm reads them, its fixed
  version checked against every advisory above, and what brings a package read
  for a finding alone (#650)
 
@@ -2130,7 +2130,7 @@ index 6dbff313..a78d281b 100644
 From 05d5970bbd121c048ad03cce546a0228c0d027a4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 6 Dec 2026 11:03:54 +0000
-Subject: [PATCH 5/5] The rule points to secret scanning's for how the
+Subject: [PATCH 5/6] The rule points to secret scanning's for how the
  dependency alerts are switched on, so no sentence stands twice (#650)
 
 The copies check (tests/init-test.mjs) found the sentence on a session's
@@ -2160,6 +2160,63 @@ index 7118b80a..aa7a16d6 100644
    - It does not mean a version the pull request's base held is failed ("Nothing locks a project"), that a score of a
      package's health is kept or decides anything, that what may be billed is switched on, nor that a package another
      brings is listed as one to replace. Reason: the lookup guarded against a package that is fake or taken over, nothing
+-- 
+2.43.0
+
+
+From c82e1021eb0fe90e38c806a6239dad4d3e4ef1a0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 11:19:42 +0000
+Subject: [PATCH 6/6] The audit's mends are written through own, and
+ SECURITY.md names its input without a version it does not carry (#650)
+
+tests/own-mend-test.mjs and tests/own-inputs-test.mjs found them.
+
+Next: the suites that ran out of disk, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ SECURITY.md            | 4 ++--
+ scripts/advisories.mjs | 4 ++--
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/SECURITY.md b/SECURITY.md
+index b22da11b..43bb1652 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -239,8 +239,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      lookup (`scripts/lookup.mjs`, with `scripts/lookup-pypi.mjs` for a requirements file in PyPI's lock form, which it
+      fails whole where pip or uv could read it otherwise, and fails a hash a line names, of a new package or on a line the
+      pull request adds or changes, that PyPI lists for none of that release's files), npm's audit (`scripts/advisories.mjs`:
+-     each name and its versions posted to npm's registry, at most 500 names a request, each advisory's range read by
+-     `scripts/version-ranges.mjs`, one it cannot read taken as holding the version) and its lookup again of what a project holds (`scripts/held.mjs`, through the
++     each package as its lock file pins it posted to npm's registry, at most 500 names a request, each advisory's range
++     read by `scripts/version-ranges.mjs`, one it cannot read taken as holding what is pinned) and its lookup again of what a project holds (`scripts/held.mjs`, through the
+      lookup's readers of npm's and NuGet's lock files); Node itself is checked against its SHA-256 by `scripts/node.sh`, and the code scan's wheel by
+      its own, which pip checks against `.packages/requirements.txt` (`scripts/install.mjs pypi`); limits: 16 MB of a
+      NuGet package's manifest, 100 pages of NuGet's registry, 20 lookups on GitHub in a run, 30 s for an answer (60 s
+diff --git a/scripts/advisories.mjs b/scripts/advisories.mjs
+index 1991de30..b64b9a83 100644
+--- a/scripts/advisories.mjs
++++ b/scripts/advisories.mjs
+@@ -185,7 +185,7 @@ export function bodies(found, { core = false, unread = [] } = {}) {
+   const copy = core ? "" : "core/";
+   const rule = `\`${copy}floor/topics/dependencies.md\`, "A version is asked of the registry's audit"`;
+   const mend = fixed.length || unread.length ? [`Packages with a known vulnerability and a fixed version, as npm's own audit gave them this week (\`${copy}scripts/advisories.mjs\`; ${rule}). Each is a task a session takes alone, in a pull request of its own: take the fixed version, through the lookup and the week's wait as any update; and each lock file left unread below, written anew by npm so it reads.`, "",
+-    ...fixed.map((f) => `- ${lineOf(f)}. Mend: ${mendOf(f)}.`), ...tail].join("\n") : null;
++    ...fixed.map((f) => own`- ${lineOf(f)}. Mend: ${mendOf(f)}.`), ...tail].join("\n") : null;
+   const owner = left.length ? [`Packages with a known vulnerability and no fixed version, or listed as malicious, as npm's own audit gave them this week (\`${copy}scripts/advisories.mjs\`; ${rule}): the owner's to judge, keeping each with its reason or taking another package, which a session may propose in a pull request of its own. Nothing waits on it${core ? `, save the core's release while one is High or Critical: none is cut until it is mended or the owner's judgement stands in \`${JUDGED}\`` : ""}.`, "",
+     ...left.map((f) => `- ${lineOf(f)}. ${mendOf(f)}.`), ...tail].join("\n") : null;
+   return { mend, owner };
+@@ -241,6 +241,6 @@ if (started(import.meta.url)) {
+     console.log(JSON.stringify({ ...bodies(found, { core, unread }), unread, asked: count }));
+     process.exit(lost ? 3 : 0);
+   }
+-  for (const f of found) console.log(`${f.fix ? "FIXED" : f.fix === null ? "NO FIX" : "NOT READ"} ${lineOf(f)}. Mend: ${mendOf(f)}`);
++  for (const f of found) console.log(own`${f.fix ? "FIXED" : f.fix === null ? "NO FIX" : "NOT READ"} ${lineOf(f)}. Mend: ${mendOf(f)}`);
+   console.log(`${found.length} of the ${count} package versions asked ha${found.length === 1 ? "s" : "ve"} a known vulnerability (npm's audit)${unread.length ? `; left unread: ${unread.join("; ")}` : ""}`);
+ }
 -- 
 2.43.0
 
