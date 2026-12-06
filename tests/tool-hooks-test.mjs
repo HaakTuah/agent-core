@@ -1622,6 +1622,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api -H \"X: $(date)\" graphql -F query=@q.graphql", "gh api \"$(echo repos/o/r/contents/a)\" -X PUT -f content=x",
     "gh api -X PUT -H {Accept:x,repos/o/r/contents/a} -f content=eA==", "gh api -X PUT -H Accept:{x,repos/o/r/contents/a} -f content=eA==",
     "gh api -H {Accept:x,graphql} -F query=@q.graphql", "gh api -X PUT -f {content=eA==,repos/o/r/contents/a}",
+    "gh api -X PUT -p $'\\x2f'{x,repos/o/r/contents/a} -f content=eA==", "gh api -X PUT -H {Accept:x,repos/o/r/contents/a}$'\\x41' -f content=eA==",
+    "gh api -X PUT -F content=@<(base64 -w0 a.js) repos/o/r/contents/a.js -f message=m", "gh api -F query=@<(cat q) graphql",
+    "gh api -X PUT -H <(echo x) repos/o/r/contents/a -f content=x", "gh api 2> \"$(echo e)\" -X PUT repos/o/r/contents/a -f content=x",
     // (a redirection's target written as an option, which the shell takes away, never read as the call's method or field)
     "gh api -X PUT > -iXGET repos/o/r/contents/a -f message=x -f content=eA==", "gh api -X PUT 2> --method=GET repos/o/r/contents/a -f content=eA==",
     "gh api graphql -F \"$K=@q.graphql\"", "gh api graphql -f \"$K=$Q\"",
@@ -1807,7 +1810,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api repos/o/r/issues/1/comments -f body=\"$(cat c.md)\"", "gh api repos/o/r/issues/1/comments -f body=\"`cat c.md`\"", "gh api -X PATCH repos/o/r/pulls/1 -f body=\"$(cat d.md)\"",
     "gh api repos/o/r/pulls/1/comments -f body=x -f commit_id=\"$(git rev-parse HEAD)\" -f path=a -F line=1", "gh api repos/o/r/issues -f title=x -f labels[]=bug",
     "gh api repos/o/r/issues/1/comments -f body=$'a\\nb'", "gh api repos/o/r/issues/1/comments -F body=@c.md > \"$TMPDIR/out.json\"",
-    "gh api repos/o/r/issues/1/comments -F body=@c.md > $OUT"].filter(c => commitOf(c)?.pushed);
+    "gh api repos/o/r/issues/1/comments -F body=@c.md > $OUT", "gh api repos/o/r/issues/1/comments -F body=@<(cat c.md)",
+    "gh api -X PUT -H $'{Accept:x,repos/o/r/contents/a}' -f content=eA==", "gh api repos/o/r/git/commits/$(git rev-parse HEAD)",
+    "gh api \"repos/o/r/git/refs/heads/$(git branch --show-current)\" --jq .object.sha", "gh api \"repos/o/r/commits?sha=$(cat b)\"",
+    "gh api -H \"Accept: $(cat a)\" repos/o/r/pulls/1", "gh api repos/o/r/git/blobs/`git rev-parse HEAD:a`",
+    "gh api repos/o/r/pulls/$(cat n)/merge -X PUT", "gh api repos/o/r/issues/$(cat n)/comments -f body=\"$(cat b)\""].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...lone, ...modules, ...plain];
   // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
   // as one that may be git's push program, which the same command started in the project is not)
@@ -1849,13 +1856,15 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const read = spawnSync(process.execPath, ["-e", reader], { input: wide, encoding: "utf8", timeout: 3_000 });
   ok(read.stdout === "true" && !read.signal, "a command twice the longest the hook reads (120 KB of words) is read in a moment, in one pass", `${read.stdout} ${read.signal} ${read.error?.code} ${read.stderr}`);
   // (a part of many gits, each read against the words before it or its options against those after, took 10 to 18
-  // seconds at the longest the hook reads; read once a part, each is read in under a second, before a commit after it)
+  // seconds at the longest the hook reads; read once a part, each is read in under a second, before a commit after it;
+  // a gh api call's many substitutions, each part's read on to the end, took minutes, and are read sixteen at most, so
+  // past that its route is read as one a substitution leaves open)
   const parts = [["-x ", "git "], ["fd -x ", "git "], ["find -exec ", "git "], ["xargs ", "git "], ["", "git -C "], ['x $(y) "find -exec ', "git -C "],
     ['x $(y) "fd -x ', "git "], ["find ", "-ok "], ["find ", "-ok -/git "]];
-  const shapes = `${JSON.stringify(parts)}.map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
+  const shapes = `${JSON.stringify([...parts, ["gh api x", "$(a)"], ["", "gh api x`a`"]])}.map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
   const many = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${shapes}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
     { encoding: "utf8", timeout: 3_000 });
-  ok(many.stdout === Array(9).fill(true).join() && !many.signal, "a part of many gits or many -ok at the longest the hook reads, after an xargs, a find's -exec or an fd's -x, is read in a moment", `${many.stdout} ${many.signal} ${many.stderr}`);
+  ok(many.stdout === Array(11).fill(true).join() && !many.signal, "a part of many gits or many -ok at the longest the hook reads, after an xargs, a find's -exec or an fd's -x, or a gh api call of many substitutions, is read in a moment", `${many.stdout} ${many.signal} ${many.stderr}`);
   // (many shells, each in a part a redirection's `&` or `|` cut, read in a moment at the longest the hook reads: each
   // shell's arguments are read on only to the one that settles them)
   const cut = ["sh 2>&1 ", "sh >&2 ", "sh &>x ", "bash x 2>&1 ", "sh >|x "], loneForms = ["sh 2> ", "sh < "];

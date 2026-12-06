@@ -122,10 +122,11 @@ function innerAt(words, inner, rest) {
   if (inner && rest) words.inner.add(words.length);
 }
 // (marks the word being pushed as `built` where a $'…' quote (`escaped`) or a pattern or braces build it, and as
-// `escaped` too where the quote does)
+// `escaped` or `patterned` too by which does, both where both do)
 function builtMark(words, escaped, patterned) {
   if (escaped || patterned) words.built.add(words.length);
   if (escaped) words.escaped.add(words.length);
+  if (patterned) words.patterned.add(words.length);
 }
 // (the word being pushed's unquoted start, `plain`, from where it first holds something quoted or escaped (`bare`) and
 // what a joined fd option took off its front)
@@ -135,7 +136,7 @@ const innerOf = (ch, word, bare) => /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word)
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
   let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, inner = false, bare = Infinity;
-  Object.assign(words, { built: new Set(), escaped: new Set(), literal: new Set(), inner: new Set(), plain: new Map(), fills: new Set() });
+  Object.assign(words, { built: new Set(), escaped: new Set(), patterned: new Set(), literal: new Set(), inner: new Set(), plain: new Map(), fills: new Set() });
   const end = () => {
     const joins = fd && FD_JOINED.exec(word), rest = joins ? joins[2] ?? joins[4] : word, kept = rest || (quoted && !joins);
     if (joins) words.push(joins[1] ?? `-${joins[3]}`);
@@ -504,17 +505,51 @@ const kindFixed = prefix => {
   const kind = /^repos$/iu.test(whole[0] ?? "") ? whole[3] : /^repositories$/iu.test(whole[0] ?? "") ? whole[2] : whole.length && !/^graphql$/iu.test(whole[0]) ? "" : undefined;
   return kind !== undefined && !/^(?:contents|git)$/iu.test(kind) && !whole.includes("..");
 };
-const hostCommits = words => words.some((w, i) => {
+const hostCommits = part => {
+  if (!part.some(w => /^gh(?:\.exe)?$/iu.test(nameOf(w)))) return false;
+  const whole = part.opens || feedsAt(part) ? joinedOf(part) : part;
+  return (whole ?? part).some((_, i) => callCommits(whole ?? part, i, whole === null));
+};
+// (a part that opens a substitution, `$(…)`, a backtick's or a process's `<(…)` or `>(…)`, read on past its close with
+// the words after it as one text, the substitution standing as `${S}*`: a fill and, outside any quote, a pattern, so
+// one the shell may split reads as one; null where one never closes, or past sixteen in a row, so a long chain is read
+// once a part and the call is read as one whose substitution never closes)
+const feedsAt = part => part.cut === "(" && /[<>]$/u.test(part.text);
+function joinedOf(part) {
+  let text = "", at = part, n = 0;
+  while (at.opens || feedsAt(at)) {
+    if (!at.closedBy || ++n > 16) return null;
+    [text, at] = [`${text}${at.cut === "(" ? at.text.replace(/[$<>]$/u, "") : at.text}\${S}*`, at.closedBy];
+  }
+  return wordsOf(text + at.text);
+}
+// (whether a word joinedOf gives is built by its substitutions alone, so standing as the route it is read as a route
+// with a fill is, by its kind)
+const subbedOnly = (words, j) => !words.escaped.has(j) && words[j].includes("${S}*") && !SPLITS.test(words[j].replaceAll("${S}*", ""));
+// (the part after each substitution's close, `closedBy` on the part that opens it, by the parentheses and backticks
+// partsOf cuts at, read in order)
+function closesOf(parts) {
+  const open = [];
+  let tick = null;
+  parts.forEach((p, k) => {
+    if (p.cut === "(") open.push(p);
+    else if (p.cut === ")" && open.length) open.pop().closedBy = parts[k + 1];
+    else if (p.cut === "`" && tick) [tick.closedBy, tick] = [parts[k + 1], null];
+    else if (p.cut === "`") tick = p;
+  });
+  return parts;
+}
+const callCommits = (words, i, unclosed, w = words[i]) => {
   if (!/^gh(?:\.exe)?$/iu.test(nameOf(w))) return false;
   if (words[i + 1] === "repo" && words[i + 2] === "create") return words.slice(i + 3).some(x => /^--push(?:=|$)/u.test(x));
   if (words[i + 1] !== "api") return false;
   const rest = words.slice(i + 2), roles = apiRoles(rest, redirectsIn(words, i + 2)), unreadAt = [...words.opens ? [words.length - 1] : [], ...words.built ?? []]
-    .map(b => b - i - 2).filter(k => k >= 0 && roles[k] !== "off");
-  const splits = unreadAt.some(k => roles[k] !== "route" && !words.escaped?.has(k + i + 2) && SPLITS.test(rest[k]));
-  return apiCommits(rest, keptOf(words, i + 2), [unreadAt.some(k => routeOrMethod(rest, roles, k)), unreadAt.length > 0, Boolean(words.opens) || splits], roles);
-});
-// (a word the shell may split into more, by braces or a pattern, never a $'…' quote's; one standing as the route is read
-// as a route is)
+    .map(b => b - i - 2).filter(k => k >= 0 && roles[k] !== "off" && !(roles[k] === "route" && subbedOnly(words, k + i + 2)));
+  const splits = unreadAt.some(k => roles[k] !== "route" && words.patterned?.has(k + i + 2) && SPLITS.test(rest[k]));
+  return apiCommits(rest, keptOf(words, i + 2), [unreadAt.some(k => routeOrMethod(rest, roles, k)), unreadAt.length > 0, unclosed || splits], roles);
+};
+// (a word the shell may split into more, by braces or a pattern it holds outside any quote, beside a $'…' quote too;
+// one standing as the route is read as a route is)
 const SPLITS = /\{[^{}]*(?:,|\.\.)|[*?]|\[[^[\]]+\]/u;
 // (the words of a gh api call, from `from`, that are a redirection or its target, by their place in the call)
 const redirectsIn = (words, from) => new Set(words.slice(from).flatMap((_, k) => {
@@ -544,8 +579,8 @@ const isMethod = x => { const m = API_SHORT.exec(x); return m ? m[1] === "X" : M
 // by its method or, with none, by a field or an input given; its routes; and whether a route's kind is loose, a `..` or a fill or pattern before
 // its kind is fixed; a call whose route or method the hook cannot read as written, a `$'…'` with escapes or a word a
 // backtick's substitution ends, may commit where it writes, has no route or reaches graphql, and one with any such word
-// may where it reaches graphql; one whose words go on past a substitution its part opens, or with a word the shell may
-// split, braces or a pattern, may hold its route or method there, so may commit where it has no route or one that may)
+// may where it reaches graphql; one whose substitution never closes, or with a word the shell may split, braces or a
+// pattern, may hold its route or method there, so may commit where it has no route or one that may)
 const METHOD = /** @type {[RegExp, RegExp]} */ ([/^--method$/u, /^--method=(.+)$/u]);
 const FIELD = /** @type {[RegExp, RegExp]} */ ([/^--(?:raw-)?field$/u, /^--(?:raw-)?field=(.+)$/u]);
 const givenTo = (rest, [apart, joined], short, roles = apiRoles(rest)) => rest.flatMap((x, k) => {
@@ -1684,7 +1719,7 @@ function partsOf(command, continued) {
   const pieces = piecesOf(command, continued), parts = [], opened = [];
   let after = false, closes = false, tick = null;
   for (let k = 0; k < pieces.length; k += 2) {
-    const sep = pieces[k + 1], words = Object.assign(wordsOf(pieces[k]), { after, closes, glued: gluedTo(after, pieces[k]), defines: false, cut: sep, blankEnd: /(?:^|\s)$/u.test(pieces[k]) });
+    const sep = pieces[k + 1], words = Object.assign(wordsOf(pieces[k]), { after, closes, glued: gluedTo(after, pieces[k]), defines: false, cut: sep, text: pieces[k], blankEnd: /(?:^|\s)$/u.test(pieces[k]) });
     const { said, ends, filled } = filledOf(words, /\S$/u.test(pieces[k]));
     words.opens = sep === "`" ? tick === null : sep === "(" && pieces[k].endsWith("$");
     words.filled = said ?? (filled && words.opens ? FILLED : null);
@@ -1696,7 +1731,7 @@ function partsOf(command, continued) {
     else if (sep === "`") tick = Boolean(said || ends);
     parts.push(words);
   }
-  return Object.assign(thenOf(parts, pieces), { messages: pieces.messages });
+  return Object.assign(thenOf(closesOf(parts), pieces), { messages: pieces.messages });
 }
 // (where the command read at the top starts, while it is read: null in a text read again (quotedAt, inertOf) or one
 // that starts outside the project, so keptAt's lone `cat` and a here-document's message are read there as before)
