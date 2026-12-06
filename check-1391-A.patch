@@ -1,0 +1,1016 @@
+From 9fac1e35de8eb919d779b65d858a92a7bbc3a667 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 04:51:44 +0000
+Subject: [PATCH] Split checks-test.mjs and trial-test.mjs by their readers
+ (#1391)
+
+The package checks' cases (signatures and nuget) move from checks-test.mjs to
+checks-packages-test.mjs, the scratch project both stand on to
+scripts/checks-scratch.mjs; the runner's cases (needs order, stand-ins, a job
+on another system or lacking a program) move from trial-test.mjs to
+trial-run-test.mjs. The same 64 and 34 assertions pass, by name. Each file
+stands under the split mark, so both lines leave "past" in .github/sizes.json.
+
+Next: open the pull request and ask its reviews.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .github/shape-baseline.json    |   8 +-
+ .github/sizes.json             |   2 -
+ inventory/checks/100-checks.md |   4 +-
+ scripts/checks-scratch.mjs     |  53 +++++++++
+ scripts/checks.mjs             |   2 +-
+ tests/checks-packages-test.mjs | 179 ++++++++++++++++++++++++++++
+ tests/checks-test.mjs          | 212 ++-------------------------------
+ tests/npm-mend-test.mjs        |   5 +-
+ tests/packages-test.mjs        |   2 +-
+ tests/parts.json               |   3 +
+ tests/trial-run-test.mjs       | 154 ++++++++++++++++++++++++
+ tests/trial-test.mjs           | 145 ++--------------------
+ 12 files changed, 419 insertions(+), 350 deletions(-)
+ create mode 100644 scripts/checks-scratch.mjs
+ create mode 100644 tests/checks-packages-test.mjs
+ create mode 100644 tests/trial-run-test.mjs
+
+diff --git a/.github/shape-baseline.json b/.github/shape-baseline.json
+index 0e6c0bef..7eb7773e 100644
+--- a/.github/shape-baseline.json
++++ b/.github/shape-baseline.json
+@@ -75,7 +75,9 @@
+     "timed: tests/nuget-fetch-test.mjs -> setTimeout": "The one real registry is tried three times with a wait between (#543): that nuget.org answers after a moment is what the wait is for, and only a clock gives it.",
+     "process: tests/npm-mend-test.mjs -> node:child_process": "A mend followed as worded is what it guards (#1262), and no other way holds it: the mend is a command a session runs, so npm itself must run it, installing the version it names from the registry, and the check must run as a project runs it, from a scratch project that git commits, its exit code and what it prints with its mend being what the cases read; checks-test.mjs's stand-in npm reads the refusal's words, but runs no install.",
+     "process: tests/check-sync-test.mjs -> node:child_process": "Split from tests/check-test.mjs (#1258), which starts the same processes: a scratch project the starter kit writes and git commits, synced along a scratch core's main, which only git writes, and check.mjs run as a project runs it, its exit code, what it prints with its mend and the verdicts it writes being what the cases guard.",
+-    "process: tests/trial-test.mjs -> node:child_process": "What it guards is read through git (#1245): the checkout stand-in checks out a commit, a ref written whole and a branch of a scratch origin, and a sync's side reads a scratch core's release tags and main, which only git writes; each workflow's steps run as workflow-run.mjs runs them, under bash, the needs order being what the cases guard.",
++    "process: tests/trial-test.mjs -> node:child_process": "What it guards is read through git (#1245): a sync's side reads a scratch core's release tags and main, which only git writes.",
++    "process: tests/checks-packages-test.mjs -> node:child_process": "Split from tests/checks-test.mjs (#1391), which starts the same processes: checks.mjs run as a session or a workflow runs it in a scratch project that git commits, with stand-ins for dotnet and npm on the PATH, its exit code and what it prints being what the cases guard.",
++    "process: tests/trial-run-test.mjs -> node:child_process": "Split from tests/trial-test.mjs (#1391), which starts the same processes: the checkout stand-in checks out a commit, a ref written whole and a branch of a scratch origin, which only git writes, and each workflow's steps run as workflow-run.mjs runs them, under bash, the needs order and a program a step lacks being what the cases guard.",
+     "process: tests/power-test.mjs -> node:child_process": "The script is run as security-review.yml runs it (#1134): in a scratch git repository, whose commits it reads through git ls-tree and git cat-file, never checked out; its exit code, what it prints and its failures with their mend are what the cases guard.",
+     "process: tests/copies-values-test.mjs -> node:child_process": "The part reads a pull request's files from git against its base (#1139): what a scratch project commits and what its work tree holds are git's, and the check is run as its job runs it, its exit code and what it prints with its mend being what the cases guard.",
+     "process: tests/copies-values-list-test.mjs -> node:child_process": "Split from tests/copies-values-test.mjs, which starts the check too (#1139): the copies check is run as its job runs it, with --first and --write, against a base git reads in a scratch repository, and its exit code, what it prints with its mend and the list it writes are what the cases guard.",
+@@ -162,7 +164,7 @@
+     "not run: tests/init-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the links need a machine that lets the test make links, which Windows without that right does not (a platform).",
+     "not run: tests/licences-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; a file the check's user may not read needs a user files can be shut to, which root and Windows are not (a platform).",
+     "not run: tests/mend-guard-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; a process's folder that cannot be read needs a folder in use removed, which Windows refuses (a platform).",
+-    "not run: tests/npm-mend-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the refusal's case runs on Linux alone, as checks-test.mjs's does (a platform).",
++    "not run: tests/npm-mend-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the refusal's case runs on Linux alone, as checks-packages-test.mjs's does (a platform).",
+     "not run: tests/nuget-fetch-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the real package is fetched from nuget.org, so that case does not run where nuget.org cannot be reached (a host).",
+     "not run: tests/nuget-gate-network-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the whole job needs a .NET SDK (a tool).",
+     "not run: tests/nuget-gate-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; NuGet's own word needs a .NET SDK, the links a machine that lets the test make them, and the stand-ins for dotnet are shell scripts, not run on Windows (a tool, a platform).",
+@@ -230,6 +232,7 @@
+     "process: tests/built-itself-test.mjs -> node:child_process": true,
+     "process: tests/check-sync-test.mjs -> node:child_process": true,
+     "process: tests/check-test.mjs -> node:child_process": true,
++    "process: tests/checks-packages-test.mjs -> node:child_process": true,
+     "process: tests/checks-test.mjs -> node:child_process": true,
+     "process: tests/choices-check-test.mjs -> node:child_process": true,
+     "process: tests/choices-folder-test.mjs -> node:child_process": true,
+@@ -367,6 +370,7 @@
+     "process: tests/tool-hooks-test.mjs -> node:child_process": true,
+     "process: tests/tool-ways-test.mjs -> node:child_process": true,
+     "process: tests/tools-read-test.mjs -> node:child_process": true,
++    "process: tests/trial-run-test.mjs -> node:child_process": true,
+     "process: tests/trial-test.mjs -> node:child_process": true,
+     "process: tests/twice-test.mjs -> node:child_process": true,
+     "process: tests/upgrade-test.mjs -> node:child_process": true,
+diff --git a/.github/sizes.json b/.github/sizes.json
+index 9c7689b5..22b888b1 100644
+--- a/.github/sizes.json
++++ b/.github/sizes.json
+@@ -47,10 +47,8 @@
+     ".github/workflows/security-review.yml": { "mark": 29919, "why": "One job that each project calls pinned, its shell inline so that nothing the pull request checks out runs with its token; a session reads the step it changes, found by its name, and a second called workflow would start a second job, billed a whole minute on a private repository's free plan" },
+     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
+     "scripts/init.mjs": { "mark": 23567, "why": "What it writes moved to kit-files.mjs (#1098); what stays is the run alone, its options, refusals, writing and what it says is left, which whoever changes how the kit runs reads in order, each step taking what the last one gave." },
+-    "tests/checks-test.mjs": { "mark": 22508, "why": "the question of a split is asked in #1391" },
+     "scripts/lookup-pypi.mjs": { "mark": 23147, "why": "the question of a split is asked in #1431" },
+     "tests/lookup-pypi-test.mjs": { "mark": 22191, "why": "the question of a split is asked in #1431" },
+-    "tests/trial-test.mjs": { "mark": 21844, "why": "the question of a split is asked in #1391" },
+     "tests/check-test.mjs": { "mark": 31544, "why": "#1073: npm stand-in's test split off; the rest is one scratch project's cases, written again by a split" },
+     "scripts/check.mjs": { "mark": 33867, "why": "the question of a split is asked in #1064" },
+     "scripts/checks.mjs": { "mark": 24179, "why": "the question of a split is asked in #1064" },
+diff --git a/inventory/checks/100-checks.md b/inventory/checks/100-checks.md
+index e658a56d..669b8eeb 100644
+--- a/inventory/checks/100-checks.md
++++ b/inventory/checks/100-checks.md
+@@ -1,5 +1,5 @@
+-- `scripts/checks.mjs`, `scripts/check.mjs`, `scripts/check-calls.mjs`,
+-  `scripts/check-actions.mjs`, `tests/trial-test.mjs`, `tests/trial-draft-test.mjs`, `tests/trial-draft-names-test.mjs`, `tests/trial-draft-host-test.mjs`, `tests/trial-draft-record-test.mjs`, `tests/unread-test.mjs`, `tests/check-sync-test.mjs`, `scripts/guards.mjs`, `tests/parse-errors-test.mjs`, `scripts/started.mjs`, `scripts/npm-once.mjs`, `scripts/printer.mjs`, `tests/printer-test.mjs`: runs
++- `scripts/checks.mjs`, `scripts/checks-scratch.mjs`, `scripts/check.mjs`, `scripts/check-calls.mjs`,
++  `scripts/check-actions.mjs`, `tests/trial-test.mjs`, `tests/trial-run-test.mjs`, `tests/trial-draft-test.mjs`, `tests/trial-draft-names-test.mjs`, `tests/trial-draft-host-test.mjs`, `tests/trial-draft-record-test.mjs`, `tests/unread-test.mjs`, `tests/check-sync-test.mjs`, `scripts/guards.mjs`, `tests/parse-errors-test.mjs`, `scripts/started.mjs`, `scripts/npm-once.mjs`, `scripts/printer.mjs`, `tests/printer-test.mjs`: runs
+   the checks that need no secret, part by part, as the workflows do and as a session may by hand. *Runs:* any session
+   and the runners. *Else:* a task runner (npm scripts, just, make), dropped on fact: a project in another stack has none
+   of npm's, and the others are installs. *Bugs:* 2. **Keep:** small and stable glue.
+diff --git a/scripts/checks-scratch.mjs b/scripts/checks-scratch.mjs
+new file mode 100644
+index 00000000..ce434f04
+--- /dev/null
++++ b/scripts/checks-scratch.mjs
+@@ -0,0 +1,53 @@
++// What the tests of scripts/checks.mjs (checks-test.mjs, and checks-packages-test.mjs for the package checks) stand on: a
++// scratch project whose copy of the core holds checks.mjs as it stands here and a stand-in for each check it runs, which
++// prints what it was given and fails where the project's fails.txt names it, with git's own variables and the host's
++// left out of the process. Tests only. Git and Node's own modules only.
++import { execFileSync, spawnSync } from "node:child_process";
++import fs from "node:fs";
++import path from "node:path";
++import { COPIES } from "./checks.mjs";
++import { loadedBy, root, scratchDir } from "./scratch-core.mjs";
++
++// (a stand-in prints its name, its arguments and the base it was given, and fails where the project's fails.txt names it)
++const STAND_IN = name => `import fs from "node:fs";\nconst base = Object.entries(process.env).filter(([k]) => /_BASE$|^BASE_SHA$|^PR_BODY$|^PR_CREATED$/.test(k)).map(([k, v]) => \`\${k}=\${v}\`).join(",");\nconsole.log(\`ran ${name} [\${process.argv.slice(2).join(" ")}] \${base}\`);\nconst failing = fs.existsSync("fails.txt") ? fs.readFileSync("fails.txt", "utf8") : "";\nif (failing.includes("${name}")) { console.log("FAIL ${name} failed here. Mend: mend it."); process.exit(1); }\n`;
++
++/** The scratch: `tmp` its folder, `env` the process's without git's or the host's variables, `git(dir, ...args)`,
++ *  `project(files)` a new project committed on main with those files, `run(dir, args, extra)` checks.mjs run there
++ *  ({ status, out }), and `inWorkflow({ head, name })` the variables of a run in a workflow on that event. */
++export function checksScratch(prefix) {
++  const tmp = scratchDir(prefix);
++  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_|GITHUB_|RUNNER_|PR_|BASE_SHA$|CALLER$)|TOKEN|SECRET/i.test(name)));
++  Object.assign(env, { GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" });
++  const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
++  let n = 0;
++  function project(files = {}) {
++    const dir = path.join(tmp, `p${++n}`);
++    fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
++    for (const f of loadedBy("checks.mjs")) fs.copyFileSync(path.join(root, "scripts", f), path.join(dir, "core/scripts", f));
++    // (the YAML package its reader of workflows loads, as the core's install leaves it: the lock file, npm's record of the
++    // install and the package, from the core's own install, which its tests' job runs)
++    for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/yaml"]) fs.cpSync(path.join(root, ".packages", f), path.join(dir, "core/.packages", f), { recursive: true });
++    for (const [, script] of COPIES) fs.writeFileSync(path.join(dir, "core/scripts", script), STAND_IN(script));
++    for (const s of ["pr-description.mjs", "licence-installed.mjs", "nuget.mjs", "nuget-fetch.mjs", "lookup.mjs"]) fs.writeFileSync(path.join(dir, "core/scripts", s), STAND_IN(s));
++    fs.writeFileSync(path.join(dir, "core/scripts/nuget-look.sh"), 'echo "ran nuget-look.sh BASE=$BASE CONFIG=$CONFIG"\necho "run=false" >> "$GITHUB_OUTPUT"\n');
++    fs.writeFileSync(path.join(dir, "core/.node-version"), "22\n");
++    git(dir, "init", "-q", "-b", "main");
++    for (const [f, text] of Object.entries({ "README.md": "# p\n", ...files })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
++    git(dir, "add", "-A");
++    git(dir, "commit", "-q", "-m", "base");
++    return dir;
++  }
++  const run = (dir, args, extra = {}) => {
++    const r = spawnSync(process.execPath, ["core/scripts/checks.mjs", ...args], { cwd: dir, env: { ...env, ...extra }, encoding: "utf8" });
++    return { status: r.status, out: `${r.stdout}${r.stderr}` };
++  };
++  // (a run in a workflow on a pull request whose event file names its head repository: this one by default, so the
++  // code is proven the repository's own, as checks.mjs's ownCode reads it)
++  let events = 0;
++  const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
++    const file = path.join(tmp, `event-${++events}.json`);
++    fs.writeFileSync(file, JSON.stringify(name.startsWith("pull_request") ? { pull_request: head === null ? { head: {} } : { head: { repo: { full_name: head } } } } : { ref: "refs/heads/main", repository: { full_name: "owner/project" } }));
++    return { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: file, GITHUB_REPOSITORY: "owner/project" };
++  };
++  return { tmp, env, git, project, run, inWorkflow };
++}
+diff --git a/scripts/checks.mjs b/scripts/checks.mjs
+index fde25335..06307ad7 100644
+--- a/scripts/checks.mjs
++++ b/scripts/checks.mjs
+@@ -274,7 +274,7 @@ function unread(cwd) {
+   if (!version && process.platform !== "win32") { const at = spawnSync("npm", ["--version"], { cwd }); if (at.error) return !passed(at, cwd); }
+   const ignored = npmIgnores(version, ALLOWS);
+   if (!ignored.length) return false;
+-  // (the mend's command names the least npm written out, so the licence scan reads it; checks-test.mjs holds it to `least`)
++  // (the mend's command names the least npm written out, so the licence scan reads it; checks-packages-test.mjs holds it to `least`)
+   const least = npmReadsAll(ALLOWS);
+   console.log(ownMend`FAIL ${npmRefusal(version, ignored, least)} Mend: from a folder outside the repository, install the version the refusal names into a folder of its own, also outside the repository, running no install script: ${"`npm install --global --prefix=<its-folder> --ignore-scripts npm@11.15.0`"}; then put that folder's bin (on Windows, the folder itself) first on the PATH and run this check again`);
+   return true;
+diff --git a/tests/checks-packages-test.mjs b/tests/checks-packages-test.mjs
+new file mode 100644
+index 00000000..fa8d6871
+--- /dev/null
++++ b/tests/checks-packages-test.mjs
+@@ -0,0 +1,179 @@
++// Tests of the package checks of scripts/checks.mjs, signatures and nuget, on the scratch project of checks-scratch.mjs:
++// they look first, running nothing where nothing they read changed; a changed file's name is listed as text alone; NuGet
++// restores only code proven the repository's own, each project into a folder of its own, read at once; the signature
++// check installs only under an npm that reads --allow-git, --allow-remote and --allow-file; and with no npm, it did not
++// run. checks.mjs's other parts, and a restore with no dotnet: checks-test.mjs. Git, bash and Node's own modules.
++//
++//   node tests/checks-packages-test.mjs
++import { execFileSync } from "node:child_process";
++import { randomBytes } from "node:crypto";
++import fs from "node:fs";
++import path from "node:path";
++import { CORE } from "../scripts/core-address.mjs";
++import { checksScratch } from "../scripts/checks-scratch.mjs";
++import { mended } from "../scripts/mend.mjs";
++import { npmRefused } from "../scripts/npm-reads.mjs";
++import { unrunWhy } from "../scripts/check-calls.mjs";
++import { tally } from "../scripts/scratch-core.mjs";
++
++const { ok, done } = tally();
++const { tmp, env, git, project, run, inWorkflow } = checksScratch("checks-packages-test-");
++
++// a changed file's name is listed as text alone (#1348)
++{
++  const dir = project(), base = git(dir, "rev-parse", "HEAD");
++  git(dir, "update-index", "--add", "--cacheinfo", `100644,${git(dir, "rev-parse", "HEAD:core/.node-version")},web/a::b##[c\u0001\n:\u00e9:#\u00e9#[d/package.json`);
++  git(dir, "commit", "-qm", "n");
++  for (const q of ["true", "false"]) {
++    git(dir, "config", "core.quotePath", q);
++    const r = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base }), at = r.out.split("\n").find(l => l.includes("web/a"));
++    ok(at.startsWith('- "web/a: :b# #[c') && !/:[^\0-\x7f]*:|#[^\0-\x7f]*#[^\0-\x7f]*\[/u.test(at), `signatures: a name listed as text (quotePath ${q})`, r.out);
++  }
++}
++// the package checks look first: with nothing they read changed, nothing is installed or restored
++{
++  const dir = project({ "web/package.json": "{}\n" });
++  const base = git(dir, "rev-parse", "HEAD");
++  fs.writeFileSync(path.join(dir, "README.md"), "# p\n\nMore.\n");
++  git(dir, "commit", "-q", "-am", "a doc");
++  const npm = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base });
++  ok(npm.status === 0 && /nothing to verify/.test(npm.out) && !/^== Install/m.test(npm.out), "signatures: a change to a doc alone installs nothing", npm.out);
++  fs.mkdirSync(path.join(dir, "core/.packages"), { recursive: true });
++  fs.writeFileSync(path.join(dir, "core/.packages/package.json"), "{\"private\": true, \"dependencies\": {\"yaml\": \"2.9.1\"}}\n");
++  fs.writeFileSync(path.join(dir, "core/.packages/package-lock.json"), "{\"lockfileVersion\": 3, \"packages\": {}}\n");
++  fs.writeFileSync(path.join(dir, "core/.packages/.npmrc"), "ignore-scripts=true\n");
++  git(dir, "add", "-A");
++  git(dir, "commit", "-q", "-m", "a sync moves the core's lock file");
++  const carried = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base });
++  ok(carried.status === 0 && /nothing to verify/.test(carried.out) && !/^== Install/m.test(carried.out), "and so does the core's own package list, lock file and .npmrc in its copy's .packages/, which the core's own repository checks", carried.out);
++  fs.mkdirSync(path.join(dir, ".github/workflows"), { recursive: true });
++  fs.writeFileSync(path.join(dir, ".github/workflows/core.yml"), "name: core\n");
++  git(dir, "add", "-A");
++  git(dir, "commit", "-q", "-m", "the caller");
++  const called = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base, CALLER: "o/p/.github/workflows/core.yml@refs/pull/1/merge", GITHUB_REPOSITORY: "o/p" });
++  ok(/^Changed:\n- \.github\/workflows\/core\.yml$/m.test(called.out) && /^== Install from the lock file/m.test(called.out), "and a change to the workflow that calls it, whatever it is named, is one it reads", called.out);
++  const nuget = run(dir, ["nuget", "--nuget", "checks/licences.json"], { BASE_SHA: base });
++  ok(nuget.status === 0 && new RegExp(`^ran nuget-look\\.sh BASE=${base} CONFIG=checks/licences\\.json$`, "m").test(nuget.out) && !/^== (Every locked|Restore)/m.test(nuget.out), "nuget: where its look says nothing NuGet reads changed, nothing is fetched or restored", nuget.out);
++  ok(new RegExp(`^ran lookup\\.mjs \\[checks/licences\\.json --nuget\\] .*LOOKUP_BASE=${base}`, "m").test(nuget.out) && nuget.out.indexOf("ran lookup.mjs") < nuget.out.indexOf("ran nuget-look.sh"), "nuget: each new package is looked up first, against the base, before the look, which may restore", nuget.out);
++  fs.writeFileSync(path.join(dir, "fails.txt"), "lookup.mjs");
++  const looked = run(dir, ["nuget", "--nuget", "checks/licences.json"], { BASE_SHA: base });
++  ok(looked.status === 1 && /^ran nuget-look\.sh/m.test(looked.out) && /1 of 2 checks failed/.test(looked.out), "and a failed lookup fails the run, the look still running after it", looked.out);
++  const advised = run(dir, ["nuget", "--nuget", "checks/licences.json", "--advisory"], { BASE_SHA: base });
++  ok(advised.status === 0 && /Advisory: nothing fails for it yet/.test(advised.out), "where advisory, it fails nothing", advised.out);
++  fs.rmSync(path.join(dir, "fails.txt"));
++}
++// nuget: the read before the restore runs whatever the look says it ran; each project is restored into a folder of its
++// own and read at once with --restored and its lock file, the read before it not (after a restore, the script reads
++// nothing of git's for the base), and that folder is gone before the next project's restore starts, whatever the
++// restore or the read did. Stand-ins for dotnet and nuget.mjs, on Linux, where dotnet's is a script of the shell's:
++// each restore prints the folders of packages that stand beside its own.
++if (process.platform !== "win32") {
++  const dir = project();
++  const base = git(dir, "rev-parse", "HEAD");
++  const bin = path.join(tmp, "dotnet-bin");
++  fs.mkdirSync(bin, { recursive: true });
++  fs.writeFileSync(path.join(bin, "dotnet"), `#!/bin/sh
++for a in "$@"; do case "$a" in -p:RestorePackagesPath=*) to=\${a#-p:RestorePackagesPath=};; ./*) project=$a;; esac; done
++[ -n "$to" ] || exit 0
++own=$(dirname "$to"); caches=own; for c in "$NUGET_HTTP_CACHE_PATH" "$NUGET_PLUGINS_CACHE_PATH" "$NUGET_SCRATCH"; do case "$c" in "$own"/*) ;; *) caches=shared;; esac; done
++mkdir -p "$to/some.pkg/1.0.0"; echo "ran dotnet restore $project, folders standing: $(ls -d "$(dirname "$own")"/nuget-restore-* | wc -l), caches $caches"
++case "$project" in *"$FAIL_RESTORE"*) [ -n "$FAIL_RESTORE" ] && exit 1;; esac; exit 0
++`, { mode: 0o755 });
++  fs.writeFileSync(path.join(dir, "core/scripts/nuget.mjs"), `import fs from "node:fs";
++const args = process.argv.slice(2);
++if (process.env.MARK_SEEN) fs.appendFileSync(process.env.MARK_SEEN, \`\${process.env.CORE_PRINTER_MARK ?? "none"} \${args.join(" ")}\\n\`);
++if (args.includes("--projects")) { console.log("src/A/A.csproj\\nsrc/B/B.csproj"); process.exit(0); }
++if (args.includes("--sources")) { console.log("https://api.nuget.org/v3/index.json"); process.exit(0); }
++console.log(\`ran nuget.mjs [\${args.join(" ")}]\`);
++if (args.includes("--restored") && process.env.FAIL_READ && args.join(" ").includes(process.env.FAIL_READ)) { console.log("FAIL the read failed here. Mend: mend it."); process.exit(1); }
++`);
++  for (const built of ["true", "false"]) {
++    fs.writeFileSync(path.join(dir, "core/scripts/nuget-look.sh"), `echo "run=true" >> "$GITHUB_OUTPUT"\necho "built=${built}" >> "$GITHUB_OUTPUT"\n`);
++    const r = run(dir, ["nuget", "--nuget", "checks/licences.json"], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, ...inWorkflow() });
++    const after = r.out.indexOf("ran dotnet restore"), runs = [...r.out.matchAll(/^ran nuget\.mjs \[checks\/licences\.json --packages (.*)\]/gm)];
++    const before = runs.filter(m => m.index < after), reads = runs.filter(m => m.index > after), restores = [...r.out.matchAll(/^ran dotnet restore (\S+), folders standing: +(\d+), caches own$/gm)];
++    ok(r.status === 0 && before.length === 1 && before.every(m => / --fetched$/.test(m[1])) && restores.map(m => m[1]).join() === "./src/A/A.csproj,./src/B/B.csproj"
++      && reads.length === 2 && reads.every((m, i) => m.index > restores[i].index && (!restores[i + 1] || m.index < restores[i + 1].index) && m[1].endsWith(` --restored --lock src/${"AB"[i]}/packages.lock.json`)),
++      `nuget: whatever the look says it ran (built=${built}), the read before the restore runs, and each project's restore is read at once, given --restored and its lock file`, r.out);
++  }
++  // (each run of nuget.mjs, the core's own, that lists the projects or sources is handed the printer's mark, so the
++  // printer above reads its lines as marked; with no mark given, none. Its other runs go through a printer below, which
++  // gives a mark of its own)
++  for (const given of [randomBytes(16).toString("hex"), ""]) {
++    const seen = path.join(tmp, `mark-seen-${given ? "given" : "none"}`);
++    const r = run(dir, ["nuget", "--nuget", "checks/licences.json", "--own-repository"], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, CORE_PRINTER_MARK: given, MARK_SEEN: seen });
++    const handed = (fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").split("\n") : []).filter(l => / --(projects|sources)$/u.test(l));
++    ok(r.status === 0 && handed.length === 2 && handed.every(l => l.startsWith(`${given || "none"} `)), `nuget: each run of the core's nuget.mjs that lists the projects or sources is handed the printer's mark${given ? "" : ", and none where none was given"}`, `${handed.join("\n")}\n${r.out}`);
++  }
++  // (no earlier project's folder stands as a later one restores: where each restore passed, where the first failed, and
++  // where the first one's read failed)
++  for (const [what, extra] of [["each passed", {}], ["the first restore failed", { FAIL_RESTORE: "src/A/" }], ["the first read failed", { FAIL_READ: "src/A/" }]]) {
++    const r = run(dir, ["nuget", "--nuget", "checks/licences.json", "--own-repository"], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, ...extra });
++    const standing = [...r.out.matchAll(/^ran dotnet restore (\S+), folders standing: +(\d+), caches own$/gm)].map(m => Number(m[2]));
++    ok(standing.length === 2 && standing.every(n => n === 1) && r.status === (what === "each passed" ? 0 : 1),
++      `nuget: as each project restores, only its own folder of packages, with NuGet's caches and scratch folder inside it, stands (${what})`, r.out);
++  }
++  // (no restore runs, nor the read before it, unless the code is proven the repository's own: in a workflow, a pull
++  // request whose event file names this repository as its head's; elsewhere, --own-repository. Where the look finds a
++  // change, the check fails saying its mend; where it finds none, it passes; the look is told whether it may restore)
++  fs.writeFileSync(path.join(dir, "core/scripts/nuget-look.sh"), 'echo "ran the look, OWN=$OWN"\necho "run=$LOOK_RUN" >> "$GITHUB_OUTPUT"\n');
++  const proven = (args, extra, look = "true") => run(dir, ["nuget", "--nuget", "checks/licences.json", ...args], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, LOOK_RUN: look, ...extra });
++  const refused = r => r.status === 1 && /^ran the look, OWN=$/m.test(r.out) && /^FAIL this pull request comes from another repository, or nothing proves the code checked out is this repository's own, and it changes what NuGet reads; a restore runs its build files, so none ran\. Mend: the owner brings the change into a branch of the repository/m.test(r.out)
++    && !/^ran (nuget\.mjs \[checks|dotnet restore)/m.test(r.out) && mended(r.out);
++  for (const [what, args, extra] of [["a pull request from another repository", [], inWorkflow({ head: "stranger/project" })], ["one whose head repository is missing", [], inWorkflow({ head: null })],
++    ["a pull_request_target from another repository", [], inWorkflow({ name: "pull_request_target", head: "stranger/project" })],
++    ["a pull_request_target whose event names this repository as its head's", [], inWorkflow({ name: "pull_request_target" })],
++    ["a workflow_run", [], inWorkflow({ name: "workflow_run" })], ["a push with no event file", [], { ...inWorkflow({ name: "push" }), GITHUB_EVENT_PATH: "" }],
++    ["a pull request with no event file", [], { ...inWorkflow(), GITHUB_EVENT_PATH: path.join(tmp, "no-event.json") }],
++    ["--own-repository in a workflow, for another repository's pull request", ["--own-repository"], inWorkflow({ head: "stranger/project" })], ["a run by hand without --own-repository", [], {}]]) {
++    const r = proven(args, extra);
++    ok(refused(r), `nuget: ${what} changing what NuGet reads fails with its mend, and no restore runs, nor the read before it`, r.out);
++  }
++  const quiet = proven([], inWorkflow({ head: "stranger/project" }), "false");
++  ok(quiet.status === 0 && /^ran the look, OWN=$/m.test(quiet.out) && !/^ran (nuget\.mjs \[checks|dotnet restore)/m.test(quiet.out), "nuget: and one that changes nothing NuGet reads passes, nothing restored", quiet.out);
++  for (const [what, args, extra] of [["a pull request of this repository's own", [], inWorkflow()], ["a run by hand with --own-repository", ["--own-repository"], {}],
++    ...["push", "schedule", "workflow_dispatch", "merge_group"].map(name => [`a ${name} run`, [], inWorkflow({ name })])]) {
++    const r = proven(args, extra);
++    ok(r.status === 0 && /^ran the look, OWN=true$/m.test(r.out) && /^ran dotnet restore/m.test(r.out), `nuget: ${what} restores, the look told it may`, r.out);
++  }
++}
++// the signature check's install, under an npm that reads none of --allow-git, --allow-remote and --allow-file (npm 10,
++// which Node 22 brings, and npm 11 before 11.15.0, since 11.14 refuses the registry's own packages under --allow-remote=none), installs nothing and fails saying the mend, since that npm would
++// fetch any git, web or file source the lock file names; under one that reads them all, it installs (#704). A stand-in
++// npm on the PATH says the version it is given and records each install; on Linux, where it is a script of the shell's.
++if (process.platform !== "win32") {
++  const dir = project({ "web/package.json": "{}\n" });
++  const base = git(dir, "rev-parse", "HEAD");
++  fs.writeFileSync(path.join(dir, "web/package.json"), "{\"private\": true}\n");
++  git(dir, "commit", "-q", "-am", "the package list");
++  const bin = path.join(tmp, "npm-bin");
++  fs.mkdirSync(bin, { recursive: true });
++  // (its name built from pieces, so that the licence scan reads no npm command here)
++  fs.writeFileSync(path.join(bin, ["n", "pm"].join("")), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "$NPM_STANDS_AS"; exit 0; fi\necho "ran $(basename "$0") $*"\n', { mode: 0o755 });
++  const under = version => run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base, NPM_STANDS_AS: version, PATH: `${bin}${path.delimiter}${env.PATH}` });
++  for (const v of ["10.9.9", "11.14.1", ""]) {
++    const old = under(v);
++    ok(old.status === 1 && !/^ran npm ci/m.test(old.out) && /^FAIL .*--allow-remote.*Mend: /m.test(old.out) && mended(old.out) && npmRefused(old.out) === (v ? "11.15.0" : null) && (!v || old.out.includes(`--ignore-scripts npm@${npmRefused(old.out)}`)), `signatures: under npm ${v || "whose version cannot be read"} it installs nothing and fails, saying the mend${v ? ", in the words check.mjs reads to leave the job unrun on this machine" : ", which check.mjs leaves failed, since the change may be why"} (#1262)`, old.out);
++    // (#1262: a job failed by that refusal alone is unrun on this machine, naming the least version of npm, as check.mjs writes
++    // its verdict; one with another failure beside it, or a passed job, is not)
++    const jobOf = (...outs) => ({ passed: false, ran: true, steps: [{ passed: true, ran: true, out: "" }, ...outs.map((out, i) => ({ name: i ? "A step of the change" : "The signature check", passed: false, ran: true, out }))] });
++    if (v === "10.9.9") ok(/^it needs npm 11\.15\.0 or later, .*\.node-version.*, which this machine lacks$/u.test(unrunWhy(jobOf(old.out)) ?? "") && unrunWhy(jobOf(old.out, "a real fault\n")) === null && unrunWhy(jobOf("a real fault\n")) === null && unrunWhy({ ...jobOf(old.out), passed: true }) === null && [`${old.out}FAIL a real fault\n`, `FAIL: a real fault\n${old.out}`, `assertion failed\n${old.out}`, old.out.replace(/^FAIL npm/mu, "a real fault\rFAIL npm")].every(o => npmRefused(o) === null) && unrunWhy({ ...jobOf(old.out), steps: [{ name: "A step of the change", passed: false, ran: true, out: old.out }] }) === null,
++      "  and check.mjs writes a job failed by it alone unrun on this machine, naming the least version of npm; one with another failure beside it, in its step or another, or such words printed by another step, stays failed", unrunWhy(jobOf(old.out)));
++  }
++  // (#1361, point 9: with no npm on this machine at all, the check did not run, saying to install npm beside Node, and
++  // never the refusal, whose mend runs npm)
++  const nonpm = path.join(tmp, "no-npm-bin");
++  fs.mkdirSync(nonpm, { recursive: true });
++  for (const p of ["bash", "git"]) fs.symlinkSync(execFileSync("bash", ["-c", `command -v ${p}`], { encoding: "utf8" }).trim(), path.join(nonpm, p));
++  const none = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base, PATH: nonpm });
++  ok(none.status === 127 && /^The package manager could not be started \(spawnSync npm ENOENT\)\. Mend: install npm beside Node/m.test(none.out) && /could not run here, since this machine lacks npm/.test(none.out)
++    && !/--allow-remote/.test(none.out) && !/checks failed/.test(none.out) && mended(none.out), "signatures: with no npm on this machine, it did not run, saying to install npm beside Node, and gives no refusal", none.out);
++  // (#1436, point 1: the same, with the folder handed to --signatures missing: ENOENT then names the folder, not npm, so no
++  // mend sends the session to install npm)
++  const gone = run(dir, ["signatures", "--signatures", "no-such-folder"], { BASE_SHA: base, PATH: nonpm });
++  ok(gone.status !== 0 && !/install npm beside Node/.test(gone.out) && /Mend: hand this check a folder that exists/.test(gone.out) && /1 of 1 checks failed, each saying its mend above/.test(gone.out), "signatures: with no npm and the folder missing, the mend names the folder, never npm", gone.out);
++  const now = under("11.15.0");
++  ok(now.status === 0 && /^ran npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none$/m.test(now.out) && /^ran npm audit signatures$/m.test(now.out), "and under npm 11.15.0, which reads them all, it installs and checks the signatures", now.out);
++}
++
++done("the package checks of the core's one script of checks");
+diff --git a/tests/checks-test.mjs b/tests/checks-test.mjs
+index 1200c849..cf3a878e 100644
+--- a/tests/checks-test.mjs
++++ b/tests/checks-test.mjs
+@@ -1,54 +1,24 @@
+ // Tests of scripts/checks.mjs, the one script that holds the steps of the core's pull-request checks without a secret
+ // (#376), on a scratch project whose copy of the core holds checks.mjs as it stands here and a stand-in for each check
+-// it runs, which prints what it was given and fails where the project says: each check runs even after one before it
+-// failed, with its base and its file; its failures and its own say their mend; with no part named, it runs what the
+-// project's calls to the core's workflows run, folded into core.yml or each in its own; and the package checks look
+-// first, running nothing where nothing they read changed. What each check does is its own test's. Git, bash and Node's
+-// own modules.
++// it runs (scripts/checks-scratch.mjs): each check runs even after one before it failed, with its base and its file; its
++// failures and its own say their mend; with no part named, it runs what the project's calls to the core's workflows run,
++// folded into core.yml or each in its own; and a check is read as not run only where a program it started was not found,
++// the run then exiting 127 with its mend. The package checks' own cases, signatures and nuget: checks-packages-test.mjs.
++// What each check does is its own test's. Git, bash and Node's own modules.
+ //
+ //   node tests/checks-test.mjs
+-import { execFileSync, spawnSync } from "node:child_process";
+-import { randomBytes } from "node:crypto";
++import { execFileSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { CORE } from "../scripts/core-address.mjs";
+ import { COPIES, notRun, unrunMend } from "../scripts/checks.mjs";
++import { checksScratch } from "../scripts/checks-scratch.mjs";
+ import { mended } from "../scripts/mend.mjs";
+-import { npmRefused } from "../scripts/npm-reads.mjs";
+-import { unrunWhy } from "../scripts/check-calls.mjs";
+-import { loadedBy, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
++import { tally } from "../scripts/scratch-core.mjs";
+ 
+ const { ok, done } = tally();
+-const tmp = scratchDir("checks-test-");
+-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_|GITHUB_|RUNNER_|PR_|BASE_SHA$|CALLER$)|TOKEN|SECRET/i.test(name)));
+-Object.assign(env, { GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" });
+-const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+-
+-// (a stand-in prints its name, its arguments and the base it was given, and fails where the project's fails.txt names it)
+-const STAND_IN = name => `import fs from "node:fs";\nconst base = Object.entries(process.env).filter(([k]) => /_BASE$|^BASE_SHA$|^PR_BODY$|^PR_CREATED$/.test(k)).map(([k, v]) => \`\${k}=\${v}\`).join(",");\nconsole.log(\`ran ${name} [\${process.argv.slice(2).join(" ")}] \${base}\`);\nconst failing = fs.existsSync("fails.txt") ? fs.readFileSync("fails.txt", "utf8") : "";\nif (failing.includes("${name}")) { console.log("FAIL ${name} failed here. Mend: mend it."); process.exit(1); }\n`;
++const { tmp, git, project, run, inWorkflow } = checksScratch("checks-test-");
+ const CALLS = with_ => `name: core\non:\n  pull_request:\njobs:\n  core:\n    uses: ${CORE}/.github/workflows/core.yml@${"a".repeat(40)}\n${with_}`;
+-let n = 0;
+-function project(files = {}) {
+-  const dir = path.join(tmp, `p${++n}`);
+-  fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
+-  for (const f of loadedBy("checks.mjs")) fs.copyFileSync(path.join(root, "scripts", f), path.join(dir, "core/scripts", f));
+-  // (the YAML package its reader of workflows loads, as the core's install leaves it: the lock file, npm's record of the
+-  // install and the package, from the core's own install, which its tests' job runs)
+-  for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/yaml"]) fs.cpSync(path.join(root, ".packages", f), path.join(dir, "core/.packages", f), { recursive: true });
+-  for (const [, script] of COPIES) fs.writeFileSync(path.join(dir, "core/scripts", script), STAND_IN(script));
+-  for (const s of ["pr-description.mjs", "licence-installed.mjs", "nuget.mjs", "nuget-fetch.mjs", "lookup.mjs"]) fs.writeFileSync(path.join(dir, "core/scripts", s), STAND_IN(s));
+-  fs.writeFileSync(path.join(dir, "core/scripts/nuget-look.sh"), 'echo "ran nuget-look.sh BASE=$BASE CONFIG=$CONFIG"\necho "run=false" >> "$GITHUB_OUTPUT"\n');
+-  fs.writeFileSync(path.join(dir, "core/.node-version"), "22\n");
+-  git(dir, "init", "-q", "-b", "main");
+-  for (const [f, text] of Object.entries({ "README.md": "# p\n", ...files })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
+-  git(dir, "add", "-A");
+-  git(dir, "commit", "-q", "-m", "base");
+-  return dir;
+-}
+-const run = (dir, args, extra = {}) => {
+-  const r = spawnSync(process.execPath, ["core/scripts/checks.mjs", ...args], { cwd: dir, env: { ...env, ...extra }, encoding: "utf8" });
+-  return { status: r.status, out: `${r.stdout}${r.stderr}` };
+-};
+ 
+ // the part copies: each check in turn, a failure not stopping the rest, each given its base and its file
+ {
+@@ -62,14 +32,6 @@ const run = (dir, args, extra = {}) => {
+   const none = run(dir, ["copies", "--copies", "c.json", "--sizes", "s.json", "--base", ""]);
+   ok(/^ran copies\.mjs \[c\.json\] COPIES_BASE=(,|$)/m.test(none.out), "with the base given empty, as on a push to main, each check is given none", none.out);
+ }
+-// (a run in a workflow on a pull request whose event file names its head repository: this one by default, so the
+-// code is proven the repository's own, as checks.mjs's ownCode reads it)
+-let events = 0;
+-const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
+-  const file = path.join(tmp, `event-${++events}.json`);
+-  fs.writeFileSync(file, JSON.stringify(name.startsWith("pull_request") ? { pull_request: head === null ? { head: {} } : { head: { repo: { full_name: head } } } } : { ref: "refs/heads/main", repository: { full_name: "owner/project" } }));
+-  return { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: file, GITHUB_REPOSITORY: "owner/project" };
+-};
+ // its own failures say their mend
+ {
+   const dir = project();
+@@ -153,49 +115,6 @@ const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
+   ok(at("ran lookup.mjs [checks/a.json") >= 0 && at("ran lookup.mjs [checks/b.json") >= 0 && at("ran lookup.mjs [checks/b.json") < at("ran nuget-look.sh"),
+     "two calls of the NuGet check: every config's lookup runs before any look, which may run the change's build files", order.out);
+ }
+-// a changed file's name is listed as text alone (#1348)
+-{
+-  const dir = project(), base = git(dir, "rev-parse", "HEAD");
+-  git(dir, "update-index", "--add", "--cacheinfo", `100644,${git(dir, "rev-parse", "HEAD:core/.node-version")},web/a::b##[c\u0001\n:\u00e9:#\u00e9#[d/package.json`);
+-  git(dir, "commit", "-qm", "n");
+-  for (const q of ["true", "false"]) {
+-    git(dir, "config", "core.quotePath", q);
+-    const r = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base }), at = r.out.split("\n").find(l => l.includes("web/a"));
+-    ok(at.startsWith('- "web/a: :b# #[c') && !/:[^\0-\x7f]*:|#[^\0-\x7f]*#[^\0-\x7f]*\[/u.test(at), `signatures: a name listed as text (quotePath ${q})`, r.out);
+-  }
+-}
+-// the package checks look first: with nothing they read changed, nothing is installed or restored
+-{
+-  const dir = project({ "web/package.json": "{}\n" });
+-  const base = git(dir, "rev-parse", "HEAD");
+-  fs.writeFileSync(path.join(dir, "README.md"), "# p\n\nMore.\n");
+-  git(dir, "commit", "-q", "-am", "a doc");
+-  const npm = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base });
+-  ok(npm.status === 0 && /nothing to verify/.test(npm.out) && !/^== Install/m.test(npm.out), "signatures: a change to a doc alone installs nothing", npm.out);
+-  fs.mkdirSync(path.join(dir, "core/.packages"), { recursive: true });
+-  fs.writeFileSync(path.join(dir, "core/.packages/package.json"), "{\"private\": true, \"dependencies\": {\"yaml\": \"2.9.1\"}}\n");
+-  fs.writeFileSync(path.join(dir, "core/.packages/package-lock.json"), "{\"lockfileVersion\": 3, \"packages\": {}}\n");
+-  fs.writeFileSync(path.join(dir, "core/.packages/.npmrc"), "ignore-scripts=true\n");
+-  git(dir, "add", "-A");
+-  git(dir, "commit", "-q", "-m", "a sync moves the core's lock file");
+-  const carried = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base });
+-  ok(carried.status === 0 && /nothing to verify/.test(carried.out) && !/^== Install/m.test(carried.out), "and so does the core's own package list, lock file and .npmrc in its copy's .packages/, which the core's own repository checks", carried.out);
+-  fs.mkdirSync(path.join(dir, ".github/workflows"), { recursive: true });
+-  fs.writeFileSync(path.join(dir, ".github/workflows/core.yml"), "name: core\n");
+-  git(dir, "add", "-A");
+-  git(dir, "commit", "-q", "-m", "the caller");
+-  const called = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base, CALLER: "o/p/.github/workflows/core.yml@refs/pull/1/merge", GITHUB_REPOSITORY: "o/p" });
+-  ok(/^Changed:\n- \.github\/workflows\/core\.yml$/m.test(called.out) && /^== Install from the lock file/m.test(called.out), "and a change to the workflow that calls it, whatever it is named, is one it reads", called.out);
+-  const nuget = run(dir, ["nuget", "--nuget", "checks/licences.json"], { BASE_SHA: base });
+-  ok(nuget.status === 0 && new RegExp(`^ran nuget-look\\.sh BASE=${base} CONFIG=checks/licences\\.json$`, "m").test(nuget.out) && !/^== (Every locked|Restore)/m.test(nuget.out), "nuget: where its look says nothing NuGet reads changed, nothing is fetched or restored", nuget.out);
+-  ok(new RegExp(`^ran lookup\\.mjs \\[checks/licences\\.json --nuget\\] .*LOOKUP_BASE=${base}`, "m").test(nuget.out) && nuget.out.indexOf("ran lookup.mjs") < nuget.out.indexOf("ran nuget-look.sh"), "nuget: each new package is looked up first, against the base, before the look, which may restore", nuget.out);
+-  fs.writeFileSync(path.join(dir, "fails.txt"), "lookup.mjs");
+-  const looked = run(dir, ["nuget", "--nuget", "checks/licences.json"], { BASE_SHA: base });
+-  ok(looked.status === 1 && /^ran nuget-look\.sh/m.test(looked.out) && /1 of 2 checks failed/.test(looked.out), "and a failed lookup fails the run, the look still running after it", looked.out);
+-  const advised = run(dir, ["nuget", "--nuget", "checks/licences.json", "--advisory"], { BASE_SHA: base });
+-  ok(advised.status === 0 && /Advisory: nothing fails for it yet/.test(advised.out), "where advisory, it fails nothing", advised.out);
+-  fs.rmSync(path.join(dir, "fails.txt"));
+-}
+ // (#1361, point 19, #1412: a check is read as not run only where it did not pass, a program it started was not found and
+ // none it started failed: its four cases)
+ {
+@@ -229,118 +148,5 @@ if (process.platform !== "win32") {
+   const beside = lacked();
+   ok(beside.status === 1 && /^2 of \d+ checks failed, each saying its mend above: Each package new/m.test(beside.out) && /could not run here, since this machine lacks dotnet/.test(beside.out), "  and where a check failed beside them, the run fails", beside.out);
+ }
+-// nuget: the read before the restore runs whatever the look says it ran; each project is restored into a folder of its
+-// own and read at once with --restored and its lock file, the read before it not (after a restore, the script reads
+-// nothing of git's for the base), and that folder is gone before the next project's restore starts, whatever the
+-// restore or the read did. Stand-ins for dotnet and nuget.mjs, on Linux, where dotnet's is a script of the shell's:
+-// each restore prints the folders of packages that stand beside its own.
+-if (process.platform !== "win32") {
+-  const dir = project();
+-  const base = git(dir, "rev-parse", "HEAD");
+-  const bin = path.join(tmp, "dotnet-bin");
+-  fs.mkdirSync(bin, { recursive: true });
+-  fs.writeFileSync(path.join(bin, "dotnet"), `#!/bin/sh
+-for a in "$@"; do case "$a" in -p:RestorePackagesPath=*) to=\${a#-p:RestorePackagesPath=};; ./*) project=$a;; esac; done
+-[ -n "$to" ] || exit 0
+-own=$(dirname "$to"); caches=own; for c in "$NUGET_HTTP_CACHE_PATH" "$NUGET_PLUGINS_CACHE_PATH" "$NUGET_SCRATCH"; do case "$c" in "$own"/*) ;; *) caches=shared;; esac; done
+-mkdir -p "$to/some.pkg/1.0.0"; echo "ran dotnet restore $project, folders standing: $(ls -d "$(dirname "$own")"/nuget-restore-* | wc -l), caches $caches"
+-case "$project" in *"$FAIL_RESTORE"*) [ -n "$FAIL_RESTORE" ] && exit 1;; esac; exit 0
+-`, { mode: 0o755 });
+-  fs.writeFileSync(path.join(dir, "core/scripts/nuget.mjs"), `import fs from "node:fs";
+-const args = process.argv.slice(2);
+-if (process.env.MARK_SEEN) fs.appendFileSync(process.env.MARK_SEEN, \`\${process.env.CORE_PRINTER_MARK ?? "none"} \${args.join(" ")}\\n\`);
+-if (args.includes("--projects")) { console.log("src/A/A.csproj\\nsrc/B/B.csproj"); process.exit(0); }
+-if (args.includes("--sources")) { console.log("https://api.nuget.org/v3/index.json"); process.exit(0); }
+-console.log(\`ran nuget.mjs [\${args.join(" ")}]\`);
+-if (args.includes("--restored") && process.env.FAIL_READ && args.join(" ").includes(process.env.FAIL_READ)) { console.log("FAIL the read failed here. Mend: mend it."); process.exit(1); }
+-`);
+-  for (const built of ["true", "false"]) {
+-    fs.writeFileSync(path.join(dir, "core/scripts/nuget-look.sh"), `echo "run=true" >> "$GITHUB_OUTPUT"\necho "built=${built}" >> "$GITHUB_OUTPUT"\n`);
+-    const r = run(dir, ["nuget", "--nuget", "checks/licences.json"], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, ...inWorkflow() });
+-    const after = r.out.indexOf("ran dotnet restore"), runs = [...r.out.matchAll(/^ran nuget\.mjs \[checks\/licences\.json --packages (.*)\]/gm)];
+-    const before = runs.filter(m => m.index < after), reads = runs.filter(m => m.index > after), restores = [...r.out.matchAll(/^ran dotnet restore (\S+), folders standing: +(\d+), caches own$/gm)];
+-    ok(r.status === 0 && before.length === 1 && before.every(m => / --fetched$/.test(m[1])) && restores.map(m => m[1]).join() === "./src/A/A.csproj,./src/B/B.csproj"
+-      && reads.length === 2 && reads.every((m, i) => m.index > restores[i].index && (!restores[i + 1] || m.index < restores[i + 1].index) && m[1].endsWith(` --restored --lock src/${"AB"[i]}/packages.lock.json`)),
+-      `nuget: whatever the look says it ran (built=${built}), the read before the restore runs, and each project's restore is read at once, given --restored and its lock file`, r.out);
+-  }
+-  // (each run of nuget.mjs, the core's own, that lists the projects or sources is handed the printer's mark, so the
+-  // printer above reads its lines as marked; with no mark given, none. Its other runs go through a printer below, which
+-  // gives a mark of its own)
+-  for (const given of [randomBytes(16).toString("hex"), ""]) {
+-    const seen = path.join(tmp, `mark-seen-${given ? "given" : "none"}`);
+-    const r = run(dir, ["nuget", "--nuget", "checks/licences.json", "--own-repository"], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, CORE_PRINTER_MARK: given, MARK_SEEN: seen });
+-    const handed = (fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").split("\n") : []).filter(l => / --(projects|sources)$/u.test(l));
+-    ok(r.status === 0 && handed.length === 2 && handed.every(l => l.startsWith(`${given || "none"} `)), `nuget: each run of the core's nuget.mjs that lists the projects or sources is handed the printer's mark${given ? "" : ", and none where none was given"}`, `${handed.join("\n")}\n${r.out}`);
+-  }
+-  // (no earlier project's folder stands as a later one restores: where each restore passed, where the first failed, and
+-  // where the first one's read failed)
+-  for (const [what, extra] of [["each passed", {}], ["the first restore failed", { FAIL_RESTORE: "src/A/" }], ["the first read failed", { FAIL_READ: "src/A/" }]]) {
+-    const r = run(dir, ["nuget", "--nuget", "checks/licences.json", "--own-repository"], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, ...extra });
+-    const standing = [...r.out.matchAll(/^ran dotnet restore (\S+), folders standing: +(\d+), caches own$/gm)].map(m => Number(m[2]));
+-    ok(standing.length === 2 && standing.every(n => n === 1) && r.status === (what === "each passed" ? 0 : 1),
+-      `nuget: as each project restores, only its own folder of packages, with NuGet's caches and scratch folder inside it, stands (${what})`, r.out);
+-  }
+-  // (no restore runs, nor the read before it, unless the code is proven the repository's own: in a workflow, a pull
+-  // request whose event file names this repository as its head's; elsewhere, --own-repository. Where the look finds a
+-  // change, the check fails saying its mend; where it finds none, it passes; the look is told whether it may restore)
+-  fs.writeFileSync(path.join(dir, "core/scripts/nuget-look.sh"), 'echo "ran the look, OWN=$OWN"\necho "run=$LOOK_RUN" >> "$GITHUB_OUTPUT"\n');
+-  const proven = (args, extra, look = "true") => run(dir, ["nuget", "--nuget", "checks/licences.json", ...args], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, LOOK_RUN: look, ...extra });
+-  const refused = r => r.status === 1 && /^ran the look, OWN=$/m.test(r.out) && /^FAIL this pull request comes from another repository, or nothing proves the code checked out is this repository's own, and it changes what NuGet reads; a restore runs its build files, so none ran\. Mend: the owner brings the change into a branch of the repository/m.test(r.out)
+-    && !/^ran (nuget\.mjs \[checks|dotnet restore)/m.test(r.out) && mended(r.out);
+-  for (const [what, args, extra] of [["a pull request from another repository", [], inWorkflow({ head: "stranger/project" })], ["one whose head repository is missing", [], inWorkflow({ head: null })],
+-    ["a pull_request_target from another repository", [], inWorkflow({ name: "pull_request_target", head: "stranger/project" })],
+-    ["a pull_request_target whose event names this repository as its head's", [], inWorkflow({ name: "pull_request_target" })],
+-    ["a workflow_run", [], inWorkflow({ name: "workflow_run" })], ["a push with no event file", [], { ...inWorkflow({ name: "push" }), GITHUB_EVENT_PATH: "" }],
+-    ["a pull request with no event file", [], { ...inWorkflow(), GITHUB_EVENT_PATH: path.join(tmp, "no-event.json") }],
+-    ["--own-repository in a workflow, for another repository's pull request", ["--own-repository"], inWorkflow({ head: "stranger/project" })], ["a run by hand without --own-repository", [], {}]]) {
+-    const r = proven(args, extra);
+-    ok(refused(r), `nuget: ${what} changing what NuGet reads fails with its mend, and no restore runs, nor the read before it`, r.out);
+-  }
+-  const quiet = proven([], inWorkflow({ head: "stranger/project" }), "false");
+-  ok(quiet.status === 0 && /^ran the look, OWN=$/m.test(quiet.out) && !/^ran (nuget\.mjs \[checks|dotnet restore)/m.test(quiet.out), "nuget: and one that changes nothing NuGet reads passes, nothing restored", quiet.out);
+-  for (const [what, args, extra] of [["a pull request of this repository's own", [], inWorkflow()], ["a run by hand with --own-repository", ["--own-repository"], {}],
+-    ...["push", "schedule", "workflow_dispatch", "merge_group"].map(name => [`a ${name} run`, [], inWorkflow({ name })])]) {
+-    const r = proven(args, extra);
+-    ok(r.status === 0 && /^ran the look, OWN=true$/m.test(r.out) && /^ran dotnet restore/m.test(r.out), `nuget: ${what} restores, the look told it may`, r.out);
+-  }
+-}
+-// the signature check's install, under an npm that reads none of --allow-git, --allow-remote and --allow-file (npm 10,
+-// which Node 22 brings, and npm 11 before 11.15.0, since 11.14 refuses the registry's own packages under --allow-remote=none), installs nothing and fails saying the mend, since that npm would
+-// fetch any git, web or file source the lock file names; under one that reads them all, it installs (#704). A stand-in
+-// npm on the PATH says the version it is given and records each install; on Linux, where it is a script of the shell's.
+-if (process.platform !== "win32") {
+-  const dir = project({ "web/package.json": "{}\n" });
+-  const base = git(dir, "rev-parse", "HEAD");
+-  fs.writeFileSync(path.join(dir, "web/package.json"), "{\"private\": true}\n");
+-  git(dir, "commit", "-q", "-am", "the package list");
+-  const bin = path.join(tmp, "npm-bin");
+-  fs.mkdirSync(bin, { recursive: true });
+-  // (its name built from pieces, so that the licence scan reads no npm command here)
+-  fs.writeFileSync(path.join(bin, ["n", "pm"].join("")), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "$NPM_STANDS_AS"; exit 0; fi\necho "ran $(basename "$0") $*"\n', { mode: 0o755 });
+-  const under = version => run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base, NPM_STANDS_AS: version, PATH: `${bin}${path.delimiter}${env.PATH}` });
+-  for (const v of ["10.9.9", "11.14.1", ""]) {
+-    const old = under(v);
+-    ok(old.status === 1 && !/^ran npm ci/m.test(old.out) && /^FAIL .*--allow-remote.*Mend: /m.test(old.out) && mended(old.out) && npmRefused(old.out) === (v ? "11.15.0" : null) && (!v || old.out.includes(`--ignore-scripts npm@${npmRefused(old.out)}`)), `signatures: under npm ${v || "whose version cannot be read"} it installs nothing and fails, saying the mend${v ? ", in the words check.mjs reads to leave the job unrun on this machine" : ", which check.mjs leaves failed, since the change may be why"} (#1262)`, old.out);
+-    // (#1262: a job failed by that refusal alone is unrun on this machine, naming the least version of npm, as check.mjs writes
+-    // its verdict; one with another failure beside it, or a passed job, is not)
+-    const jobOf = (...outs) => ({ passed: false, ran: true, steps: [{ passed: true, ran: true, out: "" }, ...outs.map((out, i) => ({ name: i ? "A step of the change" : "The signature check", passed: false, ran: true, out }))] });
+-    if (v === "10.9.9") ok(/^it needs npm 11\.15\.0 or later, .*\.node-version.*, which this machine lacks$/u.test(unrunWhy(jobOf(old.out)) ?? "") && unrunWhy(jobOf(old.out, "a real fault\n")) === null && unrunWhy(jobOf("a real fault\n")) === null && unrunWhy({ ...jobOf(old.out), passed: true }) === null && [`${old.out}FAIL a real fault\n`, `FAIL: a real fault\n${old.out}`, `assertion failed\n${old.out}`, old.out.replace(/^FAIL npm/mu, "a real fault\rFAIL npm")].every(o => npmRefused(o) === null) && unrunWhy({ ...jobOf(old.out), steps: [{ name: "A step of the change", passed: false, ran: true, out: old.out }] }) === null,
+-      "  and check.mjs writes a job failed by it alone unrun on this machine, naming the least version of npm; one with another failure beside it, in its step or another, or such words printed by another step, stays failed", unrunWhy(jobOf(old.out)));
+-  }
+-  // (#1361, point 9: with no npm on this machine at all, the check did not run, saying to install npm beside Node, and
+-  // never the refusal, whose mend runs npm)
+-  const nonpm = path.join(tmp, "no-npm-bin");
+-  fs.mkdirSync(nonpm, { recursive: true });
+-  for (const p of ["bash", "git"]) fs.symlinkSync(execFileSync("bash", ["-c", `command -v ${p}`], { encoding: "utf8" }).trim(), path.join(nonpm, p));
+-  const none = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base, PATH: nonpm });
+-  ok(none.status === 127 && /^The package manager could not be started \(spawnSync npm ENOENT\)\. Mend: install npm beside Node/m.test(none.out) && /could not run here, since this machine lacks npm/.test(none.out)
+-    && !/--allow-remote/.test(none.out) && !/checks failed/.test(none.out) && mended(none.out), "signatures: with no npm on this machine, it did not run, saying to install npm beside Node, and gives no refusal", none.out);
+-  // (#1436, point 1: the same, with the folder handed to --signatures missing: ENOENT then names the folder, not npm, so no
+-  // mend sends the session to install npm)
+-  const gone = run(dir, ["signatures", "--signatures", "no-such-folder"], { BASE_SHA: base, PATH: nonpm });
+-  ok(gone.status !== 0 && !/install npm beside Node/.test(gone.out) && /Mend: hand this check a folder that exists/.test(gone.out) && /1 of 1 checks failed, each saying its mend above/.test(gone.out), "signatures: with no npm and the folder missing, the mend names the folder, never npm", gone.out);
+-  const now = under("11.15.0");
+-  ok(now.status === 0 && /^ran npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none$/m.test(now.out) && /^ran npm audit signatures$/m.test(now.out), "and under npm 11.15.0, which reads them all, it installs and checks the signatures", now.out);
+-}
+ 
+ done("the one script of the core's checks");
+diff --git a/tests/npm-mend-test.mjs b/tests/npm-mend-test.mjs
+index 38e49e29..cefb397c 100644
+--- a/tests/npm-mend-test.mjs
++++ b/tests/npm-mend-test.mjs
+@@ -6,7 +6,8 @@
+ // signature and passes. The npm that stands as 11.14.1 is a stand-in that answers its version and hands every other
+ // call to the machine's own, so nothing is fetched but what the mend names, which the licence audit holds. It installs
+ // npm and the package from npm's registry, so it is in the part network (tasks/tests.md, "A test that reaches the
+-// network runs once per batch"). On Linux, as the refusal's own case in checks-test.mjs. Git, npm and Node's own modules.
++// network runs once per batch"). On Linux, as the refusal's own case in checks-packages-test.mjs. Git, npm and Node's
++// own modules.
+ //
+ //   node tests/npm-mend-test.mjs
+ import { execFileSync, spawnSync } from "node:child_process";
+@@ -65,6 +66,6 @@ if (process.platform !== "win32") {
+   ok(followed?.status === 0, "its command, run as worded by the machine's npm, installs the version it names", words ?? refused.out);
+   const passed = check(`${path.join(mendAt, "bin")}${path.delimiter}${old}`);
+   ok(passed.status === 0 && /verified registry signature/u.test(passed.out), "and with that folder's bin first on the PATH, the check installs from the lock file, reads the signature and passes", passed.out.slice(-1200));
+-} else console.log("not run: the refusal's case runs on Linux, as checks-test.mjs's does");
++} else console.log("not run: the refusal's case runs on Linux, as checks-packages-test.mjs's does");
+ 
+ done("the signature check's mend for an npm too old for it, followed as worded");
+diff --git a/tests/packages-test.mjs b/tests/packages-test.mjs
+index 478118b2..365d3ede 100644
+--- a/tests/packages-test.mjs
++++ b/tests/packages-test.mjs
+@@ -214,7 +214,7 @@ if (failed) { console.log(`FAIL ${failed} of the lock file's checks above failed
+   ok(npmIgnores("10.9.9").length === 5 && npmIgnores("11.9.0").join() === "allow-remote,allow-file,allow-directory,min-release-age" && npmIgnores("11.13.0").join() === "allow-remote,allow-file,allow-directory"
+     && npmIgnores("11.14.1").join() === "allow-remote" && npmIgnores("11.15.0").length === 0 && npmIgnores("12.0.0").length === 0 && npmIgnores("").length === 5 && npmIgnores("11.13.9", ["allow-git"]).length === 0 && npmIgnores("11.14.0-pre.0").length === 3 && npmIgnores("11.15.1-pre.0").length === 0 && npmIgnores("eleven").length === 5 && npmReadsAll() === "11.15.0" && npmReadsAll(["allow-git"]) === "11.9.0",
+   "version 10 of npm reads none of the settings, its version 11 reads allow-git from 11.9.0, min-release-age from 11.10.0, allow-remote from 11.15.0 (11.14 lists it, but refuses the registry's own packages under it: #1262) and the others from 11.14.0, and an npm whose version cannot be read is taken to read none");
+-  // (the version the signature check's mend puts in place, which checks-test.mjs holds to the one its refusal names, is
++  // (the version the signature check's mend puts in place, which checks-packages-test.mjs holds to the one its refusal names, is
+   // the one npm's single entry in the licence audit names)
+   const audited = json(".github/licences-audit.json").entries.filter(e => /^npm$/u.test(e.name)), [, named] = /--ignore-scripts npm@([^`\s]+)`/u.exec(fs.readFileSync(path.join(root, "scripts/checks.mjs"), "utf8")) ?? [];
+   ok(audited.length === 1 && !!named && audited[0].version === named, "the licence audit names, for the package manager, one entry, at the version the signature check's mend puts in place (#1262)", `${audited.map(e => e.version)} ${named}`);
+diff --git a/tests/parts.json b/tests/parts.json
+index eb30497b..190e86a6 100644
+--- a/tests/parts.json
++++ b/tests/parts.json
+@@ -3,6 +3,7 @@
+   "linux": [
+     "tests/readers-test.mjs",
+     "tests/checks-test.mjs",
++    "tests/checks-packages-test.mjs",
+     "tests/base-parent-test.mjs",
+     "tests/pinned-fetch-test.mjs"
+   ],
+@@ -145,6 +146,7 @@
+     "tests/release-install-test.mjs": "second",
+     "tests/core-moved-test.mjs": "second",
+     "tests/checks-test.mjs": "rest",
++    "tests/checks-packages-test.mjs": "rest",
+     "tests/base-parent-test.mjs": "rest",
+     "tests/pinned-fetch-test.mjs": "rest",
+     "tests/core-path-test.mjs": "second",
+@@ -187,6 +189,7 @@
+     "tests/trial-brief-test.mjs": "third",
+     "tests/release-due-test.mjs": "third",
+     "tests/trial-test.mjs": "third",
++    "tests/trial-run-test.mjs": "third",
+     "tests/trial-draft-test.mjs": "third",
+     "tests/daily-try-test.mjs": "third",
+     "tests/daily-try-file-test.mjs": "third",
+diff --git a/tests/trial-run-test.mjs b/tests/trial-run-test.mjs
+new file mode 100644
+index 00000000..99850335
+--- /dev/null
++++ b/tests/trial-run-test.mjs
+@@ -0,0 +1,154 @@
++// Tests of how check.mjs runs a workflow's jobs on this machine in a release's trial (#1245; core-changes/releases.md, "A
++// release is cut on the owner's word"): the jobs run in their `needs` order with the needs context; the checkout
++// stand-in takes a commit's id and a ref written whole as they are; the setup-node stand-in says where the machine's
++// Node is not the one a step asks; a job on another system, or whose step wants a program this machine lacks, is unrun
++// and says why, and a job unrun alone fails the run. What the trial runs and records: trial-test.mjs. On scratch
++// repositories alone, so no call reaches the network. Git and Node's own modules.
++//
++//   node tests/trial-run-test.mjs
++import { execFileSync } from "node:child_process";
++import fs from "node:fs";
++import path from "node:path";
++import { sameNode, standIns } from "../scripts/check-actions.mjs";
++import { closing, ownJobs, triggered, unrunWhy } from "../scripts/check-calls.mjs";
++import { mended } from "../scripts/mend.mjs";
++import { runWorkflow, withAbsolutePath } from "../scripts/workflow-run.mjs";
++import { scratchDir, tally } from "../scripts/scratch-core.mjs";
++
++const { ok, done } = tally();
++const tmp = scratchDir("trial-run-test-");
++const env = { ...withAbsolutePath(process.env), GIT_AUTHOR_NAME: "Tester", GIT_AUTHOR_EMAIL: "tester@example.invalid", GIT_COMMITTER_NAME: "Tester", GIT_COMMITTER_EMAIL: "tester@example.invalid", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "gitconfig") };
++fs.writeFileSync(env.GIT_CONFIG_GLOBAL, "[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n");
++const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
++const commit = (dir, file, text) => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", file); return git(dir, "rev-parse", "HEAD"); };
++
++{
++  // (point 3: the jobs in their needs order, each with the results and outputs of those it needs, as GitHub gives them)
++  const ws = fs.mkdtempSync(path.join(tmp, "ws-"));
++  const run = text => runWorkflow(text, { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {} });
++  const gated = run(`on: pull_request
++jobs:
++  late:
++    needs: [early]
++    if: needs.early.outputs.go == 'yes' && needs.early.result == 'success'
++    runs-on: ubuntu-latest
++    steps:
++      - run: echo late ran
++  skipped:
++    needs: early
++    if: needs.early.outputs.go == 'no'
++    runs-on: ubuntu-latest
++    steps:
++      - run: echo skipped ran
++  early:
++    runs-on: ubuntu-latest
++    outputs:
++      go: \${{ steps.s.outputs.go }}
++    steps:
++      - id: s
++        run: echo "go=yes" >> "$GITHUB_OUTPUT"
++`);
++  ok(gated.map(j => `${j.job}:${j.ran}`).join() === "early:true,late:true,skipped:false" && gated.every(j => j.passed), "a job runs after the jobs it needs, its condition reading their outputs and results (#1245, point 3)", JSON.stringify(gated.map(j => [j.job, j.ran, j.passed])));
++  const after = run(`on: pull_request
++jobs:
++  first:
++    runs-on: ubuntu-latest
++    steps:
++      - run: exit 1
++  next:
++    needs: first
++    runs-on: ubuntu-latest
++    steps:
++      - run: echo next ran
++  always:
++    needs: first
++    if: always()
++    runs-on: ubuntu-latest
++    steps:
++      - run: echo always ran
++`);
++  ok(after.map(j => `${j.job}:${j.ran}:${j.passed}:${!!j.stopped}`).join() === "first:true:false:false,next:false:true:true,always:true:true:false" && !gated.some(j => j.stopped),
++    "a job whose need failed is skipped as stopped, for check.mjs to write so, and one that asks always() runs; one skipped by its own condition is not stopped (#1245, point 2)", JSON.stringify(after));
++  const refused = text => { try { run(text); return ""; } catch (e) { return e.message; } };
++  ok(/need each other in a loop/u.test(refused("on: push\njobs:\n  a:\n    needs: b\n    runs-on: x\n    steps: [{run: 'true'}]\n  b:\n    needs: a\n    runs-on: x\n    steps: [{run: 'true'}]\n")) && /needs c, which is no job/u.test(refused("on: push\njobs:\n  a:\n    needs: c\n    runs-on: x\n    steps: [{run: 'true'}]\n")),
++    "a loop of needs, or a need that names no job, is refused, as GitHub refuses the workflow");
++
++  // (point 4: the checkout stand-in takes a full commit's id, and a ref written whole, as they are; a bare name is a branch)
++  const origin = path.join(tmp, "origin");
++  fs.mkdirSync(origin); git(origin, "init", "-q");
++  const first = commit(origin, "a.md", "a\n");
++  git(origin, "checkout", "-q", "-b", "feature"); const onBranch = commit(origin, "b.md", "b\n");
++  git(origin, "checkout", "-q", "main"); const pulled = commit(origin, "c.md", "c\n");
++  git(origin, "update-ref", "refs/pull/1/head", pulled); git(origin, "reset", "-q", "--hard", first);
++  const clone = path.join(tmp, "clone");
++  execFileSync("git", ["clone", "-q", "--", ".", clone], { cwd: origin, stdio: ["ignore", "pipe", "pipe"] });
++  const checkout = standIns({ git: (cwd, ...a) => git(cwd, ...a), say: () => {}, tmp })["actions/checkout"];
++  const at = ref => { checkout({ ref }, clone); return git(clone, "rev-parse", "HEAD"); };
++  ok(at(first) === first && at("refs/pull/1/head") === pulled && at("feature") === onBranch, "the checkout stand-in checks out a commit's id and a ref written whole as they are, and a bare name as the origin's branch (#1245, point 4)");
++  ok(standIns({ git, say: () => {}, tmp })["some/action"]() === false, "  and any other action is the host's own, not run");
++
++  // (point 5: setup-node installs nothing, and says once where the step asks a Node other than the machine's)
++  const have = process.versions.node, major = have.split(".")[0];
++  ok(sameNode(major, have) && sameNode(`${major}.x`, have) && sameNode(have, have) && sameNode("1.2.3", have) === false && sameNode("lts/*", have) === null, "the machine's Node is matched against the one a step asks, part by part");
++  const said = [], setup = standIns({ git, say: s => said.push(s), tmp })["actions/setup-node"];
++  setup({ "node-version": "1.2.3" }, ws); setup({ "node-version": "1.2.3" }, ws); setup({ "node-version": `v${have}` }, ws);
++  fs.writeFileSync(path.join(ws, ".node-version"), "lts/*\n"); setup({ "node-version-file": ".node-version" }, ws);
++  ok(said.length === 2 && /asks Node 1\.2\.3 .*runs Node .*a verdict may differ/u.test(said[0]) && /asks Node lts\/\* .*cannot match/u.test(said[1]), "the setup-node stand-in says, once a version, where the machine's Node is not the one asked, and where it cannot tell (#1245, point 5)", said.join("\n"));
++
++  // (point 8: a push that names tags alone starts on no push to main, and a job on another system is left unrun, said so;
++  // point 9: a step that wants a program this machine lacks says which)
++  const notes = [], own = ownJobs({ file: "o.yml", wf: { jobs: { core: { uses: "x" }, deploy: { environment: "e", steps: [] }, mine: { needs: ["core", "deploy"], steps: [] }, after: { needs: "mine", steps: [] } } } }, m => notes.push(m));
++  ok(Object.keys(own[0].wf.jobs).join() === "mine,after" && own[0].wf.jobs.mine.needs.length === 0 && own[0].wf.jobs.after.needs === "mine" && notes.some(n => /mine needs core, deploy, not run here/u.test(n)),
++    "a job of the project's own that needs a job not run here runs without it, said so, and one that needs a kept job keeps its need", JSON.stringify({ own, notes }));
++  ok(!triggered({ push: { tags: ["v*"] } }, { event: "push" }) && triggered({ push: { tags: ["v*"], branches: ["main"] } }, { event: "push" }) && triggered({ push: null }, { event: "push" }),
++    "a push that names tags and no branch is no push to main; one that names main beside its tags, or nothing, is (#1245, point 8)");
++  const away = runWorkflow(`on: pull_request
++jobs:
++  win:
++    runs-on: windows-latest
++    steps:
++      - run: echo win ran
++  here:
++    runs-on: [self-hosted, linux]
++    steps:
++      - run: echo here ran
++  named:
++    runs-on: [self-hosted, machine-2]
++    steps:
++      - run: echo named ran
++  lacking:
++    runs-on: ubuntu-latest
++    steps:
++      - run: no-such-program-of-the-trial --version
++`, { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {}, machine: "linux" });
++  const [win, here, named, lacking] = ["win", "here", "named", "lacking"].map(id => away.find(j => j.job === id));
++  ok(win.ran === false && /^it runs on Windows, which this machine is not$/u.test(win.unrun) && here.ran && here.passed && named.ran && named.passed && lacking.ran,
++    "with the machine named, a job whose runs-on names another system is unrun and says which; one on this system runs, and so does one whose runner's own name holds a system's only in part (#1245, point 8)", JSON.stringify(away.map(j => [j.job, j.ran, j.unrun])));
++  const linux = runWorkflow("on: pull_request\njobs:\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo linux ran\n", { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {}, machine: "win32" });
++  ok(linux[0].ran && linux[0].passed && !linux[0].unrun, "  a Linux job runs on a machine of another system, as the core's own jobs do", JSON.stringify(linux));
++  const lines = [], close = counts => closing(counts, l => lines.push(l), l => lines.push(l));
++  ok(close({ failed: 0, ran: 3, unrun: 1 }) === 1 && mended(lines[0]) && /^FAIL 1 job\(s\) skipped above could not run here/u.test(lines[0]) && close({ failed: 0, ran: 3, unrun: 0 }) === 0 && close({ failed: 1, ran: 3, unrun: 0 }) === 1,
++    "a job unrun alone fails the run, saying its mend; with none unrun or failed it passes (#1245, points 8 and 9)", lines.join("\n"));
++  lines.length = 0;
++  ok(close({ failed: 1, ran: 3, unrun: 0 }) === 1 && lines[0] === "1 of the jobs run here failed, 0 not run (the core's checks that run from plain git and, with --own, the project's own jobs)" && close({ failed: 0, ran: 3, unrun: 0 }) === 0 && lines[1] === "ok   every job run here passed (3: the core's checks that run from plain git and, with --own, the project's own jobs)",
++    "the summary names the project's own jobs beside the core's checks, never counting them as the core's (#1275, point 2)", lines.join("\n"));
++  ok(!lacking.passed && lacking.steps.find(s => !s.passed)?.missing === "no-such-program-of-the-trial", "a step that wants a program this machine lacks names it, for check.mjs to leave the job unrun (#1245, point 9)", JSON.stringify(lacking.steps));
++  // (#1361, point 19: a script that could not spawn a program, Node's ENOENT, and exits 127 as checks.mjs then does, names
++  // it too, so the job is unrun; one that exits 1 with the same words beside them failed)
++  fs.writeFileSync(path.join(ws, "spawns.mjs"), 'import { spawnSync } from "node:child_process";\nconst r = spawnSync("no-such-program-of-the-trial", ["restore"]);\nconsole.log(`could not be started (${r.error.message}).`);\nprocess.exit(Number(process.argv[2]));\n');
++  const spawned = runWorkflow(`on: pull_request\njobs:\n  unrun:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node spawns.mjs 127\n  failed:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node spawns.mjs 1\n`,
++    { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {}, machine: "linux" });
++  const [unrunJob, failedJob] = ["unrun", "failed"].map(id => spawned.find(j => j.job === id));
++  ok(unrunJob.steps[0]?.missing === "no-such-program-of-the-trial" && unrunWhy(unrunJob) === "it needs no-such-program-of-the-trial, which this machine lacks" && failedJob.steps[0]?.missing === undefined && unrunWhy(failedJob) === null,
++    "a step whose program a script could not spawn (ENOENT), exiting 127, names it and its job is unrun; one exiting 1 with the same words failed (#1361, point 19)", JSON.stringify(spawned.map(j => j.steps)));
++
++  // (#1435, point 1: checks.mjs's own word that checks could not run, since this machine lacks the .NET SDK band a
++  // global.json pins, exiting 127, names it too, so its job is unrun; the same words exiting 1 failed)
++  fs.writeFileSync(path.join(ws, "band.mjs"), 'console.log("FAIL 1 of 2 checks could not run here, since this machine lacks the .NET SDK band the global.json names: Restore each project file from its lock file alone. Mend: install it.");\nprocess.exit(Number(process.argv[2]));\n');
++  const banded = runWorkflow(`on: pull_request\njobs:\n  unrun:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node band.mjs 127\n  failed:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node band.mjs 1\n`,
++    { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {}, machine: "linux" });
++  const [bandUnrun, bandFailed] = ["unrun", "failed"].map(id => banded.find(j => j.job === id));
++  ok(unrunWhy(bandUnrun) === "it needs the .NET SDK band the global.json names, which this machine lacks" && bandFailed.steps[0]?.missing === undefined && unrunWhy(bandFailed) === null,
++    "a step that says checks could not run for want of the .NET SDK band, exiting 127, names it and its job is unrun; one exiting 1 with the same words failed (#1435, point 1)", JSON.stringify(banded.map(j => j.steps)));
++}
++done("check.mjs as it runs a workflow's jobs in a release's trial");
+diff --git a/tests/trial-test.mjs b/tests/trial-test.mjs
+index 0caec30e..2038f7f9 100644
+--- a/tests/trial-test.mjs
++++ b/tests/trial-test.mjs
+@@ -1,25 +1,23 @@
+-// Tests of check.mjs as a release's trial runs it, and of the trial's record (#1245, #1244; core-changes/releases.md, "A release is
+-// cut on the owner's word"): a workflow's jobs run in their `needs` order with the needs context; the checkout stand-in
+-// takes a commit's id and a ref written whole as they are; the setup-node stand-in says where the machine's Node is not
+-// the one a step asks; a sync's calls are its own, and the base's it leaves out; jobs stopped behind a failure are
+-// counted, and hold the cut, as a baseline taken from a clone of the core is; and a sync to a commit of the core's main
+-// past its newest release, as a trial makes, is said to need nothing. On scratch repositories alone, so no call reaches
+-// the network. Git and Node's own modules.
++// Tests of what a release's trial runs and records (#1245, #1244; core-changes/releases.md, "A release is cut on the
++// owner's word"): a sync's calls are its own, and the base's it leaves out; jobs stopped behind a failure are counted, and
++// hold the cut, as a baseline taken from a clone of the core is; check.mjs run from a clone with its packages missing
++// says how to install them; and a sync to a commit of the core's main past its newest release, as a trial makes, is said
++// to need nothing. How check.mjs runs a workflow's jobs on this machine: trial-run-test.mjs. On scratch repositories
++// alone, so no call reaches the network. Git and Node's own modules.
+ //
+ //   node tests/trial-test.mjs
+ import { execFileSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { RUN_FROM } from "../scripts/check.mjs";
+-import { sameNode, standIns } from "../scripts/check-actions.mjs";
+-import { closing, movesForward, ownJobs, syncCalls, triggered, unrunWhy } from "../scripts/check-calls.mjs";
++import { movesForward, syncCalls } from "../scripts/check-calls.mjs";
+ import { BLIND, COUNTS, compared, trialAt, trialRecord } from "../scripts/release-trial.mjs";
+ // (a sync's reading for each project tried, which every record holds, #1261)
+ const SYNC = { pure: true, from: "release-1" }, OTHER = { none: "another-owner" };
+ import { sideOf } from "../scripts/attached.mjs";
+ import { notInstalled } from "../scripts/packages.mjs";
+ import { mended } from "../scripts/mend.mjs";
+-import { runWorkflow, withAbsolutePath } from "../scripts/workflow-run.mjs";
++import { withAbsolutePath } from "../scripts/workflow-run.mjs";
+ import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+ 
+ const { ok, done } = tally();
+@@ -31,78 +29,6 @@ const commit = (dir, file, text) => { fs.writeFileSync(path.join(dir, file), tex
+ const SHA = n => String(n).repeat(40);
+ 
+ {
+-  // (point 3: the jobs in their needs order, each with the results and outputs of those it needs, as GitHub gives them)
+-  const ws = fs.mkdtempSync(path.join(tmp, "ws-"));
+-  const run = text => runWorkflow(text, { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {} });
+-  const gated = run(`on: pull_request
+-jobs:
+-  late:
+-    needs: [early]
+-    if: needs.early.outputs.go == 'yes' && needs.early.result == 'success'
+-    runs-on: ubuntu-latest
+-    steps:
+-      - run: echo late ran
+-  skipped:
+-    needs: early
+-    if: needs.early.outputs.go == 'no'
+-    runs-on: ubuntu-latest
+-    steps:
+-      - run: echo skipped ran
+-  early:
+-    runs-on: ubuntu-latest
+-    outputs:
+-      go: \${{ steps.s.outputs.go }}
+-    steps:
+-      - id: s
+-        run: echo "go=yes" >> "$GITHUB_OUTPUT"
+-`);
+-  ok(gated.map(j => `${j.job}:${j.ran}`).join() === "early:true,late:true,skipped:false" && gated.every(j => j.passed), "a job runs after the jobs it needs, its condition reading their outputs and results (#1245, point 3)", JSON.stringify(gated.map(j => [j.job, j.ran, j.passed])));
+-  const after = run(`on: pull_request
+-jobs:
+-  first:
+-    runs-on: ubuntu-latest
+-    steps:
+-      - run: exit 1
+-  next:
+-    needs: first
+-    runs-on: ubuntu-latest
+-    steps:
+-      - run: echo next ran
+-  always:
+-    needs: first
+-    if: always()
+-    runs-on: ubuntu-latest
+-    steps:
+-      - run: echo always ran
+-`);
+-  ok(after.map(j => `${j.job}:${j.ran}:${j.passed}:${!!j.stopped}`).join() === "first:true:false:false,next:false:true:true,always:true:true:false" && !gated.some(j => j.stopped),
+-    "a job whose need failed is skipped as stopped, for check.mjs to write so, and one that asks always() runs; one skipped by its own condition is not stopped (#1245, point 2)", JSON.stringify(after));
+-  const refused = text => { try { run(text); return ""; } catch (e) { return e.message; } };
+-  ok(/need each other in a loop/u.test(refused("on: push\njobs:\n  a:\n    needs: b\n    runs-on: x\n    steps: [{run: 'true'}]\n  b:\n    needs: a\n    runs-on: x\n    steps: [{run: 'true'}]\n")) && /needs c, which is no job/u.test(refused("on: push\njobs:\n  a:\n    needs: c\n    runs-on: x\n    steps: [{run: 'true'}]\n")),
+-    "a loop of needs, or a need that names no job, is refused, as GitHub refuses the workflow");
+-
+-  // (point 4: the checkout stand-in takes a full commit's id, and a ref written whole, as they are; a bare name is a branch)
+-  const origin = path.join(tmp, "origin");
+-  fs.mkdirSync(origin); git(origin, "init", "-q");
+-  const first = commit(origin, "a.md", "a\n");
+-  git(origin, "checkout", "-q", "-b", "feature"); const onBranch = commit(origin, "b.md", "b\n");
+-  git(origin, "checkout", "-q", "main"); const pulled = commit(origin, "c.md", "c\n");
+-  git(origin, "update-ref", "refs/pull/1/head", pulled); git(origin, "reset", "-q", "--hard", first);
+-  const clone = path.join(tmp, "clone");
+-  execFileSync("git", ["clone", "-q", "--", ".", clone], { cwd: origin, stdio: ["ignore", "pipe", "pipe"] });
+-  const checkout = standIns({ git: (cwd, ...a) => git(cwd, ...a), say: () => {}, tmp })["actions/checkout"];
+-  const at = ref => { checkout({ ref }, clone); return git(clone, "rev-parse", "HEAD"); };
+-  ok(at(first) === first && at("refs/pull/1/head") === pulled && at("feature") === onBranch, "the checkout stand-in checks out a commit's id and a ref written whole as they are, and a bare name as the origin's branch (#1245, point 4)");
+-  ok(standIns({ git, say: () => {}, tmp })["some/action"]() === false, "  and any other action is the host's own, not run");
+-
+-  // (point 5: setup-node installs nothing, and says once where the step asks a Node other than the machine's)
+-  const have = process.versions.node, major = have.split(".")[0];
+-  ok(sameNode(major, have) && sameNode(`${major}.x`, have) && sameNode(have, have) && sameNode("1.2.3", have) === false && sameNode("lts/*", have) === null, "the machine's Node is matched against the one a step asks, part by part");
+-  const said = [], setup = standIns({ git, say: s => said.push(s), tmp })["actions/setup-node"];
+-  setup({ "node-version": "1.2.3" }, ws); setup({ "node-version": "1.2.3" }, ws); setup({ "node-version": `v${have}` }, ws);
+-  fs.writeFileSync(path.join(ws, ".node-version"), "lts/*\n"); setup({ "node-version-file": ".node-version" }, ws);
+-  ok(said.length === 2 && /asks Node 1\.2\.3 .*runs Node .*a verdict may differ/u.test(said[0]) && /asks Node lts\/\* .*cannot match/u.test(said[1]), "the setup-node stand-in says, once a version, where the machine's Node is not the one asked, and where it cannot tell (#1245, point 5)", said.join("\n"));
+-
+   // (point 1: a sync, the pin moved forward along the core's main, runs its own calls, and the base's it leaves out)
+   const past = (older, newer) => ({ [`${SHA(1)} ${SHA(2)}`]: true, [`${SHA(2)} refs/heads/main`]: true, [`${SHA(3)} refs/heads/main`]: true })[`${older} ${newer}`] ?? false;
+   ok(movesForward(SHA(1), SHA(2), past) && !movesForward(SHA(2), SHA(1), past) && !movesForward(SHA(1), SHA(1), past) && !movesForward(SHA(1), SHA(3), past) && !movesForward(null, SHA(2), past),
+@@ -119,61 +45,6 @@ jobs:
+   ok(narrowed.length === 2 && narrowed[1].wf.on.pull_request === null && narrowed[1].wf.jobs["c (as the base calls it)"].uses === "c@new",
+     "  and so does a call whose file's triggers the sync changes, run on the base's triggers", JSON.stringify(narrowed));
+ 
+-  // (point 8: a push that names tags alone starts on no push to main, and a job on another system is left unrun, said so;
+-  // point 9: a step that wants a program this machine lacks says which)
+-  const notes = [], own = ownJobs({ file: "o.yml", wf: { jobs: { core: { uses: "x" }, deploy: { environment: "e", steps: [] }, mine: { needs: ["core", "deploy"], steps: [] }, after: { needs: "mine", steps: [] } } } }, m => notes.push(m));
+-  ok(Object.keys(own[0].wf.jobs).join() === "mine,after" && own[0].wf.jobs.mine.needs.length === 0 && own[0].wf.jobs.after.needs === "mine" && notes.some(n => /mine needs core, deploy, not run here/u.test(n)),
+-    "a job of the project's own that needs a job not run here runs without it, said so, and one that needs a kept job keeps its need", JSON.stringify({ own, notes }));
+-  ok(!triggered({ push: { tags: ["v*"] } }, { event: "push" }) && triggered({ push: { tags: ["v*"], branches: ["main"] } }, { event: "push" }) && triggered({ push: null }, { event: "push" }),
+-    "a push that names tags and no branch is no push to main; one that names main beside its tags, or nothing, is (#1245, point 8)");
+-  const away = runWorkflow(`on: pull_request
+-jobs:
+-  win:
+-    runs-on: windows-latest
+-    steps:
+-      - run: echo win ran
+-  here:
+-    runs-on: [self-hosted, linux]
+-    steps:
+-      - run: echo here ran
+-  named:
+-    runs-on: [self-hosted, machine-2]
+-    steps:
+-      - run: echo named ran
+-  lacking:
+-    runs-on: ubuntu-latest
+-    steps:
+-      - run: no-such-program-of-the-trial --version
+-`, { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {}, machine: "linux" });
+-  const [win, here, named, lacking] = ["win", "here", "named", "lacking"].map(id => away.find(j => j.job === id));
+-  ok(win.ran === false && /^it runs on Windows, which this machine is not$/u.test(win.unrun) && here.ran && here.passed && named.ran && named.passed && lacking.ran,
+-    "with the machine named, a job whose runs-on names another system is unrun and says which; one on this system runs, and so does one whose runner's own name holds a system's only in part (#1245, point 8)", JSON.stringify(away.map(j => [j.job, j.ran, j.unrun])));
+-  const linux = runWorkflow("on: pull_request\njobs:\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo linux ran\n", { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {}, machine: "win32" });
+-  ok(linux[0].ran && linux[0].passed && !linux[0].unrun, "  a Linux job runs on a machine of another system, as the core's own jobs do", JSON.stringify(linux));
+-  const lines = [], close = counts => closing(counts, l => lines.push(l), l => lines.push(l));
+-  ok(close({ failed: 0, ran: 3, unrun: 1 }) === 1 && mended(lines[0]) && /^FAIL 1 job\(s\) skipped above could not run here/u.test(lines[0]) && close({ failed: 0, ran: 3, unrun: 0 }) === 0 && close({ failed: 1, ran: 3, unrun: 0 }) === 1,
+-    "a job unrun alone fails the run, saying its mend; with none unrun or failed it passes (#1245, points 8 and 9)", lines.join("\n"));
+-  lines.length = 0;
+-  ok(close({ failed: 1, ran: 3, unrun: 0 }) === 1 && lines[0] === "1 of the jobs run here failed, 0 not run (the core's checks that run from plain git and, with --own, the project's own jobs)" && close({ failed: 0, ran: 3, unrun: 0 }) === 0 && lines[1] === "ok   every job run here passed (3: the core's checks that run from plain git and, with --own, the project's own jobs)",
+-    "the summary names the project's own jobs beside the core's checks, never counting them as the core's (#1275, point 2)", lines.join("\n"));
+-  ok(!lacking.passed && lacking.steps.find(s => !s.passed)?.missing === "no-such-program-of-the-trial", "a step that wants a program this machine lacks names it, for check.mjs to leave the job unrun (#1245, point 9)", JSON.stringify(lacking.steps));
+-  // (#1361, point 19: a script that could not spawn a program, Node's ENOENT, and exits 127 as checks.mjs then does, names
+-  // it too, so the job is unrun; one that exits 1 with the same words beside them failed)
+-  fs.writeFileSync(path.join(ws, "spawns.mjs"), 'import { spawnSync } from "node:child_process";\nconst r = spawnSync("no-such-program-of-the-trial", ["restore"]);\nconsole.log(`could not be started (${r.error.message}).`);\nprocess.exit(Number(process.argv[2]));\n');
+-  const spawned = runWorkflow(`on: pull_request\njobs:\n  unrun:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node spawns.mjs 127\n  failed:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node spawns.mjs 1\n`,
+-    { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {}, machine: "linux" });
+-  const [unrunJob, failedJob] = ["unrun", "failed"].map(id => spawned.find(j => j.job === id));
+-  ok(unrunJob.steps[0]?.missing === "no-such-program-of-the-trial" && unrunWhy(unrunJob) === "it needs no-such-program-of-the-trial, which this machine lacks" && failedJob.steps[0]?.missing === undefined && unrunWhy(failedJob) === null,
+-    "a step whose program a script could not spawn (ENOENT), exiting 127, names it and its job is unrun; one exiting 1 with the same words failed (#1361, point 19)", JSON.stringify(spawned.map(j => j.steps)));
+-
+-  // (#1435, point 1: checks.mjs's own word that checks could not run, since this machine lacks the .NET SDK band a
+-  // global.json pins, exiting 127, names it too, so its job is unrun; the same words exiting 1 failed)
+-  fs.writeFileSync(path.join(ws, "band.mjs"), 'console.log("FAIL 1 of 2 checks could not run here, since this machine lacks the .NET SDK band the global.json names: Restore each project file from its lock file alone. Mend: install it.");\nprocess.exit(Number(process.argv[2]));\n');
+-  const banded = runWorkflow(`on: pull_request\njobs:\n  unrun:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node band.mjs 127\n  failed:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node band.mjs 1\n`,
+-    { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {}, machine: "linux" });
+-  const [bandUnrun, bandFailed] = ["unrun", "failed"].map(id => banded.find(j => j.job === id));
+-  ok(unrunWhy(bandUnrun) === "it needs the .NET SDK band the global.json names, which this machine lacks" && bandFailed.steps[0]?.missing === undefined && unrunWhy(bandFailed) === null,
+-    "a step that says checks could not run for want of the .NET SDK band, exiting 127, names it and its job is unrun; one exiting 1 with the same words failed (#1435, point 1)", JSON.stringify(banded.map(j => j.steps)));
+ 
+   // (point 10: each job in its class, the record counting each, and a job failed after alone holding the cut as the release's)
+   const all = compared({ p: "passed", f: "failed", pf: "passed", ff: "failed", gone: "passed", lost: "failed", was: "stopped", off: "unrun", ranThen: "passed" },
+-- 
+2.43.0
+

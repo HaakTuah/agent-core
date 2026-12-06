@@ -1,0 +1,152 @@
+From d44b863a2b257cb67e5688986e76061df8325e65 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 04:56:16 +0000
+Subject: [PATCH] SECURITY.md rule 5 names the code scan's description tests,
+ the C# reads of the selection, and cited.mjs, busy-records.mjs and
+ reasons-said.mjs
+
+Fixes #1161, #1176, #1178: the code scan's line names tests/code-scan-logic-test.mjs; the selection's
+input names what it reads of C# and its limits; a new input names cited.mjs and busy-records.mjs; the
+issues' input names reasons-said.mjs. cited.mjs reads a body that is no string as no text, and
+tests/cited-test.mjs gains its hostile answers.
+
+Fixes #1161
+Fixes #1176
+Fixes #1178
+
+Next: open the pull request, run the reviews, mark it ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ SECURITY.md          | 23 ++++++++++++++++++-----
+ scripts/cited.mjs    |  9 ++++++---
+ tests/cited-test.mjs | 13 +++++++++++++
+ 3 files changed, 37 insertions(+), 8 deletions(-)
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 488d4afd..5df4184a 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -60,7 +60,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      and 200,000 of C#, past which the parser reads none of it (neither functions, imports nor tokens), 2 s for the
+      parser on each and 250,000 nodes in the tree it gives, past which the parser reads none of it either
+      (`scripts/tree-walk.mjs`), while of JavaScript and TypeScript it gives the parser nothing, reading their imports
+-     without it; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
++     without it; and for C#, of the files of C# and MSBuild git holds beside those the config reads (its `.cs`,
++     `.csproj`, `.props`, `.targets` and the rest MSBuild imports; `scripts/select-csharp-project.mjs`), 4,000,000 bytes,
++     of MSBuild's files, read for their `<Using>` items, 4,000,000 characters, and of the changed files of C# at the
++     base, read through `git show` (`scripts/select.mjs`, `scripts/select-reach.mjs`), 4,000,000 characters, past any
++     of which the whole suite runs; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
+      one file of JavaScript, TypeScript or Python it leaves as it was, 4,000,000 characters, 1.5 s to link the files and follow
+      the links from each test, a string a file that lists a folder holds past twice the longest path and 64 more read as naming none, and 3 s for the whole of it, the project's own files read too, past which the selection
+      reads no more and runs the whole suite (`scripts/hurry.mjs`); and of the selection's rules file (the manifest, or `AGENTS.md`), 1,048,576 bytes of
+@@ -70,8 +74,16 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      such file, the whole suite runs; and of the files of a ready pull request of the repository's own branches and of the open one ahead of it on its line, as GitHub lists them, which the look's reader
+      of two that change one file (`scripts/look-order.mjs`, which reads too the description of each open pull request of the repository's own branches, for the three issues it names at most, and the name of the branch each merges into, quoted and made plain too and never read, run or followed, and the default branch's, which it compares) takes as names alone, quoted and made plain and never read, run or followed, 256 MB of an
+      answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs` and `tests/hostile-pr-changes-reading-test.mjs`, for the
+-     rules file and the config `tests/select-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
++     rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-msbuild-test.mjs`, `tests/select-csharp-slow-test.mjs` (timed) and `tests/select-csharp-unsure-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
+      `tests/look-order-test.mjs`.
++   - the pull requests merged over a span, their descriptions and their authors' rights, the comments written in it on
++     issues and pull requests, a repository's default branch and the files each merged pull request adds lines to: read
++     by the count of the rules each role cites (`scripts/cited.mjs`, for the state report), which counts a text only of
++     an account that can write and reads a body that is no string as no text, and by the reading of busy records
++     (`scripts/busy-records.mjs`, through `cited.mjs`'s `mergedIn`), which refuses an answer of another form and prints
++     a file's name on one line; limits: 256 MB of an answer, 50 pages of 100 of the pull requests, 500 pages of 100 of
++     the comments and of a pull request's files, and for busy records 3,650 days; hostile tests: `tests/cited-test.mjs`,
++     `tests/busy-records-test.mjs`.
+    - a *progress file* as a pull request changes it, a fork's among them, the path a project's manifest gives it, and
+      GitHub's list of open issues: read by the queue's reader (`scripts/queue.mjs`), and by the scheduled look's reader
+      of the work standing still (`scripts/look.mjs`, its reader `scripts/look-pulls.mjs`, through `queue.mjs`'s placing
+@@ -86,7 +98,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      tests: `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
+    - issues, their comments and labels: read by the labels check (`scripts/labels.mjs`), the stand-in's and the reviews'
+      records (`scripts/stand-in-record.mjs`, `scripts/review-record.mjs`), the scheduled look (`scripts/look.mjs`,
+-     with `scripts/look-keep.mjs` and `scripts/look-pulls.mjs`), the
++     with `scripts/look-keep.mjs` and `scripts/look-pulls.mjs`, and in the core alone the reader of a rule's reasons a
++     question or idea leaves out, `scripts/reasons-said.mjs`, which reads what the labels check gathered), the
+      inbox (`scripts/inbox.mjs`, which sends GitHub GETs alone, and in a GitHub job reads its token's grant of issues
+      from the workflow that started it, at the commit GitHub names, through `scripts/parse-yaml.mjs`; #1363) and the
+      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
+@@ -100,7 +113,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      reading is said unread, 500 commits of one session over the look's reach, past which none is read and the reading
+      is said unread, a commit dated past the look's own time, which is not read, and 65,536 characters of a message,
+      past which it names no session;
+-     hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
++     hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
+      `tests/lease-test.mjs`, and for the commits `tests/built-itself-test.mjs`.
+    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
+      and authors, and the bug issues' titles and authors: read by the daily reading of the alerts (`scripts/alerts.mjs`),
+@@ -251,7 +264,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      and one it parsed in part passing, said as read in part, 200 files to a run of the engine, 30 s for a rule on a
+      file, 900 s for a run, 2,000 files a scan with a base reads and 240 s for all its runs together, past either failing,
+      256 MB of git's diff of a file, 1 GB of the engine's answer, and the description whole as
+-     the host gives it, at most 65,536 characters; hostile tests: `tests/code-scan-test.mjs`.
++     the host gives it, at most 65,536 characters; hostile tests: `tests/code-scan-test.mjs`, for the description `tests/code-scan-logic-test.mjs`.
+    - the `global.json` of a project a release's trial runs on, and the .NET SDK it pins: read by `scripts/toolchain.mjs`,
+      which reads only the file at the project's root, a plain file not reached through a link out of the project,
+      fetches only a build its own list holds the SHA-512 of, checked before the archive is opened, and runs every
+diff --git a/scripts/cited.mjs b/scripts/cited.mjs
+index 37f0527d..ae812581 100644
+--- a/scripts/cited.mjs
++++ b/scripts/cited.mjs
+@@ -104,18 +104,21 @@ export function mergedIn(repo, from, to, gh = ghApi) {
+ // The month after a month ("2026-12" gives "2027-01").
+ export const after = month => { const [y, m] = month.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
+ 
++// A text GitHub gives: its body where that is a string, else none (an answer of another form is read as no text).
++const bodyOf = x => typeof x.body === "string" ? x.body : "";
++
+ // What is read for `month` ("YYYY-MM"): [{ role, text }], with how many descriptions and comments were read.
+ export function texts(repo, month, gh = ghApi) {
+   const from = `${month}-01T00:00:00Z`, to = `${after(month)}-01T00:00:00Z`, items = [];
+   const pulls = mergedIn(repo, from, to, gh).filter(p => WRITING.has(p.author_association));
+-  for (const p of pulls) items.push({ role: "builder", text: p.body ?? "" });
++  for (const p of pulls) items.push({ role: "builder", text: bodyOf(p) });
+   let comments = 0;
+   for (const route of ["issues/comments", "pulls/comments"]) {
+     for (const c of pagesOf(`repos/${repo}/${route}?since=${from}&sort=created&direction=asc`, gh)) {
+       if (!(c.created_at >= from && c.created_at < to)) continue;
+       // (Codex's findings are its comments on a pull request's lines; its receipts and summaries cite nothing)
+-      const role = codexs(c) ? (route === "pulls/comments" ? "reviewer" : null) : WRITING.has(c.author_association) ? roleOf(c.body) : null;
+-      if (role) { comments++; items.push({ role, text: c.body ?? "" }); }
++      const role = codexs(c) ? (route === "pulls/comments" ? "reviewer" : null) : WRITING.has(c.author_association) ? roleOf(bodyOf(c)) : null;
++      if (role) { comments++; items.push({ role, text: bodyOf(c) }); }
+     }
+   }
+   return { items, pulls: pulls.length, comments };
+diff --git a/tests/cited-test.mjs b/tests/cited-test.mjs
+index 60c4d12c..f55bf992 100644
+--- a/tests/cited-test.mjs
++++ b/tests/cited-test.mjs
+@@ -7,6 +7,7 @@
+ import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import { scratchDir } from "../scripts/scratch-core.mjs";
++import { quick } from "../scripts/hostile.mjs";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { after, citedFrom, citedIn, count, HEADING, lines, matchers, mergedIn, OPENERS, plain, report, roleOf, ROLES, startRules, texts } from "../scripts/cited.mjs";
+@@ -91,6 +92,18 @@ ok(out[0].startsWith("- Read: the descriptions of 1 pull requests merged in 2026
+   && out.includes("- orchestrator: no text."), "the lines say, for each role, its texts, the rules cited, its start reading not cited and the most cited", out.join("\n"));
+ const notRead = report({ repo: "o/n", month: "2026-10", gh: () => { throw new Error("403"); } });
+ ok(notRead.length === 1 && /^- Not read: GitHub did not answer .* `pull-requests: read`/u.test(notRead[0]), "where GitHub does not answer, one line says so and why");
++
++// ---- hostile answers (SECURITY.md, rule 5): too deep, of another form, bodies that are no text, long markup ----
++const answering = (pulls, issueComments = "[]") => r => !/[?&]page=1(?:&|$)/u.test(r) ? "[]" : r.includes("/pulls?") ? pulls : r.includes("issues/comments") ? issueComments : "[]";
++const deep = "[".repeat(300) + "]".repeat(300);
++ok([answering(deep), answering("[]", deep), answering('{"a":1}'), answering("[]", '{"a":1}'), answering("[null, 7]"), answering("[]", "[null]")]
++  .every(g => { const out = report({ repo: "o/n", month: "2026-10", gh: g }); return out.length === 1 && out[0].startsWith("- Not read:"); }),
++  "an answer nested deeper than the core reads, one that is no list, or rows that are no pull request or comment: one line says it was not read, nothing counted");
++const odd = texts("o/n", "2026-10", answering(JSON.stringify([pull(7, "2026-10-03T00:00:00Z", { text: "floor rule 4" })]), JSON.stringify([comment("2026-10-05T00:00:00Z", ["Code review: floor rule 4"])])));
++ok(odd.pulls === 1 && odd.comments === 0 && odd.items.every(i => i.text === ""), "a body that is no string is read as no text: it opens as no role and cites nothing", JSON.stringify(odd));
++const markup = `From a builder session, on #1: ${"<b>floor rule 4</b> ".repeat(5000)}${"x".repeat(65536)}`;
++ok(quick(() => texts("o/n", "2026-10", answering(JSON.stringify([pull(8, "2026-10-03T00:00:00Z", markup)]), JSON.stringify(Array.from({ length: 99 }, () => comment("2026-10-05T00:00:00Z", markup))))).items.length === 100),
++  "a page of bodies of markup past any real length is read in time");
+ const core = rules(), start = startRules(core);
+ ok(ROLES.every(r => start.get(r).size > 0) && [...start.get("builder")].some(k => k.startsWith("floor/security.md: ")), "the core's roles each read rules at their start, the floor among them");
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,308 @@
+From 99d5a950eafab154ed92d3a2fceededb3f8c9de2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 05:21:41 +0000
+Subject: [PATCH] Carry the core's hooks to GitHub Copilot (#682, its first
+ step)
+
+The starter kit writes .github/hooks/core.json for Copilot's command line
+and cloud agent: the work-saved hook at a session's start and stop, and
+#1115's hooks before an edit of a protected file, before a commit and the
+quick check at a stop. Each event is named the PascalCase way, so the
+input is Claude Code's and the core's scripts read it unchanged;
+scripts/copilot-hook.mjs says each answer as Copilot reads it (one JSON
+object on stdout). The two hook rows of the table in tasks/tools.md say
+carried for Copilot; helpers, the map of models, the orchestrator and the
+staged run stay "not yet: #682".
+
+Next: the line's next step: Copilot's reader in the agent-tools check,
+the core's own .github/hooks file, and the cells for helpers, the map of
+models, the orchestrator and the staged run, read from Copilot's pages.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .github/shape-baseline.json            |  2 +
+ scripts/copilot-hook.mjs               | 48 ++++++++++++++
+ scripts/core-owned.mjs                 |  2 +-
+ scripts/kit-files.mjs                  |  1 +
+ setup/template/copilot-hooks.json.tmpl | 39 ++++++++++++
+ tasks/tools.md                         |  4 +-
+ tests/copilot-hook-test.mjs            | 86 ++++++++++++++++++++++++++
+ tools/copilot.md                       | 10 ++-
+ 8 files changed, 187 insertions(+), 5 deletions(-)
+ create mode 100644 scripts/copilot-hook.mjs
+ create mode 100644 setup/template/copilot-hooks.json.tmpl
+ create mode 100644 tests/copilot-hook-test.mjs
+
+diff --git a/.github/shape-baseline.json b/.github/shape-baseline.json
+index 0e6c0bef..0302df7a 100644
+--- a/.github/shape-baseline.json
++++ b/.github/shape-baseline.json
+@@ -25,6 +25,7 @@
+     "mark: suite upgrade-older-pre": "#1718: the part took 21 to 30 minutes (1276 to 1773 s) in the release runs from 26 November 2026, once the fixed start of the private calls (release 5, #1302) ran in it, against 500 s that stood for the hand-written copy alone (6 to 7 minutes) on Windows, so its mark is set with room above that, five minutes or more inside the job's limit of 45. No other way fits it here: a split of the part leaves the fixed start alone at about 15 to 23 minutes, past every mark, and making the upgrade test faster is #572's work, beyond a fix of the limit.",
+     "mark: suite upgrade-newer-npm": "#1718: the part took 13 to 20 minutes (768 to 1214 s) in the release runs from 26 November 2026 on Windows, so its mark is set with room above that, five minutes or more inside the job's limit of 45. No other way fits it here: the part is already one project kind of one release, so no split takes it under its old mark, and making the upgrade test faster is #572's work, beyond a fix of the limit.",
+     "mark: suite upgrade-newer-dotnet": "#1718: the part took 12 to 19 minutes (702 to 1148 s) in the release runs from 26 November 2026 on Windows, so its mark is set with room above that, five minutes or more inside the job's limit of 45. No other way fits it here: the part is already one project kind of one release, so no split takes it under its old mark, and making the upgrade test faster is #572's work, beyond a fix of the limit.",
++    "process: tests/copilot-hook-test.mjs -> node:child_process": "#682: what it guards is each hook the starter kit writes for GitHub Copilot run as Copilot runs its bash field: the command line itself, at the project's root, fetching main's copies and saying the answer on stdout, which only a run of that command shows.",
+     "process: tests/pinned-fetch-test.mjs -> node:child_process": "#1881: what it guards is how curl itself, run with the options each fetch of a pinned release writes, answers a passing fault of the host's: whether it tries again, how many times, and that it then fails, which only a run of curl against a server shows.",
+     "process: tests/test-first-test.mjs -> node:child_process": "#1109: what it guards is a test run on its base as the job runs it: select.mjs and test-first.mjs started as a step starts them, git's working copy of the base taken away, a test's own process that may write to a file the step reads, and the step's exit code and what it prints, which only a run of each shows.",
+     "timed: tests/test-first-test.mjs -> Atomics.wait": "#1109: what it guards is that a process a test leaves running is stopped as its run ends, not left to outlive it: the case waits past the second after which that process would mark a file, which only real time shows, no fake clock reaching another process.",
+@@ -258,6 +259,7 @@
+     "process: tests/daily-try-test.mjs -> node:child_process": true,
+     "process: tests/done-when-test.mjs -> node:child_process": true,
+     "process: tests/dose-test.mjs -> node:child_process": true,
++    "process: tests/copilot-hook-test.mjs -> node:child_process": true,
+     "process: tests/entry-files-test.mjs -> node:child_process": true,
+     "process: tests/general-test.mjs -> node:child_process": true,
+     "process: tests/git-guard-test.mjs -> node:child_process": true,
+diff --git a/scripts/copilot-hook.mjs b/scripts/copilot-hook.mjs
+new file mode 100644
+index 00000000..ed3fa96c
+--- /dev/null
++++ b/scripts/copilot-hook.mjs
+@@ -0,0 +1,48 @@
++// The core's hooks in GitHub Copilot (#682; tools/copilot.md): its command line and cloud agent run the hooks of
++// .github/hooks/*.json, the starter kit's setup/template/copilot-hooks.json.tmpl among them, each configured by its
++// event's PascalCase name, so the hook's input is Claude Code's (session_id, tool_name, tool_input, stop_hook_active)
++// and the core's scripts read it unchanged. What Copilot reads back differs: one JSON object on stdout, where Claude
++// Code, Codex and Kiro read an exit of 2 and its reason on stderr (docs.github.com, "GitHub Copilot hooks reference",
++// read on 6 December 2026, its source in the repository github/docs). This runs the hook given after its first word,
++// its input passed on, and says its answer Copilot's way:
++// - start (SessionStart): what the hook prints, as the context Copilot adds to the session ("additionalContext").
++// - deny (PreToolUse; a safety hook): an exit of 2 refuses the call, its reason given ("permissionDecision": "deny");
++//   any other exit but 0 is passed on, which Copilot reads as a refusal too, so a fault fails closed.
++// - block (Stop; a hook of quality): an exit of 2 keeps the agent going, its reason the next turn's prompt
++//   ("decision": "block"); anything else lets the turn end.
++// What the hook prints that Copilot would not read goes to stderr. Node's own modules.
++//
++//   echo '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"AGENTS.md"}}' | node core/scripts/copilot-hook.mjs deny node core/scripts/tool-hooks.mjs edit
++import { spawnSync } from "node:child_process";
++import fs from "node:fs";
++import { fileURLToPath } from "node:url";
++
++export const MODES = ["start", "deny", "block"];
++const BOUND = 64 * 1024 * 1024;
++
++/** Copilot's answer for a hook's run (spawnSync's result): { stdout, stderr, code }. */
++export function answer(mode, run) {
++  const out = (run.stdout ?? "").trim(), err = (run.stderr ?? "").trim();
++  const json = o => `${JSON.stringify(o)}\n`;
++  if (run.error || run.status === null) return { stdout: "", stderr: `The hook did not run to its end: ${run.error?.message ?? run.signal}`, code: mode === "deny" ? 1 : 0 };
++  if (mode === "start") return { stdout: out ? json({ additionalContext: out }) : "", stderr: err, code: 0 };
++  if (run.status === 2) {
++    const reason = err || out || "The core's hook refused it, giving no reason.";
++    return { stdout: json(mode === "deny" ? { permissionDecision: "deny", permissionDecisionReason: reason } : { decision: "block", reason }), stderr: "", code: 0 };
++  }
++  return { stdout: "", stderr: [out, err].filter(Boolean).join("\n"), code: mode === "deny" ? run.status : 0 };
++}
++
++if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  const [mode, program, ...args] = process.argv.slice(2);
++  if (!MODES.includes(mode) || !program) {
++    process.stderr.write(`Usage: copilot-hook.mjs <${MODES.join("|")}> <program> [its arguments]\n`);
++    process.exit(1);
++  }
++  let input = "";
++  try { input = fs.readFileSync(0, "utf8"); } catch { input = ""; }
++  const r = answer(mode, spawnSync(program, args, { input, encoding: "utf8", maxBuffer: BOUND }));
++  if (r.stdout) process.stdout.write(r.stdout);
++  if (r.stderr) process.stderr.write(`${r.stderr}\n`);
++  process.exitCode = r.code;
++}
+diff --git a/scripts/core-owned.mjs b/scripts/core-owned.mjs
+index 07435c26..2326f371 100644
+--- a/scripts/core-owned.mjs
++++ b/scripts/core-owned.mjs
+@@ -17,7 +17,7 @@ export const marked = to => /^\.github\/(?:workflows\/[^/]+\.yml|dependabot\.yml
+ // commit, written only where they are not there; and the core's whole files, every other the kit writes.
+ export const BLOCKS = ["AGENTS.md", "CLAUDE.md"];
+ export const OWN = new Set(["core-manifest.md", "SECURITY.md", "docs/threat-model.md", "docs/PROGRESS.md", "docs/choices.md", "docs/purpose.md", "checks/copies.json", "checks/shape.json", "checks/licences-audit.json"]);
+-const WHOLE = [".github/dependabot.yml", ".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md", ".claude/settings.json", ".codex/hooks.json", ".kiro/steering/core.md", ".kiro/hooks/work-saved.json", ".agents/rules/core.md"];
++const WHOLE = [".github/dependabot.yml", ".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md", ".claude/settings.json", ".codex/hooks.json", ".github/hooks/core.json", ".kiro/steering/core.md", ".kiro/hooks/work-saved.json", ".agents/rules/core.md"];
+ export const whole = to => /^\.github\/workflows\/[^/]+\.yml$/u.test(to) || WHOLE.includes(to) || SKILLS.test(to);
+ 
+ // Each tool's file for a module read on need (kit-skills.mjs; #1116, point 1): a whole file of the core's, by its path,
+diff --git a/scripts/kit-files.mjs b/scripts/kit-files.mjs
+index 6bed2771..2da8b09c 100644
+--- a/scripts/kit-files.mjs
++++ b/scripts/kit-files.mjs
+@@ -35,6 +35,7 @@ export const FILES = [
+   ["antigravity-rule.md.tmpl", ".agents/rules/core.md"],
+   ["kiro-hook.json.tmpl", ".kiro/hooks/work-saved.json"],
+   ["codex-hooks.json.tmpl", ".codex/hooks.json"],
++  ["copilot-hooks.json.tmpl", ".github/hooks/core.json"],
+   ["SECURITY.md.tmpl", "SECURITY.md"],
+   ["threat-model.md.tmpl", "docs/threat-model.md"],
+   ["PROGRESS.md.tmpl", "docs/PROGRESS.md"],
+diff --git a/setup/template/copilot-hooks.json.tmpl b/setup/template/copilot-hooks.json.tmpl
+new file mode 100644
+index 00000000..46b42266
+--- /dev/null
++++ b/setup/template/copilot-hooks.json.tmpl
+@@ -0,0 +1,39 @@
++{
++  "description": "The core's hooks (tasks/tools.md), for GitHub Copilot's command line and cloud agent: the work-saved hook at a session's start and stop (the core's roles/shared/work-flow.md, \"Push after every commit\"); before an edit of a protected file, before a commit and at a stop the quick check (scripts/tool-hooks.mjs, #1115). Each runs the copy merged into main, its answer said as Copilot reads it (scripts/copilot-hook.mjs).",
++  "version": 1,
++  "hooks": {
++    "SessionStart": [
++      {
++        "type": "command",
++        "bash": "r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.github/hooks/core.json\" ] || exit 0; d=$(mktemp -d) || exit 1; trap 'rm -rf -- \"$d\"' EXIT; for s in copilot-hook.mjs work-saved.sh; do git -C \"$r\" --no-replace-objects show \"refs/remotes/origin/main:core/scripts/$s\" > \"$d/$s\" 2>/dev/null || exit 0; done; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/copilot-hook.mjs\" start bash \"$d/work-saved.sh\" start",
++        "timeoutSec": 30
++      }
++    ],
++    "PreToolUse": [
++      {
++        "type": "command",
++        "matcher": "Edit|Write",
++        "bash": "r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.github/hooks/core.json\" ] || exit 0; d=$(mktemp -d) || exit 1; trap 'rm -rf -- \"$d\"' EXIT; for s in copilot-hook.mjs tool-hooks.mjs; do git -C \"$r\" --no-replace-objects show \"refs/remotes/origin/main:core/scripts/$s\" > \"$d/$s\" 2>/dev/null || exit 0; done; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/copilot-hook.mjs\" deny node \"$d/tool-hooks.mjs\" edit",
++        "timeoutSec": 20
++      },
++      {
++        "type": "command",
++        "matcher": "Bash",
++        "bash": "r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.github/hooks/core.json\" ] || exit 0; d=$(mktemp -d) || exit 1; trap 'rm -rf -- \"$d\"' EXIT; for s in copilot-hook.mjs tool-hooks.mjs; do git -C \"$r\" --no-replace-objects show \"refs/remotes/origin/main:core/scripts/$s\" > \"$d/$s\" 2>/dev/null || exit 0; done; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/copilot-hook.mjs\" deny node \"$d/tool-hooks.mjs\" commit",
++        "timeoutSec": 30
++      }
++    ],
++    "Stop": [
++      {
++        "type": "command",
++        "bash": "r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.github/hooks/core.json\" ] || exit 0; d=$(mktemp -d) || exit 1; trap 'rm -rf -- \"$d\"' EXIT; for s in copilot-hook.mjs work-saved.sh; do git -C \"$r\" --no-replace-objects show \"refs/remotes/origin/main:core/scripts/$s\" > \"$d/$s\" 2>/dev/null || exit 0; done; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/copilot-hook.mjs\" block bash \"$d/work-saved.sh\" stop",
++        "timeoutSec": 30
++      },
++      {
++        "type": "command",
++        "bash": "r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.github/hooks/core.json\" ] || exit 0; d=$(mktemp -d) || exit 1; trap 'rm -rf -- \"$d\"' EXIT; for s in copilot-hook.mjs tool-hooks.mjs; do git -C \"$r\" --no-replace-objects show \"refs/remotes/origin/main:core/scripts/$s\" > \"$d/$s\" 2>/dev/null || exit 0; done; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/copilot-hook.mjs\" block node \"$d/tool-hooks.mjs\" stop",
++        "timeoutSec": 300
++      }
++    ]
++  }
++}
+diff --git a/tasks/tools.md b/tasks/tools.md
+index 839b6961..aa036509 100644
+--- a/tasks/tools.md
++++ b/tasks/tools.md
+@@ -184,8 +184,8 @@ open, only where it is run with `--open` and gh answers.
+ | What to read at a task's start | carried: `tools/claude.md`, which the entry file pulls in | carried: `tools/other-builders.md` | carried: `tools/other-builders.md` | carried: `tools/other-builders.md` | carried: `tools/other-builders.md` |
+ | A module read on need, loaded when a task matches it | carried: `.claude/skills/`, each tool's skills written by `scripts/kit-skills.mjs` | carried: `.agents/skills/` | carried: `.kiro/skills/` | carried: `.agents/skills/` | carried: `.agents/skills/` and `.claude/skills/` |
+ | The core's hooks and skills beyond a project, by a plugin kept in the core's repository, its own marketplace, optional (#1116, point 2) | carried: `.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json` | not yet | not yet | not yet | not yet |
+-| The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
+-| The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | cannot: its page on rules (antigravity.google) names no hooks, read 15 November 2026 | not yet: #682 |
++| The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | carried: `setup/template/copilot-hooks.json.tmpl`, through `scripts/copilot-hook.mjs` |
++| The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | cannot: its page on rules (antigravity.google) names no hooks, read 15 November 2026 | carried: `setup/template/copilot-hooks.json.tmpl`, its PreToolUse and second Stop hooks, through `scripts/copilot-hook.mjs` |
+ | Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
+ | The hooks that keep a builder on auto-merge until it reports its merge, and ask once before it edits a cleared pull request | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` at a stop and before a shell command | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
+ | The map of the tiers to its models | carried: `tools/claude.md` | not yet | not yet | not yet | not yet |
+diff --git a/tests/copilot-hook-test.mjs b/tests/copilot-hook-test.mjs
+new file mode 100644
+index 00000000..fb353514
+--- /dev/null
++++ b/tests/copilot-hook-test.mjs
+@@ -0,0 +1,86 @@
++// The core's hooks for GitHub Copilot (#682): scripts/copilot-hook.mjs says a hook's answer as Copilot reads it, and
++// each hook the starter kit writes for it (setup/template/copilot-hooks.json.tmpl) runs main's copy at the project's
++// root, as Copilot runs its "bash" field, with the input Copilot gives an event named the PascalCase way.
++import { execFileSync, spawnSync } from "node:child_process";
++import { randomUUID } from "node:crypto";
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { answer } from "../scripts/copilot-hook.mjs";
++import { FILES } from "../scripts/kit-files.mjs";
++import { scratchDir } from "../scripts/scratch-core.mjs";
++
++let failed = 0, count = 0;
++const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
++const parse = text => { try { return JSON.parse(text); } catch { return null; } };
++
++// The answer alone.
++let a = answer("deny", { status: 2, stdout: "", stderr: "AGENTS.md is a protected file.\n" });
++ok(a.code === 0 && parse(a.stdout)?.permissionDecision === "deny" && parse(a.stdout)?.permissionDecisionReason === "AGENTS.md is a protected file.", "a safety hook's refusal is Copilot's deny, with its reason", a.stdout);
++a = answer("deny", { status: 0, stdout: "", stderr: "" });
++ok(a.code === 0 && a.stdout === "", "a call let through prints nothing Copilot reads");
++a = answer("deny", { status: 1, stdout: "", stderr: "boom" });
++ok(a.code === 1 && a.stdout === "" && a.stderr === "boom", "any other exit is passed on, which Copilot reads as a refusal: a fault fails closed");
++a = answer("deny", { status: null, signal: "SIGKILL", stdout: "", stderr: "" });
++ok(a.code === 1, "a safety hook that did not run to its end refuses");
++a = answer("block", { status: 2, stdout: "", stderr: "Commit and push it." });
++ok(a.code === 0 && parse(a.stdout)?.decision === "block" && parse(a.stdout)?.reason === "Commit and push it.", "a stop hook's refusal keeps the agent going, its reason the next prompt", a.stdout);
++a = answer("block", { status: 0, stdout: "Not run: main names no quick check.", stderr: "" });
++ok(a.code === 0 && a.stdout === "" && /Not run/.test(a.stderr), "a stop let through prints nothing Copilot reads, its words on stderr");
++a = answer("block", { error: new Error("spawn node ENOENT"), status: null, stdout: "", stderr: "" });
++ok(a.code === 0 && a.stdout === "", "a hook of quality that could not run lets the turn end");
++a = answer("start", { status: 0, stdout: "1 file(s) not committed\n", stderr: "" });
++ok(a.code === 0 && parse(a.stdout)?.additionalContext === "1 file(s) not committed", "the start hook's report is the session's added context");
++ok(answer("start", { status: 0, stdout: "", stderr: "" }).stdout === "", "and nothing to report adds none");
++
++// The kit's hooks, run as Copilot runs them.
++const kit = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../setup/template/copilot-hooks.json.tmpl", import.meta.url)), "utf8"));
++ok(kit.version === 1 && Object.keys(kit.hooks).join() === "SessionStart,PreToolUse,Stop", "the kit's file is Copilot's version 1, its events named the PascalCase way, so their input is Claude Code's");
++ok(FILES.some(([from, to]) => from === "copilot-hooks.json.tmpl" && to === ".github/hooks/core.json"), "the starter kit writes it where Copilot reads repository hooks");
++const [start] = kit.hooks.SessionStart, [edit, commit] = kit.hooks.PreToolUse, [saved, quick] = kit.hooks.Stop;
++ok(edit.matcher === "Edit|Write" && commit.matcher === "Bash", "its edit hook matches Copilot's edit and create tools, by their Claude names, and its commit hook its shell");
++
++const tmp = scratchDir("copilot-hook-test-");
++const project = path.join(tmp, "project"), remote = path.join(tmp, "remote.git");
++const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR)$/i.test(name)));
++const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
++const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
++const run = (h, input, cwd = path.join(project, "sub")) => spawnSync("bash", ["-c", h.bash], { input: JSON.stringify(input), encoding: "utf8", cwd, env });
++
++fs.mkdirSync(path.join(project, "core", "scripts"), { recursive: true });
++fs.mkdirSync(path.join(project, "sub"));
++fs.writeFileSync(path.join(project, "sub", ".keep"), "");
++for (const s of ["copilot-hook.mjs", "tool-hooks.mjs", "work-saved.sh"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${s}`, import.meta.url)), path.join(project, "core", "scripts", s));
++fs.writeFileSync(path.join(project, "AGENTS.md"), "# Rules\n");
++git(tmp, "init", "-q", "--bare", "-b", "main", remote);
++git(project, "init", "-q", "-b", "main");
++git(project, "add", "-A");
++git(project, "commit", "-q", "-m", "the core's scripts");
++git(project, "remote", "add", "origin", remote);
++git(project, "push", "-q", "-u", "origin", "main");
++
++const session = `copilot-hook-test-${randomUUID()}`;
++const editOf = file => ({ hook_event_name: "PreToolUse", session_id: session, cwd: project, tool_name: "Edit", tool_input: { file_path: path.join(project, file) } });
++let r = run(edit, editOf("AGENTS.md"));
++ok(r.status === 0 && r.stdout === "", "with no kit file of Copilot's in the project, its hooks run nothing", `${r.status} ${r.stdout}`);
++
++fs.mkdirSync(path.join(project, ".github", "hooks"), { recursive: true });
++fs.writeFileSync(path.join(project, ".github", "hooks", "core.json"), JSON.stringify(kit));
++r = run(edit, editOf("AGENTS.md"));
++ok(r.status === 0 && parse(r.stdout)?.permissionDecision === "deny" && /protected file/.test(parse(r.stdout)?.permissionDecisionReason ?? ""), "the first edit of a protected file is denied the way Copilot reads, saying why", `${r.status} ${r.stdout} ${r.stderr}`);
++r = run(edit, editOf("AGENTS.md"));
++ok(r.status === 0 && r.stdout === "", "and the same edit made again goes through", `${r.status} ${r.stdout} ${r.stderr}`);
++r = run(commit, { hook_event_name: "PreToolUse", session_id: session, cwd: project, tool_name: "Bash", tool_input: { command: "ls" } });
++ok(r.status === 0 && r.stdout === "", "a shell command that commits nothing goes through", `${r.status} ${r.stdout} ${r.stderr}`);
++
++r = run(start, { hook_event_name: "SessionStart", session_id: session, cwd: project, source: "new" });
++ok(r.status === 0 && /not committed/.test(parse(r.stdout)?.additionalContext ?? ""), "the start hook reports work not committed as the session's context", `${r.status} ${r.stdout} ${r.stderr}`);
++r = run(saved, { hook_event_name: "Stop", session_id: session, cwd: project, stop_hook_active: false });
++ok(r.status === 0 && parse(r.stdout)?.decision === "block" && /not committed/.test(parse(r.stdout)?.reason ?? ""), "the work-saved stop hook keeps the agent going while work is not committed", `${r.status} ${r.stdout} ${r.stderr}`);
++r = run(saved, { hook_event_name: "Stop", session_id: session, cwd: project, stop_hook_active: true });
++ok(r.status === 0 && r.stdout === "", "and lets a second stop in a row through", `${r.status} ${r.stdout} ${r.stderr}`);
++ok(quick.timeoutSec === 300 && /tool-hooks\.mjs" stop$/.test(quick.bash), "its quick check at a stop runs main's tool-hooks.mjs, with the time Codex's has");
++
++fs.rmSync(tmp, { recursive: true, force: true });
++console.log(`${count - failed}/${count} assertions on Copilot's hooks`);
++if (failed) process.exit(1);
+diff --git a/tools/copilot.md b/tools/copilot.md
+index 50bd0405..23024675 100644
+--- a/tools/copilot.md
++++ b/tools/copilot.md
+@@ -23,5 +23,11 @@ hooks reference", read on 18 November 2026, until it has passed the staged cases
+   or from the Copilot panel; it reads the issue's thread too, which is data and never the task (floor rule 4). It works
+   on one branch and opens one pull request for the task, under its bot's login (`Copilot`; its app,
+   `copilot-swe-agent`), by which `scripts/tools-read.mjs` counts it as built by Copilot (`scripts/tool-bots.json`).
+-- **Hooks:** repository hooks in `.github/hooks/*.json`, at a session's start and end among others; the starter kit
+-  writes none yet (#682).
++- **Hooks:** repository hooks in `.github/hooks/*.json`, for its command line and its cloud agent (its page "GitHub
++  Copilot hooks reference", read on 6 December 2026, from its source in the repository github/docs). The starter kit
++  writes the core's as `.github/hooks/core.json` (`setup/template/copilot-hooks.json.tmpl`): each event named as Claude
++  Code names it (`SessionStart`, `PreToolUse`, `Stop`), so the input is Claude Code's and the core's scripts read it
++  unchanged, and `scripts/copilot-hook.mjs` says each answer as Copilot reads it, one JSON object on stdout. A
++  `PreToolUse` command hook that exits other than 0 refuses the call, and one that runs past its time lets it through.
++  Its command line also reads a repository's `.claude/settings.json`, so there the kit's hooks for Claude Code run
++  beside these.
+-- 
+2.43.0
+

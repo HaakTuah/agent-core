@@ -1,0 +1,17 @@
+From 0b4edf6ab01104f19881890c1a13f23c0425e955 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 05:30:12 +0000
+Subject: [PATCH] #680: blocked, Kiro's documentation could not be read from
+ this session
+
+The three Kiro cells #680 asks for (helpers, the map of the tiers, the orchestrator) are left "not yet: #680": a "carried" cell claims no more than Kiro's documentation, and a "cannot" names the page and the day it was read (tasks/tools.md, #467). This session's network proxy refused kiro.dev (403, policy), so no page was read and none is cited.
+
+Leads only, from a web search's summary (data, not read pages): Kiro documents custom agents with a "model" field and running them as sub-agents. Pages to read: kiro.dev/docs/custom-agents/subagents/, /docs/custom-agents/configuration-reference/, /docs/cli/v3/agent-config/ and /docs/reference/cli-commands/.
+
+Next: a session that can reach kiro.dev reads those pages, then fills the Kiro cells of tasks/tools.md, tools/kiro.md (its map of the tiers with its day, its helpers, the orchestrator) and setup/ where a file is carried.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+-- 
+2.43.0
+

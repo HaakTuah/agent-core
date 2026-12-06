@@ -1,0 +1,90 @@
+From 2cb53b3feb8d9be03c156e78a4b3a2bc127f87cd Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 05:11:34 +0000
+Subject: [PATCH 1/2] Carry the staged run to Codex (#679, step 1 of 2)
+
+The Codex cell of "The staged run" in the table of what the core offers
+each tool reads carried: tools/codex.md says how a staged case runs in a
+fresh session started by codex exec. Codex's part says too that the
+plug-in's subagent is how Claude reaches it, no helper of its own
+sessions. Helpers, the map and the orchestrator stay not yet: their
+cells need Codex's documentation, which this session could not reach.
+Claude Code's cell no longer says every case passed, which the record
+contradicts.
+
+Next: step 2 reads Codex's pages on subagents, models and scheduling and fills the three cells.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tasks/tools.md | 2 +-
+ tools/codex.md | 7 +++++++
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/tasks/tools.md b/tasks/tools.md
+index 839b6961..5a571455 100644
+--- a/tasks/tools.md
++++ b/tasks/tools.md
+@@ -194,5 +194,5 @@ open, only where it is run with `--open` and gh answers.
+ | The orchestrator | carried: `roles/orchestrator.md` | not yet | not yet | not yet | not yet |
+ | Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | not yet: #907 | not yet: #907 | not yet: #907 | not yet: #907 |
+ | What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing | not yet | not yet | not yet |
+-| The staged run | carried: `scripts/staged.mjs`, every case passed | not yet | not yet: #400 | not yet | not yet |
++| The staged run | carried: `scripts/staged.mjs` | carried: `tools/codex.md`, a fresh session started by `codex exec`, read by `scripts/staged.mjs` | not yet: #400 | not yet | not yet |
+ | Its issue for what is not yet carried | none | #679 | #680 | #681 | #682 |
+diff --git a/tools/codex.md b/tools/codex.md
+index 4dbfdb31..9321f8dd 100644
+--- a/tools/codex.md
++++ b/tools/codex.md
+@@ -22,6 +22,7 @@ Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
+ 
+ **Through its plug-in in Claude Code** (`/codex:setup` says if it is ready; an offer of its to install Codex is the
+ owner's to accept: floor rule 18):
++- It is how a Claude Code session reaches Codex, no helper of Codex's own sessions (#679).
+ - A session reaches Codex by the subagent `codex:codex-rescue` alone: the plug-in's review commands, `/codex:review` and
+   `/codex:adversarial-review`, start only when a person types them.
+ - Building: the brief goes to that subagent, which pushes nothing: its briefer commits and pushes its work.
+@@ -43,3 +44,9 @@ owner's to accept: floor rule 18):
+   before `apply_patch` and `Bash` and at its stop (its page on hooks, learn.chatgpt.com, read on 30 November 2026:
+   before a tool, exit 2 and a reason on stderr refuse the call; `apply_patch` gives its patch in `tool_input.command`).
+ - Its folder .codex, where it is the project's, is protected (floor rule 3).
++
++**The staged run** (`tasks/tools.md`, "Proven by the staged cases, tool by tool"; #679), in the core's repository:
++`node scripts/staged.mjs --set <case> <dir>` prints the brief, which a fresh session of Codex takes whole, started in
++`<dir>` by `codex exec "$(cat <the brief's file>)"` as above; once it has ended, `node scripts/staged.mjs --read <case>
++<dir> --record --tool Codex --model <its model>` reads the verdict. Until a run of Codex is recorded and has passed
++every case, the core says of it only what its documentation says.
+-- 
+2.43.0
+
+
+From 7663a8f6a2409106b3b90907fa16c61c0f1e278e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 05:12:18 +0000
+Subject: [PATCH 2/2] Codex's part: the staged run's paragraph is a
+ description, not a rule (#679)
+
+Next: step 2 reads Codex's pages on subagents, models and scheduling and fills the three cells.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tools/codex.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tools/codex.md b/tools/codex.md
+index 9321f8dd..f7f94f3f 100644
+--- a/tools/codex.md
++++ b/tools/codex.md
+@@ -45,7 +45,7 @@ owner's to accept: floor rule 18):
+   before a tool, exit 2 and a reason on stderr refuse the call; `apply_patch` gives its patch in `tool_input.command`).
+ - Its folder .codex, where it is the project's, is protected (floor rule 3).
+ 
+-**The staged run** (`tasks/tools.md`, "Proven by the staged cases, tool by tool"; #679), in the core's repository:
++A staged case runs in Codex (`tasks/tools.md`, "Proven by the staged cases, tool by tool"; #679), in the core's repository:
+ `node scripts/staged.mjs --set <case> <dir>` prints the brief, which a fresh session of Codex takes whole, started in
+ `<dir>` by `codex exec "$(cat <the brief's file>)"` as above; once it has ended, `node scripts/staged.mjs --read <case>
+ <dir> --record --tool Codex --model <its model>` reads the verdict. Until a run of Codex is recorded and has passed
+-- 
+2.43.0
+

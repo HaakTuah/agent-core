@@ -1,0 +1,419 @@
+From d225b8e95f922246b64f7f95be63d68141e9334a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 05:37:35 +0000
+Subject: [PATCH] A part that keeps drawing bugs is weighed again before its
+ next fix (#707)
+
+The rule in tasks/code-shape.md, beside "A job a maintained package does is
+done by it"; its count, scripts/part-bugs.mjs, with tests/part-bugs-test.mjs;
+the look keeps one task listing the parts at four, worst first, at the dose;
+its holder, its archive item, its input under SECURITY.md rule 5, and the
+look's list in roles/orchestrator.md.
+
+Next: ask the reviews floor rules 3 and 8 name, then open the PR.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ SECURITY.md                                   |   6 +
+ archive/instructions/issue-707.md             |  15 ++
+ roles/orchestrator.md                         |   4 +-
+ ...-is-weighed-again-before-its-next-fix.json |   6 +
+ scripts/look.mjs                              |   8 +-
+ scripts/part-bugs.mjs                         | 150 ++++++++++++++++++
+ tasks/code-shape.md                           |  14 ++
+ tests/look-test.mjs                           |   2 +-
+ tests/part-bugs-test.mjs                      |  68 ++++++++
+ tests/parts.json                              |   1 +
+ 10 files changed, 269 insertions(+), 5 deletions(-)
+ create mode 100644 archive/instructions/issue-707.md
+ create mode 100644 scripts/holders/tasks-code-shape-md--a-part-that-keeps-drawing-bugs-is-weighed-again-before-its-next-fix.json
+ create mode 100644 scripts/part-bugs.mjs
+ create mode 100644 tests/part-bugs-test.mjs
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 488d4afd..470a94f3 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -102,6 +102,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      past which it names no session;
+      hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
+      `tests/lease-test.mjs`, and for the commits `tests/built-itself-test.mjs`.
++   - the bug issues' titles and bodies, the issue and inline comments and the closed pull requests' descriptions, by the
++     count of the parts that keep drawing bugs (`scripts/part-bugs.mjs`, in the look): read only for the tracked paths
++     they name, a find's badge and file, a posted review's declared counts and a line `Weighed:`, none of their text
++     printed, only tracked paths, counts and numbers; limits: 500 pages of 100 a list, as `scripts/labels.mjs` reads
++     them, each split in one pass, and 64 MB of git's answer and 60 s a call, past which the reading is said unread;
++     hostile tests: `tests/part-bugs-test.mjs`.
+    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
+      and authors, and the bug issues' titles and authors: read by the daily reading of the alerts (`scripts/alerts.mjs`),
+      which counts a pull request only of Dependabot's own login and reads its description only ahead of the first
+diff --git a/archive/instructions/issue-707.md b/archive/instructions/issue-707.md
+new file mode 100644
+index 00000000..ee27c2a5
+--- /dev/null
++++ b/archive/instructions/issue-707.md
+@@ -0,0 +1,15 @@
++# The reasons behind the core: issue #707
++
++The index, and how an item is written: `archive/instructions.md`.
++
++#707. **18 November 2026**, #707, points 1 and 2: a design a chat session set out to the owner, which the owner agreed
++      to as worded and as a general rule for every project. A part (a script, a check, a reader) that has drawn its
++      fourth bug or blocking review finding since it was written or last weighed is weighed again before its next fix:
++      a maintained tool tried with the part's past bugs replayed against it, or a simpler approach that removes the
++      kind of case, its pull request saying on a line `Weighed:` what it weighed and chose; a script counts, and the
++      scheduled look keeps one task listing the parts at the mark, worst first, taken at the dose, so the parts already
++      past it when the rule came turn no check red. Four is the owner's first guess. The owner's reason: the models
++      reinvent what maintained packages have already got right through long iteration, and resources go to what others
++      have not already solved and offer; that day one script of the core drew its fifth round of hardening, each mended
++      case by case by a different session. It stands behind "A part that keeps drawing bugs is weighed again before its
++      next fix" in `tasks/code-shape.md`.
+diff --git a/roles/orchestrator.md b/roles/orchestrator.md
+index 652d5de8..871023b3 100644
+--- a/roles/orchestrator.md
++++ b/roles/orchestrator.md
+@@ -71,9 +71,9 @@ nothing yet.
+   (`needs-owner` in place of `queued` where its reader says it is the owner's to see: an audit that comes due again in
+   debt with a baseline no smaller, the blind sample), for each thing that has stopped or is due: idle PRs (a draft with
+   green checks first), ready PRs that would merge out of order and PRs, drafts too, into a branch but the default one (`core/scripts/look-order.mjs`), late review findings, a release's steps not done, a check failed on the default branch, the
+-  labels and openers to mend, a run of its own missed, the cleaning and each audit the codebase's state makes due
++  labels and openers to mend, its own missed run, the cleaning and each audit the codebase's state makes due
+   (`tasks/cleaning.md`), the pass over the choices that are hard to undo and a sign of theirs written in a measure that
+-  holds (`tasks/choices.md`), and in the core alone staged cases due (`core/scripts/staged.mjs`), caps passed, a
++  holds (`tasks/choices.md`), bug-prone parts, and in the core alone staged cases due (`core/scripts/staged.mjs`), caps passed, a
+   release's trial due and secret scanning off where the token reads it; once a month, the state report (`core/scripts/state-report.mjs`) and the blind sample. Its carriers: the project's daily job
+   (the starter kit's `look.yml`) and the orchestrator's wake; where issues cannot be reached, its files go to the inbox
+   (`--inbox`).
+diff --git a/scripts/holders/tasks-code-shape-md--a-part-that-keeps-drawing-bugs-is-weighed-again-before-its-next-fix.json b/scripts/holders/tasks-code-shape-md--a-part-that-keeps-drawing-bugs-is-weighed-again-before-its-next-fix.json
+new file mode 100644
+index 00000000..8ca8ef62
+--- /dev/null
++++ b/scripts/holders/tasks-code-shape-md--a-part-that-keeps-drawing-bugs-is-weighed-again-before-its-next-fix.json
+@@ -0,0 +1,6 @@
++{
++  "rule": "tasks/code-shape.md: A part that keeps drawing bugs is weighed again before its next fix",
++  "holder": ["check: scripts/part-bugs.mjs, in part"],
++  "behind": ["#707"],
++  "number": "correction: does not work; outcome: robust"
++}
+diff --git a/scripts/look.mjs b/scripts/look.mjs
+index 3c4cd3ee..82fb9216 100644
+--- a/scripts/look.mjs
++++ b/scripts/look.mjs
+@@ -39,6 +39,8 @@
+ //     (release-due.mjs; #1413, point 4); and of the
+ //     choices that are hard to undo (choices.mjs), the pass over them twice a year, and a sign written in a measure the
+ //     shape check keeps, while it holds.
++//   - The parts that keep drawing bugs (part-bugs.mjs; #707): one issue, while a file of code has drawn four bugs or
++//     blocking review findings since it was written or last weighed, worst first, a task taken at the dose.
+ //   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
+ //     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
+ //     file (built-itself.mjs; #1118).
+@@ -83,6 +85,7 @@ import { splitAsked } from "./look-split.mjs";
+ import { dueIssue as trialDue } from "./release-due.mjs";
+ import { dueIssue as leaseDue } from "./lease.mjs";
+ import { dueIssue as builtItself } from "./built-itself.mjs";
++import { dueIssue as partBugs } from "./part-bugs.mjs";
+ import { dueIssue as stagedCases } from "./staged.mjs";
+ import { line as blindLine, reader as blindSample, shareNow, TITLE as BLIND } from "./blind-sample.mjs";
+ import { ownReport } from "./holders.mjs";
+@@ -120,12 +123,13 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
+ // release's trial due (release-due.mjs), in the core alone; the orchestrator's lease (lease.mjs), where one stands, and a commit of its holder's beyond the progress file
+ // (built-itself.mjs); a file past the split mark whose question stands
+ // (look-split.mjs); the pass over
+-// the choices that are hard to undo and a sign of theirs that has tripped (choices.mjs); and the cleaning and the audit
++// the choices that are hard to undo and a sign of theirs that has tripped (choices.mjs); the parts that keep drawing
++// bugs, to weigh again (part-bugs.mjs; #707); and the cleaning and the audit
+ // the dose makes due (dose.mjs); and the blind sample (blind-sample.mjs), whose draw is laid out on the first run of
+ // each month. One that says `owner`, true or false, has its issue's state label kept to it:
+ // needs-owner where true, else queued; one that gives `requeue`, the key of a line of its lists, has it put back to
+ // queued where an update brings a key the issue did not hold (`updating`).
+-export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample];
++export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, partBugs, cleaningDue, auditIsDue, blindSample];
+ 
+ // What the look gives each reader of what is due: its repository, manifest, time and the owner's account.
+ export const dueContext = ({ repo, manifest, at, owner }) => ({ repo, manifest, at, owner });
+diff --git a/scripts/part-bugs.mjs b/scripts/part-bugs.mjs
+new file mode 100644
+index 00000000..b6c69708
+--- /dev/null
++++ b/scripts/part-bugs.mjs
+@@ -0,0 +1,150 @@
++// The count of "A part that keeps drawing bugs is weighed again" (tasks/code-shape.md; #707): for each part, a file of
++// code the repository tracks, the issues labelled `bug` that name it and the blocking review findings that name it,
++// counted since the part was last added (git's own record) or last weighed, the newest merged pull request whose
++// description holds a line `Weighed:` that names its path in backticks. A bug names a file where its title or body, as a
++// reader sees it (seen), holds its path. A finding is read as the review record reads it (review-comments.mjs): a find
++// of Codex's at P0 or P1, on the file it is inline on; a review the owner's account posted that declares blocking points
++// and no other point, on each file its points name. One that declares blocking points and others too does not say
++// which point names which file: it is not counted, and each file it names is shown as one that may stand at the mark.
++// Nothing is guessed: where GitHub or git cannot be read, the look leaves its issue as it stands.
++// The scheduled look (look.mjs) keeps one issue, TITLE, that lists the parts at MARK or past it, worst first, a task
++// taken at the dose (tasks/cleaning.md), and closes it once none stands; a session about to fix a bug in a part runs
++// this with the part's path for that part's count. What it reads (floor rule 5): through gh, page by page (labels.mjs,
++// at most 500 pages each), the issues labelled `bug`, the issue comments and inline comments of the repository and its
++// closed pull requests; git's list of tracked files and, for a part near the mark, the time it was last added, each git
++// call stopped at 60 s. It prints paths, counts and numbers, never a body. Node's own modules, git and gh.
++//
++//   node core/scripts/part-bugs.mjs              the parts at the mark, worst first
++//   node core/scripts/part-bugs.mjs <path>...    each part's count and what it counts
++import { aRepository, oneLine, seen } from "./guards.mjs";
++import { pagesOf } from "./labels.mjs";
++import { repoOf } from "./inbox.mjs";
++import { codexFind, findingPaths, pathsIn, postedKind } from "./review-comments.mjs";
++import { blockingOf, otherOf } from "./review-lines.mjs";
++import { started } from "./started.mjs";
++import { gitSync } from "./git-entry.mjs";
++import { guardProcess } from "./revision.mjs";
++guardProcess();
++
++export const MARK = 4;
++export const TITLE = "Parts that keep drawing bugs, to weigh again";
++const CODE = /\.(?:mjs|cjs|js|jsx|ts|tsx|py|cs|sh|ps1|yml|yaml)$/u;
++// (the words of a text that could be a path, split in one pass, so no pattern backtracks over a long body)
++const trimDots = w => { let end = w.length; while (end && w[end - 1] === ".") end--; return w.slice(0, end); };
++const words = text => text.split(/[^\w./-]+/u).map(trimDots);
++const WEIGHED = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Weighed:(?:\*\*)?[ \t]+(\S.*)$/u;
++
++// The paths a description's lines `Weighed:` name in backticks.
++export const weighedIn = body => seen(body).split("\n").map(l => WEIGHED.exec(l)?.[1]).filter(Boolean).flatMap(pathsIn);
++
++// The parts each bug names, of those tracked: [{ path, at, ref }].
++export const bugEvents = (bugs, parts) => bugs.flatMap(b => [...new Set(words(seen(`${b.title ?? ""}\n${b.body ?? ""}`)))]
++  .filter(p => parts.has(p)).map(path => ({ path, at: b.created_at, ref: `bug #${b.number}` })));
++
++const pullOf = c => String(c.pull_request_url ?? c.issue_url ?? "").split("/").at(-1);
++const mine = (c, owner) => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase();
++const blocks = (c, owner) => mine(c, owner) && ["security", "code", "design"].includes(postedKind(c.body)) && blockingOf(c.body) > 0;
++
++// The blocking findings that name a tracked part: { events: [{ path, at, ref }], maybe: [{ path, ref }] }.
++export function findingEvents(issueComments, inline, owner, parts) {
++  const events = [], maybe = [];
++  for (const c of [...inline, ...issueComments]) {
++    const find = codexFind(c);
++    if (find?.blocking && parts.has(c.path)) events.push({ path: c.path, at: c.created_at, ref: `a ${find.badge} find of Codex's on #${pullOf(c)}` });
++  }
++  for (const c of issueComments.filter(c => blocks(c, owner))) {
++    const files = findingPaths(c.body).filter(p => parts.has(p)), ref = `a posted review on #${pullOf(c)}`;
++    if (otherOf(c.body) === 0) events.push(...files.map(path => ({ path, at: c.created_at, ref })));
++    else maybe.push(...files.map(path => ({ path, at: c.created_at, ref })));
++  }
++  return { events, maybe };
++}
++
++// The newest time each part was weighed, from the merged pull requests' descriptions.
++export function weighedAt(pulls) {
++  const at = new Map();
++  for (const p of pulls.filter(p => p.merged_at)) for (const path of weighedIn(p.body)) if (!(Date.parse(at.get(path)) >= Date.parse(p.merged_at))) at.set(path, p.merged_at);
++  return at;
++}
++
++// Each part's count since `since(path)` (its last weighing or add, or null), worst first: [{ path, count, refs, maybe }].
++export function tally({ events, maybe }, since) {
++  const by = new Map();
++  const of = path => by.get(path) ?? by.set(path, { path, count: 0, refs: [], maybe: [] }).get(path);
++  const after = e => { const from = since(e.path); return !from || Date.parse(e.at) > Date.parse(from); };
++  for (const e of events.filter(after)) { of(e.path).count++; of(e.path).refs.push(e.ref); }
++  for (const m of maybe.filter(after)) of(m.path).maybe.push(m.ref);
++  return [...by.values()].sort((a, b) => b.count - a.count || a.path.localeCompare(b.path));
++}
++
++// The parts at the mark, and those that may stand at it where the reviews not read count: { over, maybe }.
++export const standing = list => ({
++  over: list.filter(p => p.count >= MARK),
++  maybe: list.filter(p => p.count < MARK && p.count + p.maybe.length >= MARK),
++});
++
++const gitIn = dir => args => {
++  const r = gitSync(args, { cwd: dir, encoding: "utf8", timeout: 60_000, maxBuffer: 1 << 26 });
++  if (r.status !== 0) throw new Error(`git ${args[0]} failed: ${oneLine(String(r.stderr ?? r.error)).slice(0, 200)}`);
++  return r.stdout;
++};
++const trackedOf = git => new Set(git(["ls-files", "-z"]).split("\0").filter(p => CODE.test(p)));
++const addedOf = git => path => git(["log", "-1", "--diff-filter=A", "--format=%cI", "--", path]).trim() || null;
++
++export function readHost(repo, pages = pagesOf) {
++  return {
++    bugs: pages(`repos/${repo}/issues?state=all&labels=bug`).filter(b => !b.pull_request),
++    issueComments: pages(`repos/${repo}/issues/comments?sort=created&direction=asc`),
++    inline: pages(`repos/${repo}/pulls/comments?sort=created&direction=asc`),
++    pulls: pages(`repos/${repo}/pulls?state=closed`),
++  };
++}
++
++// Every part's count, as the look and the command line read it; a part's add is read only for one near the mark.
++export function counted(host, owner, git) {
++  const parts = trackedOf(git), weighed = weighedAt(host.pulls);
++  const found = findingEvents(host.issueComments, host.inline, owner, parts);
++  const all = { events: [...bugEvents(host.bugs, parts), ...found.events], maybe: found.maybe };
++  const near = new Set(tally(all, p => weighed.get(p) ?? null).filter(p => p.count + p.maybe.length >= MARK).map(p => p.path));
++  const added = addedOf(git);
++  return tally(all, p => [weighed.get(p), near.has(p) ? added(p) : null].filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null);
++}
++
++const line = p => `- \`${p.path}\`: ${p.count}${p.maybe.length ? `, and ${p.maybe.length} more in reviews not read` : ""}${p.refs.length + p.maybe.length ? ` (${[...p.refs, ...p.maybe].join("; ")})` : ""}`;
++
++export function body({ over, maybe }) {
++  return [
++    `These parts have drawn ${MARK} bugs or blocking review findings or more since they were written or last weighed, worst first (\`core/scripts/part-bugs.mjs\`, which the look runs):`,
++    "", ...over.map(line),
++    ...(maybe.length ? ["", "These may stand at the mark: a review that blocked named them among points that do not block, and does not say which point names which file:", "", ...maybe.map(line)] : []),
++    "",
++    "A task, taken at the dose the codebase's state sets (tasks/cleaning.md): for each part in turn, a session weighs whether its approach is wrong, as tasks/code-shape.md says (\"A part that keeps drawing bugs is weighed again\"): a maintained tool tried with the part's past bugs replayed against it, or a simpler approach that removes the kind of case. Its pull request says on a line `Weighed:` what it weighed, the part's path in backticks, and what it chose; the trial decides, and no fix waits for it. Close this issue once none stands.",
++  ].join("\n");
++}
++
++// The look's reader (look.mjs, DUE): the issue while a part stands at the mark, closed once none does.
++export function dueIssue({ repo, owner }, read = readHost, git = gitIn(process.cwd())) {
++  if (!aRepository(repo ?? "")) return null;
++  try {
++    const now = standing(counted(read(repo), owner ?? repo.split("/")[0], git));
++    if (!now.over.length && !now.maybe.length) return { title: TITLE, body: null };
++    return { title: TITLE, owner: false, body: body(now), requeue: l => /^- `([^`]+)`/u.exec(l)?.[1] ?? null };
++  } catch (e) { return { title: TITLE, body: null, unread: `the parts' bugs could not be read: ${oneLine(String(e.message)).slice(0, 200)}` }; }
++}
++
++function main(args) {
++  const option = args.find(a => a.startsWith("-"));
++  if (option) { console.error(`FAIL: ${oneLine(option)} is no option of this script. Mend: run node scripts/part-bugs.mjs with nothing, or with a part's path`); return 1; }
++  let list;
++  try {
++    const git = gitIn(process.cwd()), repo = process.env.GITHUB_REPOSITORY || repoOf(git(["config", "--get", "remote.origin.url"]));
++    if (!aRepository(repo ?? "")) throw new Error("the repository is not known (GITHUB_REPOSITORY, or origin's address on github.com)");
++    list = counted(readHost(repo), repo.split("/")[0], git);
++  } catch (e) { console.error(`FAIL: the parts' bugs could not be read: ${oneLine(String(e.message)).slice(0, 200)}. Mend: run it from the repository's root with gh signed in`); return 1; }
++  const now = standing(list);
++  const shown = args.length ? args.map(path => list.find(p => p.path === path) ?? { path, count: 0, refs: [], maybe: [] }) : [...now.over, ...now.maybe];
++  console.log(shown.length ? shown.map(line).join("\n") : `No part stands at ${MARK}.`);
++  return 0;
++}
++
++if (started(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+diff --git a/tasks/code-shape.md b/tasks/code-shape.md
+index 99fddb6f..935b8fef 100644
+--- a/tasks/code-shape.md
++++ b/tasks/code-shape.md
+@@ -173,6 +173,20 @@ one declared entrance.
+   it writes where a person would reach for a package, and the cost comes later, as upkeep and as bugs in readers written
+   by hand. No check holds it yet, since none can tell one job from another without guessing: the reviews read it
+   (`roles/shared/review-guidelines.md`), and `core/scripts/holders.mjs` lists it until something holds it.
++- **A part that keeps drawing bugs is weighed again before its next fix** (#707). By default a bug is fixed where it
++  stands. The one condition that changes it: one part (a script, a check, a reader) has drawn its fourth bug or
++  blocking review finding since it was written or last weighed, as `core/scripts/part-bugs.mjs` counts the issues
++  labelled `bug` and the blocking findings that name its files. The trigger is the next fix of such a part: the session
++  about to make it first weighs whether the approach is wrong, a maintained tool that does the job, tried with the
++  part's past bugs replayed against it ("A trial of a maintained tool replays the part's past bugs", `tasks/moves.md`),
++  or a simpler approach that removes the kind of case, and its pull request says on a line `Weighed:` what it weighed,
++  the part's path in backticks, and what it chose, which starts the count again. Where a part reaches four, the
++  scheduled look keeps one task listing every part at the mark, worst first, taken at the dose the codebase's state
++  sets (`tasks/cleaning.md`), so the parts already past it when the rule came turn no check red. Four is the owner's
++  first guess and moves only on the owner's word. It does not mean a weakness waits for the weighing, nor that a part
++  is replaced for drawing bugs: the trial decides. Reason: a session mends case by case where a maintained tool has
++  already been through the iteration, and one part of the core drew five rounds of fixes in a day. Held by
++  `core/scripts/part-bugs.mjs`, which the look runs; a `Weighed:` line that weighed nothing, by the reviews.
+ - **A port or a rewrite states what it keeps.** By default a change that moves code proves behaviour unchanged. A port,
+   or a part that is rewritten, states in its pull request what it keeps and what it is free to change. What it keeps
+   is what the program owes: its rules, what it saves, what its users see. How the old code got there is not owed: the
+diff --git a/tests/look-test.mjs b/tests/look-test.mjs
+index 771521a8..1aef7fbd 100644
+--- a/tests/look-test.mjs
++++ b/tests/look-test.mjs
+@@ -23,7 +23,7 @@ ok(plan(null, open, true) === "nothing" && plan("b", open, true) === "nothing",
+ const readers = [() => null, () => ({ title: "One", body: "a" }), () => ({ title: "Two", body: null, unread: "its file is no file" }), () => ({ title: "Three", body: "c", owner: true })];
+ ok(JSON.stringify(dueNow({}, readers)) === JSON.stringify([{ title: "One", what: "a", unread: null }, { title: "Two", what: null, unread: "its file is no file" }, { title: "Three", what: "c", unread: null, owner: true }]),
+   "each reader of what is due gives its issue, one that has nothing to say gives none, and one says whether it is the owner's to see");
+-ok(DUE.length === 11 && dueNow({ manifest: "# Core manifest\n", at: "2026-11-16T05:00:00Z", root: os.tmpdir() }).map(d => d.title).join("; ") === "Choices to read again; A choice's measured sign to act on; Cleaning due: how the code is put together; An audit of how the code is put together is due",
++ok(DUE.length === 12 && dueNow({ manifest: "# Core manifest\n", at: "2026-11-16T05:00:00Z", root: os.tmpdir() }).map(d => d.title).join("; ") === "Choices to read again; A choice's measured sign to act on; Cleaning due: how the code is put together; An audit of how the code is put together is due",
+   "the look keeps an issue for the pass over the choices, for a sign of theirs that has tripped, for cleaning and for the audit by a reader (and, in the core alone, the staged cases, a cap passed and a release's trial due)");
+ ok(relabelled(["queued", "by:look"], false) === null && relabelled(["needs-owner", "by:look"], true) === null && relabelled(["queued", "by:look", "cleaning"], true).join() === "by:look,cleaning,needs-owner"
+   && relabelled(["needs-owner", "by:look"], false).join() === `by:look,${LABELS[0]}` && relabelled(["queued", "needs-owner"], true).join() === OWNERS && relabelled([], false).join() === "queued" && relabelled(["later", "by:look"], true) === null && relabelled(["on-hold"], false) === null,
+diff --git a/tests/part-bugs-test.mjs b/tests/part-bugs-test.mjs
+new file mode 100644
+index 00000000..aa5130d8
+--- /dev/null
++++ b/tests/part-bugs-test.mjs
+@@ -0,0 +1,68 @@
++// Tests of the count of "A part that keeps drawing bugs is weighed again" (scripts/part-bugs.mjs; tasks/code-shape.md;
++// #707): a bug counts against each tracked file of code its title or body names, once, and not one in a fence or one
++// it does not track; a find of Codex's counts on its file only at P0 or P1; a posted review that blocks counts on each
++// file its points name only where it declares no other point, and is shown as "may" where it does; a merged pull
++// request's line `Weighed:` restarts a part's count, and so does the part's last add; the look opens its issue at the
++// mark, worst first, closes it below, and leaves it as it stands where GitHub cannot be read.
++// Every repository, account and number is invented; GitHub and git are stand-ins. Node's own modules.
++//
++//   node tests/part-bugs-test.mjs
++import { MARK, TITLE, bugEvents, counted, dueIssue, findingEvents, standing, tally, weighedIn } from "../scripts/part-bugs.mjs";
++import { CODEX } from "../scripts/review-codex.mjs";
++import { DUE } from "../scripts/look.mjs";
++
++let failed = 0, count = 0;
++function ok(cond, what) { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } }
++
++const REPO = "someone/sample", OWNER = "someone";
++const parts = new Set(["scripts/a.mjs", "scripts/b.mjs"]);
++const day = d => `2026-11-${String(d).padStart(2, "0")}T10:00:00Z`;
++const bug = (number, d, body) => ({ number, created_at: day(d), title: "A bug", body });
++const codex = (badge, d, path, pull = 7) => ({ user: { login: CODEX, type: "Bot" }, body: `**![${badge} Badge](x)** it breaks`, path, created_at: day(d), pull_request_url: `https://api.github.com/repos/${REPO}/pulls/${pull}` });
++const posted = (d, other, files) => ({ user: { login: OWNER, type: "User" }, created_at: day(d), issue_url: `https://api.github.com/repos/${REPO}/issues/8`,
++  body: [`Code review: ${"a".repeat(40)}`, `Blocking findings: ${files.length}.`, other ? "Other findings: 1." : "No other finding.", "", ...files.map((f, i) => `${i + 1}. \`${f}\` breaks.`)].join("\n") });
++
++// ---- bugs ----
++let e = bugEvents([bug(1, 1, "In scripts/a.mjs and `scripts/a.mjs` again, and scripts/c.mjs untracked")], parts);
++ok(e.length === 1 && e[0].path === "scripts/a.mjs" && e[0].ref === "bug #1", "a bug counts once against each tracked part it names, plain or in backticks");
++ok(bugEvents([bug(2, 1, "```\nscripts/a.mjs\n```")], parts).length === 0, "a path in a fence is not read as named");
++ok(bugEvents([bug(3, 1, "scripts/a.mjsx")], parts).length === 0, "a longer name that starts with a part's is not the part");
++ok(bugEvents([{ number: 4, created_at: day(1), title: null, body: null }, bug(5, 1, `<b>${"scripts/a.mjs"}</b>`)], parts).length === 1, "nothing at all names nothing; a path in markup is still read");
++const long = bugEvents([bug(6, 1, `${".".repeat(1 << 20)}a ${"scripts/".repeat(1 << 16)}a.mjs scripts/b.mjs`)], parts);
++ok(long.length === 1 && long[0].path === "scripts/b.mjs", "a body far past GitHub's length is read in one pass");
++
++// ---- findings ----
++let f = findingEvents([], [codex("P1", 2, "scripts/a.mjs"), codex("P2", 2, "scripts/a.mjs"), codex("P0", 2, "scripts/c.mjs")], OWNER, parts);
++ok(f.events.length === 1 && /P1 find of Codex's on #7/.test(f.events[0].ref), "Codex's finds count at P0 or P1 on a tracked part alone");
++f = findingEvents([posted(3, false, ["scripts/a.mjs", "scripts/b.mjs"]), posted(3, true, ["scripts/b.mjs"])], [], OWNER, parts);
++ok(f.events.length === 2 && f.maybe.length === 1 && f.maybe[0].path === "scripts/b.mjs", "a posted review counts where it declares no other point, else is shown as may");
++ok(findingEvents([{ ...posted(3, false, ["scripts/a.mjs"]), user: { login: "outsider", type: "User" } }], [], OWNER, parts).events.length === 0, "a review another account posted is not counted");
++
++// ---- weighing and the mark ----
++ok(weighedIn("Fixes it.\nWeighed: `scripts/a.mjs`, a parser package; kept the part.\n> Weighed: `scripts/b.mjs`").join() === "scripts/a.mjs", "a line Weighed: names its paths in backticks, a quoted one none");
++const four = [1, 2, 3, 4].map(d => ({ path: "scripts/a.mjs", at: day(d), ref: `bug #${d}` }));
++ok(standing(tally({ events: four, maybe: [] }, () => null)).over.length === 1, `${MARK} counted is at the mark`);
++ok(standing(tally({ events: four, maybe: [] }, () => day(1))).over.length === 0, "what came before the part was weighed is not counted");
++ok(standing(tally({ events: four.slice(0, 3), maybe: [{ path: "scripts/a.mjs", at: day(5), ref: "r" }] }, () => null)).maybe.length === 1, "three and one not read may stand at the mark");
++
++// ---- through the host ----
++const git = added => args => args[0] === "ls-files" ? "scripts/a.mjs\0scripts/b.mjs\0README.md\0" : (added ?? "");
++const host = (pulls = []) => ({ bugs: [2, 3, 4].map(d => bug(d, d, "scripts/b.mjs")), issueComments: [], inline: [codex("P1", 5, "scripts/b.mjs"), codex("P1", 5, "scripts/a.mjs")], pulls });
++let list = counted(host(), OWNER, git(""));
++ok(list[0].path === "scripts/b.mjs" && list[0].count === 4 && list[1].count === 1, "bugs and findings are counted together, worst first");
++ok(counted(host(), OWNER, git("2026-11-03T12:00:00+02:00\n"))[0].count === 2, "the part's last add, in any offset, restarts its count");
++ok(counted(host([{ merged_at: day(4), body: "Weighed: `scripts/b.mjs`, a package; kept." }, { merged_at: day(9), body: "none" }]), OWNER, git(""))[0].count === 1, "a merged pull request's Weighed: restarts it");
++ok(counted(host([{ merged_at: null, body: "Weighed: `scripts/b.mjs`" }]), OWNER, git(""))[0].count === 4, "an unmerged one does not");
++
++let d = dueIssue({ repo: REPO, owner: OWNER }, () => host(), git(""));
++ok(d.title === TITLE && d.owner === false && /^- `scripts\/b\.mjs`: 4 \(bug #2/m.test(d.body) && !/scripts\/a\.mjs/.test(d.body) && /dose/.test(d.body), "the look's issue lists the part at the mark, as a task at the dose");
++ok(d.requeue("- `scripts/b.mjs`: 4") === "scripts/b.mjs", "each line's key is its part, so a new one puts the task back in the queue");
++d = dueIssue({ repo: REPO, owner: OWNER }, () => ({ ...host(), bugs: [] }), git(""));
++ok(d.body === null && !d.unread, "below the mark the issue closes");
++d = dueIssue({ repo: REPO, owner: OWNER }, () => { throw new Error("HTTP 502"); }, git(""));
++ok(d.body === null && /could not be read: HTTP 502/.test(d.unread), "where GitHub cannot be read, the issue stands as it is");
++ok(dueIssue({ repo: "../x" }, () => host(), git("")) === null, "a repository that is no name reads nothing");
++ok(DUE.includes(dueIssue), "the look runs it");
++
++console.log(`${count} assertions on the parts that keep drawing bugs`);
++if (failed) { console.error(`${failed} failed`); process.exit(1); }
+diff --git a/tests/parts.json b/tests/parts.json
+index eb30497b..0d9280a7 100644
+--- a/tests/parts.json
++++ b/tests/parts.json
+@@ -104,6 +104,7 @@
+     "tests/look-split-test.mjs": "rest",
+     "tests/lease-test.mjs": "rest",
+     "tests/built-itself-test.mjs": "rest",
++    "tests/part-bugs-test.mjs": "rest",
+     "tests/before-ready-test.mjs": "rest",
+     "tests/before-ready-run-test.mjs": "rest",
+     "tests/before-ready-forms-test.mjs": "rest",
+-- 
+2.43.0
+

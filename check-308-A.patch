@@ -1,0 +1,384 @@
+From ad5c39fb7df0b2f78999735fbe28a7cb87d5e7b5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 04:55:45 +0000
+Subject: [PATCH] No test run repeats a failure by itself: the retry check
+ (#308, point 8)
+
+scripts/retries.mjs, in the copies check, fails a retry of a failed test
+that a pull request adds to the project's own files (a runner's retries
+above 0, a flag that runs failed tests again, a test that asks its own
+retries, Gradle's retry plugin, a workflow step wrapped in a retry), and
+lists one that stood on the base; tasks/tests.md and its holder record
+name it; tests/retries-test.mjs holds it.
+
+Next: the full description, then the reviews.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .github/shape-baseline.json                   |  2 +
+ .github/workflows/copies.yml                  |  8 +-
+ .github/workflows/core.yml                    |  4 +-
+ README.md                                     |  1 +
+ inventory/checks/278-retries.md               |  7 ++
+ scripts/checks.mjs                            |  3 +-
+ ...d-or-removed-never-retried-in-silence.json |  8 +-
+ scripts/retries.mjs                           | 81 +++++++++++++++++++
+ tasks/tests.md                                |  4 +-
+ tests/check-test.mjs                          |  4 +-
+ tests/checks-test.mjs                         |  2 +-
+ tests/retries-test.mjs                        | 70 ++++++++++++++++
+ 12 files changed, 183 insertions(+), 11 deletions(-)
+ create mode 100644 inventory/checks/278-retries.md
+ create mode 100644 scripts/retries.mjs
+ create mode 100644 tests/retries-test.mjs
+
+diff --git a/.github/shape-baseline.json b/.github/shape-baseline.json
+index 0e6c0bef..56ff16b1 100644
+--- a/.github/shape-baseline.json
++++ b/.github/shape-baseline.json
+@@ -26,6 +26,7 @@
+     "mark: suite upgrade-newer-npm": "#1718: the part took 13 to 20 minutes (768 to 1214 s) in the release runs from 26 November 2026 on Windows, so its mark is set with room above that, five minutes or more inside the job's limit of 45. No other way fits it here: the part is already one project kind of one release, so no split takes it under its old mark, and making the upgrade test faster is #572's work, beyond a fix of the limit.",
+     "mark: suite upgrade-newer-dotnet": "#1718: the part took 12 to 19 minutes (702 to 1148 s) in the release runs from 26 November 2026 on Windows, so its mark is set with room above that, five minutes or more inside the job's limit of 45. No other way fits it here: the part is already one project kind of one release, so no split takes it under its old mark, and making the upgrade test faster is #572's work, beyond a fix of the limit.",
+     "process: tests/pinned-fetch-test.mjs -> node:child_process": "#1881: what it guards is how curl itself, run with the options each fetch of a pinned release writes, answers a passing fault of the host's: whether it tries again, how many times, and that it then fails, which only a run of curl against a server shows.",
++    "process: tests/retries-test.mjs -> node:child_process": "#308, point 8: what it guards is the retry check as the copies check runs it, in a scratch repository whose base git reads: its exit code and what it prints with its mend, which only a run of the script and of git show.",
+     "process: tests/test-first-test.mjs -> node:child_process": "#1109: what it guards is a test run on its base as the job runs it: select.mjs and test-first.mjs started as a step starts them, git's working copy of the base taken away, a test's own process that may write to a file the step reads, and the step's exit code and what it prints, which only a run of each shows.",
+     "timed: tests/test-first-test.mjs -> Atomics.wait": "#1109: what it guards is that a process a test leaves running is stopped as its run ends, not left to outlive it: the case waits past the second after which that process would mark a file, which only real time shows, no fake clock reaching another process.",
+     "process: tests/git-guard-test.mjs -> node:child_process": "What it guards is the process a script that starts a program runs in, once guarded: what its environment holds, and that the git it starts lands in the folder it runs in and runs no command a scratch repository's own settings name, which only a process of its own and a run of git show.",
+@@ -259,6 +260,7 @@
+     "process: tests/done-when-test.mjs -> node:child_process": true,
+     "process: tests/dose-test.mjs -> node:child_process": true,
+     "process: tests/entry-files-test.mjs -> node:child_process": true,
++    "process: tests/retries-test.mjs -> node:child_process": true,
+     "process: tests/general-test.mjs -> node:child_process": true,
+     "process: tests/git-guard-test.mjs -> node:child_process": true,
+     "process: tests/git-objects-test.mjs -> node:child_process": true,
+diff --git a/.github/workflows/copies.yml b/.github/workflows/copies.yml
+index 4991d6f1..01dcc544 100644
+--- a/.github/workflows/copies.yml
++++ b/.github/workflows/copies.yml
+@@ -19,11 +19,13 @@
+ # and never failed); and the type check (the core's tasks/tests.md, "Types are checked where the language has a checker":
+ # TypeScript's compiler over the project's own code where the project holds .github/types.json, Pyright over its own
+ # Python where it holds .github/types-python.json, both of which its sync writes, the errors of each held to a baseline
+-# that only shrinks; with neither, or no checker installed, it says it did not run and passes). A project calls it (workflow_call) on every pull request and push to main, docs-only changes
++# that only shrinks; with neither, or no checker installed, it says it did not run and passes), and the retry check (no
++# test run repeats a failure by itself: a retry of a failed test that a change adds to the project's own files fails,
++# one that stood before is listed; the core's tasks/tests.md). A project calls it (workflow_call) on every pull request and push to main, docs-only changes
+ # included, since the rule files are what it guards most, pinned to a full commit SHA ("How a project takes the core"
+ # in README.md, point 5), or calls core.yml with its inputs copies and sizes, which runs the same in its one job (#376). It runs, through
+ # the project's own core/scripts/checks.mjs, which holds their steps, its copies.mjs, pointers.mjs, reading-size.mjs,
+-# workflows.mjs, entry-files.mjs, manifest-reads.mjs, shape.mjs, choices.mjs, converge.mjs and types.mjs, with the configs the project names (the shape check's by its
++# workflows.mjs, entry-files.mjs, manifest-reads.mjs, shape.mjs, choices.mjs, converge.mjs, types.mjs and retries.mjs, with the configs the project names (the shape check's by its
+ # manifest's row, or where the starter kit writes it), on the core's one exact Node, with the core's packages installed
+ # from its lock files first (core/scripts/install.mjs, the parser's by `all`, the type checkers' by `types` where the
+ # project holds either config): a YAML parser, a Markdown lexer, the parser of other languages, and TypeScript's
+@@ -101,7 +103,7 @@ jobs:
+         timeout-minutes: 5
+         continue-on-error: true
+         run: if [ -f "${CORE_AT}scripts/lychee.sh" ]; then node "${CORE_AT}scripts/printer.mjs" bash "${CORE_AT}scripts/lychee.sh" >> "$GITHUB_ENV"; fi
+-      - name: The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks (each its own script's, run through scripts/checks.mjs, which holds their steps)
++      - name: The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files', type and retry checks (each its own script's, run through scripts/checks.mjs, which holds their steps)
+         env:
+           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+           CONFIG: ${{ inputs.config }}
+diff --git a/.github/workflows/core.yml b/.github/workflows/core.yml
+index 1406998d..67f8662d 100644
+--- a/.github/workflows/core.yml
++++ b/.github/workflows/core.yml
+@@ -34,7 +34,7 @@ on:
+   workflow_call:
+     inputs:
+       copies:
+-        description: The copies check's config, a JSON file of the caller's (core/scripts/copies.mjs); given, the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks run.
++        description: The copies check's config, a JSON file of the caller's (core/scripts/copies.mjs); given, the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files', type and retry checks run.
+         required: false
+         type: string
+         default: ""
+@@ -374,7 +374,7 @@ jobs:
+         timeout-minutes: 5
+         continue-on-error: true
+         run: if [ -f "${CORE_AT}scripts/lychee.sh" ]; then node "${CORE_AT}scripts/printer.mjs" bash "${CORE_AT}scripts/lychee.sh" >> "$GITHUB_ENV"; fi
+-      - name: The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks
++      - name: The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files', type and retry checks
+         if: ${{ !cancelled() && steps.core-at.outcome == 'success' && inputs.copies != '' }}
+         timeout-minutes: 5
+         env:
+diff --git a/README.md b/README.md
+index aaef582d..2ab5501d 100644
+--- a/README.md
++++ b/README.md
+@@ -516,6 +516,7 @@ check a project runs that the list leaves out.
+ | `copies.mjs` | left out in part | It reads the copy as the project's config names it: the starter kit's names the copy's rule files' prose. A file of the copy moved, or its text moved into another, counts as gone, never as the config reading less, since a sync alone moves those. The core's own copies check holds them. |
+ | `converge.mjs` | left out | It reads only the project's own files and parts that the core marks, at the paths a pull request changed, against what the copy's kit writes for the project, and the copy is none of them. `core.yml` holds the copy. |
+ | `types.mjs` | left out | It reads only the paths the project's `.github/types.json` and `.github/types-python.json` name, which the sync's steps write as the project's own code, never the copy's, and code a pull request adds outside them fails. The copy's scripts are held to their own baseline in the core (`scripts/types.mjs` on its `.github/types.json`). `core.yml` holds the copy. |
++| `retries.mjs` | left out | It reads the project's own files a pull request changes. The core's own run reads its scripts and tests. |
+ | `pointers.mjs` | left out | The copy's files are only what a pointer leads to. The core's run with `--core` holds its own pointers. |
+ | `reading-size.mjs` | left out in part | Each file of the copy under `"read"` is held to its own mark. The total and the split mark count the project's own files alone. The core's caps hold the copy (`scripts/size.mjs`). The core's own split mark is in `.github/sizes.json`, which the size workflow reads with this script. Where a project names `"reports"` in its config, the copy's paths are left out of that mark too. |
+ | `workflows.mjs` | left out | The core's run with `--core` holds the copy's workflows and actions (floor rule 2). |
+diff --git a/inventory/checks/278-retries.md b/inventory/checks/278-retries.md
+new file mode 100644
+index 00000000..54669e0d
+--- /dev/null
++++ b/inventory/checks/278-retries.md
+@@ -0,0 +1,7 @@
++- `scripts/retries.mjs`, `tests/retries-test.mjs`: fails a retry of a failed test that a pull request adds to the
++  project's own files (a runner's retries above 0, a flag that runs failed tests again, a test that asks its own
++  retries, Gradle's retry plugin, a workflow step wrapped in a retry), and lists, never fails, one that stood on the base
++  (#308, point 8; `tasks/tests.md`, "A test that fails for no reason is mended or removed, never retried in silence").
++  *Runs:* any session and the runners, in the copies check. *Else:* not looked for on the web: the retries read are the
++  runners' own options, which no one tool reads across runners as far as this builder knew. *Bugs:* 0. *Limits:* a
++  retry set in a way it does not name (a loop in a script, a runner it does not know) passes. **Keep:** nothing fits.
+diff --git a/scripts/checks.mjs b/scripts/checks.mjs
+index fde25335..538a4dd8 100644
+--- a/scripts/checks.mjs
++++ b/scripts/checks.mjs
+@@ -3,7 +3,7 @@
+ // signatures.yml and nuget.yml, which run its parts one each. A session may also start it by hand in the folder it works
+ // in, from the project's root: a tool, and no duty (no rule asks it before a push; #417). It runs, part by part:
+ //
+-// - copies: the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks (what each
++// - copies: the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files', type and retry checks (what each
+ //   holds, its own script says; the header of .github/workflows/copies.yml says them together);
+ // - description: the description check (pr-description.mjs), given the pull request's description in PR_BODY or a file;
+ // - signatures and nuget, the package checks: first a look at whether the change touches what it reads, then npm's
+@@ -72,6 +72,7 @@ export const COPIES = [
+   ["Each choice record a change adds is argued in full", "choices.mjs", null, "CHOICES_BASE"],
+   ["Each file and part the core marks that a change touches is as the core writes it", "converge.mjs", null, "CONVERGE_BASE"],
+   ["No new type error in the project's own code, and its baseline only shrinks", "types.mjs", null, "TYPES_BASE"],
++  ["No test run repeats a failure by itself", "retries.mjs", null, "RETRIES_BASE"],
+ ];
+ 
+ function fail(what, mend) { console.log(ownMend`FAIL ${what} Mend: ${mend}`); process.exit(1); }
+diff --git a/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json b/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json
+index 2ea015fa..6b1c47ab 100644
+--- a/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json
++++ b/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json
+@@ -1,4 +1,10 @@
+ {
+   "rule": "tasks/tests.md: A test that fails for no reason is mended or removed, never retried in silence",
+-  "holder": "audit"
++  "holder": [
++    "audit",
++    "check: scripts/retries.mjs, in part"
++  ],
++  "behind": [
++    "#308"
++  ]
+ }
+diff --git a/scripts/retries.mjs b/scripts/retries.mjs
+new file mode 100644
+index 00000000..443c817e
+--- /dev/null
++++ b/scripts/retries.mjs
+@@ -0,0 +1,81 @@
++// No test run repeats a failure by itself (tasks/tests.md, "A test that fails for no reason is mended or removed, never
++// retried in silence"; #308, point 8): fails a pull request that adds, to the project's own files, a setting or a call by
++// which a failed test is run again until it passes, so a test that fails at random is read and mended, never hidden. It
++// reads what a test runner or a workflow takes for such a retry (RETRIES, below): a runner's config that gives its
++// retries a number other than 0, a command's flag that runs failed tests again, a test that asks its own retries, and a
++// workflow step that wraps another in a retry. A fetch run again (curl's own flag, say) is no test's, and is not read.
++// Nothing locks a project (core-changes/projects.md): with RETRIES_BASE set to the commit the pull request merges into,
++// as the copies check sets it, it reads only the files the change touches, and fails a file where a kind stands more
++// often than on the base; with no base, as on a push to main, it lists each that stands and fails nothing. The core's
++// copy is left out of a project's files. It reads only; git and Node's own modules.
++//
++//   node core/scripts/retries.mjs     from a project's root (in the core: node scripts/retries.mjs)
++import { ownText } from "./own-read.mjs";
++import { copyAside, underCopy } from "./core-path.mjs";
++import { guard } from "./mend.mjs";
++import { guardProcess } from "./revision.mjs";
++import { gitExec } from "./git-entry.mjs";
++import { own as ownMend } from "./own-mend.mjs";
++guardProcess();
++
++// The files read: code, configs and scripts, by name.
++const READ = /\.(?:[cm]?[jt]sx?|json|ya?ml|py|cfg|ini|toml|cs|gradle|kts|xml|sh)$|(?:^|\/)Makefile$/i;
++const RUNNER_CONFIG = /(?:^|\/)(?:(?:playwright|vitest|vite|jest|cypress|wdio)\.config\.[cm]?[jt]s|\.mocharc\.(?:[cm]?js|json|ya?ml))$/i;
++const zero = v => v === undefined || /^["']?0["']?$/.test(v.trim());
++
++/** The kinds of retry, each with the files it is read in and whether a line holds it. */
++export const RETRIES = [
++  { kind: "a test runner's retries set above 0", files: RUNNER_CONFIG,
++    holds: l => { const m = /\bretr(?:y|ies)["']?\s*:\s*([^,}\n]*)/.exec(l); return Boolean(m) && !zero(m[1]); } },
++  { kind: "a command that runs failed tests again", files: READ,
++    // (a flag only test runners take, anywhere; one that fetchers take too, as pip's, only on a line that names a runner;
++    // "-{2}" so that this line holds no flag of its own)
++    holds: l => [/-{2}(?:reruns|rerun-fails|rerunFailingTestsCount)\b(?:[=\s]+["']?(\w+))?/, /\b(?:vitest|jest|playwright|cypress|mocha|wdio)\b.*-{2}retr(?:y|ies)\b(?:[=\s]+["']?(\w+))?/]
++      .some(re => { const m = re.exec(l); return Boolean(m) && (m[1] === undefined || !zero(m[1])); }) },
++  { kind: "a test that asks to be run again where it fails", files: READ,
++    holds: l => [/\bjest\.retryTimes\s*\(\s*[1-9]/, /\bthis\.retries\s*\(\s*[1-9]/, /\.configure\s*\(\s*\{[^}]*\bretries\s*:\s*[1-9]/,
++      /@pytest\.mark\.flaky\b/, /^\s*@flaky\b/, /\[\s*(?:Retry|RetryFact|RetryTheory)\b/, /<rerunFailingTestsCount>\s*[1-9]/].some(re => re.test(l)) },
++  { kind: "a build's plugin that runs failed tests again", files: /\.(?:gradle|kts)$/i,
++    holds: l => /\borg\.gradle\.test-retry\b/.test(l) || /\bmaxRetries\s*=\s*[1-9]/.test(l) },
++  { kind: "a workflow step wrapped in a retry", files: /^\.github\/workflows\/[^/]+\.ya?ml$/i,
++    holds: l => /\buses:\s*["']?(?:nick-fields\/retry|wandalen\/wretry\.action)@/i.test(l) },
++];
++
++/** Each retry a text holds: { kind, line }, the line numbered from 1. */
++export function retriesIn(file, text) {
++  const found = [];
++  if (text === null || text === undefined) return found;
++  const kinds = RETRIES.filter(r => r.files.test(file));
++  text.split(/\r?\n/).forEach((l, i) => { for (const r of kinds) if (r.holds(l)) found.push({ kind: r.kind, line: i + 1 }); });
++  return found;
++}
++
++/** What the change adds, file by file: the retries of a kind that stands more often in `now` than in `was`. */
++export function added(file, now, was) {
++  const before = new Map();
++  for (const r of was) before.set(r.kind, (before.get(r.kind) ?? 0) + 1);
++  return [...new Set(now.map(r => r.kind))].filter(k => now.filter(r => r.kind === k).length > (before.get(k) ?? 0))
++    .map(kind => ({ file, kind, lines: now.filter(r => r.kind === kind).map(r => r.line) }));
++}
++
++const list = args => gitExec(args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
++const atBase = (base, file) => { try { return gitExec(["show", `${base}:${file}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 24 }); } catch { return null; } };
++
++if (guard(import.meta.url)) {
++  const base = process.env.RETRIES_BASE ?? "";
++  const copy = copyAside();
++  const files = [...list(base ? ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=AMT", base] : ["ls-files", "-z"]),
++    ...list(["ls-files", "-z", "--others", "--exclude-standard"])].filter(f => READ.test(f) && !underCopy(f, copy));
++  const fails = [], notes = [];
++  for (const f of new Set(files)) {
++    const now = retriesIn(f, ownText(f));
++    if (!now.length) continue;
++    const news = base ? added(f, now, retriesIn(f, atBase(base, f))) : [];
++    fails.push(...news);
++    for (const r of now) if (!news.some(n => n.kind === r.kind)) notes.push(`${f}:${r.line}: ${r.kind}`);
++  }
++  for (const n of notes) console.log(`note (it stood so before this pull request, or no base was given, so it fails nothing): ${n}`);
++  for (const a of fails) console.log(ownMend`FAIL ${a.file}, line ${a.lines.join(", ")}: ${a.kind}, which hides a test that fails at random (tasks/tests.md, "A test that fails for no reason is mended or removed, never retried in silence"). Mend: take the retry out and run the test once; where it fails at random, file it as a bug and mend it at its cause or take it out, saying why`);
++  if (fails.length) process.exitCode = 1;
++  else console.log(`no retry of a failed test that this change adds${base ? "" : " (no base given: each that stands is listed above, and none fails)"}`);
++}
+diff --git a/tasks/tests.md b/tasks/tests.md
+index e95d22bd..13f27573 100644
+--- a/tasks/tests.md
++++ b/tasks/tests.md
+@@ -179,7 +179,9 @@ reads is the *shape check*'s config.
+   mends it or takes it out, saying so under "Readings taken". It does not mean that a job is never run again: a job
+   run again for a cause outside the tests (a runner lost, the network) says so in the pull request, and one on the
+   default branch is run again and filed as the rule below says. Reason: a test that fails at random teaches every
+-  session to run again rather than read. Held by the audit, through the record.
++  session to run again rather than read. Held by the audit, through the record; that no test run repeats a failure by
++  itself, by `scripts/retries.mjs` in the copies check, which fails a retry of a failed test that a pull request adds to
++  the project's own files (#308, point 8).
+ - **A check that fails on the default branch has an owner, and is run again once** (#542). By default a check that fails
+   on a pull request is its builder's. The one condition that changes it: where a check run on the default branch's
+   newest commit ends in failure, it is owned by the session whose merge it followed, while that session still runs;
+diff --git a/tests/check-test.mjs b/tests/check-test.mjs
+index 515b7056..c3d177e7 100644
+--- a/tests/check-test.mjs
++++ b/tests/check-test.mjs
+@@ -175,7 +175,7 @@ fs.writeFileSync(path.join(dir, "src", "one.js"), `${block}\n`);
+ fs.writeFileSync(path.join(dir, "src", "two.js"), `${block}\n`);
+ commit(dir, "a copy of code");
+ r = check(dir, "--base", "base");
+-ok(r.status === 1 && /FAIL copies\.yml\/copies\/copies: its step "The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks/.test(r.out) && /^ +== No new copies$/m.test(r.out) && mended(r.out), "a new copy of code fails on a pull request, with the copies check's own failure and its mend", r.out);
++ok(r.status === 1 && /FAIL copies\.yml\/copies\/copies: its step "The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files', type and retry checks/.test(r.out) && /^ +== No new copies$/m.test(r.out) && mended(r.out), "a new copy of code fails on a pull request, with the copies check's own failure and its mend", r.out);
+ 
+ // a private project, as the kit writes it: its checks without a secret as steps of core.yml's one job (#376), which a
+ // failure of the copy stops here, since each runs the copy's scripts
+@@ -196,7 +196,7 @@ ok(r.status === 1 && /FAIL copies\.yml\/copies\/copies: its step "The copies, po
+   fs.writeFileSync(path.join(q.dir, "src", "two.js"), `${block}\n`);
+   commit(q.dir, "a copy of code");
+   s = check(q.dir, "--base", "base");
+-  ok(s.status === 1 && /FAIL core\.yml\/core\/core: its step "The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks" failed/.test(s.out) && /^ +== No new copies$/m.test(s.out) && !/the copy of the core is not the core at its pin/.test(s.out) && mended(s.out),
++  ok(s.status === 1 && /FAIL core\.yml\/core\/core: its step "The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files', type and retry checks" failed/.test(s.out) && /^ +== No new copies$/m.test(s.out) && !/the copy of the core is not the core at its pin/.test(s.out) && mended(s.out),
+     "a new copy of code fails it, with the copies check's own failure and its mend, a step of the one job and no failure of the copy", s.out);
+   fs.writeFileSync(path.join(q.dir, "core", "README.md"), "edited here\n");
+   commit(q.dir, "and an edit to the copy");
+diff --git a/tests/checks-test.mjs b/tests/checks-test.mjs
+index 1200c849..2eaff67f 100644
+--- a/tests/checks-test.mjs
++++ b/tests/checks-test.mjs
+@@ -57,7 +57,7 @@ const run = (dir, args, extra = {}) => {
+   const r = run(dir, ["copies", "--copies", "checks/copies.json", "--sizes", "checks/sizes.json", "--base", head]);
+   const ran = [...r.out.matchAll(/^ran (\S+)/gm)].map(m => m[1]);
+   ok(r.status === 1 && ran.join() === COPIES.map(([, s]) => s).join() && /^ran copies\.mjs \[checks\/copies\.json\] COPIES_BASE=[0-9a-f]{40}/m.test(r.out) && /^ran reading-size\.mjs \[checks\/sizes\.json\] SIZES_BASE=/m.test(r.out)
+-    && /^ran shape\.mjs \[\] SHAPE_BASE=[0-9a-f]{40}/m.test(r.out) && /^ran choices\.mjs \[\] CHOICES_BASE=[0-9a-f]{40}/m.test(r.out) && /^ran types\.mjs \[\] TYPES_BASE=[0-9a-f]{40}/m.test(r.out) && /1 of 11 checks failed/.test(r.out) && mended(r.out),
++    && /^ran shape\.mjs \[\] SHAPE_BASE=[0-9a-f]{40}/m.test(r.out) && /^ran choices\.mjs \[\] CHOICES_BASE=[0-9a-f]{40}/m.test(r.out) && /^ran types\.mjs \[\] TYPES_BASE=[0-9a-f]{40}/m.test(r.out) && /1 of 12 checks failed/.test(r.out) && mended(r.out),
+   "copies: each of its ten checks runs, in order, the one that fails not stopping the rest, each with its base and its file; it fails, and says each failure's mend", r.out);
+   const none = run(dir, ["copies", "--copies", "c.json", "--sizes", "s.json", "--base", ""]);
+   ok(/^ran copies\.mjs \[c\.json\] COPIES_BASE=(,|$)/m.test(none.out), "with the base given empty, as on a push to main, each check is given none", none.out);
+diff --git a/tests/retries-test.mjs b/tests/retries-test.mjs
+new file mode 100644
+index 00000000..32dbfd58
+--- /dev/null
++++ b/tests/retries-test.mjs
+@@ -0,0 +1,70 @@
++// Tests of the check that no test run repeats a failure by itself (scripts/retries.mjs; tasks/tests.md, "A test that
++// fails for no reason is mended or removed, never retried in silence"; #308, point 8): each kind it reads, with the
++// nearest line beside it that it must not read (a retry of 0, a fetch's own retry, a file of another name), what a change
++// adds against the base, and runs in a scratch repository: a retry a change adds fails with its mend, one that stood on
++// the base and one in the core's copy are noted, and with no base nothing fails. Each retry below is written in pieces,
++// so this file holds none the check reads. Node's own modules and git.
++//
++//   node tests/retries-test.mjs
++import { execFileSync, spawnSync } from "node:child_process";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { mended } from "../scripts/mend.mjs";
++import { added, retriesIn } from "../scripts/retries.mjs";
++
++let failed = 0, count = 0;
++const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
++const R = "retr", D = "-".repeat(2);
++const kinds = (file, text) => retriesIn(file, text).map(r => r.kind);
++
++// ---- each kind, and its neighbours ----
++ok(kinds("playwright.config.ts", `  ${R}ies: process.env.CI ? 2 : 0,`).length === 1, "a runner's config that sets its retries by a condition is read");
++ok(kinds("vitest.config.mts", `test: { ${R}y: 1 }`).length === 1 && kinds(".mocharc.json", `{ "${R}ies": 3 }`).length === 1, "vitest's and mocha's configs are read, a number above 0 counted");
++ok(kinds("playwright.config.ts", `  ${R}ies: 0,`).length === 0, "retries of 0 are none");
++ok(kinds("src/client.ts", `const opts = { ${R}ies: 3 };`).length === 0 && kinds("package.json", `"${R}y": "^0.13.1"`).length === 0, "the same key outside a runner's config, as a package named retry, is not read");
++ok(kinds("package.json", `"test": "vitest run ${D}${R}y=2"`).length === 1 && kinds("Makefile", `\tnpx playwright test ${D}${R}ies 1`).length === 1, "a runner's flag in a script or a Makefile is read");
++ok(kinds("package.json", `"test": "vitest run ${D}${R}y=0"`).length === 0, "the flag at 0 is none");
++ok(kinds("scripts/fetch.sh", `curl -fsSL ${D}${R}y 4 https://example.test/a`).length === 0 && kinds("setup.sh", `pip download ${D}${R}ies 2 x`).length === 0, "a fetch's own retry, on a line that names no runner, is not read");
++ok(kinds(".github/workflows/t.yml", `      - run: pytest ${D}reruns 2`).length === 1 && kinds("pom.xml", "<rerunFailing" + "TestsCount>2</rerunFailingTestsCount>").length === 1, "pytest's reruns and surefire's count are read");
++ok(kinds("tests/a.test.js", `jest.${R}yTimes(3);`).length === 1 && kinds("tests/a.test.js", `jest.${R}yTimes(0);`).length === 0, "a test that asks its own retries is read, at 0 not");
++ok(kinds("tests/a.spec.ts", `test.describe.configure({ mode: "serial", ${R}ies: 2 });`).length === 1, "a group of tests configured with retries is read");
++ok(kinds("tests/test_a.py", "@pytest.mark.fla" + "ky(reruns=2)").length === 1 && kinds("Tests/ATests.cs", "[Re" + "try(3)]").length === 1, "a Python test marked flaky and a C# test with a retry attribute are read");
++ok(kinds("build.gradle.kts", `id("org.gradle.test-${R}y")`).length === 1 && kinds("src/App.kt", "org.gradle.test-x").length === 0, "Gradle's retry plugin is read, in a build file only");
++ok(kinds(".github/workflows/ci.yml", `      - uses: nick-fields/${R}y@ce71cc2ab81d554ebbe88c79ab5975992d79ba08`).length === 1 && kinds("docs/ci.yml", `uses: nick-fields/${R}y@v3`).length === 0, "a workflow step wrapped in a retry is read, in a workflow only");
++ok(kinds("tests/a.test.js", null).length === 0, "a file that cannot be read holds none");
++
++// ---- what a change adds ----
++const at = (k, ...lines) => lines.map(line => ({ kind: k, line }));
++ok(added("a", at("x", 3), at("x", 1)).length === 0, "a retry that stood on the base, moved, adds nothing");
++ok(added("a", at("x", 3, 9), at("x", 1)).length === 1 && added("a", at("x", 3, 9), at("x", 1))[0].lines.join() === "3,9", "a second of the same kind is added, and every line of that kind is named");
++ok(added("a", at("x", 3), []).length === 1, "one where the base held none is added");
++
++// ---- runs in a scratch repository ----
++const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "retries.mjs");
++const dir = fs.mkdtempSync(path.join(os.tmpdir(), "retries-test-"));
++const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
++const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
++const run = base => { const r = spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: "utf8", env: { ...process.env, RETRIES_BASE: base } }); return { status: r.status, out: r.stdout + r.stderr }; };
++try {
++  git("init", "-q", "-b", "main");
++  write("playwright.config.ts", `export default { ${R}ies: 1 };\n`);
++  write("core/playwright.config.ts", `export default { ${R}ies: 2 };\n`);
++  write("core-manifest.md", "Core: core/\n");
++  git("add", "-A"); git("commit", "-q", "-m", "base");
++  let r = run("HEAD");
++  ok(r.status === 0, "with nothing changed against the base, nothing fails", r.out);
++  write("playwright.config.ts", `// the runner's settings\nexport default { ${R}ies: 1 };\n`);
++  r = run("HEAD");
++  ok(r.status === 0 && /note \(it stood so/.test(r.out), "a retry that stood on the base is noted, not failed", r.out);
++  write("package.json", `{ "scripts": { "test": "vitest run ${D}${R}y=2" } }\n`);
++  write("core/package.json", `{ "scripts": { "test": "vitest run ${D}${R}y=2" } }\n`);
++  r = run("HEAD");
++  ok(r.status === 1 && mended(r.out) && /FAIL package\.json, line 1/.test(r.out) && !/core\/package\.json/.test(r.out), "a retry a change adds fails with its mend, one in the core's copy is not read", r.out);
++  r = run("");
++  ok(r.status === 0 && /package\.json:1/.test(r.out), "with no base, each that stands is listed and nothing fails", r.out);
++} finally { fs.rmSync(dir, { recursive: true, force: true }); }
++
++console.log(`\n${count - failed} of ${count} passed`);
++if (failed) process.exit(1);
+-- 
+2.43.0
+

@@ -1,0 +1,50 @@
+From a6431ba7b66df7f2464a969d9ee415330d9e49ed Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 04:50:50 +0000
+Subject: [PATCH] Two tests sort a folder's listing before comparing it (#522)
+
+The case #522 names already sorts both listings since the split of
+tests/hostile-configs-test.mjs (scripts/hostile.mjs:75). The same fault stood in
+tests/daily-try-test.mjs and tests/unused-test.mjs, which compared a listing of two
+entries in the order the file system gives it; both now sort it first.
+
+Fixes #522
+
+Next: reviews of the PR, once it opens.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tests/daily-try-test.mjs | 2 +-
+ tests/unused-test.mjs    | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/tests/daily-try-test.mjs b/tests/daily-try-test.mjs
+index 5bd744c6..d27697c8 100644
+--- a/tests/daily-try-test.mjs
++++ b/tests/daily-try-test.mjs
+@@ -76,7 +76,7 @@ for (const name of ["game-one", "tool-two"]) {
+   const url = n => path.join(remotes, n.split("/")[1]);
+   const one = path.join(dir, "project"), cloned = [];
+   const got = cloneLeg(2, one, { signedIn: true, token: ["fake", "token", "for", "a", "test"].join("-"), expected: 2, gh, url, say: l => cloned.push(l), actions: true });
+-  ok(got && fs.existsSync(path.join(one, "core-manifest.md")) && git(one, "remote", "get-url", "origin").endsWith("tool-two") && fs.readdirSync(dir).join() === "private,project" && fs.readFileSync(path.join(dir, "private"), "utf8") === "false", "a runner clones its one project alone, the second in the order of names for runner 2, and keeps beside it the listing's answer on whether it is private, and nothing else", fs.readdirSync(dir).join());
++  ok(got && fs.existsSync(path.join(one, "core-manifest.md")) && git(one, "remote", "get-url", "origin").endsWith("tool-two") && fs.readdirSync(dir).sort().join() === "private,project" && fs.readFileSync(path.join(dir, "private"), "utf8") === "false", "a runner clones its one project alone, the second in the order of names for runner 2, and keeps beside it the listing's answer on whether it is private, and nothing else", fs.readdirSync(dir).join());
+   ok(cloned.filter(l => !l.startsWith("::")).every(l => !/game-one|tool-two/u.test(l)) && cloned.some(l => l === "::add-mask::tool-two"), "the runner masks the names first and prints none", cloned.join(" | "));
+   const config = git(one, "config", "--list", "--local");
+   ok(!/extraheader|fake-token|AUTHORIZATION/iu.test(config) && !fs.readFileSync(path.join(one, "core-manifest.md"), "utf8").includes("fake-token"), "the clone keeps no sign-in, in its config or its files", config);
+diff --git a/tests/unused-test.mjs b/tests/unused-test.mjs
+index aa6c1ae6..23c0f314 100644
+--- a/tests/unused-test.mjs
++++ b/tests/unused-test.mjs
+@@ -66,7 +66,7 @@ const two = [issue("scripts/a.mjs", [["one", 1], ["two", 2]])];
+   const seen = JSON.parse(fs.readFileSync(path.join(dir, "seen.json"), "utf8"));
+   ok(seen.config === path.join(dir, ".github/knip.jsonc") && seen.cwd !== dir && seen.list && !seen.modules && seen.files.some(f => f.replace(/\\/gu, "/") === "deep/b.mjs"),
+     "knip runs on a copy of the folders it reads, in a folder of its own with a package.json, its config the project's own, and no node_modules copied", JSON.stringify(seen));
+-  ok(!fs.existsSync(seen.cwd) && !fs.existsSync(path.join(dir, "package.json")) && fs.readdirSync(path.join(dir, "scripts")).join() === "a.mjs,deep", "the copy is removed after, and the project left as it was", fs.readdirSync(path.join(dir, "scripts")).join());
++  ok(!fs.existsSync(seen.cwd) && !fs.existsSync(path.join(dir, "package.json")) && fs.readdirSync(path.join(dir, "scripts")).sort().join() === "a.mjs,deep", "the copy is removed after, and the project left as it was", fs.readdirSync(path.join(dir, "scripts")).join());
+   r = run(dir, [".github/unused.json", "--write"]);
+   ok(r.code === 0 && baseline(dir)["scripts/a.mjs"].exports === 2 && !JSON.stringify(baseline(dir)).includes("unused-read-"), "--write writes the counts of what stands, the file that tells it read something left out", r.text);
+   r = run(dir);
+-- 
+2.43.0
+

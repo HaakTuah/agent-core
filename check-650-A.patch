@@ -1,0 +1,622 @@
+From b703bf39d105dee62503dead94d7e6a93c4cacc3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 04:59:44 +0000
+Subject: [PATCH] A version is asked of the registry's audit: the lookup, the
+ look and the release (#650)
+
+The lookup asks npm's registry's audit (the list npm audit reads) of each
+version a pull request brings, and fails one listed as vulnerable or
+malicious with its mend; the scheduled look asks it of every npm lock file
+tracked (a fix a task, none needs-owner); a High one with no fix holds the
+core's release until mended or judged. Floor rule 15 gains the rule.
+
+Next: points 5 and 6's alert switch at the sync, then the reviews.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ archive/instructions/issue-650.md             |  14 ++
+ floor/topics/dependencies.md                  |  11 +
+ scripts/advisories.mjs                        | 210 ++++++++++++++++++
+ ...sion-is-asked-of-the-registry-s-audit.json |   9 +
+ scripts/look-checks.mjs                       |  23 ++
+ scripts/look-kinds.mjs                        |   2 +
+ scripts/look.mjs                              |   6 +-
+ scripts/lookup.mjs                            |  33 ++-
+ scripts/release.mjs                           |  23 +-
+ tests/advisories-test.mjs                     | 102 +++++++++
+ tests/look-test.mjs                           |   2 +-
+ 11 files changed, 427 insertions(+), 8 deletions(-)
+ create mode 100644 archive/instructions/issue-650.md
+ create mode 100644 scripts/advisories.mjs
+ create mode 100644 scripts/holders/floor-topics-dependencies-md--a-version-is-asked-of-the-registry-s-audit.json
+ create mode 100644 tests/advisories-test.mjs
+
+diff --git a/archive/instructions/issue-650.md b/archive/instructions/issue-650.md
+new file mode 100644
+index 00000000..09fe4ce6
+--- /dev/null
++++ b/archive/instructions/issue-650.md
+@@ -0,0 +1,14 @@
++# The reasons behind the core: issue #650
++
++The index, and how an item is written: `archive/instructions.md`.
++
++#650. **18 November 2026**, #650, points 1, 2, 4 and 6, agreed to by the owner in a chat session. Each version from
++     npm's registry that a pull request brings into a lock file is asked of the registry's own audit, the list
++     `npm audit` reads, and one listed as vulnerable or as malicious fails with its mend, a fixed version or another
++     package; the scheduled look asks the same of every npm lock file a repository tracks, the core's and each
++     project's own, a finding with a fixed version a task a session takes and one without listed for the owner, and
++     in the core one that is High holds the release until it is mended or the owner has judged it. The lookup asked
++     of a package whether it was fake or taken over, never whether the real one was known to be broken, and nothing
++     asked again once it was taken. The owner agreed after asking whether such sources are checked as a standard when
++     a package comes in, and then that the rules hold in every project, not the core alone. It stands behind "A
++     version is asked of the registry's audit" in `floor/topics/dependencies.md`.
+diff --git a/floor/topics/dependencies.md b/floor/topics/dependencies.md
+index 3d8f634a..da5e0759 100644
+--- a/floor/topics/dependencies.md
++++ b/floor/topics/dependencies.md
+@@ -21,6 +21,17 @@ Read before a task adds or updates a dependency or a tool of an agent's own, and
+   - It does not mean a person approves each package, a list of approved ones, or that what a project held before is
+     asked again. Reason: a model sometimes names a package that does not exist, the same names recur, and someone
+     registers them; such a name is new and has no history.
++- **A version is asked of the registry's audit** (#650). By default the lookup also asks npm's registry's audit, the
++  list `npm audit` reads, of each version from npm's registry that a pull request brings into a lock file, one no lock
++  file of its base held, and fails one it lists as vulnerable or as malicious, with its mend: the fixed version, or
++  another package. The scheduled look asks the same of every npm lock file the repository tracks, each run: a finding
++  with a fixed version is a task a session takes, through the lookup and the week's wait as any update; one without is
++  listed for the owner (`needs-owner`), and in the core one that is High, Critical or malicious holds the release
++  until it is mended or the owner has judged it (`scripts/advisories.mjs`). In a project, the core's own lock files
++  are the core's to watch. Nothing changes it.
++  - It does not mean a version that stood before fails a pull request, a score, or a gate beyond these. Reason: the
++    lookup guarded against a package that is fake or taken over, and nothing asked, when it came in or after, whether
++    the real one is known to be broken.
+ - **Code of another publisher is named in a lock file** (#654). By default what a project ships or runs of another
+   publisher's code stands in a lock file in its registry's own form, at its exact version. Where the project loads
+   such code another way (a script from a content network pinned by its hash, a file copied into the repository), the
+diff --git a/scripts/advisories.mjs b/scripts/advisories.mjs
+new file mode 100644
+index 00000000..78cb8f93
+--- /dev/null
++++ b/scripts/advisories.mjs
+@@ -0,0 +1,210 @@
++#!/usr/bin/env node
++// The registry's own audit (floor rule 15, "A version is asked of the registry's audit"; #650): each package an npm
++// lock file holds, at its exact version, asked of npm's registry's list of advisories, the one `npm audit` asks
++// (BULK), which a cloud session reaches on its default network and a runner too. A version an advisory names is a
++// finding: malicious where the advisory says so, else of the advisory's severity; its mend a fixed version (the least
++// release above it that no advisory of it names, read from the registry), or, where none is, another package. The
++// lookup (lookup.mjs, beside this file) fails such a version where a pull request brings it; the scheduled look
++// (look-checks.mjs) asks it of every lock file the repository tracks, each run, a finding with a fixed version a task
++// and one without the owner's (needs-owner); and the release's cut (release.mjs) is refused while a High or Critical
++// one with no fixed version stands that the owner has not judged (JUDGED). In a project, the core's own lock files, in
++// its copy, are left to the core, which alone can update them. What the registry answers is a publisher's text: printed
++// on one line. Node's own modules.
++//
++//   node core/scripts/advisories.mjs [<lock file>...]            each finding, every lock file git tracks where none is named
++//   node core/scripts/advisories.mjs --issue [<lock file>...]    the look's two bodies, as JSON { fixed, unfixed }; exit 3
++//                                                                where nothing could be read
++//   node core/scripts/advisories.mjs --release [<lock file>...]  exit 1, with each, where a High or Critical finding
++//                                                                with no fixed version stands that JUDGED does not name
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { logged, parseBounded } from "./guards.mjs";
++import { fetched, npmPackages, said } from "./lookup.mjs";
++import { gitSync } from "./git-entry.mjs";
++import { started } from "./started.mjs";
++import { own as ownMend } from "./own-mend.mjs";
++
++export const BULK = "https://registry.npmjs.org/-/npm/v1/security/advisories/bulk";
++const NPM = "https://registry.npmjs.org/";
++// (the severities that hold a release, as npm's audit names them)
++export const HIGH = new Set(["high", "critical"]);
++const RANK = ["info", "low", "moderate", "high", "critical"];
++// The owner's judgement of an advisory with no fixed version, which lets a release be cut while it stands: each
++// advisory's address, with the issue where the owner's word on it is recorded (floor rule 4).
++export const JUDGED = ".github/advisories-judged.json";
++const NAMES_A_CALL = 200;
++
++// ---- Versions and the ranges an advisory names
++
++/** A version as npm's registry gives one: { n: [major, minor, patch], pre: [...] }, or null. */
++export function versionOf(text) {
++  const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u.exec(String(text).trim());
++  return m ? { n: [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)], pre: m[4] ? m[4].split(".") : [] } : null;
++}
++
++/** -1, 0 or 1, as semver orders two versions (a pre-release before its release). */
++export function compare(a, b) {
++  for (let i = 0; i < 3; i++) if (a.n[i] !== b.n[i]) return a.n[i] < b.n[i] ? -1 : 1;
++  if (!a.pre.length || !b.pre.length) return a.pre.length === b.pre.length ? 0 : a.pre.length ? -1 : 1;
++  for (let i = 0; i < Math.max(a.pre.length, b.pre.length); i++) {
++    const x = a.pre[i], y = b.pre[i];
++    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
++    if (x === y) continue;
++    const nx = /^\d+$/u.test(x), ny = /^\d+$/u.test(y);
++    if (nx && ny) return Number(x) < Number(y) ? -1 : 1;
++    if (nx !== ny) return nx ? -1 : 1;
++    return x < y ? -1 : 1;
++  }
++  return 0;
++}
++
++const TEST = { "<": c => c < 0, "<=": c => c <= 0, ">": c => c > 0, ">=": c => c >= 0, "=": c => c === 0 };
++
++/** Whether `version` lies in an advisory's range (`<1.2.3`, `>=2.0.0 <2.1.4 || >=3.0.0`, `1.0.0 - 1.2.0`, `*`). A range
++ *  or version it cannot read counts as in it: an advisory is never dropped for its form. */
++export function inRange(version, range) {
++  const v = versionOf(version);
++  if (!v) return true;
++  return String(range).split("||").some(set => {
++    const text = set.trim().replace(/([<>]=?|=)\s+/gu, "$1");
++    if (text === "" || text === "*") return true;
++    const hyphen = /^(\S+)\s+-\s+(\S+)$/u.exec(text);
++    const parts = hyphen ? [`>=${hyphen[1]}`, `<=${hyphen[2]}`] : text.split(/\s+/u);
++    return parts.every(part => {
++      const m = /^(<=|>=|<|>|=)?(.+)$/u.exec(part), bound = m && versionOf(m[2]);
++      return !bound || TEST[m[1] ?? "="](compare(v, bound));
++    });
++  });
++}
++
++// ---- The registry's answer
++
++/** One advisory of the registry's answer, read: { id, url, title, severity, range, malicious }, or null where it has
++ *  no range. */
++export function advisoryOf(a) {
++  if (!a || typeof a !== "object" || typeof a.vulnerable_versions !== "string") return null;
++  const title = typeof a.title === "string" ? a.title : "";
++  return { id: a.id ?? null, url: typeof a.url === "string" ? a.url : "", title, severity: RANK.includes(a.severity) ? a.severity : "high",
++    range: a.vulnerable_versions, malicious: /\bmalicious\b|\bmalware\b/iu.test(title) };
++}
++
++/** The registry's advisories for `packages` (each { name, version }), asked with `post(url, body)` ({ status, json }),
++ *  NAMES_A_CALL names a call: a Map of each name to its advisories read. An answer of another shape throws. */
++export async function asked(packages, post = posted) {
++  const byName = new Map();
++  for (const p of packages) { if (!byName.has(p.name)) byName.set(p.name, new Set()); byName.get(p.name).add(p.version); }
++  const names = [...byName.keys()], out = new Map();
++  for (let i = 0; i < names.length; i += NAMES_A_CALL) {
++    const body = Object.fromEntries(names.slice(i, i + NAMES_A_CALL).map(n => [n, [...byName.get(n)]]));
++    const r = await post(BULK, body);
++    if (r.status !== 200 || !r.json || typeof r.json !== "object" || Array.isArray(r.json)) throw new Error(`npm's audit answered ${r.status}${r.status === 200 ? " in a form it does not give" : ""}`);
++    for (const [name, list] of Object.entries(r.json)) if (byName.has(name) && Array.isArray(list)) out.set(name, list.map(advisoryOf).filter(Boolean));
++  }
++  return out;
++}
++
++/** The least release above `version`, of the registry's `versions`, that none of `advisories` names; null where none is. */
++export function fixedOf(version, advisories, versions) {
++  const v = versionOf(version);
++  if (!v || advisories.some(a => a.malicious)) return null;
++  return versions.map(t => [t, versionOf(t)]).filter(([, w]) => w && !w.pre.length && compare(w, v) > 0)
++    .sort(([, a], [, b]) => compare(a, b)).find(([t]) => !advisories.some(a => inRange(t, a.range)))?.[0] ?? null;
++}
++
++/** Each of `packages` ({ name, version, lockPath, direct?, by? }) that an advisory names, with its fixed version read
++ *  through `get(url)` (lookup.mjs's fetched form): { ...p, advisories, severity, malicious, fixed }. */
++export async function findings(packages, { post = posted, get = fetched } = {}) {
++  const advised = await asked(packages, post), out = [], versions = new Map();
++  for (const p of packages) {
++    const advisories = (advised.get(p.name) ?? []).filter(a => inRange(p.version, a.range));
++    if (!advisories.length) continue;
++    if (!versions.has(p.name)) {
++      const r = await get(`${NPM}${p.name.replaceAll("/", "%2F")}`).catch(() => ({ status: 0 }));
++      versions.set(p.name, r.status === 200 && r.json?.versions && typeof r.json.versions === "object" ? Object.keys(r.json.versions) : []);
++    }
++    const severity = advisories.map(a => a.severity).sort((a, b) => RANK.indexOf(b) - RANK.indexOf(a))[0];
++    out.push({ ...p, advisories, severity, malicious: advisories.some(a => a.malicious), fixed: fixedOf(p.version, advisories, versions.get(p.name)) });
++  }
++  return out;
++}
++
++/** What a finding is, on one line, and its mend. */
++export function said1(f) {
++  const what = f.advisories.slice(0, 3).map(a => `${said(a.title || "an advisory")}${a.url ? ` (${said(a.url)})` : ""}`).join("; ")
++    + (f.advisories.length > 3 ? `; and ${f.advisories.length - 3} more` : "");
++  const by = (f.by ?? []).map(said).join(", ");
++  const mend = f.malicious ? `take it out, and whatever brings it${by ? ` (${by})` : ""}, and take another package: the registry lists this version as malicious`
++    : f.fixed ? `take ${said(f.name)}@${said(f.fixed)} or later${f.direct === false ? `, through a version of ${by || "what brings it"} that takes it` : ""}`
++      : "no fixed version is published: take another package that does the job, or hold the change until one is";
++  return ownMend`${said(f.lockPath)}: ${said(f.name)}@${said(f.version)}: ${f.malicious ? "malicious" : f.severity}: ${what}. Mend: ${mend}`;
++}
++
++export async function posted(url, body) {
++  const r = await fetch(url, { method: "POST", headers: { "user-agent": "agent-core-audit", accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
++  if (r.status !== 200) return { status: r.status };
++  return { status: 200, json: parseBounded(await r.text()) };
++}
++
++// ---- What a repository holds
++
++/** The npm lock files git tracks at `root`, those of the core's copy in a project left out: the core watches them. */
++export function lockFiles(root = ".", copy = path.relative(path.resolve(root), fileURLToPath(new URL("../", import.meta.url)))) {
++  const r = gitSync(["ls-files", "-z", "--", ":(glob)**/package-lock.json", ":(glob)**/npm-shrinkwrap.json"], { cwd: root, encoding: "utf8" });
++  if (r.status !== 0) throw new Error("git could not list the lock files here");
++  const inCopy = copy && !copy.startsWith("..") ? `${copy.split(path.sep).join("/")}/` : null;
++  return r.stdout.split("\0").filter(f => f && !(inCopy && f.startsWith(inCopy)));
++}
++
++/** The registry's packages of each lock file, each once: { name, version, lockPath, direct, by }. */
++export function lockedOf(files, read = f => fs.readFileSync(f, "utf8")) {
++  const seen = new Set(), out = [];
++  for (const lockPath of files) for (const p of npmPackages(read(lockPath), lockPath)) {
++    const key = `${lockPath}\0${p.name}\0${p.version}`;
++    if (p.from || p.own || seen.has(key)) continue;
++    seen.add(key); out.push({ name: p.name, version: p.version, lockPath, direct: p.direct, get by() { return p.by; } });
++  }
++  return out;
++}
++
++/** The look's two bodies: { fixed, unfixed }, each null where no finding is of it. */
++export function issueBodies(found) {
++  const list = fs => fs.map(f => `- ${said1(f)}`).join("\n");
++  const fixed = found.filter(f => f.fixed), unfixed = found.filter(f => !f.fixed);
++  return {
++    fixed: fixed.length ? `Packages a lock file here holds at a version npm's audit lists, each with a fixed version (floor rule 15; #650). Each is a task a session takes, carrying the fixed version through the lookup and the week's wait as any update (\`tasks/updates.md\`):\n\n${list(fixed)}` : null,
++    unfixed: unfixed.length ? `Packages a lock file here holds at a version npm's audit lists, with no fixed version published (floor rule 15; #650): the owner's to judge, replaced by another package or kept with its reason. In the core, a High or Critical one holds the release until it is mended or named in \`${JUDGED}\` with the issue where the owner judged it:\n\n${list(unfixed)}` : null,
++  };
++}
++
++/** The findings that hold a release: High or Critical, or malicious, with no fixed version, that `judged` does not name. */
++export const holding = (found, judged = {}) => found.filter(f => !f.fixed && (f.malicious || HIGH.has(f.severity)) && !f.advisories.every(a => a.url && judged[a.url]));
++
++function judgedHere() {
++  try { const j = parseBounded(fs.readFileSync(JUDGED, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch { return {}; }
++}
++
++async function main(argv) {
++  const known = ["--issue", "--release"], flag = argv.find(a => a.startsWith("--"));
++  if (flag && !known.includes(flag)) { console.error(`FAIL: ${flag} is no option of the audit's (${known.join(", ")})`); process.exitCode = 2; return; }
++  let found;
++  try {
++    const files = argv.filter(a => !a.startsWith("--"));
++    found = await findings(lockedOf(files.length ? files : lockFiles()));
++  } catch (e) {
++    console.error(`FAIL: ${logged(ownMend`npm's audit could not be read (${said(e.message)}). Mend: run it again; where it fails the same way, say so`)}`);
++    process.exitCode = flag === "--issue" ? 3 : 1;
++    return;
++  }
++  if (flag === "--issue") { console.log(JSON.stringify(issueBodies(found))); return; }
++  if (flag === "--release") {
++    const held = holding(found, judgedHere());
++    for (const f of held) console.log(`FAIL: ${logged(said1(f))}`);
++    process.exitCode = held.length ? 1 : 0;
++    return;
++  }
++  for (const f of found) console.log(`${f.fixed ? "TASK" : "OWNER"}: ${logged(said1(f))}`);
++  console.log(found.length ? `${found.length} package version${found.length === 1 ? "" : "s"} npm's audit lists` : "ok   npm's audit lists none of the packages the lock files hold");
++}
++
++if (started(import.meta.url)) await main(process.argv.slice(2));
+diff --git a/scripts/holders/floor-topics-dependencies-md--a-version-is-asked-of-the-registry-s-audit.json b/scripts/holders/floor-topics-dependencies-md--a-version-is-asked-of-the-registry-s-audit.json
+new file mode 100644
+index 00000000..ec286943
+--- /dev/null
++++ b/scripts/holders/floor-topics-dependencies-md--a-version-is-asked-of-the-registry-s-audit.json
+@@ -0,0 +1,9 @@
++{
++  "rule": "floor/topics/dependencies.md: A version is asked of the registry's audit",
++  "holder": [
++    "check: scripts/advisories.mjs"
++  ],
++  "behind": [
++    "#650"
++  ]
++}
+diff --git a/scripts/look-checks.mjs b/scripts/look-checks.mjs
+index 134fd847..df1c0863 100644
+--- a/scripts/look-checks.mjs
++++ b/scripts/look-checks.mjs
+@@ -55,6 +55,29 @@ export function staleFinding(run = () => spawnSync(process.execPath, [fileURLToP
+   return { title: TITLES.stale, what: null, unread: "the packages the project holds could not be looked up in their registries this time" };
+ }
+ 
++// The packages the lock files here hold at a version npm's audit lists (advisories.mjs --issue, run as a process of its
++// own, since it asks the registry over the network; #650, points 2, 4 and 6), asked once a run for both readers: one
++// with a fixed version a task (queued), one without the owner's (needs-owner). Nothing of it fails a pull request.
++const audits = new WeakMap();
++const auditRun = () => spawnSync(process.execPath, [fileURLToPath(new URL("./advisories.mjs", import.meta.url)), "--issue"], { encoding: "utf8", timeout: 180000, maxBuffer: 1 << 24 });
++function audited(ctx, run) {
++  if (!audits.has(ctx)) {
++    const r = run();
++    let bodies = null;
++    try { bodies = r.status === 0 ? parseBounded(r.stdout) : null; } catch { bodies = null; }
++    audits.set(ctx, bodies && typeof bodies === "object" ? bodies : null);
++  }
++  return audits.get(ctx);
++}
++const vulnerableOf = (ctx, run, which) => {
++  if (!ctx?.repo) return null;
++  const bodies = audited(ctx, run), title = TITLES[which === "fixed" ? "vulnerable" : "unfixed"];
++  if (!bodies) return { title, body: null, unread: "npm's audit could not be read this run" };
++  return { title, body: typeof bodies[which] === "string" ? bodies[which] : null, owner: which === "unfixed" };
++};
++export const vulnerableFixed = (ctx, run = auditRun) => vulnerableOf(ctx, run, "fixed");
++export const vulnerableUnfixed = (ctx, run = auditRun) => vulnerableOf(ctx, run, "unfixed");
++
+ // The late findings, through `add` (review-marks.mjs; #551): Codex's findings of the last LATE_DAYS days made after
+ // their pull request merged with no reply, or why they could not be read; `gh` in ghApi's form. Only the pull requests
+ // that hold a finding of Codex's are looked up, the newest first, and what is past LATE_PULLS or LATE_PAGES is said to be
+diff --git a/scripts/look-kinds.mjs b/scripts/look-kinds.mjs
+index c260b2f1..b0ea3bdb 100644
+--- a/scripts/look-kinds.mjs
++++ b/scripts/look-kinds.mjs
+@@ -13,6 +13,8 @@ export const TITLES = {
+   settings: "Settings only the owner gives",
+   order: "Pull requests that would merge out of order",
+   scanning: "Secret scanning is off",
++  vulnerable: "Packages with a known vulnerability to update",
++  unfixed: "Packages with a known vulnerability and no fixed version",
+ };
+ 
+ // A daily look with a few hours' slack: a record older than this is a run missed (look.mjs; step 330's host check).
+diff --git a/scripts/look.mjs b/scripts/look.mjs
+index 3c4cd3ee..25bfae12 100644
+--- a/scripts/look.mjs
++++ b/scripts/look.mjs
+@@ -46,6 +46,8 @@
+ //     project, the packages it holds that have gone stale (held.mjs, beside this file, run as a process of its own, since
+ //     it asks the registries over the network): no release within the year, gone from their registry, or their
+ //     repository archived, each a task.
++//   - The packages every npm lock file the repository tracks holds at a version npm's audit lists (advisories.mjs, run as
++//     a process of its own; #650): one with a fixed version a task, one without the owner's (needs-owner).
+ // Its record is the body of one closed issue, "The scheduled look's record", which it writes on each run. A run by a
+ // session (not GitHub's job) where the record shows a run less than SOON hours before does nothing more, so an
+ // orchestrator's hourly wake makes one look a day. Where this repository's issues cannot be read and written
+@@ -91,7 +93,7 @@ import { STEPS, notDone, report as stepsReport } from "./steps.mjs";
+ import { MISSED, TITLES } from "./look-kinds.mjs";
+ import { idleFinding } from "./look-pulls.mjs";
+ import { orderFinding } from "./look-order.mjs";
+-import { lateFinding, redFinding, staleFinding } from "./look-checks.mjs";
++import { lateFinding, redFinding, staleFinding, vulnerableFixed, vulnerableUnfixed } from "./look-checks.mjs";
+ import { keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.mjs";
+ import { parseBounded } from "./guards.mjs";
+ import { guardProcess } from "./revision.mjs";
+@@ -125,7 +127,7 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
+ // each month. One that says `owner`, true or false, has its issue's state label kept to it:
+ // needs-owner where true, else queued; one that gives `requeue`, the key of a line of its lists, has it put back to
+ // queued where an update brings a key the issue did not hold (`updating`).
+-export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample];
++export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample, vulnerableFixed, vulnerableUnfixed];
+ 
+ // What the look gives each reader of what is due: its repository, manifest, time and the owner's account.
+ export const dueContext = ({ repo, manifest, at, owner }) => ({ repo, manifest, at, owner });
+diff --git a/scripts/lookup.mjs b/scripts/lookup.mjs
+index e6c78da7..29762192 100644
+--- a/scripts/lookup.mjs
++++ b/scripts/lookup.mjs
+@@ -8,6 +8,8 @@
+ // who publishes it and whether its repository names it back, how many packages it brings with it, and whether it has
+ // provenance. A package updated, or one any lock file of the base held, is not looked up: nothing that stood before
+ // fails (core-changes/projects.md, "Nothing locks a project"). With no base, as on a push, nothing is new.
++// Each version from npm's registry the pull request brings, one no lock file of the base held, is asked of npm's audit too
++// (advisories.mjs, beside this file; #650), and one it lists as vulnerable or malicious fails, with its mend.
+ // On npm it holds as well that every entry of those lock files, deep in the tree too, comes from npm's registry with an
+ // integrity value (floor rule 7, "from a known publisher" and "one exact version"; #488, point 4): it fails one that
+ // points at a git address or another web address, or names no integrity value, and reports one the base held so. A
+@@ -39,6 +41,7 @@ import { MIB, readOwn } from "./own-read.mjs";
+ import { asShown, guard, saysMend } from "./mend.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { gitExec } from "./git-entry.mjs";
++import { findings, posted, said1 } from "./advisories.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ guardProcess();
+ 
+@@ -401,7 +404,7 @@ const mended = (message, mend) => (saysMend(message) ? message : ownMend`${messa
+ 
+ /** The check on the project at `root`, read against `base` (a commit, or null), its config at `configPath` as the
+  *  working folder names it: { lines, code }, each line as the workflow prints it. */
+-export async function run(configPath, { root, base, nuget = false, get = fetched, now = Date.now(), event = process.env.GITHUB_EVENT_NAME }) {
++export async function run(configPath, { root, base, nuget = false, get = fetched, post = get === fetched ? posted : null, now = Date.now(), event = process.env.GITHUB_EVENT_NAME }) {
+   if (!base && event?.startsWith("pull_request")) return { lines: [ownMend`FAIL: this is a pull request, and its checkout holds no base to read it against, so the lookup would read nothing. Mend: give the job's checkout fetch-depth: 2 (the pull request merged into its base, with both parents)`], code: 1 };
+   if (!base) return { lines: ["ok   no pull request's base here, so no package is new: nothing looked up"], code: 0 };
+   let found, head, held, sources = 0, lists = null;
+@@ -421,9 +424,31 @@ export async function run(configPath, { root, base, nuget = false, get = fetched
+   // (on NuGet the lock file's content hash is held by the NuGet check, and where each package comes from by its restore)
+   const sourced = nuget ? { failures: [], reports: [] } : sourceFaults(head, held);
+   const off = sourced.failures.length;
+-  return { lines: [...reports.map((r) => `REPORT: ${r}`), ...sourced.reports.map((r) => `REPORT: ${r}`), ...pypi.reports.map((r) => `REPORT: ${r}`), ...failures.map((f) => `FAIL: ${f}`), ...sourced.failures.map((f) => `FAIL: ${f}`), ...pypi.failures.map((f) => `FAIL: ${f}`),
+-    summed(failures.length, found.length, registryOf(nuget)), ...pypi.sums,
+-    ...(off ? [`${off} lock entr${off === 1 ? "y" : "ies"} the pull request brings not from npm's registry with an integrity value (floor rule 7)`] : [])], code: failures.length || off || pypi.failures.length ? 1 : 0 };
++  const audit = nuget || !post ? { failures: [], sums: [] } : await audited(head, held, { get, post });
++  return { lines: [...reports.map((r) => `REPORT: ${r}`), ...sourced.reports.map((r) => `REPORT: ${r}`), ...pypi.reports.map((r) => `REPORT: ${r}`), ...failures.map((f) => `FAIL: ${f}`), ...sourced.failures.map((f) => `FAIL: ${f}`), ...pypi.failures.map((f) => `FAIL: ${f}`), ...audit.failures.map((f) => `FAIL: ${f}`),
++    summed(failures.length, found.length, registryOf(nuget)), ...pypi.sums, ...audit.sums,
++    ...(off ? [`${off} lock entr${off === 1 ? "y" : "ies"} the pull request brings not from npm's registry with an integrity value (floor rule 7)`] : [])], code: failures.length || off || pypi.failures.length || audit.failures.length ? 1 : 0 };
++}
++
++/** The versions of npm's registry the lock files `head` bring, each name and version that no lock file of the base
++ *  `held` holds, asked of npm's audit (advisories.mjs; #650, point 1): { failures, sums }, each version an advisory names
++ *  failed with its mend. A version the base held is not asked here, the scheduled look asks it (core-changes/projects.md,
++ *  "Nothing locks a project"); nor is one from elsewhere than the registry, which floor rule 7's part fails. */
++export async function audited(head, held, { get, post }) {
++  const had = new Set(held.flat().map((p) => `${p.name}@${p.version}`)), seen = new Set(), brought = [];
++  for (const [lockPath, packages] of head) for (const p of packages) {
++    const key = `${p.name}@${p.version}`;
++    if (p.from || p.own || had.has(key) || seen.has(key)) continue;
++    seen.add(key); brought.push({ name: p.name, version: p.version, lockPath, direct: p.direct, get by() { return p.by; } });
++  }
++  if (!brought.length) return { failures: [], sums: [] };
++  const n = `${brought.length} version${brought.length === 1 ? "" : "s"} the pull request brings`;
++  let found;
++  try { found = await findings(brought, { post, get }); } catch (e) {
++    return { failures: [ownMend`npm's audit could not be read (${said(e.message)}), so the ${n} were not asked of it. Mend: run the job again; if it fails the same way, say so in the pull request`], sums: [] };
++  }
++  const failures = found.map(said1).sort();
++  return { failures, sums: [failures.length ? `${failures.length} of ${n} listed by npm's audit (floor rule 15)` : `ok   ${n} asked of npm's audit, none listed`] };
+ }
+ 
+ // PyPI's part of the run, from its `lists`: the new packages looked up, and the hashes of the changed lines of held
+diff --git a/scripts/release.mjs b/scripts/release.mjs
+index 3d4acccd..8bb38434 100644
+--- a/scripts/release.mjs
++++ b/scripts/release.mjs
+@@ -49,6 +49,8 @@ import { atRelease } from "./staged.mjs";
+ import { TRIAL, trial, trialAt } from "./release-trial.mjs";
+ import { FULL, NARROWED } from "./tests-parts.mjs";
+ import { started } from "./started.mjs";
++import { spawnSync } from "node:child_process";
++import { JUDGED } from "./advisories.mjs";
+ import { STEPS } from "./steps.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { gitExec } from "./git-entry.mjs";
+@@ -168,6 +170,25 @@ function whyNot(name, sha, tip, staged, trialed, runs, fullFile) {
+   return reasons.length ? `${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed. Start the release again once they have.\n${reasons.map(r => `  ${r}`).join("\n")}` : null;
+ }
+ 
++// Why the release is not cut where npm's audit lists a package of the core's lock files at `sha`, High or Critical or
++// malicious, with no fixed version, that the owner has not judged (advisories.mjs --release; #650, point 4): the lock
++// files and the owner's judgements, as `show` (git on the core's clone) reads them at that commit, asked in a folder
++// of their own; null where none holds it.
++export function auditHolds(name, sha, show, run = (cwd, files) => spawnSync(process.execPath, [fileURLToPath(new URL("./advisories.mjs", import.meta.url)), "--release", ...files], { cwd, encoding: "utf8", timeout: 180000 })) {
++  const files = show(["ls-tree", "-r", "--name-only", sha]).split("\n").filter(f => /(?:^|\/)(?:package-lock|npm-shrinkwrap)\.json$/u.test(f));
++  const at = fs.mkdtempSync(path.join(os.tmpdir(), "core-release-audit-"));
++  try {
++    for (const f of [...files, JUDGED]) {
++      let text;
++      try { text = show(["show", `${sha}:${f}`]); } catch { continue; }
++      fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true });
++      fs.writeFileSync(path.join(at, f), text);
++    }
++    const r = run(at, files);
++    return r.status === 0 ? null : `${name} is not cut: npm's audit lists a package of the core's at ${sha.slice(0, 7)} with no fixed version, or could not be read. Mend it, or record the owner's judgement in ${JUDGED}, then start the release again.\n${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").map(l => `  ${l}`).join("\n")}`;
++  } finally { fs.rmSync(at, { recursive: true, force: true }); }
++}
++
+ // Prints what the release is, what it asks of a project, and what the staged cases and the trial on a real project say
+ // of it; gives those two.
+ export function told({ name, sha, tip, before, asks }, dir) {
+@@ -206,7 +227,7 @@ function main(argv) {
+     const { name, sha } = release;
+     const { staged, trialed } = told(release, dir);
+     if (!cut) { console.log(older(name, sha)); console.log("Not cut: the release workflow cuts it, started on the owner's word."); return; }
+-    const stop = whyNot(name, sha, release.tip, staged, trialed, runs, full);
++    const stop = whyNot(name, sha, release.tip, staged, trialed, runs, full) ?? auditHolds(name, sha, rev => inBare(dir, rev));
+     if (stop) return fail(stop);
+     // (the commit goes straight to the new tag on the core's repository: a tag that exists is never moved)
+     inBare(dir, ["push", "--quiet", `https://github.com/${CORE}`, `${sha}:refs/tags/${name}`]);
+diff --git a/tests/advisories-test.mjs b/tests/advisories-test.mjs
+new file mode 100644
+index 00000000..8d055e39
+--- /dev/null
++++ b/tests/advisories-test.mjs
+@@ -0,0 +1,102 @@
++#!/usr/bin/env node
++// Tests of the registry's audit (advisories.mjs; #650): the ranges an advisory names, a version listed as vulnerable
++// and one listed as malicious, each failed by the lookup with its mend where a pull request brings it and left alone
++// where the base held it, the look's two bodies (a fixed version a task, none the owner's), and the findings that hold
++// a release. Every answer is invented and handed in place of the network (floor rule 8: no live call, no real
++// package). Run: node tests/advisories-test.mjs
++import { compare, fixedOf, findings, holding, inRange, issueBodies, lockFiles, versionOf } from "../scripts/advisories.mjs";
++import { audited } from "../scripts/lookup.mjs";
++import { vulnerableFixed, vulnerableUnfixed } from "../scripts/look-checks.mjs";
++import { TITLES } from "../scripts/look-kinds.mjs";
++import { auditHolds } from "../scripts/release.mjs";
++import { execFileSync } from "node:child_process";
++import { mkdirSync, rmSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { scratchDir } from "../scripts/scratch-core.mjs";
++
++let failed = 0;
++const ok = (cond, what) => { if (!cond) { failed++; console.error(`FAIL ${what}`); } };
++
++// ---- Ranges
++const v = versionOf;
++ok(compare(v("1.2.3"), v("1.2.10")) < 0 && compare(v("1.0.0-beta.2"), v("1.0.0")) < 0 && compare(v("1.0.0-beta.2"), v("1.0.0-beta.10")) < 0 && compare(v("2.0.0"), v("2.0.0")) === 0, "versions are ordered as semver orders them");
++ok(inRange("1.2.2", "<1.2.3") && !inRange("1.2.3", "<1.2.3") && inRange("2.1.0", ">=2.0.0 <2.1.4") && !inRange("2.1.4", ">=2.0.0 <2.1.4"), "a range of comparators holds each of them");
++ok(inRange("3.5.0", "<1.0.0 || >=3.0.0") && !inRange("2.0.0", "<1.0.0 || >=3.0.0") && inRange("1.1.0", "1.0.0 - 1.2.0") && inRange("9.9.9", ">=0") && inRange("1.0.0", "*") && inRange("1.0.0", "< 1.0.1"), "alternatives, a hyphen range, every version and a space after the operator are read");
++ok(inRange("1.0.0", "~>weird"), "a range it cannot read counts as naming the version: no advisory is dropped for its form");
++
++// ---- Findings, with the registry's answers invented
++const advisory = (title, severity, range, n = 1) => ({ id: n, url: `https://example.invalid/advisory/${n}`, title, severity, vulnerable_versions: range });
++const BULK = {
++  "leaky-moss-parse": [advisory("Prototype pollution in leaky-moss-parse", "high", "<1.4.2", 1), advisory("Denial of service in leaky-moss-parse", "moderate", ">=2.0.0 <2.0.1", 2)],
++  "sly-fern-util": [advisory("Malicious code in sly-fern-util", "critical", ">=0", 3)],
++  "stuck-reed-core": [advisory("Path traversal in stuck-reed-core", "high", "<=9.9.9", 4)],
++  "calm-oak-lib": [advisory("Old flaw in calm-oak-lib", "low", "<0.1.0", 5)],
++};
++const VERSIONS = { "leaky-moss-parse": ["1.4.0", "1.4.1", "1.4.2", "1.5.0-beta.1", "2.0.0"], "sly-fern-util": ["1.0.0", "1.0.1"], "stuck-reed-core": ["1.0.0"], "calm-oak-lib": ["1.0.0"] };
++const asked = [];
++const post = async (url, body) => { asked.push(body); return { status: 200, json: Object.fromEntries(Object.keys(body).filter(n => BULK[n]).map(n => [n, BULK[n]])) }; };
++const get = async url => { const name = decodeURIComponent(url.split("/").pop()); return VERSIONS[name] ? { status: 200, json: { versions: Object.fromEntries(VERSIONS[name].map(x => [x, {}])) } } : { status: 404 }; };
++
++ok(fixedOf("1.4.0", BULK["leaky-moss-parse"].map(a => ({ range: a.vulnerable_versions, malicious: false })), VERSIONS["leaky-moss-parse"]) === "1.4.2", "the fixed version is the least release above it that no advisory names, a pre-release left out");
++
++const pkg = (name, version, extra = {}) => ({ name, version, lockPath: "package-lock.json", direct: true, ...extra });
++const found = await findings([pkg("leaky-moss-parse", "1.4.0"), pkg("sly-fern-util", "1.0.0", { direct: false, by: ["calm-oak-lib"] }), pkg("stuck-reed-core", "1.0.0"), pkg("calm-oak-lib", "1.0.0")], { post, get });
++const of = name => found.find(f => f.name === name);
++ok(found.length === 3 && !of("calm-oak-lib"), "a version no advisory's range names is no finding", JSON.stringify(found.map(f => f.name)));
++ok(of("leaky-moss-parse")?.fixed === "1.4.2" && of("leaky-moss-parse").severity === "high" && !of("leaky-moss-parse").malicious, "a vulnerable version is found, its severity and fixed version read");
++ok(of("sly-fern-util")?.malicious && of("sly-fern-util").fixed === null, "a version listed as malicious is found so, with no fixed version");
++ok(of("stuck-reed-core")?.fixed === null, "a version with no fixed release has none");
++
++// ---- The lookup: a version the pull request brings is failed with its mend; one the base held is not
++const lock = packages => packages.map(([name, version]) => ({ name, version, direct: true, by: [] }));
++const head = [["package-lock.json", lock([["leaky-moss-parse", "1.4.0"], ["sly-fern-util", "1.0.0"], ["stuck-reed-core", "1.0.0"], ["calm-oak-lib", "1.0.0"]])]];
++const r = await audited(head, [lock([["stuck-reed-core", "1.0.0"]])], { post, get });
++const failOf = name => r.failures.find(f => f.includes(` ${name}@`)) ?? "";
++ok(/high: Prototype pollution.*Mend: take leaky-moss-parse@1\.4\.2 or later/.test(failOf("leaky-moss-parse")), "the lookup fails a version listed as vulnerable, its mend the fixed version", failOf("leaky-moss-parse"));
++ok(/malicious: .*Mend: take it out.*another package/.test(failOf("sly-fern-util")), "and one listed as malicious, its mend another package", failOf("sly-fern-util"));
++ok(!failOf("stuck-reed-core") && r.failures.length === 2 && !asked.at(-1)["stuck-reed-core"], "a version the base's lock files held is neither asked nor failed: nothing that stood before fails");
++ok(/^2 of 3 versions the pull request brings listed by npm's audit/.test(r.sums[0]), "and it sums up what it asked", r.sums[0]);
++const none = await audited(head, [lock([["leaky-moss-parse", "1.4.0"], ["sly-fern-util", "1.0.0"], ["stuck-reed-core", "1.0.0"], ["calm-oak-lib", "1.0.0"]])], { post, get });
++ok(none.failures.length === 0 && none.sums.length === 0, "a pull request that brings no version asks nothing");
++const down = await audited(head, [], { post: async () => ({ status: 503 }), get });
++ok(down.failures.length === 1 && /could not be read.*Mend: run the job again/.test(down.failures[0]), "an audit that cannot be read fails, saying so, with its mend");
++
++// ---- The look's two bodies, and what holds a release
++const bodies = issueBodies(found);
++ok(/each with a fixed version/.test(bodies.fixed) && bodies.fixed.includes("leaky-moss-parse@1.4.0") && !bodies.fixed.includes("stuck-reed-core"), "a finding with a fixed version is a task", bodies.fixed);
++ok(/no fixed version published/.test(bodies.unfixed) && bodies.unfixed.includes("stuck-reed-core@1.0.0") && bodies.unfixed.includes("sly-fern-util@1.0.0"), "one without is listed for the owner", bodies.unfixed);
++ok(JSON.stringify(issueBodies([])) === JSON.stringify({ fixed: null, unfixed: null }), "with no finding, both issues close");
++ok(holding(found).map(f => f.name).sort().join() === "sly-fern-util,stuck-reed-core", "a High or malicious finding with no fixed version holds the release, and one with a fixed version does not");
++ok(holding(found, { "https://example.invalid/advisory/4": "#1" }).map(f => f.name).join() === "sly-fern-util", "one the owner judged no longer holds it");
++
++// ---- The release's cut: the lock files at the commit asked, held where the audit holds it
++const show = args => (args[0] === "ls-tree" ? "README.md\n.packages/package-lock.json\ntests/x/npm-shrinkwrap.json" : args[1].endsWith("judged.json") ? (() => { throw new Error("none"); })() : "{}");
++let given;
++const heldBy = auditHolds("release-9", "a".repeat(40), show, (cwd, files) => { given = files; return { status: 1, stdout: "FAIL: stuck-reed-core@1.0.0: high" }; });
++ok(given?.join() === ".packages/package-lock.json,tests/x/npm-shrinkwrap.json" && /release-9 is not cut: npm's audit .*\n {2}FAIL: stuck-reed-core/.test(heldBy), "a release is refused while the audit holds it, naming each finding", heldBy);
++ok(auditHolds("release-9", "a".repeat(40), show, () => ({ status: 0, stdout: "" })) === null, "and cut where it does not");
++
++// ---- The scheduled look: one audit a run, two issues, the one with no fixed version the owner's
++let runs = 0;
++const run = () => { runs++; return { status: 0, stdout: JSON.stringify(bodies) }; };
++const ctx = { repo: "someone/project" };
++const task = vulnerableFixed(ctx, run), owners = vulnerableUnfixed(ctx, run);
++ok(runs === 1 && task.title === TITLES.vulnerable && task.body === bodies.fixed && task.owner === false, "the look keeps a finding with a fixed version as a task, asking the audit once a run");
++ok(owners.title === TITLES.unfixed && owners.body === bodies.unfixed && owners.owner === true, "and one without as the owner's (needs-owner)");
++const unread = vulnerableFixed({ repo: "someone/project" }, () => ({ status: 3, stdout: "" }));
++ok(unread.body === null && /could not be read/.test(unread.unread), "an audit that could not be read leaves the issue as it stands, saying so");
++ok(vulnerableFixed({}, run) === null && runs === 1, "with no repository, nothing is asked");
++
++// ---- The lock files a repository holds, the core's copy in a project left out
++const tmp = scratchDir("advisories-test-");
++try {
++  const git = (...args) => execFileSync("git", args, { cwd: tmp, encoding: "utf8" });
++  git("init", "-q");
++  for (const f of ["package-lock.json", "web/package-lock.json", "core/.packages/package-lock.json", "app/npm-shrinkwrap.json"]) { mkdirSync(join(tmp, f, ".."), { recursive: true }); writeFileSync(join(tmp, f), "{}"); }
++  git("add", "-A");
++  ok(lockFiles(tmp, "core").sort().join() === "app/npm-shrinkwrap.json,package-lock.json,web/package-lock.json", "a project's lock files are each read, and the core's copy's are left to the core");
++  ok(lockFiles(tmp, "").length === 4, "in the core every lock file is its own");
++} finally { rmSync(tmp, { recursive: true, force: true }); }
++
++console.log(failed ? `${failed} failing` : "ok   advisories.mjs");
++process.exitCode = failed ? 1 : 0;
+diff --git a/tests/look-test.mjs b/tests/look-test.mjs
+index 771521a8..cd3eba53 100644
+--- a/tests/look-test.mjs
++++ b/tests/look-test.mjs
+@@ -23,7 +23,7 @@ ok(plan(null, open, true) === "nothing" && plan("b", open, true) === "nothing",
+ const readers = [() => null, () => ({ title: "One", body: "a" }), () => ({ title: "Two", body: null, unread: "its file is no file" }), () => ({ title: "Three", body: "c", owner: true })];
+ ok(JSON.stringify(dueNow({}, readers)) === JSON.stringify([{ title: "One", what: "a", unread: null }, { title: "Two", what: null, unread: "its file is no file" }, { title: "Three", what: "c", unread: null, owner: true }]),
+   "each reader of what is due gives its issue, one that has nothing to say gives none, and one says whether it is the owner's to see");
+-ok(DUE.length === 11 && dueNow({ manifest: "# Core manifest\n", at: "2026-11-16T05:00:00Z", root: os.tmpdir() }).map(d => d.title).join("; ") === "Choices to read again; A choice's measured sign to act on; Cleaning due: how the code is put together; An audit of how the code is put together is due",
++ok(DUE.length === 13 && dueNow({ manifest: "# Core manifest\n", at: "2026-11-16T05:00:00Z", root: os.tmpdir() }).map(d => d.title).join("; ") === "Choices to read again; A choice's measured sign to act on; Cleaning due: how the code is put together; An audit of how the code is put together is due",
+   "the look keeps an issue for the pass over the choices, for a sign of theirs that has tripped, for cleaning and for the audit by a reader (and, in the core alone, the staged cases, a cap passed and a release's trial due)");
+ ok(relabelled(["queued", "by:look"], false) === null && relabelled(["needs-owner", "by:look"], true) === null && relabelled(["queued", "by:look", "cleaning"], true).join() === "by:look,cleaning,needs-owner"
+   && relabelled(["needs-owner", "by:look"], false).join() === `by:look,${LABELS[0]}` && relabelled(["queued", "needs-owner"], true).join() === OWNERS && relabelled([], false).join() === "queued" && relabelled(["later", "by:look"], true) === null && relabelled(["on-hold"], false) === null,
+-- 
+2.43.0
+
