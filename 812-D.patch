@@ -1,0 +1,108 @@
+From fc52f457de4ebeb9d3ea4f8f6565c543ba854dc5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 06:42:20 +0000
+Subject: [PATCH] The checks' test reads the time forms beneath the process
+ (#812)
+
+tests/checks-test.mjs ran checks.mjs eleven times, as a process each with
+every part of core.yml's inputs under it, to read the form of PR_CREATED
+the description check is given: a pure transform of one string. That
+transform is now createdForm in scripts/checks.mjs, its meaning kept, and
+the test reads its forms in this process, with a clock of its own where
+none is given (new: the case of no time given was not read before). One
+run of checks.mjs, through the project's calls as before, still shows the
+check handed the host's form.
+
+The process stays for the rest of the file, which is what it guards:
+checks.mjs runs each check as a program, and the cases read its exit
+codes, the order of its checks and what it hands each. So the baseline's
+entry "process: tests/checks-test.mjs" stays.
+
+Before and after, locally on 4 cores shared with other work:
+- the file alone, three rounds each, alternating: 133, 98, 87 s before;
+  62, 60, 63 s after (load near 10 in the third round on both sides:
+  87.0 s to 62.9 s);
+- the part rest whole (scripts/tests-run.mjs rest, the Linux job
+  suites-rest-steps, mark 240 s): 538.6 s to 478.0 s, the after under
+  the heavier load (15 to 9), checks-test.mjs in it 157.3 s to 72.5 s.
+  19 files of the part fail in this container on both sides alike (no
+  parser, no .NET SDK); the runner's times are the measure.
+66 assertions pass, 2 more than before. With createdForm's milliseconds
+kept, the run through the process and the case beneath it both fail.
+
+Part of #812.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/checks.mjs    | 14 +++++++++-----
+ tests/checks-test.mjs | 14 +++++++++-----
+ 2 files changed, 18 insertions(+), 10 deletions(-)
+
+diff --git a/scripts/checks.mjs b/scripts/checks.mjs
+index fde25335..5c8ce26d 100644
+--- a/scripts/checks.mjs
++++ b/scripts/checks.mjs
+@@ -224,6 +224,14 @@ function baseCommit(base, exits = true) {
+ const lacking = new Set(), starts = { lacked: 0, broke: 0 };
+ // Whether a check that did not pass did not run: a program it started was not found, and none it started failed.
+ export const notRun = (passed, before, after) => !passed && after.lacked > before.lacked && after.broke === before.broke;
++// The time the pull request opened, as the description check is given it (`given`, PR_CREATED): with none, `now` in the
++// host's form; one with milliseconds, the same moment in that form; any other form as it is, for the check to say it is
++// out of form, one of that shape that is no real moment (a 13th month, which Date would throw on or roll forward) among
++// them (#1887).
++export const createdForm = (given, now = Date.now) => {
++  const whole = given?.replace(/\.\d+Z$/u, "Z");
++  return !given ? hostTime(now()) : whole !== given && Number.isFinite(Date.parse(given)) && hostTime(given) === whole ? whole : given;
++};
+ // (the host's words where the SDK band a project's global.json pins is not on this machine, and the program said lacking
+ // for it, which the mend asks installed: #1361, point 10)
+ const SDK_LACKING = /compatible .{0,20}SDK was not found|requested SDK version/iu, SDK_BAND = "the .NET SDK band the global.json names";
+@@ -309,11 +317,7 @@ const RUN = {
+     if (o.description !== undefined) {
+       try { body = readOwn(o.description, { root: path.dirname(o.description) }); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
+     }
+-    // (a time given with milliseconds is the same moment in the host's form; any other form goes on as it is, for the check to say it is out of form: #1887)
+-    // (and one of that shape that is no real moment, such as a 13th month, which Date would throw on or roll forward, the same)
+-    const given = process.env.PR_CREATED, whole = given?.replace(/\.\d+Z$/u, "Z");
+-    const opened = !given ? hostTime(Date.now()) : whole !== given && Number.isFinite(Date.parse(given)) && hostTime(given) === whole ? whole : given;
+-    const env = { PR_BODY: body, PR_CREATED: opened, BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
++    const env = { PR_BODY: body, PR_CREATED: createdForm(process.env.PR_CREATED), BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
+     check("The description has its parts", () => node(coreAt, "pr-description.mjs", [o.headings ?? ""], { env }));
+   },
+ 
+diff --git a/tests/checks-test.mjs b/tests/checks-test.mjs
+index 1200c849..29aecd0c 100644
+--- a/tests/checks-test.mjs
++++ b/tests/checks-test.mjs
+@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { CORE } from "../scripts/core-address.mjs";
+-import { COPIES, notRun, unrunMend } from "../scripts/checks.mjs";
++import { COPIES, createdForm, notRun, unrunMend } from "../scripts/checks.mjs";
+ import { mended } from "../scripts/mend.mjs";
+ import { npmRefused } from "../scripts/npm-reads.mjs";
+ import { unrunWhy } from "../scripts/check-calls.mjs";
+@@ -128,10 +128,14 @@ const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
+   const d = run(folded, ["--description", "body.md"]);
+   ok(d.status === 0 && /^ran pr-description\.mjs \[\] .*PR_BODY=the description/m.test(d.out), "given a description's file, it runs the description check on it", d.out);
+   // the time the host gives the check is whole seconds and the Z: one given with milliseconds is read as the same moment, in that form (#1887)
+-  const stamped = time => run(folded, ["--description", "body.md"], { PR_CREATED: time }).out.match(/^ran pr-description.*PR_CREATED=([^,\s]*)/mu)?.[1];
+-  ok(stamped("2026-11-30T23:19:12.200Z") === "2026-11-30T23:19:12Z" && stamped("2026-11-30T23:19:12Z") === "2026-11-30T23:19:12Z" && stamped("2026-11-30T23:19:12.999Z") === "2026-11-30T23:19:12Z",
+-    "a PR_CREATED that holds milliseconds is given to the description check as the host's form of the same moment, as one without them is", stamped("2026-11-30T23:19:12.200Z"));
+-  ok(["notatime", "2001", "12", "2026-11-30T23:19:12", "Nov302026", "2026-13-45T99:99:99.123Z", "2026-02-30T10:00:00.5Z"].every(t => stamped(t) === t), "  and any other form, a time with no zone and a year alone among them, is passed unchanged, for the check to say it is out of form", stamped("2001"));
++  const stamped = run(folded, ["--description", "body.md"], { PR_CREATED: "2026-11-30T23:19:12.200Z" }).out.match(/^ran pr-description.*PR_CREATED=([^,\s]*)/mu)?.[1];
++  ok(stamped === "2026-11-30T23:19:12Z", "a PR_CREATED that holds milliseconds is given to the description check as the host's form of the same moment", stamped);
++  // (each other form read in this process, with a clock of its own: what is read is the form, which the run above shows
++  // handed to the check; #812)
++  const clock = () => Date.UTC(2026, 10, 30, 23, 19, 12, 999);
++  ok(createdForm("2026-11-30T23:19:12Z") === "2026-11-30T23:19:12Z" && createdForm("2026-11-30T23:19:12.999Z") === "2026-11-30T23:19:12Z", "  as one without them is, and one of another count of milliseconds");
++  ok(["notatime", "2001", "12", "2026-11-30T23:19:12", "Nov302026", "2026-13-45T99:99:99.123Z", "2026-02-30T10:00:00.5Z"].every(t => createdForm(t, clock) === t), "  and any other form, a time with no zone and a year alone among them, is passed unchanged, for the check to say it is out of form", createdForm("2001"));
++  ok(createdForm(undefined, clock) === "2026-11-30T23:19:12Z" && createdForm("", clock) === "2026-11-30T23:19:12Z", "  and with none given, the time now, in the host's form");
+   const separate = project({ ".github/workflows/copies.yml": `name: copies\non: pull_request\njobs:\n  copies:\n    uses: ${CORE}/.github/workflows/copies.yml@${"a".repeat(40)}\n    with:\n      config: own/copies.json\n      sizes: own/sizes.json\n`,
+     ".github/workflows/signatures.yml": `name: signatures\non: pull_request\njobs:\n  signatures:\n    uses: ${CORE}/.github/workflows/signatures.yml@${"a".repeat(40)}\n    with:\n      directory: web\n` });
+   const s = run(separate, []);
+-- 
+2.43.0
+

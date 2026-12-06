@@ -1,0 +1,278 @@
+From e3cee18a728a65c79e9799cf9ec574be68955d63 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 03:41:22 +0000
+Subject: [PATCH 1/3] The state report reads the wait mark from the shape
+ config alone, not the whole survey (#812)
+
+pushWait read the mark "wait" through the dose's reading, which surveys every file of
+the codebase with the shape check's parser: about 8 s of the core's on each call, four
+calls in the wait test (about 30 of its 38 s), and once in each project's monthly look.
+configOf, which reading now uses too, reads the config alone. The wait test gives it a
+scratch project whose config holds the mark and whose baseline is not written: the old
+reading threw on the missing baseline and left the mark out, so the case fails on it.
+
+Next: time the part rest before and after, and write the pull request's description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/dose.mjs         | 15 ++++++++++++---
+ scripts/state-report.mjs |  4 ++--
+ tests/wait-test.mjs      | 12 +++++++++---
+ 3 files changed, 23 insertions(+), 8 deletions(-)
+
+diff --git a/scripts/dose.mjs b/scripts/dose.mjs
+index 31dbbdb0..e0da4708 100644
+--- a/scripts/dose.mjs
++++ b/scripts/dose.mjs
+@@ -131,14 +131,23 @@ function shareGot(config, at, root) {
+ // (a baseline lists each old breach of a project, so a large project's can pass a mebibyte: it is read up to sixteen)
+ const BASELINE_MAX = 16 * MIB;
+ 
++// The shape check's config of the project at `root`, as its rules name it: { at, config }, or null where it has none yet.
++// It throws where the config cannot be read, with the mend the shape check gives. A reader that wants a mark alone
++// takes this, which reads no code (#812: the survey below took about 8 s of the core's).
++export function configOf(rules, root = ".") {
++  const at = where(rules);
++  if (!fs.existsSync(notLinked(at, root))) return null;
++  return { at, config: parseConfig(readOwn(path.join(root, at), { root }), at) };
++}
++
+ // The project at `root` as the dose reads it: null where it has no config of the shape check yet; else its config,
+ // what the baseline lists, what the check reads (`found`, the survey's own: its counts and what stands today), the state
+ // and the last audit. It throws where the config or the baseline cannot be read, with the mend the shape check gives.
+ // The measures a choice's sign may name are read from it (choices-records.mjs, MEASURES).
+ export function reading(rules, root = ".") {
+-  const at = where(rules);
+-  if (!fs.existsSync(notLinked(at, root))) return null;
+-  const config = parseConfig(readOwn(path.join(root, at), { root }), at);
++  const own = configOf(rules, root);
++  if (!own) return null;
++  const { at, config } = own;
+   const baseline = parseBaseline(readOwn(notLinked(config.baseline, root), { root, bound: BASELINE_MAX }), config.baseline, "run the shape check, which says how");
+   const now = standing(config, root), found = survey(now.texts, config, now.tests);
+   const counts = { listed: baseline.listed.size, read: found.read.functions + found.read.imports };
+diff --git a/scripts/state-report.mjs b/scripts/state-report.mjs
+index 7d948b91..d725716b 100644
+--- a/scripts/state-report.mjs
++++ b/scripts/state-report.mjs
+@@ -24,7 +24,7 @@ import { CORE } from "./core-address.mjs";
+ import { classify } from "./core-cost.mjs";
+ import { HEADING as OUTCOMES, outcomesFrom } from "./outcomes.mjs";
+ import { pinOf } from "./core-moved.mjs";
+-import { reading, rulesOf } from "./dose.mjs";
++import { configOf, reading, rulesOf } from "./dose.mjs";
+ import { baselineOf } from "./strength.mjs";
+ import { ghApi, pagesOf } from "./labels.mjs";
+ import { counts as holderCounts, heldThere, ownHolders, report as holdersReport, shareLine } from "./holders.mjs";
+@@ -78,7 +78,7 @@ function strength(root, config) {
+ // read through gh: the report's two lines, which say "not read", and why, where GitHub did not answer.
+ export function pushWait(repo, root, manifest, gh) {
+   let mark;
+-  try { mark = reading(rulesOf(manifest, root).rules, root)?.config.wait; } catch { mark = undefined; }
++  try { mark = configOf(rulesOf(manifest, root).rules, root)?.config.wait; } catch { mark = undefined; }
+   try { const m = measureWait({ repo, mark, ...(gh ? { gh } : {}) }); return `${waitLine(m)}\n${billedLine(m, selfHosted(root))}`; }
+   catch {
+     const why = "GitHub did not answer for the pull requests' checks: the look's job needs `pull-requests: read` and `checks: read`";
+diff --git a/tests/wait-test.mjs b/tests/wait-test.mjs
+index 42e9d1f2..0e101453 100644
+--- a/tests/wait-test.mjs
++++ b/tests/wait-test.mjs
+@@ -74,15 +74,21 @@ const billedGh = route => (route.includes("/pulls?") ? JSON.stringify(pulls) : J
+ const mb = measure({ repo: "o/n", count: 3, gh: billedGh });
+ ok(mb.billed === 6 && mb.billedRead === 3 && /^- billed minutes a pull request: 6, the median of the last 3 merged pull requests' last push, each job and each attempt rounded up/.test(billedLine(mb)), "the median billed minutes of the last merged pull requests, and the report's line", billedLine(mb));
+ ok(/not read/.test(billedLine({ billed: null })) && measure({ repo: "o/n", count: 2, gh }).billed === null, "a push no job of GitHub's runners ran is not billed, and the line says so");
+-const both = pushWait("o/n", ".", null, billedGh);
+-ok(/^- what a push waits on: .*\n- billed minutes a pull request: 6,/.test(both) && /\n- billed minutes a pull request: not read \(GitHub did not answer/.test(pushWait("o/n", ".", null, () => { throw new Error("403"); })), "the state report gives the billed minutes beside the wait, or says they were not read", both);
++// (a project whose shape check's config gives the mark "wait" and whose baseline is not written yet: the mark is read
++// from the config alone, where the project's rules name it, and no code of the project is read for it; #812)
++const marked = scratchDir("wait-test-");
++fs.mkdirSync(path.join(marked, "checks"));
++fs.writeFileSync(path.join(marked, "checks", "shape.json"), JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], wait: 180 }));
++const both = pushWait("o/n", marked, "", billedGh), unmarked = pushWait("o/n", path.join(marked, "none"), "", billedGh);
++ok(/^- what a push waits on: 6\.0 min, .*past its mark of 3\.0 min/.test(both) && /gives no mark under "wait"/.test(unmarked), "the state report reads the mark from the shape check's config alone, with no baseline written yet, and gives none where there is no config", `${both}\n${unmarked}`);
++ok(/^- what a push waits on: .*\n- billed minutes a pull request: 6,/.test(both) && /\n- billed minutes a pull request: not read \(GitHub did not answer/.test(pushWait("o/n", marked, "", () => { throw new Error("403"); })),"the state report gives the billed minutes beside the wait, or says they were not read", both);
+ const theirs = `**The measures against their baselines**\n${both}\n\n**Counts for the core**\n- steps not done: 2.\n`;
+ ok(countsFrom(theirs, false) === "steps not done: 2; a push waits 6.0 min (median of 3); billed minutes a pull request: 6 (median of 3)", "a project's row carries its wait and billed minutes, their numbers alone", countsFrom(theirs, false));
+ 
+ const report = body({ core: false, month: "2026-11", measures: null, wait: line(m), previous: null, overdue: [], scripts: "core/scripts" });
+ ok(report.includes(`**The measures against their baselines**\n${line(m)}`), "the monthly state report gives the line among its measures", report);
+ 
+-ok(/^- what a push waits on: not read \(GitHub did not answer/.test(pushWait("o/n", ".", null, () => { throw new Error("403"); })) && /6\.0 min/.test(pushWait("o/n", ".", null, gh)), "the state report says the wait not read where GitHub does not answer, never leaves it out", pushWait("o/n", ".", null, () => { throw new Error("403"); }));
++ok(/^- what a push waits on: not read \(GitHub did not answer/.test(pushWait("o/n", marked, "", () => { throw new Error("403"); })) && /6\.0 min/.test(pushWait("o/n", marked, "", gh)), "the state report says the wait not read where GitHub does not answer, never leaves it out", pushWait("o/n", marked, "", () => { throw new Error("403"); }));
+ 
+ const script = fileURLToPath(new URL("../scripts/wait.mjs", import.meta.url));
+ for (const args of [[], ["--repo", "not a repo"], ["--repo", "../.."], ["--repo", "o/.."], ["--repo", "o/n", "--count", "many"]]) {
+-- 
+2.43.0
+
+
+From 2133b7bc793fc37c26ffa7601c1f262c33a6f2d9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:42:15 +0000
+Subject: [PATCH 2/3] Revert the wait mark's reading: not #812's work, nor next
+ in its order
+
+The review's design check of #812 found that the change of e3cee18a moves no process or
+clock, is not worst first, and changes scripts/dose.mjs and scripts/state-report.mjs,
+which the issue does not name: it is its own step and needs its own issue. Reverted in a
+commit of its own, the commit kept; its text, for the owner to file, is in the pull
+request's description.
+
+Next: give the workflows test's stand-ins a sleep that returns at once, and time it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/dose.mjs         | 15 +++------------
+ scripts/state-report.mjs |  4 ++--
+ tests/wait-test.mjs      | 12 +++---------
+ 3 files changed, 8 insertions(+), 23 deletions(-)
+
+diff --git a/scripts/dose.mjs b/scripts/dose.mjs
+index e0da4708..31dbbdb0 100644
+--- a/scripts/dose.mjs
++++ b/scripts/dose.mjs
+@@ -131,23 +131,14 @@ function shareGot(config, at, root) {
+ // (a baseline lists each old breach of a project, so a large project's can pass a mebibyte: it is read up to sixteen)
+ const BASELINE_MAX = 16 * MIB;
+ 
+-// The shape check's config of the project at `root`, as its rules name it: { at, config }, or null where it has none yet.
+-// It throws where the config cannot be read, with the mend the shape check gives. A reader that wants a mark alone
+-// takes this, which reads no code (#812: the survey below took about 8 s of the core's).
+-export function configOf(rules, root = ".") {
+-  const at = where(rules);
+-  if (!fs.existsSync(notLinked(at, root))) return null;
+-  return { at, config: parseConfig(readOwn(path.join(root, at), { root }), at) };
+-}
+-
+ // The project at `root` as the dose reads it: null where it has no config of the shape check yet; else its config,
+ // what the baseline lists, what the check reads (`found`, the survey's own: its counts and what stands today), the state
+ // and the last audit. It throws where the config or the baseline cannot be read, with the mend the shape check gives.
+ // The measures a choice's sign may name are read from it (choices-records.mjs, MEASURES).
+ export function reading(rules, root = ".") {
+-  const own = configOf(rules, root);
+-  if (!own) return null;
+-  const { at, config } = own;
++  const at = where(rules);
++  if (!fs.existsSync(notLinked(at, root))) return null;
++  const config = parseConfig(readOwn(path.join(root, at), { root }), at);
+   const baseline = parseBaseline(readOwn(notLinked(config.baseline, root), { root, bound: BASELINE_MAX }), config.baseline, "run the shape check, which says how");
+   const now = standing(config, root), found = survey(now.texts, config, now.tests);
+   const counts = { listed: baseline.listed.size, read: found.read.functions + found.read.imports };
+diff --git a/scripts/state-report.mjs b/scripts/state-report.mjs
+index d725716b..7d948b91 100644
+--- a/scripts/state-report.mjs
++++ b/scripts/state-report.mjs
+@@ -24,7 +24,7 @@ import { CORE } from "./core-address.mjs";
+ import { classify } from "./core-cost.mjs";
+ import { HEADING as OUTCOMES, outcomesFrom } from "./outcomes.mjs";
+ import { pinOf } from "./core-moved.mjs";
+-import { configOf, reading, rulesOf } from "./dose.mjs";
++import { reading, rulesOf } from "./dose.mjs";
+ import { baselineOf } from "./strength.mjs";
+ import { ghApi, pagesOf } from "./labels.mjs";
+ import { counts as holderCounts, heldThere, ownHolders, report as holdersReport, shareLine } from "./holders.mjs";
+@@ -78,7 +78,7 @@ function strength(root, config) {
+ // read through gh: the report's two lines, which say "not read", and why, where GitHub did not answer.
+ export function pushWait(repo, root, manifest, gh) {
+   let mark;
+-  try { mark = configOf(rulesOf(manifest, root).rules, root)?.config.wait; } catch { mark = undefined; }
++  try { mark = reading(rulesOf(manifest, root).rules, root)?.config.wait; } catch { mark = undefined; }
+   try { const m = measureWait({ repo, mark, ...(gh ? { gh } : {}) }); return `${waitLine(m)}\n${billedLine(m, selfHosted(root))}`; }
+   catch {
+     const why = "GitHub did not answer for the pull requests' checks: the look's job needs `pull-requests: read` and `checks: read`";
+diff --git a/tests/wait-test.mjs b/tests/wait-test.mjs
+index 0e101453..42e9d1f2 100644
+--- a/tests/wait-test.mjs
++++ b/tests/wait-test.mjs
+@@ -74,21 +74,15 @@ const billedGh = route => (route.includes("/pulls?") ? JSON.stringify(pulls) : J
+ const mb = measure({ repo: "o/n", count: 3, gh: billedGh });
+ ok(mb.billed === 6 && mb.billedRead === 3 && /^- billed minutes a pull request: 6, the median of the last 3 merged pull requests' last push, each job and each attempt rounded up/.test(billedLine(mb)), "the median billed minutes of the last merged pull requests, and the report's line", billedLine(mb));
+ ok(/not read/.test(billedLine({ billed: null })) && measure({ repo: "o/n", count: 2, gh }).billed === null, "a push no job of GitHub's runners ran is not billed, and the line says so");
+-// (a project whose shape check's config gives the mark "wait" and whose baseline is not written yet: the mark is read
+-// from the config alone, where the project's rules name it, and no code of the project is read for it; #812)
+-const marked = scratchDir("wait-test-");
+-fs.mkdirSync(path.join(marked, "checks"));
+-fs.writeFileSync(path.join(marked, "checks", "shape.json"), JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], wait: 180 }));
+-const both = pushWait("o/n", marked, "", billedGh), unmarked = pushWait("o/n", path.join(marked, "none"), "", billedGh);
+-ok(/^- what a push waits on: 6\.0 min, .*past its mark of 3\.0 min/.test(both) && /gives no mark under "wait"/.test(unmarked), "the state report reads the mark from the shape check's config alone, with no baseline written yet, and gives none where there is no config", `${both}\n${unmarked}`);
+-ok(/^- what a push waits on: .*\n- billed minutes a pull request: 6,/.test(both) && /\n- billed minutes a pull request: not read \(GitHub did not answer/.test(pushWait("o/n", marked, "", () => { throw new Error("403"); })),"the state report gives the billed minutes beside the wait, or says they were not read", both);
++const both = pushWait("o/n", ".", null, billedGh);
++ok(/^- what a push waits on: .*\n- billed minutes a pull request: 6,/.test(both) && /\n- billed minutes a pull request: not read \(GitHub did not answer/.test(pushWait("o/n", ".", null, () => { throw new Error("403"); })), "the state report gives the billed minutes beside the wait, or says they were not read", both);
+ const theirs = `**The measures against their baselines**\n${both}\n\n**Counts for the core**\n- steps not done: 2.\n`;
+ ok(countsFrom(theirs, false) === "steps not done: 2; a push waits 6.0 min (median of 3); billed minutes a pull request: 6 (median of 3)", "a project's row carries its wait and billed minutes, their numbers alone", countsFrom(theirs, false));
+ 
+ const report = body({ core: false, month: "2026-11", measures: null, wait: line(m), previous: null, overdue: [], scripts: "core/scripts" });
+ ok(report.includes(`**The measures against their baselines**\n${line(m)}`), "the monthly state report gives the line among its measures", report);
+ 
+-ok(/^- what a push waits on: not read \(GitHub did not answer/.test(pushWait("o/n", marked, "", () => { throw new Error("403"); })) && /6\.0 min/.test(pushWait("o/n", marked, "", gh)), "the state report says the wait not read where GitHub does not answer, never leaves it out", pushWait("o/n", marked, "", () => { throw new Error("403"); }));
++ok(/^- what a push waits on: not read \(GitHub did not answer/.test(pushWait("o/n", ".", null, () => { throw new Error("403"); })) && /6\.0 min/.test(pushWait("o/n", ".", null, gh)), "the state report says the wait not read where GitHub does not answer, never leaves it out", pushWait("o/n", ".", null, () => { throw new Error("403"); }));
+ 
+ const script = fileURLToPath(new URL("../scripts/wait.mjs", import.meta.url));
+ for (const args of [[], ["--repo", "not a repo"], ["--repo", "../.."], ["--repo", "o/.."], ["--repo", "o/n", "--count", "many"]]) {
+-- 
+2.43.0
+
+
+From 596a81862d1067269765ed22eff4d25ba1ccad35 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:45:02 +0000
+Subject: [PATCH 3/3] The workflows test's stand-ins give workflow-tools.sh a
+ sleep that returns at once (#812)
+
+workflow-tools.sh waits 5 s before it tries zizmor's install again, and each of its
+nine runs in the workflows test fails that install with a stand-in for Python: about
+45 s of the test spent on the clock, which no case guards. Each stand-ins' folder,
+first on the script's PATH, now holds a sleep that returns at once, so the second
+try still runs and nothing of the script changes.
+
+Next: give the suite's time before and after, and write the pull request's description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tests/workflows-test.mjs | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/tests/workflows-test.mjs b/tests/workflows-test.mjs
+index dccee7ac..31c17998 100644
+--- a/tests/workflows-test.mjs
++++ b/tests/workflows-test.mjs
+@@ -634,12 +634,17 @@ for (const file of ["copies.yml", "core.yml"]) {
+   ok(jobs.length === 1 && bad.length === 0, `${file}: the copies checks read their base as HEAD^1 of a checkout that holds it, with no fetch that would need a token (#674)`, bad.join(" | "));
+ }
+ 
++// (workflow-tools.sh waits 5 s on the clock before it tries zizmor's install a second time, and each case below fails
++// that install: the stand-ins' own sleep returns at once, since no case guards the wait; #812)
++const noWait = dir => fs.writeFileSync(path.join(dir, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
++
+ // (#1223) the two fetch scripts name the temporary and home folders where they show a failed fetch's log, never write
+ // them out: on a runner on the owner's own computer each holds the account's name
+ if (process.platform !== "win32") {
+   const runnerTemp = scratchDir("fetch-temp-"), home = scratchDir("fetch-home-"), stubs = scratchDir("fetch-stubs-");
+   const fail = `#!/bin/sh\necho "could not write to $PWD/x and $HOME/.cache/x" >&2\necho "args: $*"\nexit 1\n`;
+   for (const name of ["python3", "python", "curl"]) fs.writeFileSync(path.join(stubs, name), fail, { mode: 0o755 });
++  noWait(stubs);
+   for (const script of ["workflow-tools.sh", "lychee.sh"]) {
+     const run = spawnSync("bash", [path.join(core, "scripts", script)], { encoding: "utf8", env: { ...process.env, RUNNER_TEMP: runnerTemp, HOME: home, PATH: `${stubs}:${process.env.PATH}` } });
+     const err = run.stderr || "";
+@@ -657,6 +662,7 @@ w=$(cygpath -w "$PWD"); printf '%s\n' "at $w, $(cygpath -m "$PWD"), $(cygpath -u
+ exit 1
+ `;
+   for (const name of ["python3", "python", "curl"]) fs.writeFileSync(path.join(win, name), forms, { mode: 0o755 });
++  noWait(win);
+   for (const script of ["workflow-tools.sh", "lychee.sh"]) {
+     const run = spawnSync("bash", [path.join(core, "scripts", script)], { encoding: "utf8", env: { ...process.env, RUNNER_TEMP: runnerTemp, HOME: home, PATH: `${win}:${process.env.PATH}` } });
+     const err = (run.stderr || "").toLowerCase(), names = [runnerTemp, home].map(p => path.basename(p).toLowerCase());
+@@ -677,6 +683,7 @@ if (process.platform !== "win32") {
+   fs.writeFileSync(path.join(stubs, "uname"), '#!/bin/sh\ncase $1 in -s) echo "$FAKE_S" ;; -m) echo "$FAKE_M" ;; esac\n', { mode: 0o755 });
+   fs.writeFileSync(path.join(stubs, "curl"), `#!/bin/sh\nfor a in "$@"; do case $a in https://*) echo "$a" >> "${asked}" ;; esac; done\nwhile [ $# -gt 1 ]; do [ "$1" = -o ] && echo tampered > "$2"; shift; done\n`, { mode: 0o755 });
+   for (const name of ["python3", "python"]) fs.writeFileSync(path.join(stubs, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
++  noWait(stubs);
+   const fetched = (s, m) => {
+     fs.rmSync(asked, { force: true });
+     const r = spawnSync("bash", [path.join(core, "scripts", "workflow-tools.sh")], { encoding: "utf8", env: { ...process.env, FAKE_S: s, FAKE_M: m, RUNNER_TEMP: stubs, PATH: `${stubs}:${process.env.PATH}` } });
+-- 
+2.43.0
+
