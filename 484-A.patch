@@ -1,0 +1,36 @@
+From f84ffa80afe1a81a0c7b6194e6875659528c06d6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:20:42 +0000
+Subject: [PATCH] The queue: #484, points 8 to 10 out, built and merged in #684
+
+Points 8 to 10 of #484 merged on 20 November 2026 with #459's points 2 and 3
+(#684): "A game takes each kind that is true of it" and "A game's copy of a
+rule of its kind goes at the sync that brings it" in tasks/game-design.md, the
+question in core-changes/holders.md, "A project's own rules name what holds
+them", read by holders-own.mjs's "about", and "A rule of a game's kind moves to
+the core once a second game needs it" in core-changes/rules.md. The line stayed
+because #484 stays open for points 6, 7 and 11, so --clear never takes it out.
+
+Next: nothing of this line; #441, with #484, points 6 and 7, is the next line on #484.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ QUEUE.md | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/QUEUE.md b/QUEUE.md
+index 7e8e45bb..fb39b77c 100644
+--- a/QUEUE.md
++++ b/QUEUE.md
+@@ -29,7 +29,6 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
+ | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
+ | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
+ | #308, #457 | rule builder; one PR each | |
+-| #484, points 8 to 10 | rule builder | |
+ | #441, with #484, points 6 and 7 | rule builder | |
+ | #355 | builder | #530 |
+ | #542, point 5 | rule builder | #457 |
+-- 
+2.43.0
+

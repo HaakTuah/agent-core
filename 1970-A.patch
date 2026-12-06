@@ -1,0 +1,285 @@
+From 910b7d240cf3f7c951fdcb6cdc336940448da150 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 07:50:50 +0000
+Subject: [PATCH] The outcomes' sample is read whole: the budget is shared, its
+ first pages asked side by side (#1970)
+
+The state report read 3 of its 60 newest merged tasks: the listings and the
+corrections' notes spent the 150 calls first, and the sample took what was left.
+Now what is left after the listings is shared among the three parts in proportion
+to what each asks, the budget is 450 calls (under half the look's token's thousand
+an hour), and the parts' first pages are asked four at a time in a child of
+Node's, so the calls still fit the 90 seconds.
+
+Fixes #1970
+
+Next: open the pull request, then its code and security reviews.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/labels.mjs        |   5 +-
+ scripts/outcomes-read.mjs | 114 ++++++++++++++++++++++++++++++--------
+ tests/outcomes-test.mjs   |  49 +++++++++++++++-
+ 3 files changed, 143 insertions(+), 25 deletions(-)
+
+diff --git a/scripts/labels.mjs b/scripts/labels.mjs
+index 670ea876..6c983300 100644
+--- a/scripts/labels.mjs
++++ b/scripts/labels.mjs
+@@ -314,11 +314,14 @@ export function sinceHere() {
+ // gh's api, as this check calls it: the output, or an Error with gh's words where it fails.
+ export const ghApi = (...a) => { const r = spawnSync("gh", ["api", ...a], { encoding: "utf8", maxBuffer: 1 << 28 }); if (r.status !== 0) throw new Error(`${r.stderr ?? r.error}`.trim()); return r.stdout; };
+ 
++// The route of one page of a list GitHub gives page by page, a hundred rows a page.
++export const pageOf = (route, page = 1) => `${route}${route.includes("?") ? "&" : "?"}per_page=100&page=${page}`;
++
+ // Every row of a list GitHub gives page by page, through `gh` (ghApi's form).
+ export function pagesOf(route, gh = ghApi) {
+   const rows = [];
+   for (let page = 1; page <= 500; page++) {
+-    const got = parseBounded(gh(`${route}${route.includes("?") ? "&" : "?"}per_page=100&page=${page}`) || "[]");
++    const got = parseBounded(gh(pageOf(route, page)) || "[]");
+     if (!Array.isArray(got)) throw new Error(`GitHub gave no list for ${route}`);
+     rows.push(...got);
+     if (got.length < 100) break;
+diff --git a/scripts/outcomes-read.mjs b/scripts/outcomes-read.mjs
+index 2d5a4d04..a804cf86 100644
+--- a/scripts/outcomes-read.mjs
++++ b/scripts/outcomes-read.mjs
+@@ -9,13 +9,14 @@
+ //                                       a fixed span, as the first reading took it, the corrections given as
+ //                                       [{ at, pull, kind }] where they were found by reading, and with
+ //                                       --root <folder> how the code grows in that checkout
++import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { blockingOf, codexFind, otherOf, postedKind } from "./review-record.mjs";
+ import { priced, reading as costOf, sessionOf } from "./core-cost.mjs";
+ import { reading as shapeReading, rulesOf } from "./dose.mjs";
+ import { parseBounded } from "./guards.mjs";
+-import { ghApi, pagesOf } from "./labels.mjs";
++import { ghApi, pageOf, pagesOf } from "./labels.mjs";
+ import { ownText, readOwn } from "./own-read.mjs";
+ import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lines, measure, same, windowOf } from "./outcomes.mjs";
+ import { ownerOf } from "./releases.mjs";
+@@ -29,20 +30,69 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
+ // repository is (the look's token has an hourly limit): the notes on each issue labelled `correction`, the events of
+ // the LEAST newest issues closed as done (for when each joined the queue), and the sample's own reads.
+ //
+-// The look's job stops after five minutes, and its token has an hourly limit: a run of `read` spends at most CALLS of
+-// gh's calls and SECONDS of time (`budget`); the span's two listings must fit in it, or nothing is read, and the
+-// items one by one are read only while it lasts, each line saying how many it read.
+-export const CALLS = 150, SECONDS = 90;
+-export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }) => {
+-  const until = Date.now() + budget.ms;
++// The look's job stops after five minutes, and its token has an hourly limit (a thousand calls for the look's own
++// token): a run of `read` spends at most CALLS of gh's calls and SECONDS of time (`budget`); the span's two listings
++// must fit in it, or nothing is read. What is left is shared among the three parts read item by item, so that none is
++// left another's remainder (#1970): CALLS covers them whole at the core's own pace, over a thousand merges in three
++// months (some 20 calls of listings, LEAST, SAMPLE items of EACH calls and the corrections' notes, as its test reads),
++// and where it does not, each part reads its share, each line saying how many it read. Their first pages are asked
++// AT_ONCE side by side (ghMany), so that the calls fit the time.
++export const CALLS = 450, SECONDS = 90, AT_ONCE = 4, EACH = 5;
++export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }, many = null) => {
++  const until = Date.now() + budget.ms, ahead = new Map();
+   let left = budget.calls;
+-  const spend = (...a) => { if (left <= 0 || Date.now() > until) throw new RangeError("the budget is spent"); left--; return gh(...a); };
+-  spend.left = () => left > 0 && Date.now() <= until;
++  const spend = (...a) => {
++    if (a.length === 1 && ahead.has(a[0])) { const got = ahead.get(a[0]); ahead.delete(a[0]); return got; }
++    if (left <= 0 || Date.now() > until) throw new RangeError("the budget is spent");
++    left--;
++    return gh(...a);
++  };
++  // the calls left, none once the time is spent
++  spend.left = () => (Date.now() <= until ? Math.max(left, 0) : 0);
++  // `routes` asked now, while the budget lasts, through `many` where it is given (side by side), each answer kept for
++  // the call that asks it next; one that failed is asked again then, as any other call.
++  spend.ahead = routes => {
++    const take = [...new Set(routes)].filter(r => !ahead.has(r)).slice(0, spend.left());
++    if (!take.length) return;
++    left -= take.length;
++    const got = many ? many(take, until - Date.now()) : take.map(r => { try { return gh(r); } catch { return null; } });
++    take.forEach((r, i) => { if (typeof got[i] === "string") ahead.set(r, got[i]); });
++  };
+   return spend;
+ };
+ 
++// Each of `routes` asked of gh (`gh api <route>`, no shell), AT_ONCE side by side in a child of Node's own that this
++// run waits for, none begun once `ms` has passed: each answer's text, in the order asked, or null where gh failed or
++// was not asked.
++const SIDE = `import { execFile } from "node:child_process";
++let text = "";
++for await (const c of process.stdin) text += c;
++const { routes, at, until } = JSON.parse(text), out = routes.map(() => null);
++let next = 0;
++const lane = () => new Promise(done => {
++  const i = next++;
++  if (i >= routes.length || (until !== null && Date.now() >= until)) return done(false);
++  execFile("gh", ["api", routes[i]], { maxBuffer: 1 << 28 }, (e, got) => { out[i] = e ? null : got; done(true); });
++});
++await Promise.all(Array.from({ length: at }, async () => { while (await lane()); }));
++process.stdout.write(JSON.stringify(out));`;
++export function ghMany(routes, given = Infinity, at = AT_ONCE) {
++  const finite = Number.isFinite(given), ms = Math.max(0, given);
++  const r = spawnSync(process.execPath, ["--input-type=module", "-e", SIDE], { input: JSON.stringify({ routes, at, until: finite ? Date.now() + ms : null }), encoding: "utf8", maxBuffer: 1 << 30, ...(finite ? { timeout: ms + 60e3 } : {}) });
++  try { const got = JSON.parse(r.stdout); if (Array.isArray(got) && got.length === routes.length) return got; } catch { /* (none read: each is asked again one by one) */ }
++  return routes.map(() => null);
++}
++
++// The routes an item's reads list: one place for the reads and for what is asked ahead of them.
++const route = {
++  notes: (repo, n) => `repos/${repo}/issues/${n}/comments`,
++  events: (repo, n) => `repos/${repo}/issues/${n}/events`,
++  lines: (repo, n) => `repos/${repo}/pulls/${n}/comments`,
++  commits: (repo, n) => `repos/${repo}/pulls/${n}/commits`,
++};
++
+ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, budget = undefined) {
+-  const gh = spending(ghRaw, budget);
++  const gh = spending(ghRaw, budget, ghRaw === ghApi ? ghMany : null);
+   const iso = new Date(from).toISOString().replace(/\.\d{3}Z$/u, "Z");
+   const pulls = [];
+   // (newest updated first: a pull request merged in the span was updated in it, however long before it was opened)
+@@ -52,8 +102,8 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi,
+     if (rows.length < 100 || rows.every(p => String(p.updated_at) < iso)) break;
+   }
+   const issues = pagesOf(`repos/${repo}/issues?state=all&since=${iso}`, gh).filter(i => !i.pull_request);
+-  const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh).map(c => ({ issue: n, at: c.created_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
+-  const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
++  const notes = n => pagesOf(route.notes(repo, n), gh).map(c => ({ issue: n, at: c.created_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
++  const events = n => pagesOf(route.events(repo, n), gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
+   return gather({ repo, owner, to, pulls, issues, notes, events, gh });
+ }
+ 
+@@ -68,18 +118,38 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
+   const { merged, reverts } = merges(repo, pulls, labelled);
+   const done = issues.filter(i => i.state === "closed" && i.state_reason === "completed");
+   const bugs = done.filter(i => labelled.get(i.number).includes("bug")).map(i => ({ at: i.created_at, closed: i.closed_at }));
+-  // (item by item while the budget lasts: the corrections' notes first, then the queue's events of the LEAST newest
+-  // issues closed as done, one call each, then the sample, several each)
+-  const comments = whileLeft(issues.filter(i => labelled.get(i.number).includes(LABEL)), i => notes(i.number), gh).flat();
+-  const queued = whileLeft(newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST), i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), gh).filter(q => q.joined);
+-  const sample = whileLeft(newest(merged.filter(p => Date.parse(p.when) < to), "when"), p => sampled(p, { repo, owner, gh, notes, events }), gh);
++  // (item by item, each part within its share: the corrections' notes, one call each, of those with any; the queue's
++  // events of the LEAST newest issues closed as done, one each; and the sample, EACH each, its four lists and about one
++  // check; the sample, read last, also takes what the others left)
++  const fixes = issues.filter(i => labelled.get(i.number).includes(LABEL) && i.comments !== 0);
++  const last = newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST);
++  const recent = newest(merged.filter(p => Date.parse(p.when) < to), "when");
++  const [a, b] = shares(gh, [
++    { items: fixes, each: 1, routes: i => [route.notes(repo, i.number)] },
++    { items: last, each: 1, routes: i => [route.events(repo, i.number)] },
++    { items: recent, each: EACH, routes: p => [route.notes(repo, p.number), route.lines(repo, p.number), route.events(repo, p.number), route.commits(repo, p.number)] },
++  ]);
++  const comments = whileLeft(fixes, i => notes(i.number), gh, a).flat();
++  const queued = whileLeft(last, i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), gh, b).filter(q => q.joined);
++  const sample = whileLeft(recent, p => sampled(p, { repo, owner, gh, notes, events }), gh);
+   return { merged, reverts, queued, bugs, sample, corrections: corrections(issues, comments, owner) };
+ }
+ 
+-// Each of `items` read by `one` while the budget of `gh` (spending's) lasts; an item the budget ran out within is left out.
+-function whileLeft(items, one, gh) {
++// How many items of each of `parts` ({ items, each: the calls an item asks, routes: the lists an item reads }) are
++// read: every one where the calls left of `gh` (spending's) cover all the parts whole, else each part's share of them,
++// in proportion to the calls it asks whole (#1970). The first pages of what each part is to read are asked ahead.
++function shares(gh, parts) {
++  const left = gh?.left ? gh.left() : Infinity, asks = parts.map(p => p.items.length * p.each), all = asks.reduce((s, n) => s + n, 0);
++  const most = parts.map((p, i) => (all <= left ? p.items.length : Math.floor((left * asks[i]) / all / p.each)));
++  gh?.ahead?.(parts.flatMap((p, i) => p.items.slice(0, most[i]).flatMap(p.routes)).map(r => pageOf(r)));
++  return most;
++}
++
++// Each of the first `most` of `items` read by `one` while the budget of `gh` (spending's) lasts; an item the budget ran
++// out within is left out.
++function whileLeft(items, one, gh, most = Infinity) {
+   const out = [];
+-  for (const item of items) {
++  for (const item of items.slice(0, most)) {
+     if (gh?.left && !gh.left()) break;
+     try { out.push(one(item)); } catch (e) { if (e instanceof RangeError) break; throw e; }
+   }
+@@ -99,10 +169,10 @@ function merges(repo, pulls, labelled) {
+ // One pull request of the sample: its events (its comments, those on its lines, GitHub's events and its commits), and
+ // each commit after it was ready by cause.
+ function sampled(p, { repo, owner, gh, notes, events }) {
+-  const lines = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/comments`, gh).map(c => ({ at: c.created_at, user: c.user, body: c.body ?? "", in_reply_to_id: c.in_reply_to_id ?? null })) : [];
++  const lines = gh ? pagesOf(route.lines(repo, p.number), gh).map(c => ({ at: c.created_at, user: c.user, body: c.body ?? "", in_reply_to_id: c.in_reply_to_id ?? null })) : [];
+   const mine = [...notes(p.number), ...lines], own = events(p.number);
+   const ready = own.filter(e => e.event === "ready_for_review" && e.at <= p.when).map(e => e.at).sort().at(-1) ?? p.created;
+-  const commits = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/commits`, gh).map(c => ({ sha: c.sha, at: c.commit?.committer?.date, base: (c.parents ?? []).length > 1 })) : [];
++  const commits = gh ? pagesOf(route.commits(repo, p.number), gh).map(c => ({ sha: c.sha, at: c.commit?.committer?.date, base: (c.parents ?? []).length > 1 })) : [];
+   const found = mine.filter(c => codexFind(c) || (same(c.user?.login, owner) && ["security", "code", "design"].includes(postedKind(c.body)) && ((blockingOf(c.body) ?? 0) + (otherOf(c.body) ?? 0)) > 0)).map(c => c.at);
+   const after = [];
+   commits.forEach((c, i) => {
+diff --git a/tests/outcomes-test.mjs b/tests/outcomes-test.mjs
+index 426737cf..139489e1 100644
+--- a/tests/outcomes-test.mjs
++++ b/tests/outcomes-test.mjs
+@@ -11,7 +11,7 @@ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { mended } from "../scripts/mend.mjs";
+ import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
+-import { CALLS, firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
++import { AT_ONCE, CALLS, firstOf, gather, ghMany, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
+ import { body, countsFrom } from "../scripts/state-report.mjs";
+ import { scratchDir } from "../scripts/scratch-core.mjs";
+ 
+@@ -158,7 +158,52 @@ ok(/^- Not read: the pull requests and issues of the months to 2026-10 took more
+   "where the listings alone pass the budget, nothing is read, and the line says why");
+ const spend = spending(() => "[]", { calls: 2, ms: 60e3 });
+ spend(); spend();
+-ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS <= 200, "the budget refuses the call past it");
++ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS <= 500, "the budget refuses the call past it, and spends at most half the look's token's thousand calls an hour");
++const ahead = [], asked = spending(r => { ahead.push(r); return `one ${r}`; }, { calls: 5, ms: 60e3 }, routes => routes.map(r => (r === "bad" ? null : `many ${r}`)));
++asked.ahead(["a", "bad", "a"]);
++ok(asked.left() === 3 && asked("a") === "many a" && asked.left() === 3 && asked("bad") === "one bad" && asked.left() === 2 && asked("a") === "one a" && ahead.join() === "bad,a",
++  "what is asked ahead is paid once and answered once, and one that failed is asked again when it is called");
++
++// (a repository of the issue's pace, #1970: over a thousand merges in three months, each of the 60 newest with a check
++// failed before a commit after it was ready, 50 corrections with notes, and 400 issues closed as done, all queued)
++const day = n => new Date(Date.parse("2026-08-01T00:00:00Z") + n * 3600e3).toISOString().replace(/\.\d{3}Z$/u, "Z");
++const busy = { pulls: [], issues: [] };
++for (let n = 1; n <= 1100; n++) busy.pulls.push({ number: 10000 + n, merged_at: day(2 * n + 1), created_at: day(2 * n), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" });
++for (let n = 1; n <= 50; n++) busy.issues.push({ number: 100 + n, state: "open", created_at: day(n), labels: [{ name: "correction" }], user: { login: "o" }, body: "Correction: misread", comments: 1 });
++for (let n = 1; n <= 400; n++) busy.issues.push({ number: 1000 + n, state: "closed", state_reason: "completed", created_at: day(n), closed_at: day(n + 5), labels: [{ name: "queued" }], user: { login: "o" }, body: "", comments: 0 });
++const busyGh = (pulls, issues) => route => {
++  const page = Number(/[?&]page=(\d+)/u.exec(route)?.[1] ?? 1), paged = rows => JSON.stringify(rows.slice((page - 1) * 100, page * 100));
++  if (/\/pulls\?state=all/u.test(route)) return paged([...pulls].reverse());
++  if (/\/issues\?state=all/u.test(route)) return paged(issues);
++  if (/\/issues\/1\d{3}\/events/u.test(route)) return paged([{ event: "labeled", created_at: day(1), label: { name: "queued" } }]);
++  if (/\/issues\/1\d\d\/comments/u.test(route)) return paged([{ created_at: day(3), user: { login: "o" }, body: "Correction: looks wrong" }]);
++  const pr = /\/pulls\/(\d+)\/commits/u.exec(route);
++  if (pr) { const p = pulls.find(x => x.number === Number(pr[1])); return paged([{ sha: `s${pr[1]}`, commit: { committer: { date: p.created_at.replace(":00:00Z", ":10:00Z") } }, parents: [{}] }, { sha: `t${pr[1]}`, commit: { committer: { date: p.created_at.replace(":00:00Z", ":20:00Z") } }, parents: [{}] }]); }
++  if (/\/check-runs/u.test(route)) return JSON.stringify({ check_runs: [{ conclusion: "failure" }] });
++  return "[]";
++};
++let busySpent = 0;
++const whole = read("o/r", Date.parse("2026-08-01T00:00:00Z"), Date.parse("2026-11-01T00:00:00Z"), "o", route => { busySpent++; return busyGh(busy.pulls, busy.issues)(route); });
++ok(whole.sample.length === 60 && whole.sample.every(p => p.after.join() === "neither,check") && whole.queued.length === LEAST && whole.corrections.length === 100 && busySpent <= CALLS,
++  "at the core's own pace the budget reads the sample whole, the queue's LEAST and every correction's notes (#1970)", `${whole.sample.length} sampled, ${whole.queued.length} queued, ${whole.corrections.length} corrections, ${busySpent} calls`);
++// (the same with three times the corrections and a budget of 150: no part is left another's remainder)
++const many = { pulls: busy.pulls, issues: [...busy.issues, ...Array.from({ length: 100 }, (_, i) => ({ number: 300 + i, state: "open", created_at: day(i), labels: [{ name: "correction" }], user: { login: "o" }, body: "", comments: 2 }))] };
++let tightSpent = 0;
++const tight = read("o/r", Date.parse("2026-08-01T00:00:00Z"), Date.parse("2026-11-01T00:00:00Z"), "o", route => { tightSpent++; return busyGh(many.pulls, many.issues)(route); }, { calls: 150, ms: 60e3 });
++ok(tight.sample.length >= 15 && tight.queued.length >= 5 && tightSpent <= 150, "where the budget covers no part whole, each reads its share: the sample is not left the remainder of the corrections' notes",
++  `${tight.sample.length} sampled, ${tight.queued.length} queued, ${tightSpent} calls`);
++
++// (ghMany through a gh of the test's own, first on the PATH: each answer in the order asked, a failure as null, and
++// none begun once the time is spent)
++const fake = scratchDir("outcomes-gh-");
++fs.writeFileSync(path.join(fake, "gh"), "#!/bin/sh\n[ \"$2\" = fail ] && exit 1\nprintf '%s' \"$2\"\n", { mode: 0o755 });
++const pathWas = process.env.PATH;
++process.env.PATH = `${fake}${path.delimiter}${pathWas}`;
++const side = ghMany(["r1", "fail", "r3", "r4", "r5", "r6", "r7", "r8"], 60e3), none = ghMany(["r1", "r2"], 0);
++process.env.PATH = pathWas;
++fs.rmSync(fake, { recursive: true, force: true });
++ok(side.join() === "r1,,r3,r4,r5,r6,r7,r8" && side[1] === null && AT_ONCE > 1, "the first pages are asked side by side, each answer in its place, a failure as none", JSON.stringify(side));
++ok(none.every(x => x === null), "none is begun once the time is spent");
+ const tmp = scratchDir("outcomes-");
+ fs.mkdirSync(path.join(tmp, "reports"));
+ fs.writeFileSync(path.join(tmp, FIRST), "[".repeat(20000) + "]".repeat(20000));
+-- 
+2.43.0
+
