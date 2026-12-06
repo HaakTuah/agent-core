@@ -553,23 +553,24 @@ const givenTo = (rest, [apart, joined], short, roles = apiRoles(rest)) => rest.f
   if (m) return short.includes(m[1]) ? [m[2] || valueOf(rest, roles, k)] : [];
   return apart.test(x) ? [valueOf(rest, roles, k)] : joined.exec(x)?.slice(1) ?? [];
 });
-const apiWrites = (rest, method = givenTo(rest, METHOD, "X").at(-1)) => method !== undefined ? !/^get$/iu.test(method) : givenTo(rest, FIELD, "fF").length > 0 || rest.some(x => /^--input(?:=|$)/u.test(x));
+const apiWrites = (rest, roles = apiRoles(rest), method = givenTo(rest, METHOD, "X", roles).at(-1)) => method !== undefined ? !/^get$/iu.test(method)
+  : givenTo(rest, FIELD, "fF", roles).length > 0 || rest.some(x => /^--input(?:=|$)/u.test(x));
 const apiRoutes = (rest, roles = apiRoles(rest)) => rest.filter((_, k) => roles[k] === "route");
 const looseRoute = (route, read, at = route.search(/[$`*?[]/u)) => /(?:^|\/)\.\.(?:\/|$)/u.test(read) || (at >= 0 && !kindFixed(route.slice(0, at)));
 const COMMITS_ON = t => /createCommitOnBranch/iu.test(t);
-const graphqlCommits = (rest, query = givenTo(rest, FIELD, "fF").filter(x => /^query=/u.test(x)).map(x => x.slice(6))) => rest.some(x => /^--input(?:=|$)/u.test(x))
-  || query.some(q => q.startsWith("@") || /[$`]/u.test(q)) || givenTo(rest, FIELD, "fF").some(f => /[$`]/u.test(f.split("=")[0]))
+const graphqlCommits = (rest, roles = apiRoles(rest), fields = givenTo(rest, FIELD, "fF", roles), query = fields.filter(x => /^query=/u.test(x)).map(x => x.slice(6))) => rest.some(x => /^--input(?:=|$)/u.test(x))
+  || query.some(q => q.startsWith("@") || /[$`]/u.test(q)) || fields.some(f => /[$`]/u.test(f.split("=")[0]))
   || [...query, ...rest].some(x => readsAs(x).some(COMMITS_ON));
 // (a gh api call's words with each `$` and backtick the shell keeps as written set apart, so a query's own variables,
 // `'query=query($n:String!){…}'`, read as no fill; a word not read by wordsOf keeps them)
 const keptOf = (words, from) => words.slice(from).map((x, k) => (words.fills?.has(from + k) ?? true) ? x : x.replace(/[$`]/gu, "\u0002"));
-const apiCommits = (rest, kept = rest, [unread, any, tail] = [false, false, false], roles = apiRoles(rest), routes = apiRoutes(rest, roles)) => (unread && (apiWrites(rest) || !routes.length))
+const apiCommits = (rest, kept = rest, [unread, any, tail] = [false, false, false], roles = apiRoles(rest), routes = apiRoutes(rest, roles)) => (unread && (apiWrites(rest, roles) || !routes.length))
   || (tail && (!routes.length || routes.some(r => routeMayCommit(r, routeOf(r))))) || ((unread || any) && routes.some(r => /^graphql$/iu.test(routeOf(r))))
-  || routes.some(route => routeCommits(rest, kept, route));
+  || routes.some(route => routeCommits(rest, kept, route, roles));
 // (whether a route may reach what commits on the host by some method: graphql, a file's contents or git's objects)
 const routeMayCommit = (route, read) => /^graphql$/iu.test(read) || looseRoute(route, read) || HOST_ROUTE.test(read);
-const routeCommits = (rest, kept, route, read = routeOf(route)) => /^graphql$/iu.test(read) ? graphqlCommits(kept)
-  : apiWrites(rest) && (looseRoute(route, read) || HOST_ROUTE.test(read));
+const routeCommits = (rest, kept, route, roles = apiRoles(rest), read = routeOf(route)) => /^graphql$/iu.test(read) ? graphqlCommits(kept, roles)
+  : apiWrites(rest, roles) && (looseRoute(route, read) || HOST_ROUTE.test(read));
 // (git's command word, plain: none, one of PLAIN_SUBS, or one not git's own, which only an alias or a program an
 // earlier command set up can take, as pushesIn reads it)
 const plainSub = sub => sub === undefined || PLAIN_SUBS.has(sub) || !OWN.has(sub.split(",")[0]);
