@@ -1,0 +1,678 @@
+From f35d68d30186596d509b6041deeca378eca288f1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 09:32:18 +0000
+Subject: [PATCH 1/2] Split tests/nuget-gate-test.mjs into three files, one for
+ each reader (#1326)
+
+The whole job of nuget.yml goes to nuget-gate-job-test.mjs. The look on a
+stand-in for dotnet goes to nuget-gate-stand-in-test.mjs. The look on
+scratch pull requests stays in nuget-gate-test.mjs, now 16.7 KB, so its
+"past" line goes from .github/sizes.json. The constants the files share
+move word for word into scripts/nuget-gate-scratch.mjs. The same 47
+assertions pass, identical line for line.
+
+Fixes #1326
+
+Next: open the pull request with this description, ask its reviews.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .github/shape-baseline.json        |   8 +-
+ .github/sizes.json                 |   1 -
+ inventory/checks/190-nuget.md      |   3 +-
+ scripts/nuget-gate-scratch.mjs     |  36 ++++++-
+ tests/mend-test.mjs                |   2 +-
+ tests/nuget-gate-job-test.mjs      |  68 ++++++++++++
+ tests/nuget-gate-network-test.mjs  |   4 +-
+ tests/nuget-gate-stand-in-test.mjs |  89 ++++++++++++++++
+ tests/nuget-gate-test.mjs          | 164 +++--------------------------
+ tests/parts.json                   |   2 +
+ 10 files changed, 216 insertions(+), 161 deletions(-)
+ create mode 100644 tests/nuget-gate-job-test.mjs
+ create mode 100644 tests/nuget-gate-stand-in-test.mjs
+
+diff --git a/.github/shape-baseline.json b/.github/shape-baseline.json
+index 0e6c0bef..6299cec7 100644
+--- a/.github/shape-baseline.json
++++ b/.github/shape-baseline.json
+@@ -165,7 +165,10 @@
+     "not run: tests/npm-mend-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the refusal's case runs on Linux alone, as checks-test.mjs's does (a platform).",
+     "not run: tests/nuget-fetch-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the real package is fetched from nuget.org, so that case does not run where nuget.org cannot be reached (a host).",
+     "not run: tests/nuget-gate-network-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the whole job needs a .NET SDK (a tool).",
+-    "not run: tests/nuget-gate-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; NuGet's own word needs a .NET SDK, the links a machine that lets the test make them, and the stand-ins for dotnet are shell scripts, not run on Windows (a tool, a platform).",
++    "not run: tests/nuget-gate-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; NuGet's own word needs a .NET SDK, and the links a machine that lets the test make them (a tool, a platform).",
++    "not run: tests/nuget-gate-job-test.mjs -> not run:": "#1326: split from nuget-gate-test.mjs, whose entry stood: the whole job's cases on the SDK need a .NET SDK, and the stand-in for dotnet that lacks the SDK band is a shell script, not run on Windows (a tool, a platform).",
++    "not run: tests/nuget-gate-stand-in-test.mjs -> not run:": "#1326: split from nuget-gate-test.mjs, whose entry stood: the stand-ins for dotnet are shell scripts, not run on Windows (a platform).",
++    "process: tests/nuget-gate-stand-in-test.mjs -> node:child_process": "#1326: split from nuget-gate-test.mjs, whose entry stood: what it guards is scripts/nuget-look.sh run with bash as checks.mjs runs it, on a stand-in for dotnet, read by what it writes to GITHUB_OUTPUT and prints, which only a run of the script shows.",
+     "not run: tests/nuget-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; a checkout in another encoding needs a git that writes one, which not every machine's does (a tool).",
+     "not run: tests/pure-sync-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the link needs a machine that lets the test make links, which Windows without that right does not (a platform).",
+     "not run: tests/rules-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the links need a machine that lets the test make links, which Windows without that right does not (a platform).",
+@@ -208,6 +211,8 @@
+     "not run: tests/npm-mend-test.mjs -> not run:": true,
+     "not run: tests/nuget-fetch-test.mjs -> not run:": true,
+     "not run: tests/nuget-gate-network-test.mjs -> not run:": true,
++    "not run: tests/nuget-gate-job-test.mjs -> not run:": true,
++    "not run: tests/nuget-gate-stand-in-test.mjs -> not run:": true,
+     "not run: tests/nuget-gate-test.mjs -> not run:": true,
+     "not run: tests/nuget-test.mjs -> not run:": true,
+     "not run: tests/pure-sync-test.mjs -> not run:": true,
+@@ -304,6 +309,7 @@
+     "process: tests/npm-mend-test.mjs -> node:child_process": true,
+     "process: tests/npm-once-test.mjs -> node:child_process": true,
+     "process: tests/nuget-fetch-test.mjs -> node:child_process": true,
++    "process: tests/nuget-gate-stand-in-test.mjs -> node:child_process": true,
+     "process: tests/nuget-gate-test.mjs -> node:child_process": true,
+     "process: tests/nuget-test.mjs -> node:child_process": true,
+     "process: tests/offline-test.mjs -> node:child_process": true,
+diff --git a/.github/sizes.json b/.github/sizes.json
+index 9c7689b5..ae4a1bbc 100644
+--- a/.github/sizes.json
++++ b/.github/sizes.json
+@@ -24,7 +24,6 @@
+     "scripts/copies.mjs": { "mark": 34376, "why": "the question of a split is asked in #1102" },
+     "scripts/mutation-tools.mjs": { "mark": 23365, "why": "the question of a split is asked in #1253" },
+     "tests/mutation-tools-test.mjs": { "mark": 20863, "why": "the question of a split is asked in #1253" },
+-    "tests/nuget-gate-test.mjs": { "mark": 21798, "why": "the question of a split is asked in #1326" },
+     "tests/steps-write-test.mjs": { "mark": 27675, "why": "the question of a split is asked in #1253" },
+     "tests/stryker-test.mjs": { "mark": 24074, "why": "One script's tests, read by their headings (---- … ----) and found by searching; the runs with Stryker itself share the scratch repository the cases beside them build, so a split would have a reader open two files where one does now" },
+     "tests/converge-test.mjs": { "mark": 22202, "why": "the question of a split is asked in #1283" },
+diff --git a/inventory/checks/190-nuget.md b/inventory/checks/190-nuget.md
+index 5c09b3f1..8d790e93 100644
+--- a/inventory/checks/190-nuget.md
++++ b/inventory/checks/190-nuget.md
+@@ -1,5 +1,6 @@
+ - `scripts/nuget.mjs`, `scripts/nuget-fetch.mjs`, `scripts/nuget-look.sh`, `.github/workflows/nuget.yml`,
+-  `tests/nuget-gate-test.mjs`, `tests/nuget-gate-network-test.mjs`, `scripts/nuget-gate-scratch.mjs`: for a .NET project, every package one exact version under a licence on the list, each
++  `tests/nuget-gate-test.mjs`, `tests/nuget-gate-job-test.mjs`, `tests/nuget-gate-stand-in-test.mjs`,
++  `tests/nuget-gate-network-test.mjs`, `scripts/nuget-gate-scratch.mjs`: for a .NET project, every package one exact version under a licence on the list, each
+   read from a package fetched before the pull request's build files run. *Runs:* any session with the .NET SDK, and the
+   runners. *Else:* nuget-license (a .NET tool that holds packages to a list of licences), kept; `dotnet list package
+   --include-transitive --format json`, kept, for the packages; dotnet-project-licenses, dropped on fact: its last
+diff --git a/scripts/nuget-gate-scratch.mjs b/scripts/nuget-gate-scratch.mjs
+index 5f9c2b87..7993acdd 100644
+--- a/scripts/nuget-gate-scratch.mjs
++++ b/scripts/nuget-gate-scratch.mjs
+@@ -1,7 +1,9 @@
+-// The scratch of the NuGet check's tests (nuget-gate-test.mjs, nuget-gate-network-test.mjs): a folder of its own, the
+-// environment of every call (a home of its own, no runner or host variable, the core's packages installed from a copy of
+-// the machine's npm cache so no registry is asked of: #772), git, whether there is a .NET SDK and the target framework it
+-// names, the project file the tests write, and `whole(files, start)`, the whole job of .github/workflows/nuget.yml run as
++// The scratch of the NuGet check's tests (nuget-gate-test.mjs, nuget-gate-job-test.mjs, nuget-gate-stand-in-test.mjs,
++// nuget-gate-network-test.mjs): a folder of its own, the environment of every call (a home of its own, no runner or host
++// variable, the core's packages installed from a copy of the machine's npm cache so no registry is asked of: #772), git,
++// whether there is a .NET SDK and the target framework it names, the project file the tests write, the files of the
++// project the look's tests start from (START, its lock file LOCK) and the build files they share (EMPTY, FLAGGED, ADDS),
++// and `whole(files, start)`, the whole job of .github/workflows/nuget.yml run as
+ // GitHub runs it (scripts/workflow-run.mjs) on a project that holds the core as core/, with `start` written first and
+ // `files` as the pull request's change. Tests only. Git, the .NET SDK, npm and Node's own modules.
+ import { execFileSync, spawnSync } from "node:child_process";
+@@ -11,6 +13,30 @@ import { coreText } from "./own-read.mjs";
+ import { runWorkflow } from "./workflow-run.mjs";
+ import { npmCacheCopy, root, scratchDir } from "./scratch-core.mjs";
+ 
++export const EMPTY = "<Project>\n</Project>\n";
++// (a build file that asks for a package only where a text file it reads says so: what the first look's listing cannot
++// name, since only a build's own evaluation reads it, and NuGet's own word sees)
++export const FLAGGED = "<Project>\n  <PropertyGroup>\n    <Flag>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)build/flag.txt').Trim())</Flag>\n  </PropertyGroup>\n  <ItemGroup Condition=\"'$(Flag)' == 'yes'\">\n    <PackageReference Include=\"Serilog\" Version=\"4.0.0\" />\n  </ItemGroup>\n</Project>\n";
++export const ADDS = '<Project>\n  <ItemGroup>\n    <PackageReference Include="Serilog" Version="4.0.0" />\n  </ItemGroup>\n</Project>\n';
++
++// The files of the project the look's tests start from (START), its lock file (LOCK) locking one real package for `tfm`.
++function lookStart(tfm, project) {
++  const LOCK = `${JSON.stringify({ version: 1, dependencies: { [tfm]: { "Newtonsoft.Json": { type: "Direct", requested: "[13.0.3, )", resolved: "13.0.3", contentHash: "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ==" } } } }, null, 2)}\n`;
++  const START = {
++    "README.md": "# A project\n",
++    "src/App/App.csproj": project(),
++    "src/App/Program.cs": "System.Console.WriteLine(1);\n",
++    "src/App/packages.lock.json": LOCK,
++    "build/deps.xml": EMPTY,
++    "checks/licences.json": '{ "audit": "checks/audit.json", "nuget": { "ships": ["src/App/packages.lock.json"], "tools": [], "sources": ["https://example.invalid/v3/index.json", "local-packages/"] } }\n',
++    "checks/audit.json": '{ "entries": [] }\n',
++    "local-packages/readme.txt": "packages\n",
++    ".github/workflows/nuget.yml": "name: nuget\n",
++    ".github/workflows/restore.yml": "name: restore\n",
++  };
++  return { LOCK, START };
++}
++
+ export function nugetScratch(prefix) {
+   const workflow = coreText(".github/workflows/nuget.yml");
+   const tmp = scratchDir(prefix);
+@@ -58,5 +84,5 @@ export function nugetScratch(prefix) {
+     const out = job.steps.map(x => x.out).join("");
+     return { job, passed: job.passed, ran: [...out.matchAll(/^== (.+)$/gm)].map(m => m[1].trim()), out };
+   };
+-  return { tmp, env, git, sdk, tfm, project, whole, version };
++  return { tmp, env, git, sdk, tfm, project, whole, version, ...lookStart(tfm, project) };
+ }
+diff --git a/tests/mend-test.mjs b/tests/mend-test.mjs
+index 984af161..84fc0eb5 100644
+--- a/tests/mend-test.mjs
++++ b/tests/mend-test.mjs
+@@ -226,7 +226,7 @@ const CHECKS = {
+   ".github/workflows/pr-description.yml": "tests/core-path-hooks-test.mjs",
+   ".github/workflows/signatures.yml": "tests/core-path-hooks-test.mjs",
+   ".github/workflows/versions.yml": "tests/core-path-hooks-test.mjs",
+-  ".github/workflows/nuget.yml": "tests/nuget-gate-test.mjs",
++  ".github/workflows/nuget.yml": "tests/nuget-gate-job-test.mjs",
+   ".github/workflows/personal-terms.yml": "tests/personal-terms-test.mjs",
+   // (its gate fails on a draft, saying the mend, since a required check whose job is skipped passes; #733)
+   ".github/workflows/tests.yml": "tests/workflows-test.mjs",
+diff --git a/tests/nuget-gate-job-test.mjs b/tests/nuget-gate-job-test.mjs
+new file mode 100644
+index 00000000..1cd7ce48
+--- /dev/null
++++ b/tests/nuget-gate-job-test.mjs
+@@ -0,0 +1,68 @@
++// Checks the whole job of the NuGet check, .github/workflows/nuget.yml, whose steps scripts/checks.mjs holds, run as
++// GitHub runs it (scripts/workflow-run.mjs) on a scratch project with no package that holds the core as core/
++// (nuget-gate-scratch.mjs, whole()): where the project asks for a package its lock file does not hold, the read before
++// the restore runs first wherever the first look restored or named an imported file, and the restore fails the job,
++// with its mend; on a stand-in for dotnet that says the machine lacks the SDK band global.json pins, the restore reads
++// as not run, with a mend for the host's runners and one for any other machine (#1361, point 10; #1435). The one case
++// where the restore must succeed, which asks NuGet's own registry, is nuget-gate-network-test.mjs's, in the part network
++// (#772). The whole job installs the core's packages from a copy of the machine's npm cache, made as the test starts,
++// so it reaches no registry (#772). The cases on the .NET SDK where there is one (always on GitHub's runners), the
++// stand-in's on Linux and macOS. Git, bash, jq, the .NET SDK, npm and Node's own modules.
++//
++//   node tests/nuget-gate-job-test.mjs
++import fs from "node:fs";
++import path from "node:path";
++import { mended } from "../scripts/mend.mjs";
++import { unrunWhy } from "../scripts/check-calls.mjs";
++import { ADDS, EMPTY, FLAGGED, nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
++import { tally } from "../scripts/scratch-core.mjs";
++
++const { ok, done } = tally();
++const { tmp, env, sdk, project, whole } = nugetScratch("nuget-gate-job-test-");
++
++// the whole job, its restore and its check run as GitHub runs them, on a project that holds the core as core/
++if (!sdk) console.log("not run: the whole job on the SDK: no .NET SDK here");
++else {
++  const FETCH = "Every locked package and tool, fetched before the restore and held to its list";
++  // (where the first look itself restored, which it does only where nothing it reads changed from the base, the read
++  // before the restore runs all the same, before the check's own restore)
++  const bare = project("").replace(/  <ItemGroup>[\s\S]*?<\/ItemGroup>\n/, "");
++  // (a text file a build file reads, which only NuGet's own word sees: any project file, whatever brings it in, the first
++  // look names by itself)
++  const built = whole({ "build/flag.txt": "yes\n" }, { "Directory.Build.props": FLAGGED, "build/flag.txt": "no\n" });
++  ok(!built.passed && /NU1004/.test(built.out) && built.ran.includes(FETCH) && built.ran.indexOf(FETCH) < built.ran.indexOf("Restore each project file from its lock file alone") && !built.out.includes("is left out"), "where the first look restored, the read before the restore still runs before the check's restore, and the restore fails what no lock file holds", built.out.slice(-1500));
++  const imported = whole({ "build/deps.xml": ADDS }, { "src/App/App.csproj": bare.replace("<PropertyGroup>", '<Import Project="..\\..\\build\\deps.xml" />\n  <PropertyGroup>'), "build/deps.xml": EMPTY });
++  ok(!imported.passed && /NU1004/.test(imported.out) && imported.ran.includes(FETCH) && imported.ran.indexOf(FETCH) < imported.ran.indexOf("Restore each project file from its lock file alone") && imported.out.includes("build/deps.xml"), "where only an imported file changed, the first look names it, so the read before the restore runs, and the restore fails what no lock file holds", imported.out.slice(-1500));
++  const stale = whole({ "src/App/App.csproj": project("") });
++  ok(!stale.passed && /NU1004/.test(stale.out) && /A restore from a lock file failed .*\. Mend: /.test(stale.out) && mended(stale.out), "and where the project asks for a package its lock file does not hold, the restore fails the job", stale.out);
++}
++
++// the whole job on a machine without the SDK band the project's global.json pins (a stand-in for dotnet that says so): the
++// restore is not run, the machine's fault, and the job says what it lacks with its mend, not that a lock file failed
++if (process.platform === "win32") console.log("not run: the job without the SDK band: the stand-in for dotnet is a shell script");
++else {
++  const bin = path.join(tmp, "no-band");
++  fs.mkdirSync(bin);
++  fs.writeFileSync(path.join(bin, "dotnet"), '#!/bin/sh\necho "A compatible .NET SDK was not found." >&2\necho "Requested SDK version: 1.0.100"\nexit 1\n', { mode: 0o755 });
++  const kept = env.PATH;
++  env.PATH = `${bin}${path.delimiter}${kept}`;
++  const lacked = whole({ "README.md": "# More\n" });
++  env.PATH = kept;
++  ok(!lacked.passed && lacked.out.includes("The restores could not run: this machine has no .NET SDK that the global.json here accepts") && /could not run here, since this machine lacks the \.NET SDK band the global\.json names: Restore each project file from its lock file alone\. Mend: /.test(lacked.out) && mended(lacked.out) && !lacked.out.includes("A restore from a lock file failed"),
++    "a machine without the SDK band global.json pins leaves the restore not run, saying what it lacks with its mend, and no lock file is said to have failed", lacked.out.slice(-1500));
++  ok(unrunWhy(lacked.job) === "it needs the .NET SDK band the global.json names, which this machine lacks", "and the job, as check.mjs replays it, is unrun for that band, read from the words checks.mjs itself prints (#1435, point 1)", String(unrunWhy(lacked.job)));
++  // (#1435, point 2: on the host's own runners the job is already where it is to be run, so the mend names the pull request's
++  // own global.json, not another machine; anywhere else it asks the band installed)
++  env.PATH = `${bin}${path.delimiter}${kept}`;
++  env.RUNNER_ENVIRONMENT = "github-hosted";
++  const hosted = whole({ "README.md": "# More\n" });
++  env.RUNNER_ENVIRONMENT = "self-hosted";
++  const own = whole({ "README.md": "# More\n" });
++  delete env.RUNNER_ENVIRONMENT;
++  env.PATH = kept;
++  ok(/lacks the \.NET SDK band the global\.json names: .*Mend: this job already runs on the host's runners, so the likely cause is this pull request's own global\.json/.test(hosted.out) && !hosted.out.includes("or run the job where it is")
++    && /Mend: install the \.NET SDK band the global\.json names on this machine, or run the job where it is/.test(own.out),
++    "on the host's own runners the mend names the pull request's own global.json; on a self-hosted one it asks the band installed (#1435, point 2)", hosted.out.slice(-800));
++}
++
++done("the NuGet check's whole job");
+diff --git a/tests/nuget-gate-network-test.mjs b/tests/nuget-gate-network-test.mjs
+index 68f799f2..bbc852a4 100644
+--- a/tests/nuget-gate-network-test.mjs
++++ b/tests/nuget-gate-network-test.mjs
+@@ -1,5 +1,5 @@
+-// Checks the whole job of the NuGet check, .github/workflows/nuget.yml (tests/nuget-gate-test.mjs holds its other steps),
+-// where its restore must succeed: on a project with no package, a project file changed, the restore runs from the lock
++// Checks the whole job of the NuGet check, .github/workflows/nuget.yml (tests/nuget-gate-job-test.mjs holds its other
++// cases, nuget-gate-test.mjs and nuget-gate-stand-in-test.mjs its first look), where its restore must succeed: on a project with no package, a project file changed, the restore runs from the lock
+ // file and the check passes, every package's licence read before the restore. Every restore names NuGet's own registry
+ // as a source (scripts/nuget.mjs), and NuGet loads a source's service index even where the project asks it for no
+ // package, so with the network cut off the restore fails (NU1301): the case is here, in the part network (tasks/tests.md,
+diff --git a/tests/nuget-gate-stand-in-test.mjs b/tests/nuget-gate-stand-in-test.mjs
+new file mode 100644
+index 00000000..f5baff55
+--- /dev/null
++++ b/tests/nuget-gate-stand-in-test.mjs
+@@ -0,0 +1,89 @@
++// Checks the NuGet check's first look (scripts/nuget-look.sh, run as scripts/checks.mjs runs it) on a stand-in for
++// dotnet, so with no .NET SDK: where the copy of the core stands at another path than core/, the restore's own records
++// inside the copy are no project's own (#918); its restores leave nothing in the temporary folder, and where none can be
++// made it restores nothing and writes nothing in the project (#1569); a failed restore's lines name a project file whose
++// path holds "::" or "##[" broken, also where only letters beyond ASCII stand between a pair's marks (#1348); and a
++// restore that fails for want of the SDK band global.json pins is said to be the machine's fault, with its mend. NuGet's
++// own word on the SDK: nuget-gate-test.mjs. On Linux and macOS, the stand-in being a shell script. Git, bash, jq and
++// Node's own modules.
++//
++//   node tests/nuget-gate-stand-in-test.mjs
++import { spawnSync } from "node:child_process";
++import fs from "node:fs";
++import path from "node:path";
++import { nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
++import { root, tally } from "../scripts/scratch-core.mjs";
++import { CORE } from "../scripts/core-address.mjs";
++
++const { ok, done } = tally();
++const { tmp, env, git, project, START } = nugetScratch("nuget-gate-stand-in-test-");
++let n = 0;
++
++// the second look, where the copy of the core stands at another path than core/ (#918): the restore's own records are read
++// outside the copy, at the path the caller gives (CORE_AT), whatever the copy holds. A stand-in for dotnet writes one for
++// the project and, inside the copy, one that downloads a package beside a lock file, which only a look that reads the
++// copy as a project's own file reports (the SDK's own word is tried in nuget-gate-test.mjs, where there is one).
++if (process.platform === "win32") console.log("not run: the copy at another path: the stand-in for dotnet is a shell script");
++else {
++  const standIn = path.join(tmp, "stand-in");
++  fs.mkdirSync(standIn);
++  fs.writeFileSync(path.join(standIn, "dotnet"), `#!/bin/sh
++for a; do last=$a; done
++dir=$(dirname "$last")
++mkdir -p "$dir/obj" "$COPY/obj"
++printf '{"project":{"restore":{"projectPath":"%s/%s"},"frameworks":{}}}' "$PWD" "\${last#./}" > "$dir/obj/project.assets.json"
++printf '{"project":{"restore":{"projectPath":"%s/%sx.csproj"},"frameworks":{"x":{"downloadDependencies":[{"name":"Beside.Lock"}]}}}}' "$PWD" "$COPY" > "$COPY/obj/project.assets.json"
++`, { mode: 0o755 });
++  const atCopy = (copy, at, bin = standIn, files = {}, more = {}) => {
++    const dir = path.join(tmp, `copy-${++n}`);
++    fs.mkdirSync(dir);
++    git(dir, "init", "-q", "-b", "main");
++    for (const [f, text] of Object.entries({ ...START, ...files, "core-manifest.md": `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under ${copy} (never edited here).\n` })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
++    fs.cpSync(path.join(root, "scripts"), path.join(dir, copy, "scripts"), { recursive: true });
++    git(dir, "add", "-A");
++    git(dir, "commit", "-q", "-m", "base");
++    const baseSha = git(dir, "rev-parse", "HEAD");
++    fs.writeFileSync(path.join(dir, "README.md"), "# A project\n\nMore.\n");
++    git(dir, "add", "-A");
++    git(dir, "commit", "-q", "-m", "a change");
++    const output = path.join(tmp, `look-${n}`);
++    fs.writeFileSync(output, "");
++    const r = spawnSync("bash", ["-e", `${copy}scripts/nuget-look.sh`], { cwd: dir, encoding: "utf8", env: { ...env, PATH: `${bin}${path.delimiter}${env.PATH}`, COPY: at, BASE: baseSha, CONFIG: "checks/licences.json", OWN: "true",
++      CALLER: "someone/project/.github/workflows/restore.yml@refs/pull/1/merge", GITHUB_REPOSITORY: "someone/project", CORE_AT: copy, NUGET_PACKAGES: path.join(tmp, `look-packages-${n}`), GITHUB_OUTPUT: output, ...more } });
++    return { run: r.status === 0 ? /^run=(.*)$/m.exec(fs.readFileSync(output, "utf8"))?.[1]?.trim() : undefined, out: `${r.stdout}${r.stderr}`, dir };
++  };
++  const vendor = atCopy("vendor/core/", "vendor/core/"), deeper = atCopy("third_party/the-core/", "third_party/the-core/"), usual = atCopy("core/", "core/");
++  ok(vendor.run === "false" && deeper.run === "false" && usual.run === "false", "the restore's records inside the copy of the core, at core/ or at the path the caller gives, are no project's own: the look says no restore", [vendor, deeper, usual].map(r => r.out).join("\n"));
++  const elsewhere = atCopy("vendor/core/", "vendor/other/");
++  ok(elsewhere.run === "true", "and a record in a folder that is not the copy still makes it run", elsewhere.out);
++
++  // a project file whose path starts with "::" or holds "##[" is named broken in each failure line, as NuGet's own output
++  // is: a stand-in for dotnet whose restore fails, with no error named and with one NuGet names
++  const failing = said => { const bin = path.join(tmp, `fails-${++n}`); fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, "dotnet"), `#!/bin/sh\n${said}\nexit 1\n`, { mode: 0o755 }); return bin; };
++  // (what the look makes for its restores, in a TMPDIR of the test's own, empty, is gone after a look that holds and
++  // after one whose restore fails; #1569)
++  const temps = which => { const at = path.join(tmp, `temps-${which}`); fs.mkdirSync(at); return { at, more: { TMPDIR: at } }; };
++  const held = temps("held"), broke = temps("broke");
++  const holding = atCopy("core/", "core/", standIn, {}, held.more), failed = atCopy("core/", "core/", failing("echo 'error NU1004: the lock file'"), {}, broke.more);
++  ok(holding.run === "false" && failed.run === "true" && failed.out.includes("App.csproj: error NU1004") && fs.readdirSync(held.at).length === 0 && fs.readdirSync(broke.at).length === 0,
++    "the first look's restores leave nothing behind in the temporary folder, where they hold and where one fails", `${holding.out}\n${failed.out}\n${fs.readdirSync(held.at)} ${fs.readdirSync(broke.at)}`);
++  // (and where no temporary folder can be made, no restore runs, nothing is written in the project, and the check runs)
++  const none = atCopy("core/", "core/", standIn, {}, { TMPDIR: path.join(tmp, "temps-none") });
++  ok(none.run === "true" && none.out.includes("NuGet could not say") && git(none.dir, "status", "--porcelain", "--untracked-files=all", "--ignored") === "",
++    "where no temporary folder can be made, the look restores nothing, writes nothing in the project and says the check runs", `${none.out}\n${git(none.dir, "status", "--porcelain", "--untracked-files=all", "--ignored")}`);
++  const unnamed = atCopy("core/", "core/", failing(""), { "::error::x/App.csproj": project() }).out, coded = atCopy("core/", "core/", failing('echo "error NU1004: the lock file"'), { "src/##[group]x/App.csproj": project() }).out;
++  ok(unnamed.includes(": :error: :x/App.csproj: the restore failed with no error NuGet names") && !/^\s*::/m.test(unnamed), "a project file's path that starts with \"::\" is broken where the restore fails with no error named", unnamed);
++  ok(coded.includes("src/# #[group]x/App.csproj: error NU1004") && !coded.includes("##["), "and one that holds \"##[\" is broken where it fails with an error NuGet names", coded);
++  // (a machine without the SDK band the project's global.json pins: the failure says it is the machine's, with its mend, not
++  // that the restore failed with no error named)
++  const noBand = atCopy("core/", "core/", failing('echo "A compatible .NET SDK was not found." >&2; echo "Requested SDK version: 8.0.100"'), { "App.csproj": project() }).out;
++  ok(/App\.csproj: no restore ran, since this machine has no \.NET SDK that the project's global\.json accepts: the machine's fault, not the change's\. Mend: install the SDK band/.test(noBand) && !noBand.includes("the restore failed with no error"), "a restore that fails for want of the SDK band global.json pins says it is the machine's fault, with its mend", noBand);
++  // (and where only letters beyond ASCII stand between a pair's marks: in the project's path and in what dotnet printed;
++  // #1348)
++  const pair = /:[^\u0000-\u007f]*:|#[^\u0000-\u007f]*#[^\u0000-\u007f]*\[/u;
++  const beyond = atCopy("core/", "core/", failing('echo "the restore of #\u00e9#[group]y stopped"'), { "src/:\u00e9:a#\u00e9#[group]x/App.csproj": project() }).out;
++  ok(beyond.includes("src/: \u00e9:a# \u00e9#[group]x/App.csproj: the restore failed with no error NuGet names") && beyond.includes("  | the restore of # \u00e9#[group]y stopped") && !pair.test(beyond),
++    "and a letter beyond ASCII between a pair's marks breaks nothing: the path and dotnet's lines are shown with each pair broken", beyond);
++}
++
++done("the NuGet check's first look on a stand-in for dotnet");
+diff --git a/tests/nuget-gate-test.mjs b/tests/nuget-gate-test.mjs
+index cc3272dc..c20db40d 100644
+--- a/tests/nuget-gate-test.mjs
++++ b/tests/nuget-gate-test.mjs
+@@ -1,19 +1,14 @@
+-// Checks the NuGet check's own steps: first its look, "Does the pull request change what NuGet reads?"
+-// (scripts/nuget-look.sh, run as scripts/checks.mjs runs it), then the whole job of .github/workflows/nuget.yml, whose
+-// steps scripts/checks.mjs holds, run as GitHub runs it (scripts/workflow-run.mjs), on scratch pull
+-// requests of a .NET project that holds one real package in its lock file: it says to restore wherever a pull request
+-// changes a file it names (a file an Import brings in among them, as the project's copy of the core's script lists
+-// them), and, where none changed, wherever NuGet finds a lock file that no longer holds what its
+-// project asks for, however the project asks (in an import, two imports on a line, through a property, a link, a name
+-// outside plain ASCII), or a package downloaded beside it; and not to where only other files change, a project's
+-// NuGet.Config that maps its packages to their sources included. No package is
+-// downloaded: the step restores against an empty source. The whole job, on a project with no package: its restore and
+-// its check pass, and a lock file that no longer holds what its project asks for fails the restore. Where there is no
+-// .NET SDK (never on GitHub's runners) only the first look is tried, and the whole job on a stand-in for dotnet that
+-// says the machine lacks the SDK band global.json pins, whose restore reads as not run (#1361, point 10). The one case where the restore must succeed, which
+-// asks NuGet's own registry, is nuget-gate-network-test.mjs's, in the part network (#772). The whole job installs the core's packages from a
+-// copy of the machine's npm cache, made as the test starts, so it reaches no registry (#772). On Linux and on Windows.
+-// Git, bash, jq, the .NET SDK, npm and Node's own modules.
++// Checks the NuGet check's first look, "Does the pull request change what NuGet reads?" (scripts/nuget-look.sh, run as
++// scripts/checks.mjs runs it), on scratch pull requests of a .NET project that holds one real package in its lock file:
++// it says to restore wherever a pull request changes a file it names (a file an Import brings in among them, as the
++// project's copy of the core's script lists them), and, where none changed, wherever NuGet finds a lock file that no
++// longer holds what its project asks for, however the project asks (in an import, two imports on a line, through a
++// property, a link, a name outside plain ASCII), or a package downloaded beside it; and not to where only other files
++// change, a project's NuGet.Config that maps its packages to their sources included. No package is downloaded: the step
++// restores against an empty source. Where there is no .NET SDK (never on GitHub's runners) only the look by name is
++// tried. The whole job of .github/workflows/nuget.yml: nuget-gate-job-test.mjs; the look on a stand-in for dotnet, the
++// copy of the core at another path among it: nuget-gate-stand-in-test.mjs. On Linux and on Windows. Git, bash, jq, the
++// .NET SDK and Node's own modules.
+ //
+ //   node tests/nuget-gate-test.mjs
+ import { spawnSync } from "node:child_process";
+@@ -21,33 +16,13 @@ import fs from "node:fs";
+ import path from "node:path";
+ import { mended } from "../scripts/mend.mjs";
+ import { stepEnv } from "../scripts/check.mjs";
+-import { unrunWhy } from "../scripts/check-calls.mjs";
+-import { nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
++import { ADDS, EMPTY, FLAGGED, nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
+ import { root, tally } from "../scripts/scratch-core.mjs";
+-import { CORE } from "../scripts/core-address.mjs";
+ 
+ const { ok, done } = tally();
+-const { tmp, env, git, sdk, tfm, project, whole } = nugetScratch("nuget-gate-test-");
++const { tmp, env, git, sdk, project, START, LOCK } = nugetScratch("nuget-gate-test-");
+ ok(sdk || !process.env.GITHUB_ACTIONS, "on GitHub's runners there is a .NET SDK, so NuGet's own word is asked here as there");
+ 
+-const LOCK = `${JSON.stringify({ version: 1, dependencies: { [tfm]: { "Newtonsoft.Json": { type: "Direct", requested: "[13.0.3, )", resolved: "13.0.3", contentHash: "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ==" } } } }, null, 2)}\n`;
+-const EMPTY = "<Project>\n</Project>\n";
+-// (a build file that asks for a package only where a text file it reads says so: what the first look's listing cannot
+-// name, since only a build's own evaluation reads it, and NuGet's own word sees)
+-const FLAGGED = "<Project>\n  <PropertyGroup>\n    <Flag>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)build/flag.txt').Trim())</Flag>\n  </PropertyGroup>\n  <ItemGroup Condition=\"'$(Flag)' == 'yes'\">\n    <PackageReference Include=\"Serilog\" Version=\"4.0.0\" />\n  </ItemGroup>\n</Project>\n";
+-const ADDS = '<Project>\n  <ItemGroup>\n    <PackageReference Include="Serilog" Version="4.0.0" />\n  </ItemGroup>\n</Project>\n';
+-const START = {
+-  "README.md": "# A project\n",
+-  "src/App/App.csproj": project(),
+-  "src/App/Program.cs": "System.Console.WriteLine(1);\n",
+-  "src/App/packages.lock.json": LOCK,
+-  "build/deps.xml": EMPTY,
+-  "checks/licences.json": '{ "audit": "checks/audit.json", "nuget": { "ships": ["src/App/packages.lock.json"], "tools": [], "sources": ["https://example.invalid/v3/index.json", "local-packages/"] } }\n',
+-  "checks/audit.json": '{ "entries": [] }\n',
+-  "local-packages/readme.txt": "packages\n",
+-  ".github/workflows/nuget.yml": "name: nuget\n",
+-  ".github/workflows/restore.yml": "name: restore\n",
+-};
+ let n = 0;
+ // The step's answer on a pull request that changes `files` (null removes one) from a project that starts as `start`.
+ // With `steps`, the look runs in the environment check.mjs gives the steps it runs (stepEnv), not the scratch's own.
+@@ -168,121 +143,10 @@ else {
+     { start: { "build/deps.xml": '<Project>\n  <Import Project="link.xml" />\n</Project>\n', "build/empty.xml": EMPTY, "build/adds.xml": ADDS }, link: ["build/link.xml", "empty.xml"] });
+ }
+ 
+-// the whole job, its restore and its check run as GitHub runs them, on a project that holds the core as core/
+-if (sdk) {
+-  const FETCH = "Every locked package and tool, fetched before the restore and held to its list";
+-  // (where the first look itself restored, which it does only where nothing it reads changed from the base, the read
+-  // before the restore runs all the same, before the check's own restore)
+-  const bare = project("").replace(/  <ItemGroup>[\s\S]*?<\/ItemGroup>\n/, "");
+-  // (a text file a build file reads, which only NuGet's own word sees: any project file, whatever brings it in, the first
+-  // look names by itself)
+-  const built = whole({ "build/flag.txt": "yes\n" }, { "Directory.Build.props": FLAGGED, "build/flag.txt": "no\n" });
+-  ok(!built.passed && /NU1004/.test(built.out) && built.ran.includes(FETCH) && built.ran.indexOf(FETCH) < built.ran.indexOf("Restore each project file from its lock file alone") && !built.out.includes("is left out"), "where the first look restored, the read before the restore still runs before the check's restore, and the restore fails what no lock file holds", built.out.slice(-1500));
+-  const imported = whole({ "build/deps.xml": ADDS }, { "src/App/App.csproj": bare.replace("<PropertyGroup>", '<Import Project="..\\..\\build\\deps.xml" />\n  <PropertyGroup>'), "build/deps.xml": EMPTY });
+-  ok(!imported.passed && /NU1004/.test(imported.out) && imported.ran.includes(FETCH) && imported.ran.indexOf(FETCH) < imported.ran.indexOf("Restore each project file from its lock file alone") && imported.out.includes("build/deps.xml"), "where only an imported file changed, the first look names it, so the read before the restore runs, and the restore fails what no lock file holds", imported.out.slice(-1500));
+-  const stale = whole({ "src/App/App.csproj": project("") });
+-  ok(!stale.passed && /NU1004/.test(stale.out) && /A restore from a lock file failed .*\. Mend: /.test(stale.out) && mended(stale.out), "and where the project asks for a package its lock file does not hold, the restore fails the job", stale.out);
+-}
+-
+-// the whole job on a machine without the SDK band the project's global.json pins (a stand-in for dotnet that says so): the
+-// restore is not run, the machine's fault, and the job says what it lacks with its mend, not that a lock file failed
+-if (process.platform === "win32") console.log("not run: the job without the SDK band: the stand-in for dotnet is a shell script");
+-else {
+-  const bin = path.join(tmp, "no-band");
+-  fs.mkdirSync(bin);
+-  fs.writeFileSync(path.join(bin, "dotnet"), '#!/bin/sh\necho "A compatible .NET SDK was not found." >&2\necho "Requested SDK version: 1.0.100"\nexit 1\n', { mode: 0o755 });
+-  const kept = env.PATH;
+-  env.PATH = `${bin}${path.delimiter}${kept}`;
+-  const lacked = whole({ "README.md": "# More\n" });
+-  env.PATH = kept;
+-  ok(!lacked.passed && lacked.out.includes("The restores could not run: this machine has no .NET SDK that the global.json here accepts") && /could not run here, since this machine lacks the \.NET SDK band the global\.json names: Restore each project file from its lock file alone\. Mend: /.test(lacked.out) && mended(lacked.out) && !lacked.out.includes("A restore from a lock file failed"),
+-    "a machine without the SDK band global.json pins leaves the restore not run, saying what it lacks with its mend, and no lock file is said to have failed", lacked.out.slice(-1500));
+-  ok(unrunWhy(lacked.job) === "it needs the .NET SDK band the global.json names, which this machine lacks", "and the job, as check.mjs replays it, is unrun for that band, read from the words checks.mjs itself prints (#1435, point 1)", String(unrunWhy(lacked.job)));
+-  // (#1435, point 2: on the host's own runners the job is already where it is to be run, so the mend names the pull request's
+-  // own global.json, not another machine; anywhere else it asks the band installed)
+-  env.PATH = `${bin}${path.delimiter}${kept}`;
+-  env.RUNNER_ENVIRONMENT = "github-hosted";
+-  const hosted = whole({ "README.md": "# More\n" });
+-  env.RUNNER_ENVIRONMENT = "self-hosted";
+-  const own = whole({ "README.md": "# More\n" });
+-  delete env.RUNNER_ENVIRONMENT;
+-  env.PATH = kept;
+-  ok(/lacks the \.NET SDK band the global\.json names: .*Mend: this job already runs on the host's runners, so the likely cause is this pull request's own global\.json/.test(hosted.out) && !hosted.out.includes("or run the job where it is")
+-    && /Mend: install the \.NET SDK band the global\.json names on this machine, or run the job where it is/.test(own.out),
+-    "on the host's own runners the mend names the pull request's own global.json; on a self-hosted one it asks the band installed (#1435, point 2)", hosted.out.slice(-800));
+-}
+-
+ // a changed file whose name holds "##[" is listed broken, behind its dash
+ {
+   const r = gate({ "src/##[group]x/App.csproj": project() });
+   ok(r.run === "true" && r.out.includes("- src/# #[group]x/App.csproj") && !r.out.includes("##["), "a changed file whose name holds \"##[\" is listed with it broken", r.out);
+ }
+ 
+-// the second look, where the copy of the core stands at another path than core/ (#918): the restore's own records are read
+-// outside the copy, at the path the caller gives (CORE_AT), whatever the copy holds. A stand-in for dotnet writes one for
+-// the project and, inside the copy, one that downloads a package beside a lock file, which only a look that reads the
+-// copy as a project's own file reports (the SDK's own word is tried above, where there is one).
+-if (process.platform === "win32") console.log("not run: the copy at another path: the stand-in for dotnet is a shell script");
+-else {
+-  const standIn = path.join(tmp, "stand-in");
+-  fs.mkdirSync(standIn);
+-  fs.writeFileSync(path.join(standIn, "dotnet"), `#!/bin/sh
+-for a; do last=$a; done
+-dir=$(dirname "$last")
+-mkdir -p "$dir/obj" "$COPY/obj"
+-printf '{"project":{"restore":{"projectPath":"%s/%s"},"frameworks":{}}}' "$PWD" "\${last#./}" > "$dir/obj/project.assets.json"
+-printf '{"project":{"restore":{"projectPath":"%s/%sx.csproj"},"frameworks":{"x":{"downloadDependencies":[{"name":"Beside.Lock"}]}}}}' "$PWD" "$COPY" > "$COPY/obj/project.assets.json"
+-`, { mode: 0o755 });
+-  const atCopy = (copy, at, bin = standIn, files = {}, more = {}) => {
+-    const dir = path.join(tmp, `copy-${++n}`);
+-    fs.mkdirSync(dir);
+-    git(dir, "init", "-q", "-b", "main");
+-    for (const [f, text] of Object.entries({ ...START, ...files, "core-manifest.md": `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under ${copy} (never edited here).\n` })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
+-    fs.cpSync(path.join(root, "scripts"), path.join(dir, copy, "scripts"), { recursive: true });
+-    git(dir, "add", "-A");
+-    git(dir, "commit", "-q", "-m", "base");
+-    const baseSha = git(dir, "rev-parse", "HEAD");
+-    fs.writeFileSync(path.join(dir, "README.md"), "# A project\n\nMore.\n");
+-    git(dir, "add", "-A");
+-    git(dir, "commit", "-q", "-m", "a change");
+-    const output = path.join(tmp, `look-${n}`);
+-    fs.writeFileSync(output, "");
+-    const r = spawnSync("bash", ["-e", `${copy}scripts/nuget-look.sh`], { cwd: dir, encoding: "utf8", env: { ...env, PATH: `${bin}${path.delimiter}${env.PATH}`, COPY: at, BASE: baseSha, CONFIG: "checks/licences.json", OWN: "true",
+-      CALLER: "someone/project/.github/workflows/restore.yml@refs/pull/1/merge", GITHUB_REPOSITORY: "someone/project", CORE_AT: copy, NUGET_PACKAGES: path.join(tmp, `look-packages-${n}`), GITHUB_OUTPUT: output, ...more } });
+-    return { run: r.status === 0 ? /^run=(.*)$/m.exec(fs.readFileSync(output, "utf8"))?.[1]?.trim() : undefined, out: `${r.stdout}${r.stderr}`, dir };
+-  };
+-  const vendor = atCopy("vendor/core/", "vendor/core/"), deeper = atCopy("third_party/the-core/", "third_party/the-core/"), usual = atCopy("core/", "core/");
+-  ok(vendor.run === "false" && deeper.run === "false" && usual.run === "false", "the restore's records inside the copy of the core, at core/ or at the path the caller gives, are no project's own: the look says no restore", [vendor, deeper, usual].map(r => r.out).join("\n"));
+-  const elsewhere = atCopy("vendor/core/", "vendor/other/");
+-  ok(elsewhere.run === "true", "and a record in a folder that is not the copy still makes it run", elsewhere.out);
+-
+-  // a project file whose path starts with "::" or holds "##[" is named broken in each failure line, as NuGet's own output
+-  // is: a stand-in for dotnet whose restore fails, with no error named and with one NuGet names
+-  const failing = said => { const bin = path.join(tmp, `fails-${++n}`); fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, "dotnet"), `#!/bin/sh\n${said}\nexit 1\n`, { mode: 0o755 }); return bin; };
+-  // (what the look makes for its restores, in a TMPDIR of the test's own, empty, is gone after a look that holds and
+-  // after one whose restore fails; #1569)
+-  const temps = which => { const at = path.join(tmp, `temps-${which}`); fs.mkdirSync(at); return { at, more: { TMPDIR: at } }; };
+-  const held = temps("held"), broke = temps("broke");
+-  const holding = atCopy("core/", "core/", standIn, {}, held.more), failed = atCopy("core/", "core/", failing("echo 'error NU1004: the lock file'"), {}, broke.more);
+-  ok(holding.run === "false" && failed.run === "true" && failed.out.includes("App.csproj: error NU1004") && fs.readdirSync(held.at).length === 0 && fs.readdirSync(broke.at).length === 0,
+-    "the first look's restores leave nothing behind in the temporary folder, where they hold and where one fails", `${holding.out}\n${failed.out}\n${fs.readdirSync(held.at)} ${fs.readdirSync(broke.at)}`);
+-  // (and where no temporary folder can be made, no restore runs, nothing is written in the project, and the check runs)
+-  const none = atCopy("core/", "core/", standIn, {}, { TMPDIR: path.join(tmp, "temps-none") });
+-  ok(none.run === "true" && none.out.includes("NuGet could not say") && git(none.dir, "status", "--porcelain", "--untracked-files=all", "--ignored") === "",
+-    "where no temporary folder can be made, the look restores nothing, writes nothing in the project and says the check runs", `${none.out}\n${git(none.dir, "status", "--porcelain", "--untracked-files=all", "--ignored")}`);
+-  const unnamed = atCopy("core/", "core/", failing(""), { "::error::x/App.csproj": project() }).out, coded = atCopy("core/", "core/", failing('echo "error NU1004: the lock file"'), { "src/##[group]x/App.csproj": project() }).out;
+-  ok(unnamed.includes(": :error: :x/App.csproj: the restore failed with no error NuGet names") && !/^\s*::/m.test(unnamed), "a project file's path that starts with \"::\" is broken where the restore fails with no error named", unnamed);
+-  ok(coded.includes("src/# #[group]x/App.csproj: error NU1004") && !coded.includes("##["), "and one that holds \"##[\" is broken where it fails with an error NuGet names", coded);
+-  // (a machine without the SDK band the project's global.json pins: the failure says it is the machine's, with its mend, not
+-  // that the restore failed with no error named)
+-  const noBand = atCopy("core/", "core/", failing('echo "A compatible .NET SDK was not found." >&2; echo "Requested SDK version: 8.0.100"'), { "App.csproj": project() }).out;
+-  ok(/App\.csproj: no restore ran, since this machine has no \.NET SDK that the project's global\.json accepts: the machine's fault, not the change's\. Mend: install the SDK band/.test(noBand) && !noBand.includes("the restore failed with no error"), "a restore that fails for want of the SDK band global.json pins says it is the machine's fault, with its mend", noBand);
+-  // (and where only letters beyond ASCII stand between a pair's marks: in the project's path and in what dotnet printed;
+-  // #1348)
+-  const pair = /:[^\u0000-\u007f]*:|#[^\u0000-\u007f]*#[^\u0000-\u007f]*\[/u;
+-  const beyond = atCopy("core/", "core/", failing('echo "the restore of #\u00e9#[group]y stopped"'), { "src/:\u00e9:a#\u00e9#[group]x/App.csproj": project() }).out;
+-  ok(beyond.includes("src/: \u00e9:a# \u00e9#[group]x/App.csproj: the restore failed with no error NuGet names") && beyond.includes("  | the restore of # \u00e9#[group]y stopped") && !pair.test(beyond),
+-    "and a letter beyond ASCII between a pair's marks breaks nothing: the path and dotnet's lines are shown with each pair broken", beyond);
+-}
+-
+-done("the NuGet check's own steps");
++done("the NuGet check's first look");
+diff --git a/tests/parts.json b/tests/parts.json
+index eb30497b..fcc34c29 100644
+--- a/tests/parts.json
++++ b/tests/parts.json
+@@ -212,6 +212,8 @@
+     "tests/started-test.mjs": "third",
+     "tests/init-test.mjs": "kit",
+     "tests/nuget-gate-test.mjs": "licences",
++    "tests/nuget-gate-job-test.mjs": "licences",
++    "tests/nuget-gate-stand-in-test.mjs": "licences",
+     "tests/personal-terms-test.mjs": "terms",
+     "tests/general-test.mjs": "third",
+     "tests/parse-errors-test.mjs": "third",
+-- 
+2.43.0
+
+
+From eb8eea283af6260dcea3dc17c42e270172dacc01 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:32:43 +0000
+Subject: [PATCH 2/2] Only the look's tests take the project they start from
+ (#1326)
+
+The review's findings, all in one round. lookStart(tfm, project) is
+exported, and only nuget-gate-test.mjs and nuget-gate-stand-in-test.mjs
+call it, so the job's tests and the network test get only what they use.
+The network test's header wraps at its neighbours' width again, and it
+and the scratch's header each name the other files once. The blocking
+finding, a fresh session's word on the three "grown" entries, is answered
+in the pull request's description, which gives each entry's reason and
+what was tried instead. The same 47 assertions pass.
+
+Next: a fresh session gives its word on the "grown" entries in the PR, then auto-merge.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/nuget-gate-scratch.mjs     | 23 ++++++++++++-----------
+ tests/nuget-gate-network-test.mjs  |  6 +++---
+ tests/nuget-gate-stand-in-test.mjs |  5 +++--
+ tests/nuget-gate-test.mjs          |  5 +++--
+ 4 files changed, 21 insertions(+), 18 deletions(-)
+
+diff --git a/scripts/nuget-gate-scratch.mjs b/scripts/nuget-gate-scratch.mjs
+index 7993acdd..fdeffd91 100644
+--- a/scripts/nuget-gate-scratch.mjs
++++ b/scripts/nuget-gate-scratch.mjs
+@@ -1,11 +1,11 @@
+-// The scratch of the NuGet check's tests (nuget-gate-test.mjs, nuget-gate-job-test.mjs, nuget-gate-stand-in-test.mjs,
+-// nuget-gate-network-test.mjs): a folder of its own, the environment of every call (a home of its own, no runner or host
+-// variable, the core's packages installed from a copy of the machine's npm cache so no registry is asked of: #772), git,
+-// whether there is a .NET SDK and the target framework it names, the project file the tests write, the files of the
+-// project the look's tests start from (START, its lock file LOCK) and the build files they share (EMPTY, FLAGGED, ADDS),
+-// and `whole(files, start)`, the whole job of .github/workflows/nuget.yml run as
+-// GitHub runs it (scripts/workflow-run.mjs) on a project that holds the core as core/, with `start` written first and
+-// `files` as the pull request's change. Tests only. Git, the .NET SDK, npm and Node's own modules.
++// The scratch of the NuGet check's tests (tests/nuget-gate-*.mjs): a folder of its own, the environment of every call (a
++// home of its own, no runner or host variable, the core's packages installed from a copy of the machine's npm cache so
++// no registry is asked of: #772), git, whether there is a .NET SDK and the target framework it names, the project file
++// the tests write, and `whole(files, start)`, the whole job of .github/workflows/nuget.yml run as GitHub runs it
++// (scripts/workflow-run.mjs) on a project that holds the core as core/, with `start` written first and `files` as the
++// pull request's change; beside it, the build files the tests share (EMPTY, FLAGGED, ADDS) and, for the look's tests
++// alone, `lookStart(tfm, project)`, the project they start from. Tests only. Git, the .NET SDK, npm and Node's own
++// modules.
+ import { execFileSync, spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+@@ -19,8 +19,9 @@ export const EMPTY = "<Project>\n</Project>\n";
+ export const FLAGGED = "<Project>\n  <PropertyGroup>\n    <Flag>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)build/flag.txt').Trim())</Flag>\n  </PropertyGroup>\n  <ItemGroup Condition=\"'$(Flag)' == 'yes'\">\n    <PackageReference Include=\"Serilog\" Version=\"4.0.0\" />\n  </ItemGroup>\n</Project>\n";
+ export const ADDS = '<Project>\n  <ItemGroup>\n    <PackageReference Include="Serilog" Version="4.0.0" />\n  </ItemGroup>\n</Project>\n';
+ 
+-// The files of the project the look's tests start from (START), its lock file (LOCK) locking one real package for `tfm`.
+-function lookStart(tfm, project) {
++// The files of the project the look's tests start from (START), its lock file (LOCK) locking one real package for `tfm`,
++// given the scratch's `tfm` and `project`.
++export function lookStart(tfm, project) {
+   const LOCK = `${JSON.stringify({ version: 1, dependencies: { [tfm]: { "Newtonsoft.Json": { type: "Direct", requested: "[13.0.3, )", resolved: "13.0.3", contentHash: "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ==" } } } }, null, 2)}\n`;
+   const START = {
+     "README.md": "# A project\n",
+@@ -84,5 +85,5 @@ export function nugetScratch(prefix) {
+     const out = job.steps.map(x => x.out).join("");
+     return { job, passed: job.passed, ran: [...out.matchAll(/^== (.+)$/gm)].map(m => m[1].trim()), out };
+   };
+-  return { tmp, env, git, sdk, tfm, project, whole, version, ...lookStart(tfm, project) };
++  return { tmp, env, git, sdk, tfm, project, whole, version };
+ }
+diff --git a/tests/nuget-gate-network-test.mjs b/tests/nuget-gate-network-test.mjs
+index bbc852a4..4fd3fcb5 100644
+--- a/tests/nuget-gate-network-test.mjs
++++ b/tests/nuget-gate-network-test.mjs
+@@ -1,7 +1,7 @@
+ // Checks the whole job of the NuGet check, .github/workflows/nuget.yml (tests/nuget-gate-job-test.mjs holds its other
+-// cases, nuget-gate-test.mjs and nuget-gate-stand-in-test.mjs its first look), where its restore must succeed: on a project with no package, a project file changed, the restore runs from the lock
+-// file and the check passes, every package's licence read before the restore. Every restore names NuGet's own registry
+-// as a source (scripts/nuget.mjs), and NuGet loads a source's service index even where the project asks it for no
++// cases), where its restore must succeed: on a project with no package, a project file changed, the restore runs from
++// the lock file and the check passes, every package's licence read before the restore. Every restore names NuGet's own
++// registry as a source (scripts/nuget.mjs), and NuGet loads a source's service index even where the project asks it for no
+ // package, so with the network cut off the restore fails (NU1301): the case is here, in the part network (tasks/tests.md,
+ // "A test that reaches the network runs once per batch"; #772). Where there is no .NET SDK (never on GitHub's runners) it
+ // is left out. On Linux and on Windows. Git, the .NET SDK, npm and Node's own modules.
+diff --git a/tests/nuget-gate-stand-in-test.mjs b/tests/nuget-gate-stand-in-test.mjs
+index f5baff55..aa1340f2 100644
+--- a/tests/nuget-gate-stand-in-test.mjs
++++ b/tests/nuget-gate-stand-in-test.mjs
+@@ -11,12 +11,13 @@
+ import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+-import { nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
++import { lookStart, nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
+ import { root, tally } from "../scripts/scratch-core.mjs";
+ import { CORE } from "../scripts/core-address.mjs";
+ 
+ const { ok, done } = tally();
+-const { tmp, env, git, project, START } = nugetScratch("nuget-gate-stand-in-test-");
++const { tmp, env, git, tfm, project } = nugetScratch("nuget-gate-stand-in-test-");
++const { START } = lookStart(tfm, project);
+ let n = 0;
+ 
+ // the second look, where the copy of the core stands at another path than core/ (#918): the restore's own records are read
+diff --git a/tests/nuget-gate-test.mjs b/tests/nuget-gate-test.mjs
+index c20db40d..61f1e48d 100644
+--- a/tests/nuget-gate-test.mjs
++++ b/tests/nuget-gate-test.mjs
+@@ -16,11 +16,12 @@ import fs from "node:fs";
+ import path from "node:path";
+ import { mended } from "../scripts/mend.mjs";
+ import { stepEnv } from "../scripts/check.mjs";
+-import { ADDS, EMPTY, FLAGGED, nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
++import { ADDS, EMPTY, FLAGGED, lookStart, nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
+ import { root, tally } from "../scripts/scratch-core.mjs";
+ 
+ const { ok, done } = tally();
+-const { tmp, env, git, sdk, project, START, LOCK } = nugetScratch("nuget-gate-test-");
++const { tmp, env, git, sdk, tfm, project } = nugetScratch("nuget-gate-test-");
++const { START, LOCK } = lookStart(tfm, project);
+ ok(sdk || !process.env.GITHUB_ACTIONS, "on GitHub's runners there is a .NET SDK, so NuGet's own word is asked here as there");
+ 
+ let n = 0;
+-- 
+2.43.0
+
