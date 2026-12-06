@@ -1749,10 +1749,12 @@ function wordStep(w, kind, name, st) {
 const inlineAt = (w, kind, name) => kind === "shell" ? /^[-+][A-Za-z]*c/u.test(w)
   : /^(?:-[A-Za-z]*[ceE]|--(?:eval|print))(?:=|$)|^-[A-Za-z]*[ceE]./u.test(w) || (name === "php" && /^-[A-Za-z]*r/u.test(w));
 // (whether awk's or sed's script, given or in a file the command makes, runs text: awk only by `system` or a pipe,
-// sed only by its `e`, a command or a substitution's flag; `-f` names a file, `-e` and `--expression` give a sed's
-// script, `-v` and `-F` an awk's value, and the first other word is the script where no option gave one)
+// sed only by its `e`, a command or a substitution's flag, each part of it read one way alone: a backslash in an
+// address or a substitution with the character after it, the space of a line up to its end; `-f` names a file, `-e`
+// and `--expression` give a sed's script, `-v` and `-F` an awk's value, and the first other word is the script where
+// no option gave one)
 const AWK_RUNS = /system|\|/u;
-const SED_RUNS = /(?:^|[;{}\n])\s*(?:[\d$]+|\/(?:\\.|[^/\n])*\/)?(?:,(?:[\d$]+|\/(?:\\.|[^/\n])*\/))?\s*!?\s*e(?:\s|;|\}|$)|(?:^|[;{}\n])\s*s([^\\\n])(?:\\.|(?!\1)[^\n])*\1(?:\\.|(?!\1)[^\n])*\1[gpIiMmw\d]*e/u;
+const SED_RUNS = /(?:^|[;{}\n])[^\S\n]*(?:(?:[\d$]+|\/(?:\\.|[^/\\\n])*\/)(?:,(?:[\d$]+|\/(?:\\.|[^/\\\n])*\/))?[^\S\n]*|,(?:[\d$]+|\/(?:\\.|[^/\\\n])*\/)[^\S\n]*)?(?:![^\S\n]*)?e(?:\s|;|\}|$)|(?:^|[;{}\n])[^\S\n]*s([^\\\n])(?:\\.|(?!\1)[^\\\n])*\1(?:\\.|(?!\1)[^\\\n])*\1[gpIiMmw\d]*e/u;
 function textRuns(words, k, kind, made) {
   const runs = kind === "awk" ? AWK_RUNS : SED_RUNS;
   for (let given = false; k < words.length; k++) {
@@ -1766,7 +1768,7 @@ function textRuns(words, k, kind, made) {
 }
 // (an awk's or sed's option at `k`: its letter, its value, joined or the next word, and where its words end)
 function scriptOption(words, k) {
-  const w = words[k], long = /^--(expression|file)(?:=(.*))?$/su.exec(w), short = /^-[A-Za-z]*?([efvF])(.*)$/su.exec(w);
+  const w = words[k], long = /^--(expression|file)(?:=(.*))?$/su.exec(w), short = /^-[A-EG-Za-dg-uw-z]*([efvF])(.*)$/su.exec(w);
   if (long) return [long[1][0], long[2] ?? words[k + 1], long[2] === undefined ? k + 1 : k];
   if (short) return [short[1], short[2] || words[k + 1], short[2] ? k : k + 1];
   return [undefined, undefined, k];
@@ -2515,7 +2517,7 @@ function stepRuns(verb, args) {
   return [edit ? ["pre-commit", ...hooks] : hooks, [...kinds, ...more], verb === "tag" && args.some(a => SIGNS.test(a))];
 }
 const recursesAt = (verb, args) => args.some(a => /^--recurse-submodules(?:=(?!no$).*)?$/u.test(a)) || verb === "submodule" ? ["recurses"] : CHECKS.has(verb) ? ["checks"] : [];
-const patchesAt = (verb, args) => PATCHES.has(verb) && args.some(a => /^(?:-[A-Za-z]*p[A-Za-z]*|--patch(?:=.*)?)$/u.test(a) || (verb === "add" && /^(?:-[A-Za-z]*i[A-Za-z]*|--interactive)$/u.test(a)));
+const patchesAt = (verb, args) => PATCHES.has(verb) && args.some(a => /^(?:-[A-Za-oq-z]*p[A-Za-z]*|--patch(?:=.*)?)$/u.test(a) || (verb === "add" && /^(?:-[A-Za-hj-z]*i[A-Za-z]*|--interactive)$/u.test(a)));
 const stillRuns = (verb, args, more) => args.some(a => REFRESHES.get(verb)?.test(a)) ? [[I], ["index", ...more], false] : [[], [...(WATCHES.has(verb) ? ["watch"] : []), ...more], false];
 const editsAt = (verb, args) => (verb === "rebase" && args.some(a => /^(?:-[A-Za-z]*[ix]|--interactive|--exec(?:=.*)?)$/u.test(a)))
   || (["cherry-pick", "revert"].includes(verb) && args.some(a => /^(?:-[A-Za-z]*e|--edit)$/u.test(a))) || (verb === "revert" && !args.includes("--no-edit"));
