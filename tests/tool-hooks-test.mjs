@@ -1120,7 +1120,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const landed = [`${text} > bin/head; head f`, `> bin/head ${text}; head f`, `${text} >> bin/head; head f`, `${text} > out; head f`, `${text} > away/head; head f`, `${text} > hard; head f`, `${text} > bin; head f`,
     `${text} > 1; head f`, `${text} >> 2; head f`, `${text} > -; head f`, `${text} 2> 1; head f`, `${text} &> 1; head f`, `${text} &>> 2; head f`,
     `${text} >| -; head f`, `${text} <> 1; head f`, `${text} >'&1'; head f`, `${text} >"&1"; head f`, `${text} >\\&1; head f`,
-    `${text} 2>'&1'; head f`, `${text} >'&1-'; head f`, `${text} >'&' 1; head f`, `${text} <<<'' > bin/head; head f`, `${text} 3<<<'' > bin/head; head f`].filter(c => !readAt(c));
+    `${text} 2>'&1'; head f`, `${text} >'&1-'; head f`, `${text} >'&' 1; head f`, `${text} <<<'' > bin/head; head f`, `${text} 3<<<'' > bin/head; head f`]
+    .filter(c => !(process.platform === "win32" && c.includes("bin/head")) && !readAt(c));
+  if (process.platform === "win32") console.log("not run: a file written that is a program by its mode: Windows files hold no executable mode");
   const plain = [`${text} > lib.sh; head f`, `${text} > 'lib.sh'; head f`, `${text} >> log && grep -c y log`, `${text} > bin/new; head f`].filter(c => commitOf(c, false, at) !== null);
   fs.mkdirSync(path.join(at, "sub"));
   const onPath = [path.join(at, "bin"), "bin", ""].map(d => { process.env.PATH = `${d}${path.delimiter}${PATH}`; return readAt(`${text} > lib.sh; head f`); });
