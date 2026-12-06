@@ -1,0 +1,664 @@
+From 0b5d155b593f72c52978e54c2cf32417ae5dcf66 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:38:02 +0000
+Subject: [PATCH 1/4] Floor rules 10 and 7 name a model's weights, held by the
+ licence check (#485)
+
+Rule 10's "A model's weights are held to the list": weights that ship are
+under the list for data and assets, with their notice, listed in the audit
+as kind "model" with version, publisher and digest; a model the user brings
+is not the product's. Rule 7's "Weights fetched when the product runs are
+pinned": one exact version, a known publisher, a digest the project holds.
+
+The licence check fails an entry of kind "model" with no exact version, no
+publisher or no SHA-256 digest (scripts/licence-models.mjs); its scan asks
+such an entry of each file known as weights by its name, one a pull request
+adds failing and one its base held reported. Sync note 834 with its step
+and stage lists the weights a project already ships.
+
+Fixes #485
+
+Next: the reviews the floor names (code, security, design check), then ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .../core-floor-topics-licences/SKILL.md       |  2 +-
+ .../core-floor-topics-licences/SKILL.md       |  2 +-
+ .../core-floor-topics-licences/SKILL.md       |  2 +-
+ README.md                                     |  5 ++-
+ archive/instructions/issue-485.md             | 16 ++++++++
+ floor/topics/licences.md                      | 23 +++++++----
+ floor/topics/what-ships.md                    |  7 ++++
+ ...-model-s-weights-are-held-to-the-list.json | 11 +++++
+ ...ched-when-the-product-runs-are-pinned.json | 10 +++++
+ scripts/licence-models.mjs                    | 28 +++++++++++++
+ scripts/licence-scan-stage.mjs                |  2 +-
+ scripts/licence-scan.mjs                      | 27 +++++++++++-
+ scripts/licences.mjs                          |  9 ++--
+ ...del-s-weights-listed-with-their-digest.mjs | 24 +++++++++++
+ scripts/step-checks-packages.mjs              | 13 +++++-
+ ...del-s-weights-listed-with-their-digest.mjs |  8 ++++
+ ...odel-s-weights-listed-with-their-digest.md |  1 +
+ tests/licence-models-test.mjs                 | 41 +++++++++++++++++++
+ tests/parts.json                              |  1 +
+ 19 files changed, 215 insertions(+), 17 deletions(-)
+ create mode 100644 archive/instructions/issue-485.md
+ create mode 100644 scripts/holders/floor-topics-licences-md--a-model-s-weights-are-held-to-the-list.json
+ create mode 100644 scripts/holders/floor-topics-what-ships-md--weights-fetched-when-the-product-runs-are-pinned.json
+ create mode 100644 scripts/licence-models.mjs
+ create mode 100644 scripts/stages/834-a-model-s-weights-listed-with-their-digest.mjs
+ create mode 100644 scripts/steps/834-a-model-s-weights-listed-with-their-digest.mjs
+ create mode 100644 setup/sync-notes/834-a-model-s-weights-listed-with-their-digest.md
+ create mode 100644 tests/licence-models-test.mjs
+
+diff --git a/.agents/skills/core-floor-topics-licences/SKILL.md b/.agents/skills/core-floor-topics-licences/SKILL.md
+index a40f8df4..99b2f913 100644
+--- a/.agents/skills/core-floor-topics-licences/SKILL.md
++++ b/.agents/skills/core-floor-topics-licences/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: core-floor-topics-licences
+-description: "Read before a task adds or updates a package, a font, an image, a sound or a data set, and by a security review: the kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENSE` and `NOTICE`."
++description: "Read before a task adds or updates a package, a font, an image, a sound, a data set or a model's weights, and by a security review: the kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENSE` and `NOTICE`."
+ ---
+ # The core's `floor/topics/licences.md`
+ 
+diff --git a/.claude/skills/core-floor-topics-licences/SKILL.md b/.claude/skills/core-floor-topics-licences/SKILL.md
+index a40f8df4..99b2f913 100644
+--- a/.claude/skills/core-floor-topics-licences/SKILL.md
++++ b/.claude/skills/core-floor-topics-licences/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: core-floor-topics-licences
+-description: "Read before a task adds or updates a package, a font, an image, a sound or a data set, and by a security review: the kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENSE` and `NOTICE`."
++description: "Read before a task adds or updates a package, a font, an image, a sound, a data set or a model's weights, and by a security review: the kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENSE` and `NOTICE`."
+ ---
+ # The core's `floor/topics/licences.md`
+ 
+diff --git a/.kiro/skills/core-floor-topics-licences/SKILL.md b/.kiro/skills/core-floor-topics-licences/SKILL.md
+index a40f8df4..99b2f913 100644
+--- a/.kiro/skills/core-floor-topics-licences/SKILL.md
++++ b/.kiro/skills/core-floor-topics-licences/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: core-floor-topics-licences
+-description: "Read before a task adds or updates a package, a font, an image, a sound or a data set, and by a security review: the kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENSE` and `NOTICE`."
++description: "Read before a task adds or updates a package, a font, an image, a sound, a data set or a model's weights, and by a security review: the kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENSE` and `NOTICE`."
+ ---
+ # The core's `floor/topics/licences.md`
+ 
+diff --git a/README.md b/README.md
+index 263c545c..6f9a5629 100644
+--- a/README.md
++++ b/README.md
+@@ -213,7 +213,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings
+      integrity value: floor rule 7; the licence check also holds each `.npmrc` of "ignoreScriptsIn" to the week's wait
+      (`min-release-age=7`), and a program a file downloads by address to a version and a checksum (a package of the
+      machine's distribution that the file installs, of kind "distribution", asked no version), failing only what
+-     a pull request adds and reporting what its base held: floor rule 7; and
++     a pull request adds and reporting what its base held: floor rule 7; a model's weights that ship or that the
++     product fetches when it runs to an entry of kind "model" with their exact version, publisher and digest
++     (`licence-models.mjs`), a file of weights a pull request adds under no such entry failing: floor rules 7 and 10;
++     and
+      `agent-tools.mjs`, which fails a plug-in, tool server, skill or hook the project configures for its agents, in
+      Claude Code's, Kiro's or Codex's files, whatever their letter case or git stores at them, that the config's
+      "agentTools" does not list, with its publisher and version, a plug-in or tool server at the version its
+diff --git a/archive/instructions/issue-485.md b/archive/instructions/issue-485.md
+new file mode 100644
+index 00000000..ac85706f
+--- /dev/null
++++ b/archive/instructions/issue-485.md
+@@ -0,0 +1,16 @@
++# The reasons behind the core: issue #485
++
++The index, and how an item is written: `archive/instructions.md`.
++
++#485. **16 November 2026**, #485. A model's weights that ship, or are built into what ships, are held to floor rule 10's
++     list for data and assets, with their notice, and weights the owner wants anyway wait for the owner's yes, as a
++     package does; weights the product fetches when it runs are of one exact version, from a known publisher, checked
++     against a digest the project holds, never "the newest"; weights a user brings are not the product's, which ships
++     and requires none and says so where the user chooses one. The licence check's audit lists each as kind `model`
++     with its version, publisher and digest, and fails one off the list or with no digest. Rule 10 named packages,
++     fonts, images, sounds and data sets, and weights by none of these names, though they are the largest thing some
++     products ship and many open models carry terms on no list; one project of the owner's had a rule of its own that a
++     free local model pass the licence check, which the check could not do for weights. The owner agreed to the three
++     points a chat session set out while reading a planned project against the rules. It stands behind "A model's
++     weights are held to the list" in `floor/topics/licences.md` and "Weights fetched when the product runs are pinned"
++     in `floor/topics/what-ships.md`.
+diff --git a/floor/topics/licences.md b/floor/topics/licences.md
+index 3241d81b..cbaa559a 100644
+--- a/floor/topics/licences.md
++++ b/floor/topics/licences.md
+@@ -1,14 +1,14 @@
+ # The floor, by topic: licences
+ 
+-Read before a task adds or updates a package, a font, an image, a sound or a data set, and by a security review: the
+-kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENSE` and `NOTICE`.
++Read before a task adds or updates a package, a font, an image, a sound, a data set or a model's weights, and by a
++security review: the kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENSE` and `NOTICE`.
+ 
+ **10. Licences: free to use, kept that way.**
+-- What ships, or is built into it (every package, the ones it pulls in included, and every font, image, sound and data
+-  set), is under MIT, MIT-0, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0, Unlicense, Zlib,
+-  BlueOak-1.0.0, Python-2.0, PostgreSQL, BSL-1.0, ICU, Unicode-3.0, Unicode-DFS-2016, CC-BY-3.0 and CC-BY-4.0 (for data
+-  and assets), OFL-1.1 (for fonts), or the public domain; never copyleft (GPL, LGPL, AGPL, MPL, MS-PL, EPL, CDDL,
+-  CC-BY-SA).
++- What ships, or is built into it (every package, the ones it pulls in included, and every font, image, sound, data
++  set and model's weights), is under MIT, MIT-0, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0,
++  Unlicense, Zlib, BlueOak-1.0.0, Python-2.0, PostgreSQL, BSL-1.0, ICU, Unicode-3.0, Unicode-DFS-2016, CC-BY-3.0 and
++  CC-BY-4.0 (for data and assets), OFL-1.1 (for fonts), or the public domain; never copyleft (GPL, LGPL, AGPL, MPL,
++  MS-PL, EPL, CDDL, CC-BY-SA).
+   - What a project already shipped under MS-PL when it took this rule is reported, not failed.
+ - Its notices are kept in a third-party notices file that ships.
+ - Tools that only run, nothing of which ships, may carry any licence the Open Source Initiative approves; a tool's code
+@@ -21,6 +21,15 @@ kinds `licence`, `update`, `dependency` and `security-review`; the paths `LICENS
+   - A tool that only runs, under a licence on the tools' list that only a reading by hand gives, waits for no yes: that
+     reading, recorded in the config in place of the owner's words and read by the pull request's code review, stands
+     for it (#1632). Reason: such a tool's yes asked the owner what the list already answered.
++- **A model's weights are held to the list** (#485). By default a model's weights that ship, or are built into what
++  ships, are under a licence on the list for data and assets, their notice in the third-party notices file, and whoever
++  adds or updates them lists them in the licence check's audit as kind `model`, with their exact version, their
++  publisher and their digest; weights the owner wants anyway wait for the owner's yes, as a package does. Nothing
++  changes it. It does not mean weights a user brings: a product that lets its user choose a model ships none and
++  requires none, and says so where the user chooses one; nor a judgement of any one model's terms in a rule file.
++  Reason: many open models carry terms of their own that are on no list, and no check read weights as a model's.
++  Held by `scripts/licences.mjs` and its scan; what a product says of a model its user brings, by nothing: it
++  describes.
+ - The owner's own work carries no licence but the terms the owner gives it, all rights reserved: never add or change
+   them unasked.
+   - It does not mean that a product its owner sells may hold no file of the owner's own terms: such a file, asked for
+diff --git a/floor/topics/what-ships.md b/floor/topics/what-ships.md
+index 8f648e84..5e5b6517 100644
+--- a/floor/topics/what-ships.md
++++ b/floor/topics/what-ships.md
+@@ -13,6 +13,13 @@ review: the kinds `dependency`, `update`, `alert` and `security-review`.
+     elsewhere, by the registry's own tool);
+   - the diff read against the release notes, naming anything they do not explain.
+ - A check that cannot run, or fails, holds the release back.
++- **Weights fetched when the product runs are pinned** (#485). By default a model's weights that the product fetches
++  when it runs are of one exact version, from a known publisher, and checked against a digest the project holds before
++  they are used, never "the newest"; whoever adds or updates such a fetch lists the weights in the licence check's audit
++  as rule 10 lists weights that ship (`floor/topics/licences.md`). Nothing changes it. It does not mean weights the
++  product's user fetches, which are not the product's. Reason: fetched weights run on users' machines as a package
++  does, and "the newest" is whatever the publisher puts there next. Held, for the entry, by `scripts/licences.mjs`;
++  that the code checks the digest, by nothing yet.
+ - **A package found bad goes at once:** the session that learns that a version the project holds is malicious or
+   taken over (an advisory, the registry's notice, a review's finding) puts the project back on its last good version,
+   or takes the package out where none was, in a pull request; and tells the owner at once, privately as rule 9 reports
+diff --git a/scripts/holders/floor-topics-licences-md--a-model-s-weights-are-held-to-the-list.json b/scripts/holders/floor-topics-licences-md--a-model-s-weights-are-held-to-the-list.json
+new file mode 100644
+index 00000000..913a0193
+--- /dev/null
++++ b/scripts/holders/floor-topics-licences-md--a-model-s-weights-are-held-to-the-list.json
+@@ -0,0 +1,11 @@
++{
++  "rule": "floor/topics/licences.md: A model's weights are held to the list",
++  "holder": [
++    "check: scripts/licences.mjs, in part",
++    "check: scripts/licence-scan.mjs, in part"
++  ],
++  "behind": [
++    "#485"
++  ],
++  "number": "check fires; outcome: robust; rare harm"
++}
+diff --git a/scripts/holders/floor-topics-what-ships-md--weights-fetched-when-the-product-runs-are-pinned.json b/scripts/holders/floor-topics-what-ships-md--weights-fetched-when-the-product-runs-are-pinned.json
+new file mode 100644
+index 00000000..038ddee3
+--- /dev/null
++++ b/scripts/holders/floor-topics-what-ships-md--weights-fetched-when-the-product-runs-are-pinned.json
+@@ -0,0 +1,10 @@
++{
++  "rule": "floor/topics/what-ships.md: Weights fetched when the product runs are pinned",
++  "holder": [
++    "check: scripts/licences.mjs, in part"
++  ],
++  "behind": [
++    "#485"
++  ],
++  "number": "check fires; outcome: robust; rare harm"
++}
+diff --git a/scripts/licence-models.mjs b/scripts/licence-models.mjs
+new file mode 100644
+index 00000000..fa4920e6
+--- /dev/null
++++ b/scripts/licence-models.mjs
+@@ -0,0 +1,28 @@
++// A model's weights in the licence check's audit (floor rules 10 and 7: "A model's weights are held to the list" in
++// floor/topics/licences.md and "Weights fetched when the product runs are pinned" in floor/topics/what-ships.md, beside
++// this folder; #485). An entry of kind "model" names the weights the product ships, by their files in its "files", or
++// fetches when it runs, by no file, each with its exact "version", its "publisher" and its "digest", the SHA-256 the
++// project holds them to; its licence is held to the list for data and assets (licences.mjs). The scan (licence-scan.mjs)
++// asks such an entry of each file it knows as weights by its name, MODEL_FILE. Node's own modules only.
++import { own as ownMend } from "./own-mend.mjs";
++
++export const MODEL = "model";
++// The files known as a model's weights by their name: GGUF and GGML, safetensors, ONNX and its runtime's form,
++// TensorFlow Lite and Keras, PyTorch's and ExecuTorch's, a checkpoint, Core ML's and a llamafile. Others (.bin, .h5,
++// .pb, .npz) are no model's alone, so a model in one is listed by whoever adds it, as the scan asks any binary file.
++export const MODEL_FILE = /\.(gguf|ggml|safetensors|onnx|ort|tflite|keras|pt|pth|pte|ckpt|mlmodel|llamafile)$/iu;
++// A SHA-256 as 64 hex digits, "sha256:" before it or not.
++const DIGEST = /^(?:sha256:)?[0-9a-f]{64}$/iu;
++// A version that names no one version: a word for whatever the publisher puts there next, a range or a wildcard.
++const LOOSE = /^(?:latest|newest|main|master|head|stable|current|default)$|[\s^~*<>=|]|(?:^|\.)x(?:\.|$)/iu;
++
++/** What an audit entry of kind "model" lacks (#485): its exact version, its publisher and its digest; [] where it
++ *  lacks none, or is of another kind. */
++export function modelFaults(audit, e) {
++  if (!e || e.kind !== MODEL) return [];
++  const at = `${audit}: ${e.name}`, faults = [];
++  if (typeof e.version !== "string" || !e.version.trim() || LOOSE.test(e.version.trim())) faults.push(ownMend`${at}: a model's weights name no one exact version ("version": ${JSON.stringify(e.version ?? null)}), so what the product ships or fetches can change under it (floor rule 7). Mend: write the exact version, tag or commit of the weights as "version"`);
++  if (typeof e.publisher !== "string" || !e.publisher.trim()) faults.push(ownMend`${at}: a model's weights name no publisher. Mend: write who publishes them, as the place they come from names the account, as "publisher"`);
++  if (typeof e.digest !== "string" || !DIGEST.test(e.digest.trim())) faults.push(ownMend`${at}: a model's weights have no digest the project holds them to (floor rules 7 and 10). Mend: write the SHA-256 of the weights file, 64 hex digits, as "digest", and check what is shipped or fetched against it`);
++  return faults;
++}
+diff --git a/scripts/licence-scan-stage.mjs b/scripts/licence-scan-stage.mjs
+index bc03eaaf..79682e25 100644
+--- a/scripts/licence-scan-stage.mjs
++++ b/scripts/licence-scan-stage.mjs
+@@ -1,4 +1,4 @@
+-// The staged project the licence check's tests run on (tests/licence-scan-test.mjs, licence-yes-test.mjs, licence-scan-limits-test.mjs, licence-scan-pins-test.mjs, licence-distribution-test.mjs and licence-fetch-*-test.mjs, beside this
++// The staged project the licence check's tests run on (tests/licence-scan-test.mjs, licence-yes-test.mjs, licence-scan-limits-test.mjs, licence-scan-pins-test.mjs, licence-distribution-test.mjs, licence-models-test.mjs and licence-fetch-*-test.mjs, beside this
+ // file): a small project, written into a fresh temporary git repository for each case, with the changes a case makes to
+ // it, and the check's failures on it (every name invented).
+ import fs from "node:fs";
+diff --git a/scripts/licence-scan.mjs b/scripts/licence-scan.mjs
+index 1cca4cfb..1694a3d1 100644
+--- a/scripts/licence-scan.mjs
++++ b/scripts/licence-scan.mjs
+@@ -29,6 +29,9 @@
+ //     of what it uses;
+ //   - an entry covering each file but prose (Markdown, text) carrying a licence notice, code in any language or a text
+ //     asset (an SVG), and each font, image, sound, video, model or data file, and each binary file whatever its name;
++//     a file known as a model's weights by its name (licence-models.mjs, beside this file) by an entry of kind "model",
++//     which names their version, publisher and digest (#485), one covered by no such entry where the pull request's
++//     base held it, or with no base, reported;
+ //   - what lies under "served" but not "tools" reaches users, so every entry covering it there ships.
+ // The owner's own work (kind "own") covers only files it names one by one, never a file carrying someone's licence
+ // notice, an action or a package. Each "files" path, and each path of "scan", must name a tracked file or a folder
+@@ -47,6 +50,7 @@ import { downloads, otherFetches } from "./licence-fetchers.mjs";
+ import { fetched } from "./licence-npm.mjs";
+ import { wrapperFetches } from "./licence-wrappers.mjs";
+ import { cdnScripts, has, named } from "./licence-cdn.mjs";
++import { MODEL, MODEL_FILE } from "./licence-models.mjs";
+ import { executable } from "./licence-pages.mjs";
+ import { copyAmong, underCopy } from "./core-path.mjs";
+ import { MIB, ownText, readOwn } from "./own-read.mjs";
+@@ -303,7 +307,28 @@ function scanned(c, f) {
+   if (WEB.test(f)) cdnNamed(c, f, text);
+   // (a notice in any file but prose, the notices a project writes itself among them: code copied in, in any language)
+   if (!c.binary.has(f) && !PROSE_FILE.test(f) && NOTICE.test(text)) needFile(c, f, "a file carrying a licence notice", { own: false });
+-  if (ASSET.test(f) || c.binary.has(f)) needFile(c, f, c.binary.has(f) && !ASSET.test(f) ? "a binary file" : "a font, image, sound, video, model or data file");
++  assetListed(c, f);
++}
++
++/** An asset, a model's weights or any binary file, covered by an entry (scanned, above), weights by one of their kind. */
++function assetListed(c, f) {
++  const model = MODEL_FILE.test(f), asset = model || ASSET.test(f);
++  if (!asset && !c.binary.has(f)) return;
++  needFile(c, f, asset ? "a font, image, sound, video, model or data file" : "a binary file");
++  if (model) modelListed(c, f);
++}
++
++/** A file known as a model's weights by its name (MODEL_FILE) is covered by an entry of kind "model", which names their
++ *  version, publisher and digest (floor rule 10, "A model's weights are held to the list"; #485): one covered by none
++ *  fails where the pull request adds it, and is reported where its base held it, or with no base to read it against,
++ *  as a download's pin is (pinned, above). */
++function modelListed(c, f) {
++  const by = covering(c, f);
++  if (!by.length || by.some((e) => e.kind === MODEL)) return; // (none at all: needFile has said so)
++  const said = `${f} holds a model's weights, and no entry of kind "${MODEL}" in ${c.auditPath} covers it, so their version, publisher and digest are not held (floor rule 10)`;
++  const mend = `give the entry that covers it "kind": "${MODEL}", with the weights' exact "version", their "publisher" and their SHA-256 as "digest"`;
++  if (!c.base || blobAt(c.root, c.base, f)) c.reports.push(`${said}; it stood so ${c.base ? "at the pull request's base" : "with no base to read it against"}, so it passes: ${mend}, as the sync's step asks`);
++  else c.fail(ownMend`${said}. Mend: ${mend}`);
+ }
+ 
+ /** The scan of the file `f`, holding `text`, by what it is (scanned, above): what it fetches by another fetcher that no
+diff --git a/scripts/licences.mjs b/scripts/licences.mjs
+index 01f65225..3ec9dd6d 100644
+--- a/scripts/licences.mjs
++++ b/scripts/licences.mjs
+@@ -19,7 +19,8 @@
+ // those lockfiles) whose runtime dependencies, and those of the workspaces it declares, ship ([] if no package ships);
+ // "data" and "fonts", the packages checked by hand to be data or assets, or fonts; "audit", the project's audit of what
+ // no lockfile holds, a JSON file whose "entries" each have a "name", a "licence", "ships": true if it ships, and
+-// "kind": "data", "asset" or "font" where that widens its list ("github-service" with LicenseRef-GitHub-Terms: one of
++// "kind": "data", "asset" or "font" where that widens its list ("model": a model's weights, held to the list for data
++// and assets and asked their version, publisher and digest, licence-models.mjs; "github-service" with LicenseRef-GitHub-Terms: one of
+ // GitHub's own services, GITHUB_SERVICES below, which never ships; "own" with LicenseRef-Owner: the owner's own work,
+ // all rights reserved, as floor rule 10 ends; "distribution": a package of the machine's distribution, which its
+ // package manager installs, whose version is the distribution's, licence-scan.mjs asking it none where a file the
+@@ -45,6 +46,7 @@ import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quote
+ import { blobAt, scan } from "./licence-scan.mjs";
+ import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
+ import { acceptedList, yesFaults } from "./licence-yes.mjs";
++import { modelFaults } from "./licence-models.mjs";
+ import { shapeFaults } from "./schemas.mjs";
+ import { projectAt } from "./core-path.mjs";
+ import { coreText, ownText as ownFile, readOwn } from "./own-read.mjs";
+@@ -139,7 +141,7 @@ export function floorList() {
+ 
+ /**
+  * The two lists by what reaches users, each widened for what is named as data or assets (CC-BY) or fonts (OFL), never
+- * across: `allowedFor(name, shipped, kind)`, where `kind` ("data", "asset", "font") is an audit entry's, and a package
++ * across: `allowedFor(name, shipped, kind)`, where `kind` ("data", "asset", "model", "font") is an audit entry's, and a package
+  * counts as data or a font only when the config names it. `tools` is the tools' list, for the dependency review, and
+  * `toolOk(expression)` whether an expression passes it as the list check reads one;
+  * `never`, what no list and no yes takes in.
+@@ -163,7 +165,7 @@ export function policy(config = {}) {
+   return {
+     allowedFor: (name, isShipped = true, kind = undefined) => {
+       const set = isShipped ? sets.shipped : sets.tools;
+-      if (kind === "data" || kind === "asset" || (kind === undefined && data.has(name))) return set.data;
++      if (kind === "data" || kind === "asset" || kind === "model" || (kind === undefined && data.has(name))) return set.data;
+       if (kind === "font" || (kind === undefined && fonts.has(name))) return set.font;
+       return set.any;
+     },
+@@ -713,6 +715,7 @@ function checkEntry(ctx, e, notices, auditHeld) {
+   const fault = entryShapeFault(config.audit, e);
+   if (fault) { failures.push(fault); return; }
+   if (outsideLists(config.audit, e, failures)) return;
++  failures.push(...modelFaults(config.audit, e));
+   entryLicence(ctx, e, auditHeld);
+   if (e.ships === true && notices !== null && !(notices === undefined ? typeof e.notice === "string" && e.notice.trim() : notices.includes(e.name))) {
+     failures.push(ownMend`${config.audit}: ${e.name}: it ships, so its notice ships too (floor rule 10): ${notices === undefined ? 'its "notice", for the notices the project builds' : `its name in ${config.notices}`}. Mend: add it there`);
+diff --git a/scripts/stages/834-a-model-s-weights-listed-with-their-digest.mjs b/scripts/stages/834-a-model-s-weights-listed-with-their-digest.mjs
+new file mode 100644
+index 00000000..c9ab805e
+--- /dev/null
++++ b/scripts/stages/834-a-model-s-weights-listed-with-their-digest.mjs
+@@ -0,0 +1,24 @@
++// The stage of scripts/steps/834-a-model-s-weights-listed-with-their-digest.mjs: how a project that missed that step holds it, and its mend as the step words it.
++// scripts/steps-stage.mjs loads it, in the order of the names.
++import { licenceConfig } from "../check-configs.mjs";
++import { project } from "../steps.mjs";
++import { read, write } from "../stage-helpers.mjs";
++import { parseBounded } from "../guards.mjs";
++
++const FILE = "stage-model/tiny.onnx";
++
++export default {
++  // (a model's weights covered by an entry of kind "data", as an audit written before the step held them; the mend gives
++  // that entry the kind, version, publisher and digest the step words)
++  stage: dir => {
++    write(dir, FILE, "staged weights\n");
++    const file = parseBounded(read(dir, licenceConfig(project(dir)))).audit, audit = parseBounded(read(dir, file));
++    const entry = { name: "Tiny staged model", kind: "data", licence: "Apache-2.0", files: [FILE] };
++    write(dir, file, `${JSON.stringify({ ...audit, entries: [...audit.entries, entry] }, null, 2)}\n`);
++  },
++  mend: dir => {
++    const file = parseBounded(read(dir, licenceConfig(project(dir)))).audit, audit = parseBounded(read(dir, file));
++    const entries = audit.entries.map(e => (e.name === "Tiny staged model" ? { ...e, kind: "model", version: "1.0.0", publisher: "staged-publisher", digest: "0".repeat(64) } : e));
++    write(dir, file, `${JSON.stringify({ ...audit, entries }, null, 2)}\n`);
++  },
++};
+diff --git a/scripts/step-checks-packages.mjs b/scripts/step-checks-packages.mjs
+index a2eaa984..e0daedac 100644
+--- a/scripts/step-checks-packages.mjs
++++ b/scripts/step-checks-packages.mjs
+@@ -1,5 +1,5 @@
+ // What the steps of the held packages read: the week's wait, the lock files off the registry, the pins of another
+-// publisher's code and the fetches no audit names (steps.mjs, beside this file, holds the steps, and step-checks.mjs the words they share). Each
++// publisher's code, the fetches no audit names and a model's weights no entry of their kind covers (steps.mjs, beside this file, holds the steps, and step-checks.mjs the words they share). Each
+ // piece takes the project as steps.mjs's `project` reads it and returns the mend, or null where the step is done; a
+ // step names the ones it needs, none runs by itself. It reads only. Node's own modules and git only.
+ import { copyAt } from "./workflow-calls.mjs";
+@@ -8,6 +8,7 @@ import { releaseAge, WAIT } from "./licences.mjs";
+ import { audits, codeOf, pinFault, pinRead, unauditedIn } from "./licence-scan.mjs";
+ import { npmPackages, offRegistry } from "./lookup.mjs";
+ import { shown } from "./step-checks.mjs";
++import { MODEL, MODEL_FILE } from "./licence-models.mjs";
+ 
+ // What stood before the package checks read it, which they report and pass (#488, points 3 to 5), read as they read
+ // it: an .npmrc of "ignoreScriptsIn" without the week's wait (licences.mjs), a lock entry not from npm's registry with an
+@@ -66,3 +67,13 @@ export function fetchesHeld(p) {
+   const held = read.files.filter(f => { const text = p.read(f); return text !== null && !text.includes("\0") && unauditedIn(config.scan, read.entries, config.audit, f, text, (q) => (read.files.includes(q) ? p.read(q) : null)).length; });
+   return held.length ? `Each fetches by a fetcher the licence check's scan cannot read (pip, git, dotnet and the like), which no entry of \`${shown(config.audit)}\` audits: name each in the "files" of the entry of what it fetches, adding the entry, with its licence, where there is none, in a pull request of its own: ${held.slice(0, 20).map(f => `\`${shown(f)}\``).join(", ")}${held.length > 20 ? `, and ${held.length - 20} more, which the licence check prints` : ""}.` : null;
+ }
++
++// What stood before the licence check's scan asked a model's weights their entry of kind "model" (#485): each file the
++// scan reads that is known as weights by its name (licence-models.mjs), covered by no such entry. The scan reports it and
++// passes where the pull request's base held it, and fails one a pull request adds.
++export function modelsHeld(p) {
++  const config = jsonAt(p, licenceConfig(p)), read = config && scanOf(p, config);
++  if (!read) return null;
++  const held = read.files.filter(f => MODEL_FILE.test(f) && !read.entries.some(e => e.kind === MODEL && audits(e, f)));
++  return held.length ? `Each holds a model's weights that no entry of kind "${MODEL}" in \`${shown(config.audit)}\` covers: give the entry that covers each, or a new one, "kind": "${MODEL}", the weights' exact "version", their "publisher", their SHA-256 as "digest" and their licence, on the list for data and assets, in a pull request of its own (floor rule 10): ${held.slice(0, 20).map(f => `\`${shown(f)}\``).join(", ")}${held.length > 20 ? `, and ${held.length - 20} more, which the licence check prints` : ""}.` : null;
++}
+diff --git a/scripts/steps/834-a-model-s-weights-listed-with-their-digest.mjs b/scripts/steps/834-a-model-s-weights-listed-with-their-digest.mjs
+new file mode 100644
+index 00000000..13d3cece
+--- /dev/null
++++ b/scripts/steps/834-a-model-s-weights-listed-with-their-digest.mjs
+@@ -0,0 +1,8 @@
++// The step of setup/sync-notes/834-a-model-s-weights-listed-with-their-digest.md, which steps.mjs, beside this folder,
++// loads with the rest in the order of their names: done where every file the licence check's scan reads that is known as
++// a model's weights by its name is covered by an entry of kind "model" (step-checks-packages.mjs, modelsHeld).
++import { COST } from "../step-checks.mjs";
++import { modelsHeld } from "../step-checks-packages.mjs";
++
++export default { lead: "6 December 2026, a model's weights listed with their digest", cost: COST.check, check: modelsHeld,
++  partly: "weights the product fetches when it runs, which no script reads exactly, are looked for by hand by the session that syncs" };
+diff --git a/setup/sync-notes/834-a-model-s-weights-listed-with-their-digest.md b/setup/sync-notes/834-a-model-s-weights-listed-with-their-digest.md
+new file mode 100644
+index 00000000..f1a90e52
+--- /dev/null
++++ b/setup/sync-notes/834-a-model-s-weights-listed-with-their-digest.md
+@@ -0,0 +1 @@
++- **6 December 2026, a model's weights listed with their digest.** Done when each file the licence check's scan reads that is known as a model's weights by its name (`.gguf`, `.safetensors`, `.onnx`, `.tflite`, `.pt` and the others `core/scripts/licence-models.mjs` names) is covered by an entry of the audit of kind `model`, which names the weights' exact `version`, their `publisher`, their SHA-256 as `digest` and their licence, on floor rule 10's list for data and assets: `core/scripts/steps.mjs` lists each such file at every sync until it is (floor rule 10, "A model's weights are held to the list"; #485). Weights the product fetches when it runs are listed the same way, by an entry of that kind with no `files`, as floor rule 7's "Weights fetched when the product runs are pinned" asks; no script can read such a fetch exactly, so the session that syncs looks for one in the product's code. From this sync on the licence check fails an entry of kind `model` with no exact version, no publisher or no digest, and the scan fails a file of weights a pull request adds that no such entry covers; one the pull request's base held covered by another entry is reported and passes. A project that ships and fetches no model has nothing to do, and no job is added: it is a step of a check that already runs. The cost: nothing where no model ships; else an entry written or given its kind, a small pull request of a builder's.
+diff --git a/tests/licence-models-test.mjs b/tests/licence-models-test.mjs
+new file mode 100644
+index 00000000..3c1b19ad
+--- /dev/null
++++ b/tests/licence-models-test.mjs
+@@ -0,0 +1,41 @@
++// Checks how the licence check holds a model's weights (floor rule 10, "A model's weights are held to the list", and
++// floor rule 7, "Weights fetched when the product runs are pinned"; #485): an audit entry of kind "model", shipped by its
++// files or fetched by none, names its exact version, its publisher and its digest, and its licence stands on the list
++// for data and assets; a file known as weights by its name is covered by such an entry, one a pull request adds failing
++// and one its base held reported. Run by the core's tests workflow (.github/workflows/tests.yml).
++//
++//   node tests/licence-models-test.mjs
++import { done, entry, ok, run, write } from "../scripts/licence-scan-stage.mjs";
++import { modelFaults, MODEL_FILE } from "../scripts/licence-models.mjs";
++
++const WEIGHTS = "site/models/moss-small.gguf", DIGEST = "0a1b2c3d".repeat(8);
++const shipped = { name: "Moss small", kind: "model", licence: "Apache-2.0", version: "2.1.0", publisher: "mossgrip", digest: DIGEST, ships: true, files: [WEIGHTS], notice: "Moss small, Apache 2.0." };
++const fetchedAtRun = { name: "Moss large", kind: "model", licence: "MIT", version: "rev-9f3e2a1", publisher: "mossgrip", digest: `sha256:${DIGEST}`, ships: true, notice: "Moss large, MIT." };
++const withWeights = (e) => (dir) => { write(WEIGHTS, "weights")(dir); entry(e)(dir); };
++const said = (failures, pattern) => failures.some((m) => pattern.test(m));
++
++ok(run(withWeights(shipped)).length === 0, "weights that ship, under a licence on the list, with their version, publisher, digest and notice, pass", run(withWeights(shipped)).join("\n"));
++ok(run(entry(fetchedAtRun)).length === 0, "weights the product fetches when it runs, an entry with no files, pass with the same three and a digest written sha256:<hex>", run(entry(fetchedAtRun)).join("\n"));
++ok(run(withWeights({ ...shipped, licence: "CC-BY-4.0" })).length === 0, "weights take the list for data and assets: CC-BY passes as it does for a data set");
++
++const noDigest = run(withWeights({ ...shipped, digest: undefined }));
++ok(said(noDigest, /Moss small: a model's weights have no digest/u) && said(noDigest, /Mend: write the SHA-256/u), "weights with no digest fail, saying the mend", noDigest.join("\n"));
++ok(said(run(entry({ ...fetchedAtRun, digest: "sha1:0a1b2c3d" })), /no digest/u), "and so do fetched weights whose digest is no SHA-256");
++ok(["latest", "main", "^2.1.0", "2.x", "", undefined].every((version) => said(run(withWeights({ ...shipped, version })), /name no one exact version/u)),
++  "weights at no one exact version (a moving name, a range, a wildcard, none) fail: never the newest");
++ok(said(run(withWeights({ ...shipped, publisher: " " })), /name no publisher/u), "weights with no publisher fail");
++ok(said(run(withWeights({ ...shipped, licence: "CC-BY-NC-4.0" })), /CC-BY-NC-4\.0 is not on the list for what ships/u), "weights that ship under terms off the list fail, as a package does");
++ok(said(run(withWeights({ ...shipped, notice: undefined })), /it ships, so its notice ships too/u), "weights that ship without their notice fail");
++
++const unlisted = run(write(WEIGHTS, "weights"));
++ok(said(unlisted, new RegExp(`${WEIGHTS} \\(a font, image, sound, video, model or data file\\) is not in audit\\.json`, "u")), "a file of weights no entry covers fails as any asset does", unlisted.join("\n"));
++const asData = withWeights({ ...shipped, kind: "data" });
++const added = run(asData, () => {});
++ok(said(added, /holds a model's weights, and no entry of kind "model" in audit\.json covers it.*Mend: give the entry that covers it "kind": "model"/u), "weights a pull request adds under an entry of another kind fail, saying the mend", added.join("\n"));
++const stood = run(() => {}, asData);
++ok(stood.length === 0 && stood.reports.some((r) => /no entry of kind "model".*it stood so at the pull request's base, so it passes/u.test(r)), "weights the base held so are reported and pass: nothing that stood before fails", [...stood, ...(stood.reports ?? [])].join("\n"));
++
++ok(["a.gguf", "b.safetensors", "c.ONNX", "d.tflite", "e.pt", "f.ckpt", "g.mlmodel"].every((f) => MODEL_FILE.test(f)) && !["a.bin", "b.h5", "c.ppt", "d.pth.txt"].some((f) => MODEL_FILE.test(f)),
++  "weights are known by their file's name, whatever its letter case, and a name no model holds alone (.bin, .h5) is not read as one");
++ok(modelFaults("audit.json", { name: "Moss data", kind: "data", licence: "MIT" }).length === 0, "an entry of another kind is asked none of the three");
++done();
+diff --git a/tests/parts.json b/tests/parts.json
+index eb30497b..ce3e6ffb 100644
+--- a/tests/parts.json
++++ b/tests/parts.json
+@@ -16,6 +16,7 @@
+     "tests/licence-scan-pins-test.mjs": "scans",
+     "tests/licence-cdn-test.mjs": "scans",
+     "tests/licence-distribution-test.mjs": "scans",
++    "tests/licence-models-test.mjs": "scans",
+     "tests/licence-fetch-test.mjs": "scans",
+     "tests/licence-fetch-places-test.mjs": "scans",
+     "tests/licence-fetch-other-test.mjs": "scans",
+-- 
+2.43.0
+
+
+From d78c4a2bdf1bfe65ad3fdb0bf3e1a5c0a81b7bad Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:41:19 +0000
+Subject: [PATCH 2/4] Weights git holds as text that stood with no entry are
+ reported, not failed (#485)
+
+A pointer of git's large files named .gguf or the like is a text file, which
+the scan asked no entry of before; where it stood so at the pull request's
+base it is now reported, and one a pull request adds fails.
+
+Next: the reviews the floor names (code, security, design check), then ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/licence-scan.mjs      | 20 +++++++++++++++-----
+ tests/licence-models-test.mjs | 10 ++++++++--
+ 2 files changed, 23 insertions(+), 7 deletions(-)
+
+diff --git a/scripts/licence-scan.mjs b/scripts/licence-scan.mjs
+index 1694a3d1..f2b3faf6 100644
+--- a/scripts/licence-scan.mjs
++++ b/scripts/licence-scan.mjs
+@@ -310,10 +310,13 @@ function scanned(c, f) {
+   assetListed(c, f);
+ }
+ 
+-/** An asset, a model's weights or any binary file, covered by an entry (scanned, above), weights by one of their kind. */
++/** An asset, a model's weights or any binary file, covered by an entry (scanned, above), weights by one of their kind.
++ *  Weights git holds as text (a pointer of its large files), which no entry was asked of before #485, are reported where
++ *  they stood so (modelListed, below). */
+ function assetListed(c, f) {
+   const model = MODEL_FILE.test(f), asset = model || ASSET.test(f);
+   if (!asset && !c.binary.has(f)) return;
++  if (model && !ASSET.test(f) && !c.binary.has(f) && !covering(c, f).length && stood(c, f)) { c.reports.push(modelUnheld(c, f, "covers it").report); return; }
+   needFile(c, f, asset ? "a font, image, sound, video, model or data file" : "a binary file");
+   if (model) modelListed(c, f);
+ }
+@@ -325,10 +328,17 @@ function assetListed(c, f) {
+ function modelListed(c, f) {
+   const by = covering(c, f);
+   if (!by.length || by.some((e) => e.kind === MODEL)) return; // (none at all: needFile has said so)
+-  const said = `${f} holds a model's weights, and no entry of kind "${MODEL}" in ${c.auditPath} covers it, so their version, publisher and digest are not held (floor rule 10)`;
+-  const mend = `give the entry that covers it "kind": "${MODEL}", with the weights' exact "version", their "publisher" and their SHA-256 as "digest"`;
+-  if (!c.base || blobAt(c.root, c.base, f)) c.reports.push(`${said}; it stood so ${c.base ? "at the pull request's base" : "with no base to read it against"}, so it passes: ${mend}, as the sync's step asks`);
+-  else c.fail(ownMend`${said}. Mend: ${mend}`);
++  const { report, failure } = modelUnheld(c, f, `of kind "${MODEL}" covers it`);
++  if (stood(c, f)) c.reports.push(report);
++  else c.fail(failure);
++}
++// (whether the file `f` stood at the pull request's base, or there is no base to read it against)
++const stood = (c, f) => !c.base || blobAt(c.root, c.base, f);
++// (what is said of weights in the file `f` that no entry `covering` them holds: reported where they stood, else failed)
++function modelUnheld(c, f, covering) {
++  const said = `${f} holds a model's weights, and no entry ${covering} in ${c.auditPath}, so their version, publisher and digest are not held (floor rule 10)`;
++  const mend = `name it in the "files" of an entry of kind "${MODEL}", with the weights' exact "version", their "publisher" and their SHA-256 as "digest"`;
++  return { report: `${said}; it stood so ${c.base ? "at the pull request's base" : "with no base to read it against"}, so it passes: ${mend}, as the sync's step asks`, failure: ownMend`${said}. Mend: ${mend}` };
+ }
+ 
+ /** The scan of the file `f`, holding `text`, by what it is (scanned, above): what it fetches by another fetcher that no
+diff --git a/tests/licence-models-test.mjs b/tests/licence-models-test.mjs
+index 3c1b19ad..91ffddd0 100644
+--- a/tests/licence-models-test.mjs
++++ b/tests/licence-models-test.mjs
+@@ -27,14 +27,20 @@ ok(said(run(withWeights({ ...shipped, publisher: " " })), /name no publisher/u),
+ ok(said(run(withWeights({ ...shipped, licence: "CC-BY-NC-4.0" })), /CC-BY-NC-4\.0 is not on the list for what ships/u), "weights that ship under terms off the list fail, as a package does");
+ ok(said(run(withWeights({ ...shipped, notice: undefined })), /it ships, so its notice ships too/u), "weights that ship without their notice fail");
+ 
+-const unlisted = run(write(WEIGHTS, "weights"));
++const unlisted = run(write(WEIGHTS, "\u0000weights"));
+ ok(said(unlisted, new RegExp(`${WEIGHTS} \\(a font, image, sound, video, model or data file\\) is not in audit\\.json`, "u")), "a file of weights no entry covers fails as any asset does", unlisted.join("\n"));
+ const asData = withWeights({ ...shipped, kind: "data" });
+ const added = run(asData, () => {});
+-ok(said(added, /holds a model's weights, and no entry of kind "model" in audit\.json covers it.*Mend: give the entry that covers it "kind": "model"/u), "weights a pull request adds under an entry of another kind fail, saying the mend", added.join("\n"));
++ok(said(added, /holds a model's weights, and no entry of kind "model" covers it in audit\.json.*Mend: name it in the "files" of an entry of kind "model"/u), "weights a pull request adds under an entry of another kind fail, saying the mend", added.join("\n"));
+ const stood = run(() => {}, asData);
+ ok(stood.length === 0 && stood.reports.some((r) => /no entry of kind "model".*it stood so at the pull request's base, so it passes/u.test(r)), "weights the base held so are reported and pass: nothing that stood before fails", [...stood, ...(stood.reports ?? [])].join("\n"));
+ 
++// (weights git holds as text, a pointer of its large files, needed no entry before #485: one that stood so is reported)
++const POINTER = "version https://git-lfs.github.com/spec/v1\noid sha256:" + DIGEST + "\nsize 4096\n";
++const pointerStood = run(() => {}, write(WEIGHTS, POINTER));
++ok(pointerStood.length === 0 && pointerStood.reports.some((r) => /holds a model's weights, and no entry covers it.*it stood so at the pull request's base, so it passes/u.test(r)), "weights held as a text pointer that stood with no entry are reported and pass", [...pointerStood, ...(pointerStood.reports ?? [])].join("\n"));
++ok(said(run(write(WEIGHTS, POINTER), () => {}), /moss-small\.gguf \(a font, image, sound, video, model or data file\) is not in audit\.json/u), "and one a pull request adds fails, as any file of weights does");
++
+ ok(["a.gguf", "b.safetensors", "c.ONNX", "d.tflite", "e.pt", "f.ckpt", "g.mlmodel"].every((f) => MODEL_FILE.test(f)) && !["a.bin", "b.h5", "c.ppt", "d.pth.txt"].some((f) => MODEL_FILE.test(f)),
+   "weights are known by their file's name, whatever its letter case, and a name no model holds alone (.bin, .h5) is not read as one");
+ ok(modelFaults("audit.json", { name: "Moss data", kind: "data", licence: "MIT" }).length === 0, "an entry of another kind is asked none of the three");
+-- 
+2.43.0
+
+
+From 07ea3bc81550b42fdc5065fdccb4e58a14a61e64 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:42:17 +0000
+Subject: [PATCH 3/4] Sync note 834 names the weights held as text that are
+ reported (#485)
+
+Next: the reviews the floor names (code, security, design check), then ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .../834-a-model-s-weights-listed-with-their-digest.md           | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/setup/sync-notes/834-a-model-s-weights-listed-with-their-digest.md b/setup/sync-notes/834-a-model-s-weights-listed-with-their-digest.md
+index f1a90e52..5db44a9e 100644
+--- a/setup/sync-notes/834-a-model-s-weights-listed-with-their-digest.md
++++ b/setup/sync-notes/834-a-model-s-weights-listed-with-their-digest.md
+@@ -1 +1 @@
+-- **6 December 2026, a model's weights listed with their digest.** Done when each file the licence check's scan reads that is known as a model's weights by its name (`.gguf`, `.safetensors`, `.onnx`, `.tflite`, `.pt` and the others `core/scripts/licence-models.mjs` names) is covered by an entry of the audit of kind `model`, which names the weights' exact `version`, their `publisher`, their SHA-256 as `digest` and their licence, on floor rule 10's list for data and assets: `core/scripts/steps.mjs` lists each such file at every sync until it is (floor rule 10, "A model's weights are held to the list"; #485). Weights the product fetches when it runs are listed the same way, by an entry of that kind with no `files`, as floor rule 7's "Weights fetched when the product runs are pinned" asks; no script can read such a fetch exactly, so the session that syncs looks for one in the product's code. From this sync on the licence check fails an entry of kind `model` with no exact version, no publisher or no digest, and the scan fails a file of weights a pull request adds that no such entry covers; one the pull request's base held covered by another entry is reported and passes. A project that ships and fetches no model has nothing to do, and no job is added: it is a step of a check that already runs. The cost: nothing where no model ships; else an entry written or given its kind, a small pull request of a builder's.
++- **6 December 2026, a model's weights listed with their digest.** Done when each file the licence check's scan reads that is known as a model's weights by its name (`.gguf`, `.safetensors`, `.onnx`, `.tflite`, `.pt` and the others `core/scripts/licence-models.mjs` names) is covered by an entry of the audit of kind `model`, which names the weights' exact `version`, their `publisher`, their SHA-256 as `digest` and their licence, on floor rule 10's list for data and assets: `core/scripts/steps.mjs` lists each such file at every sync until it is (floor rule 10, "A model's weights are held to the list"; #485). Weights the product fetches when it runs are listed the same way, by an entry of that kind with no `files`, as floor rule 7's "Weights fetched when the product runs are pinned" asks; no script can read such a fetch exactly, so the session that syncs looks for one in the product's code. From this sync on the licence check fails an entry of kind `model` with no exact version, no publisher or no digest, and the scan fails a file of weights a pull request adds that no such entry covers; one the pull request's base held covered by another entry, or held as text (a pointer of git's large files) with no entry, which needed none before, is reported and passes. A project that ships and fetches no model has nothing to do, and no job is added: it is a step of a check that already runs. The cost: nothing where no model ships; else an entry written or given its kind, a small pull request of a builder's.
+-- 
+2.43.0
+
+
+From 829237beb7ddc5ff245b865c76c6fe2ccbee83d0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:48:41 +0000
+Subject: [PATCH 4/4] Tests catch the faults Stryker found surviving in
+ licence-models.mjs (#485)
+
+The digest's and the version's anchors, the trims and a publisher that is
+no text, each asserted on modelFaults directly.
+
+Next: the reviews the floor names (code, security, design check), then ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tests/licence-models-test.mjs | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/tests/licence-models-test.mjs b/tests/licence-models-test.mjs
+index 91ffddd0..ed1826ba 100644
+--- a/tests/licence-models-test.mjs
++++ b/tests/licence-models-test.mjs
+@@ -44,4 +44,11 @@ ok(said(run(write(WEIGHTS, POINTER), () => {}), /moss-small\.gguf \(a font, imag
+ ok(["a.gguf", "b.safetensors", "c.ONNX", "d.tflite", "e.pt", "f.ckpt", "g.mlmodel"].every((f) => MODEL_FILE.test(f)) && !["a.bin", "b.h5", "c.ppt", "d.pth.txt"].some((f) => MODEL_FILE.test(f)),
+   "weights are known by their file's name, whatever its letter case, and a name no model holds alone (.bin, .h5) is not read as one");
+ ok(modelFaults("audit.json", { name: "Moss data", kind: "data", licence: "MIT" }).length === 0, "an entry of another kind is asked none of the three");
++const faults = (e) => modelFaults("audit.json", { ...shipped, ...e });
++ok(faults({ version: " 2.1.0 ", digest: ` ${DIGEST} ` }).length === 0 && faults({ version: "moss-latest-build" }).length === 0,
++  "a version and a digest are read past the spaces at their ends, and a version that only holds a moving name's word passes");
++ok([`x${DIGEST}`, `${DIGEST}x`].every((digest) => faults({ digest }).length === 1) && faults({ version: " latest " }).length === 1 && faults({ version: "2.1.x" }).length === 1,
++  "a digest with more around it, a moving name with spaces around it and a wildcard part each fail");
++ok(/"version": null/u.test(faults({ version: undefined })[0] ?? "") && faults({ publisher: 42 }).some((m) => /name no publisher/u.test(m)),
++  "a version left out is said as null, and a publisher that is no text fails");
+ done();
+-- 
+2.43.0
+

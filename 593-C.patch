@@ -1,0 +1,1140 @@
+From ddc7d7f29800cc37d2d766c79eca373bed6e8132 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 06:43:35 +0000
+Subject: [PATCH 1/3] A pass is a sweep, a new check says where its full set
+ comes from, the sweeps built are read, and a trial's bugs are counted for any
+ project (#593, points 6, 7 widened, 10 and 11)
+
+Part of #593.
+
+Next: run the words, shape, copies and lint checks against the base, write the description, run before-ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ SECURITY.md                                   |   2 +-
+ archive/instructions/issue-593.6.md           |  18 ++
+ archive/instructions/issue-593.7.md           |  11 +
+ archive/instructions/items-244.md             |   1 +
+ core-changes/holders.md                       |  13 ++
+ inventory/checks/120-pr-description.md        |   4 +-
+ reports/2026-12-06-sweeps-built-read.md       | 195 ++++++++++++++++++
+ ...ck-says-where-its-full-set-comes-from.json |   6 +
+ .../tasks-cleaning-md--a-pass-is-a-sweep.json |   5 +
+ ...ps-repeat-is-read-for-its-whole-input.json |   2 +-
+ ...ned-tool-replays-the-part-s-past-bugs.json |   2 +-
+ scripts/pr-description.mjs                    |  18 +-
+ scripts/pr-reads-from.mjs                     |  70 +++++++
+ tasks/cleaning.md                             |  10 +
+ tasks/code-shape.md                           |   3 +-
+ tasks/moves.md                                |   4 +-
+ tests/hostile-pr-text-test.mjs                |  19 +-
+ tests/mend-test.mjs                           |   2 +-
+ tests/parts.json                              |   1 +
+ tests/pr-description-reads-from-test.mjs      |  59 ++++++
+ 20 files changed, 434 insertions(+), 11 deletions(-)
+ create mode 100644 archive/instructions/issue-593.6.md
+ create mode 100644 archive/instructions/issue-593.7.md
+ create mode 100644 reports/2026-12-06-sweeps-built-read.md
+ create mode 100644 scripts/holders/core-changes-holders-md--a-new-check-says-where-its-full-set-comes-from.json
+ create mode 100644 scripts/holders/tasks-cleaning-md--a-pass-is-a-sweep.json
+ create mode 100644 scripts/pr-reads-from.mjs
+ create mode 100644 tests/pr-description-reads-from-test.mjs
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 488d4afd..1f883177 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -11,7 +11,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
+    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
+    (`scripts/guards.mjs`); its limits name what it reads beyond that.
+-   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-form.mjs`, which reads the line "Reading only:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
++   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-form.mjs`, which reads the line "Reading only:", `pr-reads-from.mjs`, which reads the line "Reads from:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
+      "Read for it:" by `scripts/reading.mjs`, and the line "Never needed:" by `scripts/read-total.mjs`, line by line);
+      limits: none of its own on the text, which GitHub holds to 65,536 characters; 100 commits, one page; 8 s for the
+      reading list's calls; hostile tests: `tests/hostile-pr-text-test.mjs`.
+diff --git a/archive/instructions/issue-593.6.md b/archive/instructions/issue-593.6.md
+new file mode 100644
+index 00000000..905714ce
+--- /dev/null
++++ b/archive/instructions/issue-593.6.md
+@@ -0,0 +1,18 @@
++# The reasons behind the core: issue #593.6
++
++The index, and how an item is written: `archive/instructions.md`.
++
++#593.6. **17 November 2026**, #593, points 6, 10 and 11. A one-time pass over every thing of a kind is itself a sweep:
++     it names the source it covers and leaves one line for each thing the source holds, "nothing" where it found
++     nothing, with the source's count from one command beside the count of its lines, since a pass that skips a thing is
++     the fault a sweep's rule is about, one level up; the sweeps built before that rule are read once so, each check
++     that holds one asked whether its coverage comes from a source a script counts or from a list someone wrote, a list
++     filed as a bug. And a pull request that writes a check of the core, or widens what one reads, says under "What
++     holds it" where the check's full set comes from: a source a script counts, an authority it is compared with, or
++     that none exists, and why, since 26 of the core's bugs by that day were a kind of input a check's writer had not
++     thought of and nothing asked where the kinds came from. The owner asked whether such checks should stand for every
++     re-check and every future check, so that all are done by the book, and approved the three on the session's advice,
++     which said they show that nothing was skipped, not that a session thought well. It stands behind "A pass is a
++     sweep" in `tasks/cleaning.md`, "A new check says where its full set comes from" in `core-changes/holders.md`, the
++     description check's line `Reads from:` (`scripts/pr-reads-from.mjs`) and the record of the sweeps already built
++     (`reports/2026-12-06-sweeps-built-read.md`).
+diff --git a/archive/instructions/issue-593.7.md b/archive/instructions/issue-593.7.md
+new file mode 100644
+index 00000000..1c57ecb7
+--- /dev/null
++++ b/archive/instructions/issue-593.7.md
+@@ -0,0 +1,11 @@
++# The reasons behind the core: issue #593.7
++
++The index, and how an item is written: `archive/instructions.md`.
++
++#593.7. **18 November 2026**, #593, point 7 widened. A trial of a maintained tool in the place of a part reads for any
++     project, in the core under #534 or elsewhere: the part's bugs it replays are counted from the project's issues
++     labelled `bug` that name the part's files, as any project's issues give them, and no longer from the core's
++     inventory, which only the core keeps. The owner, asked which procedures held one way only, agreed that points 7 and
++     8 read for any project. It stands behind "A trial of a maintained tool replays the part's past bugs" in
++     `tasks/moves.md`.
++     Changes: 256.
+diff --git a/archive/instructions/items-244.md b/archive/instructions/items-244.md
+index 3f0b5034..26e4c258 100644
+--- a/archive/instructions/items-244.md
++++ b/archive/instructions/items-244.md
+@@ -127,6 +127,7 @@ The index, and how an item is written: `archive/instructions.md`.
+      and copies checks, the parts the first trials would replace. The owner agreed to it, with the issue's other points,
+      after asking what the core lacked that let an inventory's check miss a part. It stands behind "A trial of a
+      maintained tool replays the part's past bugs" in `tasks/choices.md`, and the inventory's line `Replayed:`.
++     Changed by: #593.7.
+ 
+ 257. **18 November 2026**, #457, points 2, 4 and 5. A test that needs time has it handed in and asserts no duration on
+      a real clock, a measure of speed excepted with room above its floor; a push that merges an up-to-date pull request
+diff --git a/core-changes/holders.md b/core-changes/holders.md
+index f92b6c26..fbed4a5f 100644
+--- a/core-changes/holders.md
++++ b/core-changes/holders.md
+@@ -28,6 +28,19 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
+   stands, a check that is not there, a number in no form or `check fires` where none of the rule's holders is a check
+   (#1138), and by the heading's check, which asks the line "Number:" where the heading holds more than "None" and, here,
+   one of its own for each entry whose number the pull request adds or changes, each line a number an entry holds.
++- **A new check says where its full set comes from** (#593, point 11). By default "What holds it" names each rule's
++  holder and number. The one condition that changes it: the pull request writes a check of the core or widens what one
++  reads. The trigger is such a check named by its path under that heading: its builder adds there, for each, a line
++  `Reads from: <its path>: <kind>: <what, or why>`, the kind one of three: `source`, the source a script counts the
++  check's full set from, with the command; `authority`, what the check is compared with and on which inputs
++  (`tasks/code-shape.md`, "A part whose gaps repeat is read for its whole input"); or `no full set exists`, with why;
++  and the design check reads the line against the check. It does not mean a project's own checks are asked anything,
++  that a check must read a full set to be written, nor that the line proves the check whole. Reason: 26 of the 58 bugs
++  filed on the core by 17 November 2026 were a kind of input a check's writer had not thought of, and nothing asked
++  where the kinds came from. Held, in part, by the description check (`scripts/pr-reads-from.mjs`), which fails, in
++  the core's own repository, a pull request whose "What holds it" names by its path a check it adds or changes with no
++  such line; one that writes a check and adds no such heading it asks nothing, and whether the line is true, the
++  design check reads.
+ - **A rule reaches a session at the latest moment early enough** (#692, point 8). By default whoever builds the change
+   to what sessions read (#692's, on a branch until point 13's trial finds it ahead), and after it whoever writes,
+   changes or moves a rule, gives each rule one of three moments: a session's start, only for point 7's three kinds
+diff --git a/inventory/checks/120-pr-description.md b/inventory/checks/120-pr-description.md
+index 4a87b151..a588f239 100644
+--- a/inventory/checks/120-pr-description.md
++++ b/inventory/checks/120-pr-description.md
+@@ -1,8 +1,8 @@
+-- `scripts/pr-description.mjs`, `scripts/pr-bugs.mjs`, `scripts/pr-outline.mjs`, `scripts/pr-cost.mjs`, `scripts/pr-head.mjs`, `scripts/pr-form.mjs`, `scripts/pr-number.mjs`, `scripts/pr-obvious.mjs`, `scripts/pr-reads.mjs`, `scripts/pr-reasons.mjs`, `scripts/pr-waits.mjs`, `tests/pr-bugs-test.mjs`, `tests/pr-outline-test.mjs`, `tests/pr-description-entries-test.mjs`, `tests/pr-description-form-test.mjs`, `tests/pr-description-reads-test.mjs`, `tests/pr-description-reasons-test.mjs`, `tests/pr-description-time-test.mjs`, `tests/pr-description-yes-test.mjs`, `.github/workflows/pr-description.yml`, `.github/workflows/own-description.yml`, `tests/own-description-test.mjs`,
++- `scripts/pr-description.mjs`, `scripts/pr-bugs.mjs`, `scripts/pr-outline.mjs`, `scripts/pr-cost.mjs`, `scripts/pr-head.mjs`, `scripts/pr-form.mjs`, `scripts/pr-number.mjs`, `scripts/pr-obvious.mjs`, `scripts/pr-reads.mjs`, `scripts/pr-reads-from.mjs`, `scripts/pr-reasons.mjs`, `scripts/pr-waits.mjs`, `tests/pr-bugs-test.mjs`, `tests/pr-outline-test.mjs`, `tests/pr-description-entries-test.mjs`, `tests/pr-description-form-test.mjs`, `tests/pr-description-reads-test.mjs`, `tests/pr-description-reads-from-test.mjs`, `tests/pr-description-reasons-test.mjs`, `tests/pr-description-time-test.mjs`, `tests/pr-description-yes-test.mjs`, `.github/workflows/pr-description.yml`, `.github/workflows/own-description.yml`, `tests/own-description-test.mjs`,
+   `scripts/milestones.mjs`, `scripts/done-when.mjs`, `scripts/owner-yes.mjs`, `scripts/path-only.mjs`,
+   `scripts/meaning-kept.mjs`, `scripts/weakened.mjs`, `tests/weakened-test.mjs`, `tests/path-only-test.mjs`, `scripts/before-ready.mjs`, `tests/before-ready-test.mjs`, `tests/before-ready-run-test.mjs`, `tests/before-ready-forms-test.mjs`, `scripts/before-ready-scratch.mjs`: fail a ready pull request whose
+   description lacks a heading the project names, and, here, the lines the core asks, a test file weakened among them
+-  (#307), the lines of a bug's mend (#308), the form of a queue planned from an outline (#1867), and an archive key its head does not hold or a placeholder left in (#1136), saying so of a draft; a builder runs them, and the size check, on its own machine before ready (`before-ready.mjs`; #1413, point 6). *Runs:* the
++  (#307), the lines of a bug's mend (#308), the form of a queue planned from an outline (#1867), the line on where a check it writes reads its full set from (#593, point 11), and an archive key its head does not hold or a placeholder left in (#1136), saying so of a draft; a builder runs them, and the size check, on its own machine before ready (`before-ready.mjs`; #1413, point 6). *Runs:* the
+   runners, where the description is; any session given it. *Else:* Danger JS (MIT), its rules written in JavaScript and
+   run with a token, dropped on a measure: 14.1.0 installs 86 packages (34 MB), and the check's rules, the headings and
+   lines the core asks, would be written again in its file, Danger giving only the description the workflow already
+diff --git a/reports/2026-12-06-sweeps-built-read.md b/reports/2026-12-06-sweeps-built-read.md
+new file mode 100644
+index 00000000..a2a8b106
+--- /dev/null
++++ b/reports/2026-12-06-sweeps-built-read.md
+@@ -0,0 +1,195 @@
++# The sweeps already built, read for where their checks take their coverage
++
++The pass of #593, point 6, a sweep itself as point 10 asks (`tasks/cleaning.md`, "A pass is a sweep"), made on 6
++December 2026 by a builder session that wrote none of the issues it reads nor the checks that hold them. For each closed
++issue that asked something of every or all of a kind, it read one thing of the check that holds it: whether that check
++takes its coverage from a source a script counts, or from a list someone wrote. Where it is a list, a bug is filed, to
++be mended as `tasks/cleaning.md`'s "A sweep's scope is read, not listed" says. It builds no issue again, and reads
++nothing of the issues that set a rule or a form, whose gaps show as corrections and bugs.
++
++**The source:** the closed issues of the owner's voice written by the chat session or the design session (#593's "46
++this chat session wrote", grown since), counted by one command:
++
++    gh issue list --repo HaakTuah/agent-core --state closed --limit 5000 --json number,labels --jq '[.[] | select(any(.labels[]; .name == "by:chat" or .name == "by:design"))] | length'
++
++**The counts:** 126 in the source on 6 December 2026; 126 lines below. Of them, 30 asked something of every or all
++of a kind and are held by a check whose coverage was read; 8 of those take it from a list, in two bugs. 7 more were
++made once with no check, or have nothing to read for the reason their line gives; the other 89 set a rule, a form or a
++decision.
++
++**The bugs**, to be filed and their numbers written here:
++- **A.** Which folders hold the core's rule files is a list written twice, `FOLDERS` in `scripts/rules.mjs` and
++  `UNITS` and `MODULES` in `scripts/reading.mjs`, and nothing compares them with the tree: a rule file in a folder
++  none names (as the folder for a kind of project #484's point 11 makes among them would be) is read by no check. A
++  file `tasks/kinds/game.md` holding a rule, staged and tracked on 6 December 2026, passed `scripts/holders.mjs`,
++  `scripts/reading.mjs --check` and `scripts/own-modules.mjs` unread. The mend, as point 1 says: read the folders
++  from the source, each tracked Markdown file whose opening says when it is read ("Read ..."), each such file outside
++  them failing, or lying under a path left out with the reason.
++- **B.** The hostile tests' step reads which inputs a project has from the items of rule 5 of its `SECURITY.md`, a
++  list written by hand, and nothing counts the inputs its code reads: in the core, the event fields and values its
++  workflows hand its scripts, each of which a script can count from the workflows' steps. The mend, as point 1 says:
++  in the core, each value a workflow's step hands a script from the event (`${{ github.event.* }}`, through `env:` or
++  a file) is named by an item of rule 5 or left out with the reason; in a project, where its code's inputs cannot be
++  counted without guessing, the step says so and keeps the list.
++
++**The lines**, one for each issue of the source:
++
++- #99: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #234: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #235: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #236: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #237: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #238: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #242: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #243: a count made once, of each rule a session reads at its start by role
++  (`reports/2026-11-14-start-reading-counted-by-role.md`); no check holds it: nothing to read.
++- #244: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #245: an audit made once; its measures of each codebase are the shape check's, which reads the files it is given
++  from git (`scripts/shape.mjs` through `shape-files.mjs`); the practices it weighed are the issue's own list, which
++  point 3's challenge asks of, not a check: nothing.
++- #246: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #247: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #248: sweep of the open pull requests: the daily look reads them from the host (`scripts/look-checks.mjs`): a
++  source.
++- #249: an audit made once of the core with one agent tool; what it swept is held now by #467's table (below):
++  nothing.
++- #250: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #252: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #253: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #254: sweep of the core's checks: every script a workflow of the core or of the starter kit names, and every
++  workflow with a step that fails by itself (`tests/mend-test.mjs`): a source.
++- #255: sweep of the modules, each taken or given its reason: the modules are the files of the folders
++  `scripts/reading.mjs` lists in MODULES (`scripts/own-modules.mjs`): **a list: bug A**.
++- #256: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #257: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #260: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #261: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #275: sweep of the tests: each file `tests/*-test.mjs` (`scripts/tests-run.mjs`): a source.
++- #277: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #282: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #284: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #285: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #286: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #302: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #303: sweep of the rules, each naming its holder and number: the rules are those of the folders `scripts/rules.mjs`
++  lists in FOLDERS (`scripts/holders.mjs`): **a list: bug A**.
++- #304: sweep of the modules, each saying when it is read: the files of the folders `scripts/reading.mjs` lists in
++  UNITS (`reading.mjs --check`): **a list: bug A**.
++- #305: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #306: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #307: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #309: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #310: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #311: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #312: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #313: sweep of the inputs, each with its hostile tests (point 1): the step reads the inputs from the items of rule 5
++  of `SECURITY.md`, written by hand (`scripts/step-checks-hostile.mjs`): **a list: bug B**.
++- #314: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #318: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #321: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #322: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #325: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #329: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #331: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #395: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #397: sweep of the ways of running sessions, each part with its labels: the parts of the module itself
++  (`scripts/ways.mjs`): a source.
++- #426: a reading made once of one report's counts; no check holds it: nothing to read.
++- #456: sweep of the inputs, each stating its limits (point 2): the same items of rule 5 as #313
++  (`scripts/step-checks-hostile.mjs`): **a list: bug B**.
++- #458: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #459: sweep of a project's own rules, each naming its holder: the rule files its `AGENTS.md` and `CLAUDE.md` pull
++  in, floor rule 3's and what its `SECURITY.md` adds, from git (`scripts/holders-own.mjs`): a source.
++- #460: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #464: sweep of the rules a project takes, read against it: the rules of its copy as `scripts/rules.mjs` reads them
++  (`scripts/core-reading.mjs`), the folders FOLDERS lists: **a list: bug A**.
++- #467: sweep of what the core offers each agent tool: a file of a tool's own that no cell names fails, read from
++  git's tree, the kit's templates and the hooks (`scripts/tools-offer.mjs`): a source; the tools are the owner's list,
++  by the issue's own word.
++- #469: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #471: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #477: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #481: sweep of the slots, each with its mark: the README's table, where a slot is defined
++  (`scripts/manifest-reads.mjs --core`); no source beyond it a script reads without guessing, since an italic name in a
++  rule file also marks a term that is no slot; compared by hand on 6 December 2026, no italic name in the rule files
++  stood outside the table but such terms: nothing.
++- #488: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #492: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #515: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #519: a choice argued again by #515's trials, which point 3 leaves out: nothing.
++- #545: sweep of the rules no holder has: `scripts/holders.mjs`, as #303: **a list: bug A**.
++- #563: a question the audit's reader puts to each description; no check reads which were read, as for any question of
++  the audit, and point 3's challenge asks what it missed: nothing.
++- #594: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #637: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #652: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #654: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #661: sweep of the checks that leave the copy out: every script a workflow the starter kit calls runs, and every
++  part of `scripts/checks.mjs` (`tests/copy-left-out-test.mjs`): a source.
++- #662: sweep of a project's own rules: as #459 (`scripts/holders-own.mjs`): a source.
++- #702: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #715: sweep of the tests by their time: as #275 (`scripts/tests-run.mjs`): a source.
++- #733: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #744: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #750: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #756: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #773: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #778: sweep of the owner's words that stand: the personal-terms check reads what git tracks and each change
++  (`.github/workflows/personal-terms.yml`): a source; the terms are the owner's.
++- #782: sweep of each project's owner's words: as #778: a source.
++- #783: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #824: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #829: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #886: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #887: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #954: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1051: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1081: sweep of the copy's files, whole and wired: what git lists of the copy against the release's
++  (`scripts/attached.mjs`): a source.
++- #1083: sweep of what the core owns of a project: every file the kit writes is the core's whole, but the few it
++  writes once (`scripts/core-owned.mjs`): a source, the kit's output.
++- #1084: sweep of a project's own workflows, each run as the host would: those the project holds
++  (`tests/upgrade-test.mjs`, as its opening says): a source.
++- #1085: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1086: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1087: sweep of a project's own rules against the core's: its own as #459 reads them, a source; the core's through
++  `scripts/rules.mjs`: **a list: bug A**.
++- #1091: sweep of the steps whose work is exact: each step of `scripts/steps.mjs` with a writer
++  (`scripts/step-writers.mjs`, `tests/steps-write-test.mjs`): a source.
++- #1092: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1093: sweep of the scripts a project's own job may run, each saying it did not run without its packages: each
++  tracked script that loads a package (`tests/packages-test.mjs`, as `tests.yml` says): a source.
++- #1094: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1095: the gaps a reading of every step found, each its own point and test; the steps are `scripts/steps.mjs`'s: a
++  source.
++- #1106: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1107: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1108: sweep of the core's writers and readers: each script that writes a file, by the calls that write
++  (`tests/round-trip-test.mjs`): a source; the readers each writer's file is read by are named beside it by hand, as no
++  script tells which file a reader reads without guessing.
++- #1109: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1110: sweep of the code a type check reads: code git tracks outside the config's paths fails (`scripts/types.mjs`):
++  a source.
++- #1111: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1114: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1115: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1120: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1124: sweep of the steps no check reads: each is planted or named with why (`scripts/staged/steps.mjs`, held to
++  `scripts/steps.mjs` by `tests/steps-test.mjs`): a source.
++- #1133: sweep of the test files: each `tests/*-test.mjs` (`scripts/tests-run.mjs`): a source.
++- #1134: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1142: sweep of the Dependabot alerts: the host's own (`tasks/updates.md`): a source.
++- #1180: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1181: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1182: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1202: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1257: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1334: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1413: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1504: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1505: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1632: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #1858: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #2048: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #2147: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
++- #2159: nothing: it sets a rule, a form or a decision, and asks nothing of every thing of a kind.
+diff --git a/scripts/holders/core-changes-holders-md--a-new-check-says-where-its-full-set-comes-from.json b/scripts/holders/core-changes-holders-md--a-new-check-says-where-its-full-set-comes-from.json
+new file mode 100644
+index 00000000..1921f8d1
+--- /dev/null
++++ b/scripts/holders/core-changes-holders-md--a-new-check-says-where-its-full-set-comes-from.json
+@@ -0,0 +1,6 @@
++{
++  "rule": "core-changes/holders.md: A new check says where its full set comes from",
++  "holder": "check: scripts/pr-reads-from.mjs, in part",
++  "behind": ["#593.6"],
++  "number": "correction: does not work; outcome: robust"
++}
+diff --git a/scripts/holders/tasks-cleaning-md--a-pass-is-a-sweep.json b/scripts/holders/tasks-cleaning-md--a-pass-is-a-sweep.json
+new file mode 100644
+index 00000000..405b51ee
+--- /dev/null
++++ b/scripts/holders/tasks-cleaning-md--a-pass-is-a-sweep.json
+@@ -0,0 +1,5 @@
++{
++  "rule": "tasks/cleaning.md: A pass is a sweep",
++  "behind": ["#593.6"],
++  "number": "correction: rule missing; outcome: robust"
++}
+diff --git a/scripts/holders/tasks-code-shape-md--a-part-whose-gaps-repeat-is-read-for-its-whole-input.json b/scripts/holders/tasks-code-shape-md--a-part-whose-gaps-repeat-is-read-for-its-whole-input.json
+index 07cf3bab..73f721d7 100644
+--- a/scripts/holders/tasks-code-shape-md--a-part-whose-gaps-repeat-is-read-for-its-whole-input.json
++++ b/scripts/holders/tasks-code-shape-md--a-part-whose-gaps-repeat-is-read-for-its-whole-input.json
+@@ -1,6 +1,6 @@
+ {
+   "rule": "tasks/code-shape.md: A part whose gaps repeat is read for its whole input",
+   "holder": "check: a part's own test, which runs the part and the authority on the same inputs, in part",
+-  "behind": ["#593.8"],
++  "behind": ["#593.8", "#593.6"],
+   "number": "correction: does not work; outcome: robust"
+ }
+diff --git a/scripts/holders/tasks-moves-md--a-trial-of-a-maintained-tool-replays-the-part-s-past-bugs.json b/scripts/holders/tasks-moves-md--a-trial-of-a-maintained-tool-replays-the-part-s-past-bugs.json
+index 4f0119f5..07843606 100644
+--- a/scripts/holders/tasks-moves-md--a-trial-of-a-maintained-tool-replays-the-part-s-past-bugs.json
++++ b/scripts/holders/tasks-moves-md--a-trial-of-a-maintained-tool-replays-the-part-s-past-bugs.json
+@@ -1,6 +1,6 @@
+ {
+   "rule": "tasks/moves.md: A trial of a maintained tool replays the part's past bugs",
+   "holder": "check: .github/workflows/tests.yml, in part",
+-  "behind": [256],
++  "behind": [256, "#593.7"],
+   "number": "correction: does not work; outcome: robust"
+ }
+diff --git a/scripts/pr-description.mjs b/scripts/pr-description.mjs
+index 2a129931..dcaee203 100644
+--- a/scripts/pr-description.mjs
++++ b/scripts/pr-description.mjs
+@@ -53,11 +53,15 @@
+ // And, in the core's own repository, of one opened since the copy on its base held FORM_SINCE, a line "Reading only:"
+ // under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1). These
+ // two of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's ownLines; #1708).
++// And, in the core's own repository, of one opened since the copy on its base held READS_FROM_SINCE, a line "Reads
++// from:" under "What holds it" for each check that part names and the pull request adds or changes, saying where the
++// check's full set comes from (pr-reads-from.mjs; #593, point 11), which fails there too where its base is not in the
++// checkout.
+ // And, of one opened since the copy on its base held BUGS_SINCE that closes an issue labelled `bug`, the lines of a
+ // bug's mend (pr-bugs.mjs; tasks/bugs.md; #308).
+ // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the
+ // line "Waits on:" in pr-waits.mjs, the cost line in pr-cost.mjs, the rule's number in pr-number.mjs, "Read for it:" in
+-// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, a bug's lines in pr-bugs.mjs, a queue planned from an outline in pr-outline.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
++// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, "Reads from:" in pr-reads-from.mjs, a bug's lines in pr-bugs.mjs, a queue planned from an outline in pr-outline.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
+ // the run that asks them.
+ // Reads only: the description comes in PR_BODY, never on the command line; gh, git and Node's own modules. Run by the
+ // description workflow (.github/workflows/pr-description.yml).
+@@ -121,6 +125,10 @@ export const YES_SINCE = "2026-11-18T00:00:00Z";
+ // asked its line "Reading only:" (pr-form.mjs, beside this file; #896, part 1), as the lines above are.
+ export const FORM_SINCE = "2026-11-29T00:00:00Z";
+ 
++// The day from which, in the core's own repository, a check that "What holds it" names and the pull request adds or
++// changes is asked its line "Reads from:" (pr-reads-from.mjs, beside this file; #593, point 11), as the lines above are.
++export const READS_FROM_SINCE = "2026-12-06T00:00:00Z";
++
+ // The day from which a description is asked to name no archive key its head does not hold and to leave no placeholder
+ // in (pr-head.mjs, beside this file; #1136), as the lines above are, and whether it is asked.
+ export const HEAD_SINCE = "2026-11-23T00:00:00Z";
+@@ -258,6 +266,14 @@ if (guard(import.meta.url)) {
+     if (parts.includes(HOLDS) && !own.entries) console.log(`ok   the lines "Number:" are not held to the entries here: ${why}`);
+     if (!own.form) console.log(`ok   the line "Reading only:" is not asked here: ${why}`);
+     if (own.entries || own.form) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); mends.push(...r.mends); for (const l of r.said) console.log(l); }
++    // (the core's own repository alone, read from its base as those two are: each check "What holds it" names that the
++    // pull request adds or changes says where its full set comes from; pr-reads-from.mjs)
++    if (created >= READS_FROM_SINCE && then?.includes("export const READS_FROM_SINCE")) {
++      const { fromBase } = await import("./pr-form.mjs"), { READS_FROM, readsFrom } = await import("./pr-reads-from.mjs");
++      const at = fromBase(process.cwd(), () => readsFrom(process.cwd(), process.env.PR_BODY), `the line "${READS_FROM}"`), r = at.read, mend = at.mend ?? r?.mend;
++      if (mend) mends.push(mend);
++      else console.log(r?.read ? `ok   each of the ${r.checks.length} check${r.checks.length === 1 ? "" : "s"} "${HOLDS}" names that this pull request adds or changes has its line "${READS_FROM}"` : `ok   the line "${READS_FROM}" is not asked here: this is no core's own repository, or the change could not be read against its base`);
++    } else console.log(`ok   the line "Reads from:" is not asked here: ${why}`);
+     if (created >= REASONS_SINCE && then?.includes("export const REASONS_SINCE")) {
+       const added = differencesAdded(process.cwd()), mend = added === null ? null : reasonsMend(process.env.PR_BODY, added, here.at ?? "core/");
+       if (mend) mends.push(mend);
+diff --git a/scripts/pr-reads-from.mjs b/scripts/pr-reads-from.mjs
+new file mode 100644
+index 00000000..f9763f1d
+--- /dev/null
++++ b/scripts/pr-reads-from.mjs
+@@ -0,0 +1,70 @@
++// Where a check's full set comes from (core-changes/holders.md, "A new check says where its full set comes from";
++// #593, point 11): in the core's own repository, each check the part "What holds it" names by its path (a script,
++// test, workflow or setup file of code, holder-form.mjs's CHECKS) that the pull request adds or changes, read from git
++// as the merge commit against its first parent, the base, has a line of its own under that part, "Reads from: <its
++// path>: <source | authority | no full set exists>: <what, or why>", with two words at least after the kind. It reads
++// that the line is there and in its form, never whether the source is whole: that stays with the design check. A part
++// that names no check the pull request adds or changes asks nothing, nor does a description without the part.
++// pr-description.mjs, beside this file, says what the check asks as a whole and runs this one through pr-form.mjs's
++// fromBase, which asks it in the core's own repository alone; no project's own check is asked anything.
++import { CHECKS } from "./holder-form.mjs";
++import { HOLDS, partOf } from "./pr-number.mjs";
++import { gitSync } from "./git-entry.mjs";
++import { guardProcess } from "./revision.mjs";
++import { own } from "./own-mend.mjs";
++guardProcess();
++
++export const READS_FROM = "Reads from:";
++// The three answers, in the order the rule gives them: a source a script counts, an authority the check is compared
++// with (tasks/code-shape.md, "A part whose gaps repeat is read for its whole input"), or none, with why.
++export const FROM = ["source", "authority", "no full set exists"];
++// A file of code, which a check is: a rule file, a record or a config under those folders names no check.
++const CODE = /\.(?:mjs|cjs|js|ts|sh|ya?ml|py)$/u;
++// A path the part names, at a word's start, in backticks or not.
++const PATH = /(?:^|[^\w./-])((?:scripts|tests|\.github|setup)\/[\w./-]*[\w-])/gu;
++
++// (text compared as words: case, marks of code, bold and quotes, and runs of spaces left out, as pr-form.mjs reads)
++const words = s => String(s).toLowerCase().replace(/[`*"“”'‘’]/gu, "").replace(/\s+/gu, " ").trim();
++// The text after each line READS_FROM of the part, as words; past a list's marker or bold, as "Reading only:" is read.
++const linesOf = part => part.map(l => /(?:^|[\s*-])Reads from:\**(?!\*)\s*(?!\s)([^]*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
++
++// The checks the part HOLDS of `body` names that `changed` (the paths the pull request adds or changes) holds, sorted.
++export function checksNamed(body, changed) {
++  const part = partOf(body);
++  if (!part) return [];
++  const touched = new Set(changed);
++  const named = new Set(part.flatMap(l => [...l.matchAll(PATH)].map(m => m[1])));
++  return [...named].filter(p => CHECKS.test(p) && CODE.test(p) && touched.has(p)).sort();
++}
++
++// Whether a line's words, `line`, answer for the check `p`: its path, a colon, one of FROM and a colon, then two words.
++const answers = (line, p) => {
++  const lead = `${words(p)}:`;
++  if (!line.startsWith(lead)) return false;
++  const rest = line.slice(lead.length).trim(), kind = FROM.find(k => rest.startsWith(`${k}:`));
++  return kind !== undefined && (rest.slice(kind.length + 1).match(/\p{L}{2,}/gu) ?? []).length >= 2;
++};
++
++// The mend where a check of `checks` has no line READS_FROM in its form under HOLDS; null where each has one, or none is asked.
++export function readsFromMend(body, checks) {
++  if (!checks.length) return null;
++  const lines = linesOf(partOf(body) ?? []), lacking = checks.filter(p => !lines.some(l => answers(l, p)));
++  if (!lacking.length) return null;
++  return own`${lacking.length} check${lacking.length === 1 ? "" : "s"} that "${HOLDS}" names and this pull request adds or changes ${lacking.length === 1 ? "has" : "have"} no line "${READS_FROM}" in its form: ${lacking.join(", ")}. Mend: under "${HOLDS}", add for each a line "${READS_FROM} <its path>: <kind>: <what, or why>", the kind one of "source" (the source a script counts the check's full set from, and the command), "authority" (what the check is compared with, on which inputs) or "no full set exists" (with why), as core-changes/holders.md says ("A new check says where its full set comes from")`;
++}
++
++// The paths the pull request adds or changes, in the checkout at `dir`: the merge commit against its first parent, a
++// rename read as its new path; null where the change cannot be read. `git`: as pr-form.mjs's fromBase takes it.
++export function changedAt(dir, git = args => gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 })) {
++  const r = git(["diff", "--name-only", "--no-renames", "--diff-filter=AM", "-z", "HEAD^1", "HEAD"]);
++  return r.status === 0 ? String(r.stdout).split("\0").filter(Boolean) : null;
++}
++
++// What the description `body` in the checkout at `dir` is asked: { read, checks, mend }, `read` false where the change
++// cannot be read (and then nothing is asked), `checks` those checksNamed gives, `mend` readsFromMend's.
++export function readsFrom(dir, body, git) {
++  const changed = changedAt(dir, ...(git ? [git] : []));
++  if (changed === null) return { read: false, checks: [], mend: null };
++  const checks = checksNamed(body, changed);
++  return { read: true, checks, mend: readsFromMend(body, checks) };
++}
+diff --git a/tasks/cleaning.md b/tasks/cleaning.md
+index 693b7ab3..d5e91dc8 100644
+--- a/tasks/cleaning.md
++++ b/tasks/cleaning.md
+@@ -122,6 +122,16 @@ code is held to: `tasks/code-shape.md`.
+   issue names, and nothing in the flow asks what the issue itself left out. Held, in part, where a check reads that the
+   line is there, as the core's does of its own inventory; whether the challenge was made, no check can read, and
+   `core/scripts/holders.mjs` counts it among the rules held in part.
++- **A pass is a sweep** (#593). By default a pass is made as its task says. The one condition that changes it: the pass
++  reads every thing of a kind once (a challenge of an inventory or an audit, a read of the open queue or of the sweeps
++  already built, the first read of a part's whole input, and any such pass later). The trigger is such a pass made:
++  the session that makes it names the source it covers and leaves a record with one line for each thing the source
++  holds, "nothing" on the line where it found nothing, and beside them the count the source gives, from one command the
++  record names or from the check of the sweep's own rule ("A sweep's scope is read, not listed"), with the count of its
++  lines. It does not mean a script written for one pass alone, nor that a line says more than the pass found. Reason: a
++  pass that skips a thing is the fault a sweep's rule is about, one level up. Held by no check: a pass's record stands
++  where its task puts it, a report, a note on an issue or a line of an inventory, and its source's count moves after its
++  day, so the review reads the two counts.
+ - **The state report leads with the outcomes** (#302). By default the monthly state report names the five outcomes the
+   owner named, the product does what was asked, is fast, can be read and changed by a newcomer, can be used by a new
+   user, does not break, each with its direct measure first or the words that it has none yet, every other number under
+diff --git a/tasks/code-shape.md b/tasks/code-shape.md
+index 9e9fa75d..d89fb603 100644
+--- a/tasks/code-shape.md
++++ b/tasks/code-shape.md
+@@ -219,7 +219,8 @@ one declared entrance.
+   read, counted from the issues labelled `bug` that name the part's files: the builder that mends it lists every kind
+   the part's job covers, from the source that defines them (the project's kinds and its manifest's slots, the platforms
+   it builds and tests on, a format a standard or the host defines), and gives each a test, in that pull request or,
+-  where that is large, as a task it files, the pull request holding the list. Where an authority says the whole set (a
++  where that is large, as a task it files, the pull request holding the list as a pass's record (`tasks/cleaning.md`,
++  "A pass is a sweep"). Where an authority says the whole set (a
+   build tool for what a build brings in, git for a rename, the host for a pull request's reviews), in the core, that
+   builder or whoever writes such a part anew has the part's test run the part and the authority on the same inputs, the
+   projects its upgrade test builds, and fail on any difference, and whether the part gives way to it is weighed as for a
+diff --git a/tasks/moves.md b/tasks/moves.md
+index 4cef1a65..c46fff0d 100644
+--- a/tasks/moves.md
++++ b/tasks/moves.md
+@@ -49,8 +49,8 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
+   estimates it is compared with.
+ - **A trial of a maintained tool replays the part's past bugs** (#593). By default a trial of a maintained tool in the
+   place of a part of the project's own shows the two, old against new, on the same inputs (#534). Where bugs were filed
+-  against the part it would replace (its issues labelled `bug`, or their files where the project's issues run from
+-  files), whoever runs the trial also runs the tool on the case of each one's merged fix, taken from the test cases that
++  against the part it would replace, counted from the project's issues labelled `bug` that name the part's files (or
++  from their files, where the project's issues run from files), whoever runs the trial also runs the tool on the case of each one's merged fix, taken from the test cases that
+   fix added or changed on the default branch and never from an issue's text, and the trial's record says of each bug,
+   by its number, whether the tool reads its case or not, on a line that opens `Replayed:` ("none" where no bug was
+   filed): in the pull request that shows the trial, and on the part's line of the inventory where the project keeps
+diff --git a/tests/hostile-pr-text-test.mjs b/tests/hostile-pr-text-test.mjs
+index 12c70f46..3de21224 100644
+--- a/tests/hostile-pr-text-test.mjs
++++ b/tests/hostile-pr-text-test.mjs
+@@ -1,7 +1,7 @@
+ // Hostile tests for one input the core reads (floor topic 5, "Every named input has hostile tests"): a pull request's
+ // description, its body, which anyone who opens a pull request writes. It is read by the description check
+ // (pr-description.mjs: missing, asked, waitsOn, waitsMend, reasonsMend, and its run on PR_BODY; pr-obvious.mjs:
+-// obviousMend; pr-form.mjs: formMend) and by the line
++// obviousMend; pr-form.mjs: formMend; pr-reads-from.mjs: checksNamed, readsFromMend) and by the line
+ // "Read for it:" (reading.mjs: listed, lineMend) and the line "Never needed:" (read-total.mjs: neverNeeded, which the size
+ // workflow hands it in PR_BODY); the description workflows (.github/workflows/pr-description.yml and
+ // own-description.yml) hand it over in PR_BODY alone. Each case is refused: nothing of it is taken as a heading, a
+@@ -19,6 +19,7 @@ import { neverNeeded } from "../scripts/read-total.mjs";
+ import { SHOWN, headMends } from "../scripts/pr-head.mjs";
+ import { obviousMend } from "../scripts/pr-obvious.mjs";
+ import { formMend } from "../scripts/pr-form.mjs";
++import { checksNamed, readsFromMend } from "../scripts/pr-reads-from.mjs";
+ import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+ 
+ let failed = 0;
+@@ -139,6 +140,22 @@ const refused = (r) => r.status === 1 && mended(r.stdout) && !/\n\s+at /u.test(r
+     "formMend: a line outside its part, a reason of marks alone, a line without its colon and a lead misspelt pass nothing");
+ }
+ 
++// the line "Reads from:" (pr-reads-from.mjs; #593, point 11): too long, the wrong type, markup, a path out of its
++// place, nothing at all; none passes a check the part names without its line in its form
++{
++  const c = ["scripts/a.mjs"], right = "## What holds it\nReads from: scripts/a.mjs: source: the files git tracks\n";
++  const slow = Date.now();
++  ok(/no line "Reads from:"/u.test(readsFromMend(`## What holds it\nReads from: scripts/a.mjs: source${": .".repeat(400000)}`, c)) && readsFromMend(`## What holds it\n${"Reads from: scripts/a.mjs: source: the files git tracks\n".repeat(200000)}`, c) === null
++    && /no line "Reads from:"/u.test(readsFromMend(`## What holds it\n${" ".repeat(5 * 1024 * 1024)}`, c))
++    && checksNamed(`## What holds it\n${"scripts/".repeat(500000)}a.mjs\n`, c).length === 0 && Date.now() - slow < 5000,
++    "readsFromMend: a line of the path with marks after it four hundred thousand times holds no reason, a right line given two hundred thousand times passes, five megabytes of blanks are none, and four megabytes of one path's start name no check, read in a few seconds");
++  ok([42, NaN, true, null, undefined, {}, []].every(body => /no line "Reads from:"/u.test(readsFromMend(body, c)) && checksNamed(body, c).length === 0) && readsFromMend({ toString: () => right }, c) === null,
++    "readsFromMend: a body of the wrong type holds no line and names no check; one that writes itself as text is read as that text");
++  ok(["## Readings taken\nReads from: scripts/a.mjs: source: the files git tracks\n", "## What holds it\nReads from: scripts/a.mjs: source: ... --- !!!\n", "## What holds it\nReads from scripts/a.mjs: source: the files git tracks\n",
++    "## What holds it\nReads from: <script>scripts/a.mjs</script>: source: the files git tracks\n", "## What holds it\nReads from: ../scripts/a.mjs: source: the files git tracks\n"].every(body => /no line "Reads from:"/u.test(readsFromMend(body, c))),
++    "readsFromMend: a line outside its part, a reason of marks alone, a line without its colon, a path in markup and one out of its place pass nothing");
++}
++
+ // the line "Taken as obvious:" (pr-obvious.mjs, #1632): too long, the wrong type, markup, a path, a number out of
+ // range, nothing at all; none passes a line that links no comment, and none stands beside a file whose yes is the owner's
+ {
+diff --git a/tests/mend-test.mjs b/tests/mend-test.mjs
+index 984af161..17ae53e9 100644
+--- a/tests/mend-test.mjs
++++ b/tests/mend-test.mjs
+@@ -389,7 +389,7 @@ ok(inventoryBlocks("- `a`: x\r\n  wrapped \n    more\n- `b`: y").join("|") === "
+   "the one reader joins a line's wrapped parts with one space each, and reads a long run of spaces as one line");
+ const notReplayed = unreplayed(inventoryText);
+ ok(notReplayed.length === 0, `each part of the inventory that records a trial says which of the part's bugs the tool reads and which it does not${notReplayed.length
+-  ? `: not so for ${notReplayed.join(", ")}. Mend: for each bug filed against the part, run the tool on the test cases its merged fix added or changed, taken from those on the default branch and never from the issue's text, and add to its line "*Replayed:*" with each bug's number and whether the tool reads its case or not ("none" where no bug was filed; a bug whose fix added or changed no test case named as not run), as tasks/choices.md says ("A trial of a maintained tool replays the part's past bugs")`
++  ? `: not so for ${notReplayed.join(", ")}. Mend: for each bug filed against the part (an issue labelled bug that names the part's files), run the tool on the test cases its merged fix added or changed, taken from those on the default branch and never from the issue's text, and add to its line "*Replayed:*" with each bug's number and whether the tool reads its case or not ("none" where no bug was filed; a bug whose fix added or changed no test case named as not run), as tasks/moves.md says ("A trial of a maintained tool replays the part's past bugs")`
+   : ""}`);
+ 
+ // Every mend a script of the core gives that names the installer by its path gives it guarded, so that a step written
+diff --git a/tests/parts.json b/tests/parts.json
+index eb30497b..70d4f821 100644
+--- a/tests/parts.json
++++ b/tests/parts.json
+@@ -122,6 +122,7 @@
+     "tests/pr-description-reasons-test.mjs": "rest",
+     "tests/pr-description-entries-test.mjs": "rest",
+     "tests/pr-description-form-test.mjs": "rest",
++    "tests/pr-description-reads-from-test.mjs": "rest",
+     "tests/pr-description-time-test.mjs": "rest",
+     "tests/pr-description-yes-test.mjs": "rest",
+     "tests/weakened-test.mjs": "rest",
+diff --git a/tests/pr-description-reads-from-test.mjs b/tests/pr-description-reads-from-test.mjs
+new file mode 100644
+index 00000000..9dc34a43
+--- /dev/null
++++ b/tests/pr-description-reads-from-test.mjs
+@@ -0,0 +1,59 @@
++// Checks the description check's line "Reads from:" (scripts/pr-reads-from.mjs; #593, point 11): each check the part
++// "What holds it" names that the pull request adds or changes says there where its full set comes from, in one of three
++// forms, and the paths it reads as changed come from git as the merge commit against its base, through a stand-in for
++// git, so no process is started. Run by the core's tests workflow (.github/workflows/tests.yml).
++//
++//   node tests/pr-description-reads-from-test.mjs
++import { mended } from "../scripts/mend.mjs";
++import { FROM, READS_FROM, changedAt, checksNamed, readsFrom, readsFromMend } from "../scripts/pr-reads-from.mjs";
++import { tally } from "../scripts/scratch-core.mjs";
++
++const { ok, done } = tally();
++const holds = (...lines) => `## What holds it\n${lines.join("\n")}\n## Readings taken\nNone\n`;
++
++// ---- which checks are asked ----
++const named = holds("Held by `scripts/a.mjs` and its test `tests/a-test.mjs`, run by .github/workflows/w.yml;",
++  "its entry `scripts/holders/x.json`, the rule in `tasks/x.md`, and `scripts/b.mjs`, which stands unchanged.", "Number: findings; outcome: robust");
++const changed = ["scripts/a.mjs", "tests/a-test.mjs", ".github/workflows/w.yml", "scripts/holders/x.json", "tasks/x.md", "scripts/c.mjs"];
++ok(JSON.stringify(checksNamed(named, changed)) === JSON.stringify([".github/workflows/w.yml", "scripts/a.mjs", "tests/a-test.mjs"]),
++  "a script, a test and a workflow the part names and the pull request changes are asked; a record or rule file it names, a check it names unchanged and one changed it does not name are not",
++  JSON.stringify(checksNamed(named, changed)));
++ok(checksNamed("## Readings taken\nHeld by scripts/a.mjs\n", ["scripts/a.mjs"]).length === 0 && checksNamed(named, []).length === 0
++  && checksNamed(holds("see myscripts/a.mjs and core/scripts/a.mjs"), ["scripts/a.mjs"]).length === 0,
++  "a description without the part, a pull request that changes nothing, and a path inside another word or folder ask nothing");
++
++// ---- the line ----
++const one = ["scripts/a.mjs"];
++ok(FROM.every(kind => readsFromMend(holds(`- **Reads from:** \`scripts/a.mjs\`: ${kind}: the files git tracks, as git ls-files lists them`), one) === null)
++  && readsFromMend(holds("None"), []) === null,
++  "a line for the check in each of the three forms, past a list's mark, bold and backticks, passes; so does a description where nothing is asked");
++const three = ["scripts/a.mjs", "tests/a-test.mjs", ".github/workflows/w.yml"];
++ok(readsFromMend(holds("Reads from: scripts/a.mjs: source: each step of the workflows, read by workflows.mjs",
++  "Reads from: tests/a-test.mjs: authority: git, on the upgrade test's projects",
++  "Reads from: .github/workflows/w.yml: No full set exists: what a session thinks no script can count"), three) === null,
++  "a line each for three checks passes, the kind in any case");
++const lacking = readsFromMend(holds("Reads from: scripts/a.mjs: source.", "Reads from: tests/a-test.mjs: everything: the whole world",
++  "Reads from: source: the files git tracks", "Reads from: .github/workflows/w.yml: no full set exists: ... !!!"), three);
++ok(/^3 checks that "What holds it" names and this pull request adds or changes have no line "Reads from:" in its form: scripts\/a\.mjs, tests\/a-test\.mjs, \.github\/workflows\/w\.yml\. Mend: /u.test(lacking ?? "") && mended(`FAIL ${lacking}`),
++  "a kind with nothing after it, a kind not among the three, a line that names no path and one whose reason is marks alone each fail, naming the check, with the mend", String(lacking));
++const outside = readsFromMend(`## Readings taken\n${READS_FROM} scripts/a.mjs: source: the files git tracks\n## What holds it\nHeld by scripts/a.mjs\n`, one);
++const other = readsFromMend(holds("Reads from: scripts/ab.mjs: source: the files git tracks", "Reads from: the check scripts/a.mjs: source: the files git tracks"), one);
++ok(/^1 check that .* has no line .*: scripts\/a\.mjs\. Mend: /u.test(outside ?? "") && /scripts\/a\.mjs\. Mend: /u.test(other ?? ""),
++  "a line outside the part stands for nothing, nor does one for another path or one that does not open with the path", `${outside}\n${other}`);
++ok([42, null, undefined, {}, []].every(body => readsFromMend(body, one) !== null) && readsFromMend({ toString: () => holds("Reads from: scripts/a.mjs: source: the files git tracks") }, one) === null,
++  "a body of the wrong type holds no line; one that writes itself as text is read as that text");
++
++// ---- read from git: the merge commit against its base ----
++const asked = [];
++const git = (status, stdout) => args => { asked.push(args); return { status, stdout }; };
++ok(JSON.stringify(changedAt(".", git(0, "scripts/a.mjs\0tests/a-test.mjs\0"))) === JSON.stringify(["scripts/a.mjs", "tests/a-test.mjs"])
++  && ["--no-renames", "--diff-filter=AM", "HEAD^1", "HEAD"].every(a => asked[0].includes(a)),
++  "the paths come from git's diff of the merge commit against its first parent, a file taken out not among them and a renamed one by its new path", JSON.stringify(asked[0]));
++const unread = readsFrom(".", holds("Held by scripts/a.mjs"), git(128, ""));
++ok(changedAt(".", git(128, "")) === null && unread.read === false && unread.mend === null,
++  "where git cannot read the change, nothing is asked and the run says it was not read");
++const read = readsFrom(".", holds("Held by scripts/a.mjs"), git(0, "scripts/a.mjs\0"));
++ok(read.read && JSON.stringify(read.checks) === JSON.stringify(["scripts/a.mjs"]) && /Mend: /u.test(read.mend ?? ""),
++  "where it can, a check named and changed with no line fails", JSON.stringify(read));
++
++done("the line \"Reads from:\"");
+-- 
+2.43.0
+
+
+From e81ce68af65d5febe8ca3885c9a628502bddc64a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 06:48:23 +0000
+Subject: [PATCH 2/3] Point 11's reason counts a kind of input or of project,
+ as #593 gives the 26 (#593)
+
+Part of #593.
+
+Next: read the picked tests' results, then hand over the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ archive/instructions/issue-593.6.md | 4 ++--
+ core-changes/holders.md             | 4 ++--
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/archive/instructions/issue-593.6.md b/archive/instructions/issue-593.6.md
+index 905714ce..175e81b6 100644
+--- a/archive/instructions/issue-593.6.md
++++ b/archive/instructions/issue-593.6.md
+@@ -9,8 +9,8 @@ The index, and how an item is written: `archive/instructions.md`.
+      that holds one asked whether its coverage comes from a source a script counts or from a list someone wrote, a list
+      filed as a bug. And a pull request that writes a check of the core, or widens what one reads, says under "What
+      holds it" where the check's full set comes from: a source a script counts, an authority it is compared with, or
+-     that none exists, and why, since 26 of the core's bugs by that day were a kind of input a check's writer had not
+-     thought of and nothing asked where the kinds came from. The owner asked whether such checks should stand for every
++     that none exists, and why, since 26 of the core's bugs by that day were a kind of input or of project a check's
++     writer had not thought of and nothing asked where the kinds came from. The owner asked whether such checks should stand for every
+      re-check and every future check, so that all are done by the book, and approved the three on the session's advice,
+      which said they show that nothing was skipped, not that a session thought well. It stands behind "A pass is a
+      sweep" in `tasks/cleaning.md`, "A new check says where its full set comes from" in `core-changes/holders.md`, the
+diff --git a/core-changes/holders.md b/core-changes/holders.md
+index fbed4a5f..b8a08bb4 100644
+--- a/core-changes/holders.md
++++ b/core-changes/holders.md
+@@ -36,8 +36,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
+   (`tasks/code-shape.md`, "A part whose gaps repeat is read for its whole input"); or `no full set exists`, with why;
+   and the design check reads the line against the check. It does not mean a project's own checks are asked anything,
+   that a check must read a full set to be written, nor that the line proves the check whole. Reason: 26 of the 58 bugs
+-  filed on the core by 17 November 2026 were a kind of input a check's writer had not thought of, and nothing asked
+-  where the kinds came from. Held, in part, by the description check (`scripts/pr-reads-from.mjs`), which fails, in
++  filed on the core by 17 November 2026 were a kind of input or of project a check's writer had not thought of, and
++  nothing asked where the kinds came from. Held, in part, by the description check (`scripts/pr-reads-from.mjs`), which fails, in
+   the core's own repository, a pull request whose "What holds it" names by its path a check it adds or changes with no
+   such line; one that writes a check and adds no such heading it asks nothing, and whether the line is true, the
+   design check reads.
+-- 
+2.43.0
+
+
+From 66b0bce9e50e7b18fcb445b7be77cfe3bf74be9a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:27:35 +0000
+Subject: [PATCH 3/3] The review's round: one reader of a labelled line, point
+ 11 binds every check written or widened, and its check fails where git cannot
+ read the change (#593)
+
+Part of #593.
+
+Next: the shape, words and copies checks against the start, before-ready on the description, then the two bugs of point 6 to file once posting is allowed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ archive/instructions/issue-593.6.md      | 12 ++---
+ archive/instructions/issue-593.7.md      | 11 +++--
+ core-changes/holders.md                  | 29 ++++++------
+ scripts/pr-description.mjs               | 12 ++---
+ scripts/pr-form.mjs                      | 19 ++++++--
+ scripts/pr-reads-from.mjs                | 58 +++++++++++++-----------
+ tasks/moves.md                           | 19 ++++----
+ tests/hostile-pr-text-test.mjs           |  6 +--
+ tests/pr-description-reads-from-test.mjs | 35 ++++++++++++--
+ 9 files changed, 123 insertions(+), 78 deletions(-)
+
+diff --git a/archive/instructions/issue-593.6.md b/archive/instructions/issue-593.6.md
+index 175e81b6..c43f60b9 100644
+--- a/archive/instructions/issue-593.6.md
++++ b/archive/instructions/issue-593.6.md
+@@ -10,9 +10,9 @@ The index, and how an item is written: `archive/instructions.md`.
+      filed as a bug. And a pull request that writes a check of the core, or widens what one reads, says under "What
+      holds it" where the check's full set comes from: a source a script counts, an authority it is compared with, or
+      that none exists, and why, since 26 of the core's bugs by that day were a kind of input or of project a check's
+-     writer had not thought of and nothing asked where the kinds came from. The owner asked whether such checks should stand for every
+-     re-check and every future check, so that all are done by the book, and approved the three on the session's advice,
+-     which said they show that nothing was skipped, not that a session thought well. It stands behind "A pass is a
+-     sweep" in `tasks/cleaning.md`, "A new check says where its full set comes from" in `core-changes/holders.md`, the
+-     description check's line `Reads from:` (`scripts/pr-reads-from.mjs`) and the record of the sweeps already built
+-     (`reports/2026-12-06-sweeps-built-read.md`).
++     writer had not thought of and nothing asked where the kinds came from. The owner asked whether such checks should
++     stand for every re-check and every future check, so that all are done by the book, and approved the three on the
++     session's advice, which said they show that nothing was skipped, not that a session thought well. It stands behind
++     "A pass is a sweep" in `tasks/cleaning.md`, "A new check says where its full set comes from" in
++     `core-changes/holders.md`, the description check's line `Reads from:` (`scripts/pr-reads-from.mjs`) and the record
++     of the sweeps already built (`reports/2026-12-06-sweeps-built-read.md`).
+diff --git a/archive/instructions/issue-593.7.md b/archive/instructions/issue-593.7.md
+index 1c57ecb7..bb7a589e 100644
+--- a/archive/instructions/issue-593.7.md
++++ b/archive/instructions/issue-593.7.md
+@@ -3,9 +3,10 @@
+ The index, and how an item is written: `archive/instructions.md`.
+ 
+ #593.7. **18 November 2026**, #593, point 7 widened. A trial of a maintained tool in the place of a part reads for any
+-     project, in the core under #534 or elsewhere: the part's bugs it replays are counted from the project's issues
+-     labelled `bug` that name the part's files, as any project's issues give them, and no longer from the core's
+-     inventory, which only the core keeps. The owner, asked which procedures held one way only, agreed that points 7 and
+-     8 read for any project. It stands behind "A trial of a maintained tool replays the part's past bugs" in
+-     `tasks/moves.md`.
++     project, in the core under #534 or elsewhere: the part's bugs it replays are counted as point 8 counts them, from
++     the project's issues labelled `bug` that name the part's files, where item 256 said only the part's issues labelled
++     `bug`, which named no way to tell an issue as the part's but the core's inventory. The owner, asked which
++     procedures held one way only, agreed that points 7 and 8 read for any project. It stands behind "A trial of a
++     maintained tool replays the part's past bugs" in `tasks/moves.md`, where that rule now stands, item 256 naming
++     `tasks/choices.md`, where it stood then.
+      Changes: 256.
+diff --git a/core-changes/holders.md b/core-changes/holders.md
+index b8a08bb4..edfd9f6b 100644
+--- a/core-changes/holders.md
++++ b/core-changes/holders.md
+@@ -28,19 +28,22 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
+   stands, a check that is not there, a number in no form or `check fires` where none of the rule's holders is a check
+   (#1138), and by the heading's check, which asks the line "Number:" where the heading holds more than "None" and, here,
+   one of its own for each entry whose number the pull request adds or changes, each line a number an entry holds.
+-- **A new check says where its full set comes from** (#593, point 11). By default "What holds it" names each rule's
+-  holder and number. The one condition that changes it: the pull request writes a check of the core or widens what one
+-  reads. The trigger is such a check named by its path under that heading: its builder adds there, for each, a line
+-  `Reads from: <its path>: <kind>: <what, or why>`, the kind one of three: `source`, the source a script counts the
+-  check's full set from, with the command; `authority`, what the check is compared with and on which inputs
+-  (`tasks/code-shape.md`, "A part whose gaps repeat is read for its whole input"); or `no full set exists`, with why;
+-  and the design check reads the line against the check. It does not mean a project's own checks are asked anything,
+-  that a check must read a full set to be written, nor that the line proves the check whole. Reason: 26 of the 58 bugs
+-  filed on the core by 17 November 2026 were a kind of input or of project a check's writer had not thought of, and
+-  nothing asked where the kinds came from. Held, in part, by the description check (`scripts/pr-reads-from.mjs`), which fails, in
+-  the core's own repository, a pull request whose "What holds it" names by its path a check it adds or changes with no
+-  such line; one that writes a check and adds no such heading it asks nothing, and whether the line is true, the
+-  design check reads.
++- **A new check says where its full set comes from** (#593, point 11). By default a pull request names under "What
++  holds it" each rule's holder and number. The one condition that changes it: the pull request writes a check of the
++  core, or widens what one reads, a bug's mend that reads a kind of input the check missed among them. The trigger is
++  such a check written or widened: its builder gives the description the heading "What holds it" where it has none, and
++  under it, for each such check, a line `Reads from: <its path>: <kind>: <what, or why>`, the kind one of three:
++  `source`, the source a script counts the check's full set from, with the command; `authority`, what the check is
++  compared with and on which inputs (`tasks/code-shape.md`, "A part whose gaps repeat is read for its whole input"); or
++  `no full set exists`, with why; and the design check reads the line against the check. It does not mean a project's
++  own checks are asked anything, that a check must read a full set to be written, nor that the line proves the check
++  whole. Reason: 26 of the 58 bugs filed on the core by 17 November 2026 were a kind of input or of project a check's
++  writer had not thought of, and nothing asked where the kinds came from. Held, in part, by the description check
++  (`scripts/pr-reads-from.mjs`), which can see only a check named by its path under that heading: in the core's own
++  repository it fails a pull request whose "What holds it" so names a check it adds or changes with no such line, and
++  asks the line too where the change widened nothing (a comment, a case of its test), where it costs a line. A check
++  written or widened in a pull request with no such heading, or named otherwise, it does not see; that, and whether the
++  line is true, the design check reads.
+ - **A rule reaches a session at the latest moment early enough** (#692, point 8). By default whoever builds the change
+   to what sessions read (#692's, on a branch until point 13's trial finds it ahead), and after it whoever writes,
+   changes or moves a rule, gives each rule one of three moments: a session's start, only for point 7's three kinds
+diff --git a/scripts/pr-description.mjs b/scripts/pr-description.mjs
+index dcaee203..145c2b9b 100644
+--- a/scripts/pr-description.mjs
++++ b/scripts/pr-description.mjs
+@@ -128,6 +128,7 @@ export const FORM_SINCE = "2026-11-29T00:00:00Z";
+ // The day from which, in the core's own repository, a check that "What holds it" names and the pull request adds or
+ // changes is asked its line "Reads from:" (pr-reads-from.mjs, beside this file; #593, point 11), as the lines above are.
+ export const READS_FROM_SINCE = "2026-12-06T00:00:00Z";
++export const readsFromAsked = (created, then) => String(created) >= READS_FROM_SINCE && Boolean(then?.includes("export const READS_FROM_SINCE"));
+ 
+ // The day from which a description is asked to name no archive key its head does not hold and to leave no placeholder
+ // in (pr-head.mjs, beside this file; #1136), as the lines above are, and whether it is asked.
+@@ -266,14 +267,9 @@ if (guard(import.meta.url)) {
+     if (parts.includes(HOLDS) && !own.entries) console.log(`ok   the lines "Number:" are not held to the entries here: ${why}`);
+     if (!own.form) console.log(`ok   the line "Reading only:" is not asked here: ${why}`);
+     if (own.entries || own.form) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); mends.push(...r.mends); for (const l of r.said) console.log(l); }
+-    // (the core's own repository alone, read from its base as those two are: each check "What holds it" names that the
+-    // pull request adds or changes says where its full set comes from; pr-reads-from.mjs)
+-    if (created >= READS_FROM_SINCE && then?.includes("export const READS_FROM_SINCE")) {
+-      const { fromBase } = await import("./pr-form.mjs"), { READS_FROM, readsFrom } = await import("./pr-reads-from.mjs");
+-      const at = fromBase(process.cwd(), () => readsFrom(process.cwd(), process.env.PR_BODY), `the line "${READS_FROM}"`), r = at.read, mend = at.mend ?? r?.mend;
+-      if (mend) mends.push(mend);
+-      else console.log(r?.read ? `ok   each of the ${r.checks.length} check${r.checks.length === 1 ? "" : "s"} "${HOLDS}" names that this pull request adds or changes has its line "${READS_FROM}"` : `ok   the line "${READS_FROM}" is not asked here: this is no core's own repository, or the change could not be read against its base`);
+-    } else console.log(`ok   the line "Reads from:" is not asked here: ${why}`);
++    // (the core's own repository alone, read from its base as those two are: pr-reads-from.mjs's readsFromLines)
++    if (readsFromAsked(created, then)) { const r = (await import("./pr-reads-from.mjs")).readsFromLines(process.cwd(), process.env.PR_BODY); mends.push(...r.mends); for (const l of r.said) console.log(l); }
++    else console.log(`ok   the line "Reads from:" is not asked here: ${why}`);
+     if (created >= REASONS_SINCE && then?.includes("export const REASONS_SINCE")) {
+       const added = differencesAdded(process.cwd()), mend = added === null ? null : reasonsMend(process.env.PR_BODY, added, here.at ?? "core/");
+       if (mend) mends.push(mend);
+diff --git a/scripts/pr-form.mjs b/scripts/pr-form.mjs
+index b29f23ef..e14f356c 100644
+--- a/scripts/pr-form.mjs
++++ b/scripts/pr-form.mjs
+@@ -56,15 +56,28 @@ export function readingOnlyAt(root, git) {
+ 
+ // (text compared as words: case, marks of code, bold and quotes, and spaces left out)
+ const words = s => String(s).toLowerCase().replace(/[`*"“”'‘’]/gu, "").replace(/\s+/gu, " ").trim();
++// A reason: two words at least, each of two letters or more, so that marks alone are none.
++export const reasoned = text => (String(text).match(/\p{L}{2,}/gu) ?? []).length >= 2;
++
++// The one reader of a labelled line under HOLDS, for READING and for pr-reads-from.mjs's "Reads from:": the text after
++// `label` (past a list's marker or bold) on each line of the part of `body`, as words. saidFor reads them.
++export function labelled(body, label) {
++  const at = new RegExp(`(?:^|[\\s*-])${label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\**(?!\\*)\\s*(?!\\s)([^]*)$`, "u");
++  return (partOf(body) ?? []).map(l => at.exec(l)?.[1]).filter(x => x !== undefined).map(words);
++}
++// Whether one of `lines` (labelled's) opens with `lead` and a colon, as "<lead>: <rest>", compared as words, and its
++// rest is one `rest` accepts, a reason by default; so that a line counts for one lead alone.
++export const saidFor = (lines, lead, rest = reasoned) => {
++  const head = `${words(lead)}:`;
++  return lines.some(l => l.startsWith(head) && rest(l.slice(head.length)));
++};
+ 
+ // The mend where a rule of `asked` ([{ key, lead }]) has no line READING under HOLDS whose text opens with its lead and
+ // a colon, as "<its lead>: <why>", and gives a reason after it, two words at least, so that a line counts for one rule
+ // alone; null where each has one, or none is asked.
+ export function formMend(body, asked) {
+   if (!asked.length) return null;
+-  const part = partOf(body), lines = (part ?? []).map(l => /(?:^|[\s*-])Reading only:\**(?!\*)\s*(?!\s)([^]*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
+-  const given = r => { const lead = `${words(r.lead)}:`; return lines.some(l => l.startsWith(lead) && (l.slice(lead.length).match(/\p{L}{2,}/gu) ?? []).length >= 2); };
+-  const lacking = asked.filter(r => !given(r));
++  const part = partOf(body), lines = labelled(body, READING), lacking = asked.filter(r => !saidFor(lines, r.lead));
+   if (!lacking.length) return null;
+   return ownMend`${lacking.length} rule${lacking.length === 1 ? "" : "s"} this pull request adds or changes ${lacking.length === 1 ? "is" : "are"} held by a reading alone, with no line "${READING}" under "${HOLDS}" that opens with ${lacking.length === 1 ? "its" : "each one's"} lead and a colon, then why: ${lacking.map(r => `"${r.key}"`).join("; ")}. Mend: write each in a form whose breach a check reads without guessing and name that check in its entry of scripts/holders/ (by the path of a script, test, workflow or setup file, or by a setting holder-form.mjs's SETTINGS lists); or, where that form would change what the rule asks or protects a great deal, or none exists, add${part === null ? ` the heading "## ${HOLDS}" and,` : ""} under "${HOLDS}", a line "${READING} <the rule's lead>: <why>" for each (tasks/rules.md, "A rule is written in the form a check can hold")`;
+ }
+diff --git a/scripts/pr-reads-from.mjs b/scripts/pr-reads-from.mjs
+index f9763f1d..3e370c1b 100644
+--- a/scripts/pr-reads-from.mjs
++++ b/scripts/pr-reads-from.mjs
+@@ -1,14 +1,18 @@
+ // Where a check's full set comes from (core-changes/holders.md, "A new check says where its full set comes from";
+ // #593, point 11): in the core's own repository, each check the part "What holds it" names by its path (a script,
+-// test, workflow or setup file of code, holder-form.mjs's CHECKS) that the pull request adds or changes, read from git
+-// as the merge commit against its first parent, the base, has a line of its own under that part, "Reads from: <its
+-// path>: <source | authority | no full set exists>: <what, or why>", with two words at least after the kind. It reads
+-// that the line is there and in its form, never whether the source is whole: that stays with the design check. A part
+-// that names no check the pull request adds or changes asks nothing, nor does a description without the part.
+-// pr-description.mjs, beside this file, says what the check asks as a whole and runs this one through pr-form.mjs's
+-// fromBase, which asks it in the core's own repository alone; no project's own check is asked anything.
++// test, workflow or setup file of code, holder-form.mjs's CHECKS, with or without a leading "./") that the pull request
++// adds or changes, read from git as the merge commit against its first parent, the base, has a line of its own under
++// that part, "Reads from: <its path>: <source | authority | no full set exists>: <what, or why>", with two words at
++// least after the kind, read by pr-form.mjs's one reader of a labelled line (labelled, saidFor). It reads that the line
++// is there and in its form, never whether the source is whole, nor whether the change widened what the check reads:
++// those stay with the design check. A part that names no check the pull request adds or changes asks nothing, nor does a
++// description without the part; a check named by its file's name alone, or a config it reads, is not seen. Where the
++// base is the core's own and git cannot read the change, it fails rather than pass as not asked (#1708).
++// pr-description.mjs, beside this file, says what the check asks as a whole and runs this one by readsFromLines, which
++// asks it in the core's own repository alone, through pr-form.mjs's fromBase; no project's own check is asked anything.
+ import { CHECKS } from "./holder-form.mjs";
+ import { HOLDS, partOf } from "./pr-number.mjs";
++import { fromBase, labelled, reasoned, saidFor } from "./pr-form.mjs";
+ import { gitSync } from "./git-entry.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { own } from "./own-mend.mjs";
+@@ -20,13 +24,8 @@ export const READS_FROM = "Reads from:";
+ export const FROM = ["source", "authority", "no full set exists"];
+ // A file of code, which a check is: a rule file, a record or a config under those folders names no check.
+ const CODE = /\.(?:mjs|cjs|js|ts|sh|ya?ml|py)$/u;
+-// A path the part names, at a word's start, in backticks or not.
+-const PATH = /(?:^|[^\w./-])((?:scripts|tests|\.github|setup)\/[\w./-]*[\w-])/gu;
+-
+-// (text compared as words: case, marks of code, bold and quotes, and runs of spaces left out, as pr-form.mjs reads)
+-const words = s => String(s).toLowerCase().replace(/[`*"“”'‘’]/gu, "").replace(/\s+/gu, " ").trim();
+-// The text after each line READS_FROM of the part, as words; past a list's marker or bold, as "Reading only:" is read.
+-const linesOf = part => part.map(l => /(?:^|[\s*-])Reads from:\**(?!\*)\s*(?!\s)([^]*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
++// A path the part names, at a word's start, in backticks or not, a leading "./" left out.
++const PATH = /(?:^|[^\w./-])(?:\.\/)?((?:scripts|tests|\.github|setup)\/[\w./-]*[\w-])/gu;
+ 
+ // The checks the part HOLDS of `body` names that `changed` (the paths the pull request adds or changes) holds, sorted.
+ export function checksNamed(body, changed) {
+@@ -37,34 +36,39 @@ export function checksNamed(body, changed) {
+   return [...named].filter(p => CHECKS.test(p) && CODE.test(p) && touched.has(p)).sort();
+ }
+ 
+-// Whether a line's words, `line`, answer for the check `p`: its path, a colon, one of FROM and a colon, then two words.
+-const answers = (line, p) => {
+-  const lead = `${words(p)}:`;
+-  if (!line.startsWith(lead)) return false;
+-  const rest = line.slice(lead.length).trim(), kind = FROM.find(k => rest.startsWith(`${k}:`));
+-  return kind !== undefined && (rest.slice(kind.length + 1).match(/\p{L}{2,}/gu) ?? []).length >= 2;
+-};
++// A line's rest after the check's path: one of FROM, a colon, then a reason.
++const answered = rest => { const r = rest.trim(), kind = FROM.find(k => r.startsWith(`${k}:`)); return kind !== undefined && reasoned(r.slice(kind.length + 1)); };
+ 
+ // The mend where a check of `checks` has no line READS_FROM in its form under HOLDS; null where each has one, or none is asked.
+ export function readsFromMend(body, checks) {
+   if (!checks.length) return null;
+-  const lines = linesOf(partOf(body) ?? []), lacking = checks.filter(p => !lines.some(l => answers(l, p)));
++  const lines = labelled(body, READS_FROM), lacking = checks.filter(p => !saidFor(lines, p, answered));
+   if (!lacking.length) return null;
+   return own`${lacking.length} check${lacking.length === 1 ? "" : "s"} that "${HOLDS}" names and this pull request adds or changes ${lacking.length === 1 ? "has" : "have"} no line "${READS_FROM}" in its form: ${lacking.join(", ")}. Mend: under "${HOLDS}", add for each a line "${READS_FROM} <its path>: <kind>: <what, or why>", the kind one of "source" (the source a script counts the check's full set from, and the command), "authority" (what the check is compared with, on which inputs) or "no full set exists" (with why), as core-changes/holders.md says ("A new check says where its full set comes from")`;
+ }
+ 
+ // The paths the pull request adds or changes, in the checkout at `dir`: the merge commit against its first parent, a
+ // rename read as its new path; null where the change cannot be read. `git`: as pr-form.mjs's fromBase takes it.
+-export function changedAt(dir, git = args => gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 })) {
++export function changedAt(dir, git = args => gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 })) {
+   const r = git(["diff", "--name-only", "--no-renames", "--diff-filter=AM", "-z", "HEAD^1", "HEAD"]);
+   return r.status === 0 ? String(r.stdout).split("\0").filter(Boolean) : null;
+ }
+ 
+-// What the description `body` in the checkout at `dir` is asked: { read, checks, mend }, `read` false where the change
+-// cannot be read (and then nothing is asked), `checks` those checksNamed gives, `mend` readsFromMend's.
++// What the description `body` in the checkout at `dir` is asked, once the base is read as the core's own: { checks,
++// mend }, `checks` those checksNamed gives and `mend` readsFromMend's; where git cannot read the change, a mend that
++// says so, since there a line left unasked would pass.
+ export function readsFrom(dir, body, git) {
+   const changed = changedAt(dir, ...(git ? [git] : []));
+-  if (changed === null) return { read: false, checks: [], mend: null };
++  if (changed === null) return { checks: [], mend: own`the paths this pull request adds or changes could not be read from git, so the line "${READS_FROM}" could not be asked in the core's own repository. Mend: check out the merge commit with its base (fetch-depth: 2, as own-description.yml does), and run the check again` };
+   const checks = checksNamed(body, changed);
+-  return { read: true, checks, mend: readsFromMend(body, checks) };
++  return { checks, mend: readsFromMend(body, checks) };
++}
++
++// The run's part, as pr-form.mjs's ownLines gives its two lines: { mends, said }, the failures and the line that says
++// the check passed or why it was not asked, read through fromBase in the checkout at `dir`. `git`: as fromBase takes it.
++export function readsFromLines(dir, body, git) {
++  const via = git ? [git] : [], at = fromBase(dir, () => readsFrom(dir, body, ...via), `the line "${READS_FROM}"`, ...via), mend = at.mend ?? at.read?.mend;
++  if (mend) return { mends: [mend], said: [] };
++  const n = at.read?.checks.length;
++  return { mends: [], said: [at.read ? `ok   each of the ${n} check${n === 1 ? "" : "s"} "${HOLDS}" names that this pull request adds or changes has its line "${READS_FROM}"` : `ok   the line "${READS_FROM}" is not asked here: this is no core's own repository, or its base is not in the checkout and the head is no core's own`] };
+ }
+diff --git a/tasks/moves.md b/tasks/moves.md
+index c46fff0d..b79147f1 100644
+--- a/tasks/moves.md
++++ b/tasks/moves.md
+@@ -50,15 +50,16 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
+ - **A trial of a maintained tool replays the part's past bugs** (#593). By default a trial of a maintained tool in the
+   place of a part of the project's own shows the two, old against new, on the same inputs (#534). Where bugs were filed
+   against the part it would replace, counted from the project's issues labelled `bug` that name the part's files (or
+-  from their files, where the project's issues run from files), whoever runs the trial also runs the tool on the case of each one's merged fix, taken from the test cases that
+-  fix added or changed on the default branch and never from an issue's text, and the trial's record says of each bug,
+-  by its number, whether the tool reads its case or not, on a line that opens `Replayed:` ("none" where no bug was
+-  filed): in the pull request that shows the trial, and on the part's line of the inventory where the project keeps
+-  one, beside the line `Tried:` that records the trial. A bug whose fix added or changed no test case is named on the
+-  line as not run. It does not mean a tool must read every one to be taken, nor that a case is ever written from what
+-  an issue says, which may carry outside text (floor rules 4 and 5). Reason: 11 of the 30 bugs filed on the core by 17
+-  November 2026 that were a case a check's writer had not thought of stood on the NuGet and copies checks, and whether a
+-  tool tried in their place reads those cases is the best evidence that the move pays.
++  from their files, where the project's issues run from files), whoever runs the trial also runs the tool on the case of
++  each one's merged fix, taken from the test cases that fix added or changed on the default branch and never from an
++  issue's text, and the trial's record says of each bug, by its number, whether the tool reads its case or not, on a
++  line that opens `Replayed:` ("none" where no bug was filed): in the pull request that shows the trial, and on the
++  part's line of the inventory where the project keeps one, beside the line `Tried:` that records the trial. A bug whose
++  fix added or changed no test case is named on the line as not run. It does not mean a tool must read every one to be
++  taken, nor that a case is ever written from what an issue says, which may carry outside text (floor rules 4 and 5).
++  Reason: 11 of the 30 bugs filed on the core by 17 November 2026 that were a case a check's writer had not thought of
++  stood on the NuGet and copies checks, and whether a tool tried in their place reads those cases is the best evidence
++  that the move pays.
+ 
+ Held by: the inventory's check, in the core (`tests/mend-test.mjs`), which fails a part's line that records a trial and
+ replays none of its bugs; and, for the rest, the reviews alone: the gates of a move, the description of the pull request
+diff --git a/tests/hostile-pr-text-test.mjs b/tests/hostile-pr-text-test.mjs
+index 3de21224..189eef28 100644
+--- a/tests/hostile-pr-text-test.mjs
++++ b/tests/hostile-pr-text-test.mjs
+@@ -20,6 +20,7 @@ import { SHOWN, headMends } from "../scripts/pr-head.mjs";
+ import { obviousMend } from "../scripts/pr-obvious.mjs";
+ import { formMend } from "../scripts/pr-form.mjs";
+ import { checksNamed, readsFromMend } from "../scripts/pr-reads-from.mjs";
++import { quick } from "../scripts/hostile.mjs";
+ import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+ 
+ let failed = 0;
+@@ -144,10 +145,9 @@ const refused = (r) => r.status === 1 && mended(r.stdout) && !/\n\s+at /u.test(r
+ // place, nothing at all; none passes a check the part names without its line in its form
+ {
+   const c = ["scripts/a.mjs"], right = "## What holds it\nReads from: scripts/a.mjs: source: the files git tracks\n";
+-  const slow = Date.now();
+-  ok(/no line "Reads from:"/u.test(readsFromMend(`## What holds it\nReads from: scripts/a.mjs: source${": .".repeat(400000)}`, c)) && readsFromMend(`## What holds it\n${"Reads from: scripts/a.mjs: source: the files git tracks\n".repeat(200000)}`, c) === null
++  ok(quick(() => /no line "Reads from:"/u.test(readsFromMend(`## What holds it\nReads from: scripts/a.mjs: source${": .".repeat(400000)}`, c)) && readsFromMend(`## What holds it\n${"Reads from: scripts/a.mjs: source: the files git tracks\n".repeat(200000)}`, c) === null
+     && /no line "Reads from:"/u.test(readsFromMend(`## What holds it\n${" ".repeat(5 * 1024 * 1024)}`, c))
+-    && checksNamed(`## What holds it\n${"scripts/".repeat(500000)}a.mjs\n`, c).length === 0 && Date.now() - slow < 5000,
++    && checksNamed(`## What holds it\n${"scripts/".repeat(500000)}a.mjs\n`, c).length === 0),
+     "readsFromMend: a line of the path with marks after it four hundred thousand times holds no reason, a right line given two hundred thousand times passes, five megabytes of blanks are none, and four megabytes of one path's start name no check, read in a few seconds");
+   ok([42, NaN, true, null, undefined, {}, []].every(body => /no line "Reads from:"/u.test(readsFromMend(body, c)) && checksNamed(body, c).length === 0) && readsFromMend({ toString: () => right }, c) === null,
+     "readsFromMend: a body of the wrong type holds no line and names no check; one that writes itself as text is read as that text");
+diff --git a/tests/pr-description-reads-from-test.mjs b/tests/pr-description-reads-from-test.mjs
+index 9dc34a43..9abb51fc 100644
+--- a/tests/pr-description-reads-from-test.mjs
++++ b/tests/pr-description-reads-from-test.mjs
+@@ -5,7 +5,8 @@
+ //
+ //   node tests/pr-description-reads-from-test.mjs
+ import { mended } from "../scripts/mend.mjs";
+-import { FROM, READS_FROM, changedAt, checksNamed, readsFrom, readsFromMend } from "../scripts/pr-reads-from.mjs";
++import { FROM, READS_FROM, changedAt, checksNamed, readsFrom, readsFromLines, readsFromMend } from "../scripts/pr-reads-from.mjs";
++import { READS_FROM_SINCE, readsFromAsked } from "../scripts/pr-description.mjs";
+ import { tally } from "../scripts/scratch-core.mjs";
+ 
+ const { ok, done } = tally();
+@@ -50,10 +51,36 @@ ok(JSON.stringify(changedAt(".", git(0, "scripts/a.mjs\0tests/a-test.mjs\0"))) =
+   && ["--no-renames", "--diff-filter=AM", "HEAD^1", "HEAD"].every(a => asked[0].includes(a)),
+   "the paths come from git's diff of the merge commit against its first parent, a file taken out not among them and a renamed one by its new path", JSON.stringify(asked[0]));
+ const unread = readsFrom(".", holds("Held by scripts/a.mjs"), git(128, ""));
+-ok(changedAt(".", git(128, "")) === null && unread.read === false && unread.mend === null,
+-  "where git cannot read the change, nothing is asked and the run says it was not read");
++ok(changedAt(".", git(128, "")) === null && /could not be read from git.*Mend: /u.test(unread.mend ?? "") && mended(`FAIL ${unread.mend}`),
++  "where git cannot read the change once the base is the core's own, it fails with its mend, never passes as not asked", String(unread.mend));
+ const read = readsFrom(".", holds("Held by scripts/a.mjs"), git(0, "scripts/a.mjs\0"));
+-ok(read.read && JSON.stringify(read.checks) === JSON.stringify(["scripts/a.mjs"]) && /Mend: /u.test(read.mend ?? ""),
++ok(JSON.stringify(read.checks) === JSON.stringify(["scripts/a.mjs"]) && /Mend: /u.test(read.mend ?? ""),
+   "where it can, a check named and changed with no line fails", JSON.stringify(read));
++ok(JSON.stringify(checksNamed(holds("Held by ./scripts/a.mjs"), one)) === JSON.stringify(one), "a path named with a leading \"./\" is read as the path");
++
++// ---- the run's part, through fromBase: the core's own repository alone ----
++// (a stand-in for git: the base the core's own, a project's, or not in the checkout; the change as `paths`)
++const host = ({ core = true, base = true, paths = "scripts/a.mjs\0" } = {}) => args => {
++  if (args[0] === "rev-parse") return { status: base ? 0 : 1, stdout: "" };
++  if (args[0] === "diff") return { status: 0, stdout: paths };
++  if (args[0] === "ls-tree" && args.includes("HEAD^1")) {
++    if (!base) return { status: 128, stdout: "" };
++    return { status: 0, stdout: args.includes("core-manifest.md") ? "" : core ? "roles\nfloor/security.md\n" : "" };
++  }
++  if (args[0] === "ls-tree") return { status: 0, stdout: args.at(-1) === "core-manifest.md" ? "" : `${args.at(-1)}\n` };
++  throw new Error(`not asked: ${args.join(" ")}`);
++};
++const bare = holds("Held by scripts/a.mjs"), right = holds("Held by scripts/a.mjs", "Reads from: scripts/a.mjs: source: the files git tracks");
++const inCore = readsFromLines(".", bare, host()), passed = readsFromLines(".", right, host());
++ok(inCore.mends.length === 1 && mended(`FAIL ${inCore.mends[0]}`) && passed.mends.length === 0 && /each of the 1 check .* has its line/u.test(passed.said[0]),
++  "in the core's own repository a check named and changed without its line fails with the mend, and with it passes", JSON.stringify([inCore, passed]));
++const project = readsFromLines(".", bare, host({ core: false })), gone = readsFromLines(".", bare, host({ base: false }));
++ok(project.mends.length === 0 && /not asked here/u.test(project.said[0]) && gone.mends.length === 1 && /base, is not in the checkout/u.test(gone.mends[0]),
++  "in a project nothing is asked and the run says so; in the core's own repository with its base missing, it fails rather than pass as not asked", JSON.stringify([project, gone]));
++
++// ---- the day and the copy on the base that ask it ----
++const copy = `export const READS_FROM_SINCE = "${READS_FROM_SINCE}";`;
++ok(readsFromAsked(READS_FROM_SINCE, copy) && !readsFromAsked("2026-12-05T23:59:59Z", copy) && !readsFromAsked(READS_FROM_SINCE, "export const FORM_SINCE") && !readsFromAsked(READS_FROM_SINCE, null),
++  "it is asked of a pull request opened on or after its day whose base's copy held it, and of no other");
+ 
+ done("the line \"Reads from:\"");
+-- 
+2.43.0
+
