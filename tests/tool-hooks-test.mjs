@@ -923,6 +923,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     ["filter.x.clean", "tools/f", "git add z && git push", "a filter", "git fetch -q && git push"], ["merge.x.driver", "tools/d", "git merge -q --no-edit f && git push", "a merge's driver", "git add z && git push"],
     ["diff.x.textconv", "tools/c", "git diff && git push", "a diff's program", "git status && git push"], ["tag.gpgSign", "true", "git tag v9 && git push", "a program that signs", "git tag -l && git push"],
     ["core.fsmonitor", "tools/m", "git fetch -q && git push", "a program that watches the index", "git log -1 && git push"],
+    ["core.fsmonitor", "tools/m", "git ls-files -s && git push", "a program that watches the index", "git rev-parse HEAD && git push"],
     ["filter.x.clean", "tools/f", "git ls-files -m && git push", "a filter", "git ls-files && git push"]]) {
     git(dir, "config", key, value);
     const r = hook(c);
@@ -961,7 +962,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   asked.push(...["echo x > inc.cfg && git commit -qm x && git push", "echo x >> ./inc.cfg; git commit -qm x && git push"]
     .map(c => [`${c} (a file included, not yet there)`, hook(c), "what a file written before it may change"]));
   const written = hook("echo x > inc.cfg && git add z && git push");
-  if (!step(written, "what a file written before it may change")) stepped.push(["echo x > inc.cfg && git add z && git push", written]);
+  const wrote = r => r.status === 2 && r.stderr.startsWith("Not run: the command writes a file git's settings include and pushes") && r.stderr.includes("what a file written before it may change");
+  for (const [c, r] of [["echo x > inc.cfg && git add z && git push", written], ["echo x > inc.cfg; git push", hook("echo x > inc.cfg; git push")]]) if (!wrote(r)) stepped.push([c, r]);
   plain.push(["echo x > notes.txt && git commit -qm x && git push (a file included, not written)", hook("echo x > notes.txt && git commit -qm x && git push")]);
   git(dir, "config", "--unset", "include.path");
   plain.push(["git branch --list && git commit -qm x && git push (nothing set up)", hook("git branch --list && git commit -qm x && git push")]);

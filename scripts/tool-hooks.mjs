@@ -2317,7 +2317,7 @@ const SET_RUNS = "^(core\\.fsmonitor|commit\\.gpgsign|tag\\.gpgsign|filter\\..+\
 // that watches the index, a filter that cleans), `watch` (that program alone), `tree` (a filter that smudges, a merge's
 // driver), `diff` (a diff's program or text conversion), `makes` (a trailer's command, signing) and `tags` (a tag's
 // signing), as git 2.43 was seen to run them; a listing or a name that reads the work tree's state (REFRESHES) runs
-// what a status does; a step that runs
+// what a status does, and any listing of the index (WATCHES) runs that program; a step that runs
 // none of these (STILL, a push, whose hooks are its own) none, and any other, an alias among them, all of them, as
 // may a commit the hook reads by no step (#2152))
 const I = "post-index-change", R = "reference-transaction", MSG = ["prepare-commit-msg", "commit-msg", "post-commit", I, R, "pre-auto-gc"];
@@ -2332,13 +2332,14 @@ STEP_RUNS.set("pull", ["fetch", "merge", "rebase"].map(v => STEP_RUNS.get(v)).re
 const STILL = new Set(["push", "config", "rev-parse", "describe", "ls-files", "ls-remote", "rev-list", "merge-base", "reflog", "show-ref", "for-each-ref",
   "shortlog", "version", "help", "cat-file", "var", "check-ignore", "name-rev", "count-objects"]);
 const ALL = [COMMIT_HOOKS, ["index", "watch", "tree", "diff", "makes", "tags"]];
+const WATCHES = new Set(["ls-files"]);
 const REFRESHES = new Map([["describe", /^--(?:dirty|broken)(?:=.*)?$/u], ["ls-files", /^(?:-[A-Za-z]*[md][A-Za-z]*|--modified|--deleted)$/u]]);
 // (a step's own reading by its words past its command word: a rebase that stops for its own commands, a pick or a
 // revert that edits (a revert does unless told not to), runs a commit's first hook too; a branch or a tag that only
 // lists (no word but its options, or a list's option) runs none; a tag that signs or verifies runs a signing program)
 const LISTS = /^(?:--list|-l|--show-current|-n\d*)$/u, SIGNS = /^(?:-[A-Za-z]*[suv]|--sign|--local-user(?:=.*)?|--verify)$/u;
 function stepRuns(verb, args) {
-  if (STILL.has(verb)) return args.some(a => REFRESHES.get(verb)?.test(a)) ? [[I], ["index"], false] : [[], [], false];
+  if (STILL.has(verb)) return args.some(a => REFRESHES.get(verb)?.test(a)) ? [[I], ["index"], false] : [[], WATCHES.has(verb) ? ["watch"] : [], false];
   const set = STEP_RUNS.get(verb);
   if (!set) return [...ALL, true];
   const [hooks, kinds] = set, edit = (verb === "rebase" && args.some(a => /^(?:-[A-Za-z]*[ix]|--interactive|--exec(?:=.*)?)$/u.test(a)))
@@ -2466,8 +2467,11 @@ const madeRuns = (made, stepped) => made && !stepped.hooks.includes("prepare-com
 // git's settings include; else none)
 const mayChange = (root, { steps, writes, parts, at }, hooks, [top, common, dir]) =>
   (steps && top && changeable(root, hooks, top, [common, dir]) && "what a step before it may change")
-  || (writes && writesIncluded(root, parts, at) && "what a file written before it may change") || null;
-const runsRefusal = (made, found) => `Not run: the command ${made ? "commits" : "takes a git step that may commit"} and pushes, and ${made ? "its commit" : "the step"} runs ${found.join(", ")}, as the repository is set up or the command asks, which may commit more than the hook reads, read only at the next command, after the push (floor rules 1 and 11). ${made ? "Commit" : "Take the step"} in this command and push in the next, once the hook has read what it made.`;
+  || (writes && writesIncluded(root, parts, at) && WROTE) || null;
+const WROTE = "what a file written before it may change";
+const runsRefusal = (made, found) => !made && found[0] === WROTE
+  ? `Not run: the command writes a file git's settings include and pushes, and the push runs ${WROTE}, as the repository is set up, which may commit more than the hook reads, read only at the next command, after the push (floor rules 1 and 11). Write the file in this command and push in the next, once the hook has read what it made.`
+  : `Not run: the command ${made ? "commits" : "takes a git step that may commit"} and pushes, and ${made ? "its commit" : "the step"} runs ${found.join(", ")}, as the repository is set up or the command asks, which may commit more than the hook reads, read only at the next command, after the push (floor rules 1 and 11). ${made ? "Commit" : "Take the step"} in this command and push in the next, once the hook has read what it made.`;
 const refuse = text => text ? say(2, text) : undefined;
 function commit(input) {
   const early = rootOf(input);
