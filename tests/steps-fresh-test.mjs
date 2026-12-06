@@ -177,8 +177,9 @@ ok(found.some(d => d.startsWith("the copies check's baseline not compared: ") &&
   "a path that leads out of the project is said not compared, never read as another folder's file", found.join("\n"));
 
 // ---- what the steps read is a regular file of the project's own, of a size a rule file or config keeps to (#362, #423):
-// a link (in or out), a folder link that leads out, an endless device and a file past the size read as missing, and the
-// last is named in the report ----
+// a link (in or out), a folder link that leads out or stays in and a file past the size read as missing, and the last
+// is named in the report (a link to a folder, never to a device, which a mutant that drops the guard would read without
+// end: #636) ----
 {
   const dir = path.join(tmp, "links"), outside = path.join(tmp, "outside");
   fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
@@ -191,7 +192,7 @@ ok(found.some(d => d.startsWith("the copies check's baseline not compared: ") &&
   // (and git's own folder and a file it ignores, a person's own, read neither by a link nor by name)
   fs.writeFileSync(path.join(dir, ".gitignore"), ".env\n");
   fs.writeFileSync(path.join(dir, ".env"), "# a person's own\n");
-  for (const [at, to, type] of [["in.md", "AGENTS.md", "file"], ["gitcfg.md", ".git/config", "file"], ["env.md", ".env", "file"], ["out.md", path.join(outside, "secret.md"), "file"], ["far", outside, "dir"], ...(process.platform === "win32" ? [] : [["zero.md", "/dev/zero", "file"]])]) {
+  for (const [at, to, type] of [["in.md", "AGENTS.md", "file"], ["gitcfg.md", ".git/config", "file"], ["env.md", ".env", "file"], ["out.md", path.join(outside, "secret.md"), "file"], ["far", outside, "dir"], ["folder.md", "docs", "dir"]]) {
     try { fs.symlinkSync(to, path.join(dir, at), type); linked.push(at); } catch { /* (a system that makes no link here: that case is not run) */ }
   }
   execFileSync("git", ["add", "-A"], { cwd: dir });
@@ -200,26 +201,27 @@ ok(found.some(d => d.startsWith("the copies check's baseline not compared: ") &&
   // Windows says there is nothing there, where others say it is no folder: neither is handed on)
   const parts = {
     own: p.read("AGENTS.md") === "# own\n",
-    "links out or to a device": linked.filter(at => at !== "in.md").every(at => p.read(at === "far" ? "far/secret.md" : at) === null),
+    "links out or to a folder": linked.filter(at => at !== "in.md").every(at => p.read(at === "far" ? "far/secret.md" : at) === null),
     "a folder and a file past the size": p.read("docs") === null && p.read("docs/big.md") === null,
     "a link to a file of its own": !linked.includes("in.md") || p.read("in.md") === "# own\n",
     "git's own and an ignored file, by name": p.read(".env") === null && p.read(".git/config") === null,
     "safe: its own, nothing there, not the big file": p.safe("AGENTS.md") && p.safe("nothing-here.md") && !p.safe("docs/big.md"),
     "safe: a path through a file never throws": typeof p.safe("AGENTS.md/x") === "boolean" && (process.platform === "win32" || !p.safe("AGENTS.md/x")),
-    "safe: no link out or to a device": linked.filter(at => at !== "in.md" && at !== "far").every(at => !p.safe(at)),
+    "safe: no link out or to a folder": linked.filter(at => at !== "in.md" && at !== "far").every(at => !p.safe(at)),
   };
   const reads = Object.values(parts).every(Boolean);
   const said = report(Object.assign([], { unread: p.unread }));
   ok(reads && p.unread.join() === "docs/big.md" && said.includes(`Left unread, each past ${READ_MOST} bytes`) && said.includes("`docs/big.md`"),
-    `the steps read a regular file of the project's own and nothing else: a link to one reads as it, a link out or to a device (${linked.join(", ") || "none made here"}), a folder and a file past the size read as missing, the last named in the report`, `${said}\n${Object.entries(parts).filter(([, v]) => !v).map(([k]) => `not so: ${k}`).join("\n")}`);
-  // (the size marks' step never hands the reading-size check a file the reader would not read: a tracked link to an
-  // endless device among the files its marks name is reported as not read, at once)
+    `the steps read a regular file of the project's own and nothing else: a link to one reads as it, a link out or to a folder (${linked.join(", ") || "none made here"}), a folder and a file past the size read as missing, the last named in the report`, `${said}\n${Object.entries(parts).filter(([, v]) => !v).map(([k]) => `not so: ${k}`).join("\n")}`);
+  // (the size marks' step never hands the reading-size check a file the reader would not read: a tracked link to a
+  // folder among the files its marks name is reported as not read, at once; a folder, never a device, which a mutant
+  // that drops the guard would read without end: #636)
   if (process.platform !== "win32") {
     const kitDir = dirs["an-npm-project"], agents = path.join(kitDir, "AGENTS.md"), was = fs.readFileSync(agents);
     fs.rmSync(agents);
-    fs.symlinkSync("/dev/zero", agents);
+    fs.symlinkSync("docs", agents);
     const step = STEPS.filter(x => x.lead === "14 November 2026, the size marks' total counts the project's own files");
-    const said2 = notDone(kitDir, step); // (a read that never ended would never return: the suite's own time stops it)
+    const said2 = notDone(kitDir, step);
     fs.rmSync(agents);
     fs.writeFileSync(agents, was);
     ok(said2.length === 1 && /names `AGENTS\.md`, which is no regular file of the project's own/.test(said2[0].mend), "the size marks' step hands the reading-size check no file the reader would not read, and says which", said2[0]?.mend);
