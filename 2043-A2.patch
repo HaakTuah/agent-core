@@ -1,0 +1,34 @@
+From 26f1dc761ddfc6d245ec12de3da3eac83f1bdb81 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:32:32 +0000
+Subject: [PATCH] #2043's row "Stop paying for finished reviews" is built
+ (#2073); its line comes out
+
+#2073 merged the row on 5 December 2026: cleared reviews end the edits, a nit
+left with a line, the routine score's trial with its readers, the fourth
+round's choice, #1907 as the regression case. #2078, merged two minutes later
+from a branch written while #2073 was open, kept the line as still building.
+
+Next: open the pull request, its description the report.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FvKvs7uN4ogts9cYP
+---
+ QUEUE.md | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/QUEUE.md b/QUEUE.md
+index 7e8e45bb..29826d37 100644
+--- a/QUEUE.md
++++ b/QUEUE.md
+@@ -17,7 +17,6 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
+ 
+ | Issue | Who | Waits on |
+ | --- | --- | --- |
+-| #2043, its note's row "Stop paying for finished reviews" | rule builder on Opus at high | |
+ | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews (floor rule 3) | after #692 |
+ | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check (floor rule 3) | |
+ | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
+-- 
+2.43.0
+

@@ -1,0 +1,413 @@
+From 961f6f78bbdd0ad137b47482ade8d92074eaf03c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:29:06 +0000
+Subject: [PATCH 1/4] Measure 9 counts what Grep and a shell's whole-folder
+ search read, and four numbers of the decision rule are held by tests (Fixes
+ #2138)
+
+openedIn takes the copy's files at its start and names, beside the files Read, Edit and a shell word name, those a
+search read: the file or folder Claude Code's Grep was given (none, the folder it ran in), kept by its glob and type;
+a folder a shell's grep -r, rg or git grep searched, kept by --include, --exclude, -g and -t; and the files a shell
+glob outside quotes names. The reading passes it the files it sizes. New tests, worked by hand, hold the "no worse"
+bound's 0.55 and its standard error, the bootstrap's 5th and 95th percentiles (a binomial resample), and the noise's
+raise only past the smallest cost difference.
+
+Next: run the strength of the tests on the changed lines and the suites the change reaches.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/replay-read.mjs       |  2 +-
+ scripts/replay-results.mjs    | 70 +++++++++++++++++++++++++++++++----
+ tests/replay-results-test.mjs | 44 +++++++++++++++++++++-
+ 3 files changed, 105 insertions(+), 11 deletions(-)
+
+diff --git a/scripts/replay-read.mjs b/scripts/replay-read.mjs
+index 747af31c..d53eb81a 100644
+--- a/scripts/replay-read.mjs
++++ b/scripts/replay-read.mjs
+@@ -244,7 +244,7 @@ const readOf = (dir, start, records) => {
+   const sizes = new Map(git(dir, ["ls-tree", "-r", "-l", "-z", "--full-tree", start]).split("\0").filter(Boolean)
+     .map(l => { const [meta, file] = l.split("\t"); return /** @type {[string, number]} */ ([file, Number(meta.trim().split(/\s+/u)[3])]); }).filter(([, size]) => Number.isSafeInteger(size)));
+   const textAt = f => sizes.has(f) ? git(dir, ["cat-file", "blob", `${start}:${f}`]) : null;
+-  return readBytes(startReading(textAt), openedIn(records, [dir, fs.realpathSync(dir)]), sizes);
++  return readBytes(startReading(textAt), openedIn(records, [dir, fs.realpathSync(dir)], [...sizes.keys()]), sizes);
+ };
+ 
+ /** The replay folders in `folder`: [{ dir, name, record }], each a folder holding a replay.json (record null where it
+diff --git a/scripts/replay-results.mjs b/scripts/replay-results.mjs
+index a53da576..9d9c579d 100644
+--- a/scripts/replay-results.mjs
++++ b/scripts/replay-results.mjs
+@@ -77,16 +77,23 @@ function inside(rel) {
+ }
+ 
+ /** The files a session opened, from its records, each a path inside the copy, whose root the session's tools saw as
+- *  one of `roots` (the copy's folder, and that folder with its links resolved): the file each Read, Edit, MultiEdit
+- *  and NotebookEdit names, and each whole word of a shell command (Bash) that names a path there, as a read through
+- *  the shell (cat, sed, grep) names it, a relative one from the folder the record says the tool ran in. */
+-export function openedIn(records, roots) {
+-  const out = new Set();
++ *  one of `roots` (the copy's folder, and that folder with its links resolved), a relative one from the folder the
++ *  record says the tool ran in: the file each Read, Edit, MultiEdit and NotebookEdit names, and each whole word of a
++ *  shell command (Bash) that names a path there, as a read through the shell (cat, sed, grep) names it; and, of
++ *  `files` (the copy's, at its start), those a shell glob word names, and those a search read: the file or each file
++ *  inside the folder that Claude Code's Grep, or a shell's grep -r, rg or git grep, was given (none, the folder it ran
++ *  in), that its globs and type keep (searchesIn). */
++export function openedIn(records, roots, files = []) {
++  const out = new Set(), globbed = new Set(), within = (cwd, n) => roots.map(root => inside(path.relative(root, path.resolve(cwd, n)))).find(Boolean);
+   for (const text of records) for (const row of text.split("\n")) {
+     const { cwd, uses } = usesIn(row);
+-    for (const n of uses.flatMap(namedBy)) {
+-      const at = path.resolve(cwd, n), rel = roots.map(root => inside(path.relative(root, at))).find(Boolean);
+-      if (rel) out.add(rel);
++    for (const rel of uses.flatMap(namedBy).map(n => within(cwd, n)).filter(Boolean)) out.add(rel);
++    for (const rel of uses.flatMap(globbedBy).map(n => within(cwd, n)).filter(rel => rel && !globbed.has(rel))) {
++      globbed.add(rel);
++      for (const f of files) if (path.posix.matchesGlob(f, rel)) out.add(f);
++    }
++    for (const { paths, keeps } of uses.flatMap(searchesIn)) for (const rel of paths.map(n => within(cwd, n)).filter(Boolean)) {
++      for (const f of files) if (f === rel || (rel === "." || f.startsWith(`${rel}/`)) && keeps(rel === "." ? f : f.slice(rel.length + 1))) out.add(f);
+     }
+   }
+   return out;
+@@ -105,6 +112,53 @@ function usesIn(row) {
+ // (the paths a tool's use names: the file a tool that opens one names, or each word of a shell command)
+ const namedBy = use => (OPENS.has(use.name) ? [use.input.file_path ?? use.input.notebook_path]
+   : use.name === "Bash" && typeof use.input.command === "string" ? use.input.command.split(/[\s'"`;|&<>()]+/u) : []).filter(n => typeof n === "string" && n);
++// (the words of a shell command that the shell takes as globs: those with * ? or [ outside quotes)
++const globbedBy = use => use.name === "Bash" && typeof use.input.command === "string"
++  ? use.input.command.replace(/'[^']*'|"[^"]*"/gu, " ").split(/[\s`;|&<>()]+/u).filter(w => /[*?[]/u.test(w)) : [];
++
++// (the types measure 9 tells apart: every rule file is markdown, so a search of another type reads none)
++const MARKDOWN = new Set(["md", "markdown"]);
++// (a shell search's options: those that make grep read a folder whole, and those that take a value, as --opt=value or
++// the next word: a glob, a type, or the pattern, which then is not the first word left)
++const RECURSIVE = /^-[A-Za-z]*[rR][A-Za-z]*$|^--(?:dereference-)?recursive$/u;
++const VALUED = /^(--include|--exclude|-g|--glob|-t|--type|-e|--regexp|-f|--file)(?:=(.*))?$/u;
++
++// (the searches a tool's use made, each { paths, keeps }: Claude Code's Grep, its path, else the folder it ran in, its
++// glob and type; each part of a shell command, between ; | & ` and brackets, that runs grep or egrep given -r or -R, rg
++// or git grep, its words left once its options, their values and its pattern are taken, else the folder it ran in, its
++// --include and --exclude, -g and --glob, -t and --type)
++function searchesIn(use) {
++  if (use.name === "Grep") {
++    const { path: at, glob, type } = use.input, given = v => typeof v === "string" && v ? [v] : [];
++    return [{ paths: given(at).length ? given(at) : ["."], keeps: keepsBy(given(glob), given(type)) }];
++  }
++  if (use.name !== "Bash" || typeof use.input.command !== "string") return [];
++  return use.input.command.split(/[;|&()`\n]+/u).flatMap(part => {
++    const words = part.split(/[\s'"<>]+/u).filter(Boolean), at = words.findIndex(w => /^(?:[ef]?grep|rg)$/u.test(w));
++    const after = words.slice(at + 1);
++    if (at < 0 || after.includes("--files") || !(words[at - 1] === "git" || words[at] === "rg" || after.some(w => RECURSIVE.test(w)))) return [];
++    const paths = [], globs = [], types = [];
++    let patterned = false;
++    for (let i = 0; i < after.length; i++) {
++      const m = VALUED.exec(after[i]);
++      if (!m) { if (!after[i].startsWith("-")) paths.push(after[i]); continue; }
++      const value = m[2] || after[++i];
++      if (/^(?:-[ef]|--regexp|--file)$/u.test(m[1])) patterned = true;
++      else if (value && /^(?:-t|--type)$/u.test(m[1])) types.push(value);
++      else if (value) globs.push(m[1] === "--exclude" ? `!${value}` : value);
++    }
++    if (!patterned) paths.shift();
++    return [{ paths: paths.length ? paths : ["."], keeps: keepsBy(globs, types) }];
++  });
++}
++
++// (whether a file, by its path inside the folder searched, is one the globs and types keep: a glob with no slash
++// matches its name, one with a slash its path, one opening with ! leaves out what it matches)
++const keepsBy = (globs, types) => rel => {
++  const match = g => path.posix.matchesGlob(g.includes("/") ? rel : path.posix.basename(rel), g.replace(/^\//u, ""));
++  const wanted = globs.filter(g => !g.startsWith("!")), left = globs.filter(g => g.startsWith("!")).map(g => g.slice(1));
++  return (!wanted.length || wanted.some(match)) && !left.some(match) && (!types.length || types.some(t => MARKDOWN.has(t)) && rel.endsWith(".md"));
++};
+ 
+ /** The rule files a session reads at its start: CLAUDE.md, and each file it imports (a line "@<path>", from the
+  *  importing file's folder), and theirs, at most LIMITS.imports deep, as `textAt(path)` gives each file's text at the
+diff --git a/tests/replay-results-test.mjs b/tests/replay-results-test.mjs
+index bf92d2ca..ba663f12 100644
+--- a/tests/replay-results-test.mjs
++++ b/tests/replay-results-test.mjs
+@@ -38,6 +38,12 @@ ok(costVerdict({ estimate: 0.8, low: 0.7, high: 0.9 }) === "lower" && costVerdic
+   && costVerdict({ estimate: 1.3, low: 1.15, high: 1.5 }) === "higher" && costVerdict({ estimate: 1, low: 0.9, high: 1.1 }) === "level"
+   && costVerdict({ estimate: 1, low: 0.7, high: 1.1 }) === "too few to tell" && costVerdict(null) === "too few to tell" && costVerdict({ estimate: 0.85, low: 0.75, high: 0.95 }, 0.2) === "too few to tell",
+   "the cost reads lower or higher only past the smallest difference with its interval wholly on one side of 1, level only inside the band");
++// (#2138: 40 pairs, half of x 2 and half of x 1, each y 1: a resample's ratio is 1 + k/40, k of its 40 draws of x 2,
++// k binomial (40, 1/2), whose distribution has 4.0% at 14 or below and 7.7% at 15 or below, so its 5th percentile is
++// k = 15, 1.375, and its 95th k = 25, 1.625; the 2.5th and 97.5th would give 1.35 and 1.65, the 10th and 90th 1.4 and 1.6)
++const binomial = ratioOf(Array.from({ length: 40 }, (_, i) => ({ x: 1 + i % 2, y: 1 })));
++ok(near(binomial.estimate, 1.5) && near(binomial.low, 1.375) && near(binomial.high, 1.625),
++  "the bootstrap's interval is its 5th and 95th percentiles, as the binomial law gives them by hand", JSON.stringify(binomial));
+ 
+ // --- the comparisons ---
+ const row = (id, setup, o = {}) => ({ id, setup, blocking: 0, cost: 10, rank: null, guess: null, repeats: null, twice: 0, ...o });
+@@ -63,6 +69,15 @@ ok(same(failing.failsHere, ["a-case"]) && failing.tests.at(-1).k === 1 && failin
+   "a staged case one setup fails and the other passes is named with the comparison, and counted in its sign test");
+ const repeats = verdictOf(build(10, id => [row(id, "A", { repeats: false }), row(id, "C", { repeats: true })]));
+ ok(repeats.quality === "worse" && repeats.tests.find(t => t.name.startsWith("later faults")).k === 10, "later faults one setup repeats and the other does not make it worse");
++// (#2138: the bound on X's excess of blocking findings is their mean plus 1.282 standard errors, the sample's standard
++// deviation over the square root of the lines; "no worse" only where it lies below 0.55. Of [0, 0, 0, 1]: a mean of
++// 0.25, a deviation of 0.5 (3 x 0.0625 + 0.5625 over 3), a standard error of 0.25, a bound of 0.5705, over 0.55, where
++// the population's deviation, or z 1, would give 0.53 or 0.5, below it)
++const blocked = (...cs) => compare(linesOf(cs.flatMap((b, i) => [row(String(i + 1), "A"), row(String(i + 1), "C", { blocking: b })])), {}, "C", "A");
++const spread = blocked(0, 0, 0, 1), under = blocked(0.54, 0.54), at = blocked(0.55, 0.55), over = blocked(0.56, 0.56);
++ok(near(spread.bound, 0.25 + 1.282 * 0.25) && spread.quality === "too few to tell" && !spread.tests.some(t => t.rejected)
++  && near(under.bound, 0.54) && under.quality === "no worse" && near(at.bound, 0.55) && at.quality === "too few to tell" && near(over.bound, 0.56) && over.quality === "too few to tell",
++  "quality is no worse only where the mean excess of blocking findings plus 1.282 standard errors lies below 0.55, as worked by hand", JSON.stringify([spread, under, at, over].map(c => [c.bound, c.quality])));
+ 
+ // --- the noise ---
+ const noisy = build(8, id => [row(id, "A"), row(id, "A2", { cost: 20 })]);
+@@ -71,6 +86,11 @@ ok(noise.comparison.verdict === "behind" && noise.raised && near(noise.cost, 0.5
+   "where A2 against A reads anything but level or too few to tell, the smallest cost difference is raised to the one it showed", JSON.stringify(noise));
+ const calm = noiseOf(linesOf(build(8, id => [row(id, "A"), row(id, "A2")])), {});
+ ok(!calm.raised && calm.cost === RULE.cost && calm.comparison.verdict === "level", "a level noise leaves the smallest cost difference at the plan's");
++// (#2138: A2 behind A for its blocking findings, at 5% above A's cost, showed less than the smallest difference, so
++// nothing is raised, never lowered to 1 - 1 / 1.05)
++const slight = noiseOf(linesOf(build(8, id => [row(id, "A"), row(id, "A2", { blocking: 2, cost: 10.5 })])), {});
++ok(slight.comparison.verdict === "behind" && !slight.raised && slight.cost === RULE.cost,
++  "a noise that reads behind for its quality alone, its cost within the smallest difference, leaves that difference at the plan's", JSON.stringify(slight));
+ const printed = decide([...noisy, ...build(8, id => [row(id, "C", { cost: 6 })])]).join("\n");
+ ok(printed.includes("raised from 0.1 to 0.500") && printed.includes("- C against A: TOO FEW TO TELL") && printed.includes("- C against B: TOO FEW TO TELL, over 0 lines"),
+   "the printout gives the noise first, then each comparison at the raised difference: C at 6 of A's 10 is no longer lower", printed);
+@@ -100,6 +120,26 @@ const below = openedIn([[use("/w/tasks", "Read", { file_path: "/w/tasks/reviews.
+ ok(opened.has("floor/a.md") && opened.has("AGENTS.md") && opened.has("tasks/b.md") && !opened.has("x.md") && ![...opened].some(f => f.includes("..") || f.startsWith("/")) && !opened.has("roles/c.md") && !opened.has("roles/d.md")
+   && same([...below].filter(f => f.endsWith(".md")).sort(),["floor/z.md", "roles/e.md", "tasks/reviews.md", "tasks/roles.md"]),
+   "the files a session opened are those its tools named inside the copy, through Read, Edit or a shell command, each from the copy's root wherever in it, or in a link to it, the tool ran; a record with no whole folder, or a line that does not read, names none", JSON.stringify([...opened, ...below]));
++// (#2138: a file or folder Claude Code's Grep searched, as the shell's grep of a file counts already; a folder a shell
++// command searched whole, or the files a shell glob names; a folder only named, or searched by a plain grep, reads none)
++const copyFiles = ["AGENTS.md", "floor/a.md", "roles/r.md", "scripts/x.mjs", "tasks/deep/x.md", "tasks/reviews.md", "tasks/roles.md"], ofTasks = ["tasks/deep/x.md", "tasks/reviews.md", "tasks/roles.md"];
++const named = (cwd, name, input) => [...openedIn([use(cwd, name, input)], ["/w"], copyFiles)].filter(f => copyFiles.includes(f)).sort();
++const grep = (input, cwd = "/w") => named(cwd, "Grep", { pattern: "x", ...input }), shell = (command, cwd = "/w") => named(cwd, "Bash", { command });
++const searched = {
++  file: grep({ path: "/w/tasks/reviews.md" }), folder: grep({ path: "/w/tasks" }), here: grep({}, "/w/tasks"), relative: grep({ path: "tasks" }), outside: grep({ path: "/elsewhere" }),
++  globbed: grep({ path: "/w", glob: "tasks/*.md" }), byName: grep({ glob: "*.md" }), code: grep({ glob: "*.mjs" }), braced: grep({ glob: "*.{md,js}", path: "/w/floor" }),
++  markdown: grep({ path: "/w/tasks", type: "md" }), js: grep({ type: "js" }),
++  recursive: shell("grep -rn foo tasks/ --include='*.md'"), capital: shell("grep -Rl foo"), excluded: shell("grep -r foo tasks --exclude=roles.md"),
++  rg: shell("rg -g '*.mjs' foo"), rgType: shell("rg -t md foo floor"), gitGrep: shell("git grep -n foo -- floor"), below: shell("grep -r foo", "/w/floor"),
++  plain: shell("grep -n foo tasks"), listed: shell("rg --files tasks"), otherFlag: shell("cp -r tasks /tmp/x; xargs -r grep foo tasks"), named: shell("cd /w && ls floor; git status"), globWord: shell("wc -c roles/*.md tasks/*.md"),
++};
++ok(same(searched.file, ["tasks/reviews.md"]) && same(searched.folder, ofTasks) && same(searched.here, ofTasks) && same(searched.relative, ofTasks) && same(searched.outside, [])
++  && same(searched.globbed, ["tasks/reviews.md", "tasks/roles.md"]) && same(searched.byName, copyFiles.filter(f => f.endsWith(".md"))) && same(searched.code, ["scripts/x.mjs"]) && same(searched.braced, ["floor/a.md"])
++  && same(searched.markdown, ofTasks) && same(searched.js, [])
++  && same(searched.recursive, ofTasks) && same(searched.capital, copyFiles) && same(searched.excluded, ["tasks/deep/x.md", "tasks/reviews.md"])
++  && same(searched.rg, ["scripts/x.mjs"]) && same(searched.rgType, ["floor/a.md"]) && same(searched.gitGrep, ["floor/a.md"]) && same(searched.below, ["floor/a.md"])
++  && same(searched.plain, []) && same(searched.listed, []) && same(searched.otherFlag, []) && same(searched.named, []) && same(searched.globWord, ["roles/r.md", "tasks/reviews.md", "tasks/roles.md"]),
++  "a session read the file or folder Grep searched, or the folder it ran in, each file its glob or type keeps; a folder a shell's grep -r, rg or git grep searched; the files a shell glob names; never a folder only named, one a grep without -r was given, nor one rg only lists", JSON.stringify(searched));
+ const texts = { "CLAUDE.md": "@AGENTS.md\n@tools/claude.md\n", "AGENTS.md": "@floor/security.md\n@AGENTS.md\n", "floor/security.md": "", "tools/claude.md": "@../../etc/passwd\n", "chain/0.md": "" };
+ for (let i = 1; i <= 7; i++) texts[`chain/${i}.md`] = `@${i - 1}.md\n`;
+ const start = startReading(f => texts[f] ?? null), deep = startReading(f => f === "CLAUDE.md" ? "@chain/7.md\n" : texts[f] ?? null);
+@@ -147,11 +187,11 @@ write(dir, "lib/y.js", "y\n");
+ write(dir, "floor/f.md", "a builder's own change, never counted\n".repeat(20));
+ commit(dir, "the build");
+ const results = path.join(tmp, "results");
+-write(results, "A-7/builder.jsonl", [usage("m1", 1e6), use(dir, "Read", { file_path: path.join(dir, "floor", "f.md") })].join("\n"));
++write(results, "A-7/builder.jsonl", [usage("m1", 1e6), use(dir, "Grep", { pattern: "f", path: path.join(dir, "floor") })].join("\n"));
+ const read = readFolder(folder, source, null, () => [{ conclusion: "success" }], "node -e 0", { results: { folder: results, prices: new Map([["opus", [4, 5, 0.2, 20]]]), faults: { 7: { A: true } } } });
+ const built = read.rows.find(r => r.setup === "A");
+ ok(built && near(built.cost, 29.2) && built.read === "@AGENTS.md\n".length + 100 + 50 && built.repeats === true && !read.unread.length,
+-  "a build's cost, the rule files it read sized at its start (not as it left them), and whether it repeats the later fault are read from the results outside the copy", JSON.stringify(read));
++  "a build's cost, the rule files it read sized at its start (not as it left them), a folder it searched by the files there at its start, and whether it repeats the later fault are read from the results outside the copy", JSON.stringify(read));
+ ok(readFolder(folder, source, null, () => [{ conclusion: "success" }], "node -e 0").rows.find(r => r.setup === "A").cost === null, "with no results, its cost and reading are not read, never none");
+ 
+ // --- what the reading refuses ---
+-- 
+2.43.0
+
+
+From 150f1dff26fb6af20dc52de4be9c317eb5134b88 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:33:42 +0000
+Subject: [PATCH 2/4] The search reader reads a shell command in one place, and
+ its tests catch more of the faults put in on purpose
+
+commandOf gives namedBy, globbedBy and searchesIn the command alike; a quoted glob, which keeps its quotes, names no
+file without a pass of its own. New cases: a glob with a slash, read from the folder searched, a glob that leaves
+out, several globs or types, a type of another kind, a path of another shape, a pattern given by -e, egrep, and an
+option with no value at the command's end.
+
+Next: run the strength of the tests on the changed lines again, then the suites the change reaches.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/replay-results.mjs    | 14 +++++++-------
+ tests/replay-results-test.mjs |  8 ++++++++
+ 2 files changed, 15 insertions(+), 7 deletions(-)
+
+diff --git a/scripts/replay-results.mjs b/scripts/replay-results.mjs
+index 9d9c579d..c3b51831 100644
+--- a/scripts/replay-results.mjs
++++ b/scripts/replay-results.mjs
+@@ -109,12 +109,13 @@ function usesIn(row) {
+   return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
+ }
+ 
++// (a tool's shell command, "" where it ran none)
++const commandOf = use => use.name === "Bash" && typeof use.input.command === "string" ? use.input.command : "";
+ // (the paths a tool's use names: the file a tool that opens one names, or each word of a shell command)
+-const namedBy = use => (OPENS.has(use.name) ? [use.input.file_path ?? use.input.notebook_path]
+-  : use.name === "Bash" && typeof use.input.command === "string" ? use.input.command.split(/[\s'"`;|&<>()]+/u) : []).filter(n => typeof n === "string" && n);
+-// (the words of a shell command that the shell takes as globs: those with * ? or [ outside quotes)
+-const globbedBy = use => use.name === "Bash" && typeof use.input.command === "string"
+-  ? use.input.command.replace(/'[^']*'|"[^"]*"/gu, " ").split(/[\s`;|&<>()]+/u).filter(w => /[*?[]/u.test(w)) : [];
++const namedBy = use => (OPENS.has(use.name) ? [use.input.file_path ?? use.input.notebook_path] : commandOf(use).split(/[\s'"`;|&<>()]+/u))
++  .filter(n => typeof n === "string" && n);
++// (the words of a shell command the shell takes as globs, with * ? or [: a quoted one keeps its quotes, so names none)
++const globbedBy = use => commandOf(use).split(/[\s`;|&<>()]+/u).filter(w => /[*?[]/u.test(w));
+ 
+ // (the types measure 9 tells apart: every rule file is markdown, so a search of another type reads none)
+ const MARKDOWN = new Set(["md", "markdown"]);
+@@ -132,8 +133,7 @@ function searchesIn(use) {
+     const { path: at, glob, type } = use.input, given = v => typeof v === "string" && v ? [v] : [];
+     return [{ paths: given(at).length ? given(at) : ["."], keeps: keepsBy(given(glob), given(type)) }];
+   }
+-  if (use.name !== "Bash" || typeof use.input.command !== "string") return [];
+-  return use.input.command.split(/[;|&()`\n]+/u).flatMap(part => {
++  return commandOf(use).split(/[;|&()`\n]+/u).flatMap(part => {
+     const words = part.split(/[\s'"<>]+/u).filter(Boolean), at = words.findIndex(w => /^(?:[ef]?grep|rg)$/u.test(w));
+     const after = words.slice(at + 1);
+     if (at < 0 || after.includes("--files") || !(words[at - 1] === "git" || words[at] === "rg" || after.some(w => RECURSIVE.test(w)))) return [];
+diff --git a/tests/replay-results-test.mjs b/tests/replay-results-test.mjs
+index ba663f12..85a94038 100644
+--- a/tests/replay-results-test.mjs
++++ b/tests/replay-results-test.mjs
+@@ -131,6 +131,10 @@ const searched = {
+   markdown: grep({ path: "/w/tasks", type: "md" }), js: grep({ type: "js" }),
+   recursive: shell("grep -rn foo tasks/ --include='*.md'"), capital: shell("grep -Rl foo"), excluded: shell("grep -r foo tasks --exclude=roles.md"),
+   rg: shell("rg -g '*.mjs' foo"), rgType: shell("rg -t md foo floor"), gitGrep: shell("git grep -n foo -- floor"), below: shell("grep -r foo", "/w/floor"),
++  slashed: grep({ path: "/w/tasks", glob: "/deep/*.md" }), unglobbed: grep({ path: "/w/tasks", glob: "!roles.md" }), deep: grep({ path: "/w/tasks", glob: "**/*.md" }),
++  markdownNamed: grep({ path: "/w/floor", type: "markdown" }), mdAlone: grep({ type: "md" }), noPath: grep({ path: "" }, "/w/floor"), oddPath: grep({ path: 7 }, "/w/floor"),
++  patterned: shell("grep -r -e foo tasks"), egrep: shell("egrep -R foo floor"), twoTypes: shell("rg -t md -t js foo tasks"), otherType: shell("rg -t js foo tasks"),
++  twoGlobs: shell("rg -g '*.md' -g '*.mjs' foo"), lastGlob: shell("rg foo floor -g"), quoted: shell("find . -name '*.md'; ls \"roles/*\""),
+   plain: shell("grep -n foo tasks"), listed: shell("rg --files tasks"), otherFlag: shell("cp -r tasks /tmp/x; xargs -r grep foo tasks"), named: shell("cd /w && ls floor; git status"), globWord: shell("wc -c roles/*.md tasks/*.md"),
+ };
+ ok(same(searched.file, ["tasks/reviews.md"]) && same(searched.folder, ofTasks) && same(searched.here, ofTasks) && same(searched.relative, ofTasks) && same(searched.outside, [])
+@@ -138,6 +142,10 @@ ok(same(searched.file, ["tasks/reviews.md"]) && same(searched.folder, ofTasks) &
+   && same(searched.markdown, ofTasks) && same(searched.js, [])
+   && same(searched.recursive, ofTasks) && same(searched.capital, copyFiles) && same(searched.excluded, ["tasks/deep/x.md", "tasks/reviews.md"])
+   && same(searched.rg, ["scripts/x.mjs"]) && same(searched.rgType, ["floor/a.md"]) && same(searched.gitGrep, ["floor/a.md"]) && same(searched.below, ["floor/a.md"])
++  && same(searched.slashed, ["tasks/deep/x.md"]) && same(searched.unglobbed, ["tasks/deep/x.md", "tasks/reviews.md"]) && same(searched.deep, ofTasks)
++  && same(searched.markdownNamed, ["floor/a.md"]) && same(searched.mdAlone, copyFiles.filter(f => f.endsWith(".md"))) && same(searched.noPath, ["floor/a.md"]) && same(searched.oddPath, ["floor/a.md"])
++  && same(searched.patterned, ofTasks) && same(searched.egrep, ["floor/a.md"]) && same(searched.twoTypes, ofTasks) && same(searched.otherType, [])
++  && same(searched.twoGlobs, copyFiles) && same(searched.lastGlob, ["floor/a.md"]) && same(searched.quoted, [])
+   && same(searched.plain, []) && same(searched.listed, []) && same(searched.otherFlag, []) && same(searched.named, []) && same(searched.globWord, ["roles/r.md", "tasks/reviews.md", "tasks/roles.md"]),
+   "a session read the file or folder Grep searched, or the folder it ran in, each file its glob or type keeps; a folder a shell's grep -r, rg or git grep searched; the files a shell glob names; never a folder only named, one a grep without -r was given, nor one rg only lists", JSON.stringify(searched));
+ const texts = { "CLAUDE.md": "@AGENTS.md\n@tools/claude.md\n", "AGENTS.md": "@floor/security.md\n@AGENTS.md\n", "floor/security.md": "", "tools/claude.md": "@../../etc/passwd\n", "chain/0.md": "" };
+-- 
+2.43.0
+
+
+From a58d0ed90d4f75546da986801df2d538872b7fa8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:38:46 +0000
+Subject: [PATCH 3/4] A shell search's options are read by a function of their
+ own, under the shape check's mark
+
+optionsOf takes the paths, globs and types from the words after the command; the options that give a pattern or a
+type are looked up in sets.
+
+Next: the strength of the tests and the suites, then the last commit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/replay-results.mjs | 29 ++++++++++++++++++-----------
+ 1 file changed, 18 insertions(+), 11 deletions(-)
+
+diff --git a/scripts/replay-results.mjs b/scripts/replay-results.mjs
+index c3b51831..1b98813e 100644
+--- a/scripts/replay-results.mjs
++++ b/scripts/replay-results.mjs
+@@ -123,6 +123,7 @@ const MARKDOWN = new Set(["md", "markdown"]);
+ // the next word: a glob, a type, or the pattern, which then is not the first word left)
+ const RECURSIVE = /^-[A-Za-z]*[rR][A-Za-z]*$|^--(?:dereference-)?recursive$/u;
+ const VALUED = /^(--include|--exclude|-g|--glob|-t|--type|-e|--regexp|-f|--file)(?:=(.*))?$/u;
++const PATTERN = new Set(["-e", "--regexp", "-f", "--file"]), TYPE = new Set(["-t", "--type"]);
+ 
+ // (the searches a tool's use made, each { paths, keeps }: Claude Code's Grep, its path, else the folder it ran in, its
+ // glob and type; each part of a shell command, between ; | & ` and brackets, that runs grep or egrep given -r or -R, rg
+@@ -137,21 +138,27 @@ function searchesIn(use) {
+     const words = part.split(/[\s'"<>]+/u).filter(Boolean), at = words.findIndex(w => /^(?:[ef]?grep|rg)$/u.test(w));
+     const after = words.slice(at + 1);
+     if (at < 0 || after.includes("--files") || !(words[at - 1] === "git" || words[at] === "rg" || after.some(w => RECURSIVE.test(w)))) return [];
+-    const paths = [], globs = [], types = [];
+-    let patterned = false;
+-    for (let i = 0; i < after.length; i++) {
+-      const m = VALUED.exec(after[i]);
+-      if (!m) { if (!after[i].startsWith("-")) paths.push(after[i]); continue; }
+-      const value = m[2] || after[++i];
+-      if (/^(?:-[ef]|--regexp|--file)$/u.test(m[1])) patterned = true;
+-      else if (value && /^(?:-t|--type)$/u.test(m[1])) types.push(value);
+-      else if (value) globs.push(m[1] === "--exclude" ? `!${value}` : value);
+-    }
+-    if (!patterned) paths.shift();
++    const { paths, globs, types } = optionsOf(after);
+     return [{ paths: paths.length ? paths : ["."], keeps: keepsBy(globs, types) }];
+   });
+ }
+ 
++// (a shell search's words after its command, as the paths left once its options, their values and its pattern are
++// taken, and its globs and types)
++function optionsOf(words) {
++  const paths = [], globs = [], types = [];
++  let patterned = false;
++  for (let i = 0; i < words.length; i++) {
++    const m = VALUED.exec(words[i]);
++    if (!m) { if (!words[i].startsWith("-")) paths.push(words[i]); continue; }
++    const value = m[2] || words[++i];
++    if (PATTERN.has(m[1])) patterned = true;
++    else if (value && TYPE.has(m[1])) types.push(value);
++    else if (value) globs.push(m[1] === "--exclude" ? `!${value}` : value);
++  }
++  return { paths: patterned ? paths : paths.slice(1), globs, types };
++}
++
+ // (whether a file, by its path inside the folder searched, is one the globs and types keep: a glob with no slash
+ // matches its name, one with a slash its path, one opening with ! leaves out what it matches)
+ const keepsBy = (globs, types) => rel => {
+-- 
+2.43.0
+
+
+From cdf18c65cdbbe8cd8ad4c3d85859a6ac3340607d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:41:50 +0000
+Subject: [PATCH 4/4] The search reader's tests give each option that names a
+ pattern or a type a case of its own
+
+--regexp=, -f, --file and --type each have a case that fails where the option is not read as one.
+
+Next: the rest part of the suites, then stop.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tests/replay-results-test.mjs | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/tests/replay-results-test.mjs b/tests/replay-results-test.mjs
+index 85a94038..594c6d4f 100644
+--- a/tests/replay-results-test.mjs
++++ b/tests/replay-results-test.mjs
+@@ -133,7 +133,7 @@ const searched = {
+   rg: shell("rg -g '*.mjs' foo"), rgType: shell("rg -t md foo floor"), gitGrep: shell("git grep -n foo -- floor"), below: shell("grep -r foo", "/w/floor"),
+   slashed: grep({ path: "/w/tasks", glob: "/deep/*.md" }), unglobbed: grep({ path: "/w/tasks", glob: "!roles.md" }), deep: grep({ path: "/w/tasks", glob: "**/*.md" }),
+   markdownNamed: grep({ path: "/w/floor", type: "markdown" }), mdAlone: grep({ type: "md" }), noPath: grep({ path: "" }, "/w/floor"), oddPath: grep({ path: 7 }, "/w/floor"),
+-  patterned: shell("grep -r -e foo tasks"), egrep: shell("egrep -R foo floor"), twoTypes: shell("rg -t md -t js foo tasks"), otherType: shell("rg -t js foo tasks"),
++  patterned: shell("grep -r -e foo tasks"), regexp: shell("grep -r --regexp=foo tasks"), fromFile: shell("grep -r -f pats tasks"), fromFileLong: shell("grep -r --file pats tasks"), longType: shell("rg --type md foo floor"), egrep: shell("egrep -R foo floor"), twoTypes: shell("rg -t md -t js foo tasks"), otherType: shell("rg -t js foo tasks"),
+   twoGlobs: shell("rg -g '*.md' -g '*.mjs' foo"), lastGlob: shell("rg foo floor -g"), quoted: shell("find . -name '*.md'; ls \"roles/*\""),
+   plain: shell("grep -n foo tasks"), listed: shell("rg --files tasks"), otherFlag: shell("cp -r tasks /tmp/x; xargs -r grep foo tasks"), named: shell("cd /w && ls floor; git status"), globWord: shell("wc -c roles/*.md tasks/*.md"),
+ };
+@@ -144,7 +144,7 @@ ok(same(searched.file, ["tasks/reviews.md"]) && same(searched.folder, ofTasks) &
+   && same(searched.rg, ["scripts/x.mjs"]) && same(searched.rgType, ["floor/a.md"]) && same(searched.gitGrep, ["floor/a.md"]) && same(searched.below, ["floor/a.md"])
+   && same(searched.slashed, ["tasks/deep/x.md"]) && same(searched.unglobbed, ["tasks/deep/x.md", "tasks/reviews.md"]) && same(searched.deep, ofTasks)
+   && same(searched.markdownNamed, ["floor/a.md"]) && same(searched.mdAlone, copyFiles.filter(f => f.endsWith(".md"))) && same(searched.noPath, ["floor/a.md"]) && same(searched.oddPath, ["floor/a.md"])
+-  && same(searched.patterned, ofTasks) && same(searched.egrep, ["floor/a.md"]) && same(searched.twoTypes, ofTasks) && same(searched.otherType, [])
++  && same(searched.patterned, ofTasks) && same(searched.regexp, ofTasks) && same(searched.fromFile, ofTasks) && same(searched.fromFileLong, ofTasks) && same(searched.longType, ["floor/a.md"]) && same(searched.egrep, ["floor/a.md"]) && same(searched.twoTypes, ofTasks) && same(searched.otherType, [])
+   && same(searched.twoGlobs, copyFiles) && same(searched.lastGlob, ["floor/a.md"]) && same(searched.quoted, [])
+   && same(searched.plain, []) && same(searched.listed, []) && same(searched.otherFlag, []) && same(searched.named, []) && same(searched.globWord, ["roles/r.md", "tasks/reviews.md", "tasks/roles.md"]),
+   "a session read the file or folder Grep searched, or the folder it ran in, each file its glob or type keeps; a folder a shell's grep -r, rg or git grep searched; the files a shell glob names; never a folder only named, one a grep without -r was given, nor one rg only lists", JSON.stringify(searched));
+-- 
+2.43.0
+

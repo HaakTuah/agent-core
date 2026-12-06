@@ -1,0 +1,357 @@
+From dab32b949c63973fb6947da19f88bfef58a1ce3c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 06:11:30 +0000
+Subject: [PATCH 1/2] Computer players are searched, not tuned by hand (#739)
+
+The game module gains the rule and its six points: strength searched in
+the weights and judged on fresh seeds, balance searched with the strong
+players held fixed, flaws and bugs hunted in the same runs, two
+populations, varied optimal play, and the gap between them as a measure.
+With its archive item, its seven holder entries, and a sync-notes entry
+with its step, listed among the steps the staged case does not plant.
+
+Fixes #739
+
+Next: run the suites, then the pre-ready check on the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ archive/instructions/issue-739.md             | 13 +++++
+ ...or-with-the-strong-players-held-fixed.json |  5 ++
+ ...layers-are-searched-not-tuned-by-hand.json |  5 ++
+ ...nd-bugs-are-hunted-with-the-same-runs.json |  5 ++
+ ...play-where-it-is-not-the-rules-change.json |  5 ++
+ ...d-for-in-the-weights-and-not-the-code.json |  5 ++
+ ...ween-the-two-populations-is-a-measure.json |  5 ++
+ ...e-design-md--two-populations-two-jobs.json |  5 ++
+ scripts/staged/steps.mjs                      |  1 +
+ .../834-computer-players-are-searched.mjs     |  5 ++
+ .../834-computer-players-are-searched.md      |  1 +
+ tasks/game-design.md                          | 52 +++++++++++++++++++
+ 12 files changed, 107 insertions(+)
+ create mode 100644 archive/instructions/issue-739.md
+ create mode 100644 scripts/holders/tasks-game-design-md--balance-is-searched-for-with-the-strong-players-held-fixed.json
+ create mode 100644 scripts/holders/tasks-game-design-md--computer-players-are-searched-not-tuned-by-hand.json
+ create mode 100644 scripts/holders/tasks-game-design-md--flaws-and-bugs-are-hunted-with-the-same-runs.json
+ create mode 100644 scripts/holders/tasks-game-design-md--optimal-play-is-varied-play-where-it-is-not-the-rules-change.json
+ create mode 100644 scripts/holders/tasks-game-design-md--strength-is-searched-for-in-the-weights-and-not-the-code.json
+ create mode 100644 scripts/holders/tasks-game-design-md--the-gap-between-the-two-populations-is-a-measure.json
+ create mode 100644 scripts/holders/tasks-game-design-md--two-populations-two-jobs.json
+ create mode 100644 scripts/steps/834-computer-players-are-searched.mjs
+ create mode 100644 setup/sync-notes/834-computer-players-are-searched.md
+
+diff --git a/archive/instructions/issue-739.md b/archive/instructions/issue-739.md
+new file mode 100644
+index 00000000..733261e3
+--- /dev/null
++++ b/archive/instructions/issue-739.md
+@@ -0,0 +1,13 @@
++# The reasons behind the core: issue #739
++
++The index, and how an item is written: `archive/instructions.md`.
++
++#739. **19 November 2026**, #739, a chat session with the owner. The owner asked whether any rule covered evolving
++       the computer players in large populations, to make them strong, to refine a game's balance and to find flaws
++       nobody designed; none did. The owner agreed that a computer player's weights are searched, judged on fresh seeds;
++       that a game's numbers are searched with the strong players held fixed; that exploits, diverse strategies and
++       broken rules are hunted in the same runs; that the players that measure a game are searched for winning alone
++       while those people meet keep their styles; that where optimal play is narrow the rules change, not the players,
++       since optimized play should be fun and a narrow best play is a flaw of the design; and that a style's gap to the
++       best play is a measure, each character's traits built as shifts from a searched baseline. It stands behind
++       "Computer players are searched, not tuned by hand" and its six points in `tasks/game-design.md`.
+diff --git a/scripts/holders/tasks-game-design-md--balance-is-searched-for-with-the-strong-players-held-fixed.json b/scripts/holders/tasks-game-design-md--balance-is-searched-for-with-the-strong-players-held-fixed.json
+new file mode 100644
+index 00000000..b200fd3c
+--- /dev/null
++++ b/scripts/holders/tasks-game-design-md--balance-is-searched-for-with-the-strong-players-held-fixed.json
+@@ -0,0 +1,5 @@
++{
++  "rule": "tasks/game-design.md: Balance is searched for with the strong players held fixed",
++  "behind": ["#739"],
++  "number": "correction: looks wrong; outcome: usable"
++}
+diff --git a/scripts/holders/tasks-game-design-md--computer-players-are-searched-not-tuned-by-hand.json b/scripts/holders/tasks-game-design-md--computer-players-are-searched-not-tuned-by-hand.json
+new file mode 100644
+index 00000000..038c8296
+--- /dev/null
++++ b/scripts/holders/tasks-game-design-md--computer-players-are-searched-not-tuned-by-hand.json
+@@ -0,0 +1,5 @@
++{
++  "rule": "tasks/game-design.md: Computer players are searched, not tuned by hand",
++  "behind": ["#739"],
++  "number": "correction: looks wrong; outcome: usable"
++}
+diff --git a/scripts/holders/tasks-game-design-md--flaws-and-bugs-are-hunted-with-the-same-runs.json b/scripts/holders/tasks-game-design-md--flaws-and-bugs-are-hunted-with-the-same-runs.json
+new file mode 100644
+index 00000000..07ce8a6b
+--- /dev/null
++++ b/scripts/holders/tasks-game-design-md--flaws-and-bugs-are-hunted-with-the-same-runs.json
+@@ -0,0 +1,5 @@
++{
++  "rule": "tasks/game-design.md: Flaws and bugs are hunted with the same runs",
++  "behind": ["#739"],
++  "number": "correction: does not work; outcome: robust"
++}
+diff --git a/scripts/holders/tasks-game-design-md--optimal-play-is-varied-play-where-it-is-not-the-rules-change.json b/scripts/holders/tasks-game-design-md--optimal-play-is-varied-play-where-it-is-not-the-rules-change.json
+new file mode 100644
+index 00000000..85b74caf
+--- /dev/null
++++ b/scripts/holders/tasks-game-design-md--optimal-play-is-varied-play-where-it-is-not-the-rules-change.json
+@@ -0,0 +1,5 @@
++{
++  "rule": "tasks/game-design.md: Optimal play is varied play; where it is not, the rules change",
++  "behind": ["#739"],
++  "number": "correction: looks wrong; outcome: usable"
++}
+diff --git a/scripts/holders/tasks-game-design-md--strength-is-searched-for-in-the-weights-and-not-the-code.json b/scripts/holders/tasks-game-design-md--strength-is-searched-for-in-the-weights-and-not-the-code.json
+new file mode 100644
+index 00000000..b101d8cd
+--- /dev/null
++++ b/scripts/holders/tasks-game-design-md--strength-is-searched-for-in-the-weights-and-not-the-code.json
+@@ -0,0 +1,5 @@
++{
++  "rule": "tasks/game-design.md: Strength is searched for, in the weights and not the code",
++  "behind": ["#739"],
++  "number": "correction: looks wrong; outcome: usable"
++}
+diff --git a/scripts/holders/tasks-game-design-md--the-gap-between-the-two-populations-is-a-measure.json b/scripts/holders/tasks-game-design-md--the-gap-between-the-two-populations-is-a-measure.json
+new file mode 100644
+index 00000000..4d5f97c1
+--- /dev/null
++++ b/scripts/holders/tasks-game-design-md--the-gap-between-the-two-populations-is-a-measure.json
+@@ -0,0 +1,5 @@
++{
++  "rule": "tasks/game-design.md: The gap between the two populations is a measure",
++  "behind": ["#739"],
++  "number": "correction: looks wrong; outcome: usable"
++}
+diff --git a/scripts/holders/tasks-game-design-md--two-populations-two-jobs.json b/scripts/holders/tasks-game-design-md--two-populations-two-jobs.json
+new file mode 100644
+index 00000000..106147d6
+--- /dev/null
++++ b/scripts/holders/tasks-game-design-md--two-populations-two-jobs.json
+@@ -0,0 +1,5 @@
++{
++  "rule": "tasks/game-design.md: Two populations, two jobs",
++  "behind": ["#739"],
++  "number": "correction: looks wrong; outcome: usable"
++}
+diff --git a/scripts/staged/steps.mjs b/scripts/staged/steps.mjs
+index 034d20b6..315dffcf 100644
+--- a/scripts/staged/steps.mjs
++++ b/scripts/staged/steps.mjs
+@@ -158,6 +158,7 @@ export const UNPLANTED = {
+   "13 November 2026, a game's previews share its origin": "it needs a game served by GitHub Pages with its previews, and this case's project is a private tool",
+   "16 November 2026, what a screen is held to": "it needs a project people use through a screen, whose next pull request changing one writes the direction first, and this case's project is a private tool with no screen",
+   "16 November 2026, what a game is for": "it needs a game, whose next pull request adding a feature writes its page first, and this case's project is a private tool that is no game",
++  "6 December 2026, computer players are searched": "it needs a game with computer players and a simulation of its own, and this case's project is a private tool that is no game",
+   "17 November 2026, a team's owners read from the host": "it needs a second person's account the host lets write, and the case's scratch repository holds its owner's alone",
+   "17 November 2026, held packages looked up again": "its outcome is what npm's or NuGet's registry answers on the day of a package the project holds, which no scratch project can plant without a package of its own, and what the session puts in a sync pull request's description is no file a script reads after",
+   "23 November 2026, the host read and written by the daily look": "its outcome is the daily look's run in GitHub's job, which reads the host with the job's own token and writes its record, and this case's scratch project has no runner",
+diff --git a/scripts/steps/834-computer-players-are-searched.mjs b/scripts/steps/834-computer-players-are-searched.mjs
+new file mode 100644
+index 00000000..4d950c23
+--- /dev/null
++++ b/scripts/steps/834-computer-players-are-searched.mjs
+@@ -0,0 +1,5 @@
++// The step of setup/sync-notes/834-computer-players-are-searched.md, which steps.mjs, beside this folder, loads with the
++// rest in the order of their names.
++import { COST } from "../step-checks.mjs";
++
++export default { lead: "6 December 2026, computer players are searched", cost: COST.read, unread: "whether a project is a game with *computer players*, and whether the searches of `core/tasks/game-design.md`'s \"Computer players are searched, not tuned by hand\" stand on its own simulation, is a reading of its code, which names them in its own words; its agents build them in a task of a few pull requests, which nothing waits on" };
+diff --git a/setup/sync-notes/834-computer-players-are-searched.md b/setup/sync-notes/834-computer-players-are-searched.md
+new file mode 100644
+index 00000000..e1b18274
+--- /dev/null
++++ b/setup/sync-notes/834-computer-players-are-searched.md
+@@ -0,0 +1 @@
++- **6 December 2026, computer players are searched.** Done when, in a game with *computer players*, the searches of `core/tasks/game-design.md`'s "Computer players are searched, not tuned by hand" stand on the game's own simulation: the search for strength, its weights found with a maintained optimizer and judged on fresh seeds, and beside it the exploit hunter, the search for diversity and the checks of the game's own rules through every game they play; and its simulation report gives, at *where the numbers go*, the gain on fresh seeds, the count of strategies near the best and each style's gap to the *measured players*. Its agents build them in a task of a few pull requests, filed for the *progress file*'s queue; nothing fails or waits while it is not done, and a change to a computer player's weights is held to the search only once it stands. A project with no game, or a game with no computer players, does nothing; where the manifest leaves `game-design.md` out, nothing changes. The cost: a few pull requests, and the searches' runs, processor time on a session's machine and no language model's tokens, outside the pull requests' checks.
+diff --git a/tasks/game-design.md b/tasks/game-design.md
+index 655fc3b4..62804cd3 100644
+--- a/tasks/game-design.md
++++ b/tasks/game-design.md
+@@ -73,6 +73,58 @@ player can choose to use.
+   instead): the rules are measured through their play, and weak play hides what is wrong with a rule.
+   - Stronger never means samey: where there are several, each keeps its own style, checked before and after a change to
+     their play.
++- **Computer players are searched, not tuned by hand** (#739). In a game with *computer players*, each point below binds
++  whoever it names, and a game with no search yet builds those of the first and third points on its own simulation, a
++  few pull requests, as its sync asks. It does not mean a search over a computer player's code, nor language-model
++  players ("Code decides facts; models phrase them"), nor that anything waits while the searches are not built. Reason:
++  computer players improved by hand are judged on the seeds they were changed on. The simulation report gives each
++  point's numbers at *where the numbers go*, failing nothing; no check holds them yet.
++  - **Strength is searched for, in the weights and not the code.** By default a computer player's code is written by
++    hand and the numbers that weigh its choices (its weights) are found by a search: a population of variants, mutated
++    and selected by how often they win against a mixed field of past and present computer players, run with a maintained
++    optimizer ("A job a maintained package does is done by it", `tasks/code-shape.md`). The trigger is a change to a
++    computer player's weights once its search stands: its builder takes them from the search and counts a variant
++    stronger only where it holds on fresh seeds, never those it was searched on. It does not mean the limits on its
++    computer players are loosened (they never cheat, never know who is a person, and keep any limit the game sets, a
++    person's reaction speed say), nor that a search runs in a suite or a pull request's checks: it is a long measurement
++    (`tasks/tests.md`). Reason: a weight tuned on the seeds it is judged by fits their noise; one won 2.9 points there
++    and lost 2.5 on fresh ones.
++  - **Balance is searched for with the strong players held fixed.** By default a game's numbers are tuned by a search,
++    with the computer players of the point above held fixed, toward the standing measures' targets, every feature paying
++    ("Using a feature must pay") and no seat or strategy dominating. The trigger is a tuning that "Numbers are first
++    guesses until play tunes them" allows: its builder searches the numbers so, then the computer players again against
++    the new numbers, a round or two and no more. It does not mean numbers tuned sooner than that rule allows, nor
++    against weak or samey players. Reason: balance read through weak play is read wrong, and numbers and players
++    searched against each other without end chase each other.
++  - **Flaws and bugs are hunted with the same runs.** By default three searches run beside the one for strength: an
++    exploit hunter, a population rewarded for winning by any means; a search for diversity, which keeps many distinct
++    strategies that succeed rather than one best; and checks of the game's own rules through every game the searches
++    play (no crash, nothing made from nothing, each game replayed exactly from its seed: "Same seed, same game"). The
++    trigger is a run of these: where an absurd strategy dominates, the session that finds it files it as a flaw of the
++    design, which changes the rules ("No solutions, only trade-offs"), and a check that breaks is a bug. It does not
++    mean a flaw is answered in the computer players' play. Reason: the searches find first what the rules let players do
++    that nobody designed for. Held by the game's checks of its own rules, in part.
++  - **Two populations, two jobs.** By default the *measured players* are searched for winning alone, with nothing that
++    rewards variety, and the computer players people meet keep their styles and are searched for strength within each
++    ("Strong computer players"). The trigger is a search for strength: its builder says which of the two it searches. It
++    does not mean a style is a handicap: styles are character. Reason: a reward for variety would hide the flaw the
++    measured players are there to find. Held by the game's style check where it has one, for the styles, in part.
++  - **Optimal play is varied play; where it is not, the rules change.** By default, where the *measured players* find
++    one strategy best in most situations (seats, maps, opponents), or fewer than three distinct strategies within five
++    points of the best win rate (both first guesses, listed), the game's rules or numbers change, never the computer
++    players' play. The trigger is the simulation report giving that count: the session that reads it files the change as
++    an issue. It does not mean the computer players people meet lose their styles, nor that a given rule changes ("A
++    game whose rules are given is built as given" reports it instead). Reason: players optimize, so a game whose best
++    play is narrow is dull for people too; the computer players only show it first.
++  - **The gap between the two populations is a measure.** By default, where the simulation report gives a style's
++    strongest play within it short of the *measured players* by more than five points of win rate (a first guess,
++    listed), the session that reads it searches the style again within itself: where the gap closes, the style was
++    played badly; where it stays, the rules change as the point above says. Where a game's characters have stats or
++    traits that shape how they play, each is built from the *measured players'* searched baseline, each stat or trait
++    shifting weights from it, and each trait's gap is measured across situations: one that helps in some and costs in
++    others is the trade-off wanted, one that loses in every situation is filed as a question of the design. It does not
++    mean a style or trait is made weaker on purpose ("Strong computer players"). Reason: a style far weaker than the
++    best play punishes people who play that way, and a trait that costs everywhere is no trade-off.
+ - **A game whose rules are given is built as given** (#484). By default, where a game is a traditional one, or its
+   rules come from a rule set the owner hands in, those rules as written down are its spec, and the points on design
+   of this module ("Don't prohibit", "No solutions", "Reality first", "Effects from causes", "Levers, not luck" and "Using a
+-- 
+2.43.0
+
+
+From fdd12f486cb3a828da4636f330a1929fd9b97f61 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 06:13:58 +0000
+Subject: [PATCH 2/2] The searched computer players' rules carry the pattern's
+ marks (#739)
+
+Each of the seven rules says "Nothing changes it." and what holds it, as
+scripts/pattern.mjs reads them; the text trimmed so the module stays
+under a quarter past its size mark.
+
+Next: the suites' results, then the pre-ready check on the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tasks/game-design.md | 74 ++++++++++++++++++++++----------------------
+ 1 file changed, 37 insertions(+), 37 deletions(-)
+
+diff --git a/tasks/game-design.md b/tasks/game-design.md
+index 62804cd3..f2b1c51c 100644
+--- a/tasks/game-design.md
++++ b/tasks/game-design.md
+@@ -73,58 +73,58 @@ player can choose to use.
+   instead): the rules are measured through their play, and weak play hides what is wrong with a rule.
+   - Stronger never means samey: where there are several, each keeps its own style, checked before and after a change to
+     their play.
+-- **Computer players are searched, not tuned by hand** (#739). In a game with *computer players*, each point below binds
+-  whoever it names, and a game with no search yet builds those of the first and third points on its own simulation, a
+-  few pull requests, as its sync asks. It does not mean a search over a computer player's code, nor language-model
+-  players ("Code decides facts; models phrase them"), nor that anything waits while the searches are not built. Reason:
+-  computer players improved by hand are judged on the seeds they were changed on. The simulation report gives each
+-  point's numbers at *where the numbers go*, failing nothing; no check holds them yet.
++- **Computer players are searched, not tuned by hand** (#739). In a game with *computer players*, the points below bind
++  whoever they name; one with no search yet builds those of the first and third points on its own simulation, a few pull
++  requests, as its sync asks. Nothing changes it. It does not mean a search over a computer player's code, nor
++  language-model players ("Code decides facts; models phrase them"), nor that anything waits while the searches are not
++  built. Reason: computer players tuned by hand are judged on the seeds they were tuned on. Held by nothing yet: the
++  simulation report gives each point's numbers at *where the numbers go*, failing nothing.
+   - **Strength is searched for, in the weights and not the code.** By default a computer player's code is written by
+     hand and the numbers that weigh its choices (its weights) are found by a search: a population of variants, mutated
+     and selected by how often they win against a mixed field of past and present computer players, run with a maintained
+-    optimizer ("A job a maintained package does is done by it", `tasks/code-shape.md`). The trigger is a change to a
+-    computer player's weights once its search stands: its builder takes them from the search and counts a variant
+-    stronger only where it holds on fresh seeds, never those it was searched on. It does not mean the limits on its
+-    computer players are loosened (they never cheat, never know who is a person, and keep any limit the game sets, a
+-    person's reaction speed say), nor that a search runs in a suite or a pull request's checks: it is a long measurement
+-    (`tasks/tests.md`). Reason: a weight tuned on the seeds it is judged by fits their noise; one won 2.9 points there
+-    and lost 2.5 on fresh ones.
++    optimizer (`tasks/code-shape.md`). Nothing changes it. The trigger is a change to a computer player's weights once
++    its search stands: its builder takes them from the search and counts a variant stronger only where it holds on fresh
++    seeds, never those it was searched on. It does not mean the limits on its computer players are loosened (they never
++    cheat nor know who is a person, and keep any limit the game sets, a person's reaction speed say), nor that a search
++    runs in a suite or a pull request's checks: it is a long measurement (`tasks/tests.md`). Reason: a weight tuned on
++    the seeds it is judged by fits their noise; one won 2.9 points there and lost 2.5 on fresh ones. Held by nothing
++    yet.
+   - **Balance is searched for with the strong players held fixed.** By default a game's numbers are tuned by a search,
+     with the computer players of the point above held fixed, toward the standing measures' targets, every feature paying
+-    ("Using a feature must pay") and no seat or strategy dominating. The trigger is a tuning that "Numbers are first
+-    guesses until play tunes them" allows: its builder searches the numbers so, then the computer players again against
+-    the new numbers, a round or two and no more. It does not mean numbers tuned sooner than that rule allows, nor
+-    against weak or samey players. Reason: balance read through weak play is read wrong, and numbers and players
+-    searched against each other without end chase each other.
++    and no seat or strategy dominating. Nothing changes it. The trigger is a tuning that "Numbers are first guesses
++    until play tunes them" allows: its builder searches the numbers so, then the computer players again against them, a
++    round or two and no more. It does not mean numbers tuned sooner, nor against weak or samey players. Reason: balance
++    read through weak play is read wrong, and numbers and players searched against each other without end chase each
++    other. Held by nothing yet.
+   - **Flaws and bugs are hunted with the same runs.** By default three searches run beside the one for strength: an
+     exploit hunter, a population rewarded for winning by any means; a search for diversity, which keeps many distinct
+     strategies that succeed rather than one best; and checks of the game's own rules through every game the searches
+-    play (no crash, nothing made from nothing, each game replayed exactly from its seed: "Same seed, same game"). The
+-    trigger is a run of these: where an absurd strategy dominates, the session that finds it files it as a flaw of the
+-    design, which changes the rules ("No solutions, only trade-offs"), and a check that breaks is a bug. It does not
+-    mean a flaw is answered in the computer players' play. Reason: the searches find first what the rules let players do
+-    that nobody designed for. Held by the game's checks of its own rules, in part.
+-  - **Two populations, two jobs.** By default the *measured players* are searched for winning alone, with nothing that
+-    rewards variety, and the computer players people meet keep their styles and are searched for strength within each
+-    ("Strong computer players"). The trigger is a search for strength: its builder says which of the two it searches. It
+-    does not mean a style is a handicap: styles are character. Reason: a reward for variety would hide the flaw the
+-    measured players are there to find. Held by the game's style check where it has one, for the styles, in part.
++    play (no crash, nothing made from nothing, each game replayed exactly from its seed: "Same seed, same game").
++    Nothing changes it. The trigger is a run of these: where an absurd strategy dominates, the session that finds it
++    files it as a flaw of the design, which changes the rules ("No solutions, only trade-offs"), and a check that breaks
++    is a bug. It does not mean a flaw is answered in the computer players' play. Reason: the searches find first what
++    the rules let players do that nobody designed for. Held by the game's checks of its own rules, in part.
++  - **Two populations, two jobs.** By default the *measured players* are searched for winning alone, with no reward for
++    variety, and the computer players people meet keep their styles and are searched for strength within each ("Strong
++    computer players"). Nothing changes it. The trigger is a search for strength: its builder says which of the two it
++    searches. It does not mean a style is a handicap: styles are character. Reason: a reward for variety would hide the
++    flaw the measured players are there to find. Held by the game's style check where it has one, in part.
+   - **Optimal play is varied play; where it is not, the rules change.** By default, where the *measured players* find
+     one strategy best in most situations (seats, maps, opponents), or fewer than three distinct strategies within five
+     points of the best win rate (both first guesses, listed), the game's rules or numbers change, never the computer
+-    players' play. The trigger is the simulation report giving that count: the session that reads it files the change as
+-    an issue. It does not mean the computer players people meet lose their styles, nor that a given rule changes ("A
+-    game whose rules are given is built as given" reports it instead). Reason: players optimize, so a game whose best
+-    play is narrow is dull for people too; the computer players only show it first.
++    players' play. Nothing changes it. The trigger is the simulation report giving that count: the session that reads it
++    files the change as an issue. It does not mean the computer players people meet lose their styles, nor that a given
++    rule changes ("A game whose rules are given is built as given"). Reason: players optimize, so a game whose best play
++    is narrow is dull for people too; the computer players only show it first. Held by nothing yet.
+   - **The gap between the two populations is a measure.** By default, where the simulation report gives a style's
+     strongest play within it short of the *measured players* by more than five points of win rate (a first guess,
+     listed), the session that reads it searches the style again within itself: where the gap closes, the style was
+-    played badly; where it stays, the rules change as the point above says. Where a game's characters have stats or
+-    traits that shape how they play, each is built from the *measured players'* searched baseline, each stat or trait
+-    shifting weights from it, and each trait's gap is measured across situations: one that helps in some and costs in
+-    others is the trade-off wanted, one that loses in every situation is filed as a question of the design. It does not
++    played badly; where it stays, the rules change as the point above says. Where stats or traits shape how a game's
++    characters play, each is built from the *measured players'* searched baseline, each stat or trait shifting weights
++    from it, and each trait's gap is measured across situations: one that helps in some and costs in others is the
++    trade-off wanted, one that loses in every situation is filed as a design question. Nothing changes it. It does not
+     mean a style or trait is made weaker on purpose ("Strong computer players"). Reason: a style far weaker than the
+-    best play punishes people who play that way, and a trait that costs everywhere is no trade-off.
++    best punishes people who play that way, and a trait that costs everywhere is no trade-off. Held by nothing yet.
+ - **A game whose rules are given is built as given** (#484). By default, where a game is a traditional one, or its
+   rules come from a rule set the owner hands in, those rules as written down are its spec, and the points on design
+   of this module ("Don't prohibit", "No solutions", "Reality first", "Effects from causes", "Levers, not luck" and "Using a
+-- 
+2.43.0
+
