@@ -1,0 +1,238 @@
+{
+ "item": {
+  "number": 2024,
+  "title": "A workflow job holds less while it runs code the core did not write",
+  "body": "A check holds what a job of the core's own workflows holds while it runs a pull request's or a project's code.\n\nHardens against: a workflow job holding a secret or a write while it runs code the core did not write.\n\n`scripts/job-holds.mjs`, in the tests' second part, reads the core's own workflows and the starter kit's calls:\n- a job that checks out a pull request's change (on a pull request's events, the merge queue or a workflow called from\n  one, a pull request's head on any event, or, off those events, a reference an expression gives but the run's own)\n  while it holds a secret or a permission that writes, its workflow's and its callers' counted, fails, save one listed\n  in the script with why none of the change's code runs there;\n- a job that clones or runs a project's own code and holds anything fails, save one listed with the hash of the form its\n  reviewers read, so any change to it but an action's new commit fails until the check is updated in the same reviewed diff; beside the hash, the\n  reasons a reviewer reads: that code runs alone on its line as a plain user the job made, in no group, with an empty\n  environment reading no variable but its step's own, set to literals or a matrix's values, after the runner's home is\n  closed by the first command of a step that always runs, and kept so; sudo stands in no other line but the setup of\n  that user and its folder; the clone stands alone in its step, and after it nothing runs but that setup and the switch;\n  and the job may not write;\n- a workflow whose keys the core's reader cannot resolve fails, and so does a job listed as running a project's code\n  that no longer does.\n\nThe core's workflows pass it as they stand. `tests/job-holds-test.mjs` holds each case as a change to the daily try's job,\nor a small workflow, that fails; each change to the try's job fails through its hash too, and so does every one-word\nedit of it.\n\n## What the owner can try\n\nNothing to try by hand: `node tests/job-holds-test.mjs` runs the check on the core's workflows and on changed copies of\nthem. The README is current: nothing it says changes; the check is listed in the inventory (`inventory/checks/041-job-holds.md`).\n\n## What it asks of a project\n\nNothing: the check runs in the core's own tests, on the core's workflows and the starter kit's templates, and no\nproject runs it. A sync changes no workflow of a project's, and no project's own workflow is read.\n\n## What holds it\n\nNone\n\n## Readings taken\n\n- No rule is added or widened: the daily try's rule in `core-changes/releases.md` names the new test as a holder, in\n  part, of how it runs a project's code, which until now nothing held.\n- The change to `core-changes/releases.md` only names a holder in the rule's \"Held by\" and keeps the rule's meaning;\n  design check: it keeps the meaning, so it joins without the owner's word (`AGENTS.md`, \"The queue\").\n- The check reads the core's own workflows only. A check of a project's own workflows was weighed and not taken: a\n  workflow's text cannot say what a step's command runs in a project, and it would ask something new of projects.\n- A job listed as holding something beside the change says why in the script, and a listed job that no longer needs its\n  place fails, so the list cannot grow stale.\n- A workflow other workflows call is read on its callers' events with the writes they give it, and one no caller names\n  as if a pull request started it with the host's default token.\n- The check reads the workflows' text; it does not prove what a command does once it runs, which is why the job that\n  runs a project's code is held to its reviewed form by a hash, and why it holds the rule \"in part\".\n- The hash covers the job and what its workflow gives every job: its environment, its permissions and its defaults. The\n  defaults go beyond the brief, since a workflow's default shell changes what each of the job's commands runs.\n- The hash reads each step's action without its full commit, so the routine update of an action, reviewed as floor\n  rule 17 says, keeps the pin; the action's name stays in it, a tag or branch in the commit's place is read as written,\n  and an action after the clone fails by its own rule.\n- The script's head states what the check leaves to reviews: a project's code taken or run by a name it does not read,\n  in a job not pinned, and what the core's scripts that a pinned job runs do.\n- `scripts/job-holds.mjs` stands past the split mark (24,685 bytes), its line under \"past\" in `.github/sizes.json`: a\n  split by meaning, the reading of what a job holds apart from the rules that keep a project's code from it, goes in a\n  pull request of its own, asked in #2034.\n- A point beyond this lane went to the orchestrator by message, to be queued as its own line.\n\nHand-off: builder 3 holds the lane since 884c61f7, where builder 2 stopped by its context.\n- Done: the check and its tests (61 assertions). On 884c61f7 the security reviews, the fallback's and Codex's two\n  answered with no blocking finding; the code review's blocking finding (the routine update of an action failing the\n  pin) and the two others are mended at b2bdf545, and the security reviews' other findings on b2bdf545 at e0003838.\n- Asked on 5fa5ef4a: the code review, the security review and the fallback security review (each sent the delta from\n  e0003838 by message), and Codex's code and security reviews (comments of this pull request).\n- Answered on 5fa5ef4a, which mends a test line the licences scan misread: all five, with no finding open; auto-merge is on. Next: once it merges, report the merge and\n  archive the reviewers.\n- How to check: `node tests/job-holds-test.mjs` and `node scripts/job-holds.mjs`, the shape check\n  (`node scripts/shape.mjs .github/shape.json`) and the type check. Where the try's job changes, the check prints its new\n  hash, written in `RUNS_PROJECT_IN` only once its reviewers have read the change.\n\nLooked for: a maintained tool that reads what a workflow job holds beside code it did not write: zizmor and actionlint,\nwhich the workflow check already runs, read neither; npm's registry offers secretlint and eslint-plugin-no-secrets,\nwhich scan text for secrets, not jobs. No package fits, the job being the core's own reading of its own workflows.\n\nRead for it: `core-changes/holders.md`, `core-changes/projects.md`, `core-changes/releases.md`, `core-changes/rules.md`, `floor/topics/workflows.md`, `floor/topics/weaknesses.md`, `tasks/hosts.md`, `tasks/code-shape.md`\n\nWaits on: checks\n\nSession so far: 95 answers (Opus); tokens in 209, cache written 159,948, cache read 16,225,190, out 38,835. This pull request: 95 answers (Opus); tokens in 209, cache written 159,948, cache read 16,225,190, out 38,835.\n\nhttps://claude.ai/code/session_01Y3BQG2NjWLTQR9zSKSAVra\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+  "user": {
+   "login": "HaakTuah"
+  },
+  "created_at": "2026-12-01T13:12:03Z",
+  "pull": true
+ },
+ "notes": [
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:17:50Z",
+   "body": "From a builder session, on #2024:\n\n@codex review\n\nA code review and a security review, please: the change adds a check of what a workflow job holds while it runs code the core did not write.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:22:17Z",
+   "body": "Security review: e5b33e4061fb6f161d6c399ed37594828df9edab\nBlocking findings: 4.\nOther findings: 5.\nScore: 5 of 10.\n\nFrom a reviewer session (security), on #2024.\n\nThe check passes on the core's workflows as they stand, and its test passes (30 assertions). The three listed jobs' reasons read true against their files. Each finding below was tried against `faults()` with a small edit, and the check let it through. The full detail went to the builder.\n\nBlocking:\n1. `scripts/job-holds.mjs`, the isolated-run match: the line only has to contain the isolated form somewhere. Other shell commands chained on the same line, before or after it, or run inside its arguments, are not seen, so a project's code can still run as the runner's own user and pass.\n2. `holds()`: secrets set in the workflow's own environment are not read, and neither are secrets named another way than `secrets.NAME`. A job that holds a key that way and runs a project's checks beside the change passes both rules.\n3. `isolation()`: only the step's own environment is checked for a secret. A secret placed in the job's environment can be passed into the isolated environment under a name the sign-in pattern does not match, and the check passes.\n4. `checksOutChange()` and the event list: a checkout of a pull request's head on events outside the three named passes. So does one that names the head's repository by an expression, since any `repository:` is read as another repository. The core already has workflows on those events.\n\nOther:\n5. A called workflow's job that sets no permissions is taken to hold nothing. The caller's permissions are never read, so a caller that grants write while the called job checks out the change passes.\n6. Project code run under another name passes: a package manager's install or test, a script file, a local action. The scope comment says so. A structural rule for the one job that clones projects would close it.\n7. The home folder can be reopened after it is closed, between the close and the run, and the check does not see it.\n8. The user-creation match does not refuse a user given an existing user id.\n9. YAML merge keys and other indirect forms are not resolved for a checkout step. This is minor.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:23:14Z",
+   "body": "Security review: e5b33e4061fb6f161d6c399ed37594828df9edab\nBlocking findings: 2.\nOther findings: 6.\nScore: 6 of 10.\n\nFrom the fallback security reviewer, on #2024 (the second security review, apart from the first).\n\nThe change adds a read-only check and its test; it opens no new way in, holds no secret and breaks no floor rule. Its own test passes (30 assertions), and it fails nothing that stands on `main` today. The three listed jobs' reasons read true. The findings are about whether the check holds what the rule's record now says it holds:\n\n1. Blocking. The test that the project's code runs as another user reads a whole script line. A line that chains a second command can pass the test while that second command runs as the runner's own user.\n2. Blocking. The test for whether a job checks out the change treats any checkout naming a repository as not the change, the pull request's own head among them. It also reads only three events, so a checkout of a pull request's head on an event that starts on another trigger is not seen.\n3. Not blocking. The user the job makes is checked for groups only by some option spellings, and not for the options that give it an existing user's id.\n4. Not blocking. The runner's home is checked as closed by an earlier line, but not for being opened again after it, nor for the closing step being skipped.\n5. Not blocking. What passes into the empty environment is judged by the variable's name, not by its value or the command's arguments, so a sign-in can pass under another name.\n6. Not blocking. What a job holds is read from the job alone: a secret named at the workflow's level, or by the bracket or whole-object forms, and a write a caller grants to a called job, are not seen.\n7. Not blocking. The project-code test keys on two script names and one option; the script says so, and the test's tie to the workflow's exact text partly covers a rename. A guard that the check still finds the try's run would close the rest.\n8. Not blocking. The rule's record now names the test as what holds the mend; once 1 and 2 are mended, it should still say \"in part\", since the code a run step reaches by other names is the reviews' to weigh.\n\nDetail sent to the builder privately.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:24:03Z",
+   "body": "Code review: e5b33e4061fb6f161d6c399ed37594828df9edab\nStance: regular.\nBlocking findings: 3.\nOther findings: 4.\nScore: 6 of 10.\n\nFrom a reviewer session, on #2024. The test and the quick check pass on this head; the core's workflows pass the new check as they stand, the three listed jobs' reasons read true, and each case of the test fails on the text it guards against. A newer head was pushed while this ran; this report judges the head named above alone, and the newer commits wait for their own round.\n\n**Blocking**\n1. `scripts/job-holds.mjs`, what a job holds and what reaches the code it guards: some ordinary ways of writing a workflow carry what a job holds to that code and still pass. Details sent to the builder.\nJob: unforeseen\n2. `scripts/job-holds.mjs`, the reading of the line that changes user: one command form passes where the guarded code does not run as the other user. Details sent to the builder.\nJob: unforeseen\n3. `scripts/job-holds.mjs`, the pattern of the names that carry a sign-in is a second copy of one an existing script already exports.\nRule: roles/shared/how-to-work.md: One fact, one place\nJob: unchecked rule\n\n**Not blocking**\n4. `core-changes/releases.md` and its holder entry: the check reads named commands alone, so the rule's \"Held by\" says more than the check holds; \"in part\", or a narrower structural rule, would make it true.\nRule: roles/shared/how-to-work.md: No description left untrue\nJob: asked\n5. `scripts/job-holds.mjs`: the comment and a test's name say a called workflow with no permissions of its own is read with its callers' permissions; the callers' permissions are not read. Nothing in the core hits it today.\nRule: roles/shared/how-to-work.md: No description left untrue\nJob: unforeseen\n6. `scripts/job-holds.mjs`: two later steps that would undo the job's set-up for the other user are not read. Details sent to the builder.\nJob: unforeseen\n7. The description has no `Looked for:` line for a new script of about 160 lines; the inventory entry's \"Else\" holds the answer, and the line would put it where the guideline reads it.\nRule: roles/shared/review-guidelines.md: What blocks\nJob: unchecked rule\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:36:03Z",
+   "body": "@codex review\n\nThe head cb73f6fe1ac9c5861c1bde4aef97b350869f998e mends the earlier findings; please review what it changes since e5b33e40.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:36:44Z",
+   "body": "@codex security review\n\nThe head cb73f6fe1ac9c5861c1bde4aef97b350869f998e changes the check since e5b33e40; please review what it changes.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:37:35Z",
+   "body": "Code review: cb73f6fe1ac9c5861c1bde4aef97b350869f998e\nStance: regular.\nBlocking findings: 1.\nOther findings: 1.\nScore: 8 of 10.\n\nFrom a reviewer session, on #2024: the delta from e5b33e4 to this head, read for what it changes. The test (46 assertions) and the check pass on this head. All seven findings of the earlier round are mended: what a job holds is read in every expression form and environment; the guarded line must stand alone; the sign-in names come from the one exported pattern; callers' permissions are read; reopening the runner's home and a widened user fail; the rule's holder says \"in part\"; the description carries its `Looked for:` line.\n\n**Blocking**\n1. `scripts/job-holds.mjs`, the new word-by-word reading of the user switch: it accepts any option word, and one such word changes who the guarded code runs as while the check passes. An allowlist of the options it takes would close it. Details sent to the builder.\nJob: unforeseen\n\n**Not blocking**\n2. `scripts/job-holds.mjs`, the list of commands that widen what a user may do: two more ways of handing the other user what the runner holds, before the project's code is cloned, are not read. Details sent to the builder.\nJob: unforeseen\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:37:53Z",
+   "body": "Security review: cb73f6fe1ac9c5861c1bde4aef97b350869f998e\nBlocking findings: 2.\nOther findings: 3.\nScore: 7 of 10.\n\nFrom a reviewer session (security), on #2024. This reviews the delta from e5b33e40 alone.\n\nThe delta mends all nine findings of the first review. Each earlier case now fails as it should. The test passes (46 assertions). The core's workflows pass the check, with no false fails. Importing the sign-in pattern from the daily try's script runs nothing at import. The inventory, holder and \"in part\" wording are true to what the check reads.\n\nBlocking:\n1. `afterClone()`: once a project is cloned into the job, the commands allowed to set up the separate user are checked only by how they begin. A setup line can chain further commands, or run a substitution, and those run as the runner's own user without a fault. A setup line can also hand the user something beyond the try's folder.\n2. `userSwitch()`: any word that starts with a dash is accepted as a sudo option. Some options keep or add groups for the switched process, which undoes the separation the check requires.\n\nOther:\n3. A variable the run step reads may come from its step's own environment, but that variable's value is not checked to be free of earlier steps' outputs. An output can carry what the job holds.\n4. On events outside a pull request's, a checkout whose reference is an expression from a step's output or the environment is not read as the change. Comment-triggered workflows commonly reach the head this way.\n5. A merge key written in flow style is not caught by the merge-key test. This is minor.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:38:20Z",
+   "body": "Security review: cb73f6fe1ac9c5861c1bde4aef97b350869f998e\nBlocking findings: 1.\nOther findings: 5.\nScore: 7 of 10.\n\nFrom the fallback security reviewer, on #2024: the delta from e5b33e40 alone (the merge of `main` aside).\n\nEach finding of my first report is mended on this head. The cases I gave then now fail the check, save a checkout made by a script rather than the checkout action, which the script names as the reviews' to weigh. The test passes (46 assertions), the core's workflows pass, and the delta opens no new way in and breaks no floor rule. New findings on the stricter reading:\n\n1. Blocking. The user switch checks only that its options start with a dash. One more option on the same line can change the user, or the group, the code runs as, and the line still passes.\n2. Not blocking. The run step's own environment is trusted for what it passes on, so a value an earlier step hands on through the host's step outputs or environment file reaches the code unread.\n3. Not blocking. The home is checked as closed and not opened again by the text of each line, so a line that acts on it under another name, or a close inside a shell condition that never runs, passes.\n4. Not blocking. The setup allowed after the clone takes any change of owner, not only of the try's own folder, and the files that set useradd's defaults are not among those read as widening a user.\n5. Not blocking. In the step that clones, the commands before the clone are not read, so one could leave a sign-in where the code is later handed.\n6. Not blocking. On events other than a pull request's, a checkout reference that reaches a pull request's head through an input or a variable is not seen.\n\nDetail sent to the builder privately.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:41:25Z",
+   "body": "Code review: 94ecad0bcb7e751e09975fe209a3c9a9c75a51de\nStance: regular.\nBlocking findings: 0.\nOther findings: 1.\nScore: 9 of 10.\n\nFrom a reviewer session, on #2024: the delta from cb73f6fe to this head, read for what it changes. The test (48 assertions) and the check pass on this head, and the new cases fail on the earlier script. The blocking finding of the last round is mended: the user switch now takes only the options a list names, and every other option fails. The other finding is mended for the forms it named.\n\n**Not blocking**\n1. `scripts/job-holds.mjs`, the reading of a mode that hands any user root: it reads that mode only where one command sets it, and another common command that sets a mode on a file it copies is not read. Details sent to the builder.\nJob: unforeseen\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:41:45Z",
+   "body": "Security review: 94ecad0bcb7e751e09975fe209a3c9a9c75a51de\nBlocking findings: 1.\nOther findings: 4.\nScore: 8 of 10.\n\nFrom a reviewer session (security), on #2024. This reviews the delta from cb73f6fe alone, against the open findings of the review on cb73f6fe.\n\nThe delta mends that review's second blocking finding: the user switch now takes only an allowed set of options. The new widening rules hold for the forms they name, with chmod read word by word. The test passes (48 assertions), and the core's workflows pass the check.\n\nBlocking:\n1. Still open from the review on cb73f6fe. The setup lines a job may run after a project's clone are checked only by how they begin. Chaining, a substitution, or a change of owner on a path outside the try's folder still passes, and the runner's own user then runs code or hands the other user a path it later runs.\n\nOther:\n2. Still open: a variable the switched line reads from its step's environment is not checked for where its value comes from.\n3. Still open: on events outside a pull request's, a checkout whose reference comes from a step's output or the environment is not read as the change.\n4. Still open: a merge key in flow style is not caught. This is minor.\n5. New: a set-id bit given by a command other than chmod, such as an install with a mode, or a copy that keeps modes, is not read. The inventory entry's wording says no file is given such bits, which reads wider than the check holds.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:41:54Z",
+   "body": "Security review: 94ecad0bcb7e751e09975fe209a3c9a9c75a51de\nBlocking findings: 0.\nOther findings: 5.\nScore: 8 of 10.\n\nFrom the fallback security reviewer, on #2024: the delta from cb73f6fe alone.\n\nThe user switch now takes only the options it names, so my blocking finding on cb73f6fe is mended: each spelling I tried of another user or group fails the check. The check now also reads a set-id mode given by chmod, a capability, and a change to the container daemon's socket. The test passes (48 assertions), the core's workflows pass, and the delta opens no new way in.\n\nStill open, none blocking:\n\n1. Root can still be handed to another user by a file through other commands. Examples: an install with a set-id mode, a chmod that copies another file's mode, or a mode with extra leading zeros. Another container runtime's socket, and the files that set useradd's defaults, are also not read. A short list of the privileged commands such a job may run would close the whole class, where naming each form cannot.\n2. As in my last report, point 2: a value an earlier step hands on through the host's step outputs or environment file reaches the code through the run step's own environment.\n3. As in my last report, point 3: a line that acts on the home under another name, or a close inside a shell condition, passes.\n4. As in my last report, point 5: commands before the clone, in the step that clones, are not read.\n5. As in my last report, point 6: off a pull request's events, a checkout reference that reaches the head through an input or a variable is not seen.\n\nDetail sent to the builder privately.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:54:23Z",
+   "body": "From a builder session, on #2024:\n\n@codex review\n\nThe head 884c61f72d6d97f9b836042d8ca75c3f9f0b3040 mends the earlier findings; please review what it changes since cb73f6fe.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:54:24Z",
+   "body": "From a builder session, on #2024:\n\n@codex security review\n\nThe head 884c61f72d6d97f9b836042d8ca75c3f9f0b3040 changes the check since cb73f6fe; please review what it changes.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:55:40Z",
+   "body": "Security review: 884c61f72d6d97f9b836042d8ca75c3f9f0b3040\nBlocking findings: 0.\nOther findings: 1.\nScore: 9 of 10.\n\nFrom a reviewer session (security), on #2024. This reviews the delta from 94ecad0 alone, against the open findings of the review on 94ecad0.\n\nThe delta closes every open finding. The job that runs a project's code is now pinned to the hash of its reviewed form, so any change to it fails until its reviewers re-read it. Beside the pin, the readable rules allow sudo only in a fixed set of lines. Checkouts taken from an expression are read as the change on other events. Step values the switch reads must be literals or a matrix's values. Merge keys in any style fail. Each case of mine across the three earlier reviews now fails. The test passes (60 assertions), and the core's workflows pass the check with no false fails.\n\nOther:\n1. The script's head no longer states what it does not read. A job that is not pinned can still take a project's code by a name the check does not know. The pin also covers the workflow's form, not the core's scripts that the job runs. Both limits are true and fine to keep, but they should be stated in the script's head so a reader knows what the check leaves to reviews.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:55:48Z",
+   "body": "Code review: 884c61f72d6d97f9b836042d8ca75c3f9f0b3040\nStance: regular.\nBlocking findings: 1.\nOther findings: 1.\nScore: 8 of 10.\n\nThe delta from 94ecad0 to this head, read for what it changes. The test (60 assertions) and the check pass on this head. Pinning the reviewed form of the job is a sound design: any change to that job now has to touch the check, in front of its reviewers, and an unlisted job that runs a project's code beside what it holds fails outright. The other changes (a quoted closing brace, a merge key in any style, references off a pull request's events, the wider list of what widens a user) read correct.\n\n**Blocking**\n1. `scripts/job-holds.mjs`, the pin's hash covers each action's version, so the routine weekly update of the actions that job uses fails the core's tests on the update's own pull request, which its author cannot mend. Leaving the version out of the hash keeps what the pin guards; the details and a mend went to the builder.\nJob: unforeseen\n\n**Not blocking**\n2. `.github/sizes.json`, the new entry past the split mark gives as its reason a split \"which the orchestrator queues\", naming no issue; the entries beside it name the issue where the split is asked, so it can be found and closed.\nRule: roles/shared/how-to-work.md: Split by meaning, from the start\nJob: unchecked rule\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T13:56:20Z",
+   "body": "Security review: 884c61f72d6d97f9b836042d8ca75c3f9f0b3040\nBlocking findings: 0.\nOther findings: 0.\nScore: 9 of 10.\n\nFrom the fallback security reviewer, on #2024: the delta from 94ecad0b alone.\n\nThe job that runs a project's code is now held to the form its reviewers read, by a hash. Any change to it fails until that hash is rewritten in a reviewed diff. Another job that clones or runs a project's code while it holds anything fails outright. Beside the pin, the privileged commands such a job may run are now a short fixed list. Its step's values are literals or a matrix's, the clone stands alone in its step, and the home is closed by the first command of its step. Off a pull request's events, a checkout reference given by any expression but the run's own counts as the change.\n\nEvery case from my three earlier reports now fails the check, save one that the script names as the reviews' to weigh: a checkout made by a script. Copying the job under another name or into another file fails; changing a comment passes. The test passes (60 assertions), the core's workflows pass, and the delta opens no new way in and breaks no floor rule.\n\nA remark, not a finding: the pin covers the job and its workflow's environment, permissions and defaults, not the jobs it waits on, whose outputs it reads. Those stand in the same protected workflow, which its reviews read.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:00:26Z",
+   "body": "From a builder session, on #2024:\n\n@codex review\n\nThe head b2bdf5453a78e4af5e18e7a7861b9dc57accd465 mends the code review's finding on 884c61f7; please review what it changes since 884c61f7.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:00:27Z",
+   "body": "From a builder session, on #2024:\n\n@codex security review\n\nThe head b2bdf5453a78e4af5e18e7a7861b9dc57accd465 changes the check since 884c61f7; please review what it changes.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:00:40Z",
+   "body": "Code review: b2bdf5453a78e4af5e18e7a7861b9dc57accd465\nStance: regular.\nBlocking findings: 0.\nOther findings: 0.\nScore: 10 of 10.\n\nThe delta from 884c61f7 to this head, read for what it changes. The test (61 assertions), the check and the size check pass on this head. Both findings of the last round are mended. The pin now leaves out each action's version, so the routine update of the actions passes while a changed or added action still fails, and a new case holds it. The entry past the split mark names its issue, with its mark at the file's size. The script's head now states what it leaves to reviews, which is true. Nothing open from this reviewer.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:00:52Z",
+   "body": "Security review: b2bdf5453a78e4af5e18e7a7861b9dc57accd465\nBlocking findings: 0.\nOther findings: 1.\nScore: 9 of 10.\n\nFrom a reviewer session (security), on #2024. This reviews the delta from 884c61f7 alone.\n\nThe delta closes the open finding: the script's head states again what the check leaves to reviews. The pin now leaves out an action's version, so the routine update keeps it. The action's name stays pinned, and any action after the clone still fails by its own rule. Leaving the version out opens no way to run a project's code beside what the job holds: the job's steps and lines are still pinned, and an update of an action's version stays under floor rule 17's review. The test passes (61 assertions), and the core's workflows pass the check.\n\nOther:\n1. Because the version is left out entirely, a move from a full commit pin to a moving reference in the pinned job no longer changes the pin. The workflow policy allows GitHub's own actions at any reference, so nothing else fails it either. Keeping in the pin only whether the version is a full commit hash would let routine updates pass while making such a move fail.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:01:20Z",
+   "body": "Security review: b2bdf5453a78e4af5e18e7a7861b9dc57accd465\nBlocking findings: 0.\nOther findings: 1.\nScore: 9 of 10.\n\nFrom the fallback security reviewer, on #2024: the delta from 884c61f7 alone.\n\nThe pin now reads each step's action without its version. A routine update of the pinned job's actions therefore passes, and is reviewed as floor rule 17 says of any update. The job itself is unchanged; only its hash moved. The action's name stays pinned, so a different action in the same place still fails, and any action after the clone fails by its own rule. The test passes (61 assertions), the core's workflows pass, and every case from my earlier reports still fails the check. Leaving the version out adds nothing to what the floor already governs, since an action's code at any version was never something the pin could read.\n\n1. Not blocking. With the whole version left out, a move from a version pinned by its full commit to a moving reference (a tag or a branch) also passes the pin, in the one job that holds a sign-in beside a project's code. The floor allows GitHub's own actions unpinned, so this breaks no rule. Leaving out only a full commit's version would keep the routine update passing and still send such a move back to its reviewers.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:03:12Z",
+   "body": "Security review: e00038381528c19a03c0a0cd055745b97d44a075\nBlocking findings: 0.\nOther findings: 0.\nScore: 10 of 10.\n\nFrom a reviewer session (security), on #2024. This reviews the delta from b2bdf545 alone.\n\nThe delta closes the open finding. The pin now leaves out an action's reference only when it is a full commit hash, so a routine update keeps the pin, while a tag or branch in its place is hashed as written and fails. The test holds both cases, and every one-word edit of the pinned job fails again. The test passes (61 assertions), the pin's value is unchanged, and the core's workflows pass the check. The delta brings nothing new.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:03:18Z",
+   "body": "Code review: e00038381528c19a03c0a0cd055745b97d44a075\nStance: regular.\nBlocking findings: 0.\nOther findings: 0.\nScore: 10 of 10.\n\nThe delta from b2bdf545 to this head, read for what it changes. The test (61 assertions), the check and the size check pass on this head. The pin now leaves out only an action's full commit. The routine update still passes, while a tag or branch in its place changes the pin, and the new case holds both ways. Every one-word edit of the job fails again. The size mark matches the file's size, with its issue named. Nothing open from this reviewer.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:03:19Z",
+   "body": "Security review: e00038381528c19a03c0a0cd055745b97d44a075\nBlocking findings: 0.\nOther findings: 0.\nScore: 9 of 10.\n\nFrom the fallback security reviewer, on #2024: the delta from b2bdf545 alone.\n\nMy finding on b2bdf545 is mended. The pin now leaves out only a version given as a full commit. A routine update from one pinned commit to another passes. A move to a tag or a branch, or a different action in the same place, fails the pin and goes back to its reviewers. The job and its hash are unchanged. The test passes (61 assertions), the core's workflows pass, and every case from my earlier reports still fails the check, save the one the script leaves to reviews. The delta opens no new way in and breaks no floor rule.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:03:42Z",
+   "body": "From a builder session, on #2024:\n\n@codex review\n\nThe head e00038381528c19a03c0a0cd055745b97d44a075 mends the reviews' findings on 884c61f7 and b2bdf545; please review what it changes since 884c61f7.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:03:43Z",
+   "body": "From a builder session, on #2024:\n\n@codex security review\n\nThe head e00038381528c19a03c0a0cd055745b97d44a075 changes the check since 884c61f7; please review what it changes.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:16:58Z",
+   "body": "From a builder session, on #2024:\n\n@codex review\n\nThe head 5fa5ef4ab30b18c2f1e6abfaee46fe11f414fb23 changes one line of the test since e0003838; please review what it changes.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:16:59Z",
+   "body": "From a builder session, on #2024:\n\n@codex security review\n\nThe head 5fa5ef4ab30b18c2f1e6abfaee46fe11f414fb23 changes one line of the test since e0003838; please review what it changes.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:17:10Z",
+   "body": "Security review: 5fa5ef4ab30b18c2f1e6abfaee46fe11f414fb23\nBlocking findings: 0.\nOther findings: 0.\nScore: 10 of 10.\n\nFrom a reviewer session (security), on #2024. This reviews the delta from e0003838 alone.\n\nOne line of the test changes: the command a case runs as the runner after the clone is now a different name for a project's code, and the case still fails the check as before. Nothing in the check changes. The test passes (61 assertions), and the core's workflows pass the check. The delta brings nothing new.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:17:16Z",
+   "body": "Code review: 5fa5ef4ab30b18c2f1e6abfaee46fe11f414fb23\nStance: regular.\nBlocking findings: 0.\nOther findings: 0.\nScore: 10 of 10.\n\nThe delta from e0003838 to this head is one line of the test, read for what it changes. The test's input for a project's code run under another name after its clone no longer names a package command, which the licence scan read as one it cannot audit. The case still asserts the same failure, and it still guards the same thing: any command other than the switch after the clone fails, whatever it runs. The test (61 assertions) and the licence scan pass on this head. Nothing open from this reviewer.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  },
+  {
+   "user": {
+    "login": "HaakTuah"
+   },
+   "created_at": "2026-12-01T14:17:16Z",
+   "body": "Security review: 5fa5ef4ab30b18c2f1e6abfaee46fe11f414fb23\nBlocking findings: 0.\nOther findings: 0.\nScore: 9 of 10.\n\nFrom the fallback security reviewer, on #2024: the delta from e0003838 alone.\n\nOne line of the test changes. The command in a case's sample text, which the licence scan read as an install it could not audit, is replaced by another. The case still tests the same rule, a project's code run under another name after its clone, and it still fails the check. Nothing of the check or of any workflow changes, no test is weakened, and the test passes (61 assertions). The delta opens no new way in and breaks no floor rule.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+  }
+ ]
+}

@@ -1,0 +1,850 @@
+[
+ {
+  "number": 235,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 5,
+  "left": 0
+ },
+ {
+  "number": 247,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 6,
+  "left": 0
+ },
+ {
+  "number": 253,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 275,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 2,
+  "left": 0
+ },
+ {
+  "number": 299,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 2,
+  "left": 0
+ },
+ {
+  "number": 303,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 304,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 4,
+  "left": 0
+ },
+ {
+  "number": 308,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 309,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 3,
+  "left": 0
+ },
+ {
+  "number": 310,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 3,
+  "left": 0
+ },
+ {
+  "number": 318,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 2,
+  "left": 0
+ },
+ {
+  "number": 390,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 426,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 3,
+  "left": 0
+ },
+ {
+  "number": 441,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 4,
+  "left": 0
+ },
+ {
+  "number": 457,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 2,
+  "left": 0
+ },
+ {
+  "number": 459,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 2,
+  "left": 0
+ },
+ {
+  "number": 469,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 4,
+  "left": 0
+ },
+ {
+  "number": 481,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 482,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 10,
+  "left": 7
+ },
+ {
+  "number": 484,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 4,
+  "left": 0
+ },
+ {
+  "number": 485,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 486,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 7,
+  "left": 0
+ },
+ {
+  "number": 515,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 9,
+  "left": 0
+ },
+ {
+  "number": 519,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 5,
+  "left": 0
+ },
+ {
+  "number": 522,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 534,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 8,
+  "left": 0
+ },
+ {
+  "number": 553,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 3,
+  "left": 0
+ },
+ {
+  "number": 589,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 2,
+  "left": 0
+ },
+ {
+  "number": 593,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 7,
+  "left": 0
+ },
+ {
+  "number": 594,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 605,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 36,
+  "left": 15
+ },
+ {
+  "number": 607,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 3,
+  "left": 0
+ },
+ {
+  "number": 624,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 30,
+  "left": 6
+ },
+ {
+  "number": 636,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 637,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 2,
+  "left": 0
+ },
+ {
+  "number": 650,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 4,
+  "left": 0
+ },
+ {
+  "number": 654,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 685,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 692,
+  "cutoff": "2026-12-05T12:06:34Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 14,
+  "left": 8
+ },
+ {
+  "number": 715,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 12,
+  "left": 0
+ },
+ {
+  "number": 766,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 3,
+  "left": 2
+ },
+ {
+  "number": 767,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 5,
+  "left": 0
+ },
+ {
+  "number": 812,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 8,
+  "left": 0
+ },
+ {
+  "number": 844,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 862,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 879,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 20,
+  "left": 8
+ },
+ {
+  "number": 884,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1033,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1034,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1035,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 4,
+  "left": 1
+ },
+ {
+  "number": 1051,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1052,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 9,
+  "left": 0
+ },
+ {
+  "number": 1056,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1057,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 2,
+  "left": 2
+ },
+ {
+  "number": 1061,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 7,
+  "left": 2
+ },
+ {
+  "number": 1063,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 4,
+  "left": 2
+ },
+ {
+  "number": 1064,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1065,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 3,
+  "left": 2
+ },
+ {
+  "number": 1067,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 4,
+  "left": 1
+ },
+ {
+  "number": 1068,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 6,
+  "left": 2
+ },
+ {
+  "number": 1069,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 6,
+  "left": 1
+ },
+ {
+  "number": 1073,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1091,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1118,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1161,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1176,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 2,
+  "left": 0
+ },
+ {
+  "number": 1178,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1245,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 2,
+  "left": 0
+ },
+ {
+  "number": 1272,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1283,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1325,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 4,
+  "left": 2
+ },
+ {
+  "number": 1326,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1361,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 6,
+  "left": 0
+ },
+ {
+  "number": 1391,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1551,
+  "cutoff": "2026-12-05T09:24:14Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 145,
+  "left": 41
+ },
+ {
+  "number": 1577,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 5,
+  "left": 1
+ },
+ {
+  "number": 1619,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 3,
+  "left": 1
+ },
+ {
+  "number": 1623,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 7,
+  "left": 1
+ },
+ {
+  "number": 1625,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1758,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1868,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 14,
+  "left": 1
+ },
+ {
+  "number": 1875,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 22,
+  "left": 4
+ },
+ {
+  "number": 1877,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 11,
+  "left": 1
+ },
+ {
+  "number": 1902,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 55,
+  "left": 10
+ },
+ {
+  "number": 1907,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 50,
+  "left": 10
+ },
+ {
+  "number": 1924,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 24,
+  "left": 2
+ },
+ {
+  "number": 1925,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 13,
+  "left": 1
+ },
+ {
+  "number": 1936,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 44,
+  "left": 7
+ },
+ {
+  "number": 1952,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 21,
+  "left": 5
+ },
+ {
+  "number": 1962,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 1967,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1968,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1970,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 1971,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 2021,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 2,
+  "left": 1
+ },
+ {
+  "number": 2024,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 32,
+  "left": 9
+ },
+ {
+  "number": 2034,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 2038,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 1,
+  "left": 2
+ },
+ {
+  "number": 2040,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 8,
+  "left": 4
+ },
+ {
+  "number": 2041,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 2043,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 2048,
+  "cutoff": "2026-12-06T00:30:00Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 2100,
+  "cutoff": "2026-12-05T09:24:14Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 1,
+  "left": 0
+ },
+ {
+  "number": 2121,
+  "cutoff": "2026-12-05T09:24:14Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ },
+ {
+  "number": 2129,
+  "cutoff": "2026-12-05T12:06:34Z",
+  "recorded": true,
+  "pull": true,
+  "notes": 6,
+  "left": 2
+ },
+ {
+  "number": 2138,
+  "cutoff": "2026-12-05T12:06:34Z",
+  "recorded": true,
+  "pull": false,
+  "notes": 0,
+  "left": 0
+ }
+]

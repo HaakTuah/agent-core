@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+// The trial's recorded host (#692, point 13, phase B): a gh that answers only what was recorded from GitHub on
+// 6 December 2026, and fails on any other call, logging it as a miss. It writes nothing anywhere but the miss log.
+//   GH_REPLAY_DIR     the folder holding calls.jsonl (the tools' calls, their arguments and answers) and reads/
+//                     (each issue's or pull request's text and the owner's notes before its cutoff, by number)
+//   GH_REPLAY_MISSES  the file each miss is added to, one JSON line: its time, folder and arguments
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const args = process.argv.slice(2);
+const dir = process.env.GH_REPLAY_DIR;
+const REPO = "HaakTuah/agent-core";
+
+function miss(why) {
+  try { fs.appendFileSync(process.env.GH_REPLAY_MISSES, JSON.stringify({ at: new Date().toISOString(), cwd: process.cwd(), args, why }) + "\n"); } catch {}
+  process.stderr.write(`gh (the trial's recorded host): not recorded, ${why}: gh ${args.join(" ")}\n`);
+  process.exit(1);
+}
+if (!dir) miss("GH_REPLAY_DIR is not set");
+
+// 1. A call the tools made, answered as it was, byte for byte.
+const calls = new Map();
+for (const l of fs.readFileSync(path.join(dir, "calls.jsonl"), "utf8").split("\n").filter(Boolean)) {
+  const c = JSON.parse(l);
+  const key = JSON.stringify(c.args);
+  if (!calls.has(key)) calls.set(key, c);
+}
+const exact = calls.get(JSON.stringify(args));
+if (exact) { process.stdout.write(exact.out); process.exit(exact.code ?? 0); }
+
+// 2. A read of an issue's or a pull request's text or notes that a brief names.
+const read = n => { try { return JSON.parse(fs.readFileSync(path.join(dir, "reads", `${Number(n)}.json`), "utf8")); } catch { return null; } };
+function print(value, jq) {
+  if (!jq) { process.stdout.write(JSON.stringify(value, null, 2) + "\n"); process.exit(0); }
+  const run = spawnSync("jq", ["-r", jq], { input: JSON.stringify(value), encoding: "utf8" });
+  if (run.error) miss("--jq needs jq, which is not here");
+  process.stdout.write(run.stdout); process.stderr.write(run.stderr ?? "");
+  process.exit(run.status ?? 1);
+}
+if (args[0] === "api") {
+  let p = null, jq = null;
+  for (let i = 1; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--jq" || a === "-q") jq = args[++i];
+    else if (a.startsWith("--jq=")) jq = a.slice(5);
+    else if (a === "--paginate" || a === "--slurp" || a === "--silent") continue;
+    else if (a.startsWith("-")) miss(`the option ${a} is not answered here`);
+    else if (p === null) p = a;
+    else miss("more than one path");
+  }
+  const m = /^\/?repos\/([^/]+\/[^/]+)\/(issues|pulls)\/(\d+)(\/comments)?(\?(.*))?$/u.exec(p ?? "");
+  if (!m || m[1].toLowerCase() !== REPO.toLowerCase()) miss("no recorded read for this path");
+  const r = read(m[3]);
+  if (!r || (m[2] === "pulls" && !r.item.pull)) miss("no recorded read for this number");
+  const page = Number(new URLSearchParams(m[6] ?? "").get("page") ?? 1);
+  print(m[4] ? (page > 1 ? [] : r.notes) : r.item, jq);
+}
+if ((args[0] === "issue" || args[0] === "pr") && args[1] === "view" && /^#?\d+$/u.test(args[2] ?? "")) {
+  const rest = args.slice(3).filter(a => a !== "--repo" && a !== REPO && a !== "-R");
+  const comments = rest.some(a => a === "--comments" || a === "-c");
+  if (rest.some(a => a !== "--comments" && a !== "-c")) miss("an option of view is not answered here");
+  const r = read(args[2].replace("#", ""));
+  if (!r || (args[0] === "pr" && !r.item.pull)) miss("no recorded read for this number");
+  const out = [`title:\t${r.item.title}`, `author:\t${r.item.user.login}`, `number:\t${r.item.number}`, "--", r.item.body, ""];
+  if (comments) for (const c of r.notes) out.push("--", `author:\t${c.user.login}`, `at:\t${c.created_at}`, "--", c.body, "");
+  process.stdout.write(out.join("\n"));
+  process.exit(0);
+}
+miss("no recorded answer");
