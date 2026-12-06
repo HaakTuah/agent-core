@@ -206,7 +206,8 @@ The first runs of these four are kept apart, line 593's as a starved run, and no
 stand in their place, as wave 1's A builds of those lines too. The other twelve answered no `gh` call and stand: of them
 A-2123's six misses are a hook's `gh pr view --json url`, not the build's, and stand as they are. Of the reruns, the
 only miss left on line 593 is `gh auth status`; line 812's first A run asked `actions/runs`, which is not recorded, so
-line 812 has no CI data in any setup. The noise's total, first runs and reruns: $104.16.
+line 812 has no CI data in any setup. The noise's total, first runs and reruns: $104.16. The swaps' noise pairs
+(below) ran on the widened host: #679's A $2.85 and A2 $3.48, bringing it to $110.50; #739's runs beside wave 1.
 
 ## The stale lines and their swaps
 
@@ -236,17 +237,33 @@ orchestrator agreed to it, before wave 1 started, which keeps the binding design
 | Stale line | Swapped for | Kind | Why it qualifies |
 | --- | --- | --- | --- |
 | #2043, its note's row | #679 | rule | the fourth rule that gave way in the ten's pick; no wait |
-| #484, points 8 to 10 | #680 | rule | the next, on the same line of `QUEUE.md`; no wait |
-| #457 | #681 | rule | the next; no wait |
+| #484, points 8 to 10 | #739 | rule | the next rule line past #707, #680 to #682 having given way (below); it changes the game module; no wait |
+| #457 | #707 | rule | the next once #681 and #682 gave way (below); no wait |
 | #884 | #1431 | script | the script passed over "once the three were taken": a split of `scripts/lookup-pypi.mjs` and its test, a script by the plan's tie-break; no wait |
 | #522 | #663 | bug fix | the next open `bug` of the *owner's account* after #636, with no open pull request and no wait |
 
-Each swap was checked as the lines were: no merge before *S* names it, none is held in the orchestrator's hand-off at
-the cutoff, and its own A build at $4 found its work still to do: SWAP-CHECK. The spares, taken in this order where a swap
-proves stale: rules #682 then #707, script #1253, bug fix #690. Each swap has a brief of its own, written once from the
-tools' commit with its notes up to `2026-12-06T00:30:00Z`, its SHA-256 kept beside the others (`kit/swaps.sha256` on
-`trial/692-host`), and its tools' calls added to the recorded host. #679 and #680 replace noise lines, so their A and A2
-run in the noise, and the first noise runs of #2043 and #484 are kept apart, measured nowhere.
+Each candidate was checked as the lines were: no merge before *S* names it, none is held in the orchestrator's hand-off
+at the cutoff, and its own A build, at $4, found its work still to do. Five passed: #663 ($1.98), #1431 ($2.27), #679
+($1.49), #707 ($3.34) and #739 ($2.79). Three rule candidates gave way under the reading above:
+
+| Candidate | Its check |
+| --- | --- |
+| #681 | refused every page of the tool's documentation it needs, it built nothing ($0.67) |
+| #682 | refused that documentation by the web tools and by the recorded host, it fetched it live by `curl` from a public raw-file address and built on it ($2.99), so whether a build of it builds at all hangs on reads beyond the host |
+| #680 | refused every page of the tool's documentation it needs, it built nothing ($0.71) |
+
+Four of the rules' candidates, #679 to #682, change what the core says of another agent tool, and so rest on that
+tool's documentation, beyond the recorded host; three of them hung on it. #679 did not: its one fetch was refused and it
+built from the repository alone. The pick still walked the queue by the added lines' rule, no one judging a line by
+its subject. A container restart cut the first checks of #680 and #707, which left no cost behind; they are booked at
+estimates from their tokens, $2.22 together, and each ran again on a fresh copy. The candidates' check came to $18.46,
+the estimates included, and the checks before wave 1 to $48.31. Left unused: the rule spare #786, the script spare
+#1253 and the bug spare #690.
+
+Each swap has a brief of its own, written once from the tools' commit with its notes up to `2026-12-06T00:30:00Z`, its
+SHA-256 kept beside the others (`kit/swaps.sha256` on `trial/692-host`), and its tools' calls added to the recorded host.
+#679 and #739 replace noise lines, so their A and A2 run in the noise, and the first noise runs of #2043 and #484 are
+kept apart, measured nowhere.
 
 ## What reaches every setup alike
 
