@@ -1631,6 +1631,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api -X GET -f content=x \"$(a)\" repos/o/r/contents/a",
     "gh api -X PUT -f content=\"$(echo ${y:-'}')(} K)\" repos/o/r/contents/a", "gh api -X PUT -f content=\"$(echo ${y:-\"}\")(} K)\" repos/o/r/contents/a",
     "gh api -X PUT -f content=\"$(echo $'\\')' ; echo $'\\'(' K)\" repos/o/r/contents/a", "gh api -X PUT -f content=\"$(echo $[1)(])\" repos/o/r/contents/a",
+    "gh api -X PUT -f content=\"`a`;`echo '`\" repos/o/r/contents/a -f message=m", "gh api -X PUT -f content=\"x;`echo '`\" repos/o/r/contents/a -f message=m",
+    "gh api -F query=@q -f v=\"`a`|`echo '`\" graphql",
     // (a redirection's target written as an option, which the shell takes away, never read as the call's method or field)
     "gh api -X PUT > -iXGET repos/o/r/contents/a -f message=x -f content=eA==", "gh api -X PUT 2> --method=GET repos/o/r/contents/a -f content=eA==",
     "gh api graphql -F \"$K=@q.graphql\"", "gh api graphql -f \"$K=$Q\"",

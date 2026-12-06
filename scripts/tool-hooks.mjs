@@ -505,8 +505,30 @@ const kindFixed = prefix => {
   const kind = /^repos$/iu.test(whole[0] ?? "") ? whole[3] : /^repositories$/iu.test(whole[0] ?? "") ? whole[2] : whole.length && !/^graphql$/iu.test(whole[0]) ? "" : undefined;
   return kind !== undefined && !/^(?:contents|git)$/iu.test(kind) && !whole.includes("..");
 };
-const hostCommits = part => {
-  if (!part.some(w => /^gh(?:\.exe)?$/iu.test(nameOf(w)))) return false;
+const GH = w => /^gh(?:\.exe)?$/iu.test(nameOf(w));
+// (a command whose gh call stands where a substitution's `(`, `)` or backtick may cut it, read with no close paired:
+// every word from its first `gh api` or `gh repo` to the command's end, the cuts read as blanks, is taken as the call's,
+// so a call reaching graphql, a `--push`, or one that may write where any word may stand as a route to a file's
+// contents or git's objects, or none does, is read as one that commits; one that only reads is read on as before;
+// once a command)
+const unpaired = new WeakMap();
+function unpairedCommits(parts) {
+  if (!unpaired.has(parts)) unpaired.set(parts, unpairedOf(parts));
+  return unpaired.get(parts);
+}
+function unpairedOf(parts) {
+  const k = parts.findIndex(p => p.some(GH));
+  if (k < 0 || !parts.slice(k).some(p => /^[()`]$/u.test(p.cut ?? ""))) return false;
+  const words = wordsOf(parts.slice(k).map(p => p.text).join(" ")), i = words.findIndex((w, j) => GH(w) && /^(?:api|repo)$/u.test(words[j + 1] ?? ""));
+  const rest = words.slice(i + 2), roles = apiRoles(rest), methods = givenTo(rest, METHOD, "X", roles);
+  const writes = methods.some(m => !/^get$/iu.test(m)) || (!methods.length && (givenTo(rest, FIELD, "fF", roles).length > 0 || rest.some(x => /^--input(?:=|$)/u.test(x))));
+  const routes = apiRoutes(rest, roles);
+  return i >= 0 && (rest.some(x => /^--push(?:=|$)/u.test(x)) || routes.some(r => /^graphql$/iu.test(routeOf(r)))
+    || (writes && (!routes.length || routes.some(r => routeMayCommit(r, routeOf(r))))));
+}
+const hostCommits = (part, k, parts) => {
+  if (!part.some(GH)) return false;
+  if (parts && unpairedCommits(parts)) return true;
   const whole = part.opens || feedsAt(part) ? joinedOf(part) : part;
   return (whole ?? part).some((_, i) => callCommits(whole ?? part, i, whole === null));
 };
