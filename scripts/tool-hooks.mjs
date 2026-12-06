@@ -507,15 +507,30 @@ const kindFixed = prefix => {
 const hostCommits = words => words.some((w, i) => {
   if (!/^gh(?:\.exe)?$/iu.test(nameOf(w))) return false;
   if (words[i + 1] === "repo" && words[i + 2] === "create") return words.slice(i + 3).some(x => /^--push(?:=|$)/u.test(x));
-  const unread = Boolean(words.opens) || [...words.built ?? []].some(b => b > i + 1);
-  return words[i + 1] === "api" && apiCommits(words.slice(i + 2), keptOf(words, i + 2), unread);
+  if (words[i + 1] !== "api") return false;
+  const rest = words.slice(i + 2), off = redirectsIn(words, i + 2), unreadAt = [...words.opens ? [words.length - 1] : [], ...words.built ?? []]
+    .map(b => b - i - 2).filter(k => k >= 0 && !off.has(k));
+  return apiCommits(rest, keptOf(words, i + 2), [unreadAt.some(k => routeOrMethod(rest, k)), unreadAt.length > 0], off);
 });
+// (the words of a gh api call, from `from`, that are a redirection or its target, by their place in the call)
+const redirectsIn = (words, from) => new Set(words.slice(from).flatMap((_, k) => {
+  const r = redirectOf(words, from + k);
+  return r ? aloneAt(words, from + k, r) ? [k, k + 1] : [k] : [];
+}));
+// (whether a call's word may stand as its route or its method's value, never a field's or a header's)
+const routeOrMethod = (rest, k) => {
+  const x = rest[k] ?? "", prev = rest[k - 1] ?? "", m = API_SHORT.exec(x), p = API_SHORT.exec(prev);
+  if (m) return m[1] === "X";
+  if (x.startsWith("-")) return METHOD[1].test(x);
+  return !valuedApart(prev) || (p ? p[1] === "X" : METHOD[0].test(prev));
+};
 // (a gh api call's parts: the values an option is given, apart or joined, a short one run together with others too
 // (`-iF`), whose first letter that takes a value takes the rest of the word or the next; whether it writes, by its method or, with
-// none, by a field or an input given; its routes, each word that is no option nor an option's value, a redirection
-// and its target among them, so a route after one is read; and whether a route's kind is loose, a `..` or a fill or
-// pattern before its kind is fixed; a call whose words the hook cannot read as written, a `$'…'` with escapes or a word
-// a backtick's substitution ends, may commit where it writes, has no route or reaches graphql)
+// none, by a field or an input given; its routes, each word that is no option nor an option's value nor a redirection
+// or its target, so a route after one is read; and whether a route's kind is loose, a `..` or a fill or pattern before
+// its kind is fixed; a call whose route or method the hook cannot read as written, a `$'…'` with escapes or a word a
+// backtick's substitution ends, may commit where it writes, has no route or reaches graphql, and one with any such word
+// may where it reaches graphql)
 const METHOD = /** @type {[RegExp, RegExp]} */ ([/^--method$/u, /^--method=(.+)$/u]);
 const FIELD = /** @type {[RegExp, RegExp]} */ ([/^--(?:raw-)?field$/u, /^--(?:raw-)?field=(.+)$/u]);
 const givenTo = (rest, [apart, joined], short) => rest.flatMap((x, k) => {
@@ -524,7 +539,7 @@ const givenTo = (rest, [apart, joined], short) => rest.flatMap((x, k) => {
   return apart.test(x) ? [rest[k + 1] ?? ""] : joined.exec(x)?.slice(1) ?? [];
 });
 const apiWrites = (rest, method = givenTo(rest, METHOD, "X").at(-1)) => method !== undefined ? !/^get$/iu.test(method) : givenTo(rest, FIELD, "fF").length > 0 || rest.some(x => /^--input(?:=|$)/u.test(x));
-const apiRoutes = rest => rest.filter((x, k) => !x.startsWith("-") && !valuedApart(rest[k - 1] ?? ""));
+const apiRoutes = (rest, off = new Set()) => rest.filter((x, k) => !off.has(k) && !x.startsWith("-") && !valuedApart(rest[k - 1] ?? ""));
 const looseRoute = (route, read, at = route.search(/[$`*?[]/u)) => /(?:^|\/)\.\.(?:\/|$)/u.test(read) || (at >= 0 && !kindFixed(route.slice(0, at)));
 const COMMITS_ON = t => /createCommitOnBranch/iu.test(t);
 const graphqlCommits = (rest, query = givenTo(rest, FIELD, "fF").filter(x => /^query=/u.test(x)).map(x => x.slice(6))) => rest.some(x => /^--input(?:=|$)/u.test(x))
@@ -533,8 +548,8 @@ const graphqlCommits = (rest, query = givenTo(rest, FIELD, "fF").filter(x => /^q
 // (a gh api call's words with each `$` and backtick the shell keeps as written set apart, so a query's own variables,
 // `'query=query($n:String!){…}'`, read as no fill; a word not read by wordsOf keeps them)
 const keptOf = (words, from) => words.slice(from).map((x, k) => (words.fills?.has(from + k) ?? true) ? x : x.replace(/[$`]/gu, "\u0002"));
-const apiCommits = (rest, kept = rest, unread = false, routes = apiRoutes(rest)) => (unread && (apiWrites(rest) || !routes.length
-  || routes.some(r => /^graphql$/iu.test(routeOf(r))))) || routes.some(route => routeCommits(rest, kept, route));
+const apiCommits = (rest, kept = rest, [unread, any] = [false, false], off = new Set(), routes = apiRoutes(rest, off)) => (unread && (apiWrites(rest) || !routes.length))
+  || ((unread || any) && routes.some(r => /^graphql$/iu.test(routeOf(r)))) || routes.some(route => routeCommits(rest, kept, route));
 const routeCommits = (rest, kept, route, read = routeOf(route)) => /^graphql$/iu.test(read) ? graphqlCommits(kept)
   : apiWrites(rest) && (looseRoute(route, read) || HOST_ROUTE.test(read));
 // (git's command word, plain: none, one of PLAIN_SUBS, or one not git's own, which only an alias or a program an
@@ -1764,12 +1779,12 @@ function inputRuns(words, k, kind, name, piped, made) {
 }
 const fallsBack = st => st.input || (!st.inline && !st.redirected);
 // (what a word of inputRuns's is: an option that takes the next word (`skip`: a shell's `-o`, python's `-X` and
-// `-W`), `--` (`dash`), a script given inline, a word past `-s` or python's `-m`, whose module may run its input
-// (`end`), another option (`next`), or the script's file (`file`))
+// `-W`), `--` (`dash`), a script given inline or python's `-m`, whose module is given as one is and may run an
+// input the command makes, a word past `-s` (`end`), another option (`next`), or the script's file (`file`))
 function wordStep(w, kind, name, st) {
   if (kind === "shell" && /^(?:[-+][A-Za-z]*[oO]|--rcfile|--init-file)$/u.test(w)) return "skip";
   if (/^python/u.test(name) && /^(?:-[A-Za-z]*[XW]|--check-hash-based-pycs)$/u.test(w)) return "skip";
-  if (/^python/u.test(name) && /^-[A-Za-z]*m/u.test(w)) return "end";
+  if (/^python/u.test(name) && /^-[A-Za-z]*m/u.test(w)) { st.inline = true; return "end"; }
   if (w === "--") return "dash";
   if (inlineAt(w, kind, name)) { st.inline = true; return "end"; }
   if (kind === "shell" && /^-[A-Za-z]*s/u.test(w)) st.stdin = true;
@@ -2691,7 +2706,7 @@ function writesIncluded(root, parts, at) {
 // (git's steps in a command that may commit for themselves or change what a commit runs, what its steps may run
 // (stepRuns), a `-c` before one that follows submodules read as its option, and whether it pushes; read only where it
 // names git)
-const SUBS_SET = /^(?:submodule\.recurse|push\.recursesubmodules)=(?!(?:no|off|false|0|check)$)/iu;
+const SUBS_SET = /^(?:submodule\.recurse|push\.recursesubmodules)(?:$|=(?!(?:no|off|false|0|check)$))/iu;
 function stepsIn(text) {
   if (!text.includes("git")) return { steps: false, pushes: false, runs: { hooks: [], kinds: [], signs: false, aliased: false }, parts: [] };
   const read = joined(text), parts = partsRead(read, read !== text), gits = parts.flatMap(words => gitsOf(words).map(o => [words, o]));

@@ -1020,7 +1020,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const sub = path.join(dir, ".git", "modules", "m", "hooks");
   fs.mkdirSync(sub, { recursive: true }); fs.writeFileSync(path.join(sub, "post-checkout"), "#!/bin/sh\n", { mode: 0o755 });
   for (const c of ["git pull --recurse-submodules && git push", "git fetch --recurse-submodules && git push", "git push --recurse-sub=on-demand",
-    "git -c push.recurseSubmodules=on-demand push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
+    "git -c push.recurseSubmodules=on-demand push", "git -c Submodule.Recurse checkout -q main && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
   set([["push.recurseSubmodules", "on-demand"]], () => { const r = hook("git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git push (submodules pushed)", r]); });
   set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git checkout (submodules followed)", r]); });
   pass("git log -1 && git push", "a submodule's hook"); pass("git checkout -q main && git push", "a submodule's hook, submodules not followed");
@@ -1683,6 +1683,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "read -r L < cmd.txt; $L", "${X:-$(cat c)}", "G=`echo git`; $G p"].map(t => `git commit -qm x && ${t}`)
     .concat(["| (read l; $l)", "| (while read l; do $l; done)", "| python3 -X dev", "| python3 -W ignore", "| python3 -m code"].map(t => `git commit -qm 'git push' && git log -1 --format=%B ${t}`))
     .filter(c => !commitOf(c)?.pushed && !commitOf(c)?.pushes);
+  // (and a module python runs by `-m` beside a commit, its input none the command makes, which runs nothing pushed)
+  const modules = ["git add -A && git commit -qm x && python3 -m pytest -q", "git add -A && git commit -qm x && python3 -m venv .venv",
+    "git commit -qm x && python3 -m pip install -q x", "python3 -m pytest && git add -A && git commit -qm x"].filter(c => commitOf(c)?.pushed || commitOf(c)?.pushes);
   // (a word read again as a command is read as the shell splits it and as a program may, at any white space: one the
   // shell's split gives back whole is read once, never again without end, and one `env -S` or a script splits at a
   // character the shell keeps is read as that program runs it; a comment starts only after a blank)
@@ -1786,8 +1789,15 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api repos/o/r/contents/a.txt", "gh api -X GET repos/o/r/contents/a.txt -f ref=main", "gh api repos/o/r/pulls -f title=x -f head=b -f base=main",
     "gh api \"repos/o/r/issues/$N/comments\" -f body=x", "gh api \"repos/o/r/pulls/$N/merge\" -X PUT", "gh api graphql -f query='query { viewer { login } }'",
     "gh api graphql -f name=r -f 'query=query($name:String!){repository(owner:\"o\",name:$name){name}}'",
-    "gh api \"repos/$R/pulls\"", "gh repo create x --private", "gh api \"user/$X\"", "gh api -i repos/o/r/pulls/1", "gh api -iq .sha repos/o/r/commits/main"].filter(c => commitOf(c)?.pushed);
-  const wrong = [...under, ...alike, ...pushed, ...lone, ...plain];
+    "gh api \"repos/$R/pulls\"", "gh repo create x --private", "gh api \"user/$X\"", "gh api -i repos/o/r/pulls/1", "gh api -iq .sha repos/o/r/commits/main",
+    // (a write whose fields' values the shell fills or builds, or whose answer goes to a file the shell names: its route
+    // and method are read as written)
+    "gh api -X PUT repos/o/r/pulls/1/merge -f sha=\"$(git rev-parse HEAD)\"", "gh api repos/o/r/pulls -f head=\"$(git branch --show-current)\" -f base=main -f title=t -F body=@b.md",
+    "gh api repos/o/r/issues/1/comments -f body=\"$(cat c.md)\"", "gh api repos/o/r/issues/1/comments -f body=\"`cat c.md`\"", "gh api -X PATCH repos/o/r/pulls/1 -f body=\"$(cat d.md)\"",
+    "gh api repos/o/r/pulls/1/comments -f body=x -f commit_id=\"$(git rev-parse HEAD)\" -f path=a -F line=1", "gh api repos/o/r/issues -f title=x -f labels[]=bug",
+    "gh api repos/o/r/issues/1/comments -f body=$'a\\nb'", "gh api repos/o/r/issues/1/comments -F body=@c.md > \"$TMPDIR/out.json\"",
+    "gh api repos/o/r/issues/1/comments -F body=@c.md > $OUT"].filter(c => commitOf(c)?.pushed);
+  const wrong = [...under, ...alike, ...pushed, ...lone, ...modules, ...plain];
   // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
   // as one that may be git's push program, which the same command started in the project is not)
   const own = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
