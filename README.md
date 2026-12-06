@@ -22,7 +22,7 @@ the trial's container and is not published.
 | `builder-notes.md` | The builder's running notes over wave 1: the readings taken (and who agreed them), the runner's faults and their mends, the routes the builds took out of the container, and the spend at each check. |
 | `1758-draft-pr.md` | The full draft description for line 1758's route, which is held (see below). Its commit is on `trial/692-1758-route`. |
 | `runner/` | The runner's 37 scripts, which existed only in the trial's container: the build launcher, judge preparation and run, the review pipeline, reports and counters, and the `.txt` lists of copies the launchers read. They are unpacked from the tar the runner sent: sha256 `34f9d6af9d37f19cf2d1c65a6c0e8e9db660b817e4e0023b25feedc26e65cdc7`, made with `--sort=name`, owner 0 and a fixed mtime. Their paths are under `/tmp/trial`, as in the trial's container. |
-| `addendum-485-650.md` | The results of A-485, C-650 and D-650 and the judging of lines 485 and 650, which were still running at the stop. Added when they end. |
+| `addendum-485-650.md` | The results of A-485, C-650 and D-650, which were still running at the stop, and the judging of lines 485 and 650 once they had ended: each final's sum, cost and commits, each line's rank and winner, and the spend at 12:03Z. |
 
 `wave1-state.md` is not edited, so that its sum holds. Here is what it leaves out, or what has moved on since:
 - **Its sections "The start commits (not on GitHub)" and "README: resuming on another account"** were written before the
@@ -111,8 +111,6 @@ holds nothing showing that a start has more than that; the trees are the check.
   | 1758-D | f2b62a1e685854b8e9e6436e196ea1f64de97485444e8816fcf27d12f912422c | dd18025128edb9f20bbbc0f02f081f29f122ce2e | e2a9d019e27a3313ef22e0e3c71dca139954b6c8 | cd73749a5863559599a6dd6d5754a82f03284059 |
 
   D's route was checked this way in the container: its start, formatted and given its hand edits, gave tree cd73749a.
-- **The finals of 485-A, 650-C and 650-D.** Their patches on `trial/692-wave1-builds` are mid-build snapshots,
-  as its `SUMS` notes; the finals replace them when the builds end.
 - **Briefs for the pre-wave checks 680 and 682.** Neither tar holds them; only their patches are stored.
 - **Everything else in the trial's container**, which is lost when it lapses:
   - the copies and their refs (among them `refs/judged/<line>-<setup>`, each build's tip as judged);
@@ -120,20 +118,21 @@ holds nothing showing that a start has more than that; the trees are the check.
   - the blind packets and their seeds;
   - the partial work of the 17 review and fix sessions paused at the stop.
 
-### The 17 `SUMS` rows whose base is `none`
+### The 16 `SUMS` rows whose base is `none`
 
 A `none` base means the patch applies neither to a `main` commit nor to S alone: its first commit builds on what its
 setup added. They are of two kinds.
-- **14 builds outside line 1758** (679-A, 679-A2, 1283-B, 1391-B, 1391-C, 1391-D, 485-C, 485-D, 593-C, 593-D, 650-B,
-  650-C, check2-682-A, check3-680-A). Remake the start named by the row's setup commit, as "Remaking a start" says, check
-  its tree against that table, then `git am -3` the patch on it. This was done here for all 14: the four starts' trees
-  matched, and 13 applied. The fourteenth, `check3-680-A`, is an empty commit, a run that was blocked and wrote only
+- **13 builds outside line 1758** (679-A, 679-A2, 1283-B, 1391-B, 1391-C, 1391-D, 485-C, 485-D, 593-C, 593-D, 650-B,
+  check2-682-A, check3-680-A). Remake the start named by the row's setup commit, as "Remaking a start" says, check
+  its tree against that table, then `git am -3` the patch on it. This was done here for all 13: the four starts' trees
+  matched, and 12 applied. The thirteenth, `check3-680-A`, is an empty commit, a run that was blocked and wrote only
   its message; `git am` stops on it as empty, so read it rather than apply it.
 - **Line 1758's A, A2 and B.** These hold only the hand edits made after the formatter. Remake the start, run oxfmt
   0.80.0 on it as "Still lacking" says, then apply the patch; the head tree in that table checks the result.
 
 Every other row names the `main` commit its patch applies to directly. 2139-D, first lost to a bad chunk, was resent
-and stored; it was applied here on cb794a4d (3 commits).
+and stored; it was applied here on cb794a4d (3 commits). 650-C's snapshot had no base; its final applies on `main`
+09c52f04 directly, so its row now names that commit.
 
 ## Setting up "Trial runs" again and replaying
 
@@ -157,8 +156,8 @@ and stored; it was applied here on cb794a4d (3 commits).
 
 ## Where wave 1 stands, to resume
 
-- **Judged:** 308, 593, 636, 685, 812, 1326, 1391, 1758 and 1970, plus the replays r2123 and r2139.
-  - 485 and 650 are judged once their last builds end; see the addendum.
+- **Judged:** 308, 485, 593, 636, 650, 685, 812, 1326, 1391, 1758 and 1970, plus the replays r2123 and r2139.
+  - 485 and 650 were judged after the stop, once their last builds had ended; see the addendum.
   - 1283 has A, B and C built; D was stopped by the order.
 - **Unstarted (31 builds):**
   - four each for lines 663, 679, 707, 1064, 1161, 1431 and 1625;
