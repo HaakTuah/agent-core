@@ -1,0 +1,318 @@
+From 9d7ad1a7ee3b91bb9be0106c710de9eb5e5548c8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 02:35:23 +0000
+Subject: [PATCH 1/2] The proof of a pure sync reads main's tree in one git
+ call per 256 MB, not one per file (part of #812)
+
+pure-sync.mjs wrote the project's main out blob by blob, a `git cat-file blob` for
+each file: about 125 processes a proof in pure-sync-test.mjs, 4,109 in one run of
+it, the largest share of the suite the Windows `sync` job runs alone (919 s against
+its 300 s mark). The writing moves to scripts/tree-out.mjs, which lists the tree with
+sizes and reads its blobs through one `git cat-file --batch` for each 256 MB of them,
+each answer checked against the id, kind and size listed; a blob past 256 MB fails as
+its single read did. tests/tree-out-test.mjs tests it beneath the process, git's
+answers handed in.
+
+Next: time pure-sync-test.mjs before and after, then run the strength check on the changed lines.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ SECURITY.md              |   4 +-
+ scripts/pure-sync.mjs    |  22 ++-------
+ scripts/tree-out.mjs     |  38 +++++++++++++++
+ tests/pure-sync-test.mjs |   2 +-
+ tests/tree-out-test.mjs  | 102 +++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 147 insertions(+), 21 deletions(-)
+ create mode 100644 scripts/tree-out.mjs
+ create mode 100644 tests/tree-out-test.mjs
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 488d4afd..e77d3e4a 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -34,8 +34,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      whose jobs stop at 6 and 5 minutes; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
+      line, `tests/tools-read-test.mjs`; and for the order's own reading of names and asks, `tests/stage-order-test.mjs`.
+    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
+-     proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
+-     `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
++     proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`, which writes
++     main's tree out through `scripts/tree-out.mjs`, `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
+      the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and `scripts/select-copy.mjs`, and its reader of the folders a file lists `scripts/select-folders.mjs`), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
+      a pull request adds under its manifest's "Differences" (`scripts/pr-reasons.mjs`), the numbers of the entries of
+      `scripts/holders/` it adds or changes (`scripts/pr-number.mjs`, which reads a tree's regular files alone in four
+diff --git a/scripts/pure-sync.mjs b/scripts/pure-sync.mjs
+index 2d06926b..297fe85a 100644
+--- a/scripts/pure-sync.mjs
++++ b/scripts/pure-sync.mjs
+@@ -26,9 +26,9 @@
+ // ends with `trial answer: ` and JSON, for release-trial.mjs. The merge's gate gives no argument. Git and Node's own modules only, and gh for the head's pull requests and where no workflow's event says whose
+ // account holds the repository (releases.mjs, hostAccount); it changes nothing.
+ import "./whole-output.mjs";
+-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+-import { dirname, join } from "node:path";
++import { join } from "node:path";
+ import { copyTree, coreIsFolder, entries, executable } from "./copy-tree.mjs";
+ import { CORE as ADDRESS, CORE_SOURCE as A } from "./core-address.mjs";
+ import { readCore } from "./core-path.mjs";
+@@ -44,6 +44,7 @@ import { project } from "./steps.mjs";
+ import { lookOnlyOnPath } from "./workflow-run.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { gitExec } from "./git-entry.mjs";
++import { writeTree } from "./tree-out.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ guardProcess();
+ 
+@@ -131,21 +132,6 @@ function pinsOnly(f) {
+   }
+ }
+ 
+-// The tree of the project's commit `sha` written out at `to`, the copy left out: each file's bytes as git holds them,
+-// read blob by blob, never through `git archive`, which applies the tree's own attributes (an `export-ignore` would hide
+-// a file of the project's from the proof, which would then read it as not there); a link as a link, a submodule left.
+-function tracked(sha, to) {
+-  for (const entry of raw(["ls-tree", "-r", "-z", "--full-tree", sha]).split("\0").filter(Boolean)) {
+-    const [, mode, type, id, f] = /^(\d{6}) (\w+) ([0-9a-f]+)\t(.*)$/su.exec(entry);
+-    if (type !== "blob" || f.startsWith(at)) continue;
+-    const file = join(to, f);
+-    mkdirSync(dirname(file), { recursive: true });
+-    const bytes = gitExec(["cat-file", "blob", id], { maxBuffer: 1 << 28 });
+-    if (mode === "120000") symlinkSync(bytes.toString("utf8"), file);
+-    else writeFileSync(file, bytes);
+-  }
+-}
+-
+ // Whether the project is private, as the host says it of the checkout's repository, from GitHub's event, gh or a read
+ // with no sign-in alone (host-private.mjs); never from a test's stand-in, nor in the merge's gate, that waives the
+ // reviews, from an answer given as CORE_PRIVATE. A trial's reading, which proves no merge, takes that answer, `true` or
+@@ -187,7 +173,7 @@ function provedOwned(dir) {
+     // (the project as its main holds it, the copy left out, its manifest the head's, whose one change is the pin, read above)
+     mkdirSync(base_);
+     gitExec(["init", "-q"], { cwd: base_ });
+-    tracked(base, base_);
++    writeTree(base, base_, { leave: at }); // (each file's bytes as git holds them, never through `git archive`: tree-out.mjs)
+     writeFileSync(join(base_, "core-manifest.md"), raw(["show", `${head}:core-manifest.md`]));
+     const p = project(base_), k = kind(p, heldPrivate()), bad = unformed(p, k);
+     if (bad.length) { unproved(`the project's kind or values cannot be read in their forms, so it is not proved what the core's process writes: ${bad.join("; ")}`); return; }
+diff --git a/scripts/tree-out.mjs b/scripts/tree-out.mjs
+new file mode 100644
+index 00000000..6dbfcbdd
+--- /dev/null
++++ b/scripts/tree-out.mjs
+@@ -0,0 +1,38 @@
++// A commit's tree written out to a folder as git holds it, for the proof of a pure sync (pure-sync.mjs): each file's
++// bytes read by its blob's id, never through `git archive`, which applies the tree's own attributes (an `export-ignore`
++// would hide a file from the proof, which would then read it as not there); a link as a link, a submodule left out.
++// The blobs are read through one `git cat-file --batch` for each 256 MB of them, never a process a file (#812: a
++// project's hundred files cost a hundred processes a proof, most of its time on Windows); a blob past 256 MB fails as
++// the single read of it did, and an answer that is not the blob asked for fails the whole. The runner is git's own,
++// in the folder the caller runs in, unless a test hands it another. Node's own modules and git only.
++import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { guardProcess } from "./revision.mjs";
++import { gitExec } from "./git-entry.mjs";
++guardProcess();
++
++export const BATCH = 1 << 28;
++
++// The tree of commit `sha` written at `to`, the files under `leave` (the copy's path, ending in "/") left out.
++export function writeTree(sha, to, { leave = null, run = gitExec, batch = BATCH } = {}) {
++  const files = run(["ls-tree", "-r", "-z", "-l", "--full-tree", sha], { maxBuffer: 1 << 26 }).toString("utf8").split("\0").filter(Boolean)
++    .map((entry) => /^(\d{6}) (\w+) ([0-9a-f]+) +(\S+)\t(.*)$/su.exec(entry).slice(1))
++    .filter(([, type, , , f]) => type === "blob" && !(leave && f.startsWith(leave)))
++    .map(([mode, , id, size, f]) => ({ mode, id, size: Number(size), f }));
++  for (let i = 0; i < files.length;) {
++    const part = [files[i++]];
++    let sum = part[0].size;
++    while (i < files.length && sum + files[i].size <= batch) { sum += files[i].size; part.push(files[i++]); }
++    const out = run(["cat-file", "--batch"], { input: `${part.map((b) => b.id).join("\n")}\n`, maxBuffer: Math.min(sum, batch) + 128 * part.length });
++    let at = 0;
++    for (const { mode, id, size, f } of part) {
++      const end = out.indexOf(10, at);
++      if (end < 0 || out.subarray(at, end).toString("latin1") !== `${id} blob ${size}` || out[end + 1 + size] !== 10) throw new Error(`git cat-file --batch did not give the blob ${id} of ${f} as ls-tree listed it`);
++      const bytes = out.subarray(end + 1, end + 1 + size), file = join(to, f);
++      at = end + 2 + size;
++      mkdirSync(dirname(file), { recursive: true });
++      if (mode === "120000") symlinkSync(bytes.toString("utf8"), file);
++      else writeFileSync(file, bytes);
++    }
++  }
++}
+diff --git a/tests/pure-sync-test.mjs b/tests/pure-sync-test.mjs
+index 88024008..86e1b241 100644
+--- a/tests/pure-sync-test.mjs
++++ b/tests/pure-sync-test.mjs
+@@ -360,7 +360,7 @@ write(p, "core-manifest.md", `${read(p, "core-manifest.md").trimEnd()}\n| *follo
+ git(p, "commit", "-q", "-am", "the sync, and what it follows changed");
+ const followsAttached = attachedHere();
+ ok(/^attached: no, /u.test(followsAttached.out) && /^- the sync: it changes what the project follows[^\n]*was not run\. Mend: /mu.test(followsAttached.out), "  and on a sync's branch that changes what the project follows, pure-sync.mjs is not run, and that stands in the way with its mend", followsAttached.out);
+-// main marks its own workflow export-ignore (a common line of .gitattributes): the proof reads main's tree blob by blob,
++// main marks its own workflow export-ignore (a common line of .gitattributes): the proof reads main's tree by its blobs (tree-out.mjs),
+ // as git holds it, so a sync that swaps that workflow for the kit's render is not pure (floor rule 3's second review)
+ git(p, "checkout", "-q", "-B", "main-ignores", base);
+ write(p, ".gitattributes", ".github/workflows/core.yml export-ignore\n");
+diff --git a/tests/tree-out-test.mjs b/tests/tree-out-test.mjs
+new file mode 100644
+index 00000000..c977ccca
+--- /dev/null
++++ b/tests/tree-out-test.mjs
+@@ -0,0 +1,102 @@
++// Tests of tree-out.mjs, the tree of the project's main the proof of a pure sync writes out (pure-sync.mjs; floor rule
++// 8): each file's bytes as git gives them, a link as a link, a submodule and the copy left out, its blobs read in one
++// `git cat-file --batch` for each 256 MB of them, never a process a file (#812), and an answer that is not the blob
++// asked for failing the whole, never a file written short or from another blob. Beneath the process: git's answers are
++// handed in, as ls-tree and cat-file give them. The proof run end to end, git and all, is pure-sync-test.mjs's. Node's
++// own modules only.
++//
++//   node tests/tree-out-test.mjs
++import fs from "node:fs";
++import path from "node:path";
++import { BATCH, writeTree } from "../scripts/tree-out.mjs";
++import { scratchDir } from "../scripts/scratch-core.mjs";
++
++let failed = 0, count = 0;
++const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
++const tmp = scratchDir("tree-out-test-");
++let n = 0;
++const fresh = () => fs.mkdtempSync(path.join(tmp, `t${n++}-`));
++const id = i => String(i).padStart(40, "a");
++
++// A tree as git holds it: [mode, type, id, bytes or null for a submodule, path]; and git as the runner, answering
++// ls-tree and cat-file --batch from it, `tamper` given the batch's answer to change, each call recorded.
++const git = (tree, tamper = out => out) => {
++  const calls = [];
++  const run = (args, options = {}) => {
++    calls.push({ args, input: options.input, maxBuffer: options.maxBuffer });
++    if (args[0] === "ls-tree") return Buffer.from(tree.map(([mode, type, oid, bytes, f]) => `${mode} ${type} ${oid} ${bytes ? String(bytes.length).padStart(7) : "      -"}\t${f}\0`).join(""));
++    const blobs = new Map(tree.map(([, , oid, bytes]) => [oid, bytes]));
++    const out = Buffer.concat(options.input.split("\n").filter(Boolean).flatMap(oid => blobs.has(oid) ? [Buffer.from(`${oid} blob ${blobs.get(oid).length}\n`), blobs.get(oid), Buffer.from("\n")] : [Buffer.from(`${oid} missing\n`)]));
++    return tamper(out);
++  };
++  return { run, calls };
++};
++const bytes = text => Buffer.from(text, "latin1");
++
++{
++  const binary = Buffer.from([0, 10, 13, 10, 255, 0, 10]), tree = [
++    ["100644", "blob", id(1), bytes("# A project\n"), "README.md"],
++    ["100755", "blob", id(2), binary, "bin/run me.sh"],
++    ["160000", "commit", id(3), null, "vendor/lib"],
++    ["100644", "blob", id(4), bytes("the copy's\n"), "core/README.md"],
++    ["100644", "blob", id(5), bytes(""), "empty"],
++    ["100644", "blob", id(6), bytes(`${id(7)} blob 3\nnot a header, a line of the file\n`), ".github/workflows/core.yml"]];
++  const to = fresh(), { run, calls } = git(tree);
++  writeTree("HEAD", to, { leave: "core/", run });
++  const read = f => fs.readFileSync(path.join(to, f));
++  ok(read("README.md").equals(tree[0][3]) && read("bin/run me.sh").equals(binary) && read("empty").length === 0 && read(".github/workflows/core.yml").equals(tree[5][3]),
++    "each file is written with the bytes git gives, NUL bytes, line ends and a line like a batch's header among them, in its folders");
++  ok(!fs.existsSync(path.join(to, "core")) && !fs.existsSync(path.join(to, "vendor")), "the copy's folder is left out, and so is a submodule");
++  ok(calls.length === 2 && calls[0].args.join(" ") === "ls-tree -r -z -l --full-tree HEAD" && calls[1].args.join(" ") === "cat-file --batch"
++    && calls[1].input === `${[1, 2, 5, 6].map(id).join("\n")}\n`, "two calls of git, whatever the files' count: the tree listed with sizes, then one batch of every blob read", JSON.stringify(calls));
++  const whole = fresh();
++  writeTree("HEAD", whole, { run: git(tree).run });
++  ok(fs.readFileSync(path.join(whole, "core/README.md")).equals(tree[3][3]), "with nothing to leave out, the copy's files are written too");
++}
++{
++  const to = fresh();
++  writeTree("HEAD", to, { run: git([["100644", "blob", id(1), bytes("x\n"), "core/x"]]).run, leave: "core/" });
++  const { run, calls } = git([]);
++  writeTree("HEAD", fresh(), { run });
++  ok(fs.readdirSync(to).length === 0 && calls.length === 1, "a tree with no file to write asks git no batch");
++}
++{
++  let canLink = true;
++  try { fs.symlinkSync("nowhere", path.join(tmp, "probe")); } catch { canLink = false; }
++  if (canLink) {
++    const to = fresh();
++    writeTree("HEAD", to, { run: git([["120000", "blob", id(1), bytes("../outside/target"), "a link"]]).run });
++    ok(fs.lstatSync(path.join(to, "a link")).isSymbolicLink() && fs.readlinkSync(path.join(to, "a link")) === "../outside/target", "a link is written as a link to what it names, never as a file");
++  } else console.log("ok   (a link is not tried: this system makes none for this user)");
++}
++{
++  // (the batch's bound lowered so that small blobs show how it splits)
++  const tree = [6, 6, 3, 25, 4].map((size, i) => ["100644", "blob", id(i + 1), Buffer.alloc(size, 65 + i), `f${i}`]);
++  const to = fresh(), { run, calls } = git(tree);
++  writeTree("HEAD", to, { run, batch: 10 });
++  const batches = calls.slice(1).map(c => c.input.trim().split("\n").map(x => Number(x.slice(-1))));
++  ok(JSON.stringify(batches) === "[[1],[2,3],[4],[5]]" && tree.every(([, , , b, f]) => fs.readFileSync(path.join(to, f)).equals(b)),
++    "the blobs are read in batches of the bound or less, in the tree's order, one past it alone, and every file is written whole", JSON.stringify(batches));
++  ok(calls.slice(1).map(c => c.maxBuffer).join() === `${6 + 128},${9 + 256},${10 + 128},${4 + 128}`,
++    "each batch's answer may hold its blobs and their headers alone, a blob past the bound no more than the bound, so it fails as the single read of it did", calls.map(c => c.maxBuffer).join());
++  ok(BATCH === 1 << 28, "the bound is 256 MB, the single read's");
++}
++{
++  const tree = [["100644", "blob", id(1), bytes("one\n"), "a"], ["100644", "blob", id(2), bytes("two\n"), "b"]];
++  const edit = (from, to) => out => Buffer.from(out.toString("latin1").replace(from, to), "latin1");
++  for (const [what, tamper, file] of [
++    ["git says a blob is missing", edit(`${id(2)} blob 4\ntwo\n\n`, `${id(2)} missing\n`), "b"],
++    ["git gives another blob's id", edit(`${id(2)} blob`, `${id(9)} blob`), "b"],
++    ["git gives another size", edit(`${id(1)} blob 4`, `${id(1)} blob 3`), "a"],
++    ["git gives another kind of object", edit(`${id(1)} blob`, `${id(1)} tree`), "a"],
++    ["the answer stops short of a blob's end", out => out.subarray(0, out.length - 3), "b"],
++    ["the answer ends before a blob's header ends", out => out.subarray(0, out.indexOf(`${id(2)} bl`) + 20), "b"],
++    ["the answer is empty", () => Buffer.alloc(0), "a"]]) {
++    let threw = null;
++    try { writeTree("HEAD", fresh(), { run: git(tree, tamper).run }); } catch (e) { threw = e.message; }
++    ok(threw !== null && threw.includes(`of ${file} as ls-tree listed it`), `where ${what}, the writing stops with an error that names the file, which fails the proof`, threw);
++  }
++}
++
++console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
++process.exit(failed ? 1 : 0);
+-- 
+2.43.0
+
+
+From 02a6da8b485c0b56fc6f08d4115c841451906032 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 02:39:45 +0000
+Subject: [PATCH 2/2] tree-out-test: a batch that fills the bound exactly, and
+ ls-tree's own bound (part of #812)
+
+Two faults the strength check put in on the changed lines survived: the batch's
+bound read as `<`, and the ls-tree call's 64 MB left out. Each is now caught.
+
+Next: time pure-sync-test.mjs at the base and at this commit, one after the other.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tests/tree-out-test.mjs | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/tests/tree-out-test.mjs b/tests/tree-out-test.mjs
+index c977ccca..c23b7105 100644
+--- a/tests/tree-out-test.mjs
++++ b/tests/tree-out-test.mjs
+@@ -47,7 +47,7 @@ const bytes = text => Buffer.from(text, "latin1");
+   ok(read("README.md").equals(tree[0][3]) && read("bin/run me.sh").equals(binary) && read("empty").length === 0 && read(".github/workflows/core.yml").equals(tree[5][3]),
+     "each file is written with the bytes git gives, NUL bytes, line ends and a line like a batch's header among them, in its folders");
+   ok(!fs.existsSync(path.join(to, "core")) && !fs.existsSync(path.join(to, "vendor")), "the copy's folder is left out, and so is a submodule");
+-  ok(calls.length === 2 && calls[0].args.join(" ") === "ls-tree -r -z -l --full-tree HEAD" && calls[1].args.join(" ") === "cat-file --batch"
++  ok(calls.length === 2 && calls[0].args.join(" ") === "ls-tree -r -z -l --full-tree HEAD" && calls[0].maxBuffer === 1 << 26 && calls[1].args.join(" ") === "cat-file --batch"
+     && calls[1].input === `${[1, 2, 5, 6].map(id).join("\n")}\n`, "two calls of git, whatever the files' count: the tree listed with sizes, then one batch of every blob read", JSON.stringify(calls));
+   const whole = fresh();
+   writeTree("HEAD", whole, { run: git(tree).run });
+@@ -71,13 +71,13 @@ const bytes = text => Buffer.from(text, "latin1");
+ }
+ {
+   // (the batch's bound lowered so that small blobs show how it splits)
+-  const tree = [6, 6, 3, 25, 4].map((size, i) => ["100644", "blob", id(i + 1), Buffer.alloc(size, 65 + i), `f${i}`]);
++  const tree = [6, 6, 4, 25, 4].map((size, i) => ["100644", "blob", id(i + 1), Buffer.alloc(size, 65 + i), `f${i}`]);
+   const to = fresh(), { run, calls } = git(tree);
+   writeTree("HEAD", to, { run, batch: 10 });
+   const batches = calls.slice(1).map(c => c.input.trim().split("\n").map(x => Number(x.slice(-1))));
+   ok(JSON.stringify(batches) === "[[1],[2,3],[4],[5]]" && tree.every(([, , , b, f]) => fs.readFileSync(path.join(to, f)).equals(b)),
+-    "the blobs are read in batches of the bound or less, in the tree's order, one past it alone, and every file is written whole", JSON.stringify(batches));
+-  ok(calls.slice(1).map(c => c.maxBuffer).join() === `${6 + 128},${9 + 256},${10 + 128},${4 + 128}`,
++    "the blobs are read in batches of the bound or less, one that fills it exactly among them, in the tree's order, one past it alone, and every file is written whole", JSON.stringify(batches));
++  ok(calls.slice(1).map(c => c.maxBuffer).join() === `${6 + 128},${10 + 256},${10 + 128},${4 + 128}`,
+     "each batch's answer may hold its blobs and their headers alone, a blob past the bound no more than the bound, so it fails as the single read of it did", calls.map(c => c.maxBuffer).join());
+   ok(BATCH === 1 << 28, "the bound is 256 MB, the single read's");
+ }
+-- 
+2.43.0
+

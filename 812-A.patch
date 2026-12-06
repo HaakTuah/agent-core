@@ -1,0 +1,139 @@
+From d563f26c72ade92724dfa84174251ab4799c36a3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:47:15 +0000
+Subject: [PATCH 1/2] check-sync-test takes check-test's curl that fails at
+ once, now one helper (#812)
+
+check-sync-test.mjs, split from check-test.mjs before #1882 gave that file a
+stand-in for curl, ran the personal-terms check's fetch of GitHub's signing
+key on each pull request it checks, and curl's tries again waited about 15 s
+each where the network is cut off. The stand-in now stands once, in
+scratch-core.mjs (curlCutOff), for both.
+
+Next: find any other test whose checks wait on curl's tries again, and time
+the suites before and after.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/scratch-core.mjs  | 12 ++++++++++++
+ tests/check-sync-test.mjs |  8 +++++---
+ tests/check-test.mjs      | 11 +++--------
+ 3 files changed, 20 insertions(+), 11 deletions(-)
+
+diff --git a/scripts/scratch-core.mjs b/scripts/scratch-core.mjs
+index 3d10bde2..e050f131 100644
+--- a/scripts/scratch-core.mjs
++++ b/scripts/scratch-core.mjs
+@@ -246,6 +246,18 @@ export function archivesMissing() {
+   return ownMend`Betterleaks' archive was not fetched for this run. Mend: run \`bash scripts/test-downloads.sh archives\` where the network is up and name the folder it prints in CORE_ARCHIVES (the tests workflow's step \"Betterleaks' release, its archive fetched at the check's pin for the tests of the personal-terms check\" does)`;
+ }
+ 
++/** A stand-in for curl, first on `env`'s PATH, that fails at once, as where the network is cut off, on every system: so
++ *  no check a test runs waits on a fetch's tries again, as the personal-terms check's of GitHub's signing key and of
++ *  Betterleaks try again on any failure (#1881), each waiting about 15 seconds where the network is cut off (#812). It
++ *  puts the stand-in in the folder `stubs` of `tmp` and gives `env`, changed. */
++export function curlCutOff(env, tmp) {
++  const stubs = path.join(tmp, "stubs"), key = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
++  fs.mkdirSync(stubs, { recursive: true });
++  fs.writeFileSync(path.join(stubs, "curl"), "#!/bin/sh\necho 'curl: (7) no network in this test' >&2\nexit 7\n", { mode: 0o755 });
++  env[key] = `${stubs}${path.delimiter}${env[key] ?? ""}`;
++  return env;
++}
++
+ const slash = (p) => p.replace(/\\/g, "/");
+ 
+ /** The environment for a test whose scratch core is the repository at `theCore`, under the folder `tmp`. `findsBare`
+diff --git a/tests/check-sync-test.mjs b/tests/check-sync-test.mjs
+index f083f94a..f41e00b8 100644
+--- a/tests/check-sync-test.mjs
++++ b/tests/check-sync-test.mjs
+@@ -5,7 +5,8 @@
+ // so a change cannot drop a check by taking its call out; and a job stopped behind a failure of core.yml's is written by
+ // the key it runs under (point 2). Split from check-test.mjs, which holds the rest, to keep each within its size mark.
+ // A scratch core reached through the core's own address by a git rewrite, its packages from a copy of the
+-// machine's npm cache, as check-test.mjs sets them up, so nothing reaches the network. Git, bash, npm and Node's own
++// machine's npm cache, and curl a stand-in that fails at once, as check-test.mjs sets them up, so nothing reaches the
++// network and no check waits on a fetch's tries again. Git, bash, npm and Node's own
+ // modules.
+ //
+ //   node tests/check-sync-test.mjs
+@@ -16,12 +17,13 @@ import path from "node:path";
+ import { closing, proves, syncCalls } from "../scripts/check-calls.mjs";
+ import { mended } from "../scripts/mend.mjs";
+ import { npmRefusal } from "../scripts/npm-reads.mjs";
+-import { npmWithCache, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
++import { curlCutOff, npmWithCache, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+ import { npmOnce } from "../scripts/npm-once.mjs";
+ 
+ const { ok, done } = tally();
+ const { tmp, git, core, project } = scratch("check-sync-test-");
+-const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) });
++// (curl a stand-in that fails at once, so no check run here waits on a fetch's tries again: scratch-core.mjs, curlCutOff)
++const env = curlCutOff(npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) }), tmp);
+ const check = (dir, ...args) => { const r = spawnSync(process.execPath, [path.join(dir, "core", "scripts", "check.mjs"), ...args], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+ const commit = (dir, what) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", what); };
+ 
+diff --git a/tests/check-test.mjs b/tests/check-test.mjs
+index 515b7056..f778de4f 100644
+--- a/tests/check-test.mjs
++++ b/tests/check-test.mjs
+@@ -17,7 +17,7 @@ import { ownCode } from "../scripts/checks.mjs";
+ import { onPath } from "../scripts/workflow-run.mjs";
+ import { CORE } from "../scripts/core-address.mjs";
+ import { mended } from "../scripts/mend.mjs";
+-import { npmWithCache, root, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
++import { curlCutOff, npmWithCache, root, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+ import { npmOnce } from "../scripts/npm-once.mjs";
+ import { trialRecord } from "../scripts/release-trial.mjs";
+ 
+@@ -26,13 +26,8 @@ const win = process.platform === "win32";
+ const { tmp, git, core, project } = scratch("check-test-");
+ // (the core's packages installed by the real npm once, and linked into each job's clone after: npm-once.mjs; the real
+ // npm reading a copy of the machine's cache first, so no job reaches the registry: scratch-core.mjs, npmWithCache, #772)
+-const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) });
+-// (a stand-in for curl that fails at once, as where the network is cut off, on every system: no check run here waits on
+-// a fetch's tries again, the personal-terms check's of Betterleaks among them, which try again on any failure, #1881)
+-const stubs = path.join(tmp, "stubs"), pathKey = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
+-fs.mkdirSync(stubs);
+-fs.writeFileSync(path.join(stubs, "curl"), "#!/bin/sh\necho 'curl: (7) no network in this test' >&2\nexit 7\n", { mode: 0o755 });
+-env[pathKey] = `${stubs}${path.delimiter}${env[pathKey] ?? ""}`;
++// (curl a stand-in that fails at once, so no check run here waits on a fetch's tries again: scratch-core.mjs, curlCutOff)
++const env = curlCutOff(npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) }), tmp);
+ const check = (dir, ...args) => { const r = spawnSync(process.execPath, [path.join(dir, "core", "scripts", "check.mjs"), ...args], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+ const commit = (dir, what) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", what); };
+ 
+-- 
+2.43.0
+
+
+From 7d43d93f2f2f6881a80aa14f91434b2d92d8a9cd Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 02:45:54 +0000
+Subject: [PATCH 2/2] scratch-core.mjs's header names its stand-in for curl
+ (#812)
+
+Next: the pull request's description, with the before and after, and its reviews.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/scratch-core.mjs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/scratch-core.mjs b/scripts/scratch-core.mjs
+index e050f131..5425dee2 100644
+--- a/scripts/scratch-core.mjs
++++ b/scripts/scratch-core.mjs
+@@ -1,6 +1,7 @@
+ // What the core's own tests stand on. For any test: the core's root, a tally of its assertions and a scratch folder
+ // removed when it ends, or by the next test's start where it was stopped; and, for one that runs a workflow calling gh
+-// (clean-merges-test.mjs, pure-sync-test.mjs), a stand-in for GitHub's API. For the starter kit's (init-test.mjs,
++// (clean-merges-test.mjs, pure-sync-test.mjs), a stand-in for GitHub's API; for one whose checks fetch with curl
++// (check-test.mjs, check-sync-test.mjs), a stand-in for curl that fails at once. For the starter kit's (init-test.mjs,
+ // init-dotnet-test.mjs): a scratch copy of the core as it stands here, committed in a repository of its own, and
+ // scratch projects beside it, all in one temporary folder that is removed when the test ends. Every git call in it runs
+ // without the user's and the system's git settings, and without git's own variables that point at another repository,
+-- 
+2.43.0
+
