@@ -8,7 +8,7 @@ import { TITLES } from "./look-kinds.mjs";
 import { HOST_READ, LOOKED } from "./step-checks-host.mjs";
 import { project } from "./steps.mjs";
 import { recordBody } from "./look-keep.mjs";
-import { staleFinding } from "./look-checks.mjs";
+import { auditFinding, staleFinding } from "./look-checks.mjs";
 
 // What GitHub answers for the repository, read once in a project (host.mjs), with the record as this run writes it, so
 // the steps that read the record (330, 600, 820) read this run; and, in GitHub's job, the labels of the core's list made
@@ -37,12 +37,28 @@ export function staleOf(ctx, report, stale) {
   return stale ? [stale] : [];
 }
 
-// What the record says of the look's runs before (its lines "Packages looked up:" and "Host read:"), set on `ctx`; in a
+// The record's line that says when the packages were last asked of their registries' advisories, and how long after it
+// the look asks again: once a week (#650, point 2), with a daily run's slack.
+export const AUDITED = /^Packages audited: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)/m;
+export const AUDIT_HOURS = 7 * 24 - 12;
+
+// The packages with a known vulnerability, in the core and in a project, where the record shows no audit in the last
+// AUDIT_HOURS: the two findings, the record's line written where they were asked; else none, the issues left as they stand.
+export function auditOf(ctx, find = auditFinding) {
+  if (ctx.audited && (Date.parse(ctx.at) - Date.parse(ctx.audited)) / 3600000 < AUDIT_HOURS) return [];
+  const found = find();
+  if (!found[0].unread) ctx.audited = ctx.at;
+  return found;
+}
+
+// What the record says of the look's runs before (its lines "Packages looked up:", "Host read:" and "Packages
+// audited:"), set on `ctx`; in a
 // project, the packages it holds looked up at once where the record shows they never were, as step 600 asks, and then
 // once a month with the state report (#488, point 8; #1092).
 export function recordRead(ctx, record) {
   ctx.looked = LOOKED.exec(record?.body ?? "")?.[1] ?? null;
   ctx.hostRead = HOST_READ.exec(record?.body ?? "")?.[1] ?? null;
+  ctx.audited = AUDITED.exec(record?.body ?? "")?.[1] ?? null;
   return ctx.manifest !== null && !ctx.looked ? lookUp(ctx) : null;
 }
 

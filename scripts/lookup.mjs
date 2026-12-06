@@ -40,12 +40,13 @@ import { asShown, guard, saysMend } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
+import { NPM, advised, line as advisedLine, pool } from "./advisories.mjs";
 guardProcess();
+export { pool };
 
 export const YOUNG = 90;
 export const GITHUB_MOST = 20;
 const DAY = 86400000;
-const NPM = "https://registry.npmjs.org/";
 const registryOf = (nuget) => `${nuget ? "NuGet" : "the npm"} registry`;
 const NUGET = "https://api.nuget.org/v3/registration5-gz-semver2/";
 const NUGET_PAGES = 100;
@@ -259,8 +260,10 @@ export async function nugetFacts(index, page) {
   const first = Math.min(...dated.map((l) => l.at)), last = Math.max(...dated.map((l) => l.at));
   const entry = dated.find((l) => l.at === last)?.entry ?? null;
   const versions = new Set(leaves.map((l) => (typeof l?.catalogEntry?.version === "string" ? l.catalogEntry.version.toLowerCase() : null)).filter(Boolean));
+  // (each version's known vulnerabilities, as the registry lists them on its page: advisories.mjs reads them)
+  const advisories = new Map(leaves.filter((l) => typeof l?.catalogEntry?.version === "string" && Array.isArray(l.catalogEntry.vulnerabilities)).map((l) => [l.catalogEntry.version.toLowerCase(), l.catalogEntry.vulnerabilities]));
   const project = typeof entry?.projectUrl === "string" ? entry.projectUrl : null;
-  return { first, last, versions, repo: project ? repository(project) : null, publisher: typeof entry?.authors === "string" ? `${entry.authors} (as the package writes its authors)` : "not named", provenance: "not offered by NuGet's registry" };
+  return { first, last, versions, advisories, repo: project ? repository(project) : null, publisher: typeof entry?.authors === "string" ? `${entry.authors} (as the package writes its authors)` : "not named", provenance: "not offered by NuGet's registry" };
 }
 
 // ---- The lookup
@@ -359,11 +362,6 @@ export async function archived(repo, get) {
   return r.status === 200 && typeof r.json?.archived === "boolean" ? r.json.archived : r.status === 404 ? "unknown" : null;
 }
 
-export async function pool(items, size, work) {
-  const queue = [...items];
-  await Promise.all(Array.from({ length: Math.min(size, queue.length) }, async () => { while (queue.length) await work(queue.shift()); }));
-}
-
 // ---- The project
 
 /** The lock files of NuGet (`kind` true), PyPI ("pypi") or npm the config names, each read to packages, and the base's: those the config as the
@@ -388,8 +386,9 @@ export function packagesOf(config, root, base, kind, baseConfig = null) {
   return { head, base: baseLists, held: baseFiles.map((f, i) => [f, baseLists[i]]) };
 }
 
-export async function fetched(url) {
-  const r = await fetch(url, { headers: { "user-agent": "agent-core-lookup", accept: "application/json" }, signal: AbortSignal.timeout(30000) });
+/** `url` asked of the network, `body` (where given) posted as JSON: { status, json }. */
+export async function fetched(url, body) {
+  const r = await fetch(url, { headers: { "user-agent": "agent-core-lookup", accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) }, signal: AbortSignal.timeout(30000), ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
   if (r.status !== 200) return { status: r.status };
   return { status: 200, json: parseBounded(await r.text()) };
 }
@@ -418,12 +417,17 @@ export async function run(configPath, { root, base, nuget = false, get = fetched
   } catch (e) { return { lines: [`FAIL: ${logged(mended(e.message, "write the config as JSON, and each lock file it names anew with its package manager, never by hand"))}`], code: 1 }; }
   const { failures, reports } = await lookUp(found, { get, now, nuget, sources });
   const pypi = lists ? await pypiLooked(lists, { get, now }) : { failures: [], reports: [], sums: [] };
+  // (each version the pull request brings, of a new package or an update, asked of its registry's advisories; one that
+  // stood before is not: floor rule 15, "A version known to be broken is not taken")
+  const asked = [...broughtVersions(head, held, nuget), ...(lists ? broughtVersions(lists.head, lists.base) : [])];
+  const audit = await advised(asked, { get, facts: (p) => registry(p, get, true, sources) });
+  const known = [...audit.findings.map(advisedLine), ...audit.unread.map((u) => ownMend`${u}. Mend: run the job again; if it fails the same way, say so in the pull request and leave the version out until it passes`)];
   // (on NuGet the lock file's content hash is held by the NuGet check, and where each package comes from by its restore)
   const sourced = nuget ? { failures: [], reports: [] } : sourceFaults(head, held);
   const off = sourced.failures.length;
-  return { lines: [...reports.map((r) => `REPORT: ${r}`), ...sourced.reports.map((r) => `REPORT: ${r}`), ...pypi.reports.map((r) => `REPORT: ${r}`), ...failures.map((f) => `FAIL: ${f}`), ...sourced.failures.map((f) => `FAIL: ${f}`), ...pypi.failures.map((f) => `FAIL: ${f}`),
-    summed(failures.length, found.length, registryOf(nuget)), ...pypi.sums,
-    ...(off ? [`${off} lock entr${off === 1 ? "y" : "ies"} the pull request brings not from npm's registry with an integrity value (floor rule 7)`] : [])], code: failures.length || off || pypi.failures.length ? 1 : 0 };
+  return { lines: [...reports.map((r) => `REPORT: ${r}`), ...sourced.reports.map((r) => `REPORT: ${r}`), ...pypi.reports.map((r) => `REPORT: ${r}`), ...failures.map((f) => `FAIL: ${f}`), ...sourced.failures.map((f) => `FAIL: ${f}`), ...pypi.failures.map((f) => `FAIL: ${f}`), ...known.map((f) => `FAIL: ${f}`),
+    summed(failures.length, found.length, registryOf(nuget)), ...pypi.sums, advisedSum(known.length, asked.length),
+    ...(off ? [`${off} lock entr${off === 1 ? "y" : "ies"} the pull request brings not from npm's registry with an integrity value (floor rule 7)`] : [])], code: failures.length || off || pypi.failures.length || known.length ? 1 : 0 };
 }
 
 // PyPI's part of the run, from its `lists`: the new packages looked up, and the hashes of the changed lines of held
@@ -496,6 +500,18 @@ const hashesSummed = (failed, changed) => {
   const of = changed.reduce((n, p) => n + p.lines.length, 0);
   return failed ? `${failed} of ${of} changed line${of === 1 ? "" : "s"} of packages the base held name a hash PyPI does not list (floor rule 15)` : `ok   ${of} changed line${of === 1 ? "" : "s"} of packages the base held, each hash compared with PyPI's list`;
 };
+
+// The line that sums up the advisories asked of each version the pull request brings.
+const advisedSum = (failed, of) => (failed ? `${failed} of ${of} version${of === 1 ? "" : "s"} the pull request brings have a known vulnerability, or could not be asked of their registry's advisories (floor rule 15)` : `ok   ${of} version${of === 1 ? "" : "s"} the pull request brings asked of their registry's advisories: none known to be vulnerable`);
+
+/** The packages of `head` (each lock file with its packages) at a version no list of `base` holds them at, one for each
+ *  name and version, its lock file named; one from elsewhere than its registry is left out (the lookup reports it). */
+export function broughtVersions(head, base, nuget = false) {
+  const key = (p) => (nuget ? `${p.name}@${p.version}`.toLowerCase() : `${p.name}@${p.version}`);
+  const stood = new Set(base.flat().map(key)), out = new Map();
+  for (const [lockPath, packages] of head) for (const p of packages) if (!p.from && !stood.has(key(p)) && !out.has(key(p))) out.set(key(p), { ...p, lockPath, nuget });
+  return [...out.values()];
+}
 
 // The line that sums up one registry's lookup.
 const summed = (failed, of, where) => (failed ? `${failed} of ${of} new package${of === 1 ? "" : "s"} fail the lookup (floor rule 15)` : `ok   ${of} new package${of === 1 ? "" : "s"} looked up in ${where}, each printed above for the review`);

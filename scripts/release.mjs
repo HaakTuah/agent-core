@@ -14,7 +14,9 @@
 // file), where one failed in its last run as main's newest record holds it; and where the trial on a real
 // project (release-trial.mjs, beside this file; #1084) has no record on main's newest commit that stands for it, or one where a check passed before the
 // update and failed after it, or one was not measured, a job check.mjs could not read (#1263), or one failed on the draft of
-// the sync in the owner's own projects that passed on main or ran on the draft alone (trial-draft.mjs; #1334). Git and Node's own modules only.
+// the sync in the owner's own projects that passed on main or ran on the draft alone (trial-draft.mjs; #1334); and where
+// a package that commit holds has a High known vulnerability with no fixed version the owner has not judged, or could
+// not be asked of its registry's advisories (audit.mjs, beside this file; #650, point 4). Git and Node's own modules only.
 //
 //   node scripts/release.mjs          what the next release would be, and what it carries
 //   node scripts/release.mjs --cut --at <sha> --runs <file> --full <file>
@@ -38,6 +40,9 @@
 //                                     owner's own projects each given one (#1334)
 import fs from "node:fs";
 import os from "node:os";
+import { JUDGED, auditHere, heldBack } from "./audit.mjs";
+import { CORE_CONFIG } from "./held.mjs";
+import { line } from "./advisories.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
@@ -157,15 +162,44 @@ export function fullRun(list, behind = false) {
   return last?.conclusion === "success" ? null : `the tests in full (their ${how} run): ${last?.conclusion ?? "unreadable"}`;
 }
 
-function whyNot(name, sha, tip, staged, trialed, runs, fullFile) {
+function whyNot(name, sha, tip, staged, trialed, runs, fullFile, vulnerable = null) {
   if (staged.held) return `${name} is not cut: ${staged.held}.`;
   if (trialed.held) return `${name} is not cut: ${trialed.held}.`;
+  if (vulnerable) return `${name} is not cut: ${vulnerable}`;
   // (the workflow's own answers from GitHub, each in a file of its temporary folder, at most the 64 MB of an answer)
   const readList = f => { try { return JSON.parse(ownText(f, { root: path.dirname(f), bound: 64 * MIB })); } catch { return null; } };
   const list = readList(runs), full = readList(fullFile);
   const notFull = Array.isArray(full?.workflow_runs) ? fullRun(full, sha !== tip) : "the tests' runs on it could not be read";
   const reasons = [...held(list), ...notFull ? [notFull] : []];
   return reasons.length ? `${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed. Start the release again once they have.\n${reasons.map(r => `  ${r}`).join("\n")}` : null;
+}
+
+/** What holds the cut of the commit whose lock files the audit `found` read (audit.mjs's auditHere; #650, point 4): a
+ *  High known vulnerability with no fixed version the owner has not judged, or a package that could not be asked; null
+ *  where none. */
+export function vulnerableHold(found) {
+  const held = heldBack(found.findings, found.judged);
+  if (held.length) return [`a package it holds has a High known vulnerability with no fixed version, and the owner has not judged it (floor rule 15). Mend: take another package that does the job, in a pull request of its own, or, on the owner's word, name each advisory in ${JUDGED} as scripts/audit.mjs says; then start the release again.`, ...held.map((f) => `  ${line(f)}`)].join("\n");
+  if (found.unread.length) return [`${found.unread.length} of the ${found.asked} packages it holds could not be asked of their registries' advisories, so a High one with no fixed version could stand unseen. Mend: start the release again once the registries answer.`, ...found.unread.slice(0, 20).map((u) => `  ${u}`)].join("\n");
+  return null;
+}
+
+// The packages the commit `sha` holds, as the core's own config names their lock files there, asked of their
+// registries' advisories, with the owner's judgements it holds: written from the bare repository `dir` into a scratch
+// folder, read there, and taken away.
+async function auditAt(dir, sha) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "core-release-locks-"));
+  try {
+    const show = (f) => inBare(dir, ["show", `${sha}:${f}`]);
+    const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text); };
+    const config = JSON.parse(show(CORE_CONFIG));
+    put(CORE_CONFIG, JSON.stringify({ lockfiles: config.lockfiles ?? [], pypi: config.pypi ?? [], ships: [] }));
+    for (const f of [...(config.lockfiles ?? []), ...(config.pypi ?? [])]) put(f, show(f));
+    try { put(JUDGED, show(JUDGED)); } catch { /* (none judged) */ }
+    return await auditHere(root, { configs: [[CORE_CONFIG, false]] });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 }
 
 // Prints what the release is, what it asks of a project, and what the staged cases and the trial on a real project say
@@ -188,7 +222,7 @@ export function told({ name, sha, tip, before, asks }, dir) {
   return { staged, trialed };
 }
 
-function main(argv) {
+async function main(argv) {
   const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
   if (!inTheCore()) return fail("run it in the core's own repository: a project cuts no release");
   if (argv[0] === "--trial") return trial(argv.slice(1), fail);
@@ -206,7 +240,8 @@ function main(argv) {
     const { name, sha } = release;
     const { staged, trialed } = told(release, dir);
     if (!cut) { console.log(older(name, sha)); console.log("Not cut: the release workflow cuts it, started on the owner's word."); return; }
-    const stop = whyNot(name, sha, release.tip, staged, trialed, runs, full);
+    // (the packages the commit holds asked of their registries' advisories: #650, point 4)
+    const stop = whyNot(name, sha, release.tip, staged, trialed, runs, full, vulnerableHold(await auditAt(dir, sha)));
     if (stop) return fail(stop);
     // (the commit goes straight to the new tag on the core's repository: a tag that exists is never moved)
     inBare(dir, ["push", "--quiet", `https://github.com/${CORE}`, `${sha}:refs/tags/${name}`]);
@@ -219,4 +254,4 @@ function main(argv) {
   }
 }
 
-if (started(import.meta.url)) main(process.argv.slice(2));
+if (started(import.meta.url)) await main(process.argv.slice(2));

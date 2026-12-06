@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/dependencies.md: A version known to be broken is not taken",
+  "holder": ["check: scripts/lookup.mjs, in part", "check: scripts/look.mjs, in part", "check: scripts/release.mjs, in part"],
+  "behind": ["#650"],
+  "number": "correction: rule missing; outcome: robust; rare harm"
+}

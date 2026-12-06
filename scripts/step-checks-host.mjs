@@ -87,6 +87,19 @@ export function scanning(p, h) {
     : `Secret scanning or its push protection is off: the owner switches both on (${page}), in the sitting of \`core/scripts/owner-settings.mjs\`, or declares in the manifest's "Differences" that the owner does not want it.`;
 }
 
+// Step 834: the host's dependency alerts on (floor topic 9, "The host's dependency alerts are switched on"; #650, point
+// 6), read from GitHub's own route for them, which answers an admin alone: no content where they are on, 404 where they
+// are off. Free on GitHub for every repository, so a session's where its sign-in may change the settings, else the
+// owner's.
+export const alertsOwner = h => h?.repo?.body?.permissions?.admin !== true;
+
+export function dependencyAlerts(p, h) {
+  if (h.alerts && "body" in h.alerts) return null;
+  if (bodyOf(h.repo, "the repository").permissions?.admin !== true) throw new Unread("GitHub shows whether Dependabot alerts are on to the repository's admins alone");
+  if (!/\b404\b/.test(h.alerts?.why ?? "")) throw new Unread(`GitHub gave no answer for Dependabot alerts${h.alerts?.why ? ` (${h.alerts.why})` : ""}`);
+  return `Dependabot alerts are off, where GitHub gives them free: a session whose sign-in may change the repository's settings switches them on (\`gh api -X PUT repos/${h.name || "<owner>/<repo>"}/vulnerability-alerts\`; \`core/floor/topics/weaknesses.md\`, topic 9) and reads them back, or else files it for the owner, labelled \`needs-owner\`.`;
+}
+
 // Step 560: no account the call to `security-review.yml` names in `reviewers` is one the host lets write
 // (review-writers.mjs's writersOf, from `h.rights`, each login's answer).
 // The accounts the project's calls to the core's security-review.yml name in `reviewers`, as written (host.mjs reads

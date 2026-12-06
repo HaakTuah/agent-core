@@ -209,7 +209,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      dependency that is not, letter for letter, the one version its lockfile installs: floor rule 7; `lookup.mjs`,
      which asks npm's registry of each package new to the lockfiles (and PyPI of each new to a requirements file the
      config names under "pypi"), as floor topic 15's "A new one is looked up in
-     its registry" says, and fails a lock entry a pull request brings from anywhere but npm's registry or with no
+     its registry" says, asks each version a pull request brings of its registry's own database of known
+     vulnerabilities, as its "A version known to be broken is not taken" says, and fails a lock entry a pull request brings from anywhere but npm's registry or with no
      integrity value: floor rule 7; the licence check also holds each `.npmrc` of "ignoreScriptsIn" to the week's wait
      (`min-release-age=7`), and a program a file downloads by address to a version and a checksum (a package of the
      machine's distribution that the file installs, of kind "distribution", asked no version), failing only what
@@ -306,7 +307,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      (`core/scripts/look.mjs`, `roles/orchestrator.md`), and opens no pull request, since one a workflow opens gets
      no checks. Once a month, with the state report, the look asks the registries again of every package the project
      holds (`core/scripts/held.mjs`, which each sync also runs among its reports) and keeps the issue "Packages gone
-     stale". Given the secret `PERSONAL_TERMS`,
+     stale", the report listing the candidates to replace; and once a week it asks every package of the project's lock
+     files of its registry's database of known vulnerabilities (`core/scripts/audit.mjs`) and keeps the issues "Packages
+     with a known vulnerability" and, for the owner, "Known vulnerabilities with no fixed version". Given the secret `PERSONAL_TERMS`,
      which the template's call passes, it last takes the personal terms out of the issues and comments written in the
      week before (`core/scripts/issue-terms.mjs`; floor rule 11). A project whose daily job still calls the core's `core-moved.yml` runs both there too, the look
      reading no pull request, check or status with that job's token, until it moves to the template's. A builder

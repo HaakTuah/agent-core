@@ -94,7 +94,7 @@
     "TS2353": 1
   },
   "scripts/held.mjs": {
-    "TS2339": 7
+    "TS2339": 6
   },
   "scripts/helper-call.mjs": {
     "TS2554": 2

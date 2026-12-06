@@ -31,6 +31,20 @@ Read before a task adds or updates a dependency or a tool of an agent's own, and
     `floor/topics/workflows.md` says, or a download no registry offers. Reason: a library loaded from a content
     network by its hash stood in no lock file, a list written by hand stood in for its updates, and nothing watched it
     for a vulnerability.
+- **A version known to be broken is not taken** (#650). By default the lookup also asks each version a pull request
+  brings, a new package's or an update's, of its registry's own database of known vulnerabilities (npm's audit, PyPI's
+  and NuGet's own listings; `core/scripts/advisories.mjs`), and fails one with a known vulnerability, or one listed as
+  malicious, saying its mend: the fixed version, or another package. Once a week the scheduled look asks the same of
+  every package each lock file the project names holds (`core/scripts/audit.mjs`; in the core, its own): one with a
+  fixed version is a task a session takes as any update, through the lookup and the week's wait; one with none is
+  listed for the owner (`needs-owner`); and in the core a High one with none holds the release until it is mended or the
+  owner has judged it. Once a month the state report lists, of the packages the project names itself, each whose
+  repository is archived or that has had no release for two years, as a candidate to replace. Nothing changes it.
+  - It does not mean a version that stood before is failed by it, nor that any of it fails a pull request but the
+    lookup, nor a score, nor a scan of a package's code, nor that a project's owner is asked of a package only the core
+    can update. Reason: the lookup guarded against a package that is fake or taken over, and nothing asked whether the
+    real one is known to be broken, when it came in or after. Held by `tests/advisories-test.mjs` and
+    `tests/audit-test.mjs`.
 - Findings from CI's audit fixed, not silenced.
 - **An agent's own tools are code with its sign-ins:** every plug-in, tool server, skill and hook the
   project configures for its agents is listed under "agentTools" in its licence check's config, from a known

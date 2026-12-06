@@ -240,7 +240,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      lookup (`scripts/lookup.mjs`, with `scripts/lookup-pypi.mjs` for a requirements file in PyPI's lock form, which it
      fails whole where pip or uv could read it otherwise, and fails a hash a line names, of a new package or on a line the
      pull request adds or changes, that PyPI lists for none of that release's files) and its lookup again of what a project holds (`scripts/held.mjs`, through the
-     lookup's readers of npm's and NuGet's lock files); Node itself is checked against its SHA-256 by `scripts/node.sh`, and the code scan's wheel by
+     lookup's readers of npm's, PyPI's and NuGet's lock files), and what each registry's database of known
+     vulnerabilities answers of a version (`scripts/advisories.mjs`, through the lookup, the weekly audit
+     `scripts/audit.mjs` and the core's release: of each advisory its id, its link where it is GitHub's database's, its
+     range, severity and whether it marks the version malicious, never its text, which is outsiders'; a range or version
+     in a form it does not read is taken as covered, so no advisory is passed over; at most 200 names a bulk call); Node itself is checked against its SHA-256 by `scripts/node.sh`, and the code scan's wheel by
      its own, which pip checks against `.packages/requirements.txt` (`scripts/install.mjs pypi`); limits: 16 MB of a
      NuGet package's manifest, 100 pages of NuGet's registry, 20 lookups on GitHub in a run, 30 s for an answer (60 s
      for a NuGet package), 120 s for the whole look again; hostile tests: `tests/hostile-packages-test.mjs`, for the

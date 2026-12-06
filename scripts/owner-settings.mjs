@@ -43,7 +43,8 @@ export const shown = name => typeof name === "string" && name ? `\`${name.replac
 // signed in here may not read: each is no answer, said as such.)
 export function ghAsk(route) {
   const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: ANSWER_MOST, timeout: 30000, env: plainEnv() });
-  if (r.status === 0) { try { return { body: JSON.parse(r.stdout) }; } catch { return { why: "GitHub's answer was no JSON" }; } }
+  // (an answer with no content, as GitHub gives where a setting asked of by its own route is on, is a body of null)
+  if (r.status === 0) { try { return { body: r.stdout.trim() ? JSON.parse(r.stdout) : null }; } catch { return { why: "GitHub's answer was no JSON" }; } }
   const code = /\bHTTP (\d{3})\b/.exec(`${r.stderr}`)?.[1];
   return { why: code ? `GitHub answered ${code}${code === "403" || code === "404" ? ", which it gives an account that may not read it" : ""}` : "gh gave no answer here" };
 }

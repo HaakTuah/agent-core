@@ -36,6 +36,8 @@ export const answers = {
   "https://api.nuget.org/v3/registration5-gz-semver2/invented.moss.young/index.json": { status: 200, json: { items: [{ items: [{ catalogEntry: { version: "1.0.0", published: ago(40) } }] }] } },
   "https://api.nuget.org/v3/registration5-gz-semver2/invented.moss.astray/index.json": { status: 200, json: { items: [{ "@id": "https://elsewhere.invalid/page.json", lower: "1.0.0", upper: "2.0.0" }] } },
   "https://api.github.com/repos/invented-org/moss-core": { status: 200, json: { archived: false } },
+  // (npm's registry's audit, asked of each version a pull request brings: none of the invented names known to be vulnerable)
+  "https://registry.npmjs.org/-/npm/v1/security/advisories/bulk": { status: 200, json: {} },
 };
 export const asked = [];
 export const get = async (url) => { asked.push(url); return answers[url] ?? { status: 404 }; };

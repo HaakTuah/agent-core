@@ -45,7 +45,13 @@
 //   - Once a month, the state report (state-report.mjs, beside this file), opened once and not touched again; and, in a
 //     project, the packages it holds that have gone stale (held.mjs, beside this file, run as a process of its own, since
 //     it asks the registries over the network): no release within the year, gone from their registry, or their
-//     repository archived, each a task.
+//     repository archived, each a task; and, in the core and in a project, the packages it names itself whose repository
+//     is archived or that have had no release for two years, listed in the state report as candidates to replace
+//     (held.mjs --replace; #650, point 5).
+//   - Once a week, the packages every lock file of the project holds at a version its registry's database lists as
+//     vulnerable (audit.mjs, beside this file, run as a process of its own; #650, points 2, 4 and 6), in the core and in
+//     a project: those with a fixed version, a task; those with none, labelled needs-owner. The record's line
+//     "Packages audited:" says when it last asked.
 // Its record is the body of one closed issue, "The scheduled look's record", which it writes on each run. A run by a
 // session (not GitHub's job) where the record shows a run less than SOON hours before does nothing more, so an
 // orchestrator's hourly wake makes one look a day. Where this repository's issues cannot be read and written
@@ -72,7 +78,7 @@ import { coreItself } from "./core-path.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { check, gather, ghApi, pagesOf, report as labelsReport, sinceHere } from "./labels.mjs";
 import { settingsOf, settingsTask } from "./host.mjs";
-import { hostOf, recordRead, scanningOf, staleOf } from "./look-host.mjs";
+import { auditOf, hostOf, recordRead, scanningOf, staleOf } from "./look-host.mjs";
 import { reasonsUnsaid } from "./reasons-said.mjs";
 import { pathIn } from "./reading.mjs";
 import { ownerOf } from "./releases.mjs";
@@ -91,7 +97,7 @@ import { STEPS, notDone, report as stepsReport } from "./steps.mjs";
 import { MISSED, TITLES } from "./look-kinds.mjs";
 import { idleFinding } from "./look-pulls.mjs";
 import { orderFinding } from "./look-order.mjs";
-import { lateFinding, redFinding, staleFinding } from "./look-checks.mjs";
+import { lateFinding, redFinding, replaceFinding, staleFinding } from "./look-checks.mjs";
 import { keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.mjs";
 import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -235,7 +241,7 @@ function monthlyOf({ repo, owner, manifest, at, scripts }, reach, kept, stepsLef
     const overdue = [...kept.entries()].filter(([t, i]) => i.state === "open" && t !== RECORD && !t.startsWith(`${REPORT}, `) && hoursBetween(i.created_at, at) > 7 * 24)
       .map(([t, i]) => ({ number: i.number, title: t, since: reopenedSince(repo, i) })).filter(o => hoursBetween(o.since, at) > 7 * 24);
     const counts = manifest === null ? null : readCounts({ repo, manifest, month, steps: stepsLeft }), last = previous?.body ?? null;
-    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
+    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), replace: replaceFinding(), scripts });
   }
   return { reportTitle, reportFile, monthly };
 }
@@ -269,6 +275,8 @@ function main(args) {
   // the state report, once a month
   const report = monthlyOf(ctx, reach, kept, stepsLeft);
   findings.push(...staleOf(ctx, report, stale));
+  // the packages with a known vulnerability, once a week
+  findings.push(...auditOf(ctx));
 
   // what is done with each
   if (!reach.yes) { toFolder(ctx, reach, findings, report); return 0; }

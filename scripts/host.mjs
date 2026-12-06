@@ -46,7 +46,8 @@ const named = p => { try { return [...new Set(reviewersNamed(p).map(n => n.toLow
 // names, the time (`at`), whether the look itself is reading it (`looking`), and whether the secret PERSONAL_TERMS is
 // given, as the look's workflow says it (`env.TERMS_GIVEN`, never its value).
 export function readHost(p, repo, { ask = ghAsk, reach, record, at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), looking = false, env = process.env } = {}) {
-  const h = { ...ownerRead(repo, ask), name: repo, at, looking };
+  // (`alerts`: whether Dependabot alerts are on, which GitHub answers an admin alone: step 834)
+  const h = { ...ownerRead(repo, ask), name: repo, at, looking, alerts: ask(`repos/${repo}/vulnerability-alerts`) };
   h.labels = listOf(`repos/${repo}/labels`, ask);
   h.reach = reach !== undefined ? reach : h.repo.body ? asked(h.repo.body, { who: () => ask("user").body ? "user" : null }) : null;
   if (record) h.record = record;

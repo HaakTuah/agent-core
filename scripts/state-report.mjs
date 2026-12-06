@@ -126,7 +126,12 @@ function totalRead(now, previous) {
 // null where they were not counted; `outcomes`: the lines outcomes-read.mjs gives for the month before, which the report
 // leads with (#302), null where they were not read; `pruning` (the core): the lines pruning.mjs gives for `month`;
 // `read` (the core): the total read in KB, null where it could not be read.
-export function body({ core, month, measures, shape: shaped = null, wait = null, previous, overdue, counts = null, holders = core ? heldNow() : null, cited = null, outcomes = null, pruning = core ? pruningSaid({ month }) : null, read = core ? totalNow() : null, scripts }) {
+// The candidates to replace (held.mjs --replace; #650, point 5): each a line, none said so, and one not read said not read.
+const replaced = (replace, core, scripts) => (replace === null ? [`- Not read: \`${scripts}/held.mjs --replace\` could not look the packages up in their registries this time.`]
+  : replace.length ? [`Each a package ${core ? "the core" : "the project"} names itself whose repository is archived or that has had no release for two years, as its registry and GitHub answer (\`${scripts}/held.mjs\`; #650, point 5): a candidate to replace in the standing pass over the parts, never a task by itself.`, ...replace.map(l => `- ${l}`)]
+    : ["- None: no package it names itself has its repository archived or has gone two years with no release."]);
+
+export function body({ core, month, measures, shape: shaped = null, wait = null, previous, overdue, counts = null, holders = core ? heldNow() : null, cited = null, outcomes = null, pruning = core ? pruningSaid({ month }) : null, read = core ? totalNow() : null, replace = null, scripts }) {
   const lines = [
     `The state of ${core ? "the core" : "this project"} for ${month}, as the scheduled look reads it on its first run of the month (\`${scripts}/state-report.mjs\`). It reports and asks nothing: whatever is due already has its task. A session that reads it files as a task anything it shows that has none, and closes it.`,
     "",
@@ -144,6 +149,9 @@ export function body({ core, month, measures, shape: shaped = null, wait = null,
     "",
     `**${CITED}**`,
     ...(cited ?? [`- Not counted: \`${scripts}/cited.mjs\` was not run for ${before(month)}.`]),
+    "",
+    "**Packages to replace**",
+    ...replaced(replace, core, scripts),
     "",
     "**What is overdue**",
     ...(overdue.length ? overdue.map(o => `- #${o.number} ${o.title}: open since ${o.since.slice(0, 10)}.`) : ["- Nothing: no task the look keeps has stood open past a week."]),

@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/weaknesses.md: The host's dependency alerts are switched on",
+  "holder": ["check: scripts/steps.mjs, in part"],
+  "behind": ["#650"],
+  "number": "correction: rule missing; outcome: robust"
+}

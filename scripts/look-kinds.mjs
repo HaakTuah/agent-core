@@ -13,6 +13,8 @@ export const TITLES = {
   settings: "Settings only the owner gives",
   order: "Pull requests that would merge out of order",
   scanning: "Secret scanning is off",
+  vulnerable: "Packages with a known vulnerability",
+  unfixed: "Known vulnerabilities with no fixed version",
 };
 
 // A daily look with a few hours' slack: a record older than this is a run missed (look.mjs; step 330's host check).

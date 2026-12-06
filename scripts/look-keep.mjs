@@ -156,7 +156,7 @@ function act({ repo, owner, dry }, did, title, body, issue, unread, { closes = t
 
 // The record, written last: a closed issue of its own. With the last run, when the look last looked the packages up
 // (`looked`) and last read the host (`hostRead`), which steps 600 and 820 read (step-checks-host.mjs).
-export const recordBody = ({ at, carrier, looked = null, hostRead = null }) => `The scheduled look's own record (\`core/scripts/look.mjs\`): when it last ran, so that the next run says where one was missed. Nothing to do here; it stays closed.\n\nLast run: ${at} (${carrier}).\n${looked ? `Packages looked up: ${looked}.\n` : ""}${hostRead ? `Host read: ${hostRead}.\n` : ""}`;
+export const recordBody = ({ at, carrier, looked = null, hostRead = null, audited = null }) => `The scheduled look's own record (\`core/scripts/look.mjs\`): when it last ran, so that the next run says where one was missed. Nothing to do here; it stays closed.\n\nLast run: ${at} (${carrier}).\n${looked ? `Packages looked up: ${looked}.\n` : ""}${hostRead ? `Host read: ${hostRead}.\n` : ""}${audited ? `Packages audited: ${audited}.\n` : ""}`;
 function writeRecord(ctx, record, did) {
   const { repo, dry } = ctx;
   const body = recordBody(ctx);

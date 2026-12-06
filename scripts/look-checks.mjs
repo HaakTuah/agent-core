@@ -1,6 +1,7 @@
 // The scheduled look's readers of what the host and the registries say (look.mjs): the checks failed on the default
-// branch's newest commit (#542), the late review findings (review-marks.mjs; #551) and the packages gone stale
-// (held.mjs). Split from look.mjs along what each part reads.
+// branch's newest commit (#542), the late review findings (review-marks.mjs; #551), the packages gone stale and the
+// candidates to replace (held.mjs), and the packages with a known vulnerability (audit.mjs; #650). Split from look.mjs
+// along what each part reads.
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -53,6 +54,31 @@ export function staleFinding(run = () => spawnSync(process.execPath, [fileURLToP
   const r = run();
   if (r.status === 0) return { title: TITLES.stale, what: r.stdout.trim() || null, unread: null };
   return { title: TITLES.stale, what: null, unread: "the packages the project holds could not be looked up in their registries this time" };
+}
+
+// A script of the scripts' folder run as a process of its own with `args`, since it asks the registries over the network.
+const script = (name, args) => () => spawnSync(process.execPath, [fileURLToPath(new URL(`./${name}`, import.meta.url)), ...args], { encoding: "utf8", timeout: 180000, maxBuffer: 1 << 24 });
+
+// The candidates to replace the state report lists (held.mjs's --replace): a line each, or null where they could not be
+// looked up (#650, point 5).
+export function replaceFinding(run = script("held.mjs", ["--replace"])) {
+  const r = run();
+  return r.status === 0 ? r.stdout.split("\n").map(l => l.trim()).filter(Boolean) : null;
+}
+
+// The packages with a known vulnerability (audit.mjs's --look; #650, points 2, 4 and 6): two findings, one with a fixed
+// version (a task) and one with none (the owner's), each body null where there is none; both left as they stand where
+// nothing could be asked.
+export function auditFinding(run = script("audit.mjs", ["--look"])) {
+  const r = run();
+  let bodies = null;
+  try { bodies = r.status === 0 ? JSON.parse(r.stdout) : null; } catch { /* (read as nothing asked) */ }
+  if (!bodies || typeof bodies !== "object") {
+    const unread = "the packages the project holds could not be asked of their registries' advisories this time";
+    return [{ title: TITLES.vulnerable, what: null, unread }, { title: TITLES.unfixed, what: null, unread, owner: true }];
+  }
+  const body = v => (typeof v === "string" && v ? v : null);
+  return [{ title: TITLES.vulnerable, what: body(bodies.task), unread: null }, { title: TITLES.unfixed, what: body(bodies.owner), unread: null, owner: true }];
 }
 
 // The late findings, through `add` (review-marks.mjs; #551): Codex's findings of the last LATE_DAYS days made after
