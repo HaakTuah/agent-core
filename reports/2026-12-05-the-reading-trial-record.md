@@ -229,9 +229,9 @@ the line of #1161, #1176 and #1178, #1064 and #1625.
 
 **Reading taken, a correction of the plan's pick:** the plan gives no rule for a line found stale. Each is swapped for
 the next line of its kind by the added lines' rule ("The added queue lines"), walking `QUEUE.md` at *S* in its order,
-the lines already taken skipped, so that each line's kind is kept: the ten's mix, and three of each with the replays.
-The stale lines took candidates in the order they were found: #2043 and #484 in the noise, so #484 was first given
-#680, then #457, #884 and #522 in the check.
+the lines already taken skipped, so that each line's kind is kept: the ten's mix, and three of each for the added lines
+with the replays. The stale lines took candidates in the order they were found, #2043 and #484 in the noise, then #457,
+#884 and #522 in the check, so #484 was first given #680.
 A candidate that no build in the trial's container can build, because it hangs on reads beyond the recorded host,
 counts as stale for the swap, since its measures would say nothing about reading. This rule was set, and the
 orchestrator agreed to it, before wave 1 started, which keeps the binding design's decision rule set before the run.
