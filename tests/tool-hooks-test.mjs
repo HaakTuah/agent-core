@@ -1616,6 +1616,12 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (an option's value written as another option, which gh takes as the value, and a route after `--`)
     "gh api --jq -f -X PUT repos/o/r/contents/a --input b.json", "gh api -q -H repos/o/r/git/blobs -f content=x", "gh api -t -F repos/o/r/git/blobs -F content=@f",
     "gh api -X PUT -- repos/o/r/contents/a -f content=x",
+    // (a call whose words go on past a substitution, or with a word the shell may split, before its route or method)
+    "gh api -X PUT -f message=m -f content=\"$(base64 -w0 f)\" repos/o/r/contents/a", "gh api -f content=\"`base64 -w0 f`\" -f encoding=base64 repos/o/r/git/blobs",
+    "gh api -X PUT -H \"Authorization: token $(cat t)\" repos/o/r/contents/a -f content=eA==", "gh api -f query=\"$(cat q.graphql)\" graphql",
+    "gh api -H \"X: $(date)\" graphql -F query=@q.graphql", "gh api \"$(echo repos/o/r/contents/a)\" -X PUT -f content=x",
+    "gh api -X PUT -H {Accept:x,repos/o/r/contents/a} -f content=eA==", "gh api -X PUT -H Accept:{x,repos/o/r/contents/a} -f content=eA==",
+    "gh api -H {Accept:x,graphql} -F query=@q.graphql", "gh api -X PUT -f {content=eA==,repos/o/r/contents/a}",
     "gh api graphql -F \"$K=@q.graphql\"", "gh api graphql -f \"$K=$Q\"",
     "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
