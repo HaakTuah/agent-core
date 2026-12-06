@@ -2399,21 +2399,22 @@ const treeOf = (top, dirs) => {
   return p => chainOf(path.resolve(p)).some(q => within(tree, q) && !own.some(d => within(d, q)));
 };
 // (the places a path passes through as the disk resolves it: each link's own, read from the folder it stands in, and
-// where it ends; `..` taken after the links before it, as the disk takes it; 40 links at most)
-function chainOf(p) {
-  const places = [];
-  let at = path.parse(p).root, rest = p.split(/[\\/]+/u).filter(Boolean), links = 0;
+// where it ends; `..` taken after the links before it, as the disk takes it; 40 links at most; a root, a drive's or a
+// share's, taken whole before the walk, so it is never joined again; `paths` the system's path rules)
+export function chainOf(p, paths = path) {
+  const places = [], partsOf = q => q.slice(paths.parse(q).root.length).split(/[\\/]+/u).filter(Boolean);
+  let at = paths.parse(p).root, rest = partsOf(p), links = 0;
   while (rest.length) {
     const part = rest.shift();
     if (part === ".") continue;
-    if (part === "..") { at = path.dirname(at); continue; }
-    const next = path.join(at, part);
+    if (part === "..") { at = paths.dirname(at); continue; }
+    const next = paths.join(at, part);
     let to;
     try { to = fs.readlinkSync(next); } catch { at = next; continue; }
     if (++links > 40) break;
     places.push(next);
-    if (path.isAbsolute(to)) at = path.parse(to).root;
-    rest = [...to.split(/[\\/]+/u).filter(Boolean), ...rest];
+    if (paths.parse(to).root) at = paths.resolve(at, paths.parse(to).root);
+    rest = [...partsOf(to), ...rest];
   }
   return [...places, at];
 }

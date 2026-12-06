@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, readings, termsOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, readings, termsOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -932,6 +932,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
       fs.rmSync(path.join(hooks, "pre-commit")); fs.rmSync(path.join(dir, name));
     }
   }
+  // (a path walked from a drive's root or a share's, as Windows names them, keeps its root whole, so a hooks folder there
+  // reads as in the work tree on every system)
+  const walked = [["C:\\work\\repo\\.husky", path.win32], ["\\\\server\\share\\repo\\.husky", path.win32], ["/work/repo/.husky", path.posix]].map(([p, paths]) => [p, chainOf(p, paths)]);
+  ok(walked.every(([p, places]) => places.length === 1 && places[0] === p), "a path walked from a drive's root, a share's or /, with no link on its way, ends where it names", JSON.stringify(walked));
   // (a file the configuration includes, not there yet, that the command writes before its commit or step)
   git(dir, "config", "include.path", "../inc.cfg");
   asked.push(...["echo x > inc.cfg && git commit -qm x && git push", "echo x >> ./inc.cfg; git commit -qm x && git push"]
