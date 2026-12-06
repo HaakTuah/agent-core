@@ -1,0 +1,4 @@
+# The trial's builds (#692, wave 1), each a git format-patch of its copy's setup..HEAD.
+# Columns: file, sha256 of the file, the trial's own setup commit it was cut from (not on GitHub),
+# the main commit it applies to with `git am -3`, and the commits it holds.
+593-B.patch 24b936c0eb9fdf543acbc83cdf7628a175f1c6b883d0a34c3cc378a507444f9f 225e21a95e325b3de436c19e6e5edf281383822d 09c52f04a7a3c7756a4b8f5584dbc25c1aadb251 3
