@@ -25,15 +25,19 @@ record"), on the owner's design of 30 November 2026 on #692. Opened by step 5; e
 
 Step 9 gives each setup as operations on *S* (gap 4): the lists and patches stand in
 `reports/2026-12-05-the-reading-trial-setups/`, and `setups.json` there names each one's list, patch, commit and tree.
-`tests/trial-setups-test.mjs` proves each, made from *S* by `scripts/replay-start.mjs`'s `applySetup` and `git apply`,
-gives its branch's tree byte for byte. That test runs on a full clone; in a shallow checkout, the suites' jobs among
+`tests/trial-setups-test.mjs` proves each, made from *S* by `scripts/replay-start.mjs`'s `applySetup` (the readers'
+patch, the list, then the setup's own patch), gives its branch's tree byte for byte. That test runs on a full clone; in a shallow checkout, the suites' jobs among
 them, it says `not run:`. C's list holds step 6's hiding alone: the reading's own moves and splits stand in `C.patch`,
 not as operations by rule key as the plan's step 9 asks, since the only bases a replay comes from, `2a26bd5` and
 `cb794a4`, take that patch whole, and operations would only carry them to a base whose text differs, which no replay
 has.
 Step 9 does not touch `replay.mjs --staged`; Codex's advisory finding on it (#2132) is mended at the start of step 10:
 `--staged` takes only a commit `setups.json` on `main` names for A to D, its tree checked against the one named there,
-before the staged clone is made and in it, and never a branch's tip or another commit under `trial/692-*`.
+before the staged clone is made and in it, and never a commit taken for being a branch's tip or on its line under `trial/692-*`. Step 9 left
+a gap in the tools too, mended there in a pull request of its own: `--setup` and `--line` made a copy's start from a
+list given by `--ops` alone, and the reading made it again from `--lists`, neither applying the readers' patch nor a
+setup's own; now both take each setup's whole list of changes from `setups.json` on `main`, and `--line`, which builds
+at *S* alone, checks each copy's start against the tree named there.
 
 The reading's branch at *S* holds these changes over *S* (`git log --no-merges S..cef70df`, grouped by issue): 0811792
 (#1796's move, #2140); 977bd0e, 020275e, 0d293ee and c71f54f (#692, point 8); abffa9e (after #2109); 4f32ff7, 97fc6e0,
