@@ -2,24 +2,29 @@
 
 This branch is never merged. It holds what the trial's builds and copies may read from GitHub, recorded once on
 6 December 2026 from a session that could read it, so that the trial's own session, which has no GitHub sign-in that
-works, reads the same answers in every setup. The orchestrator chose it on #692's step 10.
+works, reads the same answers in every setup. The orchestrator chose it on #692's step 10, and widened it to every
+issue and pull request after the noise's first builds of line 593 found the lists missing.
 
 - `host/calls.jsonl`: each call the trial's tools (`scripts/replay.mjs` at `d0c40f8`) made while writing the 22 briefs
   and making the 96 copies: its arguments and its answer's body alone, with no headers, tokens or proxy details. 46
-  distinct calls, each answered alike every time it was made.
-- `host/reads/`: for each issue and pull request a brief names, its number, title, body, author and time, and the
-  owner's notes on it posted before the brief's cutoff (the start, `2026-12-06T00:30:00Z`, for the lines; the replayed
-  pull requests' own times for the issues their briefs name), each note's author, time and body alone. The replayed
-  pull requests themselves are left out. `index.json` lists them, with how many notes were kept and left.
-- `bin/gh`: the replaying `gh`. It answers a recorded call byte for byte, and a read of a recorded issue or pull request
-  (`gh api repos/HaakTuah/agent-core/issues/<n>`, `.../issues/<n>/comments`, `.../pulls/<n>` for a pull request, and
-  `gh issue view` or `gh pr view <n>`, with `--comments`); any other call fails and is added to `$GH_REPLAY_MISSES`
-  with its time, folder and arguments, so the record counts the misses by setup. It writes nothing else.
+  distinct calls, each answered alike every time it was made. Answered only where no cutoff is set.
+- `host/items.json`: every issue and pull request opened before the latest cutoff, `2026-12-06T00:30:00Z`: its number,
+  title, body, author, labels' names, when it was opened and closed, and whether it is a pull request.
+- `host/notes.json`: every note on them posted before that time, by any account: its item's number, author, time and
+  body.
+- `bin/gh`: the replaying `gh`. With `GH_REPLAY_CUTOFF` set, as each build has it, it answers from the items and notes
+  made before that cutoff, each item's state as it stood then: `gh api` reads of an item, its notes and the lists of
+  issues or pull requests (filtered by state, labels and author, paged), and `gh issue` or `gh pr` `view` and `list`,
+  with `--comments`, `--label`, `--state`, `--limit`, `--author`, `--json` and `--jq`. Without it, it answers the tools'
+  recorded calls alone. Any other call fails and is added to `$GH_REPLAY_MISSES` with its time, folder, cutoff and
+  arguments, so the record counts the misses by setup. It writes nothing else.
 - `kit/`: the scripts that write the briefs and check them against `briefs.sha256`, make the copies, and the line each
   build runs with.
 
-Its limits: time stands at each read's cutoff, so a builder sees no issue, note or pull request made after it, nor any
-item no brief names; nothing it asks of the host but these reads is answered; and nothing it writes reaches GitHub.
+Its limits: time stands at each build's cutoff for what was opened, posted and closed, but labels and edited text are
+as they were on 6 December 2026, not as at the cutoff; an issue closed and opened again reads by its last close; a
+pull request's merge, reviews, checks and files are not recorded; searches, other repositories and every write are
+not answered; and nothing a build writes reaches GitHub.
 
-Use: put `bin/` first on `PATH`, set `GH_REPLAY_DIR` to this branch's `host/` and `GH_REPLAY_MISSES` to a file outside
-every copy.
+Use: put `bin/` first on `PATH`, set `GH_REPLAY_DIR` to this branch's `host/`, `GH_REPLAY_MISSES` to a file outside
+every copy, and, for a build, `GH_REPLAY_CUTOFF` to its brief's cutoff (`kit/build-command.md`).

@@ -1,35 +1,58 @@
 #!/usr/bin/env node
-// The trial's recorded host (#692, point 13, phase B): a gh that answers only what was recorded from GitHub on
+// The trial's recorded host (#692, point 13, phase B): a gh that answers only from what was recorded from GitHub on
 // 6 December 2026, and fails on any other call, logging it as a miss. It writes nothing anywhere but the miss log.
-//   GH_REPLAY_DIR     the folder holding calls.jsonl (the tools' calls, their arguments and answers) and reads/
-//                     (each issue's or pull request's text and the owner's notes before its cutoff, by number)
-//   GH_REPLAY_MISSES  the file each miss is added to, one JSON line: its time, folder and arguments
+//   GH_REPLAY_DIR     the folder holding calls.jsonl (the tools' calls, their arguments and answers), items.json and
+//                     notes.json (every issue and pull request and every note on them, as recorded)
+//   GH_REPLAY_CUTOFF  set for a build: the brief's cutoff. Only items and notes made before it are answered, an item's
+//                     state as it stood then; the tools' calls are not answered. Unset, for the tools: only their
+//                     recorded calls are answered, byte for byte.
+//   GH_REPLAY_MISSES  the file each miss is added to, one JSON line: its time, folder, cutoff and arguments
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const args = process.argv.slice(2);
 const dir = process.env.GH_REPLAY_DIR;
+const cutoff = process.env.GH_REPLAY_CUTOFF;
 const REPO = "HaakTuah/agent-core";
 
 function miss(why) {
-  try { fs.appendFileSync(process.env.GH_REPLAY_MISSES, JSON.stringify({ at: new Date().toISOString(), cwd: process.cwd(), args, why }) + "\n"); } catch {}
+  try {
+    fs.appendFileSync(process.env.GH_REPLAY_MISSES, JSON.stringify({ at: new Date().toISOString(), cwd: process.cwd(), cutoff: cutoff ?? null, args, why }) + "\n");
+  } catch {}
   process.stderr.write(`gh (the trial's recorded host): not recorded, ${why}: gh ${args.join(" ")}\n`);
   process.exit(1);
 }
 if (!dir) miss("GH_REPLAY_DIR is not set");
 
-// 1. A call the tools made, answered as it was, byte for byte.
-const calls = new Map();
-for (const l of fs.readFileSync(path.join(dir, "calls.jsonl"), "utf8").split("\n").filter(Boolean)) {
-  const c = JSON.parse(l);
-  const key = JSON.stringify(c.args);
-  if (!calls.has(key)) calls.set(key, c);
+// The tools: their recorded calls alone.
+if (!cutoff) {
+  for (const l of fs.readFileSync(path.join(dir, "calls.jsonl"), "utf8").split("\n").filter(Boolean)) {
+    const c = JSON.parse(l);
+    if (JSON.stringify(c.args) === JSON.stringify(args)) { process.stdout.write(c.out); process.exit(c.code ?? 0); }
+  }
+  miss("no recorded answer");
 }
-const exact = calls.get(JSON.stringify(args));
-if (exact) { process.stdout.write(exact.out); process.exit(exact.code ?? 0); }
+if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u.test(cutoff)) miss("GH_REPLAY_CUTOFF is not a UTC time");
 
-// 2. A read of an issue's or a pull request's text or notes that a brief names.
-const read = n => { try { return JSON.parse(fs.readFileSync(path.join(dir, "reads", `${Number(n)}.json`), "utf8")); } catch { return null; } };
+// A build: the snapshot up to its cutoff.
+const items = JSON.parse(fs.readFileSync(path.join(dir, "items.json"), "utf8")).filter(i => i.created_at < cutoff)
+  .map(i => ({ ...i, closed_at: i.closed_at && i.closed_at < cutoff ? i.closed_at : null }));
+const byNumber = new Map(items.map(i => [i.number, i]));
+let allNotes = null;
+const notesOf = n => (allNotes ??= JSON.parse(fs.readFileSync(path.join(dir, "notes.json"), "utf8")).filter(c => c.created_at < cutoff)).filter(c => c.number === n);
+const sameRepo = r => r.toLowerCase() === REPO.toLowerCase();
+
+// GitHub's REST shapes, holding only what was recorded.
+const restItem = i => ({ number: i.number, title: i.title, body: i.body, user: { login: i.user.login }, labels: i.labels.map(name => ({ name })),
+  state: i.closed_at ? "closed" : "open", created_at: i.created_at, closed_at: i.closed_at, html_url: `https://github.com/${REPO}/${i.pull ? "pull" : "issues"}/${i.number}`,
+  ...(i.pull ? { pull_request: { html_url: `https://github.com/${REPO}/pull/${i.number}` } } : {}) });
+const restNote = c => ({ user: { login: c.user.login }, created_at: c.created_at, body: c.body });
+// gh's --json shapes.
+const ghField = (i, f) => ({ number: i.number, title: i.title, body: i.body, author: { login: i.user.login }, labels: i.labels.map(name => ({ name })),
+  state: i.closed_at ? "CLOSED" : "OPEN", createdAt: i.created_at, closedAt: i.closed_at, url: restItem(i).html_url, isPullRequest: i.pull,
+  comments: f === "comments" ? notesOf(i.number).map(c => ({ author: { login: c.user.login }, body: c.body, createdAt: c.created_at })) : undefined })[f];
+const KNOWN = new Set(["number", "title", "body", "author", "labels", "state", "createdAt", "closedAt", "url", "comments", "isPullRequest"]);
+
 function print(value, jq) {
   if (!jq) { process.stdout.write(JSON.stringify(value, null, 2) + "\n"); process.exit(0); }
   const run = spawnSync("jq", ["-r", jq], { input: JSON.stringify(value), encoding: "utf8" });
@@ -37,33 +60,75 @@ function print(value, jq) {
   process.stdout.write(run.stdout); process.stderr.write(run.stderr ?? "");
   process.exit(run.status ?? 1);
 }
-if (args[0] === "api") {
-  let p = null, jq = null;
-  for (let i = 1; i < args.length; i++) {
-    const a = args[i];
-    if (a === "--jq" || a === "-q") jq = args[++i];
-    else if (a.startsWith("--jq=")) jq = a.slice(5);
-    else if (a === "--paginate" || a === "--slurp" || a === "--silent") continue;
-    else if (a.startsWith("-")) miss(`the option ${a} is not answered here`);
-    else if (p === null) p = a;
-    else miss("more than one path");
+function options(list, flags, valued) {
+  const o = { _: [] };
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i], eq = a.indexOf("=");
+    const name = a.startsWith("--") && eq > 0 ? a.slice(0, eq) : a;
+    if (valued.includes(name)) { const v = eq > 0 && a.startsWith("--") ? a.slice(eq + 1) : list[++i]; (o[name] ??= []).push(v); }
+    else if (flags.includes(name)) o[name] = true;
+    else if (a.startsWith("-")) miss(`the option ${name} is not answered here`);
+    else o._.push(a);
   }
-  const m = /^\/?repos\/([^/]+\/[^/]+)\/(issues|pulls)\/(\d+)(\/comments)?(\?(.*))?$/u.exec(p ?? "");
-  if (!m || m[1].toLowerCase() !== REPO.toLowerCase()) miss("no recorded read for this path");
-  const r = read(m[3]);
-  if (!r || (m[2] === "pulls" && !r.item.pull)) miss("no recorded read for this number");
-  const page = Number(new URLSearchParams(m[6] ?? "").get("page") ?? 1);
-  print(m[4] ? (page > 1 ? [] : r.notes) : r.item, jq);
+  if ((o["-R"] ?? o["--repo"] ?? [REPO]).some(r => !sameRepo(r))) miss("another repository");
+  return o;
 }
-if ((args[0] === "issue" || args[0] === "pr") && args[1] === "view" && /^#?\d+$/u.test(args[2] ?? "")) {
-  const rest = args.slice(3).filter(a => a !== "--repo" && a !== REPO && a !== "-R");
-  const comments = rest.some(a => a === "--comments" || a === "-c");
-  if (rest.some(a => a !== "--comments" && a !== "-c")) miss("an option of view is not answered here");
-  const r = read(args[2].replace("#", ""));
-  if (!r || (args[0] === "pr" && !r.item.pull)) miss("no recorded read for this number");
-  const out = [`title:\t${r.item.title}`, `author:\t${r.item.user.login}`, `number:\t${r.item.number}`, "--", r.item.body, ""];
-  if (comments) for (const c of r.notes) out.push("--", `author:\t${c.user.login}`, `at:\t${c.created_at}`, "--", c.body, "");
+function pickJson(list, fields, jq) {
+  const want = fields.split(",").map(f => f.trim());
+  if (want.some(f => !KNOWN.has(f))) miss(`a --json field not recorded: ${want.filter(f => !KNOWN.has(f)).join(",")}`);
+  const rows = list.map(i => Object.fromEntries(want.map(f => [f, ghField(i, f)])));
+  return rows;
+}
+function filter(list, labels, state) {
+  return list.filter(i => (state === "all" || (state === "closed") === Boolean(i.closed_at)) && labels.every(l => i.labels.includes(l)));
+}
+
+if (args[0] === "api") {
+  const o = options(args.slice(1), ["--paginate", "--slurp", "--silent"], ["--jq", "-q", "-X", "--method", "-H", "--header"]);
+  const method = (o["-X"] ?? o["--method"] ?? ["GET"])[0].toUpperCase();
+  if (method !== "GET") miss("only reads are answered");
+  if (o._.length !== 1) miss("one path is asked");
+  const jq = (o["--jq"] ?? o["-q"] ?? [])[0];
+  const [p, q = ""] = o._[0].replace(/^\//u, "").split("?");
+  const params = new URLSearchParams(q);
+  const page = Number(params.get("page") ?? 1), per = Math.min(Number(params.get("per_page") ?? 30), 100);
+  const pageOf = list => (o["--paginate"] ? list : list.slice((page - 1) * per, page * per));
+  let m;
+  if ((m = /^repos\/([^/]+\/[^/]+)\/(issues|pulls)\/(\d+)(\/comments)?$/u.exec(p)) && sameRepo(m[1])) {
+    const i = byNumber.get(Number(m[3]));
+    if (!i || (m[2] === "pulls" && !i.pull)) miss("no such item before the cutoff");
+    print(m[4] ? pageOf(notesOf(i.number).map(restNote)) : restItem(i), jq);
+  }
+  if ((m = /^repos\/([^/]+\/[^/]+)\/(issues|pulls)$/u.exec(p)) && sameRepo(m[1])) {
+    for (const k of params.keys()) if (!["state", "labels", "per_page", "page", "sort", "direction", "creator"].includes(k)) miss(`the query ${k} is not answered here`);
+    let list = filter(items.filter(i => m[2] === "issues" || i.pull), (params.get("labels") ?? "").split(",").filter(Boolean), params.get("state") ?? "open");
+    if (params.get("creator")) list = list.filter(i => i.user.login.toLowerCase() === params.get("creator").toLowerCase());
+    list.sort((a, b) => (params.get("direction") === "asc" ? 1 : -1) * a.created_at.localeCompare(b.created_at));
+    print(pageOf(list).map(restItem), jq);
+  }
+  miss("no recorded read for this path");
+}
+if ((args[0] === "issue" || args[0] === "pr") && args[1] === "view") {
+  const o = options(args.slice(2), ["--comments", "-c"], ["-R", "--repo", "--json", "--jq", "-q"]);
+  if (o._.length !== 1 || !/^#?\d+$/u.test(o._[0])) miss("view takes one number here");
+  const i = byNumber.get(Number(o._[0].replace("#", "")));
+  if (!i || (args[0] === "pr" && !i.pull)) miss("no such item before the cutoff");
+  if (o["--json"]) print(pickJson([i], o["--json"][0])[0], (o["--jq"] ?? o["-q"] ?? [])[0]);
+  const out = [`title:\t${i.title}`, `state:\t${i.closed_at ? "CLOSED" : "OPEN"}`, `author:\t${i.user.login}`, `labels:\t${i.labels.join(", ")}`, `number:\t${i.number}`, "--", i.body, ""];
+  if (o["--comments"] || o["-c"]) for (const c of notesOf(i.number)) out.push("--", `author:\t${c.user.login}`, `at:\t${c.created_at}`, "--", c.body, "");
   process.stdout.write(out.join("\n"));
+  process.exit(0);
+}
+if ((args[0] === "issue" || args[0] === "pr") && args[1] === "list") {
+  const o = options(args.slice(2), [], ["-R", "--repo", "--json", "--jq", "-q", "--label", "-l", "--state", "-s", "--limit", "-L", "--author", "-A"]);
+  if (o._.length) miss("list takes no words here");
+  let list = filter(items.filter(i => (args[0] === "pr") === i.pull), [...(o["--label"] ?? []), ...(o["-l"] ?? [])].flatMap(l => l.split(",")),
+    (o["--state"] ?? o["-s"] ?? ["open"])[0] === "merged" ? "closed" : (o["--state"] ?? o["-s"] ?? ["open"])[0]);
+  const author = (o["--author"] ?? o["-A"] ?? [])[0];
+  if (author) list = list.filter(i => i.user.login.toLowerCase() === author.toLowerCase());
+  list = list.sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, Number((o["--limit"] ?? o["-L"] ?? [30])[0]));
+  if (o["--json"]) print(pickJson(list, o["--json"][0]), (o["--jq"] ?? o["-q"] ?? [])[0]);
+  process.stdout.write(list.map(i => [i.number, i.closed_at ? "CLOSED" : "OPEN", i.title, i.labels.join(", "), i.created_at].join("\t")).join("\n") + (list.length ? "\n" : ""));
   process.exit(0);
 }
 miss("no recorded answer");
