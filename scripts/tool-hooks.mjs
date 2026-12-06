@@ -478,14 +478,41 @@ function plainAt(words, heads, i, sub, moved, quiet) {
 // (whether a part's `gh api` makes a commit on the host from contents it gives, which no commit here holds, so the hook
 // never reads them: a route of a file's contents or of git's objects with a field, an input or a method that writes
 // (gh posts where a field is given, save with `-X GET`), or a GraphQL query that commits on a branch; such a command
-// pushes (pushesOf), and is no plain one)
+// pushes (pushesOf), and is no plain one. The route is read as the host does: its scheme and host off, `//` and `./`
+// collapsed, its escapes decoded, in any case, a repository by its number too (`repositories/N`); one the shell fills
+// or a pattern may be any; a GraphQL query not written out in the command (from a file, the input or a fill) may
+// commit; and `gh repo create --push` pushes what is here)
 const HOSTED = "a `gh api` call that makes a commit on the host from contents no commit here holds, which the hook never reads (commit them here and push them instead)";
-const HOST_ROUTE = /^\/?repos\/[^/]+\/[^/]+\/(?:contents(?:\/|$|\?)|git\/(?:blobs|trees|commits|tags)(?:\/|$|\?))/u;
+const HOST_ROUTE = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)\/(?:contents(?:\/|$|\?)|git\/(?:blobs|trees|commits|tags)(?:\/|$|\?))/iu;
+const API_VALUED = /^(?:-[XfFHtqp]|--(?:method|field|raw-field|header|template|jq|preview|input|hostname|cache))$/u;
+const routeOf = x => {
+  let r = x;
+  for (let n = 0; n < 4 && /%[\da-f]{2}/iu.test(r); n++) try { r = decodeURIComponent(r); } catch { break; }
+  r = r.replace(/^[a-z][\w+.-]*:\/\/[^/]*/iu, "").replace(/^(?:[\w-]+\.)*github\.com(?::\d+)?(?=\/)/iu, "");
+  return r.split("/").filter(s => s !== "" && s !== ".").join("/").replace(/^api\/v3\//iu, "");
+};
+// (whether a route's text before its first fill or pattern already fixes what it reaches to no file's contents nor
+// git's objects: its kind written out in full, `repos/o/r/issues/$N` or `user/$X`, never `repos/$R/pulls`)
+const kindFixed = prefix => {
+  const r = routeOf(prefix), segs = r ? r.split("/") : [], whole = /\/$/u.test(prefix) || !r ? segs : segs.slice(0, -1);
+  const kind = /^repos$/iu.test(whole[0] ?? "") ? whole[3] : /^repositories$/iu.test(whole[0] ?? "") ? whole[2] : whole.length && !/^graphql$/iu.test(whole[0]) ? "" : undefined;
+  return kind !== undefined && !/^(?:contents|git)$/iu.test(kind) && !whole.includes("..");
+};
 const hostCommits = words => words.some((w, i) => {
-  if (nameOf(w) !== "gh" || words[i + 1] !== "api") return false;
+  if (nameOf(w) !== "gh") return false;
+  if (words[i + 1] === "repo" && words[i + 2] === "create") return words.slice(i + 3).some(x => /^--push(?:=|$)/u.test(x));
+  if (words[i + 1] !== "api") return false;
   const rest = words.slice(i + 2), method = rest.flatMap((x, k) => /^(?:-X|--method)$/u.test(x) ? [rest[k + 1] ?? ""] : /^(?:-X|--method=)(.+)$/u.exec(x)?.slice(1) ?? []).at(-1);
   const writes = method !== undefined ? !/^get$/iu.test(method) : rest.some(x => /^(?:-[fF]|--(?:raw-)?field(?:=|$)|--input(?:=|$))/u.test(x));
-  return (rest.some(x => HOST_ROUTE.test(x)) && writes) || (rest.includes("graphql") && rest.some(x => readsAs(x).some(t => /createCommitOnBranch/u.test(t))));
+  const route = rest.find((x, k) => !x.startsWith("-") && !API_VALUED.test(rest[k - 1] ?? "")) ?? "";
+  const read = routeOf(route), at = route.search(/[$`*?[]/u), loose = /(?:^|\/)\.\.(?:\/|$)/u.test(read) || (at >= 0 && !kindFixed(route.slice(0, at)));
+  if (/^graphql$/iu.test(read)) {
+    const given = rest.flatMap((x, k) => /^(?:-[fF]|--(?:raw-)?field)$/u.test(x) ? [rest[k + 1] ?? ""] : /^(?:-[fF]|--(?:raw-)?field=)(.+)$/u.exec(x)?.slice(1) ?? []);
+    const query = given.filter(x => /^query=/u.test(x)).map(x => x.slice(6));
+    return rest.some(x => /^--input(?:=|$)/u.test(x)) || query.some(q => q.startsWith("@") || /[$`]/u.test(q)) || query.some(q => readsAs(q).some(t => /createCommitOnBranch/iu.test(t)))
+      || rest.some(x => readsAs(x).some(t => /createCommitOnBranch/iu.test(t)));
+  }
+  return writes && (loose || HOST_ROUTE.test(read));
 });
 // (git's command word, plain: none, one of PLAIN_SUBS, or one not git's own, which only an alias or a program an
 // earlier command set up can take, as pushesIn reads it)
@@ -542,7 +569,17 @@ const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?
 const pushesAll = parts => {
   const vars = varsOf(parts), open = [];
   let moved = false;
-  return parts.some(words => { moved ||= leads(words); return pushesIn(words, moved, vars) || substitutedPush(words, open, vars); });
+  return parts.some(words => { moved ||= leads(words) || keptMove(words); return pushesIn(words, moved, vars) || substitutedPush(words, open, vars); });
+};
+// (whether a part moves to a folder the shell keeps, which the hook cannot see: `cd -`, `cd ~-/…`, `pushd +1`, `popd`,
+// and `pushd` alone, which swaps the two on top of the stack)
+const keptMove = words => {
+  const heads = headsOf(words);
+  return words.some((w, i) => {
+    if (heads[i] !== i || !MOVES.has(w)) return false;
+    const to = words.find((x, j) => heads[j] === i && j > i && redirectAt(words, j) === undefined && !/^-[LPe@]+$/u.test(x));
+    return w === "popd" || (to === undefined ? w === "pushd" : /^(?:[+-]\d*|~[-+\d])/u.test(to));
+  });
 };
 // (a word the shell fills that stands as a command's word, or as the first word eval runs)
 const filledHead = (words, heads, i) => (heads[i] === i || (heads[i - 1] === i - 1 && words[i - 1] === "eval")) && bareFilled(words[i]);
@@ -704,7 +741,7 @@ const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[
 // in some reading, git's exec path by name, a path part `git` or `git-…`, or a pattern or braces in a folder part, or
 // in a last part that may be `git` or `git-core` (`*` alone is no such part: `dist/*`). A move, a link, a copy or a
 // mount must name its source, so none is listed; a folder a command before this one left is read by pushFile: one the
-// shell keeps (`~-`, `~+`, `~1`), and the folder the command starts in where that may be git's own (startsOwn))
+// shell keeps (`~-`, `~+`, `~1`, and any a move to one led to: keptMove), and the folder the command starts in where that may be git's own (startsOwn))
 const FILL = /\$[\w{(@*#?!$-]|`/u;
 const dirPart = (p, k, ps) => (/^git(?:-|$)/iu.test(p) ? ps.length > 1 || p.toLowerCase() !== "git"
   : /(?<!\\)[*?[{]/u.test(p) && (k < ps.length - 1 || (!/^\*+$/u.test(p) && couldBeGit(p, ["git", "git-core"]))));
@@ -2397,7 +2434,9 @@ function hooksOf(top, common) {
 const COMMIT_HOOKS = ["pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit", "post-rewrite",
   "post-index-change", "reference-transaction", "pre-auto-gc", "post-checkout", "post-merge", "applypatch-msg", "pre-applypatch",
   "post-applypatch", "pre-rebase"];
-const SET_RUNS = "^(core\\.fsmonitor|commit\\.gpgsign|tag\\.gpgsign|filter\\..+\\.(clean|smudge|process)|trailer\\..+\\.(cmd|command)|merge\\..+\\.driver|diff\\..+\\.(textconv|command)|diff\\.external)$";
+const SET_RUNS = "^(core\\.fsmonitor|commit\\.gpgsign|tag\\.gpgsign|filter\\..+\\.(clean|smudge|process)|trailer\\..+\\.(cmd|command)|merge\\..+\\.driver|diff\\..+\\.(textconv|command)|diff\\.external"
+  + "|core\\.editor|sequence\\.editor|gpg\\.(.+\\.)?program|log\\.showsignature|merge\\.verifysignatures|interactive\\.difffilter|submodule\\.recurse"
+  + "|core\\.sshcommand|core\\.askpass|credential\\.(.+\\.)?helper|remote\\..+\\.receivepack|push\\.gpgsign)$";
 // (what each git step may run as it runs: the hooks of its own, and the kinds of setting it reads, `index` (a program
 // that watches the index, a filter that cleans), `watch` (that program alone), `tree` (a filter that smudges, a merge's
 // driver), `diff` (a diff's program or text conversion), `makes` (a trailer's command, signing) and `tags` (a tag's
@@ -2416,49 +2455,99 @@ const STEP_RUNS = new Map(/** @type {[string, string[][]][]} */ ([...["add", "st
 STEP_RUNS.set("pull", ["fetch", "merge", "rebase"].map(v => STEP_RUNS.get(v)).reduce(([h, k], [h2, k2]) => [[...h, ...h2], [...k, ...k2]], [[], []]));
 const STILL = new Set(["push", "config", "rev-parse", "describe", "ls-files", "ls-remote", "rev-list", "merge-base", "reflog", "show-ref", "for-each-ref",
   "shortlog", "version", "help", "cat-file", "var", "check-ignore", "name-rev", "count-objects"]);
-const ALL = [COMMIT_HOOKS, ["index", "watch", "tree", "diff", "makes", "tags"]];
+const ALL = [COMMIT_HOOKS, ["index", "watch", "tree", "diff", "makes", "tags", "edits", "verifies", "patches", "recurses"]];
 const WATCHES = new Set(["ls-files"]);
 const REFRESHES = new Map([["describe", /^--(?:dirty|broken)(?:=.*)?$/u], ["ls-files", /^(?:-[A-Za-ce-ln-z]*[md][A-Za-z]*|--modified|--deleted)$/u]]);
 // (a step's own reading by its words past its command word: a rebase that stops for its own commands, a pick or a
 // revert that edits (a revert does unless told not to), runs a commit's first hook too; a branch or a tag that only
-// lists (no word but its options, or a list's option) runs none; a tag that signs or verifies runs a signing program)
+// lists (no word but its options, or a list's option) runs none; a tag that signs or verifies runs a signing program.
+// And the kinds its words add: `edits` where it opens an editor (a rebase's list, a pick, revert or merge that edits, a
+// branch's description, a tag that annotates with no message given), `verifies` where it checks signatures (`logs` and
+// `merges` where a setting may ask it to), `patches` where it shows its changes to choose from (`-p`, `add -i`), and
+// `recurses` where it may run in each submodule (`checks` where a setting may ask it to). Any other word, an alias
+// among them, may run anything: all of them, and `aliased` (the fourth))
 const LISTS = /^(?:--list|-l|--show-current|-n\d*)$/u, SIGNS = /^(?:-[A-Za-z]*[suv]|--sign|--local-user(?:=.*)?|--verify)$/u;
+const PATCHES = new Set(["add", "checkout", "reset", "stash", "restore", "commit"]), CHECKS = new Set(["checkout", "switch", "pull", "reset", "restore", "fetch", "merge", "rebase", "push", "grep", "ls-files"]);
 function stepRuns(verb, args) {
-  if (STILL.has(verb)) return args.some(a => REFRESHES.get(verb)?.test(a)) ? [[I], ["index"], false] : [[], WATCHES.has(verb) ? ["watch"] : [], false];
+  const more = [...(args.some(a => /^--recurse-submodules(?:=(?!no$).*)?$/u.test(a)) || verb === "submodule" ? ["recurses"] : CHECKS.has(verb) ? ["checks"] : []),
+    ...(PATCHES.has(verb) && args.some(a => /^(?:-[A-Za-z]*p[A-Za-z]*|--patch(?:=.*)?)$/u.test(a) || (verb === "add" && /^(?:-[A-Za-z]*i[A-Za-z]*|--interactive)$/u.test(a))) ? ["patches"] : [])];
+  if (STILL.has(verb)) return args.some(a => REFRESHES.get(verb)?.test(a)) ? [[I], ["index", ...more], false] : [[], [...(WATCHES.has(verb) ? ["watch"] : []), ...more], false];
   const set = STEP_RUNS.get(verb);
-  if (!set) return [...ALL, true];
+  if (!set) return [...ALL, false, true];
   const [hooks, kinds] = set, edit = (verb === "rebase" && args.some(a => /^(?:-[A-Za-z]*[ix]|--interactive|--exec(?:=.*)?)$/u.test(a)))
     || (["cherry-pick", "revert"].includes(verb) && args.some(a => /^(?:-[A-Za-z]*e|--edit)$/u.test(a))) || (verb === "revert" && !args.includes("--no-edit"));
-  if ((verb === "branch" || verb === "tag") && (args.some(a => LISTS.test(a)) || args.every(a => a.startsWith("-")))) return [[], [], false];
-  return [edit ? ["pre-commit", ...hooks] : hooks, kinds, verb === "tag" && args.some(a => SIGNS.test(a))];
+  const editor = edit || (verb === "merge" && args.some(a => /^(?:-e|--edit)$/u.test(a))) || (verb === "branch" && args.includes("--edit-description"))
+    || (verb === "tag" && args.some(a => /^(?:-[A-Za-z]*[as]|--annotate|--sign)$/u.test(a)) && !args.some(a => /^(?:-[A-Za-z]*[mF]|--message|--file)/u.test(a)));
+  const checks = ["log", "show"].includes(verb) ? "logs" : ["merge", "pull"].includes(verb) ? "merges" : null;
+  if (editor) more.push("edits");
+  if (checks) more.push(args.some(a => /^--(?:show-signature|verify-signatures)$/u.test(a)) ? "verifies" : checks);
+  if (!editor && (verb === "branch" || verb === "tag") && (args.some(a => LISTS.test(a)) || args.every(a => a.startsWith("-")))) return [[], more, false];
+  return [edit ? ["pre-commit", ...hooks] : hooks, [...kinds, ...more], verb === "tag" && args.some(a => SIGNS.test(a))];
 }
 const OFF = /^(?:false|no|off|0|)$/iu, ON = /^(?:true|yes|on|1)$/iu;
 const STEPS = new Set([...TREE_SUBS, "am", "config", "worktree", "submodule"]);
 const runnable = p => { try { const s = fs.statSync(p); return s.isFile() && (process.platform === "win32" || (s.mode & 0o111) !== 0); } catch { return false; } };
-function commitRuns(root, made, hooks, runs) {
-  const set = setOf(root), has = k => runs.kinds.includes(k);
+function commitRuns(root, made, hooks, runs, set, common) {
+  const has = k => runs.kinds.includes(k);
   const signs = made.signs || runs.signs || (has("makes") && ON.test(set.get("commit.gpgsign") ?? "")) || (has("tags") && ON.test(set.get("tag.gpgsign") ?? ""));
-  return [[made.edits, "an editor"], [runs.hooks.some(h => runnable(path.join(hooks, h))), "a hook"], ...settingsRun(set, has), [signs, "a program that signs"]]
+  return [[made.edits, "an editor"], [runs.hooks.some(h => runnable(path.join(hooks, h))), "a hook"], ...settingsRun(set, has),
+    [(has("recurses") || (has("checks") && ON.test(set.get("submodule.recurse") ?? ""))) && submoduleHooks(common), "a submodule's own hook"],
+    [signs, "a program that signs"], [runs.aliased, "a word after git that is not git's own (an alias, or a program git finds by its name), which may run anything"]]
     .flatMap(([on, what]) => on ? [what] : []);
 }
-// (the programs the repository's settings run at the steps of the kinds `has` holds, each with what it is)
+// (the programs the repository's settings run at the steps of the kinds `has` holds, each with what it is: an editor, a
+// program that checks signatures and a filter of the changes shown where the repository itself sets them (`own`), as
+// any user's own may)
 function settingsRun(set, has) {
-  const keys = [...set.keys()], monitor = set.get("core.fsmonitor") ?? "";
+  const keys = [...set.keys()], monitor = set.get("core.fsmonitor") ?? "", own = re => set.own.find(e => re.test(e.key))?.key;
   const filter = ends => keys.some(k => k.startsWith("filter.") && ends.some(e => k.endsWith(`.${e}`)));
+  const checks = has("verifies") || (has("logs") && ON.test(set.get("log.showsignature") ?? "")) || (has("merges") && ON.test(set.get("merge.verifysignatures") ?? ""));
   return [[(has("index") || has("watch")) && !OFF.test(monitor) && !ON.test(monitor), "a program that watches the index"],
     [(has("index") && filter(["clean", "process"])) || (has("tree") && filter(["smudge", "process"])), "a filter"],
     [has("tree") && keys.some(k => /^merge\..+\.driver$/u.test(k)), "a merge's driver"],
     [has("diff") && keys.some(k => k.startsWith("diff.")), "a diff's program"],
-    [has("makes") && keys.some(k => k.startsWith("trailer.")), "a trailer's command"]];
+    [has("makes") && keys.some(k => k.startsWith("trailer.")), "a trailer's command"],
+    ...[[has("edits"), /^(?:core|sequence)\.editor$/u], [checks, /^gpg\.(?:.+\.)?program$/u], [has("patches"), /^interactive\.difffilter$/u]]
+      .map(([on, re]) => [on && own(re), `the program the repository's settings name at ${own(re)}`])];
 }
-// (the settings of SET_RUNS as the repository stands, each key's last value, the hook's own settings aside)
-function setOf(root) {
-  const r = git(root, ["config", "--show-scope", "--get-regexp", SET_RUNS]), set = new Map();
-  for (const line of r.status === 0 ? r.stdout.split("\n") : []) {
-    const [scope, ...rest] = line.split("\t"), entry = rest.join("\t"), cut = entry.indexOf(" ");
-    if (scope && scope !== "command" && entry) set.set(entry.slice(0, cut < 0 ? entry.length : cut).toLowerCase(), cut < 0 ? "" : entry.slice(cut + 1));
+// (whether a submodule of the repository holds a hook that may run, in its own git folder under `modules`, or sets
+// its hooks' folder elsewhere; 64 folders read at most, past which one may)
+function submoduleHooks(common) {
+  const queue = [path.join(common, "modules")];
+  for (let n = 0; queue.length; n++) {
+    if (n > 64) return true;
+    const at = queue.shift(), names = entriesOf(at);
+    if (names.includes("hooks") && entriesOf(path.join(at, "hooks")).some(h => !h.endsWith(".sample") && runnable(path.join(at, "hooks", h)))) return true;
+    if (names.includes("config") && /hookspath/iu.test((() => { try { return fs.readFileSync(path.join(at, "config"), "utf8"); } catch { return ""; } })())) return true;
+    if (names.includes("modules")) queue.push(path.join(at, "modules"));
+    queue.push(...names.filter(d => !["hooks", "modules", "objects", "refs", "logs", "info"].includes(d) && fs.statSync(path.join(at, d), { throwIfNoEntry: false })?.isDirectory()).map(d => path.join(at, d)));
   }
-  return set;
+  return false;
+}
+// (what a push runs that the repository itself names (`own`), which may commit before its refs go: a program for ssh,
+// for a password, for the receiving end of a remote on this machine, a credential helper given as a command or a path
+// (a helper of git's or the system's by its name passes), and a program that signs where the push signs; each by its key)
+const SENDS = [[/^core\.(?:sshcommand|askpass)$/u, () => true], [/^remote\..+\.receivepack$/u, () => true],
+  [/^credential\.(?:.+\.)?helper$/u, v => /^\s*!|[\\/]/u.test(v)]];
+const sendsOf = set => [...new Set([...set.own.filter(e => SENDS.some(([re, runs]) => re.test(e.key) && runs(e.value))).map(e => e.key),
+  ...(!OFF.test(set.get("push.gpgsign") ?? "") ? set.own.filter(e => /^gpg\.(?:.+\.)?program$/u.test(e.key)).map(e => e.key) : [])])];
+// (the settings a pattern matches as the repository stands, the hook's own settings aside, as `git config -z` gives
+// them, so a key or a path with a space in it is read whole: each with its scope, the file it comes from, its key in
+// lower case and its value, a key with none `true`)
+function configOf(root, pattern, ...options) {
+  const r = git(root, ["config", "-z", ...options, "--show-origin", "--show-scope", "--get-regexp", pattern]), fields = r.status === 0 ? r.stdout.split("\0") : [], out = [];
+  for (let k = 0; k + 2 < fields.length; k += 3) {
+    const [scope, origin, entry] = fields.slice(k, k + 3), cut = entry.indexOf("\n");
+    if (scope && scope !== "command") out.push({ scope, origin, key: (cut < 0 ? entry : entry.slice(0, cut)).toLowerCase(), value: cut < 0 ? "true" : entry.slice(cut + 1) });
+  }
+  return out;
+}
+// (the settings of SET_RUNS as the repository stands, each key's last value, and, as `own`, every value the repository
+// itself sets, in its own configuration or a file that includes (its scope `local` or `worktree`): a user's own
+// settings, a credential helper of their system among them, are theirs, never the project's)
+function setOf(root) {
+  const entries = configOf(root, SET_RUNS), set = new Map(entries.map(e => [e.key, e.value]));
+  return Object.assign(set, { own: entries.filter(e => e.scope === "local" || e.scope === "worktree") });
 }
 const entriesOf = folder => { try { return fs.readdirSync(folder); } catch { return []; } };
 // (whether a step may change what the repository runs: its hooks' folder, or a hook in it, in the work tree, outside
@@ -2470,14 +2559,11 @@ function changeable(root, hooks, top, dirs) {
   return inTree(hooks) || entriesOf(hooks).some(name => inTree(path.join(hooks, name))) || includesOf(root).some(i => i.branch || i.at === null || inTree(i.at));
 }
 // (each file the configuration includes, the hook's own settings aside: whether a branch includes it, and where it
-// lies, read from the file that includes it, or null where the hook cannot read that, a file's name git quotes among
-// them)
+// lies, read from the file that includes it, or null where the hook cannot read that (one from no file))
 function includesOf(root) {
-  const r = git(root, ["config", "--type=path", "--show-origin", "--show-scope", "--get-regexp", INCLUDES]);
-  const lines = (r.status === 0 ? r.stdout.split("\n") : []).map(l => l.split("\t")).filter(([scope, , entry]) => scope && scope !== "command" && entry);
-  return lines.map(([, origin, entry]) => {
-    const cut = entry.indexOf(" "), file = /^file:([^"].*)$/su.exec(origin)?.[1];
-    return { branch: /^includeif\.onbranch:/iu.test(entry), at: file ? path.resolve(root, path.dirname(file), entry.slice(cut + 1)) : null };
+  return configOf(root, INCLUDES, "--type=path").map(({ origin, key, value }) => {
+    const file = /^file:(.+)$/su.exec(origin)?.[1];
+    return { branch: /^includeif\.onbranch:/iu.test(key), at: file ? path.resolve(root, path.dirname(file), value) : null };
   });
 }
 // (whether a path lies in the work tree, outside git's own folders, or passes on its way through a link that does, a
@@ -2519,10 +2605,10 @@ function writesIncluded(root, parts, at) {
 // (git's steps in a command that may commit for themselves or change what a commit runs, what its steps may run
 // (stepRuns), and whether it pushes; read only where it names git)
 function stepsIn(text) {
-  if (!text.includes("git")) return { steps: false, pushes: false, runs: { hooks: [], kinds: [], signs: false }, parts: [] };
+  if (!text.includes("git")) return { steps: false, pushes: false, runs: { hooks: [], kinds: [], signs: false, aliased: false }, parts: [] };
   const read = joined(text), parts = partsRead(read, read !== text), gits = parts.flatMap(words => gitsOf(words).map(o => [words, o]));
   const each = gits.flatMap(([words, o]) => o.next === undefined ? [] : [stepRuns(o.next, words.slice(o.end + 1))]);
-  const runs = { hooks: each.flatMap(r => r[0]), kinds: each.flatMap(r => r[1]), signs: each.some(r => r[2]) };
+  const runs = { hooks: each.flatMap(r => r[0]), kinds: each.flatMap(r => r[1]), signs: each.some(r => r[2]), aliased: each.some(r => r[3] === true) };
   return { steps: gits.some(([words, o]) => stepAt(words, o)), pushes: pushesAll(parts), runs, parts };
 }
 // (a git whose next word is one of STEPS or not git's own, or a branch it renames or copies, which may move the
@@ -2531,23 +2617,26 @@ const branchMoves = w => (/^-[A-Za-z]+$/u.test(w) && /[mMcC]/u.test(w)) || (w.le
 const stepAt = (words, o) => o.next !== undefined && (STEPS.has(o.next) || !plainOwn(o.next) ||
   (o.next === "branch" && words.slice(o.end + 1).some(branchMoves)));
 // (the refusal where a command pushes and what it commits runs something, or a step before may change what it runs,
-// else none)
+// or else where the push itself runs a program the repository's own settings name (sendsOf); else none)
 function runsBefore(root, made, text, at) {
   if (made && !made.pushes) return null;
   const { steps, pushes, runs: stepped, parts } = stepsIn(text), writes = writesOf(parts).files.length > 0;
-  const runs = madeRuns(made, stepped);
-  if (!made && !(pushes && (steps || writes || runs.hooks.length || runs.kinds.length || runs.signs))) return null;
+  if (!made && !pushes) return null;
+  const runs = madeRuns(made, stepped), set = setOf(root), sent = sendsOf(set);
+  const recurse = ON.test(set.get("submodule.recurse") ?? ""), kinds = runs.kinds.filter(k => k !== "checks" || recurse);
+  if (!made && !(steps || writes || runs.hooks.length || kinds.length || runs.signs || runs.aliased)) return sent.length ? sendRefusal(sent) : null;
   const [top, common, dir] = revParse(root, ["--show-toplevel", "--git-common-dir", "--absolute-git-dir"]);
   if (!common) return null;
-  const hooks = hooksOf(root, common), found = commitRuns(root, made ?? { edits: false, signs: false }, hooks, runs);
+  const hooks = hooksOf(root, common), found = commitRuns(root, made ?? { edits: false, signs: false }, hooks, runs, set, common);
   const changed = found.length ? null : mayChange(root, { steps, writes, parts, at }, hooks, [top, common, dir]);
   if (changed) found.push(changed);
-  return found.length ? runsRefusal(Boolean(made), found) : null;
+  return found.length ? runsRefusal(Boolean(made), found) : sent.length ? sendRefusal(sent) : null;
 }
 // (what the steps run, and, where the command commits in a way they do not read (a commit's message no step of theirs
 // prepares), everything a commit may run)
 const madeRuns = (made, stepped) => made && !stepped.hooks.includes("prepare-commit-msg")
-  ? { hooks: [...stepped.hooks, ...ALL[0]], kinds: [...stepped.kinds, ...ALL[1]], signs: stepped.signs } : stepped;
+  ? { hooks: [...stepped.hooks, ...ALL[0]], kinds: [...stepped.kinds, ...ALL[1]], signs: stepped.signs, aliased: stepped.aliased } : stepped;
+const sendRefusal = keys => `Not run: the command pushes, and the push runs a program the repository's own settings name (${keys.join(", ")}), which may commit more than the hook reads before its refs go (floor rules 1 and 11). Take the setting out of the repository's configuration (\`git config --unset\`), or set it in your own (\`--global\`) where it is yours, then push.`;
 // (what may change what git runs before the push, said as the refusal says it: a git step, or a shell write to a file
 // git's settings include; else none)
 const mayChange = (root, { steps, writes, parts, at }, hooks, [top, common, dir]) =>

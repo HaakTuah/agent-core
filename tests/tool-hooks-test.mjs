@@ -978,6 +978,55 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     wrong.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
 }
 
+// What a push, or a step before it, runs that the repository's own settings name, or a file they include, which the
+// user's own do not (#2197's reviews): a push is refused naming the key, where the user's own settings, or a helper of
+// git's by its name, pass; an editor, a program that checks signatures, a filter of the changes shown and a
+// submodule's own hook are named at the steps that run them, and a word after git that is not git's own as what it is.
+{
+  const dir = project("sends"), t = TOOLS["Claude Code"], mine = path.join(tmp, "none");
+  const hook = command => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "sends", cwd: dir, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const sent = (r, key) => r.status === 2 && r.stderr.startsWith("Not run: the command pushes, and the push runs a program the repository's own settings name") && r.stderr.includes(key);
+  const step = (r, what) => r.status === 2 && r.stderr.startsWith("Not run: the command takes a git step that may commit and pushes") && r.stderr.includes(what);
+  const wrong = [], pass = (c, why) => { const r = hook(c); if (r.status !== 0) wrong.push([`${c} (${why})`, r]); };
+  const set = (pairs, f) => { for (const [k, v] of pairs) git(dir, "config", k, v); f(); for (const [k] of pairs) git(dir, "config", "--unset", k); };
+  for (const [key, value] of [["core.sshCommand", "ssh -i k"], ["core.askpass", "tools/a"], ["credential.helper", "!sh h.sh"], ["credential.https://example.invalid.helper", "tools/h"],
+    ["remote.origin.receivepack", "tools/r"]]) {
+    set([[key, value]], () => { for (const c of ["git push", "git push -q origin main"]) { const r = hook(c); if (!sent(r, key.toLowerCase())) wrong.push([`${c} (${key})`, r]); } });
+  }
+  fs.writeFileSync(path.join(dir, "more cfg"), "[core]\n\tsshCommand = ssh -i k\n");
+  set([["include.path", "../more cfg"]], () => { const r = hook("git push"); if (!sent(r, "core.sshcommand")) wrong.push(["git push (a file the repository includes, a space in its name)", r]); });
+  set([["gpg.program", "tools/g"], ["push.gpgSign", "true"]], () => { const r = hook("git push"); if (!sent(r, "gpg.program")) wrong.push(["git push (a signed push)", r]); });
+  set([["credential.helper", "store"]], () => pass("git push", "a helper of git's by its name"));
+  set([["gpg.program", "tools/g"]], () => pass("git push", "a program that signs, the push unsigned"));
+  git(dir, "config", "--file", mine, "credential.helper", "!sh h.sh"); git(dir, "config", "--file", mine, "core.sshCommand", "ssh -i k");
+  pass("git push", "the user's own settings"); fs.rmSync(mine);
+  const steps = [[["core.editor", "tools/e"], ["git rebase -i main && git push", "git tag -a v9 && git push", "git merge -e f && git push", "git cherry-pick -e f && git push",
+    "git revert HEAD && git push", "git branch --edit-description && git push"], ["git rebase main && git push", "git tag -a v9 -m x && git push", "git revert --no-edit HEAD && git push", "git push"]],
+  [["sequence.editor", "tools/e"], ["git rebase -i main && git push"], ["git rebase main && git push"]],
+  [["gpg.program", "tools/g"], ["git log --show-signature -1 && git push", "git show --show-signature && git push", "git merge --verify-signatures f && git push"], ["git log -1 && git push", "git merge -q --no-edit f && git push"]],
+  [["interactive.diffFilter", "tools/d"], ["git add -p && git push", "git add -i && git push", "git checkout -p && git push"], ["git add z && git push"]]];
+  for (const [[key, value], refused, plain] of steps) {
+    set([[key, value]], () => {
+      for (const c of refused) { const r = hook(c); if (!step(r, `at ${key.toLowerCase()}`)) wrong.push([`${c} (${key})`, r]); }
+      for (const c of plain) pass(c, key);
+    });
+  }
+  set([["gpg.program", "tools/g"], ["log.showSignature", "true"]], () => { const r = hook("git log -1 && git push"); if (!step(r, "at gpg.program")) wrong.push(["git log -1 && git push (signatures shown)", r]); });
+  set([["gpg.program", "tools/g"], ["merge.verifySignatures", "true"]], () => { const r = hook("git merge -q --no-edit f && git push"); if (!step(r, "at gpg.program")) wrong.push(["git merge (signatures checked)", r]); });
+  const sub = path.join(dir, ".git", "modules", "m", "hooks");
+  fs.mkdirSync(sub, { recursive: true }); fs.writeFileSync(path.join(sub, "post-checkout"), "#!/bin/sh\n", { mode: 0o755 });
+  for (const c of ["git pull --recurse-submodules && git push", "git fetch --recurse-submodules && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
+  set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git checkout (submodules followed)", r]); });
+  pass("git log -1 && git push", "a submodule's hook"); pass("git checkout -q main && git push", "a submodule's hook, submodules not followed");
+  fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true });
+  for (const c of ["git ci -m x && git push", "git x && git push"]) {
+    const r = hook(c);
+    if (r.status !== 2 || !r.stderr.includes("not git's own (an alias") || r.stderr.includes("a program that signs")) wrong.push([c, r]);
+  }
+  ok(!wrong.length, "a push is refused where the repository's own settings, or a file they include, name a program it runs, the user's own settings and a helper of git's by its name passing; a step and a push are refused where the step runs an editor, a program that checks signatures, a filter of the changes shown or a submodule's hook the repository names, and a word after git that is not git's own is named as such",
+    wrong.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
+}
+
 // The parts, read alone.
 ok(protectedPath("docs/AGENTS.md", "") && protectedPath("core/floor/security.md", "") && protectedPath(".kiro/hooks/a.json", "") && !protectedPath("src/app.js", "") && !protectedPath("floor/x.md", ""),
   "protected: a rule file in any folder, the copy of the core, a tool's folder; not the project's own code, nor a floor/ of a project's");
@@ -1525,6 +1574,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; G=git; P=push; eval \"$G $P\"", "./s.sh; eval $G $P", "./s.sh; G=git; A=push; P=$A; $G $P",
     // (a pattern in a folder the shell keeps from before: the last, or one of pushd's stack)
     "npm test && env ~-/*-p*", "npm test && nice ~1/*-p*", "npm test && env ~+/*-p*",
+    // (and a pattern written from where a move to such a folder led)
+    "npm test && cd - && env ./*-p*", "npm test && cd ~- && env ./*-p*", "pushd +1 && env ./*-p*", "popd && env ./*-p*", "cd -1; env ./*-p*", "pushd; env ./*-p*",
     // (zsh's: a program's path by `=`, and words a variable's flags fill)
     "./s.sh; =git push", "./s.sh; G=git; $~G push", "./s.sh; P='git push'; ${=P}", "./s.sh; P='git push'; $=P",
     // (a commit's message read again by a shell or another program that runs what it reads)
@@ -1535,6 +1586,12 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api -X PUT repos/o/r/contents/a.txt -F content=@f", "gh api repos/o/r/git/commits -f message=x -f tree=t",
     "gh api --method=PUT /repos/{owner}/{repo}/contents/a.txt --input body.json",
     "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { commit { url } } }'",
+    // (and the same route however it is written: a whole address, a repository's number, an extra `/` or `./`, a code
+    // for a letter, letters of either case, a fill or a pattern before its kind, a `..`; a query the hook cannot read)
+    ...["https://api.github.com/repos/o/r/contents/a", "api.github.com/repos/o/r/contents/a", "repositories/123/contents/a", "repos//o/r/contents/a", "./repos/o/r/contents/a",
+      "repos/o/r/%63ontents/a", "repos/o/r/CONTENTS/a", "\"repos/$R/contents/a\"", "\"$U\"", "repos/o/r/cont*/a", "repos/o/r/issues/../contents/a"].map(r => `gh api -X PUT ${r} -f content=eA==`),
+    "gh api -X POST repos/o/r/GIT/blobs -f content=x", "gh api graphql -F query=@q.graphql", "gh api graphql --input q.json", "gh api graphql -f query=\"$Q\"",
+    "gh api https://api.github.com/graphql -F query=@q.graphql", "gh repo create x --source=. --push",
     "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
     ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
@@ -1695,7 +1752,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a move into a folder written out, a `-D` or braces that move nothing, before such a pattern)
     "cd app && npm test && rm -rf dist/*", "cd web; npm run build && cp -r public/* dist/", "tsc -D x && rm -rf dist/*",
     "npm test && cp {a,b}.txt out/ && ls out/*", "cd app && python3 gen.py && git add docs/* && git commit -m x", "./s.sh; cd sub && rm -rf dist/*",
-    "./s.sh; gh pr create --body 'see {a,b}' && rm -rf dist/*"].filter(c => commitOf(c)?.pushed);
+    "./s.sh; gh pr create --body 'see {a,b}' && rm -rf dist/*", "cd - && ls", "popd && npm test", "cd ~ && env ./run.sh", "cd src && env ./*.sh",
+    "gh api repos/o/r/contents/a.txt", "gh api -X GET repos/o/r/contents/a.txt -f ref=main", "gh api repos/o/r/pulls -f title=x -f head=b -f base=main",
+    "gh api \"repos/o/r/issues/$N/comments\" -f body=x", "gh api \"repos/o/r/pulls/$N/merge\" -X PUT", "gh api graphql -f query='query { viewer { login } }'",
+    "gh api \"repos/$R/pulls\"", "gh repo create x --private", "gh api \"user/$X\""].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
   // as one that may be git's push program, which the same command started in the project is not)
