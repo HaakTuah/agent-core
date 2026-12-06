@@ -13,10 +13,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { rulesOf } from "../scripts/rules.mjs";
+import { rulesOf, rulesWithHidden } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
 import { MAIN_REF, applySetup } from "../scripts/replay-start.mjs";
-import { briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, stagedClone } from "../scripts/replay.mjs";
+import { SETUPS_FILE, briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, namedSetup, stagedClone } from "../scripts/replay.mjs";
 import { faultOf, readFolder, startsFrom, writeBlind } from "../scripts/replay-read.mjs";
 import { ID, branchOf, idOf, partFit, recordFrom, recordOf, sha256 } from "../scripts/replay-record.mjs";
 
@@ -124,6 +124,27 @@ ok(same(faults.notApplied.map(n => n.why), ["no rule is named tasks/a.md: No suc
   "each operation that does not apply is named with why, and changes nothing, and those after it still apply", JSON.stringify(faults.notApplied.map(n => n.why)));
 const twice = run("move `tasks/twice.md: Same` to x.md\nsplit tasks/two.md at heading H to y.md", { "tasks/twice.md": "- **Same.** One.\n- **Same.** Two.\n", "tasks/two.md": "# T\n\n## H\n\none\n\n## H\n\ntwo\n" });
 ok(same(twice.notApplied.map(n => n.why), ["two rules are named tasks/twice.md: Same", "two headings of tasks/two.md read H"]) && !twice.files.size, "a rule or a heading that stands twice is named, never guessed");
+
+// (a rule moved to its own file's hidden part out of a rule left in the file keeps its indent under hidden.mjs's line,
+// so the file read with its hidden part, as rules.mjs reads it, holds the same rules; setup B's lists move such items)
+const under = run("move `tasks/a.md: Its own item` to hidden/tasks/a.md");
+const readBack = (own, part) => rulesWithHidden("tasks/a.md", own, part).map(r => `${r.lead}\n${r.text}`);
+ok(under.files.get("hidden/tasks/a.md") === "<!-- under \"An item rule\", line 2 -->\n  - **Its own item.** Held in it.\n" && !under.files.get("tasks/a.md").includes("Its own item")
+  && same(readBack(under.files.get("tasks/a.md"), under.files.get("hidden/tasks/a.md")), readBack(MODULE, null)),
+  "an item moved to its file's hidden part out of the rule it stood in keeps its indent under the line naming that rule and its line, and the file reads with it as before", JSON.stringify([...under.files]));
+const hid = run("hide tasks/a.md below its frame\nhide roles/r.md below its frame\nhide tasks/other.md below its frame\nhide tasks/none.md below its frame\nhide x.md below its frame",
+  { "roles/r.md": "# R\n\nRead by r.\n\n**Reads at its start:** x.\n\n- **One.** y.\n", "x.md": "No title\n" });
+ok(hid.files.get("tasks/a.md") === "# A\n\nRead when a task touches the path `lib/`.\n" && hid.files.get("hidden/tasks/a.md") === MODULE.slice(MODULE.indexOf("- **An item rule.**"))
+  && hid.files.get("roles/r.md") === "# R\n\nRead by r.\n\n**Reads at its start:** x.\n" && hid.files.get("hidden/roles/r.md") === "- **One.** y.\n"
+  && same(hid.notApplied.map(n => n.why), ["tasks/other.md holds nothing below its frame", "tasks/none.md is not there", "x.md does not open with its title, a blank line and a paragraph"]),
+  "a hide leaves a file its frame (its title, opening paragraph and start list) and takes the rest to its hidden part; a file with nothing below it, none, or no frame is named", JSON.stringify([[...hid.files], hid.notApplied]));
+const twoBlank = run("hide roles/r.md below its frame", { "roles/r.md": "# R\n\nRead by r.\n\n\n**Reads at its start:** x.\n\n- **One.** y.\n" });
+ok(twoBlank.files.get("hidden/roles/r.md") === "- **One.** y.\n" && twoBlank.files.get("roles/r.md").includes("**Reads at its start:** x."),
+  "a role's start list stays in its frame with more than one blank line before it", JSON.stringify([...twoBlank.files]));
+const arrow = run("move `tasks/c.md: Inner` to hidden/tasks/c.md", { "tasks/c.md": "# C\n\nRead when asked.\n\n- **A --> B.** Text.\n  - **Inner.** Held.\n" });
+ok(same(arrow.notApplied.map(n => n.why), ['the lead "A --> B" holds "-->", which would end the line naming it early']) && !arrow.files.size,
+  "an item moved to its hidden part out of a rule whose lead would end the line naming it early is named and changes nothing", JSON.stringify(arrow.notApplied));
+ok(same(parseOps("hide ../x.md below its frame\nhide x.md below it").bad.map(b => b.why.slice(0, 20)), ["../x.md is no path i", "it reads as none of "]), "a hide of a path out of the copy, or of no form, is named");
 
 // --- a copy with its setup's list, and the hooks ---
 Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" });
@@ -378,30 +399,47 @@ const lookalike = git(source, "rev-parse", "HEAD");
 git(source, "checkout", "-q", "-b", "setup-b", base);
 write(source, "tasks/a.md", "# A\n\nRead when a task touches the path `lib/`.\n");
 const setupB = commit(source, "setup B, by its builder");
-git(source, "update-ref", "refs/remotes/origin/trial/692-B", setupB);
+// (a commit added on the setup's branch after its reviewed one, its tip moved there with no review: the security
+// finding on #2132)
+write(source, "scripts/core-path.mjs", "process.exit(0);\n");
+const movedTip = commit(source, "a later commit on setup B's branch");
+git(source, "update-ref", "refs/remotes/origin/trial/692-B", movedTip);
 git(source, "update-ref", "refs/remotes/origin/trial/other", outsiders);
+// (the trial's record on main, as the tool clone knows it: setup B's reviewed commit with its tree; C an outsider's
+// commit given a tree it does not hold; E, no setup, a commit with its own tree)
+const treeOf = c => git(source, "rev-parse", `${c}^{tree}`);
+git(source, "checkout", "-q", "--detach", later);
+write(source, SETUPS_FILE, `${JSON.stringify({ setups: { B: { commit: setupB, tree: treeOf(setupB) }, C: { commit: outsiders, tree: treeOf(setupB) }, E: { commit: lookalike, tree: treeOf(lookalike) } } })}\n`);
+git(source, "update-ref", MAIN_REF, commit(source, "the trial's record"));
 git(source, "checkout", "-q", "main");
-ok(heldBy(source, base) && heldBy(source, base, { setups: true }) && heldBy(source, setupB, { setups: true }) && !heldBy(source, setupB)
-  && ![lookalike, outsiders, start, "f".repeat(40)].some(c => heldBy(source, c, { setups: true })),
-  "a commit of main, or with setups of a setup's branch, is one a copy or the staged cases may run from; an outsider's commit is not, by the name \"replay\" nor on another branch, nor a copy's start this clone does not hold", JSON.stringify([lookalike, outsiders, start]));
+// (the same file beside main's, uncommitted, naming the moved tip: what the clone's own folder holds is not main's)
+write(source, SETUPS_FILE, `${JSON.stringify({ setups: { B: { commit: movedTip, tree: treeOf(movedTip) } } })}\n`);
+ok(heldBy(source, base) && heldBy(source, later) && ![setupB, movedTip, lookalike, outsiders, start, "f".repeat(40)].some(c => heldBy(source, c)),
+  "a commit of main is one a copy is made from; a setup's commit is not, nor an outsider's, by the name \"replay\" nor on another branch, nor a copy's start this clone does not hold", JSON.stringify([lookalike, outsiders, start]));
+const namedOf = c => namedSetup(source, c);
+ok(same(namedOf(setupB), { setup: "B", tree: treeOf(setupB) })
+  && [[movedTip, "none of the setups' commits"], [base, "none of the setups' commits"], [lookalike, "none of the setups' commits"], [outsiders, "is not the one"], ["f".repeat(40), "none of the setups' commits"]].every(([c, why]) => namedOf(c).why?.includes(why)),
+  "the staged cases run from a setup's commit alone as the trial's record on main names it, holding its tree: not a later commit on its branch's line nor its tip, not a commit of main, not one the record names for no setup, not one whose tree the record does not name, and not one the clone's own uncommitted file names",
+  JSON.stringify([movedTip, base, lookalike, outsiders].map(namedOf)));
 const cli = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), ...args], { cwd: source, encoding: "utf8" });
-const made = cli("--staged", base, "--dir", folder), again = cli("--staged", base, "--dir", folder), notTemp = cli("--staged", base, "--dir", outside), inRepo = cli("--staged", base, "--dir", path.join(source, "in"));
-ok(made.status === 0 && fs.existsSync(path.join(folder, `staged-${base}`, ".git")) && again.status === 1 && again.stderr.includes("stands already")
-  && notTemp.status === 1 && !fs.existsSync(outside) && inRepo.status === 1 && !fs.existsSync(path.join(source, "in")),
-  "--staged makes its folder once, and refuses one that stands, one outside the temporary folder and one inside a repository, making none", JSON.stringify([made.stderr, again.stderr, notTemp.stderr, inRepo.stderr]));
 const fetchHead = path.join(source, ".git", "FETCH_HEAD"), objectsOf = () => git(source, "count-objects", "-v");
 fs.rmSync(fetchHead, { force: true });
 const objects = objectsOf(), refs = git(source, "for-each-ref", "--format=%(refname) %(objectname)");
-const fromSetup = cli("--staged", setupB, "--dir", folder), outsider = cli("--staged", outsiders, "--dir", folder), byName = cli("--staged", lookalike, "--dir", folder);
+const made = cli("--staged", setupB, "--dir", folder), again = cli("--staged", setupB, "--dir", folder), notTemp = cli("--staged", setupB, "--dir", outside), inRepo = cli("--staged", setupB, "--dir", path.join(source, "in"));
+ok(made.status === 0 && git(path.join(folder, `staged-${setupB}`), "rev-parse", MAIN_REF) === setupB && made.stdout.includes("setup B's commit")
+  && !fs.existsSync(fetchHead) && objectsOf() === objects && git(source, "for-each-ref", "--format=%(refname) %(objectname)") === refs
+  && again.status === 1 && again.stderr.includes("stands already") && notTemp.status === 1 && !fs.existsSync(outside) && inRepo.status === 1 && !fs.existsSync(path.join(source, "in")),
+  "--staged takes the setup's commit the record on main names, writing nothing into this clone, makes its folder once, and refuses one that stands, one outside the temporary folder and one inside a repository, making none",
+  JSON.stringify([made.stderr, again.stderr, notTemp.stderr, inRepo.stderr]));
+const stagedRefused = [movedTip, base, outsiders, lookalike].map(c => cli("--staged", c, "--dir", folder));
 const linked = path.join(folder, "lnk");
 fs.symlinkSync(outside, linked, "dir");
-const throughLink = cli("--staged", base, "--dir", `${linked}${path.sep}..${path.sep}made`);
-ok(fromSetup.status === 0 && git(path.join(folder, `staged-${setupB}`), "rev-parse", MAIN_REF) === setupB
-  && !fs.existsSync(fetchHead) && objectsOf() === objects && git(source, "for-each-ref", "--format=%(refname) %(objectname)") === refs
-  && [outsider, byName].every(r => r.status === 1 && r.stderr.includes("on the line of neither main nor a setup's branch")) && ![outsiders, lookalike].some(c => fs.existsSync(path.join(folder, `staged-${c}`)))
+const throughLink = cli("--staged", setupB, "--dir", `${linked}${path.sep}..${path.sep}made`);
+ok(stagedRefused.every(r => r.status === 1 && r.stderr.includes("the staged cases would run its scripts")) && ![movedTip, base, outsiders, lookalike].some(c => fs.existsSync(path.join(folder, `staged-${c}`)))
   && throughLink.status === 1 && throughLink.stderr.includes("holds \"..\"") && !fs.existsSync(path.join(folder, "made")) && !fs.existsSync(outside),
-  "--staged takes a setup branch's commit, writing nothing into this clone, and refuses an outsider's commit, by the name \"replay\" too, and a --dir through a link and \"..\"",
-  JSON.stringify([fromSetup.stderr, outsider.stderr, byName.stderr, throughLink.stderr]));
+  "--staged refuses its branch's moved tip, a commit of main, an outsider's commit, by the name \"replay\" too, and one whose tree the record does not name, making no folder, and a --dir through a link and \"..\"",
+  JSON.stringify([...stagedRefused.map(r => r.stderr), throughLink.stderr]));
+fs.rmSync(path.join(source, SETUPS_FILE));
 fs.rmSync(linked);
 write(tmp, "bad.ops", "copy a to b\n");
 const refusedOps = cli("--line", "12", "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--name", "B", "--tool", "claude", "--model", "opus", "--dir", folder, "--ops", path.join(tmp, "bad.ops"));
