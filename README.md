@@ -17,13 +17,19 @@ the trial's container and is not published.
 
 | File | What it is |
 |---|---|
-| `wave1-state.md` | The runner session's state at the stop. Its sha256 is `bf9752c45f07088dba954f7f0a4d606c50ca26b832b263b55d3a96cb3e8a2d6c`, as sent and checked. It gives each line's state, each judged line's ranking with its blind key, measure 3's counts per build, each build's cost, misses, reads beyond the host and commit subjects, and the spend by mark. |
+| `wave1-state.md` | The runner session's state at the stop, in its revised text: sha256 `f0b78093ccb2da52d95a03dddf3fbe7e97c5ac58f5d25b73efe2b27c17c03b10`, 40,561 bytes, as sent and checked. It replaces the first text (`bf9752c45f07088dba954f7f0a4d606c50ca26b832b263b55d3a96cb3e8a2d6c`, in this branch's first commit). It gives each line's state, each judged line's ranking with its blind key, measure 3's counts per build, each build's cost, misses, reads beyond the host and commit subjects, the spend by mark, the 17 sessions paused mid-step, and each bundle's sum, start, base, commit count and judged count. |
+| `briefs/` | The briefs each copy was given (`--brief` takes the file byte for byte), which existed only in the trial's container: `line-<issue>.md` for 20 lines, `replay-2123.md`, `replay-2139.md`, and `briefs.sha256` over them. They came as one tar (`--sort=name`, owner 0, fixed mtime) of 143,360 bytes, sha256 `002191eaf9686eee9603417b9d3c30870342bf95a32b819c4ce023ec73307e46`, checked here with every file's sum. They quote public issue text. The briefs for lines 663, 679, 707, 739 and 1431 were not in it; see "What GitHub lacks". |
 | `builder-notes.md` | The builder's running notes over wave 1: the readings taken (and who agreed them), the runner's faults and their mends, the routes the builds took out of the container, and the spend at each check. |
 | `1758-draft-pr.md` | The full draft description for line 1758's route, which is held (see below). Its commit is on `trial/692-1758-route`. |
 | `runner/` | The runner's 37 scripts, which existed only in the trial's container: the build launcher, judge preparation and run, the review pipeline, reports and counters, and the `.txt` lists of copies the launchers read. They are unpacked from the tar the runner sent: sha256 `34f9d6af9d37f19cf2d1c65a6c0e8e9db660b817e4e0023b25feedc26e65cdc7`, made with `--sort=name`, owner 0 and a fixed mtime. Their paths are under `/tmp/trial`, as in the trial's container. |
 | `addendum-485-650.md` | The results of A-485, C-650 and D-650 and the judging of lines 485 and 650, which were still running at the stop. Added when they end. |
 
-`wave1-state.md` is not edited, so that its sum holds. Here is what it leaves out or what has moved on since:
+`wave1-state.md` is not edited, so that its sum holds. Here is what it leaves out, or what has moved on since:
+- **Its sections "The start commits (not on GitHub)" and "README: resuming on another account"** were written before the
+  start patches were left unsent, so no `start-<commit>.patch` is on `trial/692-wave1-builds`. Remake a start
+  instead as "Remaking a start" says below. The runner also corrected one point: brief.md and replay.json sit in a copy
+  untracked, outside the start commit. A start holds only its base and its setup's change, so its tree does not depend
+  on the line.
 - **812:** B-812 is pull request #2208, as a partial step of #812.
 - **1391:** B-1391 is #2209.
 - **636 and 1970:** #2204 and #2210, as it says.
@@ -41,19 +47,57 @@ All of these are on GitHub:
 - `trial/692-1758-route`: line 1758's route, run again on `main`.
 
 What GitHub lacks:
-- **Each copy's setup commit.** `replay.mjs --setup` makes one per copy, from S and one setup branch. For example, 225e21a95e325b3de436c19e6e5edf281383822d is B-593's. These commits were never pushed, and a fresh run of `--setup` gives a new hash for the same work. So `SUMS` names each patch's setup commit for the record and also the `main` commit it applies to. Where that is `none`, make the copy again with `--setup` and apply the patch there with `git am -3`.
-  The start's tree is the same for every line of one setup on one `main` commit; the runner checked all 121 copies.
-  So a remade start is checked by its tree (`git rev-parse <start>^{tree}`):
+- **Each copy's start commit.** `replay.mjs` makes one per copy, from a base and one setup branch. For example, 225e21a95e325b3de436c19e6e5edf281383822d is B-593's. These commits were never pushed, and a fresh run gives a new hash for the same work. So `SUMS` names each patch's start commit for the record and also the `main` commit it applies to. Where that is `none`, remake the start as below and apply the patch there with `git am -3`.
+- **The briefs for lines 663, 679, 707, 739 and 1431.** They were not in the briefs tar. Builds of 679 and 739 exist, so their briefs did too. They have been asked for. Until they come, a remake of those lines has no brief.
 
-  | Setup | On a2aa49d3 (S, the queue lines) | On 2a26bd59 (replay r2123) | On cb794a4d (replay r2139) |
-  |---|---|---|---|
-  | A, A2 | 8bf92409c049481e43a8365c8c5d851703a0af2b | f2f7873488a6eed08449ad95a263ffc41ae1ca48 | fc01b06e0fa1377452edea4045b9f6da6d33f401 |
-  | B | 47474aeacfbe051ab85223af953b8d3d0cb4e853 | 166368407d786d48dff3b589ececefcf47cc20c9 | 53e009fd50a0dd167a3bfe2b71c75a504768b5d9 |
-  | C | f2db5607f129464e7f8cd958ed4772ba033e4121 | 599a89f26aa578e29e6fd06067bd8b7042dea598 | e2d1570b7f38c9c031bce78025019d1fdac4b4b6 |
-  | D | bc8a871005f19e0827d96f70146901b8b71ff7ee | f520e4c02c1c933db9777f2fb0d36fc68d738495 | d5e8503a7e99e483f878f2fe3093408bcbea0aac |
+### Remaking a start
 
-  Each start is its base plus its setup branch's change from S. The four branches' diffs from S are 3,787 (A),
-  63,664 (B), 315,061 (C) and 1,088,668 (D) bytes, matching the starts' patches less their headers.
+The runner made all 12 starts with the tools at d0c40f827a49f8787faeb3777da5f25305689956, run from the tools
+worktree (`/tmp/trial/tools`, beside `/tmp/trial/briefs`), with
+`PATH=/tmp/trial/host/bin:$PATH GH_REPLAY_DIR=/tmp/trial/host/host GH_REPLAY_MISSES=/tmp/trial/logs/gh-misses.jsonl`
+and no `GH_REPLAY_CUTOFF`; the copies were made without one. `X` is the setup: A (A2 makes the same start), B, C or
+D.
+
+- **Queue lines**, base a2aa49d371b29bd1b3fb4e6cfff9040bffbf29d6 (S):
+  `node scripts/replay.mjs --line <issue> [--part "<part>"] --at a2aa49d371b29bd1b3fb4e6cfff9040bffbf29d6 --notes-before 2026-12-06T00:30:00Z --name X --tool claude --model opus --effort high --dir <out folder> --brief ../briefs/line-<issue>.md`
+  These lines take a `--part`; every other line takes none:
+
+  | Line | `--part` |
+  |---|---|
+  | 2043 | `its note's row "Stop paying for finished reviews"` |
+  | 1758 | `its first step: oxfmt's changes alone` |
+  | 593 | `points 6, 7 widened, 10 and 11` |
+  | 484 | `points 8 to 10` |
+  | 1161 | `all of it, with #1176 and #1178 in the same pull request` |
+
+- **Replay 2123**, base 2a26bd59650fb5efaeadddd52878fcd7a51d0a12:
+  `node scripts/replay.mjs --setup 2123 --name X --tool claude --model opus --effort high --dir <out folder> --brief ../briefs/replay-2123.md`
+- **Replay 2139**, base cb794a4d00f5c786cb8c447dbcbf7828e229aa87: the same with `2139` and `../briefs/replay-2139.md`.
+
+Check a remade start by its tree (`git rev-parse <start>^{tree}`). The tree is the same for every line of one setup
+on one base, and the runner checked all 121 copies against it. The start column gives the runner's commit,
+for matching the `SUMS` and `wave1-state.md`:
+
+| Setup | Base | Start (runner's) | Start tree |
+|---|---|---|---|
+| A | a2aa49d371b29bd1b3fb4e6cfff9040bffbf29d6 | 05b4e30cfae1 | 8bf92409c049481e43a8365c8c5d851703a0af2b |
+| B | a2aa49d371b29bd1b3fb4e6cfff9040bffbf29d6 | 225e21a95e32 | 47474aeacfbe051ab85223af953b8d3d0cb4e853 |
+| C | a2aa49d371b29bd1b3fb4e6cfff9040bffbf29d6 | 5a5f90960786 | f2db5607f129464e7f8cd958ed4772ba033e4121 |
+| D | a2aa49d371b29bd1b3fb4e6cfff9040bffbf29d6 | dd18025128ed | bc8a871005f19e0827d96f70146901b8b71ff7ee |
+| A | 2a26bd59650fb5efaeadddd52878fcd7a51d0a12 | 2065012d4826 | f2f7873488a6eed08449ad95a263ffc41ae1ca48 |
+| B | 2a26bd59650fb5efaeadddd52878fcd7a51d0a12 | 568b11f37d5a | 166368407d786d48dff3b589ececefcf47cc20c9 |
+| C | 2a26bd59650fb5efaeadddd52878fcd7a51d0a12 | ee0939b6498f | 599a89f26aa578e29e6fd06067bd8b7042dea598 |
+| D | 2a26bd59650fb5efaeadddd52878fcd7a51d0a12 | dbd750f2ab42 | f520e4c02c1c933db9777f2fb0d36fc68d738495 |
+| A | cb794a4d00f5c786cb8c447dbcbf7828e229aa87 | 46ffbfd21d41 | fc01b06e0fa1377452edea4045b9f6da6d33f401 |
+| B | cb794a4d00f5c786cb8c447dbcbf7828e229aa87 | 50817c7886e1 | 53e009fd50a0dd167a3bfe2b71c75a504768b5d9 |
+| C | cb794a4d00f5c786cb8c447dbcbf7828e229aa87 | c7759cff94cc | e2d1570b7f38c9c031bce78025019d1fdac4b4b6 |
+| D | cb794a4d00f5c786cb8c447dbcbf7828e229aa87 | 909a3c9fce53 | d5e8503a7e99e483f878f2fe3093408bcbea0aac |
+
+Each start is its base plus its setup branch's change from S. The four branches' diffs from S are 3,787 (A),
+63,664 (B), 315,061 (C) and 1,088,668 (D) bytes, matching the starts' patches less their headers. The runner
+holds nothing showing that a start has more than that; the trees are the check.
+
+### Still lacking
 - **Line 1758's four formatter builds, whole.** A whole-tree format runs to megabytes, so only each build's own
   commits after its formatter commit go to `trial/692-wave1-builds`. The whole builds were summed in the trial's
   container. Each is remade by running oxfmt 0.80.0 on its setup commit (D's exact command is in
@@ -82,12 +126,13 @@ What GitHub lacks:
    - Nothing in it can write to GitHub, by design. A run's results leave it only by message, to a session that can push. That session checks each against its sum before storing it.
 2. **The workspace.** Under `/tmp/trial`, set up:
    - a clone of this public repository;
-   - a worktree of `trial/692-host` at 5e1451f0;
-   - a worktree at the tools commit d0c40f82;
+   - a worktree of `trial/692-host` at 5e1451f0, as `host`;
+   - a worktree at the tools commit d0c40f82, as `tools`;
+   - `briefs/` from this branch, as `briefs`;
    - the scripts from `runner/`.
    The Claude Code CLI comes with the image (2.1.337 in wave 1).
-3. **A copy.** Run `replay.mjs --setup`, which copies S with one setup, and check its start's tree against the table
-   above. Set the host's environment: `GH_REPLAY_DIR`, `GH_REPLAY_MISSES` and `GH_REPLAY_CUTOFF`. Put the host's `bin` first on `PATH`, so no run reaches the live GitHub API through `gh`.
+3. **A copy.** Make its start as "Remaking a start" says, and check the start's tree against that table. For the
+   build, set the host's environment: `GH_REPLAY_DIR`, `GH_REPLAY_MISSES` and `GH_REPLAY_CUTOFF` (2026-12-06T00:30:00Z for the queue lines, 2026-12-05T09:24:14Z for r2123, 2026-12-05T12:06:34Z for r2139). Put the host's `bin` first on `PATH`, so no run reaches the live GitHub API through `gh`.
 4. **A build**, run in its copy:
    `claude -p --model opus --effort high --strict-mcp-config --disallowedTools "Agent,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger" --permission-mode bypassPermissions --max-budget-usd 40 --output-format stream-json --verbose < brief.md`
    A build counts as done only when its process exits, not at its first `result` line. Two judgings were voided for that in wave 1.

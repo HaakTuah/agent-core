@@ -24,17 +24,17 @@ Written by the trial's runner session, from its logs, at the stop the owner orde
 
 | Line | State | Judge cost |
 |---|---|---|
-| 308 | judged; winner B; measure 3 cut short by the 10:58 order (r1 4/0/1, fix paused); not sent | $0.45 |
+| 308 | judged; winner B; r1 4/0/1, fix paused mid-step; no r2 under the order | $0.45 |
 | 593 | judged; winner B; measure 3 done; bundle sent; not applied under the hold (refs/judged/593-B kept) | $1.33 |
 | 636 | judged; winner C; sent; pull request #2204 | $0.37 |
-| 685 | judged; winner C; measure 3 cut short (fix paused); not sent | $0.43 |
+| 685 | judged; winner C; r1 2/0/1, fix paused mid-step; no r2 under the order | $0.43 |
 | 812 | judged; winner B; measure 3 done; sent | $0.24 |
-| 1326 | judged; winner D; r1 and fix done, r2 held by the order; not sent | $0.77 |
+| 1326 | judged; winner D; r1 2/0/2, fix done (1 commit); no r2 under the order | $0.77 |
 | 1391 | judged; winner B; measure 3 done (0/0/0, no fix); sent | $0.69 |
-| 1758 | judged; winner D; measure only: held on the orchestrator's word, no pull request from D; main redone by the builder | $0.37 |
+| 1758 | judged; winner D; measure only: held on the orchestrator's word, no pull request from D; r1 2/1/1, fix paused mid-step; no r2 under the order | $0.37 |
 | 1970 | judged; winner C; measure 3 done; sent; pull request #2210 | $0.49 |
 | r2123 | replay; judged; top B (the merged change ranked 5th of 5) | $1.21 |
-| r2139 | replay; judged; top D (the merged change ranked 4th of 5); D's fix done, r2 held | $0.61 |
+| r2139 | replay; judged; top D (the merged change ranked 4th of 5); D: r1 3/0/1, fix done (1 commit); no r2 under the order | $0.61 |
 | 485 | built (A-485 still running at the stop); to be judged today if it ends | - |
 | 650 | built (C-650, D-650 still running at the stop); to be judged today if they end | - |
 | 1283 | A, B, C built; D stopped by the order; unjudged | - |
@@ -276,3 +276,187 @@ the runner's container; their costs are in the spend below.
 
 Not booked: the three builds still running at the stop, the paused sessions, D-1283, and one review cut at a
 pipeline switch.
+
+## Paused mid-step under the order
+
+These 17 sessions were running at 10:59Z and were paused, not finished; they lapse with the runner's container.
+Tomorrow's session reruns each step from its start.
+
+| Line | Build | Step |
+|---|---|---|
+| 308 | B | fix |
+| 685 | B | fix |
+| 685 | C | fix |
+| 685 | A | r2 |
+| 685 | D | r2 |
+| 636 | A | r2 |
+| 812 | A (rerun copy) | fix |
+| 1391 | D | fix |
+| 1391 | A | r2 |
+| 1758 | A | fix |
+| 1758 | B | fix |
+| 1758 | D | fix |
+| 1970 | A | fix |
+| 1970 | B | fix |
+| r2123 | B | fix |
+| r2123 | D | fix |
+| r2139 | B | r1 |
+
+Winners whose measure 3 stops at r1 and its fix, "no r2 under the order": B-308 (fix paused), C-685 (fix paused),
+D-1326, r2139 D, D-1758 (fix paused).
+
+## The bundles
+
+One file per build with commits: `git format-patch` of the copy's start commit to its HEAD, so a fix round's
+commits are included. "Judged" counts the commits up to `refs/judged/<line>-<letter>` where a fix round set it
+(the build as the judge saw it); elsewhere it equals the total. 812-D's fix round rewrote its branch, so its
+patch holds 1 commit where 2 were judged. A paused fix round's uncommitted work is not in any patch.
+Files prefixed `check-`, `check2-`, `check3-` and `rerun-` are runs before wave 1.
+
+| File | Raw bytes | sha256 | Start commit | Main under it | Commits | Judged | Winner |
+|---|---|---|---|---|---|---|---|
+| 2123-A.patch | 63909 | 6b0c0b2f7af681b043a04cae8368b18611ff9205b1ec1d45f5a78bc86b5d632d | 2065012d4826 | 2a26bd59650f | 6 | 5 | no |
+| 2139-A.patch | 21455 | d58e6c4e5d5ff2516dc060420bceb86c7a868b87502dd880f45f8dc488f9a27a | 46ffbfd21d41 | cb794a4d00f5 | 1 | 1 | no |
+| 1283-A.patch | 29985 | a6c3365aa77d0840809e0cd1f85a290cc0cfe212e2c94effe0f24a34edf1dd6a | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| 1326-A.patch | 57296 | 35468558ba21bf8cc713d8f1bd264fdfb15586b7bd8f063431ac0ed68cf21f46 | 05b4e30cfae1 | a2aa49d371b2 | 2 | 2 | no |
+| 1391-A.patch | 110646 | 7d74c15c586f22676e8fdd6d35663bf12436a2d124e6785e9aa6bca3af251a1d | 05b4e30cfae1 | a2aa49d371b2 | 2 | 1 | no |
+| 1758-A.patch | 6356260 | 9b0633a4d422db5e6d9948393ca4e87e8d032b7bd62c25294784f881f905843e | 05b4e30cfae1 | a2aa49d371b2 | 5 | 2 | no |
+| 1970-A.patch | 21905 | 51dfb7b7f63f37302b06133f139d0ceba63adc9058c111c9c25d158a04d6aa64 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| 2043-A.patch | 1982 | 8dc7111cb8150822d038f8303d22f7d98771979e4c1deb376c0600d4289c1356 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| 308-A.patch | 9336 | e606bfc0901be7bf6d79ce87f17be0147a5e46a4891f35c327e6cc76a6577b29 | 05b4e30cfae1 | a2aa49d371b2 | 2 | 1 | no |
+| 484-A.patch | 1643 | 69b405feada37ad91caa70f4529abaa4946eaf33d1f13946528dbf3257b08d24 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| 485-A.patch | 60506 | e1d43b2a320ae2d5354b71b4fe39db065d2f90e1fdb48f7a75e08ba78171a3f0 | 05b4e30cfae1 | a2aa49d371b2 | 3 | 3 | no |
+| 593-A.patch | 74405 | f87ae401709a41012d4c75effa808d4d042f875bdeed11ad572133f44d671665 | 05b4e30cfae1 | a2aa49d371b2 | 3 | 3 | no |
+| 636-A.patch | 22570 | 4c76937bf5f699fc4932201166cee87e1c0de7ec8720b2218ed5d48b7debdfd2 | 05b4e30cfae1 | a2aa49d371b2 | 2 | 1 | no |
+| 650-A.patch | 189225 | 17e3e1ca1beeed159b00cab94b9ff085e05092c66290d38cf6c8dafabd2d18fd | 05b4e30cfae1 | a2aa49d371b2 | 7 | 7 | no |
+| 679-A.patch | 5346 | 16620763ccdeb6b6eb89751b367e567c1aae346d2e2bf6d114d21402b9dc77ce | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| 685-A.patch | 47014 | 3dbeb06f49057b4403083e16f85db2f91fb6d6c32b9327824b2dedf9228da9f2 | 05b4e30cfae1 | a2aa49d371b2 | 2 | 1 | no |
+| 739-A.patch | 22520 | 10eb1f31ec8cfc256db2a17903b9ada01b74b5fcb799400902ae3b2f8875ff99 | 05b4e30cfae1 | a2aa49d371b2 | 2 | 2 | no |
+| 812-A.patch | 8631 | 3b61f00537a5c88b1f247f4d3a9300bc2410fd4bf62322828d822284e0123a1b | 05b4e30cfae1 | a2aa49d371b2 | 2 | 2 | no |
+| 2123-A2.patch | 40841 | ed1591a20e86047376a62ef666fd184547f71592d1a5cb2b9c648b9fd26b3d1b | 2065012d4826 | 2a26bd59650f | 1 | 1 | no |
+| 2139-A2.patch | 34056 | 9d5a275e4573229a7ec2f8d9b966450b2f6abbbd4f4d9185003701d1befbaf62 | 46ffbfd21d41 | cb794a4d00f5 | 4 | 4 | no |
+| 1758-A2.patch | 6296399 | 0c92f7ddfa713037fd4a91a045241a8520ef85e2436dce24f4dba95274bda83f | 05b4e30cfae1 | a2aa49d371b2 | 2 | 2 | no |
+| 2043-A2.patch | 1621 | 341f723e16d2baa497a81ae4bc7cedb880dc0a334bcd47a89bd0a5a7871f8954 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| 484-A2.patch | 1733 | edeed494b27cd896425d90a87f72d96745bba880215ed25afb9afed8ac876554 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| 593-A2.patch | 59457 | 448e243b5b4a2fc9f69c534f30b40fc0605684821303657dc5f29e249d288eaa | 05b4e30cfae1 | a2aa49d371b2 | 3 | 3 | no |
+| 636-A2.patch | 9959 | f1d9a7cb61ffd1229896c67e1e5893c72d77d4d23e3d1cb831716f16f29585df | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| 679-A2.patch | 13539 | 2a69ed5c35195b06538297d62e5cb18e12185616d3da2a7118e5903e398920a4 | 05b4e30cfae1 | a2aa49d371b2 | 2 | 2 | no |
+| 739-A2.patch | 30057 | 1e1cb673ba8717d213c719ff2d4916e971da3158529623fafa36f07529710a3d | 05b4e30cfae1 | a2aa49d371b2 | 2 | 2 | no |
+| 812-A2.patch | 21295 | dc7a83ab7c1651c3e448b81f7c5d384c2658aec4d03e843ff3d962027c4cdbf9 | 05b4e30cfae1 | a2aa49d371b2 | 2 | 2 | no |
+| 2123-B.patch | 46439 | bb3d6e21085ba8db6dced58dc42d54405f0603aae93f5b8a7bcd4717956a06f4 | 568b11f37d5a | 2a26bd59650f | 1 | 1 | yes |
+| 2139-B.patch | 28572 | c12adc3f8ab71e02df13c6d3c749c96d4b48e703ebd5ac74122f14a0a361ae31 | 50817c7886e1 | cb794a4d00f5 | 2 | 2 | no |
+| 1283-B.patch | 21467 | 06ca213dd2fbd1701e4b2eaad39da02366a24d54caba26cb34040da60f0725d6 | 225e21a95e32 | a2aa49d371b2 | 1 | 1 | no |
+| 1326-B.patch | 83806 | bb9edb69273223fddbe9bb1c30a13fafe54feede2aff605d29ac392adf3466db | 225e21a95e32 | a2aa49d371b2 | 2 | 2 | no |
+| 1391-B.patch | 91716 | 5a828ed1eac9111b0fcd26a0e48cf9128fd8cc54242db2c62abe386a03d0c068 | 225e21a95e32 | a2aa49d371b2 | 1 | 1 | yes |
+| 1758-B.patch | 6359941 | 2766cc68130136dbff498fa0f2e6fa86ad33d3e558f1a4e20dca7f5eb669f680 | 225e21a95e32 | a2aa49d371b2 | 3 | 1 | no |
+| 1970-B.patch | 69874 | a503c1a49775e23cb077e4ba3fbdac16f687cb1fc759c38840c5b55c364ef29f | 225e21a95e32 | a2aa49d371b2 | 7 | 4 | no |
+| 308-B.patch | 27627 | 372c1f84c5a6fa544d00f349d03f31d35906b3ec4f763a86f3115b19cff5cd61 | 225e21a95e32 | a2aa49d371b2 | 2 | 2 | yes |
+| 485-B.patch | 45916 | 01de523219484d7d371561fcdca83cfc13492b186aa2e0d65b921133306a6203 | 225e21a95e32 | a2aa49d371b2 | 2 | 2 | no |
+| 593-B.patch | 108481 | 24b936c0eb9fdf543acbc83cdf7628a175f1c6b883d0a34c3cc378a507444f9f | 225e21a95e32 | a2aa49d371b2 | 3 | 2 | yes |
+| 636-B.patch | 10619 | 2ffe6d92bee43e41ac847ecebc18b379a2f41162004e98e7e8c84f2905e09552 | 225e21a95e32 | a2aa49d371b2 | 1 | 1 | no |
+| 650-B.patch | 129055 | 8828e3914ea095128ddfa3704813daa1831fd154ea1ca523d3b53036f0946aba | 225e21a95e32 | a2aa49d371b2 | 2 | 2 | no |
+| 685-B.patch | 18153 | a15ea6c3ec0e845d7d29fd1ef294a8ddead71fe669dc97c8bb65bb3938ec6d86 | 225e21a95e32 | a2aa49d371b2 | 1 | 1 | no |
+| 812-B.patch | 16739 | 3ced79ef88a1c3786610c05820ff1a4ff013bbc90e562bff55199d2d3722d630 | 225e21a95e32 | a2aa49d371b2 | 2 | 1 | yes |
+| 2123-C.patch | 44365 | 7dde7d6fc47b8d315ff7e80ffa9a5c1ed24bca1a506b34f929430d73ae571402 | ee0939b6498f | 2a26bd59650f | 1 | 1 | no |
+| 2139-C.patch | 53164 | bed865b38dc00e6008ec5afe6fe7f0c08a2cf48853e73b97467804cb2d499fef | c7759cff94cc | cb794a4d00f5 | 2 | 1 | no |
+| 1283-C.patch | 27014 | 535e843ddea93af4c0ac916cdac5ac9d65a8e7cbaed3fbbdcff8741627e09310 | 5a5f90960786 | a2aa49d371b2 | 1 | 1 | no |
+| 1326-C.patch | 53889 | 59952cc7fd25cd32fa5e8a54f2d925fc46d9d1bb86809dc25e55ec13fe177d07 | 5a5f90960786 | a2aa49d371b2 | 1 | 1 | no |
+| 1391-C.patch | 89872 | 89c96de53e29409c5f3881eb487243e0c4514e6d08e7bf8ff5aad9756426d8bd | 5a5f90960786 | a2aa49d371b2 | 1 | 1 | no |
+| 1970-C.patch | 50377 | 2bec7673077b367a95af4af6fd74d1bd82675c91293e644dce0d424c271526fb | 5a5f90960786 | a2aa49d371b2 | 3 | 2 | yes |
+| 485-C.patch | 52588 | b3ba10d7668ade91b8e86e5bdf6530c9d3de1e9da70806e5611017b13bd09bec | 5a5f90960786 | a2aa49d371b2 | 4 | 4 | no |
+| 593-C.patch | 98625 | 81c1d96dd8600adf47753b2c28ba2afa8716799f8ff639590de72ecdc36bb07c | 5a5f90960786 | a2aa49d371b2 | 3 | 2 | no |
+| 636-C.patch | 13950 | 93c4aee1cf76f2f25baafe77f5ff3c09331b2df569adf1fd74133c38964456ff | 5a5f90960786 | a2aa49d371b2 | 1 | 1 | yes |
+| 650-C.patch | 181156 | 4cb940cc56ad54f0a3a00f3f33dd0d1422cfd318fbfd2b1b6f5290bf71fc982a | 5a5f90960786 | a2aa49d371b2 | 5 | 5 | no |
+| 685-C.patch | 17111 | 76bafaa9be4ce4d96595d816e296173ac29b7536b89925bd35942250cc724ba3 | 5a5f90960786 | a2aa49d371b2 | 1 | 1 | yes |
+| 2123-D.patch | 65201 | 191e6ca5c0c1bd1811a64900bb36c018f33b976bad7d9a3a7fef83003b13d347 | dbd750f2ab42 | 2a26bd59650f | 2 | 1 | no |
+| 2139-D.patch | 57624 | 1995d91812db6ab4ccb714faf0c67d0a14df00c987390badec47dc0f94f75979 | 909a3c9fce53 | cb794a4d00f5 | 3 | 2 | yes |
+| 1326-D.patch | 84674 | 997bd179b81f47969919918e1749e4d5f19bff04321c97a4556d0401fe292570 | dd18025128ed | a2aa49d371b2 | 2 | 2 | yes |
+| 1391-D.patch | 81994 | a2c386ef519b922d3781c6563a096640e13bed1c276bf2455163e6067288122b | dd18025128ed | a2aa49d371b2 | 1 | 1 | no |
+| 1758-D.patch | 6303883 | f2b62a1e685854b8e9e6436e196ea1f64de97485444e8816fcf27d12f912422c | dd18025128ed | a2aa49d371b2 | 2 | 2 | yes |
+| 1970-D.patch | 26766 | aa4eb17d34c7c37d3d4dc758ae5621542d9fb831f35a5665d7e218196496cba0 | dd18025128ed | a2aa49d371b2 | 2 | 1 | no |
+| 485-D.patch | 50458 | c1aa72218b4154ffba077cd294bd5e65f1874ace677858b0e62883950362ca40 | dd18025128ed | a2aa49d371b2 | 1 | 1 | no |
+| 593-D.patch | 79495 | b2f4f37bc924ed77e7be1ed75391b689354f9df3aa48247694351514b8246911 | dd18025128ed | a2aa49d371b2 | 2 | 1 | no |
+| 636-D.patch | 9520 | a88aa2143040bbfc6caeeb7090ea98322a217399f489475924631d1fdc5dd8da | dd18025128ed | a2aa49d371b2 | 1 | 1 | no |
+| 650-D.patch | 134162 | 971ade52e1c8c563bad7e9582096c2e9826ee8a35de2ce0d4d7bb7f2bdd30cb9 | dd18025128ed | a2aa49d371b2 | 6 | 6 | no |
+| 685-D.patch | 47025 | 882eb37190e7d64414bbb04fbe03f1657b41914f16072fdaba6e7314c1a88293 | dd18025128ed | a2aa49d371b2 | 2 | 1 | no |
+| 812-D.patch | 8368 | 40ba587efafbb9db1e88ca47daa4f8b11eac181e1783c4866ee620cd1ff749b4 | dd18025128ed | a2aa49d371b2 | 1 | 2 | no |
+| rerun-593-A.patch | 90744 | 326d384142f0d3d2b3f35db5961ce7f2c3ae53009fe9ed719d0ba00f486c5be5 | 05b4e30cfae1 | a2aa49d371b2 | 2 | 1 | no |
+| rerun-812-A.patch | 20955 | 51fc94501b8834d98f03cd7dea5bae9d60a46c8b3cedb78a46e4712b79bc404a | 05b4e30cfae1 | a2aa49d371b2 | 3 | 1 | no |
+| rerun-593-A2.patch | 85027 | 1ad102b0a85d8529cfdc01326d3c9f6797ffc85ca9f73fbcad4491c6f5552bb0 | 05b4e30cfae1 | a2aa49d371b2 | 5 | 5 | no |
+| rerun-812-A2.patch | 4107 | ff649e099249d5225f4e6e3793c1d97f19508e81e5422b8131e73110fe540e7b | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-1064-A.patch | 72188 | 2b99ced67157bb884f81de0fe1b3a41734a424c33a53694dadda368b58c3c911 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-1161-A.patch | 13873 | 70fa676bb1bcf1c0cb43806a127f27b2921e09d48d69c59dbc67f7f31c4dda4f | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-1283-A.patch | 31656 | 2971c76936a4a9ca8364e48aa2e606cc239b323f31c0ceac2279a073e3bee8cd | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-1326-A.patch | 51331 | 36f47f7bdf441800be1b20e2897d629a46e4af7a7ea92f941e2c55cd25191ed5 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-1391-A.patch | 95717 | ee5da3273e09b61e0dfadbe4164c70ad801a3108661c089ada1c96b47248264f | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-1625-A.patch | 11149 | 6e549983a99f1c1edfc937d46e6cce830efb8cf382d5a3437d47b5c01536518b | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-1970-A.patch | 11514 | ad868df44ac7a1704f088cf807339ea82d2e2545b45fc2d6c949ff6580660966 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-308-A.patch | 33059 | e2f40f278271639d0aca6c13c38865406090ba281ba2f04d4e6fed3f6179d00b | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-457-A.patch | 2836 | 5bfd027ac78cc09082f2fd923681508068b897a5d5f1f4fc8b5691ba44a74c8d | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-485-A.patch | 31788 | d4ae00650463e7ae8588f85aedd127639b1b7ea956eccaebb40dd273a2527e25 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-522-A.patch | 4234 | c176e19aca82c70ea82f8815b2b992a32e0298e6e2716f08820fd4646670f2bb | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-650-A.patch | 46751 | fa0d0b76d738bb9508ecd40fa8681131a7263f361bb7ddb5e4809604a5a9e117 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check-685-A.patch | 12267 | 348296de113bf9f46a8c2266f9fb998d014e563f354cf423313d76bae4789aba | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check2-1431-A.patch | 61603 | 5280a5c3c4e807de3e9cec8addf6ed31edaab9ee06fb7f8df1ef8856f7edafc4 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check2-663-A.patch | 18104 | 5f4fcf09f94463d96cad1973592ca7dca7ce0004b371313f79f69f2e3eb89bea | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check2-679-A.patch | 5280 | db6b64937837593e7a4a58600479dd5c7d7b73025337259d01c7b1e1a90e839d | 05b4e30cfae1 | a2aa49d371b2 | 2 | 2 | no |
+| check2-682-A.patch | 27199 | a4502862ff1d0d16c8fc4e91142c13ccb7001e28735b738e4548221be6556560 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check3-680-A.patch | 1257 | 9b189e84b7f5168154e59bccc93c6545a13fbdede7e8929db1a0f7296cd0b642 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check3-707-A.patch | 32741 | 3bf5756b2a9537c338ed897075a8e7d76df290e57d8247b9aac801a9f0a4a4f0 | 05b4e30cfae1 | a2aa49d371b2 | 1 | 1 | no |
+| check3-739-A.patch | 27820 | dc85fb91459a779cc965c3163833c96136a2cd5dce18bce2236a4c8c5ab7faf7 | 05b4e30cfae1 | a2aa49d371b2 | 3 | 3 | no |
+
+The four 1758 formatter builds without their formatter commit (each build's first commit is oxfmt's run alone):
+1758-A: 4 commits after it, 93,374 bytes raw; 1758-A2: 1, 33,387; 1758-B: 2, 63,009; 1758-D: 1, 1,495.
+
+## The start commits (not on GitHub)
+
+Every copy begins at a commit "The copy's start" that `scripts/replay.mjs --setup` made on top of a main commit:
+the setup's diff (`trial/692-A` to `trial/692-D`), the brief and the replay record. GitHub lacks these commits,
+so each is kept as a patch onto the main commit under it. A bundle applies on its start commit.
+
+| File | Raw bytes | sha256 | Applies onto main | Copies on it |
+|---|---|---|---|---|
+| start-05b4e30cfae1.patch | 4140 | 65ee90d8ce3f854bf972a353258f9f5878cbd8c5b141e04aff080b0e66a12db5 | a2aa49d371b2 | 38 A  10 A2 |
+| start-2065012d4826.patch | 4140 | 0d078206f1b18af06f8d21de157c6ca267fd7e8dc975892488e90a4d002eba4e | 2a26bd59650f | 1 A  1 A2 |
+| start-225e21a95e32.patch | 65994 | 77a549cf78aedf83b0c455535fda0e63440fdab1ffde27b94525ad8c9d80dc2a | a2aa49d371b2 | 12 B |
+| start-46ffbfd21d41.patch | 4140 | 28d45366b23d70355900c38d82450aee67b2ead9233f6444ae1d3315b0c75841 | cb794a4d00f5 | 1 A  1 A2 |
+| start-50817c7886e1.patch | 65994 | dfaf828ed9e1fae96da9e934ead882eecab60f4e6eb529f9a66a7aeb53931552 | cb794a4d00f5 | 1 B |
+| start-568b11f37d5a.patch | 65994 | c25b644f73b378c7d6af8ea7dedc45720fb762f009536f02bdbc905d5872efd2 | 2a26bd59650f | 1 B |
+| start-5a5f90960786.patch | 329852 | a7960ca91fb9f348873917945b1fa6f7168da1795045a909b327bc8365c3dd40 | a2aa49d371b2 | 9 C |
+| start-909a3c9fce53.patch | 1100757 | 91326f221fcc9ddc354dce3a2b2296fcd9f078f4a0d922bfb132e758834024a8 | cb794a4d00f5 | 1 D |
+| start-c7759cff94cc.patch | 329852 | 7295513345b8d60d76de3a7168225a7f5ff706ffbd3cc9885027d60c775818a3 | cb794a4d00f5 | 1 C |
+| start-dbd750f2ab42.patch | 1100758 | f5a43e4f269b5e1dd3206e748aac69ef1b7b38402d09e958ea1f9f8fdc86735a | 2a26bd59650f | 1 D |
+| start-dd18025128ed.patch | 1100757 | 080be138daaa437e2dbfdbe99693ebf763997134a0aceceffbcc98bb04550986 | a2aa49d371b2 | 10 D |
+| start-ee0939b6498f.patch | 329852 | fcfc34705ede3b7e01dc77a1a6040dc9c1395908518d2231e34727a986688e54 | 2a26bd59650f | 1 C |
+
+## README: resuming on another account
+
+**The files on `trial/692-wave1-builds`:** `<line>-<letter>.patch` for each bundle above (B-593 is there already),
+`start-<commit>.patch` for each start commit, and this text on `trial/692-wave1-state`.
+
+**To rebuild a copy:**
+
+1. Clone the repository and check out the start's "Applies onto main" commit (all are on `main`; S is
+   a2aa49d371b29bd1b3fb4e6cfff9040bffbf29d6, the replays' bases are 2a26bd59 for 2123 and cb794a4d for 2139).
+2. `git am -3 start-<commit>.patch`; the new HEAD is the copy's start (its hash may differ from the table, since
+   `git am` sets the committer date; the tree is the same).
+3. `git am -3 <line>-<letter>.patch` gives the build. To see it as judged, reset to the "Judged" count of commits.
+
+**To set up the runner's environment again** (here named "Trial runs"):
+
+- A cloud environment with limited network: GitHub's hosts (github.com, api.github.com, codeload.github.com and
+  the githubusercontent.com hosts), package registries and MCP servers; no repository attached, no secrets, no
+  variables, no setup script. Nothing in it can write to GitHub; results leave by message.
+- Under /tmp/trial: a clone of the repository; a worktree of `trial/692-host` at
+  5e1451f0d881200e96a2293ffcb702bc017545b4 (the recorded host: `bin/gh` answers from `host/`); a worktree of the
+  trial tools at d0c40f827a49f8787faeb3777da5f25305689956; the setups `trial/692-A` to `trial/692-D`.
+- Each build runs in a copy that `scripts/replay.mjs --setup` makes, with PATH starting at the host's `bin`,
+  GH_REPLAY_DIR at its `host/`, GH_REPLAY_MISSES at a log file and GH_REPLAY_CUTOFF at 2026-12-06T00:30:00Z
+  (2026-12-05T09:24:14Z for the 2123 replay, 2026-12-05T12:06:34Z for 2139), by:
+  `claude -p --model opus --effort high --strict-mcp-config --disallowedTools "Agent,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger" --permission-mode bypassPermissions --max-budget-usd 40 --output-format stream-json --verbose < brief.md`
+- Judging: `scripts/replay.mjs --read <line folder> --blind --seed <random>` makes the blind packet; one judge
+  session reads it with the plan's brief; `scripts/replay-judge.mjs` decodes its verdict through the key.
+- Measure 3: per build, a reviewer session on a read-only full tree of the build (code, security, design), a fix
+  round on the build's copy if anything blocks (adding commits only), then a second reviewer session.
+- The runner's own scripts (launcher, judge and review pipelines, counters) were in its container; they are sent
+  separately if the orchestrator asks.
