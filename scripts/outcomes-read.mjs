@@ -38,7 +38,9 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 // sample takes: its notes, its line comments, its events, its commits, and the checks of about one commit (the first
 // reading's 93 commits after ready in 60 pull requests, a third of them after a finding, which reads none).
 export const CALLS = 400, SECONDS = 120, EACH = 5;
-export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }) => {
+// (the run's budget, which a run given none spends and its "Not read" line names)
+export const BUDGET = Object.freeze({ calls: CALLS, ms: SECONDS * 1000 });
+export const spending = (gh, budget = BUDGET) => {
   const until = Date.now() + budget.ms;
   let left = budget.calls;
   const spend = (...a) => { if (left <= 0 || Date.now() > until) throw new RangeError("the budget is spent"); left--; return gh(...a); };
@@ -172,7 +174,7 @@ export function firstOf(repo, root = ".") {
 
 // The lines for the state report of `repo` for `month`, the owner's account its manifest's (`manifest`; null in the
 // core, whose account is its own); one line that says why where GitHub did not answer.
-export function report({ repo, month, manifest = null, root = ".", previous = null, share = null, blind = null, gh = ghApi, budget = { calls: CALLS, ms: SECONDS * 1000 } }) {
+export function report({ repo, month, manifest = null, root = ".", previous = null, share = null, blind = null, gh = ghApi, budget = BUDGET }) {
   let data;
   try { data = read(repo, windowOf(month, MONTHS).from, windowOf(month).to, ownerOf(manifest ?? "") ?? repo.split("/")[0], gh, budget); }
   catch (e) { return [e instanceof RangeError ? `- Not read: the pull requests and issues of the months to ${month} took more than the ${budget.calls} calls and ${budget.ms / 1000} seconds a run may spend.` : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }

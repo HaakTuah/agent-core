@@ -8,7 +8,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LEAST, SAMPLE } from "../scripts/outcomes.mjs";
-import { CALLS, SECONDS, read, report as monthly, shortLine, spending } from "../scripts/outcomes-read.mjs";
+import { BUDGET, CALLS, SECONDS, read, report as monthly, shortLine, spending } from "../scripts/outcomes-read.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
@@ -92,6 +92,9 @@ const from = Date.parse("2026-10-01T00:00:00Z"), end = Date.parse("2026-11-01T00
 }
 ok(/took more than the 7 calls and 3 seconds a run may spend\.$/u.test(monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: () => { throw new RangeError("spent"); }, budget: { calls: 7, ms: 3000 } })[0]),
   "where the listings pass the budget, the line names the budget the run was given");
+ok(BUDGET.calls === CALLS && BUDGET.ms === SECONDS * 1000 && spending(() => "[]").room().calls === BUDGET.calls &&
+  monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: () => { throw new RangeError("spent"); } })[0].includes(`took more than the ${BUDGET.calls} calls and ${BUDGET.ms / 1000} seconds`),
+  "a run given no budget spends the run's budget, and its line names that one");
 
 // ---- the core's own ----
 {
