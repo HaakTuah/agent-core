@@ -265,7 +265,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // (a move by a bare name, which a CDPATH the shell's start-up sets may lead elsewhere, the hook not seeing it (#2152))
   const bare = ["cd sub && git commit -m x", "pushd sub && git commit -m x", "cd -P sub; git commit -m x", "builtin cd sub && git commit -m x", "cd .x && git commit -m x", "cd ..x && git commit -m x", "pushd .github && git commit -m x", "pushd -- -n && git commit -m x", "cd -- -n && git commit -m x"].map(c => [c, commit(c)])
     .filter(([, x]) => !(x.status === 2 && /names a folder by a bare name.+`cd \.\/sub`/u.test(x.stderr)));
-  const written = ["cd ./sub && git commit -m x", `cd ${dirSh}/sub && git commit -m x`, "cd sub && npm test", "cd sub && git status", "cd sub && grep -n commit b.js", "git commit -m x && cd sub && ls", "pushd -n sub && git commit -m x", "pushd -n -- sub && git commit -m x"].map(c => [c, commit(c)]).filter(([, x]) => x.status !== 0);
+  const written = ["cd ./sub && git commit -m x", `cd ${dirSh}/sub && git commit -m x`, "cd sub && npm test", "cd sub && git status", "cd sub && grep -n commit b.js", "git commit -m x && cd sub && ls", "pushd -n sub && git commit -m x", "pushd -n -- sub && git commit -m x", "pushd -qn sub && git commit -m x"].map(c => [c, commit(c)]).filter(([, x]) => x.status !== 0);
   ok(loose.status === 0 && cdpath.status === 2 && /names CDPATH/.test(cdpath.stderr) && !bare.length && !written.length, `${tool}: one move before a commit, however the parts are joined, goes through; a cd where the environment sets CDPATH is refused, and a move by a bare name before a commit, saying to write it from ./; one with no commit after it goes through`,
     `${loose.status} ${loose.stderr} ${cdpath.status} ${cdpath.stderr} ${[...bare, ...written].map(([c, x]) => `${c}: ${x.status} ${x.stderr}`).join(" / ")}`);
   r = commit(`echo ${"a ".repeat(40_000)}; git commit -m x`);
@@ -1207,6 +1207,27 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   ok(!wrong.length, "a command that records nothing passes, and a commit's message given by a here-document is read as -m's is; where a pattern, a quote or a program may reach a shell, or a file written may lie outside the project or in git's folder, it is read as before", wrong.join(" | "));
 }
 {
+  // (each here-document shape these tests give in a double-quoted text is one the shells accept: bash parses every one,
+  // its unclosed ones with a warning alone, and each other shell installed (dash, zsh, ksh) the ones with no warning and
+  // no form of bash's own, a here-string, a `$'…'`, a process substitution or a backquote)
+  const own = fs.readFileSync(fileURLToPath(import.meta.url), "utf8"), shapes = new Set();
+  for (const [text] of own.matchAll(/"(?:[^"\\\n]|\\.)*"/gu)) {
+    let shape;
+    try { shape = JSON.parse(text.replace(/\\'/gu, "'")); } catch { continue; }
+    if (/<<(?!<)/u.test(shape.replace(/<<<+/gu, ""))) shapes.add(shape);
+  }
+  const parses = (sh, shape) => spawnSync(sh, ["-n", "-c", shape], { encoding: "utf8", timeout: 10_000 });
+  const shells = ["dash", "zsh", "ksh"].filter(sh => !spawnSync(sh, ["-c", ":"]).error), refused = [];
+  for (const shape of shapes) {
+    const b = parses("bash", shape);
+    if (b.status !== 0) { refused.push(`bash: ${shape}`); continue; }
+    if (b.stderr || /<<<|\$'|[<>]\(|`/u.test(shape)) continue;
+    refused.push(...shells.filter(sh => parses(sh, shape).status !== 0).map(sh => `${sh}: ${shape}`));
+  }
+  ok(shapes.size > 100 && !refused.length, "the here-document shapes these tests give are ones bash parses, and each other shell installed the ones of no form of bash's own",
+    `${shapes.size} ${refused.join(" | ")}`);
+}
+{
   // (a built word that could be git, after a command the hook does not know, is named; after one that only touches data,
   // or where it could not be git, it is no commit)
   const built = commitOf("git {commit,-m,x}").named;
@@ -1468,6 +1489,18 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; G=git P=push; $G $P", "./s.sh; G=git P=push; \"$G\" \"$P\" origin", "./s.sh; export G=git P=push && $G ${P}", "./s.sh; declare G=git; P=push; $G $P",
     "./s.sh; G=git; P=x; P=push; $G $P", "./s.sh; G=git; P=pu; $G ${P}sh", "./s.sh; read G P && $G $P", "./s.sh; $(echo git) $(echo push)",
     "./s.sh; G=git; P=push; eval \"$G $P\"", "./s.sh; eval $G $P", "./s.sh; G=git; A=push; P=$A; $G $P",
+    // (a pattern in a folder the shell keeps from before: the last, or one of pushd's stack)
+    "npm test && env ~-/*-p*", "npm test && nice ~1/*-p*", "npm test && env ~+/*-p*",
+    // (zsh's: a program's path by `=`, and words a variable's flags fill)
+    "./s.sh; =git push", "./s.sh; G=git; $~G push", "./s.sh; P='git push'; ${=P}", "./s.sh; P='git push'; $=P",
+    // (a commit's message read again by a shell or another program that runs what it reads)
+    "git commit -m 'git push' && git log -1 --format=%B | sh", "git commit -qm 'git push' && git log -1 --format=%B | bash -s",
+    "git commit -qm 'git push' && git log -1 --format=%B | python3", "git commit -qm 'git push' && git log -1 --format=%B > x.sh && sh x.sh",
+    "git commit -qm 'git push' && git log -1 --format=%B > x.sh && sh < x.sh",
+    // (a `gh api` call that makes a commit on the host)
+    "gh api -X PUT repos/o/r/contents/a.txt -F content=@f", "gh api repos/o/r/git/commits -f message=x -f tree=t",
+    "gh api --method=PUT /repos/{owner}/{repo}/contents/a.txt --input body.json",
+    "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { commit { url } } }'",
     "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
     ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
@@ -1604,11 +1637,22 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a found path given to a program, and a filled command word with filled words after it: no push)
     "npm test && find . -name '*.js' -exec node {} \\;", "\"$PY\" \"$f\"", "$CC $CFLAGS -o a a.c", "for f in a b; do \"$f\" \"$arg\"; done",
     "PY=python3; \"$PY\" \"$f\"", "G=git; $G status && npm test", "G=git S=status; $G $S && npm test", "CC=cc; F=-O2; $CC $F a.c",
+    // (a substitution whose output a variable alone takes, before such a pattern)
+    "V=$(node -v) && npm test && rm -rf dist/*",
+    // (a commit whose message no program reads again, a shell given a file no command writes, and `gh api` calls that read
+    // or write no commit)
+    "git commit -m 'fix the push gate' && npm test", "git commit -qm x && sh < notes.txt", "gh api repos/o/r/contents/a.txt",
+    "gh api -X GET repos/o/r/contents/a.txt -f ref=main", "gh api repos/o/r/commits", "gh api repos/o/r/issues/1/comments -f body=x",
+    "gh api repos/o/r/pulls -f title=x -f head=b -f base=main",
     // (a move into a folder written out, a `-D` or braces that move nothing, before such a pattern)
     "cd app && npm test && rm -rf dist/*", "cd web; npm run build && cp -r public/* dist/", "tsc -D x && rm -rf dist/*",
     "npm test && cp {a,b}.txt out/ && ls out/*", "cd app && python3 gen.py && git add docs/* && git commit -m x", "./s.sh; cd sub && rm -rf dist/*",
     "./s.sh; gh pr create --body 'see {a,b}' && rm -rf dist/*"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
+  // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
+  // as one that may be git's push program, which the same command started in the project is not)
+  const own = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+  wrong.push(...["npm test && env ./*-p*", "npm test && nice ./*sh", "npm test && env *-p*"].filter(c => !commitOf(c, false, own)?.pushed || commitOf(c)?.pushed));
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike, a plain push and `push` in a message's or another option's joined text are read as before", wrong.join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
