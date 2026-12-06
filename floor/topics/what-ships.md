@@ -29,7 +29,9 @@ package found bad, and by a security review: the kinds `dependency`, `update`, `
   a model ships none and requires none, and says so where the user chooses one; nor a judgement of any one model's
   terms in a rule file.
   Reason: weights are the largest thing some products run, many open models carry terms on no list, and an unpinned
-  fetch runs whatever its publisher puts there next.
+  fetch runs whatever its publisher puts there next. Held, in part, by `scripts/licences.mjs`, which fails an entry of
+  a model's weights with no exact version, publisher or digest, or off the list for what ships; that the product checks
+  the digest, and a fetch left out of the audit, by nothing yet.
 - A page's content security policy is never weakened.
 - The project names what it ships and its policy.
 - **A program installed on a user's machine** asks for no more rights than a need its `SECURITY.md`
