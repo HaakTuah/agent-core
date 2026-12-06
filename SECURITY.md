@@ -304,11 +304,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      repository as git itself tells, so never a copy's own, read through the one reader and taken only where its first
      line is the build's; the commit `--staged` gives the staged cases' clone as its origin/main: only the one
      `setups.json` on main, as the trial's clone knows it, names for a setup A to D, its tree the one named beside it,
-     checked before the clone is made and again in it, never a setup branch's tip or another commit (`trial/692-A` to
-     `-D` have no ruleset, unlike main); a review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
-     its key once and its lines "Guess" each in its shape (`scripts/replay-judge.mjs`); the folders `--lists` and
-     `--results` give, which the trial's runner fills and no build writes in, each refused where it lies inside the
-     replays' folder or holds it: each setup's list, `<setup>.ops`, through the one reader; each build's session records,
+     checked before the clone is made and again in it, never a commit taken for being a setup branch's tip or on its
+     line (`trial/692-A` to `-D` have no ruleset, unlike main), the staged cases run `--at` that commit alone; each setup's list of changes, which a build's copy and the reading's start made
+     again apply (the readers' patch, its operations, its own patch), read only from that same file on main and the
+     files it names in its folder there, never one given beside it, and a queue line's copy, made at the start it names
+     alone, held to the tree it names, else removed; a review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
+     its key once and its lines "Guess" each in its shape (`scripts/replay-judge.mjs`); the folder `--results` gives,
+     which the trial's runner fills and no build writes in, refused where it lies inside the replays' folder or holds
+     it: each build's session records,
      only their answers' counts and the files their tools name inside the session's folder read, sized at the copy's
      start, never as the build left them (the records are its sessions' own, which they could change: what they say is
      data, read for the trial's measures alone); `staged.json` and `faults.json` only where each field has its shape

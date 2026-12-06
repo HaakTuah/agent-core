@@ -9,7 +9,6 @@
 //
 //   node tests/trial-setups-test.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { root, scratchDir, tally, withoutGitVars } from "../scripts/scratch-core.mjs";
 import { applySetup } from "../scripts/replay-start.mjs";
@@ -34,19 +33,14 @@ if (gitSync(["cat-file", "-e", `${record.start}^{commit}`], { cwd: root, env }).
   git(dir, "init", "-q");
   fs.writeFileSync(path.join(dir, git(dir, "rev-parse", "--git-path", "objects/info/alternates")), `${path.resolve(root, git(root, "rev-parse", "--git-path", "objects"))}\n`);
   git(dir, "checkout", "-q", "-b", "start", record.start);
-  git(dir, "apply", "--index", path.join(HERE, record.patch));
-  git(dir, "-c", `core.hooksPath=${os.devNull}`, "commit", "-q", "--no-verify", "-m", "S with the readers' patch");
-  const shared = git(dir, "rev-parse", "HEAD");
+  const text = file => file === undefined ? null : fs.readFileSync(path.join(HERE, file), "utf8");
   for (const [name, setup] of Object.entries(record.setups)) {
-    git(dir, "checkout", "-q", "-f", "-B", `setup-${name}`, shared);
+    git(dir, "checkout", "-q", "-f", "-B", `setup-${name}`, record.start);
     git(dir, "clean", "-q", "-f", "-d");
-    let why = "";
-    try {
-      if (setup.ops) applySetup(dir, fs.readFileSync(path.join(HERE, setup.ops), "utf8"));
-      if (setup.patch) git(dir, "apply", "--index", path.join(HERE, setup.patch));
-    } catch (e) { why = e.message; }
-    const tree = why ? "" : git(dir, "write-tree");
-    ok(!why && tree === setup.tree, `setup ${name}: S, the readers' patch${setup.ops ? `, ${setup.ops} applied whole and ${setup.patch}` : " alone"} give its tree byte for byte (${setup.tree})`, why || tree);
+    let why = "", start = "";
+    try { start = applySetup(dir, { readers: text(record.patch), ops: text(setup.ops), patch: text(setup.patch) }); } catch (e) { why = e.message; }
+    const tree = why ? "" : git(dir, "rev-parse", `${start}^{tree}`);
+    ok(!why && tree === setup.tree, `setup ${name}: S, the readers' patch${setup.ops ? `, ${setup.ops} applied whole and ${setup.patch}` : " alone"}, committed by applySetup as each build's copy is, give its tree byte for byte (${setup.tree})`, why || tree);
     const held = gitSync(["rev-parse", "--verify", "-q", `${setup.commit}^{tree}`], { cwd: root, env, encoding: "utf8" });
     if (held.status === 0) ok(held.stdout.trim() === setup.tree, `setup ${name}: its recorded commit, ${setup.commit}, holds that tree`, held.stdout.trim());
     else console.log(`not run: setup ${name}'s commit, ${setup.commit}, is not in this clone. Mend: git fetch origin trial/692-${name}, then run this again`);

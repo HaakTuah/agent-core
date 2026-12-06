@@ -3,9 +3,10 @@
 // copy as its start, the same commit each time, with origin/main there, so the start hook prints that setup's own list
 // of what to read; the staged cases' clone, whose origin/main is the setup's commit, from which init.mjs takes that
 // commit as the tool clone's own refuses it, the tool clone's refs left as they were; the pick's line before a commit;
-// a queue line's copy, brief, record and blind packets, from an issue and a commit; and each mode's folder made new
-// under the system's temporary folder, any other refused. On scratch repositories made here; gh is never called. Test
-// data is made up.
+// a queue line's copy, brief, record and blind packets, from an issue and a commit, its start made by the list of
+// changes setups.json on main records and held to the tree named there; and each mode's folder made new under the
+// system's temporary folder, any other refused. On scratch repositories made here; the host is a stand-in gh written
+// here, never the real one. Test data is made up.
 //
 //   node tests/replay-setups-test.mjs
 import { spawnSync } from "node:child_process";
@@ -15,8 +16,8 @@ import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { rulesOf, rulesWithHidden } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
-import { MAIN_REF, applySetup } from "../scripts/replay-start.mjs";
-import { SETUPS_FILE, briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, namedSetup, stagedClone } from "../scripts/replay.mjs";
+import { MAIN_REF, SETUPS_FILE, applySetup, remadeStart } from "../scripts/replay-start.mjs";
+import { briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, madeStaged, namedSetup, stagedClone } from "../scripts/replay.mjs";
 import { faultOf, readFolder, startsFrom, writeBlind } from "../scripts/replay-read.mjs";
 import { ID, branchOf, idOf, partFit, recordFrom, recordOf, sha256 } from "../scripts/replay-record.mjs";
 
@@ -171,15 +172,15 @@ fs.mkdirSync(folder);
 const LIST = "split tasks/a.md at heading Part two to tasks/b.md\nmove `tasks/a.md: A paragraph rule` to hidden/kept.md\n";
 const copy = name => { const dest = path.join(folder, name); cloneReplay(source, dest, { branch: "replay/7", base }); return dest; };
 const copyA = copy("A-7"), copyB = copy("B-7");
-ok(applySetup(copyA, "# none\n") === base && git(copyA, "rev-parse", MAIN_REF) === base, "a setup with no operation, A's, starts at the base itself");
-const start = applySetup(copyB, LIST);
+ok(applySetup(copyA, { ops: "# none\n" }) === base && git(copyA, "rev-parse", MAIN_REF) === base, "a setup with no operation, A's, starts at the base itself");
+const start = applySetup(copyB, { ops: LIST });
 ok(start !== base && git(copyB, "rev-parse", "HEAD^") === base && git(copyB, "rev-parse", MAIN_REF) === start && git(copyB, "rev-parse", "refs/heads/replay/7") === start && git(copyB, "status", "--porcelain") === "",
   "a setup's list is committed on the copy's branch, on the base, and origin/main stands at that commit, the copy's start");
 ok(same(git(copyB, "diff", "--name-only", base, start).split("\n"), ["hidden/kept.md", "tasks/a.md", "tasks/b.md"]) && git(copyB, "log", "-1", "--format=%cI%n%s%n%an") === `${git(copyB, "log", "-1", "--format=%cI", base)}\nThe copy's start\nreplay`,
   "it changes only what the list names, by a fixed name at the base's own time");
-ok(applySetup(copy("B-8"), LIST) === start, "the same list on the same base gives the same commit");
+ok(applySetup(copy("B-8"), { ops: LIST }) === start, "the same list on the same base gives the same commit");
 const copyC = copy("C-7");
-const refused = throws(() => applySetup(copyC, "move `tasks/a.md: No such rule` to x.md\nsplit tasks/a.md at heading Part two to tasks/b.md\nsplit tasks/a.md at heading Gone to z.md"));
+const refused = throws(() => applySetup(copyC, { ops: "move `tasks/a.md: No such rule` to x.md\nsplit tasks/a.md at heading Part two to tasks/b.md\nsplit tasks/a.md at heading Gone to z.md" }));
 ok(refused?.includes("move `tasks/a.md: No such rule` to x.md (no rule is named tasks/a.md: No such rule)") && refused.includes("split tasks/a.md at heading Gone to z.md (no heading of tasks/a.md reads Gone)")
   && git(copyC, "rev-parse", "HEAD") === base && git(copyC, "rev-parse", MAIN_REF) === base && git(copyC, "status", "--porcelain") === "",
   "a list that does not apply whole is refused, naming each operation that does not and why, and nothing is written", refused);
@@ -202,7 +203,7 @@ const core = scratch("replay-staged-");
 const setupDir = path.join(tmp, "setup");
 cloneReplay(core.core, setupDir, { branch: "trial/B", base: core.pin });
 const someRule = rulesOf("tasks/tests.md", fs.readFileSync(path.join(core.core, "tasks", "tests.md"), "utf8"))[0];
-const setupCommit = applySetup(setupDir, `move \`${someRule.key}\` to tasks/moved-for-the-test.md`);
+const setupCommit = applySetup(setupDir, { ops: `move \`${someRule.key}\` to tasks/moved-for-the-test.md` });
 core.git(core.core, "fetch", "-q", setupDir, "trial/B");
 core.git(core.core, "update-ref", MAIN_REF, core.pin);
 const initIn = (from, name) => { const dir = core.fresh(name); return { dir, ...core.run(dir, path.join(from, "scripts", "init.mjs"), "--owner", "some-one", "--at", setupCommit, "--no-verdict") }; };
@@ -266,8 +267,9 @@ for (const [setup, at, from] of [["A", base, source], ["B", start, copyB]]) {
   write(dir, "src/built.js", `built in ${setup}\n`);
   commit(dir, "the build, SECRET-MESSAGE");
 }
-// (B's start is held to the one its list makes on its base, made again outside every copy, so the reading is given B's list)
-const lists = { B: LIST }, starts = startsFrom(copyB, lists);
+// (each start is held to the one its setup's list makes on its base, made again outside every copy, so the reading is
+// given the lists: A's and the noise's change nothing, B's is LIST)
+const lists = { A: {}, A2: {}, B: { ops: LIST } }, starts = startsFrom(copyB, lists);
 const lineRead = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0", { lists });
 ok(lineRead.rows.length === 2 && lineRead.rows.every(r => r.id === "line-12" && r.line === 12 && r.pr === null && r.overlap === null && r.added === 1) && !lineRead.rows.some(r => r.setup === "merged") && !lineRead.unread.length,
   "a queue line's builds are read, each from its own base, with no merged change to set them against", JSON.stringify(lineRead));
@@ -282,12 +284,15 @@ const forged = { "the base, which shows the setup's change": base, "the tip, whi
 const startFaults = Object.entries(forged).map(([name, at]) => [name, faultOf(dirB, recordFrom({ ...recordB, start: at }), copyB, starts)]);
 ok(startFaults.every(([, why]) => why) && faultOf(dirB, recordFrom(recordB), copyB, starts) === null, "a line's start that is not the copy's start on its branch is named", JSON.stringify(startFaults));
 const dirA = path.join(lines, "A-line-12"), recordA = recordFrom(recordOf({ ...lineRecord, setup: "A", base, start: base }));
-ok(faultOf(dirA, recordA, copyB) === null && faultOf(dirA, { ...recordA, setup: "A2" }, copyB) === null && faultOf(dirA, { ...recordA, setup: "B" }, copyB, starts)?.includes("not its setup's") && faultOf(dirB, { ...recordFrom(recordB), setup: "A" }, copyB)?.includes("not its setup's")
-  && faultOf(dirB, { ...recordFrom(recordB), setup: "A2" }, copyB)?.includes("not its setup's"),
-  "A and A2 start at their base and every other setup at its list's commit: a start of another setup's shape is named");
-ok(faultOf(dirB, recordFrom(recordB), copyB)?.startsWith("no list of setup B was given") && faultOf(dirB, recordFrom(recordB), copyB, startsFrom(copyB, { B: "move `tasks/a.md: No such rule` to x.md\n" }))?.startsWith("its setup's list does not make a start")
-  && faultOf(dirB, recordFrom(recordB), copyB, startsFrom(copyB, { B: "split tasks/a.md at heading Part two to tasks/b.md\n" }))?.includes("made again outside every copy"),
-  "a setup with no list given, or whose list does not apply, or another list, is not read: its start cannot be held to its setup");
+const notItsSetups = "its start is not the one its setup's list of changes makes on its base, made again outside every copy";
+ok(faultOf(dirA, recordA, copyB, starts) === null && faultOf(dirA, { ...recordA, setup: "A2" }, copyB, starts) === null && faultOf(dirA, { ...recordA, setup: "B" }, copyB, starts) === notItsSetups
+  && faultOf(dirB, { ...recordFrom(recordB), setup: "A" }, copyB, starts) === notItsSetups && faultOf(dirB, { ...recordFrom(recordB), setup: "A2" }, copyB, starts) === notItsSetups,
+  "A and A2 start where their list leaves the base, and every other setup at its list's commit: a start of another setup's shape is named");
+ok(faultOf(dirB, recordFrom(recordB), copyB)?.startsWith(`main as this clone knows it holds no ${SETUPS_FILE} that reads, so its start cannot be made again`)
+  && faultOf(dirB, recordFrom(recordB), copyB, startsFrom(copyB, { A: {} }))?.startsWith("no list of setup B is known")
+  && faultOf(dirB, recordFrom(recordB), copyB, startsFrom(copyB, { B: { ops: "move `tasks/a.md: No such rule` to x.md\n" } }))?.startsWith("its setup's list does not make a start")
+  && faultOf(dirB, recordFrom(recordB), copyB, startsFrom(copyB, { B: { ops: "split tasks/a.md at heading Part two to tasks/b.md\n" } })) === notItsSetups,
+  "a setup whose list main does not record, or is not given, or whose list does not apply, or another list, is not read: its start cannot be held to its setup");
 // (a copy's start made beside the branch, origin/main moved onto it: on no line of the branch's work)
 git(dirB, "checkout", "-q", "-b", "beside", base);
 write(dirB, "beside.md", "beside\n");
@@ -320,7 +325,7 @@ const copyAlone = faultOf(dirB, forgedRecord, copyB, () => forgedStart), heldToL
 git(dirB, "checkout", "-q", "-B", "line/12", tipB);
 git(dirB, "branch", "-q", "-D", "forged");
 git(dirB, "update-ref", MAIN_REF, start);
-ok(copyAlone === null && heldToList === "its start is not the one its setup's list makes on its base, made again outside every copy" && faultOf(dirB, recordFrom(recordB), copyB, starts) === null,
+ok(copyAlone === null && heldToList === notItsSetups && faultOf(dirB, recordFrom(recordB), copyB, starts) === null,
   "a start forged by the fixed name, the copy's origin/main and branch moved to match, passes every check of the copy's own and is named by the start made again", JSON.stringify([copyAlone, heldToList]));
 // (a replace ref on the true start, swapping in the base's tree by the fixed name, would show the setup's change in the
 // diff and size the rules from the base: the reader honours no copy's replace refs, so what it diffs is the start's own)
@@ -356,10 +361,10 @@ ok(stray.rows.length === 2 && same(stray.unread, ["B-line-12.old (its replay.jso
 // --- a replay built from a setup's start: the setup's change is never the rebuild's ---
 const withOps = path.join(tmp, "with-ops");
 fs.mkdirSync(withOps);
-for (const [setup, list] of [["A", ""], ["B", LIST]]) {
+for (const setup of ["A", "B"]) {
   const dir = path.join(withOps, `${setup}-7`);
   cloneReplay(source, dir, { branch: "replay/7", base });
-  const at = applySetup(dir, list);
+  const at = applySetup(dir, lists[setup]);
   write(dir, "replay.json", JSON.stringify(recordOf({ pr: 7, issue: 3, base, start: at, merged: later, setup, tool: "claude", model: "opus", made: "x" })));
   write(dir, "src/built.js", `built in ${setup}\n`);
   commit(dir, "the build");
@@ -405,12 +410,29 @@ write(source, "scripts/core-path.mjs", "process.exit(0);\n");
 const movedTip = commit(source, "a later commit on setup B's branch");
 git(source, "update-ref", "refs/remotes/origin/trial/692-B", movedTip);
 git(source, "update-ref", "refs/remotes/origin/trial/other", outsiders);
-// (the trial's record on main, as the tool clone knows it: setup B's reviewed commit with its tree; C an outsider's
-// commit given a tree it does not hold; E, no setup, a commit with its own tree)
+// (the trial's record on main, as the tool clone knows it, starting at the base: the readers' patch all take; setup B's
+// reviewed commit with its tree; C an outsider's commit given a tree it does not hold, which its list does not make
+// either; A and D each the tree their list of changes makes on the start; E, no setup, a commit with its own tree)
 const treeOf = c => git(source, "rev-parse", `${c}^{tree}`);
+const READERS = "diff --git a/lib/readers.txt b/lib/readers.txt\nnew file mode 100644\n--- /dev/null\n+++ b/lib/readers.txt\n@@ -0,0 +1 @@\n+read\n";
+const D_PATCH = "diff --git a/lib/x.js b/lib/x.js\n--- a/lib/x.js\n+++ b/lib/x.js\n@@ -1 +1 @@\n-x\n+x, patched\n";
+const madeTree = (name, list) => { const dir = path.join(tmp, `made-tree-${name}`); cloneReplay(source, dir, { branch: "t", base }); return git(dir, "rev-parse", `${applySetup(dir, list)}^{tree}`); };
+const trialTrees = { A: madeTree("A", { readers: READERS }), D: madeTree("D", { readers: READERS, ops: LIST, patch: D_PATCH }) };
 git(source, "checkout", "-q", "--detach", later);
-write(source, SETUPS_FILE, `${JSON.stringify({ setups: { B: { commit: setupB, tree: treeOf(setupB) }, C: { commit: outsiders, tree: treeOf(setupB) }, E: { commit: lookalike, tree: treeOf(lookalike) } } })}\n`);
-git(source, "update-ref", MAIN_REF, commit(source, "the trial's record"));
+const trialFolder = path.posix.dirname(SETUPS_FILE);
+for (const [name, text] of [["readers.patch", READERS], ["B.ops", LIST], ["D.patch", D_PATCH]]) write(source, `${trialFolder}/${name}`, text);
+write(source, SETUPS_FILE, `${JSON.stringify({ start: base, patch: "readers.patch", setups: { A: { commit: "a".repeat(40), tree: trialTrees.A }, B: { ops: "B.ops", commit: setupB, tree: treeOf(setupB) },
+  C: { ops: "B.ops", commit: outsiders, tree: treeOf(setupB) }, D: { ops: "B.ops", patch: "D.patch", commit: "d".repeat(40), tree: trialTrees.D }, E: { commit: lookalike, tree: treeOf(lookalike) } } })}\n`);
+const record = commit(source, "the trial's record");
+// (main before the record, then with one that does not parse: no setup is named)
+git(source, "update-ref", MAIN_REF, later);
+const beforeRecord = namedSetup(source, setupB);
+write(source, SETUPS_FILE, "{ not json\n");
+git(source, "update-ref", MAIN_REF, commit(source, "a record that does not parse"));
+const unreadable = namedSetup(source, setupB);
+ok([beforeRecord, unreadable].every(n => n.why?.includes("holds no") && !n.setup),
+  "the staged cases take no setup where main holds no trial's record, or one that does not parse", JSON.stringify([beforeRecord, unreadable]));
+git(source, "update-ref", MAIN_REF, record);
 git(source, "checkout", "-q", "main");
 // (the same file beside main's, uncommitted, naming the moved tip: what the clone's own folder holds is not main's)
 write(source, SETUPS_FILE, `${JSON.stringify({ setups: { B: { commit: movedTip, tree: treeOf(movedTip) } } })}\n`);
@@ -439,11 +461,18 @@ ok(stagedRefused.every(r => r.status === 1 && r.stderr.includes("the staged case
   && throughLink.status === 1 && throughLink.stderr.includes("holds \"..\"") && !fs.existsSync(path.join(folder, "made")) && !fs.existsSync(outside),
   "--staged refuses its branch's moved tip, a commit of main, an outsider's commit, by the name \"replay\" too, and one whose tree the record does not name, making no folder, and a --dir through a link and \"..\"",
   JSON.stringify([...stagedRefused.map(r => r.stderr), throughLink.stderr]));
+// (the staged clone held again to the named tree where the staged cases run: kept where it holds it, else removed)
+const heldTo = path.join(folder, "held-to"), notHeld = path.join(folder, "not-held");
+const keptWhy = madeStaged(source, heldTo, setupB, treeOf(setupB)), removedWhy = madeStaged(source, notHeld, setupB, treeOf(base));
+ok(keptWhy === null && fs.existsSync(heldTo) && removedWhy?.includes("does not hold the tree named") && !fs.existsSync(notHeld),
+  "the staged clone whose origin/main holds the tree named is kept, and one that holds another is removed, saying why", JSON.stringify([keptWhy, removedWhy]));
 fs.rmSync(path.join(source, SETUPS_FILE));
 fs.rmSync(linked);
-write(tmp, "bad.ops", "copy a to b\n");
-const refusedOps = cli("--line", "12", "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--name", "B", "--tool", "claude", "--model", "opus", "--dir", folder, "--ops", path.join(tmp, "bad.ops"));
-ok(refusedOps.status === 1 && refusedOps.stderr.includes("copy a to b") && !fs.existsSync(path.join(folder, "B-line-12")), "a list with a line that is no operation is refused before any copy is made", refusedOps.stderr);
+write(tmp, "own.ops", "split tasks/a.md at heading Part two to tasks/b.md\n");
+const refusedOps = cli("--line", "12", "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--name", "B", "--tool", "claude", "--model", "opus", "--dir", folder, "--ops", path.join(tmp, "own.ops"));
+const refusedLists = cli("--read", folder, "--lists", tmp);
+ok(refusedOps.status === 1 && refusedOps.stderr.includes("--ops is no option") && !fs.existsSync(path.join(folder, "B-line-12")) && refusedLists.status === 1 && refusedLists.stderr.includes("--lists is no option"),
+  "a list of changes given beside the one main records is refused, by a build before any copy is made and by the reading", JSON.stringify([refusedOps.stderr, refusedLists.stderr]));
 ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder).stderr.includes("--at takes a commit's whole name")
   && cli("--line", "12", "--at", base, "--name", "A", "--tool", "c", "--model", "o", "--dir", folder).stderr.includes("--notes-before")
   && cli("--pick", "--before", "main").stderr.includes("--before takes a commit's whole name")
@@ -453,12 +482,27 @@ ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z",
   && cli("--line", "12", "--at", outsiders, "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder).stderr.includes("is no commit of main")
   && !fs.readdirSync(folder).some(n => n.includes("line-12-")),
   "--at and --before take a whole commit name, --at one of main, --line the time before which the notes are its brief's, --part a part as the queue names it and --brief a file that stands outside every copy, no folder made");
-// (what --read would refuse is refused before a copy is made: A with a list, another setup with none or an empty one)
-write(tmp, "empty.ops", "# nothing\n");
-const lineCli = (...more) => cli("--line", "12", "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--tool", "c", "--model", "o", "--dir", folder, ...more);
-const shapes = [lineCli("--name", "A", "--ops", path.join(tmp, "empty.ops")).stderr, lineCli("--name", "B").stderr, lineCli("--name", "C", "--ops", path.join(tmp, "empty.ops")).stderr];
-ok(shapes[0].includes("setup A is the base's own reading, and takes no list") && shapes[1].includes("setup B is the base with its list applied") && shapes[2].includes("holds no operation")
-  && !fs.readdirSync(folder).some(n => n.includes("line-12")), "A given a list, or another setup given none or one with no operation, is refused, no copy made", JSON.stringify(shapes));
+// (a queue line's copy made from end to end, the host a stand-in gh written here that gives issue #12 by the owner's
+// account and no notes: each setup's start made from the list main records, held to the tree named there)
+if (process.platform !== "win32") {
+  const bin = path.join(tmp, "host-bin");
+  write(bin, "gh", `#!${process.execPath}\nconst at = process.argv[3] ?? "";\nif (/\\/issues\\/12\\?/u.test(at)) console.log(JSON.stringify({ number: 12, title: "A queue line", body: "Do the thing.\\r\\n", login: "some-one", labels: [] }));\n`);
+  fs.chmodSync(path.join(bin, "gh"), 0o755);
+  const built = path.join(tmp, "built");
+  const lineAt = (name, at = base) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), "--line", "12", "--at", at, "--notes-before", "2026-12-05T00:00:00Z", "--name", name, "--tool", "c", "--model", "o", "--dir", built],
+    { cwd: source, encoding: "utf8", env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: "some-one/core" } });
+  const [madeA, madeA2, madeD, wrongC, notStart] = [lineAt("A"), lineAt("A2"), lineAt("D"), lineAt("C"), lineAt("B", later)];
+  const builtIn = name => path.join(built, `${name}-line-12`);
+  const startOf = name => git(builtIn(name), "rev-parse", MAIN_REF), treeIn = name => git(builtIn(name), "rev-parse", `${startOf(name)}^{tree}`);
+  ok([madeA, madeA2, madeD].every(r => r.status === 0) && treeIn("A") === trialTrees.A && treeIn("A2") === trialTrees.A && treeIn("D") === trialTrees.D
+    && fs.existsSync(path.join(builtIn("A"), "lib", "readers.txt")) && fs.readFileSync(path.join(builtIn("D"), "lib", "x.js"), "utf8") === "x, patched\n" && fs.existsSync(path.join(builtIn("D"), "tasks", "b.md"))
+    && ["A", "A2", "D"].every(name => JSON.parse(fs.readFileSync(path.join(builtIn(name), "replay.json"), "utf8")).start === startOf(name)),
+    "--line makes each setup's copy at the trial's start from the list of changes setups.json on main records, the readers' patch, the setup's list and its own patch, A2's as A's, each start's tree the one named there",
+    JSON.stringify([madeA.stderr, madeA2.stderr, madeD.stderr]));
+  ok(wrongC.status === 1 && wrongC.stderr.includes("does not hold setup C's tree") && !fs.existsSync(builtIn("C"))
+    && notStart.status === 1 && notStart.stderr.includes("is not the trial's start") && !fs.existsSync(builtIn("B")),
+    "a copy whose start does not hold the tree main names for its setup is removed, and a queue line built at any commit but the trial's start is refused, no copy made", JSON.stringify([wrongC.stderr, notStart.stderr]));
+}
 // (the brief: outside every repository as git tells, through a folder linked into a copy too; one name; at most a MiB)
 const briefs = path.join(tmp, "briefs");
 write(briefs, "good.md", brief);

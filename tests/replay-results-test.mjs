@@ -3,8 +3,7 @@
 // hand, its verdicts ahead, behind, level and too few to tell, the blinding that voids the judge's ranking, a staged
 // case one setup fails, and the noise that raises the smallest cost difference; the results kept outside the copies,
 // each build's cost and the rule files it read, the staged cases' verdicts and the later faults, each of another shape
-// refused; and the reading's own refusals of a list or results folder inside the replays' folder, or results with no
-// prices. On scratch repositories made here; gh is never called. Test data is made up.
+// refused; and the reading's own refusals of a results folder inside the replays' folder, or results with no prices. On scratch repositories made here; gh is never called. Test data is made up.
 //
 //   node tests/replay-results-test.mjs
 import fs from "node:fs";
@@ -13,9 +12,10 @@ import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { RULE, compare, costVerdict, decide, holm, linesOf, noiseOf, qualityOf, ratioOf, signP, streamOf, wilcoxonP } from "../scripts/replay-decide.mjs";
 import { LIMITS, costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "../scripts/replay-results.mjs";
-import { listsIn, readFolder, readMode } from "../scripts/replay-read.mjs";
+import { readFolder, readMode } from "../scripts/replay-read.mjs";
 import { cloneReplay } from "../scripts/replay.mjs";
 import { recordOf } from "../scripts/replay-record.mjs";
+import { MAIN_REF, SETUPS_FILE } from "../scripts/replay-start.mjs";
 
 const { ok, done } = tally();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -176,6 +176,11 @@ write(source, "lib/x.js", "x\n");
 const base = commit(source, "the base");
 write(source, "lib/y.js", "y\n");
 const merged = commit(source, "the merge");
+// (the trial's record on origin/main, where the reading takes each setup's list of changes from: here each changes nothing)
+git(source, "checkout", "-q", "--detach");
+write(source, SETUPS_FILE, JSON.stringify({ start: base, setups: Object.fromEntries(["A", "B", "C", "D"].map(s => [s, { tree: "0".repeat(40) }])) }));
+git(source, "update-ref", MAIN_REF, commit(source, "the trial's record"));
+git(source, "checkout", "-q", "main");
 const folder = path.join(tmp, "copies"), dir = path.join(folder, "A-7");
 fs.mkdirSync(folder);
 cloneReplay(source, dir, { branch: "replay/7", base });
@@ -196,27 +201,17 @@ const refusal = options => { try { readMode(folder, { blind: false, source, host
 const logWas = console.log;
 console.log = () => {};
 const said = {
-  listsInside: refusal({ lists: path.join(folder, "A-7") }), resultsInside: refusal({ results: path.join(folder, "A-7"), prices: "opus:4,5,0.2,20" }),
-  holdsFolder: refusal({ results: tmp, prices: "opus:4,5,0.2,20" }), noPrices: refusal({ results }), badPrices: refusal({ results, prices: "opus:4,5" }), noFolder: refusal({ lists: "" }),
+  resultsInside: refusal({ results: path.join(folder, "A-7"), prices: "opus:4,5,0.2,20" }),
+  holdsFolder: refusal({ results: tmp, prices: "opus:4,5,0.2,20" }), noPrices: refusal({ results }), badPrices: refusal({ results, prices: "opus:4,5" }), noFolder: refusal({ results: "" }),
 };
 write(results, "staged.json", JSON.stringify({ x: { A: "maybe" } }));
 said.badStaged = refusal({ results, prices: "opus:4,5,0.2,20" });
 fs.rmSync(path.join(results, "staged.json"));
 const fine = refusal({ results, prices: "opus:4,5,0.2,20" });
 console.log = logWas;
-ok(said.listsInside?.includes("lies inside the replays' folder") && said.resultsInside?.includes("lies inside the replays' folder") && said.holdsFolder?.includes("or holds it")
-  && said.noPrices?.includes("--results needs --prices") && said.badPrices?.includes("--results needs --prices") && said.noFolder?.includes("--lists takes a folder")
+ok(said.resultsInside?.includes("lies inside the replays' folder") && said.holdsFolder?.includes("or holds it")
+  && said.noPrices?.includes("--results needs --prices") && said.badPrices?.includes("--results needs --prices") && said.noFolder?.includes("--results takes a folder")
   && said.badStaged?.includes("staged.json has another shape") && fine === null,
-  "the reading refuses a list or results folder inside the replays' folder, or holding it, results with no prices, and a staged.json of another shape", JSON.stringify(said));
-const lists = path.join(tmp, "lists");
-write(lists, "B.ops", "split tasks/a.md at heading H to tasks/b.md\n");
-write(lists, "A.ops", "ignored\n");
-write(lists, "E.ops", "ignored\n");
-fs.symlinkSync(path.join(tmp, "outside.jsonl"), path.join(lists, "C.ops"));
-let linked = null;
-try { listsIn(lists); } catch (e) { linked = e.message; }
-fs.unlinkSync(path.join(lists, "C.ops"));
-ok(same(listsIn(lists), { B: "split tasks/a.md at heading H to tasks/b.md\n" }) && linked?.includes("C.ops"),
-  "the lists are each setup's <setup>.ops but A's, a name of no setup left out, and one that leads out of their folder refused");
+  "the reading refuses a results folder that is none, inside the replays' folder or holding it, results with no prices, and a staged.json of another shape", JSON.stringify(said));
 
 done("the trial's results' reader");

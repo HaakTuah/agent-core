@@ -20,6 +20,7 @@ import { quick } from "../scripts/hostile.mjs";
 import { blindIn, groupLines, hostReader, numstatOf, originalOf, overlapOf, print, readFolder, readMode, replaysIn, reviewsOf, writeBlind } from "../scripts/replay-read.mjs";
 import { LETTERS, judgedOf, lettersFor } from "../scripts/replay-judge.mjs";
 import { keyFrom, recordFrom, recordOf } from "../scripts/replay-record.mjs";
+import { MAIN_REF, SETUPS_FILE } from "../scripts/replay-start.mjs";
 
 const { ok, done } = tally();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -91,6 +92,11 @@ write(source, "a.txt", "one\nTWO\nthree\n");
 write(source, "b.txt", "new\n");
 const merged = commit(source, "the merged change (#3) (#7)");
 git(source, "remote", "add", "origin", "https://example.invalid/core.git");
+// (the trial's record on origin/main, where the reading takes each setup's list of changes from: here each changes nothing)
+git(source, "checkout", "-q", "--detach");
+write(source, SETUPS_FILE, JSON.stringify({ start: base, setups: Object.fromEntries(["A", "B", "C", "D"].map(s => [s, { tree: "0".repeat(40) }])) }));
+git(source, "update-ref", MAIN_REF, commit(source, "the trial's record"));
+git(source, "checkout", "-q", "main");
 
 const folder = path.join(tmp, "replays");
 ok(insideRepository(path.join(source, "sub"), source) && insideRepository(source, source) && !insideRepository(folder, source),
