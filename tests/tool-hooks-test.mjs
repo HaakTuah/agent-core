@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, readings, termsOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -1180,8 +1180,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     `${text} > 1; head f`, `${text} >> 2; head f`, `${text} > -; head f`, `${text} 2> 1; head f`, `${text} &> 1; head f`, `${text} &>> 2; head f`,
     `${text} >| -; head f`, `${text} <> 1; head f`, `${text} >'&1'; head f`, `${text} >"&1"; head f`, `${text} >\\&1; head f`,
     `${text} 2>'&1'; head f`, `${text} >'&1-'; head f`, `${text} >'&' 1; head f`, `${text} <<<'' > bin/head; head f`, `${text} 3<<<'' > bin/head; head f`]
-    .filter(c => !(process.platform === "win32" && c.includes("bin/head")) && !readAt(c));
-  if (process.platform === "win32") console.log("not run: a file written that is a program by its mode: Windows files hold no executable mode");
+    .filter(c => !readAt(c));
   const plain = [`${text} > lib.sh; head f`, `${text} > 'lib.sh'; head f`, `${text} >> log && grep -c y log`, `${text} > bin/new; head f`].filter(c => commitOf(c, false, at) !== null);
   fs.mkdirSync(path.join(at, "sub"));
   const onPath = [path.join(at, "bin"), "bin", ""].map(d => { process.env.PATH = `${d}${path.delimiter}${PATH}`; return readAt(`${text} > lib.sh; head f`); });
@@ -1191,6 +1190,13 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   process.env.PATH = PATH;
   ok(!landed.length && !plain.length, "a file a quiet command writes that is, or reaches, a program, a link or a folder out of the project is read; a plain file, or none yet, is data", `${landed.join(" | ")} || ${plain.join(" | ")}`);
   ok(onPath.every(Boolean), "a file written where PATH holds a folder of the project's, by its path, relative or empty, or one outside the folder the command starts in, is no data", `${onPath}`);
+  // (on Windows, where no file holds an executable mode, a script that opens with `#!` or has a PATHEXT extension is a
+  // program, and a plain file is not; elsewhere the mode alone decides (#2200))
+  for (const [f, body] of [["script", "#!/bin/sh\n"], ["run.CMD", "x\n"], ["notes", "x\n"]]) fs.writeFileSync(path.join(at, f), body, { mode: 0o644 });
+  const program = (f, windows) => isProgram(path.join(at, f), fs.statSync(path.join(at, f)), windows);
+  const kinds = [program("script", true), program("run.CMD", true), program("notes", true), program("script", false), program(path.join("bin", "head"), false)];
+  ok(process.platform === "win32" ? kinds.slice(0, 3).join() === "true,true,false" : kinds.join() === "true,true,false,false,true",
+    "a file is a program by its mode, and on Windows by its `#!` or its PATHEXT extension", `${kinds}`);
 }
 {
   // (a command that records nothing passes, and a commit's message is read as its text however it is given (#2161): a
@@ -1577,7 +1583,18 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (and one whose target runs on past white space the shell keeps in a word, which splits only at a space, a tab
     // or a line break)
     ...["\u00a0", "\r", "\v", "\f", "\u2003", "\u3000", "\ufeff"].map(w => `<<<''${w}cat ./s.sh; git push`), "<<<''\u00a0git status ./s.sh; git push",
-    "<<<''\u00a0echo cd .git && echo x > config && git push", "<<<x\u00a0cat ./s.sh; git push"]
+    "<<<''\u00a0echo cd .git && echo x > config && git push", "<<<x\u00a0cat ./s.sh; git push",
+    // (a commit's text read back as a command: a shell's options, its input as a file, another program that runs
+    // text, a file written then run, a read loop; a substitution whose output the hook does not know as a command, and a
+    // word an alias set in the command or a fill may make a push)
+    ...["| sh -e", "| bash -ex", "| bash -euo pipefail", "| sh -s -e", "| bash -o errexit", "| bash /dev/stdin", "| python3 /dev/stdin", "| busybox sh",
+      "| awk '{system($0)}'", "| sed 's/^//e'", "| perl -n -e system", "| python3 -c 'import os,sys; os.system(sys.stdin.read())'",
+      "| while read l; do $l; done", "| while IFS= read -r l; do \"$l\"; done", "| tee x.sh; sh x.sh", ">| x.sh; sh x.sh", "> x.sh; chmod +x x.sh; ./x.sh", "> ./x.sh; sh x.sh",
+      "| env sh -e"].map(t => `git commit -qm 'git push' && git log -1 --format=%B ${t}`),
+    "git commit -qm x && sh < <(git log -1 --format=%B)", "git commit -qm x && $(git log -1 --format=%B)", "git commit -qm x && $(cat cmd.txt)",
+    "git commit -qm x && $(echo Z2l0IHB1c2g= | base64 -d)", "git commit -qm x && $(echo hsup tig | rev)",
+    "git commit -qm x && G=git; $G p", "git commit -qm x && $(echo git) p", "git commit -qm x && $(which git) p", "git commit -qm x && $(echo Z2l0 | base64 -d) -c alias.p=x p",
+    "git rebase -i main && G=git; $G p", "git rebase -i main && G=git; printf -vP push; $G $P", "git rebase -i main && G=git; printf -v'P' push; $G $P"]
     .filter(c => !commitOf(c)?.pushed);
   // (a word read again as a command is read as the shell splits it and as a program may, at any white space: one the
   // shell's split gives back whole is read once, never again without end, and one `env -S` or a script splits at a
@@ -1670,6 +1687,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a commit whose message no program reads again, a shell given a file no command writes, and `gh api` calls that read
     // or write no commit)
     "git commit -m 'fix the push gate' && npm test", "git commit -qm x && sh < notes.txt", "gh api repos/o/r/contents/a.txt",
+    "git commit -qm x && git log | awk '{print $1}'", "git commit -qm x && git log | sed -n 1p", "git commit -qm x && git log | head -1",
+    "git commit -qm x && git log | while read -r a b; do echo $a; done", "git commit -qm x && $(which python3) x.py", "git commit -qm x && $(echo ls) x",
+    "git commit -qm x && $(command -v node) t.mjs", "git commit -qm x && $(npm bin)/eslint .", "git commit -qm x && echo \"$(git log -1)\"", "git commit -qm x && echo git foo",
     "gh api -X GET repos/o/r/contents/a.txt -f ref=main", "gh api repos/o/r/commits", "gh api repos/o/r/issues/1/comments -f body=x",
     "gh api repos/o/r/pulls -f title=x -f head=b -f base=main",
     // (a move into a folder written out, a `-D` or braces that move nothing, before such a pattern)

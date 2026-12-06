@@ -1849,9 +1849,21 @@ function landsIn(project, start, t, folders) {
   const full = path.resolve(start, t);
   let st = null;
   try { st = fs.lstatSync(full); } catch { /* none there: the write makes a plain file */ }
-  if (st !== null && (!st.isFile() || st.nlink > 1 || (st.mode & 0o111) !== 0)) return false;
+  if (st !== null && (!st.isFile() || st.nlink > 1 || isProgram(full, st))) return false;
   const folder = realOf(path.dirname(full)), file = path.join(folder, path.basename(full));
   return within(project, folder) && !path.relative(project, file).split(path.sep).some(p => p.toLowerCase() === ".git") && !folders.some(d => within(d, file));
+}
+// (whether a file is a program: one whose mode lets it run, or, on Windows, where no file carries that bit, one a
+// shell there runs, its first two bytes `#!` or its extension among PATHEXT's (#2200))
+const PATHEXT = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
+export function isProgram(full, st, windows = process.platform === "win32") {
+  if (!windows) return (st.mode & 0o111) !== 0;
+  const exts = (process.env.PATHEXT || PATHEXT).split(";").map(e => e.trim().toLowerCase()).filter(Boolean);
+  if (exts.includes(path.extname(full).toLowerCase())) return true;
+  try {
+    const fd = fs.openSync(full, "r"), head = Buffer.alloc(2);
+    try { return fs.readSync(fd, head, 0, 2, 0) === 2 && head.toString("latin1") === "#!"; } finally { fs.closeSync(fd); }
+  } catch { return true; }
 }
 export const commits = command => commitOf(command) !== null;
 // The longest command the commit hook reads, well inside its time; a longer one that holds "commit" is refused.
