@@ -23,7 +23,7 @@ const write = (...args) => spawnSync(process.execPath, ["core/scripts/steps.mjs"
 const read = f => fs.readFileSync(path.join(dir, f), "utf8").replace(/\r\n/gu, "\n");
 const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
 // (git's listings are kept a process by the name of the commit, so each reading here starts from none)
-// (and only the step the case asks for read: every step's check would start the copy's own checks for nothing it guards; #812)
+// (and the one step the case asks for: steps-kit.mjs, `only`)
 const missed = lead => { listings.clear(); shown.clear(); return notDone(dir, only(lead)); };
 const lead = n => STEPS.find(s => s.lead.startsWith(n)).lead;
 commit("the starter kit");

@@ -27,7 +27,7 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 
 /** A test's tally: `ok(cond, what, detail)` prints "ok" or "FAIL" and what is asserted, with up to 800 characters of
  *  the detail under a failure (a function given as the detail is called only then, so a costly reading is made only for
- *  a failure: #812); `done(what)` prints how many failed, or the count of assertions on `what`, and sets the exit code. */
+ *  a failure, and one that throws is said in its place: #812); `done(what)` prints how many failed, or the count of assertions on `what`, and sets the exit code. */
 export function tally() {
   let failed = 0, count = 0;
   return {
@@ -35,7 +35,9 @@ export function tally() {
       count++;
       if (cond) { console.log(`ok   ${what}`); return; }
       failed++;
-      const said = typeof detail === "function" ? detail() : detail;
+      // (a reading that throws in the state that failed still leaves the failure named)
+      let said;
+      try { said = typeof detail === "function" ? detail() : detail; } catch (e) { said = `(the detail could not be read: ${e?.message ?? e})`; }
       console.error(`FAIL ${what}${said && `\n     ${String(said).slice(0, 800).replace(/\n/g, "\n     ")}`}`);
     },
     done: what => { console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on ${what}`); process.exitCode = failed ? 1 : 0; },

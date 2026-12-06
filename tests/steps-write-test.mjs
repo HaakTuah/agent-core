@@ -26,7 +26,7 @@ const commit = what => { git("add", "-A"); git("commit", "-q", "--allow-empty", 
 const write = (...args) => spawnSync(process.execPath, ["core/scripts/steps.mjs", "--write", ...args], { cwd: dir, encoding: "utf8" });
 const crlf = text => text.replace(/\r?\n/gu, "\r\n"), raw = f => fs.readFileSync(path.join(dir, f), "utf8"), read = f => raw(f).replace(/\r\n/gu, "\n");
 const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
-// (one step read, as the case asks: every step's check would start the copy's own checks for nothing the case guards; #812)
+// (the one step the case asks for: steps-kit.mjs, `only`)
 const missed = lead => notDone(dir, only(lead));
 const dirty = () => git("status", "--porcelain", "--untracked-files=all").trim();
 commit("the starter kit");
