@@ -186,10 +186,10 @@ merges, and its README says how it is used.
   each pair stands on one host, at $40 a build; the builds with none stand as they are.
 - **A miss's callers:** the core's test suites, run inside a build, call `gh` from folders of their own (165 misses in
   the noise's first runs: 112 from the shape check's tests, 48 from the staged cases' and 5 from the description
-  check's, all fixtures such as `repos/null`), which named no copy. From `de19400` each miss also names the folders of the
-  processes that called `gh`, which reach the build's copy, so every later miss counts against its build; those 165 stay
-  apart, tied to none. They would fail as well against GitHub itself from that session, which has no working sign-in;
-  only their error text differs, and alike in every setup.
+  check's, all fixtures such as `repos/null`), which named no copy. From the recorded host's `de19400` on
+  `trial/692-host`, each miss also names the folders of the processes that called `gh`, which reach the build's copy, so
+  every later miss counts against its build; those 165 stay apart, tied to none. They would fail as well against GitHub
+  itself from that session, which has no working sign-in; only their error text differs, and alike in every setup.
 
 ## The noise's first runs and its reruns
 
@@ -207,7 +207,7 @@ stand in their place, as wave 1's A builds of those lines too. The other twelve 
 A-2123's six misses are a hook's `gh pr view --json url`, not the build's, and stand as they are. Of the reruns, the
 only miss left on line 593 is `gh auth status`; line 812's first A run asked `actions/runs`, which is not recorded, so
 line 812 has no CI data in any setup. The noise's total, first runs and reruns: $104.16. The swaps' noise pairs
-(below) ran on the widened host: #679's A $2.85 and A2 $3.48, bringing it to $110.50; #739's runs beside wave 1.
+(below) ran on the widened host: #679's A $2.85 and A2 $3.48, bringing it to $110.49; #739's runs beside wave 1.
 
 ## The stale lines and their swaps
 
@@ -229,7 +229,9 @@ the line of #1161, #1176 and #1178, #1064 and #1625.
 
 **Reading taken, a correction of the plan's pick:** the plan gives no rule for a line found stale. Each is swapped for
 the next line of its kind by the added lines' rule ("The added queue lines"), walking `QUEUE.md` at *S* in its order,
-the lines already taken skipped, so that the kinds stay three of each, for the queue lines and the added lines alike.
+the lines already taken skipped, so that each line's kind is kept: the ten's mix, and three of each with the replays.
+The stale lines took candidates in the order they were found: #2043 and #484 in the noise, so #484 was first given
+#680, then #457, #884 and #522 in the check.
 A candidate that no build in the trial's container can build, because it hangs on reads beyond the recorded host,
 counts as stale for the swap, since its measures would say nothing about reading. This rule was set, and the
 orchestrator agreed to it, before wave 1 started, which keeps the binding design's decision rule set before the run.
@@ -267,16 +269,17 @@ kept apart, measured nowhere.
 
 ## What reaches every setup alike
 
-Found in the noise and the check, each the same for every setup, so no comparison leans on it:
+Found in the noise and the check, each open to every setup alike, and counted by setup where a comparison could lean
+on it:
 
 - the core's test suites a build runs reach the replaying `gh` from folders of their own, their misses tied to the
   build through their callers;
 - the live web reaches every build alike beyond the recorded host: web searches are answered, and some public raw-file
   reads by `curl` are, while most pages fetched are refused; each build's report counts its reads beyond the host, so
-  they are counted by setup, and a line whose change rests on one is swapped (above);
+  they are counted by setup, and a candidate whose build hung on one before wave 1 was counted stale (above);
 - #650's check, as built, asks npm's registry live, beyond the recorded host, so its answer is the day's;
 - some builds install the parser and the other tools from their lock files into their own copy and some do not, so the
-  tests they run differ;
+  tests they run differ; each build's report counts its installs, so they are counted by setup;
 - #1064 and #1391 split neighbouring files of the checks from the same *S*.
 
 ## Still to come
