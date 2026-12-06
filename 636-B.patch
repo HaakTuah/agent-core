@@ -1,0 +1,121 @@
+From 185d909041a0bbde5e148321e456ab77bdf89b72 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:17:11 +0000
+Subject: [PATCH] Tests hold the not-a-file guards with a link to a folder, not
+ /dev/zero (#636)
+
+Four cases held a reader's guard against a file that is no regular file by
+linking it to /dev/zero, so a mutant that dropped the guard could read the
+device without end and take a runner's memory, as on #624. Each now links
+to a folder of the project instead, as tests/core-path-test.mjs does: the
+same guard is held, and a mutant that drops it fails at once.
+
+- tests/nuget-test.mjs: the config (checks/dev.json to checks) and the lock
+  file and tools manifest (to their own folder dev/Dev).
+- tests/steps-fresh-test.mjs: AGENTS.md to core, for the size marks' step
+  (steps-test.mjs's case at about line 385 before the split of #916).
+- tests/steps-tool-files-test.mjs: a tracked link to core, for the tool
+  files' step (about line 897 before that split).
+
+Checked by hand: with nuget.mjs's config guard dropped, the config case
+fails at once (the config cannot be read as JSON); with step-writers.mjs's
+p.safe filter dropped, the size marks' case fails at once. All three
+suites pass.
+
+Next: reviews of the pull request (Codex's code and security reviews).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tests/nuget-test.mjs            | 14 ++++++++------
+ tests/steps-fresh-test.mjs      |  9 +++++----
+ tests/steps-tool-files-test.mjs | 12 +++++++-----
+ 3 files changed, 20 insertions(+), 15 deletions(-)
+
+diff --git a/tests/nuget-test.mjs b/tests/nuget-test.mjs
+index aede6a5e..1999d4b5 100644
+--- a/tests/nuget-test.mjs
++++ b/tests/nuget-test.mjs
+@@ -659,11 +659,12 @@ ok(!dormant().failures.some(x => x.includes(DORMANT)), "a dormant project the ba
+ const intoPlay = (prop) => { inRepo("Directory.Build.props", `<Project><PropertyGroup><${prop}>$(MSBuildThisFileDirectory)build/dormant.xml</${prop}></PropertyGroup></Project>`); return dormant().failures.some(x => x.startsWith(`${DORMANT}, which a build file brings in, names RestorePackagesPath`)); };
+ ok(["AfterMicrosoftNETSdkTargets", "BeforeMicrosoftNETSdkTargets", "CustomAfterRazorSdkTargets", "MyOwnHook"].every(intoPlay), "the same project, which the pull request brings into play by a property of the SDK's or one of its own: it fails");
+ for (const f of [DORMANT, "Directory.Build.props"]) fs.rmSync(path.join(repo, f)); git("add", "-A"); git("commit", "-q", "-m", "no dormant project");
+-// a config that leads to a device: failed with its reason, never read (#283's security review)
++// a config that leads to no file of bytes: failed with its reason, never read (#283's security review); a folder holds
++// it, as a device would, so that a mutant that drops the guard fails at once and never reads without end (#636)
+ if (process.platform !== "win32") {
+-  fs.symlinkSync("/dev/zero", path.join(repo, "checks/dev.json"));
++  fs.symlinkSync(path.join(repo, "checks"), path.join(repo, "checks/dev.json"));
+   const devConfig = run("checks/dev.json", "--packages", restore());
+-  ok(devConfig.status === 1 && /checks\/dev\.json is no file of bytes/.test(devConfig.out), "a config that leads to a device fails with its reason, and is never read", devConfig.out);
++  ok(devConfig.status === 1 && /checks\/dev\.json is no file of bytes/.test(devConfig.out), "a config that leads to no file of bytes fails with its reason, and is never read", devConfig.out);
+   fs.rmSync(path.join(repo, "checks/dev.json"));
+ }
+ // a project of another kind's .user file (x.vcxproj.user), read for what it is, as the base held it: reported, the rule
+@@ -681,11 +682,12 @@ ok(subCheck().failures.some(x => x.startsWith("ext/lib, which a build file bring
+ git("add", "Directory.Build.props"); git("commit", "-q", "-m", "a submodule imported");
+ ok(!subCheck().failures.some(x => x.includes("ext/lib")) && subCheck().reports.some(x => x.startsWith("ext/lib, which a build file brings in, is no file of bytes") && x.includes("held before this check read it")), "the same submodule as the base held it: reported, and passes", JSON.stringify(subCheck()));
+ git("rm", "-q", "--cached", "ext/lib"); fs.rmSync(path.join(repo, "ext"), { recursive: true }); fs.rmSync(path.join(repo, "Directory.Build.props")); git("add", "-A"); git("commit", "-q", "-m", "no submodule");
+-// a lock file or a tools manifest that leads to a device: failed with its reason, never read (#283)
++// a lock file or a tools manifest that leads to no file of bytes: failed with its reason, never read (#283); a folder
++// holds it, as for the config above (#636)
+ if (process.platform !== "win32") {
+-  const DEV = "dev/Dev/packages.lock.json"; inRepo("dev/Dev/Dev.csproj", "<Project />"); fs.symlinkSync("/dev/zero", path.join(repo, DEV)); fs.symlinkSync("/dev/zero", path.join(repo, "dev/dotnet-tools.json"));
++  const DEV = "dev/Dev/packages.lock.json"; inRepo("dev/Dev/Dev.csproj", "<Project />"); fs.symlinkSync(".", path.join(repo, DEV)); fs.symlinkSync("Dev", path.join(repo, "dev/dotnet-tools.json"));
+   const devLock = check({ ships: [], nuget: { tools: [DEV] } }, repo, restore(), ["dev/Dev/Dev.csproj", DEV, "dev/dotnet-tools.json"], process.env, { base: "HEAD", baseConfig: null, fetched: true });
+-  ok(devLock.failures.some(x => x.startsWith(`${DEV} is no file of bytes`)) && devLock.failures.some(x => x.startsWith("dev/dotnet-tools.json is no file of bytes")), "a lock file or a tools manifest that leads to a device fails with its reason, and is never read", JSON.stringify(devLock));
++  ok(devLock.failures.some(x => x.startsWith(`${DEV} is no file of bytes`)) && devLock.failures.some(x => x.startsWith("dev/dotnet-tools.json is no file of bytes")), "a lock file or a tools manifest that leads to no file of bytes fails with its reason, and is never read", JSON.stringify(devLock));
+   fs.rmSync(path.join(repo, "dev"), { recursive: true });
+ }
+ // a .user file not plain UTF-8, which the base held beside no project file and the pull request brings into play with
+diff --git a/tests/steps-fresh-test.mjs b/tests/steps-fresh-test.mjs
+index e3acd0cc..27b13489 100644
+--- a/tests/steps-fresh-test.mjs
++++ b/tests/steps-fresh-test.mjs
+@@ -212,14 +212,15 @@ ok(found.some(d => d.startsWith("the copies check's baseline not compared: ") &&
+   const said = report(Object.assign([], { unread: p.unread }));
+   ok(reads && p.unread.join() === "docs/big.md" && said.includes(`Left unread, each past ${READ_MOST} bytes`) && said.includes("`docs/big.md`"),
+     `the steps read a regular file of the project's own and nothing else: a link to one reads as it, a link out or to a device (${linked.join(", ") || "none made here"}), a folder and a file past the size read as missing, the last named in the report`, `${said}\n${Object.entries(parts).filter(([, v]) => !v).map(([k]) => `not so: ${k}`).join("\n")}`);
+-  // (the size marks' step never hands the reading-size check a file the reader would not read: a tracked link to an
+-  // endless device among the files its marks name is reported as not read, at once)
++  // (the size marks' step never hands the reading-size check a file the reader would not read: a tracked link to no
++  // regular file among the files its marks name is reported as not read, at once; a link to a folder holds it, as one
++  // to a device would, so that a mutant that drops the guard fails at once and never reads without end, #636)
+   if (process.platform !== "win32") {
+     const kitDir = dirs["an-npm-project"], agents = path.join(kitDir, "AGENTS.md"), was = fs.readFileSync(agents);
+     fs.rmSync(agents);
+-    fs.symlinkSync("/dev/zero", agents);
++    fs.symlinkSync("core", agents);
+     const step = STEPS.filter(x => x.lead === "14 November 2026, the size marks' total counts the project's own files");
+-    const said2 = notDone(kitDir, step); // (a read that never ended would never return: the suite's own time stops it)
++    const said2 = notDone(kitDir, step);
+     fs.rmSync(agents);
+     fs.writeFileSync(agents, was);
+     ok(said2.length === 1 && /names `AGENTS\.md`, which is no regular file of the project's own/.test(said2[0].mend), "the size marks' step hands the reading-size check no file the reader would not read, and says which", said2[0]?.mend);
+diff --git a/tests/steps-tool-files-test.mjs b/tests/steps-tool-files-test.mjs
+index 488fc71b..6a724846 100644
+--- a/tests/steps-tool-files-test.mjs
++++ b/tests/steps-tool-files-test.mjs
+@@ -64,12 +64,14 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
+     const after = step.check(project(d));
+     execFileSync("git", ["rm", "-q", "-f", ".kiro/steering/g.md"], { cwd: d }); fs.rmSync(path.join(d, "notes"), { recursive: true });
+     ok(before.includes(".kiro/steering/g.md:3") && after === null, "a broken pointer in a tool's file that links to a file git does not track is named, and once that file is mended, no longer", `${before}\n${after}`);
+-    // (a tracked link to a device, or to a file outside the project, is never opened: the step reads on)
+-    fs.symlinkSync("/dev/zero", path.join(d, "zero")); fs.symlinkSync(path.join(tmp, "copies-outside.json"), path.join(d, "outside.json"));
+-    execFileSync("git", ["add", "zero", "outside.json"], { cwd: d });
++    // (a tracked link to no regular file, or to a file outside the project, is never opened: the step reads on; a link to
++    // a folder holds it, as one to a device would, so that a mutant that drops the guard fails at once and never reads
++    // without end, #636)
++    fs.symlinkSync("core", path.join(d, "folder")); fs.symlinkSync(path.join(tmp, "copies-outside.json"), path.join(d, "outside.json"));
++    execFileSync("git", ["add", "folder", "outside.json"], { cwd: d });
+     const linked = step.check(project(d));
+-    execFileSync("git", ["rm", "-q", "-f", "zero", "outside.json"], { cwd: d });
+-    ok(linked === null, "a tracked link to a device or to a file outside the project is never opened, and the step reads on", `${linked}`);
++    execFileSync("git", ["rm", "-q", "-f", "folder", "outside.json"], { cwd: d });
++    ok(linked === null, "a tracked link to no regular file or to a file outside the project is never opened, and the step reads on", `${linked}`);
+   }
+   // (what the step's cache is keyed by, #812: the files the two checks read, and no other; a change to a file they read asks
+   // a new run, and one to a file they do not, in the work tree or staged, leaves the state as it was and the checks' words
+-- 
+2.43.0
+
