@@ -1,19 +1,18 @@
 #!/usr/bin/env node
 // Tests of audit.mjs, the registry's own audit of every lock file once a week (#650, points 2, 4 and 6), and of what
-// reads it: the look's weekly finding (look-host.mjs, look-checks.mjs), the release's hold (release.mjs), the state
+// reads it: the look's weekly finding (look-host.mjs, look-checks.mjs), the release's hold (audit.mjs, for release.mjs), the state
 // report's candidates to replace (held.mjs, state-report.mjs; point 5) and the step that has the host's dependency
 // alerts on (step-checks-host.mjs; point 6). Each package name and advisory invented, each answer of a registry recorded
 // here and handed in place of the network (floor rule 8: no live call, no real package). Run: node tests/audit-test.mjs
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BULK } from "../scripts/advisories.mjs";
-import { JUDGED, auditHere, bodies, heldBack, judgedOf } from "../scripts/audit.mjs";
+import { JUDGED, auditAt, auditHere, bodies, heldBack, judgedOf, vulnerableHold } from "../scripts/audit.mjs";
 import { UNMAINTAINED, lookAgain } from "../scripts/held.mjs";
 import { TITLES } from "../scripts/look-kinds.mjs";
 import { auditFinding } from "../scripts/look-checks.mjs";
 import { AUDITED, AUDIT_HOURS, auditOf } from "../scripts/look-host.mjs";
 import { recordBody } from "../scripts/look-keep.mjs";
-import { vulnerableHold } from "../scripts/release.mjs";
 import { body } from "../scripts/state-report.mjs";
 import { alertsOwner, dependencyAlerts } from "../scripts/step-checks-host.mjs";
 import { Unread } from "../scripts/workflow-calls.mjs";
@@ -58,6 +57,13 @@ try {
   found = await auditHere(tmp, { get, configs: [["licences.json", false]] });
   ok(vulnerableHold(found) === null && heldBack(found.findings, found.judged).length === 0 && !/stuck-moss/u.test(bodies(found, found.judged, true).owner ?? ""), "once the owner has judged it, it holds the release no more and leaves the owner's list");
   ok(judgedOf(JSON.stringify({ judged: [{ package: "stuck-moss", advisory: GHSA("f"), yes: " " }] })).size === 0 && judgedOf("not json").size === 0, "a judgement with no word of the owner's, or a file of another form, judges nothing");
+  // (the release reads the commit it would cut, each file as git shows it there: the core's config, its lock files and
+  // the owner's judgements)
+  const files = { ".github/licences.json": JSON.stringify({ lockfiles: ["package-lock.json"], ships: [] }), "package-lock.json": readFileSync(join(tmp, "package-lock.json"), "utf8") };
+  const show = (f) => { if (!(f in files)) throw new Error(`no ${f} at that commit`); return files[f]; };
+  ok(/stuck-moss@2\.0\.0/u.test(vulnerableHold(await auditAt(show, { get })) ?? ""), "the release asks the lock files of the commit it would cut, as the core's config names them there");
+  files[JUDGED] = readFileSync(join(tmp, JUDGED), "utf8");
+  ok(vulnerableHold(await auditAt(show, { get })) === null, "and reads the owner's judgements as that commit holds them");
   answers["https://registry.npmjs.org/mended-moss"] = { status: 503 };
   found = await auditHere(tmp, { get, configs: [["licences.json", false]] });
   ok(/could not be asked of their registries' advisories/u.test(vulnerableHold(found) ?? ""), "a package that could not be asked holds the release too: a High one could stand unseen", vulnerableHold(found));

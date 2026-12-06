@@ -65,7 +65,7 @@ Read before a task takes up a security alert or a weakness, and by a security re
     a kind it knows, before it reaches the history, which no check on a pull request can.
 - **The host's dependency alerts are switched on** (#650, point 6), by the same hands and at the same times as secret
   scanning above, where the host gives them free (on GitHub, Dependabot alerts, free in every repository). Whether they
-  are on is read from the host, never asked.
+  are on is read from the host, never asked. Nothing changes it.
   - Not meant: a session switching on what may be billed. Reason: the alerts read the same lock files as the weekly
     audit (rule 15), and nothing checked that they were on. Held by step 834 (`core/scripts/steps.mjs`).
 

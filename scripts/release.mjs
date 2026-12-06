@@ -40,11 +40,9 @@
 //                                     owner's own projects each given one (#1334)
 import fs from "node:fs";
 import os from "node:os";
-import { JUDGED, auditHere, heldBack } from "./audit.mjs";
-import { CORE_CONFIG } from "./held.mjs";
-import { line } from "./advisories.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { auditAt, vulnerableHold } from "./audit.mjs";
 import { CORE } from "./core-address.mjs";
 import { FOLDER, NOTICE } from "./sync-notes.mjs";
 import { aCommit } from "./guards.mjs";
@@ -174,34 +172,6 @@ function whyNot(name, sha, tip, staged, trialed, runs, fullFile, vulnerable = nu
   return reasons.length ? `${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed. Start the release again once they have.\n${reasons.map(r => `  ${r}`).join("\n")}` : null;
 }
 
-/** What holds the cut of the commit whose lock files the audit `found` read (audit.mjs's auditHere; #650, point 4): a
- *  High known vulnerability with no fixed version the owner has not judged, or a package that could not be asked; null
- *  where none. */
-export function vulnerableHold(found) {
-  const held = heldBack(found.findings, found.judged);
-  if (held.length) return [`a package it holds has a High known vulnerability with no fixed version, and the owner has not judged it (floor rule 15). Mend: take another package that does the job, in a pull request of its own, or, on the owner's word, name each advisory in ${JUDGED} as scripts/audit.mjs says; then start the release again.`, ...held.map((f) => `  ${line(f)}`)].join("\n");
-  if (found.unread.length) return [`${found.unread.length} of the ${found.asked} packages it holds could not be asked of their registries' advisories, so a High one with no fixed version could stand unseen. Mend: start the release again once the registries answer.`, ...found.unread.slice(0, 20).map((u) => `  ${u}`)].join("\n");
-  return null;
-}
-
-// The packages the commit `sha` holds, as the core's own config names their lock files there, asked of their
-// registries' advisories, with the owner's judgements it holds: written from the bare repository `dir` into a scratch
-// folder, read there, and taken away.
-async function auditAt(dir, sha) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "core-release-locks-"));
-  try {
-    const show = (f) => inBare(dir, ["show", `${sha}:${f}`]);
-    const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text); };
-    const config = JSON.parse(show(CORE_CONFIG));
-    put(CORE_CONFIG, JSON.stringify({ lockfiles: config.lockfiles ?? [], pypi: config.pypi ?? [], ships: [] }));
-    for (const f of [...(config.lockfiles ?? []), ...(config.pypi ?? [])]) put(f, show(f));
-    try { put(JUDGED, show(JUDGED)); } catch { /* (none judged) */ }
-    return await auditHere(root, { configs: [[CORE_CONFIG, false]] });
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-}
-
 // Prints what the release is, what it asks of a project, and what the staged cases and the trial on a real project say
 // of it; gives those two.
 export function told({ name, sha, tip, before, asks }, dir) {
@@ -241,7 +211,7 @@ async function main(argv) {
     const { staged, trialed } = told(release, dir);
     if (!cut) { console.log(older(name, sha)); console.log("Not cut: the release workflow cuts it, started on the owner's word."); return; }
     // (the packages the commit holds asked of their registries' advisories: #650, point 4)
-    const stop = whyNot(name, sha, release.tip, staged, trialed, runs, full, vulnerableHold(await auditAt(dir, sha)));
+    const stop = whyNot(name, sha, release.tip, staged, trialed, runs, full, vulnerableHold(await auditAt((f) => inBare(dir, ["show", `${sha}:${f}`]))));
     if (stop) return fail(stop);
     // (the commit goes straight to the new tag on the core's repository: a tag that exists is never moved)
     inBare(dir, ["push", "--quiet", `https://github.com/${CORE}`, `${sha}:refs/tags/${name}`]);

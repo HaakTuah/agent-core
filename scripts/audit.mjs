@@ -16,11 +16,13 @@
 //   node core/scripts/audit.mjs           from the root: every lock file the configs name, each finding with its mend
 //   node core/scripts/audit.mjs --look    the look's two issue bodies as JSON, { task, owner }, each null where nothing
 //                                         is so; exit 3 where nothing could be asked
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
 import { fetched, registry, said } from "./lookup.mjs";
 import { advised, line } from "./advisories.mjs";
-import { configsOf, heldPackages } from "./held.mjs";
+import { CORE_CONFIG, configsOf, heldPackages } from "./held.mjs";
 import { coreItself } from "./core-path.mjs";
 import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
@@ -65,6 +67,33 @@ export async function auditHere(root, { get = fetched, configs: given = null } =
   let text = null;
   try { text = readOwn(path.join(root, JUDGED), { root }); } catch { /* (none judged) */ }
   return { findings: found.findings, unread: [...unnamed.map(said), ...unread, ...found.unread], asked: packages.length, judged: judgedOf(text) };
+}
+
+/** What holds the cut of the commit whose lock files the audit `found` read (audit.mjs's auditHere; #650, point 4): a
+ *  High known vulnerability with no fixed version the owner has not judged, or a package that could not be asked; null
+ *  where none. */
+export function vulnerableHold(found) {
+  const held = heldBack(found.findings, found.judged);
+  if (held.length) return [`a package it holds has a High known vulnerability with no fixed version, and the owner has not judged it (floor rule 15). Mend: take another package that does the job, in a pull request of its own, or, on the owner's word, name each advisory in ${JUDGED} as scripts/audit.mjs says; then start the release again.`, ...held.map((f) => `  ${line(f)}`)].join("\n");
+  if (found.unread.length) return [`${found.unread.length} of the ${found.asked} packages it holds could not be asked of their registries' advisories, so a High one with no fixed version could stand unseen. Mend: start the release again once the registries answer.`, ...found.unread.slice(0, 20).map((u) => `  ${u}`)].join("\n");
+  return null;
+}
+
+/** The packages a commit holds, as the core's own config names their lock files there, asked of their registries'
+ *  advisories with `get`, with the owner's judgements it holds (the release's: release.mjs): each file's text given by
+ *  `show`, written into a scratch folder, read there, and taken away. */
+export async function auditAt(show, { get = fetched } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "core-release-locks-"));
+  try {
+    const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text); };
+    const config = JSON.parse(show(CORE_CONFIG));
+    put(CORE_CONFIG, JSON.stringify({ lockfiles: config.lockfiles ?? [], pypi: config.pypi ?? [], ships: [] }));
+    for (const f of [...(config.lockfiles ?? []), ...(config.pypi ?? [])]) put(f, show(f));
+    try { put(JUDGED, show(JUDGED)); } catch { /* (none judged) */ }
+    return await auditHere(root, { get, configs: [[CORE_CONFIG, false]] });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 }
 
 if (started(import.meta.url)) {
