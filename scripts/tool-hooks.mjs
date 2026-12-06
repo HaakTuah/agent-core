@@ -2320,13 +2320,13 @@ const SET_RUNS = "^(core\\.fsmonitor|commit\\.gpgsign|tag\\.gpgsign|filter\\..+\
 // may a commit the hook reads by no step (#2152))
 const I = "post-index-change", R = "reference-transaction", MSG = ["prepare-commit-msg", "commit-msg", "post-commit", I, R, "pre-auto-gc"];
 const WRITES = ["index", "tree"], MAKING = [...WRITES, "makes"];
-const STEP_RUNS = new Map([...["add", "stage", "rm", "mv", "status"].map(v => [v, [[I], ["index"]]]), ["diff", [[I], ["index", "diff"]]],
+const STEP_RUNS = new Map(/** @type {[string, string[][]][]} */ ([...["add", "stage", "rm", "mv", "status"].map(v => [v, [[I], ["index"]]]), ["diff", [[I], ["index", "diff"]]],
   ["commit", [["pre-commit", "post-rewrite", ...MSG], ["index", "makes"]]], ["merge", [["pre-merge-commit", "post-merge", ...MSG], MAKING]],
   ["rebase", [["pre-rebase", "post-checkout", "post-rewrite", ...MSG], MAKING]], ...["cherry-pick", "revert"].map(v => [v, [MSG, MAKING]]),
   ["am", [["applypatch-msg", "pre-applypatch", "post-applypatch", "post-rewrite", ...MSG], MAKING]], ["fetch", [[R, "pre-auto-gc"], []]],
   ...["stash", "reset"].map(v => [v, [[I, R], WRITES]]), ["restore", [[I], WRITES]], ...["checkout", "switch"].map(v => [v, [["post-checkout", I, R], WRITES]]),
-  ["branch", [[R], []]], ["tag", [[R], ["tags"]]], ...["log", "show", "blame"].map(v => [v, [[], ["diff"]]])]);
-STEP_RUNS.set("pull", [...["fetch", "merge", "rebase"].map(v => STEP_RUNS.get(v))].reduce(([h, k], [h2, k2]) => [[...h, ...h2], [...k, ...k2]], [[], []]));
+  ["branch", [[R], []]], ["tag", [[R], ["tags"]]], ...["log", "show", "blame"].map(v => [v, [[], ["diff"]]])]));
+STEP_RUNS.set("pull", ["fetch", "merge", "rebase"].map(v => STEP_RUNS.get(v)).reduce(([h, k], [h2, k2]) => [[...h, ...h2], [...k, ...k2]], [[], []]));
 const STILL = new Set(["push", "config", "rev-parse", "describe", "ls-files", "ls-remote", "rev-list", "merge-base", "reflog", "show-ref", "for-each-ref",
   "shortlog", "version", "help", "cat-file", "var", "check-ignore", "name-rev", "count-objects"]);
 const ALL = [COMMIT_HOOKS, ["index", "tree", "diff", "makes", "tags"]];
