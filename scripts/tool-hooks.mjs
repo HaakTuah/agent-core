@@ -510,10 +510,11 @@ const hostCommits = words => words.some((w, i) => {
   if (words[i + 1] !== "api") return false;
   const rest = words.slice(i + 2), roles = apiRoles(rest, redirectsIn(words, i + 2)), unreadAt = [...words.opens ? [words.length - 1] : [], ...words.built ?? []]
     .map(b => b - i - 2).filter(k => k >= 0 && roles[k] !== "off");
-  const splits = unreadAt.some(k => !words.escaped?.has(k + i + 2) && SPLITS.test(rest[k]));
+  const splits = unreadAt.some(k => roles[k] !== "route" && !words.escaped?.has(k + i + 2) && SPLITS.test(rest[k]));
   return apiCommits(rest, keptOf(words, i + 2), [unreadAt.some(k => routeOrMethod(rest, roles, k)), unreadAt.length > 0, Boolean(words.opens) || splits], roles);
 });
-// (a word the shell may split into more, by braces or a pattern, never a $'…' quote's)
+// (a word the shell may split into more, by braces or a pattern, never a $'…' quote's; one standing as the route is read
+// as a route is)
 const SPLITS = /\{[^{}]*(?:,|\.\.)|[*?]|\[[^[\]]+\]/u;
 // (the words of a gh api call, from `from`, that are a redirection or its target, by their place in the call)
 const redirectsIn = (words, from) => new Set(words.slice(from).flatMap((_, k) => {
