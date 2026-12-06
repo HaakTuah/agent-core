@@ -889,10 +889,27 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // repository's hooks' folder, or a file its configuration includes, lies in the work tree, or one a branch includes)
   const steps = ["git merge -q --no-edit f && git push", "git cherry-pick f && git push", "git pull --no-rebase && git push", "git rebase main && git push"];
   plain.push(...[...steps, "git checkout -q f && git commit -qm x && git push", "git status && git commit -qm x && git push"].map(c => [`${c} (nothing set up)`, hook(c)]));
-  fs.writeFileSync(path.join(hooks, "post-merge"), "#!/bin/sh\n", { mode: 0o755 });
   const step = (r, what) => r.status === 2 && r.stderr.startsWith("Not run: the command takes a git step that may commit and pushes") && r.stderr.includes(what);
-  const stepped = steps.map(c => [c, hook(c)]).filter(([, r]) => !step(r, "a hook"));
-  fs.rmSync(path.join(hooks, "post-merge"));
+  // (each step with a hook it runs, and git's steps that make no commit with one of theirs; and with a commit's first
+  // hook alone, steps that run none of it go through)
+  const runsOwn = (c, h) => { fs.writeFileSync(path.join(hooks, h), "#!/bin/sh\n", { mode: 0o755 }); const r = hook(c); fs.rmSync(path.join(hooks, h)); return [`${c} (${h})`, r]; };
+  const stepped = [...steps.map((c, k) => runsOwn(c, ["post-merge", "prepare-commit-msg", "post-merge", "post-rewrite"][k])), runsOwn("git add z && git push", "post-index-change"),
+    runsOwn("git branch f2 && git push origin f2", "reference-transaction"), runsOwn("git stash && git push", "reference-transaction"),
+    runsOwn("git checkout -q f && git push", "post-checkout"), runsOwn("git revert --no-edit HEAD && git push", "commit-msg"), runsOwn("git rebase -i main && git push", "pre-commit"),
+    runsOwn("git x && git push", "pre-commit")].filter(([, r]) => !step(r, "a hook"));
+  fs.writeFileSync(path.join(hooks, "pre-commit"), "#!/bin/sh\n", { mode: 0o755 });
+  plain.push(...["git stash && git push", "git reset -q --hard && git push", "git checkout -q main && git push", "git pull -q --rebase && git push", "git add z && git push",
+    "git branch -v && git push", "git tag && git push", "git log -p && git push", "git rev-parse HEAD && git push", "git revert --no-edit HEAD && git push"].map(c => [`${c} (a commit's first hook alone)`, hook(c)]));
+  fs.rmSync(path.join(hooks, "pre-commit"));
+  for (const [key, value, c, what, alike] of [["filter.x.smudge", "tools/f", "git checkout -q f && git push", "a filter", "git add z && git push"],
+    ["filter.x.clean", "tools/f", "git add z && git push", "a filter", "git fetch -q && git push"], ["merge.x.driver", "tools/d", "git merge -q --no-edit f && git push", "a merge's driver", "git add z && git push"],
+    ["diff.x.textconv", "tools/c", "git diff && git push", "a diff's program", "git status && git push"], ["tag.gpgSign", "true", "git tag v9 && git push", "a program that signs", "git tag -l && git push"]]) {
+    git(dir, "config", key, value);
+    const r = hook(c);
+    if (!step(r, what)) stepped.push([`${c} (${key} set)`, r]);
+    plain.push([`${alike} (${key} set)`, hook(alike)]);
+    git(dir, "config", "--unset", key);
+  }
   fs.mkdirSync(path.join(dir, "tools", "e"), { recursive: true }); fs.writeFileSync(path.join(dir, "more.cfg"), "[user]\n\tname = t\n");
   const changes = [["core.hooksPath", "tools/e", "git checkout -q f && git commit -qm x && git push -q origin f"], ["include.path", "../more.cfg", "git checkout f -- more.cfg && git commit -qm x && git push"],
     ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git switch -qc feat && git commit -qm x && git push -u origin feat"],
@@ -911,6 +928,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     fs.rmSync(path.join(hooks, "pre-commit"));
   }
   plain.push(["git branch --list && git commit -qm x && git push (nothing set up)", hook("git branch --list && git commit -qm x && git push")]);
+  git(dir, "config", "includeIf.onbranch:feat.path", path.join(home, "out.cfg"));
+  plain.push(...["git branch --list && git commit -qm x && git push", "git branch -v && git push", "git branch --show-current && git push"].map(c => [`${c} (a file a branch includes)`, hook(c)]));
+  git(dir, "config", "--unset", "includeIf.onbranch:feat.path");
   git(dir, "config", "include.path", path.join(home, "out.cfg"));
   plain.push(["a checkout where a file included lies out of the work tree", hook(changes[0][2])]);
   git(dir, "config", "--unset", "include.path");
