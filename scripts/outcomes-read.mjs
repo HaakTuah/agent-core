@@ -29,15 +29,22 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 // repository is (the look's token has an hourly limit): the notes on each issue labelled `correction`, the events of
 // the LEAST newest issues closed as done (for when each joined the queue), and the sample's own reads.
 //
-// The look's job stops after five minutes, and its token has an hourly limit: a run of `read` spends at most CALLS of
-// gh's calls and SECONDS of time (`budget`); the span's two listings must fit in it, or nothing is read, and the
-// items one by one are read only while it lasts, each line saying how many it read.
-export const CALLS = 150, SECONDS = 90;
+// The look's job stops after five minutes, and its token has an hourly limit of 1,000 calls: a run of `read` spends at
+// most CALLS of gh's calls and SECONDS of time (`budget`), under half of each; the span's two listings must fit in it,
+// or nothing is read. What they leave is shared among the parts read item by item, the corrections' notes, the
+// queue's events and the sample, in proportion to the calls each needs (`shares`), so that none is left only what the
+// parts before it did not spend (#1970); a part that needs less than its share leaves the rest to those after it. Each
+// line says how many it read, and a part cut short is named (`shortLine`). EACH is about what one pull request of the
+// sample takes: its notes, its line comments, its events, its commits, and the checks of about one commit (the first
+// reading's 93 commits after ready in 60 pull requests, a third of them after a finding, which reads none).
+export const CALLS = 400, SECONDS = 120, EACH = 5;
 export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }) => {
   const until = Date.now() + budget.ms;
   let left = budget.calls;
   const spend = (...a) => { if (left <= 0 || Date.now() > until) throw new RangeError("the budget is spent"); left--; return gh(...a); };
-  spend.left = () => left > 0 && Date.now() <= until;
+  // (whether more is left than `keep`, what the parts after this one are to have)
+  spend.left = (keep = { calls: 0, ms: 0 }) => left > keep.calls && Date.now() + keep.ms <= until;
+  spend.room = () => ({ calls: left, ms: until - Date.now() });
   return spend;
 };
 
@@ -62,29 +69,57 @@ const newest = (list, key, n = SAMPLE) => [...list].sort((a, b) => String(b[key]
 
 // The data the measures read, from what GitHub gave: `notes(n)` and `events(n)` read an item's comments and events,
 // and `gh` the sample's commits and checks; the sample is the SAMPLE newest merged tasks before `to` (ms), and the
-// queue's time is read of the LEAST newest issues closed as done before it.
+// queue's time is read of the LEAST newest issues closed as done before it. `short` names each part cut short.
 export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () => [], events = () => [], gh = null }) {
   const labelled = new Map(issues.map(i => [i.number, labelsOf(i)]));
   const { merged, reverts } = merges(repo, pulls, labelled);
   const done = issues.filter(i => i.state === "closed" && i.state_reason === "completed");
   const bugs = done.filter(i => labelled.get(i.number).includes("bug")).map(i => ({ at: i.created_at, closed: i.closed_at }));
-  // (item by item while the budget lasts: the corrections' notes first, then the queue's events of the LEAST newest
-  // issues closed as done, one call each, then the sample, several each)
-  const comments = whileLeft(issues.filter(i => labelled.get(i.number).includes(LABEL)), i => notes(i.number), gh).flat();
-  const queued = whileLeft(newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST), i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), gh).filter(q => q.joined);
-  const sample = whileLeft(newest(merged.filter(p => Date.parse(p.when) < to), "when"), p => sampled(p, { repo, owner, gh, notes, events }), gh);
-  return { merged, reverts, queued, bugs, sample, corrections: corrections(issues, comments, owner) };
+  // (item by item, each part within its share: the notes of each correction the listing gives any, one call each, the
+  // queue's events of the LEAST newest issues closed as done, one call each, then the sample, about EACH each)
+  const parts = {
+    corrections: issues.filter(i => labelled.get(i.number).includes(LABEL) && i.comments !== 0),
+    queued: newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST),
+    sample: newest(merged.filter(p => Date.parse(p.when) < to), "when"),
+  };
+  const [forNotes, forQueue, forSample] = shares(gh, [parts.corrections.length, parts.queued.length, parts.sample.length * EACH]);
+  const comments = whileLeft(parts.corrections, i => notes(i.number), gh, forNotes);
+  const joined = whileLeft(parts.queued, i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), gh, forQueue);
+  const sample = whileLeft(parts.sample, p => sampled(p, { repo, owner, gh, notes, events }), gh, forSample);
+  const short = [["corrections", comments], ["queued", joined], ["sample", sample]].map(([part, got]) => ({ part, read: got.length, of: parts[part].length })).filter(s => s.read < s.of);
+  return { merged, reverts, queued: joined.filter(q => q.joined), bugs, sample, corrections: corrections(issues, comments.flat(), owner), short };
 }
 
-// Each of `items` read by `one` while the budget of `gh` (spending's) lasts; an item the budget ran out within is left out.
-function whileLeft(items, one, gh) {
+// What each part read item by item is to leave for the parts after it, { calls, ms }: what the budget of `gh`
+// (spending's) has left now, shared in proportion to `needs`, the calls each part needs; nothing kept where it has none.
+function shares(gh, needs) {
+  const room = gh?.room?.(), all = needs.reduce((s, n) => s + n, 0);
+  return needs.map((_, i) => {
+    const after = needs.slice(i + 1).reduce((s, n) => s + n, 0);
+    return room && all ? { calls: Math.floor((room.calls * after) / all), ms: (room.ms * after) / all } : { calls: 0, ms: 0 };
+  });
+}
+
+// Each of `items` read by `one` while the budget of `gh` (spending's) has more left than `keep`; an item the budget ran
+// out within is left out.
+function whileLeft(items, one, gh, keep) {
   const out = [];
   for (const item of items) {
-    if (gh?.left && !gh.left()) break;
+    if (gh?.left && !gh.left(keep)) break;
     try { out.push(one(item)); } catch (e) { if (e instanceof RangeError) break; throw e; }
   }
   return out;
 }
+
+// The line that names each part `short` (gather's) cut short, with how many it read of how many; null where none was.
+const SAID = {
+  corrections: (r, of) => `the notes of ${r} of ${of} issues labelled correction, so their counts may be low`,
+  queued: (r, of) => `the queue's times of ${r} of ${of} issues`,
+  sample: (r, of) => `the sample's ${r} of ${of} merges`,
+};
+export const shortLine = short => (short?.length ? `- Read in part, the run's budget spent: ${short.map(s => SAID[s.part](s.read, s.of)).join("; ")}.` : null);
+// (the lines `out`, with that line after their opening where any part was cut short)
+const withShort = (out, short) => { const cut = shortLine(short); return cut ? [out[0], cut, ...out.slice(1)] : out; };
 
 // The merged tasks, Dependabot's left out, each with whether it closes a bug or a correction (`labelled`: each issue's
 // label names) and what it was priced at; and the reverts, each with the pull request it undid.
@@ -128,13 +163,13 @@ export function firstOf(repo, root = ".") {
 
 // The lines for the state report of `repo` for `month`, the owner's account its manifest's (`manifest`; null in the
 // core, whose account is its own); one line that says why where GitHub did not answer.
-export function report({ repo, month, manifest = null, root = ".", previous = null, share = null, blind = null, gh = ghApi }) {
+export function report({ repo, month, manifest = null, root = ".", previous = null, share = null, blind = null, gh = ghApi, budget = undefined }) {
   let data;
-  try { data = read(repo, windowOf(month, MONTHS).from, windowOf(month).to, ownerOf(manifest ?? "") ?? repo.split("/")[0], gh); }
+  try { data = read(repo, windowOf(month, MONTHS).from, windowOf(month).to, ownerOf(manifest ?? "") ?? repo.split("/")[0], gh, budget); }
   catch (e) { return [e instanceof RangeError ? `- Not read: the pull requests and issues of the months to ${month} took more than the ${CALLS} calls and ${SECONDS} seconds a run may spend.` : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
   let grown = null;
   try { grown = growth(shapeReading(rulesOf(manifest, root).rules, root), root); } catch { grown = null; }
-  return lines({ rows: measure(data, month), grown, share, first: manifest ? null : firstOf(repo, root), previous, blind });
+  return withShort(lines({ rows: measure(data, month), grown, share, first: manifest ? null : firstOf(repo, root), previous, blind }), data.short);
 }
 
 // How the code grows in the project at `root` (its manifest's shape check, or the core's AGENTS.md where it has no
@@ -158,7 +193,7 @@ if (started(import.meta.url)) {
     if (given) data.corrections = parseBounded(readOwn(given, { root: path.dirname(given) }));
     const rows = MEASURES.map(m => ({ key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text: m.of(data, w).text, months: 1 }));
     const grown = dir ? grownAt(dir) : null;
-    console.log(lines({ rows, grown }).join("\n"));
+    console.log(withShort(lines({ rows, grown }), data.short).join("\n"));
     console.log(JSON.stringify(Object.fromEntries([...rows.map(r => [r.key, r.text]), ...(grown ? [["size", `${grown.kb} KB in ${grown.files} files, ${grown.large} of them over 20 KB`], ["functions", Object.entries(grown.over).map(([k, n]) => `${n} over ${grown.marks[k]} ${k}`).join(", ")]] : [])])));
   }
 }
