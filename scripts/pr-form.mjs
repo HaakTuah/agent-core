@@ -71,30 +71,33 @@ export function formMend(body, asked) {
 }
 
 export const READS_FROM = "Reads from:";
-// The three answers a line READS_FROM opens with (core-changes/holders.md, "A new check says where its full set comes
-// from"): a source a script counts the check's full set from, an authority it is compared with, or none.
-export const FULL_SETS = ["a source", "an authority", "no full set exists"];
+// The answers a line READS_FROM opens with (core-changes/holders.md, "A new check says where its full set comes from"):
+// a source a script counts the check's full set from, an authority it is compared with, none, or, of a change to a
+// check's files that writes no check and widens none, that.
+export const FULL_SETS = ["a source", "an authority", "no full set exists", "no check written or widened"];
 
-// The checks a pull request adds or changes, in the checkout at `dir`, the merge commit against its first parent, the
-// base: each path of holder-form.mjs's CHECKS it adds or changes, save an entry of scripts/holders/, which names a
-// holder and is none; null where git cannot read the change. `git`: as fromBase takes it, which a test hands in.
+// The files of the core's checks a pull request adds or changes, in the checkout at `dir`, the merge commit against its
+// first parent, the base: each path of holder-form.mjs's CHECKS (a script, test, workflow or setup file) it adds or
+// changes, save a Markdown file, which no check runs, and an entry of scripts/holders/, which names a holder; null where
+// git cannot read the change. `git`: as fromBase takes it, which a test hands in.
 export function checksChanged(dir, git = args => gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 })) {
   const r = git(["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", "HEAD^1", "HEAD"]);
   if (r.status !== 0) return null;
-  return String(r.stdout).split("\0").filter(f => CHECKS.test(f) && !f.startsWith("scripts/holders/"));
+  return String(r.stdout).split("\0").filter(f => CHECKS.test(f) && !f.startsWith("scripts/holders/") && !/\.md$/iu.test(f));
 }
 
-// The mend where a line under HOLDS names in backticks a check of `changed` (checksChanged) and no line READS_FROM there
-// opens with one of FULL_SETS and says what or why after it, two words at least; null where one does, or where the part
-// names none of them, or is not there (missing() names that). Whether the answer is true stays with the design check.
+// The mend where `changed` (checksChanged) holds a file and no line READS_FROM under HOLDS opens with one of FULL_SETS
+// and says what or why after it, two words at least; null where one does, or where nothing of a check changed. Asked
+// whatever names the description gives the files, and where the part is missing too, its mend saying to add it: a
+// change to a check that touches no rule file is asked no heading by the workflow. Whether the answer is true stays
+// with the design check.
 export function readsFromMend(body, changed) {
-  const part = partOf(body) ?? [], quoted = new Set(part.flatMap(l => [...l.matchAll(/`([^`\s]{1,512})`/gu)].map(m => m[1])));
-  const named = changed.filter(f => quoted.has(f));
-  if (!named.length) return null;
-  const lines = part.map(l => /(?:^|[\s*-])Reads from:\**(?!\*)\s*(?!\s)([^]*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
+  if (!changed.length) return null;
+  const part = partOf(body), lines = (part ?? []).map(l => /(?:^|[\s*-])Reads from:\**(?!\*)\s*(?!\s)([^]*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
   const opens = (l, f) => l.startsWith(f) && !/[\p{L}\p{N}]/u.test(l.charAt(f.length));
   if (lines.some(l => FULL_SETS.some(f => opens(l, f) && (l.slice(f.length).match(/\p{L}{2,}/gu) ?? []).length >= 2))) return null;
-  return ownMend`the part "${HOLDS}" names ${named.length === 1 ? "a check" : `${named.length} checks`} this pull request adds or changes (${named.join(", ")}) and no line "${READS_FROM}" in its form. Mend: under "${HOLDS}", add a line "${READS_FROM} a source <what a script counts the check's full set from, and the command>", "${READS_FROM} an authority <what the check is compared with on the same inputs>" or "${READS_FROM} no full set exists <why>" (core-changes/holders.md, "A new check says where its full set comes from")`;
+  const shown = changed.length > 5 ? `${changed.slice(0, 5).join(", ")} and ${changed.length - 5} more` : changed.join(", ");
+  return ownMend`this pull request adds or changes ${changed.length === 1 ? "a file" : `${changed.length} files`} of the core's checks (${shown}) and its description has no line "${READS_FROM}" under "${HOLDS}" in its form. Mend: ${part === null ? `add the heading "## ${HOLDS}" and, under it,` : `under "${HOLDS}", add`} a line "${READS_FROM} a source <what a script counts the check's full set from, and the command>", "${READS_FROM} an authority <what the check is compared with on the same inputs>", "${READS_FROM} no full set exists <why>", or, where the change writes no check and widens none, "${READS_FROM} no check written or widened <why>" (core-changes/holders.md, "A new check says where its full set comes from")`;
 }
 
 // A line read from the base in the core's own repository alone, in the checkout at `dir`: { read, mend }, `read` the
@@ -131,7 +134,7 @@ export function ownLines(dir, body, asked, git) {
     asked.form && { what: `the line "${READING}"`, reader: () => readingOnlyAt(dir), mendOf: rs => formMend(body, rs),
       passed: rs => `each of the ${plural(rs.length, "rule", "rules")} this pull request adds or changes that a reading alone holds has its line "${READING}"`, unread: `the line "${READING}" is not asked here` },
     asked.readsFrom && { what: `the line "${READS_FROM}"`, reader: () => checksChanged(dir, ...via), mendOf: cs => readsFromMend(body, cs),
-      passed: cs => `the line "${READS_FROM}": asked where "${HOLDS}" names a check of the ${cs.length} this pull request adds or changes, and there in its form`, unread: `the line "${READS_FROM}" is not asked here` },
+      passed: cs => (cs.length ? `the line "${READS_FROM}" stands in its form, for the ${plural(cs.length, "file", "files")} of the core's checks this pull request adds or changes` : `the line "${READS_FROM}" is not asked: this pull request adds or changes no file of the core's checks`), unread: `the line "${READS_FROM}" is not asked here` },
   ].filter(Boolean).map(l => ownLine(dir, via, l));
   return { mends: lines.filter(l => l.mend).map(l => l.mend), said: lines.filter(l => l.said).map(l => l.said) };
 }

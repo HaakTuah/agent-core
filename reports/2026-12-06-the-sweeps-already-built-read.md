@@ -9,7 +9,9 @@ a rule or a form beyond saying that it is one.
 
 **The source:** the issues the chat sessions wrote before #593 and builders closed: the core's closed issues labelled
 `by:chat`, numbered below 593, pull requests left out. #593 counted 46 of them closed on 17 November 2026; the rest
-closed since. Command:
+closed since. The host's answers here gave no `state_reason` for any of them, so one closed as not planned could not be
+told from one a builder closed and none is left out: each that is not a sweep is said so below, which covers such a
+one too. Command:
 
     gh api --paginate "repos/HaakTuah/agent-core/issues?state=closed&labels=by:chat&per_page=100" \
       | jq -s '[add[] | select(.pull_request|not) | select(.number < 593)] | length'
@@ -60,7 +62,7 @@ misses. *List*: what it covers is written into the check or its test by hand, so
 | 304 | What a session reads is set by its role and its task, by a script any agent tool can run | yes: each module and role says when it is read | `node scripts/reading.mjs --check` | source: the files of the folders `MODULES` names and of `roles/` | nothing |
 | 305 | An entry says how done will be judged, and the builder proves it by use | no: a form for a feature's entry | none | not asked: no sweep | nothing |
 | 306 | A session starts from a known good state, and hands off in a fixed form | no: a session's start and hand-off | none | not asked: no sweep | nothing |
-| 307 | The reviewers are tested, the review guidelines carry worked examples, and a loosened test is shown | yes: a planted fault of each blocking kind, for each reviewer | the staged case `review` (`scripts/staged/review.mjs`) | list: `FAULTS`, nine kinds written by hand; the guidelines' "For every reviewer, blocking" holds 13 items, and nothing reads one against the other | bug B |
+| 307 | The reviewers are tested, the review guidelines carry worked examples, and a loosened test is shown | yes: a planted fault of each blocking kind, for each reviewer | the staged case `review` (`scripts/staged/review.mjs`) | list: `FAULTS`, nine faults written by hand, covering eight of the nine items of the guidelines' "For every reviewer, blocking"; nothing reads one against the other | bug B |
 | 309 | What ships keeps working: undo first, saved data that outlives every version, and a check of the released product | no: rules on what ships | none | not asked: no sweep | nothing |
 | 310 | One program by default, a contract at a boundary, no layer without a second use, calls that go one way, code a person can read, and a new thing added in one place | no: rules on how code is put together | none | not asked: no sweep | nothing |
 | 311 | A game says what it is for, teaches in an order, and reports its standing measures | no: rules for a game | none | not asked: no sweep | nothing |
@@ -95,9 +97,10 @@ misses. *List*: what it covers is written into the check or its test by hand, so
 
 ## The bugs, to be filed
 
-This session was told to post nothing, so each is set out here as it would be filed (label `bug`; "Found while:
-building #593, point 6"), for the session that may post to file, each mended as #593, point 1 says: the check reads
-its coverage from the source named.
+The session that made the pass was told to post nothing, so each is set out here as it would be filed (label `bug`;
+"Found while: building #593, point 6"), each mended as #593, point 1 says: the check reads its coverage from the source
+named. Filed: not yet. The filing is held by the queue's line "#593, point 6: file the five bugs of its record", which
+stays until a session that may post files them and writes each one's number here, after its letter.
 
 **A. A workflow a project calls runs the copy at `core/` whatever the manifest says.** Which part:
 `.github/workflows/preview.yml` (the step "Publish or remove the preview" runs `bash core/scripts/site-publish.sh`
@@ -108,12 +111,13 @@ to read where the copy stands from the manifest's `Core:` line. The tests that h
 whose copy stands elsewhere (`copied whole under vendor/core/`, or carried by a library) gets no preview. The mend's
 source: the workflows `on: workflow_call` marks, each that runs a file of the copy holding the manifest guard.
 
-**B. The reviewers' staged case plants nine faults of a list that has thirteen.** Which part: `FAULTS` in
-`scripts/staged/review.mjs`. What happened: #307 asked for a planted fault of each blocking kind. `FAULTS` holds nine
-kinds written by hand; `roles/shared/review-guidelines.md`, "For every reviewer, blocking", holds thirteen items now (a
-check weakened, a bug fix whose line `Cause:` is missing, among those added since), and nothing reads one against the
-other. The mend's source: the items of that list as a parse of its lines gives them, each with its fault or named as
-left out with the reason (one fault may stand for another's item).
+**B. The reviewers' staged case has no fault for one of the nine blocking items, and nothing reads which.** Which
+part: `FAULTS` in `scripts/staged/review.mjs`. What happened: #307 asked for a planted fault of each blocking kind.
+`FAULTS` holds nine faults written by hand; `roles/shared/review-guidelines.md`, "For every reviewer, blocking", holds
+nine items, and the faults cover eight of them (several faults stand under "a broken rule"): a bug fix whose line
+`Cause:` does not say what caused the bug, an item added since, has none. Nothing reads one list against the other, so
+the next item added goes untested the same way. The mend's source: the items of that list as a parse of its lines
+gives them, each named by a fault or left out with the reason.
 
 **C (unsure). The agent-tools check reads the configuration of three of the five tools.** Which part:
 `scripts/agent-tools.mjs` and the readers it names (`agent-tools-configured.mjs`, `agent-tools-kiro.mjs`,
