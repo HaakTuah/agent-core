@@ -2226,7 +2226,7 @@ function stepsIn(text) {
 }
 // (a git whose next word is one of STEPS or not git's own, or a branch it renames or copies, which may move the
 // checked-out branch to one a file is included by: a long option by any beginning of its name, as git takes it)
-const branchMoves = w => /^-[A-Za-z]*[mMcC][A-Za-z]*$/u.test(w) || (w.length > 2 && ["--move", "--copy"].some(o => o.startsWith(w)));
+const branchMoves = w => (/^-[A-Za-z]+$/u.test(w) && /[mMcC]/u.test(w)) || (w.length > 2 && ["--move", "--copy"].some(o => o.startsWith(w)));
 const stepAt = (words, o) => o.next !== undefined && (STEPS.has(o.next) || !plainOwn(o.next) ||
   (o.next === "branch" && words.slice(o.end + 1).some(branchMoves)));
 // (the refusal where a command pushes and what it commits runs something, or a step before may change what it runs,
