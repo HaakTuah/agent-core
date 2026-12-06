@@ -26,12 +26,18 @@ import { own as ownMend } from "./own-mend.mjs";
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** A test's tally: `ok(cond, what, detail)` prints "ok" or "FAIL" and what is asserted, with up to 800 characters of
- *  the detail under a failure; `done(what)` prints how many failed, or the count of assertions on `what`, and sets the
- *  exit code. */
+ *  the detail under a failure (a function given as the detail is called only then, so a costly reading is made only for
+ *  a failure: #812); `done(what)` prints how many failed, or the count of assertions on `what`, and sets the exit code. */
 export function tally() {
   let failed = 0, count = 0;
   return {
-    ok: (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 800).replace(/\n/g, "\n     ")}`}`); } },
+    ok: (cond, what, detail = "") => {
+      count++;
+      if (cond) { console.log(`ok   ${what}`); return; }
+      failed++;
+      const said = typeof detail === "function" ? detail() : detail;
+      console.error(`FAIL ${what}${said && `\n     ${String(said).slice(0, 800).replace(/\n/g, "\n     ")}`}`);
+    },
     done: what => { console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on ${what}`); process.exitCode = failed ? 1 : 0; },
   };
 }

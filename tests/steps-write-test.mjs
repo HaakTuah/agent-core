@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { STAGES } from "../scripts/steps-stage.mjs";
-import { declare, kitIn, ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
+import { declare, kitIn, only, ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { ASIDE, MOVED_GLOB, MOVED_GLOBS, STEPS, notDone, report, setAside, writeReport } from "../scripts/steps.mjs";
 import { OLD_PATHS, Unwritten, held, oldPathsIn, writable, writeShape } from "../scripts/step-writers.mjs";
 import { MANIFEST, pinsBack, pinsOf } from "../scripts/sync-pins.mjs";
@@ -26,7 +26,8 @@ const commit = what => { git("add", "-A"); git("commit", "-q", "--allow-empty", 
 const write = (...args) => spawnSync(process.execPath, ["core/scripts/steps.mjs", "--write", ...args], { cwd: dir, encoding: "utf8" });
 const crlf = text => text.replace(/\r?\n/gu, "\r\n"), raw = f => fs.readFileSync(path.join(dir, f), "utf8"), read = f => raw(f).replace(/\r\n/gu, "\n");
 const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
-const missed = lead => notDone(dir).filter(m => m.lead === lead);
+// (one step read, as the case asks: every step's check would start the copy's own checks for nothing the case guards; #812)
+const missed = lead => notDone(dir, only(lead));
 const dirty = () => git("status", "--porcelain", "--untracked-files=all").trim();
 commit("the starter kit");
 const kit = git("rev-parse", "HEAD").trim(), rules = ruleTexts(dir);
@@ -57,7 +58,7 @@ for (const l of WHOLE) {
   const line = r.stdout.split("\n").find(x => x.startsWith(`- ${l}: wrote `)) ?? "";
   const scan = STEPS.find(s => s.lead === l).write !== writeShape || line.includes(`the step is done; left to the project: ${scanMend("checks/shape-baseline.json")}.`);
   ok(before === 1 && r.status === 0 && !missed(l).length && line && r.stdout.includes("the step is done") && wordsKept(rules, ruleTexts(dir)) && skipped && scan,
-    `"${l}", taken out, is written by --write: it reads done after it, no rule file's words changed, a baseline skipped by the size marks, and each shape baseline's writer's line naming what a project's own scan of paths does about it`, `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
+    `"${l}", taken out, is written by --write: it reads done after it, no rule file's words changed, a baseline skipped by the size marks, and each shape baseline's writer's line naming what a project's own scan of paths does about it`, () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
   back();
 }
 
@@ -87,7 +88,7 @@ for (const l of WHOLE) {
   const before = missed(l).length;
   r = write();
   ok(before === 1 && !missed(l).length && read("AGENTS.md") === agents && read("checks/copies.json") === copies && read("core-manifest.md") === manifest,
-    "the rules' move, where each path leads to one file: --write writes each as the kit does now, and the step reads done", `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
+    "the rules' move, where each path leads to one file: --write writes each as the kit does now, and the step reads done", () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
   back();
   // (the step's own stage: two old paths that lead to one file, a rule that left its file, and a "Paths:" line in no
   // kit's words; the rule file written as the step's mend writes it, each path on its own, even marked generated, but
@@ -154,7 +155,7 @@ for (const l of WHOLE) {
   commit("every other file marked as the project's own");
   r = write();
   ok(read("notes/design.md") === "See `core/roles/shared/work-flow.md` and `core/floor/topics/`.\n" && read("gen/design.md") === "See `core/modules/git.md`.\n" && !missed(l).length,
-    "  and once a line gives it its value, --write writes the notes' file (a pointer to the floor's topics.md, which now leads to a folder, to that folder), the marked one left, and the step reads done", `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
+    "  and once a line gives it its value, --write writes the notes' file (a pointer to the floor's topics.md, which now leads to a folder, to that folder), the marked one left, and the step reads done", () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
   // (a pointer to topics.md that cites a section or rule, a pull-in, an exclusion, a permission's path, one in a fenced
   // block or a path a script reads would lead into no file or widen to the folder's every file, so only the bare one in
   // Markdown is written: #1361, point 8)
@@ -238,7 +239,7 @@ for (const l of WHOLE) {
   ok(second && second !== name && both.includes(name) && both.includes(second), "run again, as a sync run again at its pin is, it sets its writes aside under a name of their own, which its report names, never the earlier's (#1264)", `${r.stdout}\n${both}`);
   git("stash", "drop", "-q", "stash@{0}");
   git("stash", "pop", "-q");
-  ok(!missed(l).length && read("sync-own.md") === "the sync's own\n", "and the stash, popped, brings it back: the step reads done", report(notDone(dir)));
+  ok(!missed(l).length && read("sync-own.md") === "the sync's own\n", "and the stash, popped, brings it back: the step reads done", () => report(notDone(dir)));
   back();
   // (a path that is not plain is refused; paths reach git as written, never as patterns; an old path inside a longer
   // name is no old path)
