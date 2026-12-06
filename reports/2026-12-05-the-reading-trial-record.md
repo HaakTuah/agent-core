@@ -127,9 +127,18 @@ Passed over on the way, each for its reason (beside those the ten passed over): 
 #1431, a split of `scripts/lookup-pypi.mjs` and its test; held in #1551, #1867; waiting on another open line, #1052,
 #1060, the line of #1534, #1503, #1484, #971, #1626 and #1532, #1255 on #1161, and #259.
 
+## The tools' commit (the plan's gap 8)
+
+The trial's tools (`scripts/replay.mjs` and the readers beside it, `scripts/staged.mjs`) run from
+`d0c40f827a49f8787faeb3777da5f25305689956`, `main` once step 10's two mends had merged: #2192 (the staged cases take
+only the commits `setups.json` names) and #2193 (each setup's whole list of changes from `setups.json` on `main`). Every
+build, judge, staged case and reading of the trial runs them from a worktree checked out at that commit, outside every
+copy, never from a copy's own files. The tools read `setups.json` and its folder from `main` as the trial's clone knows
+it; those files stand there as `d0c40f8` holds them, and a later commit of the tools is taken only by a note here naming
+it and why.
+
 ## Still to come
 
 - wave 2's lines, where called, named before its first build;
-- the commit of `main` the trial's tools run from, at the first build;
 - each build's measures, the blind keys after the verdicts, the noise's spread and each comparison's verdict with its
   numbers (steps 10 and 11).
