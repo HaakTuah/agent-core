@@ -6,8 +6,9 @@ works, reads the same answers in every setup. The orchestrator chose it on #692'
 issue and pull request after the noise's first builds of line 593 found the lists missing.
 
 - `host/calls.jsonl`: each call the trial's tools (`scripts/replay.mjs` at `d0c40f8`) made while writing the 22 briefs
-  and making the 96 copies: its arguments and its answer's body alone, with no headers, tokens or proxy details. 46
-  distinct calls, each answered alike every time it was made. Answered only where no cutoff is set.
+  and making the 96 copies, and for the swap candidates of the stale lines (`kit/swaps.sh`): its arguments and its
+  answer's body alone, with no headers, tokens or proxy details. 64 distinct calls, each answered alike every time it
+  was made. Answered only where no cutoff is set.
 - `host/items.json`: every issue and pull request opened before the latest cutoff, `2026-12-06T00:30:00Z`: its number,
   title, body, author, labels' names, when it was opened and closed, and whether it is a pull request.
 - `host/notes.json`: every note on them posted before that time, by any account: its item's number, author, time and
@@ -19,7 +20,8 @@ issue and pull request after the noise's first builds of line 593 found the list
   recorded calls alone. Any other call fails and is added to `$GH_REPLAY_MISSES` with its time, folder, its callers' folders (so a miss from a test a build runs in a folder of its own is tied to the build), cutoff and
   arguments, so the record counts the misses by setup. It writes nothing else.
 - `kit/`: the scripts that write the briefs and check them against `briefs.sha256`, make the copies, and the line each
-  build runs with.
+  build runs with; `swaps.sh` writes the swap candidates' briefs, checks them against `swaps.sha256` and makes their
+  copies in the setups named.
 
 Its limits: time stands at each build's cutoff for what was opened, posted and closed, but labels and edited text are
 as they were on 6 December 2026, not as at the cutoff; an issue closed and opened again reads by its last close; a
