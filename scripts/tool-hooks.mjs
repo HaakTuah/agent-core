@@ -524,23 +524,93 @@ const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "bla
 const TEXT_NAMES = "body|title|subject|notes";
 const TEXT_OPTS = new RegExp(`^(?:-[A-Za-z]*m|--?(?:${TEXT_NAMES}|b|t))$`, "u"), TEXT_FULL = new RegExp(`^--(?:${TEXT_NAMES}|description)$`, "u");
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
-// (whether a part pushes, carrying along the parts whether one before it may move or link the folder)
-const partPushes = (moved = false) => words => { moved ||= leads(words); return pushesIn(words, moved); };
-function pushesIn(words, near) {
+// (whether a command's parts push, carrying along them whether one before may move or link the folder, what its
+// variables may hold (varsOf) and the substitutions a part opens where a command's word stands (substitutedPush))
+const pushesAll = parts => {
+  const vars = varsOf(parts), open = [];
+  let moved = false;
+  return parts.some(words => { moved ||= leads(words); return pushesIn(words, moved, vars) || substitutedPush(words, open, vars); });
+};
+function pushesIn(words, near, vars) {
   const heads = headsOf(words), at = programsOf(words, heads), subs = new Map();
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
   for (let i = 0, end = -1; i < words.length; i++) {
     const git = isGit(words[i]);
     if (GIT_PUSH.test(words[i]) || foundRun(words, heads, i) || (!git && scriptPushes(words, i, at, subs, near))) return true;
-    if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
+    if (!(git || ((heads[i] === i || (heads[i - 1] === i - 1 && words[i - 1] === "eval")) && bareFilled(words[i]))) || i < end) continue;
     const opts = optionsOf(words, i + 1);
-    if (nextPushes(git, heads[i] === i, opts.next)) return true;
+    if (nextPushes(git, heads[i] === i, opts.next) || filledPushes(git ? "git" : words[i], opts.next, vars)) return true;
     end = opts.end;
   }
   return false;
 }
 // (whether the command word after git pushes: a push word, or, where git starts a command, any word but git's own)
 const nextPushes = (git, head, next) => PUSHES.has(next) || (git && head && next !== undefined && !OWN.has(next));
+// (a git, or a command word the shell fills, whose next word the shell fills too, read by what the command's own
+// assignments may give them (varsOf): one that may be git before one that may be a push word, or, where the command
+// word is git by its value, before one that may be an alias, any word but git's own. A fill no plain assignment in
+// the command gives (one from the shell's start-up, `read`, `for`, a substitution, a name a word gives bare) may be
+// any word, so `PY=python3; "$PY" "$f"` is no push, and `"$PY" "$f"` with nothing setting PY may be one (#2152))
+function filledPushes(cmd, next, vars) {
+  if (next === undefined || !/[$`]/u.test(next)) return false;
+  const cmds = isGit(cmd) ? ["git"] : valuesOf(cmd, vars), nexts = valuesOf(next, vars);
+  const git = cmds !== null && cmds.some(v => isGit(firstOf(v)));
+  if (cmds !== null && !git && !cmds.some(v => mayBeGit(firstOf(v)))) return false;
+  return nexts === null || nexts.some(v => !/\S/u.test(v) || PUSH_WORD.test(v) || nextPushes(git, true, firstOf(v)));
+}
+const firstOf = v => v.trim().split(/\s+/u)[0];
+// (what each fill in a word may give, as varsOf reads the command's assignments: every word it may make, or null
+// where a fill may give any (a substitution, a parameter's operation, a name no plain assignment sets), or more
+// than 64 words)
+const STARTED = ["\u0001"];
+const NAMED = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))$/u, COUNTS = /^\$\{?[#?$!]\}?$/u;
+function valuesOf(w, vars) {
+  if (vars === null) return null;
+  let out = [""], at = 0;
+  for (const m of w.matchAll(FILL_FORMS)) {
+    const name = NAMED.exec(m[0]), key = name?.[1] ?? name?.[2], text = w.slice(at, m.index);
+    const set = COUNTS.test(m[0]) ? ["0"] : key !== undefined && !vars.unknown.has(key) ? vars.known.get(key) ?? STARTED : undefined;
+    if (set === undefined || /[$`]/u.test(text)) return null;
+    out = out.flatMap(o => set.map(v => o + text + v));
+    if (out.length > 64) return null;
+    at = m.index + m[0].length;
+  }
+  return /[$`]/u.test(w.slice(at)) ? null : out.map(o => o + w.slice(at));
+}
+// (what a command's variables may hold: each name's values, as its plain assignments in the command give them, before
+// a command (`G=git`) or to `export`, `declare` and their like, all of them, wherever they stand; a name set by `+=`,
+// to a value the shell fills, through a name reference (`declare -n`), by a parameter's operation (`${P:=…}`,
+// `${!P}`) or given as a word of its own (`read P`, `for P in …`, `printf -v P`) may hold any; and any may hold any
+// where the command sets IFS or runs `eval` or a sourced script, which may set them where the hook cannot see)
+const SET_NAME = /^([A-Za-z_]\w*)(\+?)=([^]*)$/su, BARE = /^[A-Za-z_]\w*$/u, OPERATED = /\$\{[#!]?([A-Za-z_]\w*)(?![\w}])/gu;
+function varsOf(parts) {
+  const known = new Map(), unknown = new Set();
+  for (const words of parts) {
+    const heads = headsOf(words), named = NAMEREFS.has(words[heads.find(h => h >= 0)]) && words.some(w => /^-[A-Za-z]*n/u.test(w));
+    if (words.some((w, i) => /^IFS\+?=/u.test(w) || (heads[i] === i && (w === "eval" || SOURCES.has(w))))) return null;
+    for (const w of words) {
+      const set = SET_NAME.exec(w);
+      for (const [, name] of w.matchAll(OPERATED)) unknown.add(name);
+      if (BARE.test(w)) unknown.add(w);
+      else if (set && (named || set[2] || /[$`]/u.test(set[3]))) unknown.add(set[1]);
+      else if (set) known.set(set[1], [...known.get(set[1]) ?? [], set[3]]);
+    }
+  }
+  return { known, unknown };
+}
+// (whether a part after a substitution closes, where that substitution is a command's word (`$(…) …`), has as its next
+// word one that may push: another substitution, or a fill valuesOf reads as one that may; `open` holds, for each
+// substitution a part opens, whether it stands where a command's word does)
+function substitutedPush(words, open, vars) {
+  let push = false;
+  if (words.after) {
+    const next = optionsOf(words, 0).next, was = open.pop() === true;
+    const nexts = next === "$" ? null : next !== undefined && /[$`]/u.test(next) ? valuesOf(next, vars) : [];
+    push = was && (nexts === null || nexts.some(v => !/\S/u.test(v) || PUSH_WORD.test(v)));
+  }
+  if (words.opens) open.push(!words.after && words.at(-1) === "$" && headsOf(words).at(-1) === words.length - 1);
+  return push;
+}
 // (a path a find or an fd finds, run as the command its option runs (`-exec {} …`, `-x {} …`): any program the search
 // may find, git's push program among them, its name a pattern the hook does not match against the disk (#2152))
 const foundRun = (words, heads, i) => words[i].includes("{}") && heads[i] >= 0 && heads[i] < i
@@ -658,7 +728,7 @@ const scriptOf = (w, program, short) => {
 const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
 const scriptPushes = (words, i, ats, subs, near) => {
   const w = words[i].replace(/\\_/gu, " ");
-  if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{]/u.test(w)) return false;
+  if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{$`]/u.test(w)) return false;
   const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
   return script !== null && !textGiven(words[i - 1] ?? "", program, w)
     && [...new Set(readsAs(script))].some(t => PUSH_WORD.test(t) || builtPushes(t, near));
@@ -1427,7 +1497,7 @@ function inertOf(text) {
   inert = true;
   try {
     const listed = text.replace(/^\* /gmu, ""), command = joined(listed);
-    return commitOf(listed, true) === null && !partsOf(command, command !== listed).some(partPushes());
+    return commitOf(listed, true) === null && !pushesAll(partsOf(command, command !== listed));
   } finally { inert = false; }
 }
 // (a command's pieces, each part followed by the character that cut it, as cutsOf cuts it, else at each such character;
@@ -1496,7 +1566,7 @@ function commitRead(text, away, at, top, folders) {
   const named = got.named ?? (hides ? unsure : got.lookup), window = named === null || (!got.places.length && !hides) ? windowOf(parts, unsure, away, at, folders) : undefined;
   if (!got.places.length && !hides && window === undefined) return null;
   if (window !== undefined) return { named: window, places: got.places, pushed: true };
-  return { named, places: got.places, pushes: parts.some(partPushes()), edits: Boolean(got.edits), signs: Boolean(got.signs) };
+  return { named, places: got.places, pushes: pushesAll(parts), edits: Boolean(got.edits), signs: Boolean(got.signs) };
 }
 // (whether each commit's message a here-document gives (messageAt) is read as `-m`'s text is (readMessages): where the
 // command is read at the top and every part of it is plain as unplainOf reads it (a git, `tail`, `grep`), each file
@@ -1550,7 +1620,7 @@ function readMessages(parts, got) {
 // (in a command that pushes (pushesIn), what may commit where the hook reads it only after the push, a move the hook
 // does not follow left out, since it commits nothing)
 function windowOf(parts, unsure, away, at, folders) {
-  if (!parts.some(partPushes())) return undefined;
+  if (!pushesAll(parts)) return undefined;
   return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? hiddenIn(parts, away, at, folders);
 }
 // (`folders`, placeOf's: a file written by its path that, as the disk holds it, lands in one of git's folders, through
@@ -2222,7 +2292,7 @@ function changeable(root, hooks, top, dirs) {
 function stepsIn(text) {
   if (!text.includes("git")) return { steps: false, pushes: false };
   const parts = partsRead(joined(text), joined(text) !== text);
-  return { steps: parts.some(words => gitsOf(words).some(o => stepAt(words, o))), pushes: parts.some(partPushes()) };
+  return { steps: parts.some(words => gitsOf(words).some(o => stepAt(words, o))), pushes: pushesAll(parts) };
 }
 // (a git whose next word is one of STEPS or not git's own, or a branch it renames or copies, which may move the
 // checked-out branch to one a file is included by: a long option by any beginning of its name, as git takes it)

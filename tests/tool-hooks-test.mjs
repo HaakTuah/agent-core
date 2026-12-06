@@ -1430,6 +1430,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; su x -c 'x=$(git pu?h)'", "./s.sh; su x -c 'x=`git pu?h`'", "./s.sh; su x -c 'g?t pu?h'", "./s.sh; su x -c '$G pu?h'",
     "./s.sh; su x -c'gi${E}t $(rev<<<hsup)'", "./s.sh; su x -c'x=pu; gi${E}t ${x}sh'", "./s.sh; su x -c'G=git; $G $(rev<<<hsup)'",
     "./s.sh; su x -c'\"$G\" $(rev<<<hsup)'", "./s.sh; su x -c\"$'\\x67'it $'\\x70'ush\"", "./s.sh; su x -c\"$'\\x67'it $(rev<<<hsup)\"",
+    // (a command word and the word after it, filled by the command's own assignments, a word given bare, a substitution
+    // or eval)
+    "./s.sh; G=git P=push; $G $P", "./s.sh; G=git P=push; \"$G\" \"$P\" origin", "./s.sh; export G=git P=push && $G ${P}", "./s.sh; declare G=git; P=push; $G $P",
+    "./s.sh; G=git; P=x; P=push; $G $P", "./s.sh; G=git; P=pu; $G ${P}sh", "./s.sh; read G P && $G $P", "./s.sh; $(echo git) $(echo push)",
+    "./s.sh; G=git; P=push; eval \"$G $P\"", "./s.sh; eval $G $P", "./s.sh; G=git; A=push; P=$A; $G $P",
     "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
     ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
@@ -1565,6 +1570,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "npm test && ls .github/workflows/*", "node scripts/x.mjs && git add .github/workflows/* && git commit -m x",
     // (a found path given to a program, and a filled command word with filled words after it: no push)
     "npm test && find . -name '*.js' -exec node {} \\;", "\"$PY\" \"$f\"", "$CC $CFLAGS -o a a.c", "for f in a b; do \"$f\" \"$arg\"; done",
+    "PY=python3; \"$PY\" \"$f\"", "G=git; $G status && npm test", "G=git S=status; $G $S && npm test", "CC=cc; F=-O2; $CC $F a.c",
     // (a move into a folder written out, a `-D` or braces that move nothing, before such a pattern)
     "cd app && npm test && rm -rf dist/*", "cd web; npm run build && cp -r public/* dist/", "tsc -D x && rm -rf dist/*",
     "npm test && cp {a,b}.txt out/ && ls out/*", "cd app && python3 gen.py && git add docs/* && git commit -m x", "./s.sh; cd sub && rm -rf dist/*",
