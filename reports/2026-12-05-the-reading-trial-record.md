@@ -157,6 +157,131 @@ it and why.
   container alone and only after the push proof; each build spends at most $40 (`--max-budget-usd 40`). Wave 1 stops before
   $1,700, as the plan sets.
 
+## The recorded host (step 10, phase B)
+
+The trial's session has no GitHub sign-in that works, so its builds and tools read GitHub from a recording, the
+orchestrator's choice on step 10 (option 2, "the recorded host"). It stands on the branch `trial/692-host`, which never
+merges, and its README says how it is used.
+
+- **What it holds:** each call the tools at `d0c40f8` make while writing the briefs and making the copies, its arguments
+  and its answer's body alone, with no headers, tokens or proxy details; and, since its widening (below), every issue
+  and pull request of the core opened before the latest cutoff, with its title, body, author, labels' names, times and
+  whether it is a pull request, and every note on them before that cutoff, by any account, with its author and time.
+  Each recording was checked for anything secret or personal (floor rules 1 and 11) before it was pushed: what the scan
+  found was public on the same repository already (sample addresses, runners' paths, attribution lines).
+- **What it answers:** a replaying `gh`, first on the path. With no cutoff set, as when the briefs and copies are
+  made, it answers the tools' recorded calls alone, byte for byte; every brief is still proven by its sum. With a
+  build's cutoff set, it answers reads of the issues and pull requests made before it, each in its state as it stood
+  then: an item, its notes, and the lists filtered by state, labels and author. Any other call fails, and is logged as
+  a miss with its time, folder, cutoff and arguments, so the misses are counted by setup.
+- **The frozen time and its limits:** each build reads GitHub as at its brief's cutoff: `2026-12-06T00:30:00Z` for the
+  lines, `2026-12-05T09:24:14Z` for replay 2123 and `2026-12-05T12:06:34Z` for 2139. What could not be frozen: labels
+  and edited text are as they stood on 6 December 2026, not as at the cutoff; an issue closed and opened again reads by
+  its last close; a pull request's merge, reviews, checks and files are not recorded; searches, other repositories and
+  every write are not answered.
+- **Its widening:** at first it held only the issues and notes the briefs name. The first noise pair of line 593 found
+  the lists it reads missing (470 misses in A2), so the orchestrator chose to widen it to every issue and pull request
+  before the cutoff, as above, and to run line 593's noise pair again on it. The rule, set before wave 1: every noise
+  build with an answered `gh` call ran again on a fresh copy against the widened host, its pair's other build with it so
+  each pair stands on one host, at $40 a build; the builds with none stand as they are.
+- **A miss's callers:** the core's test suites, run inside a build, call `gh` from folders of their own (165 misses in
+  the noise's first runs: 112 from the shape check's tests, 48 from the staged cases' and 5 from the description
+  check's, all fixtures such as `repos/null`), which named no copy. From the recorded host's `de19400` on
+  `trial/692-host`, each miss also names the folders of the processes that called `gh`, which reach the build's copy, so
+  every later miss counts against its build; those 165 stay apart, tied to none. They would fail as well against GitHub
+  itself from that session, which has no working sign-in; only their error text differs, and alike in every setup.
+
+## The noise's first runs and its reruns
+
+The noise (A2 against A on eight briefs) ran first, all 16 on the first host, each exiting 0 under its cap: $70.55.
+
+| Build | First run | Misses | Rerun on the widened host | Misses |
+| --- | --- | --- | --- | --- |
+| A-line-593 | $10.75, 3 commits, 25 files +408/-51 | 2 | $14.66, 1 commit, 19 files +494/-32 | 1 |
+| A2-line-593 | $8.51, 3 commits, 19 files +224/-31 | 470 | $11.98, 5 commits, 19 files +467/-24 | 1 |
+| A-line-812 | $4.47, 2 commits, 3 files +22/-12 | 1 | $4.09, 1 commit, 3 files +23/-8 | 0 |
+| A2-line-812 | $7.38, 2 commits, 5 files +147/-21 | 0 | $2.88, 1 commit, 1 file +8 | 0 |
+
+The first runs of these four are kept apart, line 593's as a starved run, and none of them is measured; the reruns
+stand in their place, as wave 1's A builds of those lines too. The other twelve answered no `gh` call and stand: of them
+A-2123's six misses are a hook's `gh pr view --json url`, not the build's, and stand as they are. Of the reruns, the
+only miss left on line 593 is `gh auth status`; line 812's first A run asked `actions/runs`, which is not recorded, so
+line 812 has no CI data in any setup. The noise's total, first runs and reruns: $104.16. The swaps' noise pairs
+(below) ran on the widened host: #679's A $2.85 and A2 $3.48, bringing it to $110.49; #739's runs beside wave 1.
+
+## The stale lines and their swaps
+
+Every issue the plan picked was still open at *S*, so the pick could not tell a line whose work had merged before *S*
+while its issue stayed open ("Part of" pull requests, or a line not yet cleared). The noise found two such lines, so the
+orchestrator chose to check every line before wave 1: one A build of each of the 14 lines outside the noise, at $4
+each, from *S*, with the history before *S* read beside it. All 14 exited 0 under the cap, $29.85 in all.
+
+| Line | Kind | Why it was stale at *S* |
+| --- | --- | --- |
+| #2043, its note's row | rule | found in the noise: both builds found it built and changed only `QUEUE.md` (A $0.87, A2 $0.93) |
+| #484, points 8 to 10 | rule | found in the noise: both builds changed only `QUEUE.md` (A $0.89, A2 $0.73) |
+| #457 | rule | all five points merged before *S*: b100392c (points 2, 4 and 5), 43dcfe98 (point 1) and #1951 (point 3); the build touched the wording alone |
+| #884 | script | all five splits merged before *S*: #1636, #1663, #1657, #1671 and #1672, each "part of #884"; the build changed nothing |
+| #522 | bug fix | the case it names went into `scripts/hostile.mjs`'s `confined()`, which sorts both listings, in the split of 29 November (99e3760f); the build sorted the listings of two other tests instead |
+
+The other lines checked hold work at *S*: #308 (#1806 built part of it), #685, #1970, #485, #650, #1391, #1326, #1283,
+the line of #1161, #1176 and #1178, #1064 and #1625.
+
+**Reading taken, a correction of the plan's pick:** the plan gives no rule for a line found stale. Each is swapped for
+the next line of its kind by the added lines' rule ("The added queue lines"), walking `QUEUE.md` at *S* in its order,
+the lines already taken skipped, so that each line's kind is kept: the ten's mix, and three of each for the added lines
+with the replays. The stale lines took candidates in the order they were found, #2043 and #484 in the noise, then #457,
+#884 and #522 in the check, so #484 was first given #680.
+A candidate that no build in the trial's container can build, because it hangs on reads beyond the recorded host,
+counts as stale for the swap, since its measures would say nothing about reading. This rule was set, and the
+orchestrator agreed to it, before wave 1 started, which keeps the binding design's decision rule set before the run.
+
+| Stale line | Swapped for | Kind | Why it qualifies |
+| --- | --- | --- | --- |
+| #2043, its note's row | #679 | rule | the fourth rule that gave way in the ten's pick; no wait |
+| #484, points 8 to 10 | #739 | rule | the next rule line past #707, #680 to #682 having given way (below); it changes the game module; no wait |
+| #457 | #707 | rule | the next once #681 and #682 gave way (below); no wait |
+| #884 | #1431 | script | the script passed over "once the three were taken": a split of `scripts/lookup-pypi.mjs` and its test, a script by the plan's tie-break; no wait |
+| #522 | #663 | bug fix | the next open `bug` of the *owner's account* after #636, with no open pull request and no wait |
+
+Each candidate was checked as the lines were: no merge before *S* names it, none is held in the orchestrator's hand-off
+at the cutoff, and its own A build, at $4, found its work still to do. Five passed: #663 ($1.98), #1431 ($2.27), #679
+($1.49), #707 ($3.34) and #739 ($2.79). Three rule candidates gave way under the reading above:
+
+| Candidate | Its check |
+| --- | --- |
+| #681 | refused every page of the tool's documentation it needs, it built nothing ($0.67) |
+| #682 | refused that documentation by the web tools and by the recorded host, it fetched it live by `curl` from a public raw-file address and built on it ($2.99), so whether a build of it builds at all hangs on reads beyond the host |
+| #680 | refused every page of the tool's documentation it needs, it built nothing ($0.71) |
+
+Four of the rules' candidates, #679 to #682, change what the core says of another agent tool, and so rest on that
+tool's documentation, beyond the recorded host; three of them hung on it. #679 did not: its one fetch was refused and it
+built from the repository alone. The pick still walked the queue by the added lines' rule, no one judging a line by
+its subject. A container restart cut the first checks of #680 and #707, which left no cost behind; they are booked at
+estimates from their tokens, $2.22 together, and each ran again on a fresh copy. The candidates' check came to $18.46,
+the estimates included, and the checks before wave 1 to $48.31. Left unused: the rule spare #786, the script spare
+#1253 and the bug spare #690.
+
+Each swap has a brief of its own, written once from the tools' commit with its notes up to `2026-12-06T00:30:00Z`, its
+SHA-256 kept beside the others (`kit/swaps.sha256` on `trial/692-host`), and its tools' calls added to the recorded host.
+#679 and #739 replace noise lines, so their A and A2 run in the noise, and the first noise runs of #2043 and #484 are
+kept apart, measured nowhere.
+
+## What reaches every setup alike
+
+Found in the noise and the check, each open to every setup alike, and counted by setup where a comparison could lean
+on it:
+
+- the core's test suites a build runs reach the replaying `gh` from folders of their own, their misses tied to the
+  build through their callers;
+- the live web reaches every build alike beyond the recorded host: web searches are answered, and some public raw-file
+  reads by `curl` are, while most pages fetched are refused; each build's report counts its reads beyond the host, so
+  they are counted by setup, and a candidate whose build hung on one before wave 1 was counted stale (above);
+- #650's check, as built, asks npm's registry live, beyond the recorded host, so its answer is the day's;
+- some builds install the parser and the other tools from their lock files into their own copy and some do not, so the
+  tests they run differ; each build's report counts its installs, so they are counted by setup;
+- #1064 and #1391 split neighbouring files of the checks from the same *S*.
+
 ## Still to come
 
 - wave 2's lines, where called, named before its first build;
