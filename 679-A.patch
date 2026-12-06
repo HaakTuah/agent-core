@@ -1,0 +1,71 @@
+From 94d2ba2dd5e902df0aac814049790d76b9404389 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 05:21:53 +0000
+Subject: [PATCH] Carry helpers to Codex: its subagents, their model and effort
+ (#679)
+
+tools/codex.md gains "Its helpers", read from Codex's configuration schema in its
+repository on 6 December 2026 (its pages on developers.openai.com refused this
+session). The table's Codex cell for helpers now says carried. The map of the
+tiers, the orchestrator and the staged run stay "not yet" on #679.
+
+Part of #679
+
+Next: the code and security reviews, then ready
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/holders/tools-codex-md--its-helpers.json |  5 +++++
+ tasks/tools.md                                   |  2 +-
+ tools/codex.md                                   | 12 ++++++++++++
+ 3 files changed, 18 insertions(+), 1 deletion(-)
+ create mode 100644 scripts/holders/tools-codex-md--its-helpers.json
+
+diff --git a/scripts/holders/tools-codex-md--its-helpers.json b/scripts/holders/tools-codex-md--its-helpers.json
+new file mode 100644
+index 00000000..ab3ef36f
+--- /dev/null
++++ b/scripts/holders/tools-codex-md--its-helpers.json
+@@ -0,0 +1,5 @@
++{
++  "rule": "tools/codex.md: Its helpers",
++  "holder": "describes",
++  "behind": ["#467"]
++}
+diff --git a/tasks/tools.md b/tasks/tools.md
+index 839b6961..c20c6154 100644
+--- a/tasks/tools.md
++++ b/tasks/tools.md
+@@ -186,7 +186,7 @@ open, only where it is run with `--open` and gh answers.
+ | The core's hooks and skills beyond a project, by a plugin kept in the core's repository, its own marketplace, optional (#1116, point 2) | carried: `.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json` | not yet | not yet | not yet | not yet |
+ | The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
+ | The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | cannot: its page on rules (antigravity.google) names no hooks, read 15 November 2026 | not yet: #682 |
+-| Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
++| Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | carried: `tools/codex.md`, its subagents (the helper hook goes to no other tool, above) | not yet | not yet | not yet |
+ | The hooks that keep a builder on auto-merge until it reports its merge, and ask once before it edits a cleared pull request | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` at a stop and before a shell command | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
+ | The map of the tiers to its models | carried: `tools/claude.md` | not yet | not yet | not yet | not yet |
+ | How a task is handed over | carried: `roles/orchestrator.md`, a session or helper it starts | carried: `tools/codex.md`, its plug-in's subagent or its command line | carried: `tools/kiro.md`, its editor or `kiro-cli chat` | carried: `tools/antigravity.md`, a conversation in its editor | carried: `tools/copilot.md`, a conversation on GitHub |
+diff --git a/tools/codex.md b/tools/codex.md
+index 4dbfdb31..701a8f4d 100644
+--- a/tools/codex.md
++++ b/tools/codex.md
+@@ -43,3 +43,15 @@ owner's to accept: floor rule 18):
+   before `apply_patch` and `Bash` and at its stop (its page on hooks, learn.chatgpt.com, read on 30 November 2026:
+   before a tool, exit 2 and a reason on stderr refuse the call; `apply_patch` gives its patch in `tool_input.command`).
+ - Its folder .codex, where it is the project's, is protected (floor rule 3).
++
++**Its helpers** (#679; its configuration's schema, `codex-rs/core/config.schema.json` in its repository on GitHub, read on
++6 December 2026, since its pages on developers.openai.com refused this session that day): when one pays and how many,
++`tasks/helpers.md`.
++- A session starts a helper as a subagent, by its tool `spawn_agent`, which its configuration's `agents.enabled` turns
++  off.
++- Its model and effort, which `tasks/helpers.md` sets by its tier: in the spawn call where its tool takes them
++  (`features.multi_agent_v2.expose_spawn_agent_model_overrides`), else by a role its configuration defines under
++  `agents`, whose `config_file` gives them, else `agents.default_subagent_model` and
++  `default_subagent_reasoning_effort`; with none of these, Codex's own choice.
++- The helper hook reads Claude Code's own helper tool and goes to no other (`tasks/tools.md`); and the plug-in's
++  subagent `codex:codex-rescue`, above, is how Claude reaches Codex, no helper of a Codex session's own.
+-- 
+2.43.0
+
