@@ -282,6 +282,19 @@ on it:
   tests they run differ; each build's report counts its installs, so they are counted by setup;
 - #1064 and #1391 split neighbouring files of the checks from the same *S*.
 
+## Wave 1's state, kept on GitHub (6 December 2026)
+
+The owner's usage hold of 6 December stopped wave 1. The owner's word that day was that nothing of the trial may
+rest on a session, its container or one account. The trial's state therefore stands on two branches:
+- `trial/692-wave1-state`: each line's state, the judges' rankings with their blind keys, measure 3's counts, and
+  each build's cost and report. Its README says how a successor on another account sets up the trial's
+  environment again and replays.
+- `trial/692-wave1-builds`: each build as a patch, with its sums.
+
+The plan's line 220 ("kept as branches in no remote") gives way to these, a reading taken on the owner's word.
+No build or judge reads GitHub, so the published keys reach none of them. Wave 1's results enter this record by
+pull request once its last builds are judged.
+
 ## Still to come
 
 - wave 2's lines, where called, named before its first build;
