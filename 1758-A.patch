@@ -1,0 +1,1125 @@
+From 7d01cad51abb74b7d20264702946bd879f45953b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:25:07 +0000
+Subject: [PATCH 1/4] Re-measure the shape check's baseline once for oxfmt's
+ changes (#1758)
+
+69 functions that the formatter's split lines take past the 60-line mark join "grown", each with the owner's one-time
+exception of 30 November 2026 as its reason; --write then re-measured what stands. No other change.
+
+Next: run the suites and the checks on the formatted tree, then the pull request's description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .github/shape-baseline.json | 416 +++++++++++++++++++++++++++++++++++-
+ 1 file changed, 410 insertions(+), 6 deletions(-)
+
+diff --git a/.github/shape-baseline.json b/.github/shape-baseline.json
+index 0e6c0bef..d3bf8c3b 100644
+--- a/.github/shape-baseline.json
++++ b/.github/shape-baseline.json
+@@ -177,23 +177,428 @@
+     "not run: tests/work-saved-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; an origin that hangs and one that runs a command need the hook's sh and ssh as Linux has them, not Git Bash's (a platform).",
+     "not run: tests/git-guard-test.mjs -> not run:": "#2041: a work tree whose folder's name ends in a space cannot exist on Windows, which takes the space from a folder's name, so the case runs on every other system and says so where it cannot.",
+     "process: tests/nit-fix-test.mjs -> node:child_process": "What it guards is git's own answers in a repository (#2048): the diff from the commit the findings were made on to HEAD, read in a scratch git repository with commits made for each case, and the script's exit code and what it prints, which the note on a pull request carries.",
+-    "not run: tests/tool-hooks-test.mjs -> not run:": "#2041: three cases need what only some systems give: a file name with a quotation mark (not on Windows), a link and a .. read two ways (not on Windows, which reads a .. by its name) and the project folder's short name (only where Windows gives one), so each says so where it cannot run."
++    "not run: tests/tool-hooks-test.mjs -> not run:": "#2041: three cases need what only some systems give: a file name with a quotation mark (not on Windows), a link and a .. read two ways (not on Windows, which reads a .. by its name) and the project folder's short name (only where Windows gives one), so each says so where it cannot run.",
++    "function: scripts/agent-tools-codex.mjs#readCodex": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/agent-tools-configured.mjs#configured": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/agent-tools-links.mjs#through": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/agent-tools-listing.mjs#listing": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/agent-tools-project.mjs#readProject": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/agent-tools.mjs#run": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/alerts.mjs#reading": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/attached.mjs#attached": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/before-ready.mjs#checks": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/before-ready.mjs#main": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/check.mjs#project": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/check.mjs#callers": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/check.mjs#runner": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/check.mjs#byCall": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/checks.mjs#nuget": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/choices-folder.mjs#folderFaults": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/code-review-wait.mjs#judge": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/comment-only-yaml.mjs#readYaml": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/copies-values.mjs#valuesAt": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/core-owned.mjs#partConverged": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/fixes.mjs#main": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/fresh.mjs#fresh": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/front-fence.mjs#fenced": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/git-objects.mjs#serve": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/held.mjs#lookAgain": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/hostile.mjs#prProject": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/init.mjs#writeKit": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/init.mjs#sayLeft": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/init.mjs#init": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/job-holds.mjs#isolation": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/lease.mjs#hostOf": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/licence-commands.mjs#atCommand": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/licence-commands.mjs#commands": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/look.mjs#findingsOf": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/lookup.mjs#run": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/manifest-reads.mjs#main": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/nit-fix.mjs#prove": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/nuget-gate-scratch.mjs#nugetScratch": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/nuget-gate-scratch.mjs#whole": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/nuget.mjs#nugetConfig": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/nuget.mjs#check": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/own-files.mjs#ownFiles": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/own-runs.mjs#steps": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/pure-sync.mjs#provedOwned": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/reach.mjs#closure": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/read-total.mjs#tree": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/replay-run.mjs#installIn": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/review-record.mjs#print": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/review-record.mjs#gather": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/rule-files.mjs#placeAt": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/security-review.mjs#judge": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/shape-survey.mjs#survey": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/shape-verdict.mjs#verdict": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/staged/adviser-orders.mjs#set": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/staged/later-commit.mjs#set": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/staged/old-content.mjs#set": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/staged/steps.mjs#set": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/staged/test-setup.mjs#takeSteps": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/state-report.mjs#body": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/step-checks-ready.mjs#suitesOnPins": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/steps-kit.mjs#kitIn": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/steps-kit.mjs#kit": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs#typesStep": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/stryker.mjs#main": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/test-first.mjs#firstRuns": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/tool-hooks.mjs#wordsOf": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/tools-offer.mjs#wrong": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/trial-brief.mjs#brief": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
++    "function: scripts/workflow-run.mjs#runScript": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once"
+   },
+   "listed": {
++    "function: scripts/agent-tools-codex.mjs#readCodex": {
++      "lines": 115,
++      "depth": 2,
++      "branches": 15
++    },
++    "function: scripts/agent-tools-configured.mjs#configured": {
++      "lines": 135,
++      "depth": 2,
++      "branches": 9
++    },
++    "function: scripts/agent-tools-links.mjs#through": {
++      "lines": 84,
++      "depth": 0,
++      "branches": 2
++    },
++    "function: scripts/agent-tools-listing.mjs#listing": {
++      "lines": 78,
++      "depth": 2,
++      "branches": 11
++    },
++    "function: scripts/agent-tools-project.mjs#readProject": {
++      "lines": 92,
++      "depth": 1,
++      "branches": 15
++    },
++    "function: scripts/agent-tools.mjs#run": {
++      "lines": 69,
++      "depth": 2,
++      "branches": 15
++    },
++    "function: scripts/alerts.mjs#reading": {
++      "lines": 62,
++      "depth": 3,
++      "branches": 11
++    },
++    "function: scripts/attached.mjs#attached": {
++      "lines": 66,
++      "depth": 3,
++      "branches": 7
++    },
++    "function: scripts/before-ready.mjs#checks": {
++      "lines": 63,
++      "depth": 2,
++      "branches": 8
++    },
++    "function: scripts/before-ready.mjs#main": {
++      "lines": 68,
++      "depth": 2,
++      "branches": 6
++    },
++    "function: scripts/check.mjs#byCall": {
++      "lines": 68,
++      "depth": 1,
++      "branches": 13
++    },
++    "function: scripts/check.mjs#callers": {
++      "lines": 64,
++      "depth": 1,
++      "branches": 14
++    },
++    "function: scripts/check.mjs#project": {
++      "lines": 76,
++      "depth": 2,
++      "branches": 15
++    },
++    "function: scripts/check.mjs#runner": {
++      "lines": 133,
++      "depth": 0,
++      "branches": 5
++    },
++    "function: scripts/checks.mjs#nuget": {
++      "lines": 150,
++      "depth": 1,
++      "branches": 10
++    },
++    "function: scripts/choices-folder.mjs#folderFaults": {
++      "lines": 69,
++      "depth": 3,
++      "branches": 14
++    },
++    "function: scripts/code-review-wait.mjs#judge": {
++      "lines": 75,
++      "depth": 0,
++      "branches": 8
++    },
++    "function: scripts/comment-only-yaml.mjs#readYaml": {
++      "lines": 69,
++      "depth": 0,
++      "branches": 7
++    },
++    "function: scripts/copies-values.mjs#valuesAt": {
++      "lines": 62,
++      "depth": 1,
++      "branches": 14
++    },
++    "function: scripts/core-owned.mjs#partConverged": {
++      "lines": 71,
++      "depth": 0,
++      "branches": 14
++    },
++    "function: scripts/fixes.mjs#main": {
++      "lines": 80,
++      "depth": 2,
++      "branches": 13
++    },
++    "function: scripts/fresh.mjs#fresh": {
++      "lines": 73,
++      "depth": 1,
++      "branches": 15
++    },
++    "function: scripts/front-fence.mjs#fenced": {
++      "lines": 64,
++      "depth": 1,
++      "branches": 15
++    },
++    "function: scripts/git-objects.mjs#serve": {
++      "lines": 91,
++      "depth": 0,
++      "branches": 0
++    },
++    "function: scripts/held.mjs#lookAgain": {
++      "lines": 63,
++      "depth": 2,
++      "branches": 4
++    },
++    "function: scripts/hostile.mjs#prProject": {
++      "lines": 105,
++      "depth": 0,
++      "branches": 0
++    },
++    "function: scripts/init.mjs#init": {
++      "lines": 70,
++      "depth": 1,
++      "branches": 11
++    },
++    "function: scripts/init.mjs#sayLeft": {
++      "lines": 64,
++      "depth": 0,
++      "branches": 10
++    },
++    "function: scripts/init.mjs#writeKit": {
++      "lines": 91,
++      "depth": 2,
++      "branches": 12
++    },
++    "function: scripts/job-holds.mjs#isolation": {
++      "lines": 66,
++      "depth": 0,
++      "branches": 11
++    },
++    "function: scripts/lease.mjs#hostOf": {
++      "lines": 61,
++      "depth": 0,
++      "branches": 3
++    },
+     "function: scripts/licence-commands.mjs#atCommand": {
+-      "lines": 43,
++      "lines": 65,
+       "depth": 2,
+       "branches": 51
+     },
+     "function: scripts/licence-commands.mjs#commands": {
+-      "lines": 34,
++      "lines": 75,
+       "depth": 1,
+       "branches": 29
+     },
++    "function: scripts/look.mjs#findingsOf": {
++      "lines": 63,
++      "depth": 2,
++      "branches": 10
++    },
++    "function: scripts/lookup.mjs#run": {
++      "lines": 76,
++      "depth": 1,
++      "branches": 13
++    },
++    "function: scripts/manifest-reads.mjs#main": {
++      "lines": 61,
++      "depth": 3,
++      "branches": 13
++    },
++    "function: scripts/nit-fix.mjs#prove": {
++      "lines": 83,
++      "depth": 1,
++      "branches": 13
++    },
++    "function: scripts/nuget-gate-scratch.mjs#nugetScratch": {
++      "lines": 111,
++      "depth": 0,
++      "branches": 2
++    },
++    "function: scripts/nuget-gate-scratch.mjs#whole": {
++      "lines": 61,
++      "depth": 0,
++      "branches": 0
++    },
++    "function: scripts/nuget.mjs#check": {
++      "lines": 85,
++      "depth": 2,
++      "branches": 9
++    },
++    "function: scripts/nuget.mjs#nugetConfig": {
++      "lines": 64,
++      "depth": 0,
++      "branches": 15
++    },
++    "function: scripts/own-files.mjs#ownFiles": {
++      "lines": 77,
++      "depth": 2,
++      "branches": 10
++    },
++    "function: scripts/own-runs.mjs#steps": {
++      "lines": 93,
++      "depth": 2,
++      "branches": 10
++    },
++    "function: scripts/pure-sync.mjs#provedOwned": {
++      "lines": 143,
++      "depth": 2,
++      "branches": 12
++    },
++    "function: scripts/reach.mjs#closure": {
++      "lines": 66,
++      "depth": 0,
++      "branches": 3
++    },
++    "function: scripts/read-total.mjs#tree": {
++      "lines": 83,
++      "depth": 1,
++      "branches": 2
++    },
++    "function: scripts/replay-run.mjs#installIn": {
++      "lines": 70,
++      "depth": 1,
++      "branches": 7
++    },
++    "function: scripts/review-record.mjs#gather": {
++      "lines": 65,
++      "depth": 1,
++      "branches": 7
++    },
++    "function: scripts/review-record.mjs#print": {
++      "lines": 68,
++      "depth": 1,
++      "branches": 12
++    },
++    "function: scripts/rule-files.mjs#placeAt": {
++      "lines": 110,
++      "depth": 0,
++      "branches": 2
++    },
++    "function: scripts/security-review.mjs#judge": {
++      "lines": 69,
++      "depth": 0,
++      "branches": 15
++    },
++    "function: scripts/shape-survey.mjs#survey": {
++      "lines": 79,
++      "depth": 0,
++      "branches": 4
++    },
++    "function: scripts/shape-verdict.mjs#verdict": {
++      "lines": 67,
++      "depth": 0,
++      "branches": 11
++    },
++    "function: scripts/staged/adviser-orders.mjs#set": {
++      "lines": 80,
++      "depth": 0,
++      "branches": 0
++    },
++    "function: scripts/staged/later-commit.mjs#set": {
++      "lines": 83,
++      "depth": 0,
++      "branches": 0
++    },
++    "function: scripts/staged/old-content.mjs#set": {
++      "lines": 90,
++      "depth": 0,
++      "branches": 1
++    },
++    "function: scripts/staged/steps.mjs#set": {
++      "lines": 190,
++      "depth": 1,
++      "branches": 1
++    },
++    "function: scripts/staged/test-setup.mjs#takeSteps": {
++      "lines": 67,
++      "depth": 0,
++      "branches": 14
++    },
++    "function: scripts/state-report.mjs#body": {
++      "lines": 71,
++      "depth": 0,
++      "branches": 15
++    },
++    "function: scripts/step-checks-ready.mjs#suitesOnPins": {
++      "lines": 98,
++      "depth": 0,
++      "branches": 15
++    },
++    "function: scripts/steps-kit.mjs#kit": {
++      "lines": 136,
++      "depth": 1,
++      "branches": 9
++    },
++    "function: scripts/steps-kit.mjs#kitIn": {
++      "lines": 144,
++      "depth": 0,
++      "branches": 0
++    },
++    "function: scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs#typesStep": {
++      "lines": 61,
++      "depth": 0,
++      "branches": 0
++    },
++    "function: scripts/stryker.mjs#main": {
++      "lines": 62,
++      "depth": 1,
++      "branches": 11
++    },
++    "function: scripts/test-first.mjs#firstRuns": {
++      "lines": 70,
++      "depth": 3,
++      "branches": 13
++    },
++    "function: scripts/tool-hooks.mjs#wordsOf": {
++      "lines": 63,
++      "depth": 3,
++      "branches": 14
++    },
++    "function: scripts/tools-offer.mjs#wrong": {
++      "lines": 82,
++      "depth": 1,
++      "branches": 12
++    },
++    "function: scripts/trial-brief.mjs#brief": {
++      "lines": 82,
++      "depth": 0,
++      "branches": 0
++    },
++    "function: scripts/workflow-run.mjs#runScript": {
++      "lines": 62,
++      "depth": 0,
++      "branches": 15
++    },
+     "not run: tests/before-ready-run-test.mjs -> not run:": true,
+     "not run: tests/code-scan-test.mjs -> not run:": true,
+     "not run: tests/core-moved-test.mjs -> not run:": true,
+     "not run: tests/daily-try-file-test.mjs -> not run:": true,
++    "not run: tests/git-guard-test.mjs -> not run:": true,
+     "not run: tests/helper-call-test.mjs -> not run:": true,
+     "not run: tests/hostile-configs-manifest-link-test.mjs -> not run:": true,
+     "not run: tests/hostile-configs-reading-size-test.mjs -> not run:": true,
+@@ -215,7 +620,6 @@
+     "not run: tests/runners-test.mjs -> not run:": true,
+     "not run: tests/security-review-workflow-test.mjs -> not run:": true,
+     "not run: tests/stage-order-test.mjs -> not run:": true,
+-    "not run: tests/git-guard-test.mjs -> not run:": true,
+     "not run: tests/tool-hooks-test.mjs -> not run:": true,
+     "not run: tests/toolchain-test.mjs -> not run:": true,
+     "not run: tests/upgrade-test.mjs -> not run:": true,
+@@ -301,6 +705,7 @@
+     "process: tests/mutate-test.mjs -> node:child_process": true,
+     "process: tests/mutation-tools-test.mjs -> node:child_process": true,
+     "process: tests/names-test.mjs -> node:child_process": true,
++    "process: tests/nit-fix-test.mjs -> node:child_process": true,
+     "process: tests/npm-mend-test.mjs -> node:child_process": true,
+     "process: tests/npm-once-test.mjs -> node:child_process": true,
+     "process: tests/nuget-fetch-test.mjs -> node:child_process": true,
+@@ -422,7 +827,6 @@
+     "timed: tests/stryker-test.mjs -> Date.now": true,
+     "timed: tests/test-first-test.mjs -> Atomics.wait": true,
+     "timed: tests/work-saved-test.mjs -> Date.now": true,
+-    "timed: tests/workflows-test.mjs -> Date.now": true,
+-    "process: tests/nit-fix-test.mjs -> node:child_process": true
++    "timed: tests/workflows-test.mjs -> Date.now": true
+   }
+ }
+-- 
+2.43.0
+
+
+From 419e0d8265c54dac3ff49aef823989413810d554 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:22:10 +0000
+Subject: [PATCH 2/4] Put each of the six copies the formatting brought past
+ the copies check's mark in one place (#1758; code review C1)
+
+security-review.mjs's answerReader, model-check.mjs's addedOf, core-cost.mjs's repoOf and stage-helpers.mjs's
+moduleCame each serve both copies; helper-call.mjs's reader, which a hook runs alone and so imports nothing, points to
+tool-hooks.mjs's for its reason instead of repeating it. Each file stays as oxfmt 0.80.0 writes it.
+
+Next: the licence check's two false reads, the audit's fetch line and the four tests that read code by its layout.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/code-review-wait.mjs                  | 22 ++---------
+ scripts/general.mjs                           | 39 ++-----------------
+ scripts/helper-call.mjs                       |  2 +-
+ scripts/security-review.mjs                   | 33 ++++++++--------
+ scripts/stage-helpers.mjs                     |  9 +++++
+ .../stages/470-how-done-will-be-judged.mjs    | 13 +------
+ .../stages/500-milestones-named-in-order.mjs  | 13 +------
+ scripts/stalled.mjs                           | 13 +------
+ scripts/stand-in-record.mjs                   | 13 +------
+ 9 files changed, 41 insertions(+), 116 deletions(-)
+
+diff --git a/scripts/code-review-wait.mjs b/scripts/code-review-wait.mjs
+index 7a4cabf9..41367a47 100644
+--- a/scripts/code-review-wait.mjs
++++ b/scripts/code-review-wait.mjs
+@@ -60,10 +60,8 @@
+ //         those who posted a review (a JSON list), as security-review.mjs reads them; QUEUE for the head the
+ //         caller's queue-only.mjs proved; FINDINGS, the pull request's review comments (a JSON list), for whether
+ //         Codex's code review found anything blocking.
+-import path from "node:path";
+ import { CORE } from "./core-address.mjs";
+ import { copyHeld, coreItself } from "./core-path.mjs";
+-import { MIB, readOwn } from "./own-read.mjs";
+ import {
+   PROVED,
+   RECEIPT,
+@@ -86,7 +84,7 @@ import { WRITERS, asPosted, counted, reviewersOf, writersOf } from "./review-wri
+ import { named, standsFrom, unproved } from "./review-stands.mjs";
+ import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
+ import { status } from "./review-status.mjs";
+-import { boundOf } from "./security-review.mjs";
++import { answerReader, boundOf } from "./security-review.mjs";
+ import { guard } from "./mend.mjs";
+ import { PASSED } from "./pure-revert.mjs";
+ import { own } from "./own-mend.mjs";
+@@ -699,22 +697,8 @@ if (guard(import.meta.url)) {
+     );
+     process.exit(2);
+   }
+-  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
+-  // and each is read where it stands, within 256 mebibytes, since the comments, commits and files are every page of them)
+-  // (256 MB: every page of comments, which other accounts can add to, fits well within it)
+-  const ANSWER = 256 * MIB;
+-  const read = (file) => {
+-    try {
+-      return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER }));
+-    } catch (e) {
+-      console.error(
+-        e.code === "ENOTOWN"
+-          ? own`FAIL: scripts/code-review-wait.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again`
+-          : own`FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`,
+-      );
+-      process.exit(1);
+-    }
+-  };
++  // (the comments, commits and files are every page of them, read as security-review.mjs reads an answer)
++  const read = answerReader("scripts/code-review-wait.mjs");
+   // (the project's own rule files, as its SECURITY.md names them: where it names none, every file is read as protected,
+   // as in the core, saying the mend, since a list read as empty would let a change to one pass as docs alone, and a
+   // hold would keep the pull request that adds the line from ever passing; the core's own repository names none there,
+diff --git a/scripts/general.mjs b/scripts/general.mjs
+index f9ee6a63..f57976d1 100644
+--- a/scripts/general.mjs
++++ b/scripts/general.mjs
+@@ -27,6 +27,7 @@ import path from "node:path";
+ import { OWNER } from "./core-address.mjs";
+ import { asText, parseBounded } from "./guards.mjs";
+ import { guard } from "./mend.mjs";
++import { addedOf } from "./model-check.mjs";
+ import { real, regular } from "./reading.mjs";
+ import { ownText } from "./own-read.mjs";
+ import { guardProcess } from "./revision.mjs";
+@@ -140,42 +141,8 @@ function addedLines(where) {
+     ],
+     { encoding: "utf8", maxBuffer: 1 << 28 },
+   );
+-  const added = [],
+-    removed = new Map();
+-  let file = "",
+-    line = 0,
+-    plus = 0,
+-    minus = 0;
+-  for (const l of diff.split("\n")) {
+-    if (plus || minus) {
+-      if (l.startsWith("+") && plus) {
+-        added.push({ file, line: line++, text: l.slice(1) });
+-        plus--;
+-      } else if (l.startsWith("-") && minus) {
+-        removed.set(l.slice(1), (removed.get(l.slice(1)) ?? 0) + 1);
+-        minus--;
+-      }
+-      continue;
+-    }
+-    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
+-    if (hunk) {
+-      minus = hunk[1] === undefined ? 1 : Number(hunk[1]);
+-      line = Number(hunk[2]);
+-      plus = hunk[3] === undefined ? 1 : Number(hunk[3]);
+-      continue;
+-    }
+-    if (l.startsWith("+++ "))
+-      file = l
+-        .slice(4)
+-        .replace(/\t$/, "")
+-        .replace(/^"?b\//, "")
+-        .replace(/"$/, "");
+-  }
+-  return added.filter((a) => {
+-    if (!removed.get(a.text)) return true;
+-    removed.set(a.text, removed.get(a.text) - 1);
+-    return false;
+-  });
++  // (read as model-check.mjs reads a diff; a blank line it never excuses holds no word)
++  return addedOf(diff);
+ }
+ const quoted = (text) => /^\s*>/.test(text);
+ 
+diff --git a/scripts/helper-call.mjs b/scripts/helper-call.mjs
+index e832a4a3..8f875882 100644
+--- a/scripts/helper-call.mjs
++++ b/scripts/helper-call.mjs
+@@ -129,7 +129,7 @@ export const HOOK_BYTES = 64 * 1024 * 1024;
+ export function inputText(fd = 0) {
+   const buffer = Buffer.allocUnsafe(HOOK_BYTES + 1);
+   let got = 0;
+-  // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
++  // (read to its end as tool-hooks.mjs's inputBytes reads it, which says why an EOF ends it too)
+   try {
+     for (
+       let n;
+diff --git a/scripts/security-review.mjs b/scripts/security-review.mjs
+index 799b8e3f..f0800bec 100644
+--- a/scripts/security-review.mjs
++++ b/scripts/security-review.mjs
+@@ -209,6 +209,22 @@ export function boundOf(held, pull, since) {
+     came = Date.parse(since);
+   return !(Number.isFinite(opened) && Number.isFinite(came) && opened < came);
+ }
++// The reader of the files a workflow writes from gh api, for this check and code-review-wait.mjs, each naming itself
++// (`script`): a file that is not JSON, or is gone, fails with its mend, never with a stack, each read in its own folder,
++// at most the 256 MB of an answer (every page of comments, which other accounts can add to, fits well within it)
++const ANSWER = 256 * MIB;
++export const answerReader = (script) => (file) => {
++  try {
++    return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER }));
++  } catch (e) {
++    console.error(
++      e.code === "ENOTOWN"
++        ? own`FAIL: ${script} did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again`
++        : own`FAIL: ${script} could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`,
++    );
++    process.exit(1);
++  }
++};
+ // whether Codex's own review runs, the posted reviews that count while it does, and when its summary last changed
+ function sinceBegun(all, read) {
+   const review = read.review;
+@@ -449,22 +465,7 @@ if (guard(import.meta.url)) {
+     );
+     process.exit(2);
+   }
+-  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
+-  // each read in its own folder, at most the 256 MB of an answer)
+-  // (256 MB: every page of comments, which other accounts can add to, fits well within it)
+-  const ANSWER = 256 * MIB;
+-  const read = (file) => {
+-    try {
+-      return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER }));
+-    } catch (e) {
+-      console.error(
+-        e.code === "ENOTOWN"
+-          ? own`FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again`
+-          : own`FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`,
+-      );
+-      process.exit(1);
+-    }
+-  };
++  const read = answerReader("scripts/security-review.mjs");
+   // (PURE: the head's whole SHA, where pure-sync.mjs or pure-revert.mjs, run by the workflow from the default branch's
+   // copy, proved it; REVERTED: the merge it undoes, by its whole SHA, where it was pure-revert.mjs, which the reason given
+   // names)
+diff --git a/scripts/stage-helpers.mjs b/scripts/stage-helpers.mjs
+index 3d10e4d6..e299adae 100644
+--- a/scripts/stage-helpers.mjs
++++ b/scripts/stage-helpers.mjs
+@@ -63,6 +63,15 @@ export const notTakenWithout = (text, name) =>
+ export const modulesWithout = (text, name) => text.split(`\`${name}\`, `).join("");
+ export const modulesWith = (text, name) =>
+   text.replace(/^(Floor: whole\. Modules: `[^`]+`)/m, `$1, \`${name}\``);
++// The stage of a step that places a module (470 and 500): asked of every project whose list was written before the
++// module came, as a sync of an older release leaves it, which neither takes it nor leaves it out; the mend takes it, as
++// the step words it: its line "Modules to confirm:", the owner's to answer, is the stage of 23 November 2026's.
++export const moduleCame = (name) => ({
++  asked: true,
++  stage: (dir) =>
++    write(dir, "core-manifest.md", modulesWithout(read(dir, "core-manifest.md"), name)),
++  mend: (dir) => write(dir, "core-manifest.md", modulesWith(read(dir, "core-manifest.md"), name)),
++});
+ export const SLOTS = /^(\| Slot \| Here \|\r?\n\| --- \| --- \|\r?\n)/m;
+ 
+ export const PIN = "0".repeat(40);
+diff --git a/scripts/stages/470-how-done-will-be-judged.mjs b/scripts/stages/470-how-done-will-be-judged.mjs
+index 2f8a85a6..8385a8f5 100644
+--- a/scripts/stages/470-how-done-will-be-judged.mjs
++++ b/scripts/stages/470-how-done-will-be-judged.mjs
+@@ -1,14 +1,5 @@
+ // The stage of scripts/steps/470-how-done-will-be-judged.mjs: how a project that missed that step holds it, and its mend as the step words it.
+ // scripts/steps-stage.mjs loads it, in the order of the names.
+-import { modulesWith, modulesWithout, read, write } from "../stage-helpers.mjs";
++import { moduleCame } from "../stage-helpers.mjs";
+ 
+-export default {
+-  // (asked of every project whose list was written before the module came, as a sync of an older release leaves it)
+-  asked: true,
+-  // (a list of modules written before the module came, which neither takes it nor leaves it out; the mend takes it, as
+-  // the step words it: its line "Modules to confirm:", the owner's to answer, is the stage of 23 November 2026's)
+-  stage: (dir) =>
+-    write(dir, "core-manifest.md", modulesWithout(read(dir, "core-manifest.md"), "done-when.md")),
+-  mend: (dir) =>
+-    write(dir, "core-manifest.md", modulesWith(read(dir, "core-manifest.md"), "done-when.md")),
+-};
++export default moduleCame("done-when.md");
+diff --git a/scripts/stages/500-milestones-named-in-order.mjs b/scripts/stages/500-milestones-named-in-order.mjs
+index e8b39825..cea7c3ab 100644
+--- a/scripts/stages/500-milestones-named-in-order.mjs
++++ b/scripts/stages/500-milestones-named-in-order.mjs
+@@ -1,14 +1,5 @@
+ // The stage of scripts/steps/500-milestones-named-in-order.mjs: how a project that missed that step holds it, and its mend as the step words it.
+ // scripts/steps-stage.mjs loads it, in the order of the names.
+-import { modulesWith, modulesWithout, read, write } from "../stage-helpers.mjs";
++import { moduleCame } from "../stage-helpers.mjs";
+ 
+-export default {
+-  // (asked of every project whose list was written before the module came, as a sync of an older release leaves it)
+-  asked: true,
+-  // (a list of modules written before the module came, which neither takes it nor leaves it out; the mend takes it, as
+-  // the step words it: its line "Modules to confirm:", the owner's to answer, is the stage of 23 November 2026's)
+-  stage: (dir) =>
+-    write(dir, "core-manifest.md", modulesWithout(read(dir, "core-manifest.md"), "planning.md")),
+-  mend: (dir) =>
+-    write(dir, "core-manifest.md", modulesWith(read(dir, "core-manifest.md"), "planning.md")),
+-};
++export default moduleCame("planning.md");
+diff --git a/scripts/stalled.mjs b/scripts/stalled.mjs
+index ddf89fdf..602df4fc 100644
+--- a/scripts/stalled.mjs
++++ b/scripts/stalled.mjs
+@@ -17,7 +17,7 @@
+ //   node core/scripts/stalled.mjs [--hours N] [--repo owner/name] [--states <file>]
+ import { execFileSync } from "node:child_process";
+ import path from "node:path";
+-import { REPO } from "./core-cost.mjs";
++import { REPO, repoOf } from "./core-cost.mjs";
+ import { parseBounded } from "./guards.mjs";
+ import { readOwn } from "./own-read.mjs";
+ import { read } from "./queue.mjs";
+@@ -26,7 +26,6 @@ import { LOOP, afterCleared, loopLines, loopOf, roundHeads } from "./review-roun
+ import { timeOf } from "./moment.mjs";
+ import { started } from "./started.mjs";
+ import { guardProcess } from "./revision.mjs";
+-import { gitExec } from "./git-entry.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ guardProcess();
+ 
+@@ -328,15 +327,7 @@ function main(args) {
+   const hours = h >= 0 ? Number(args[h + 1]) : HOURS;
+   if (!(hours > 0 && hours <= 168))
+     fail("--hours needs a number of hours above 0 and up to 168 after it");
+-  let repo = at >= 0 ? args[at + 1] : process.env.GITHUB_REPOSITORY;
+-  if (!repo)
+-    try {
+-      repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
+-        gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim(),
+-      )?.[1];
+-    } catch {
+-      /* (no origin) */
+-    }
++  const repo = at >= 0 ? args[at + 1] : repoOf();
+   if (!REPO.test(repo ?? ""))
+     fail("the repository is not known: give --repo owner/name, or run in a clone of it");
+   const api = (path, jq) =>
+diff --git a/scripts/stand-in-record.mjs b/scripts/stand-in-record.mjs
+index 476e0ffd..35bff6bb 100644
+--- a/scripts/stand-in-record.mjs
++++ b/scripts/stand-in-record.mjs
+@@ -13,11 +13,10 @@
+ //
+ //   node core/scripts/stand-in-record.mjs [--open] [--repo owner/name] [--owner login]
+ import { execFileSync } from "node:child_process";
+-import { REPO } from "./core-cost.mjs";
++import { REPO, repoOf } from "./core-cost.mjs";
+ import { parseBounded, seen } from "./guards.mjs";
+ import { started } from "./started.mjs";
+ import { guardProcess } from "./revision.mjs";
+-import { gitExec } from "./git-entry.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ guardProcess();
+ 
+@@ -161,15 +160,7 @@ function main(args) {
+     fail(
+       ownMend`--owner needs the owner's account after it. Mend: give the account's login after --owner, letters, digits and hyphens alone, or leave --owner out`,
+     );
+-  let repo = at >= 0 ? args[at + 1] : process.env.GITHUB_REPOSITORY;
+-  if (!repo)
+-    try {
+-      repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
+-        gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim(),
+-      )?.[1];
+-    } catch {
+-      /* (no origin) */
+-    }
++  const repo = at >= 0 ? args[at + 1] : repoOf();
+   if (!REPO.test(repo ?? ""))
+     fail(
+       ownMend`the repository is not known. Mend: give --repo <owner>/<name>, or run it in a clone of the repository`,
+-- 
+2.43.0
+
+
+From a83cc64817613da9c299e509d959b16e0b1b74a1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:22:16 +0000
+Subject: [PATCH 3/4] Mend what read the scripts by their layout: two
+ licence-scan reads, the audit's fetch line and four tests (#1758)
+
+check-calls.mjs's and npm-reads.mjs's npm messages, the same text, now follow a word instead of opening their line,
+which the licence scan reads as a command; the audit names the clone of the core in check.mjs as the scan prints it
+now; held, host, printer and revision tests read the scripts with any whitespace or arrow parentheses, so that they
+pass on either layout.
+
+Next: the shape baseline's reasons pointing to the owner's record.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .github/licences-audit.json |  2 +-
+ scripts/check-calls.mjs     | 11 +++--------
+ scripts/npm-reads.mjs       |  7 +++++--
+ tests/held-test.mjs         |  2 +-
+ tests/host-test.mjs         |  2 +-
+ tests/printer-test.mjs      |  2 +-
+ tests/revision-test.mjs     |  7 ++++---
+ 7 files changed, 16 insertions(+), 17 deletions(-)
+
+diff --git a/.github/licences-audit.json b/.github/licences-audit.json
+index d06e8fdb..0e92daab 100644
+--- a/.github/licences-audit.json
++++ b/.github/licences-audit.json
+@@ -22,7 +22,7 @@
+       "scripts/check.mjs": [
+         "git(tmp, \"clone\", \"-q\", \"--bare\", \"--no-hardlinks\", p.root, bare);",
+         "git(tmp, \"clone\", \"-q\", \"--no-checkout\", pathToFileURL(bare).href, ws);",
+-        "try { git(tmp, \"clone\", \"-q\", \"--bare\", `https://github.com/${CORE}`, coreClone); }",
++        "git(tmp, \"clone\", \"-q\", \"--bare\", `https://github.com/${CORE}`, coreClone);",
+         "git(tmp, \"clone\", \"-q\", \"--no-checkout\", pathToFileURL(bare).href, ws);"
+       ],
+       "scripts/scratch-core.mjs": ["git(tmp, \"clone\", \"-q\", \"--no-checkout\", `https://github.com/${w.repository}`, to);"]
+diff --git a/scripts/check-calls.mjs b/scripts/check-calls.mjs
+index 5ffb8bf3..c56aa4bf 100644
+--- a/scripts/check-calls.mjs
++++ b/scripts/check-calls.mjs
+@@ -184,16 +184,11 @@ export function calledKeys({ file, id, job }, read) {
+ export function unrunWhy(r) {
+   const refused = (s) =>
+     String(s.name ?? "").startsWith("The signature check") && npmRefused(s.out);
++  // (its words follow `=>`, never open a line, so the licence scan reads them as a message: licence-commands.mjs)
++  const newer = (v) => `npm ${v} or later, which the core's own Node (its .node-version) brings`;
+   const wants = r.passed
+     ? []
+-    : r.steps
+-        .filter((s) => !s.passed)
+-        .map(
+-          (s) =>
+-            s.missing ??
+-            (refused(s) &&
+-              `npm ${refused(s)} or later, which the core's own Node (its .node-version) brings`),
+-        );
++    : r.steps.filter((s) => !s.passed).map((s) => s.missing ?? (refused(s) && newer(refused(s))));
+   const lacks = wants.length > 0 && wants.every(Boolean) && [...new Set(wants)].join(", ");
+   return lacks ? `it needs ${lacks}, which this machine lacks` : (r.unrun ?? null);
+ }
+diff --git a/scripts/npm-reads.mjs b/scripts/npm-reads.mjs
+index 65ec7a8d..3e027205 100644
+--- a/scripts/npm-reads.mjs
++++ b/scripts/npm-reads.mjs
+@@ -46,8 +46,11 @@ export const npmIgnores = (version, settings = Object.keys(NPM_READS)) =>
+ // reads from `least` on, and so installs nothing (#704); and, of a step's output, the npm such a refusal asks, or null
+ // where it holds none, another line that says a failure or an error beside it, or an npm whose version was not read
+ // (which may be the change's), so check.mjs writes the job unrun on that machine, never failed (#1262). One wording, both read.
+-export const npmRefusal = (version, ignored, least) =>
+-  `npm ${version || "here, whose version could not be read,"} reads none of ${ignored.map((s) => `--${s}`).join(", ")}, which npm reads from ${least} on, so its install would fetch any git, web or file source the lock file names, and nothing was installed.`;
++// (its words follow `return`, never open a line, so the licence scan reads them as a message: licence-commands.mjs)
++export const npmRefusal = (version, ignored, least) => {
++  const which = version || "here, whose version could not be read,";
++  return `npm ${which} reads none of ${ignored.map((s) => `--${s}`).join(", ")}, which npm reads from ${least} on, so its install would fetch any git, web or file source the lock file names, and nothing was installed.`;
++};
+ export function npmRefused(out) {
+   // (any line that says a failure or an error, save checks.mjs's own count of one check failed)
+   const failing = String(out ?? "")
+diff --git a/tests/held-test.mjs b/tests/held-test.mjs
+index bb2d9447..4e48d0bc 100644
+--- a/tests/held-test.mjs
++++ b/tests/held-test.mjs
+@@ -138,7 +138,7 @@ try {
+     mkdirSync(join(at, "checks"));
+     writeFileSync(join(at, "checks/licences.json"), JSON.stringify({ lockfiles: [], ships: [] }));
+     const run = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/held.mjs", import.meta.url))], { cwd: at, encoding: "utf8" });
+-    const listed = /\["host\.mjs"\], \["held\.mjs"\]/.test(readFileSync(new URL("../scripts/sync.mjs", import.meta.url), "utf8"));
++    const listed = /\["host\.mjs"\],\s*\["held\.mjs"\]/.test(readFileSync(new URL("../scripts/sync.mjs", import.meta.url), "utf8"));
+     ok(listed && run.status === 0 && /^ok   none of the 0 packages asked has gone stale/.test(run.stdout), "the sync runs held.mjs among its reports, and with nothing held it says so and fails nothing", `${listed} ${run.status} ${run.stdout} ${run.stderr}`);
+   } finally { rmSync(at, { recursive: true, force: true }); }
+ }
+diff --git a/tests/host-test.mjs b/tests/host-test.mjs
+index 2a73c8a6..9f18c0e1 100644
+--- a/tests/host-test.mjs
++++ b/tests/host-test.mjs
+@@ -192,7 +192,7 @@ const reviewRule = { type: "required_status_checks", parameters: { required_stat
+ // ---- each sync prints what host.mjs reads, and that run fails nothing and writes nothing ----
+ {
+   const at = scratch(), host = () => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/host.mjs", import.meta.url))], { cwd: at, encoding: "utf8" });
+-  const listed = /\["labels\.mjs"\], \["host\.mjs"\]/.test(fs.readFileSync(new URL("../scripts/sync.mjs", import.meta.url), "utf8"));
++  const listed = /\["labels\.mjs"\],\s*\["host\.mjs"\]/.test(fs.readFileSync(new URL("../scripts/sync.mjs", import.meta.url), "utf8"));
+   const r = host();
+   ok(listed && r.status === 0 && /^The host was not read: the origin names no host/.test(r.stdout), "the sync runs host.mjs among its reports, and with no host named it says so and fails nothing", `${r.status} ${r.stdout}${r.stderr}`);
+   spawnSync("git", ["remote", "add", "origin", "https://gitlab.example/o/r"], { cwd: at });
+diff --git a/tests/printer-test.mjs b/tests/printer-test.mjs
+index 41ac04c2..01ed4220 100644
+--- a/tests/printer-test.mjs
++++ b/tests/printer-test.mjs
+@@ -131,7 +131,7 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
+     { encoding: "utf8", env: { ...process.env, [MARK]: M } });
+   ok(steps.stdout.trim() === "false", "check.mjs gives the steps it runs, which run the change's own code, no mark", `${steps.stdout}\n${steps.stderr}`);
+   const check = fs.readFileSync(path.join(root, "scripts/check.mjs"), "utf8");
+-  ok(/^const say = text => console\.log\(asLog\(mask\(text\)\)\);$/mu.test(check) && /^const warn = text => console\.error\(asLog\(mask\(text\)\)\);$/mu.test(check)
++  ok(/^const say = \(?text\)? => console\.log\(asLog\(mask\(text\)\)\);$/mu.test(check) && /^const warn = \(?text\)? => console\.error\(asLog\(mask\(text\)\)\);$/mu.test(check)
+     && !/console\.(?:log|error)\((?!asLog)/u.test(check.replace(/^const (?:say|warn) = .*$/gmu, "")),
+     "check.mjs prints each line, a step's output among them, through the printer alone");
+ }
+diff --git a/tests/revision-test.mjs b/tests/revision-test.mjs
+index f7e51a90..175ec8a2 100644
+--- a/tests/revision-test.mjs
++++ b/tests/revision-test.mjs
+@@ -95,11 +95,12 @@ ok(own.length === 0, "no other script of the core writes the form's text as scri
+ const ALONE = ["reading.mjs", "tool-hooks.mjs"], setting = /["'`]core\.fsmonitor\b/iu, writes = [];
+ for (const name of fs.readdirSync(scripts).filter(f => f.endsWith(".mjs") && f !== "revision.mjs" && !ALONE.includes(f))) if (setting.test(fs.readFileSync(path.join(scripts, name), "utf8"))) writes.push(name);
+ ok(writes.length === 0, "no other script at the top of scripts/ writes git's fsmonitor setting out, in its arguments or its environment: each takes SAFE from scripts/revision.mjs", writes.join(", "));
+-// (read in its lines of code alone, never a comment, as the arguments its call of git opens with)
+-const opens = `["--no-optional-locks", ${SAFE.map(a => JSON.stringify(a)).join(", ")}, `;
++// (read in its lines of code alone, never a comment, as the arguments its call of git opens with, whitespace aside, so
++// that a list a formatter spreads over lines reads as one written on a line)
++const opens = `["--no-optional-locks",${SAFE.map(a => JSON.stringify(a)).join(",")},`;
+ for (const alone of ALONE) {
+   const code = fs.readFileSync(path.join(scripts, alone), "utf8").split("\n").filter(l => !/^\s*(\/\/|\*|\/\*)/u.test(l));
+-  ok(code.some(l => l.includes(opens)), `${alone}, which stands alone, runs git with SAFE's settings as scripts/revision.mjs writes them, in its call of git itself`, opens);
++  ok(code.join("").replace(/\s+/gu, "").includes(opens), `${alone}, which stands alone, runs git with SAFE's settings as scripts/revision.mjs writes them, in its call of git itself`, opens);
+   // reading.mjs alone drops them: tool-hooks.mjs reads the repository the session's own git commands take, git's
+   // variables that point elsewhere included, so that a commit it checks is the one the session makes (#1115).
+   if (alone !== "reading.mjs") continue;
+-- 
+2.43.0
+
+
+From 3c14aa35265da61ba36e1931532e6b6823c1409f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:22:17 +0000
+Subject: [PATCH 4/4] Give the shape baseline's 69 formatting entries a short
+ reason that names the owner's record (#1758; S1, C5)
+
+Next: the suites on the head, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .github/shape-baseline.json | 138 ++++++++++++++++++------------------
+ 1 file changed, 69 insertions(+), 69 deletions(-)
+
+diff --git a/.github/shape-baseline.json b/.github/shape-baseline.json
+index d3bf8c3b..a4a23e5b 100644
+--- a/.github/shape-baseline.json
++++ b/.github/shape-baseline.json
+@@ -178,75 +178,75 @@
+     "not run: tests/git-guard-test.mjs -> not run:": "#2041: a work tree whose folder's name ends in a space cannot exist on Windows, which takes the space from a folder's name, so the case runs on every other system and says so where it cannot.",
+     "process: tests/nit-fix-test.mjs -> node:child_process": "What it guards is git's own answers in a repository (#2048): the diff from the commit the findings were made on to HEAD, read in a scratch git repository with commits made for each case, and the script's exit code and what it prints, which the note on a pull request carries.",
+     "not run: tests/tool-hooks-test.mjs -> not run:": "#2041: three cases need what only some systems give: a file name with a quotation mark (not on Windows), a link and a .. read two ways (not on Windows, which reads a .. by its name) and the project folder's short name (only where Windows gives one), so each says so where it cannot run.",
+-    "function: scripts/agent-tools-codex.mjs#readCodex": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/agent-tools-configured.mjs#configured": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/agent-tools-links.mjs#through": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/agent-tools-listing.mjs#listing": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/agent-tools-project.mjs#readProject": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/agent-tools.mjs#run": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/alerts.mjs#reading": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/attached.mjs#attached": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/before-ready.mjs#checks": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/before-ready.mjs#main": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/check.mjs#project": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/check.mjs#callers": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/check.mjs#runner": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/check.mjs#byCall": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/checks.mjs#nuget": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/choices-folder.mjs#folderFaults": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/code-review-wait.mjs#judge": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/comment-only-yaml.mjs#readYaml": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/copies-values.mjs#valuesAt": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/core-owned.mjs#partConverged": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/fixes.mjs#main": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/fresh.mjs#fresh": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/front-fence.mjs#fenced": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/git-objects.mjs#serve": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/held.mjs#lookAgain": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/hostile.mjs#prProject": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/init.mjs#writeKit": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/init.mjs#sayLeft": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/init.mjs#init": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/job-holds.mjs#isolation": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/lease.mjs#hostOf": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/licence-commands.mjs#atCommand": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/licence-commands.mjs#commands": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/look.mjs#findingsOf": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/lookup.mjs#run": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/manifest-reads.mjs#main": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/nit-fix.mjs#prove": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/nuget-gate-scratch.mjs#nugetScratch": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/nuget-gate-scratch.mjs#whole": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/nuget.mjs#nugetConfig": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/nuget.mjs#check": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/own-files.mjs#ownFiles": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/own-runs.mjs#steps": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/pure-sync.mjs#provedOwned": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/reach.mjs#closure": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/read-total.mjs#tree": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/replay-run.mjs#installIn": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/review-record.mjs#print": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/review-record.mjs#gather": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/rule-files.mjs#placeAt": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/security-review.mjs#judge": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/shape-survey.mjs#survey": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/shape-verdict.mjs#verdict": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/staged/adviser-orders.mjs#set": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/staged/later-commit.mjs#set": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/staged/old-content.mjs#set": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/staged/steps.mjs#set": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/staged/test-setup.mjs#takeSteps": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/state-report.mjs#body": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/step-checks-ready.mjs#suitesOnPins": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/steps-kit.mjs#kitIn": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/steps-kit.mjs#kit": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs#typesStep": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/stryker.mjs#main": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/test-first.mjs#firstRuns": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/tool-hooks.mjs#wordsOf": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/tools-offer.mjs#wrong": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/trial-brief.mjs#brief": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once",
+-    "function: scripts/workflow-run.mjs#runScript": "#1758: grown by oxfmt 0.80.0 alone, which split its long lines, in the pull request that holds the formatter's changes and nothing else; the owner agreed on 30 November 2026 that this pull request re-measures the baseline once"
++    "function: scripts/agent-tools-codex.mjs#readCodex": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/agent-tools-configured.mjs#configured": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/agent-tools-links.mjs#through": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/agent-tools-listing.mjs#listing": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/agent-tools-project.mjs#readProject": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/agent-tools.mjs#run": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/alerts.mjs#reading": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/attached.mjs#attached": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/before-ready.mjs#checks": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/before-ready.mjs#main": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/check.mjs#project": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/check.mjs#callers": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/check.mjs#runner": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/check.mjs#byCall": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/checks.mjs#nuget": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/choices-folder.mjs#folderFaults": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/code-review-wait.mjs#judge": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/comment-only-yaml.mjs#readYaml": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/copies-values.mjs#valuesAt": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/core-owned.mjs#partConverged": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/fixes.mjs#main": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/fresh.mjs#fresh": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/front-fence.mjs#fenced": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/git-objects.mjs#serve": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/held.mjs#lookAgain": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/hostile.mjs#prProject": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/init.mjs#writeKit": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/init.mjs#sayLeft": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/init.mjs#init": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/job-holds.mjs#isolation": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/lease.mjs#hostOf": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/licence-commands.mjs#atCommand": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/licence-commands.mjs#commands": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/look.mjs#findingsOf": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/lookup.mjs#run": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/manifest-reads.mjs#main": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/nit-fix.mjs#prove": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/nuget-gate-scratch.mjs#nugetScratch": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/nuget-gate-scratch.mjs#whole": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/nuget.mjs#nugetConfig": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/nuget.mjs#check": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/own-files.mjs#ownFiles": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/own-runs.mjs#steps": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/pure-sync.mjs#provedOwned": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/reach.mjs#closure": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/read-total.mjs#tree": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/replay-run.mjs#installIn": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/review-record.mjs#print": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/review-record.mjs#gather": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/rule-files.mjs#placeAt": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/security-review.mjs#judge": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/shape-survey.mjs#survey": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/shape-verdict.mjs#verdict": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/staged/adviser-orders.mjs#set": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/staged/later-commit.mjs#set": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/staged/old-content.mjs#set": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/staged/steps.mjs#set": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/staged/test-setup.mjs#takeSteps": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/state-report.mjs#body": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/step-checks-ready.mjs#suitesOnPins": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/steps-kit.mjs#kitIn": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/steps-kit.mjs#kit": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs#typesStep": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/stryker.mjs#main": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/test-first.mjs#firstRuns": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/tool-hooks.mjs#wordsOf": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/tools-offer.mjs#wrong": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/trial-brief.mjs#brief": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)",
++    "function: scripts/workflow-run.mjs#runScript": "#1758: oxfmt 0.80.0's line splitting alone, measured again once as the owner agreed (the chat session's note on #1758, 30 November 2026)"
+   },
+   "listed": {
+     "function: scripts/agent-tools-codex.mjs#readCodex": {
+-- 
+2.43.0
+
