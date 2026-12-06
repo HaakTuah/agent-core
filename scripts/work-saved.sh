@@ -4,12 +4,35 @@
 # and says in a line where Node is not on the path, so the helper hook is off, what the branch's changed paths call
 # for (core archive 234), and whether the owner's stop switch is set (core archive 201);
 # stop keeps the reply from ending while any is, once: a second stop in a row goes through, so a push that cannot be
-# made never traps a session. At the start it installs the core's packages from main's own npm files where what is installed is not what they name (below); else it only reads the repository, with the git settings that run commands (fsmonitor, hooks)
+# made never traps a session. After the session condenses ("compact"), it says where the session's hand-off stands, to be
+# read again before its next step ("A session condenses and goes on"; #2147), and reads nothing. At the start it installs the core's packages from main's own npm files where what is installed is not what they name (below); else it only reads the repository, with the git settings that run commands (fsmonitor, hooks)
 # turned off; the start asks origin for the switch with the user's own SSH and sign-in setup, never a prompt, and with
 # origin's settings that run commands set aside. Claude Code runs the copy merged into main (the project's
 # .claude/settings.json; floor rule 3), never the working tree's, so an edit runs once it is reviewed.
 mode=$1
-input=$(cat 2>/dev/null || true)
+# (--plugin: run by the core's Claude Code plugin from its own copy, in a repository that may be anyone's, so nothing
+# the repository holds is run: neither its packages' install nor its reading script, below, and the quick check is named
+# by its slot alone, not by the command main's manifest gives, and the stop switch, a project's own, is not read; #1116,
+# point 2)
+plugin=; [ "${2:-}" = --plugin ] && plugin=1
+# The hook's input, read up to 64 MB, the core's shared reader's bound on a standard input (scripts/own-read.mjs,
+# STDIN), written again here, since the hook runs alone (its test holds the two in step): its first 64 MB and one byte
+# at most, so one past the bound is known by its length and never held whole, and is an input the hook cannot read, so
+# a stop lets the reply end. Its bytes are counted exactly: a NUL, which $(…) drops, is read as a space, an x put after
+# it keeps the newlines at its end, which $(…) drops too, and it is read, cut and counted in the C locale, exported so
+# that the commands that read it take it as the shell does, which keeps the memory near its size (the user's locale
+# set back after).
+bound=$((64 * 1024 * 1024))
+had=${LC_ALL+1} was=${LC_ALL-}
+export LC_ALL=C
+{ input=$(head -c $((bound + 1)) 2>/dev/null | tr '\000' ' '; printf x); } 2>/dev/null
+input=${input%x} bytes=${#input}
+if [ -n "$had" ]; then LC_ALL=$was; else unset LC_ALL; fi
+if [ "$mode" = compact ]; then
+  echo 'Condensed: before your next step, read your hand-off again (the core'"'"'s roles/shared/work-flow.md, "A session condenses and goes on"): an orchestrator, the current text of its lease issue; a builder, the description of its pull request and the newest Next: line of its branch.'
+  exit 0
+fi
+[ "$mode" = stop ] && [ "$bytes" -gt "$bound" ] && exit 0
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 g() { git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false "$@"; }
 g rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
@@ -36,7 +59,7 @@ fi
 # of the copy's .packages/node_modules/, only where .packages/ is a folder of the checkout's own and node_modules/ in it
 # no link and nothing git tracks. No install script runs, and it gives up after 20 seconds, inside the hook's 30. A
 # note, never a block: a check that needs a package says so, with its mend.
-if [ "$mode" = start ] && command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1 \
+if [ "$mode" = start ] && [ -z "$plugin" ] && command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1 \
   && g cat-file -e "refs/remotes/origin/main:${at}.packages/package-lock.json" 2>/dev/null; then
   w=$(mktemp -d 2>/dev/null) || w=""
   # (main's three npm files at the folder's top, where npm runs, and its scripts/packages.mjs beside them, with the
@@ -77,7 +100,7 @@ fi
 # working tree's), the core's own where main holds no manifest and the project's copy of it where it does. The script
 # reads the roles and modules from main's own tree too; on a branch that has changed nothing that calls for a file,
 # without Node, or before main holds the script, nothing is said.
-if [ "$mode" = start ] && command -v node >/dev/null 2>&1; then
+if [ "$mode" = start ] && [ -z "$plugin" ] && command -v node >/dev/null 2>&1; then
   reading=scripts/reading.mjs
   # (neither read fetches what a clone made without its files lacks, nor asks for a sign-in)
   [ -n "$at" ] && reading=${at}scripts/reading.mjs
@@ -93,9 +116,11 @@ fi
 # project's code would run it outside a box the owner set up for it (floor rule 18) and past the hook's time; the
 # command as main's manifest gives it in its row *quick check*, the row's second cell (a pipe escaped there, \|, read
 # as one), kept to printable ASCII (no control, bidirectional or line-separating character of any encoding), or else
-# the slot named with its default.
+# the slot named with its default; under --plugin, the slot alone, so the plugin passes on no command a repository
+# names.
 if [ "$mode" = start ]; then
-  quick=$(printf '%s\n' "$manifest" | sed -n -E 's#^\|[[:space:]]*\*quick check\*[[:space:]]*\|[[:space:]]*(([^|\\]|\\.)*)\|.*$#\1#p' | head -n 1 | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/\\\|/|/g' | LC_ALL=C tr -cd '\040-\176' | cut -c1-300)
+  quick=
+  [ -z "$plugin" ] && quick=$(printf '%s\n' "$manifest" | sed -n -E 's#^\|[[:space:]]*\*quick check\*[[:space:]]*\|[[:space:]]*(([^|\\]|\\.)*)\|.*$#\1#p' | head -n 1 | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/\\\|/|/g' | LC_ALL=C tr -cd '\040-\176' | cut -c1-300)
   [ -n "$quick" ] || quick="the *quick check* its AGENTS.md names, or else its *other builders' checks*, by default its own tests"
   echo "Before your first change, run the quick check ($quick): a failure there is a bug of its own, filed, and the task goes on with what does not hang on it (the core's roles/shared/work-flow.md, \"Sessions\")."
 fi
@@ -121,13 +146,16 @@ stashes=$(g stash list 2>/dev/null | wc -l | tr -d ' ')
 if [ ${#issues[@]} -gt 0 ]; then
   msg="Work not yet on GitHub in ${PWD##*/}: $(IFS=';'; printf '%s' "${issues[*]}" | sed 's/;/; /g')."
   if [ "$mode" = stop ]; then
-    printf '%s' "$input" | grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
+    # (the input matched in the C locale too, as it was read)
+    printf '%s' "$input" | LC_ALL=C grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
     echo "$msg Commit and push it to the task's branch before ending (\"Push after every commit\" in the core's roles/shared/work-flow.md), or say in your last message why it must stay." >&2
     exit 2
   fi
   echo "$msg"
 fi
-[ "$mode" = start ] || exit 0
+# Under --plugin it is not read: the switch is a project's own, read there by the kit's own start hook, and origin's
+# settings in a repository that may be anyone's (its way to ssh, its credential helper) are not run.
+[ "$mode" = start ] && [ -z "$plugin" ] || exit 0
 # The owner's stop switch (the core's roles/shared/work-flow.md): the branch agents-stop on origin, by that name alone, asked
 # last, so that nothing above waits on it, and for eight seconds at most: no prompt for a sign-in or a host's key, and
 # origin's settings that run commands (an ext:: address, an upload-pack of its own) set aside; the user's own way to

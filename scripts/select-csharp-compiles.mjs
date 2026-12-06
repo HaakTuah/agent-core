@@ -200,14 +200,14 @@ function bringsIn(p, f, cs, known, pace) {
 function wildcardOut(p, f, known, pace) {
   const words = p.split("/"), wild = words.findIndex(w => /[*?]/u.test(w));
   // (Windows drops a word's trailing dots and blanks, so "bin." is bin)
-  if (words.slice(0, -1).some(w => /^(?:bin|obj)$/iu.test(w.replace(/[\s.]+$/u, "")))) return true;
+  if (words.slice(0, -1).some(w => /^(?:bin|obj)$/iu.test(w.replace(/(?<![\s.])[\s.]+$/u, "")))) return true;
   // (each folder the wildcard's path passes through, its depth below the top counted word by word: none outside)
   let depth = path.posix.dirname(f) === "." ? 0 : path.posix.dirname(f).split("/").length;
   for (const w of words) if (w === "..") { if (--depth < 0) return true; } else if (w && w !== ".") depth++;
   if (wild === words.length - 1) return false;
   // (the folder above the wildcard, as git holds it, which Linux reads, and each plain word trimmed as Windows reads
   // it: "lib." and "lib " are lib there)
-  const trimmed = words.slice(0, wild).map(w => (w === "." || w === ".." ? w : w.replace(/[\s.]+$/u, "")));
+  const trimmed = words.slice(0, wild).map(w => (w === "." || w === ".." ? w : w.replace(/(?<![\s.])[\s.]+$/u, "")));
   return [words.slice(0, wild), trimmed].some(above => {
     const at = path.posix.dirname(importPath(f, [...above, "x"].join("/")) ?? "");
     return projectsWithin(known, pace).has(at === "." ? "" : at.toLowerCase());

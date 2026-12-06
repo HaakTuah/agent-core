@@ -125,7 +125,7 @@ if (process.platform !== "win32") {
 }
 
 // the second look, NuGet's own word, where no file the first names changed
-if (!sdk) console.log("skip NuGet's own word: no .NET SDK here");
+if (!sdk) console.log("not run: NuGet's own word: no .NET SDK here");
 else {
   skips("a pull request that changes only a doc", { "README.md": "# A project\n\nMore.\n" });
   skips("one that changes only another workflow", { ".github/workflows/other.yml": "name: other\n" });
@@ -163,7 +163,7 @@ else {
   restores("one that downloads a package beside the lock file, of a name it locks at another version", { "build/deps.xml": '<Project>\n  <ItemGroup>\n    <PackageDownload Include="Newtonsoft.Json" Version="[12.0.1]" />\n  </ItemGroup>\n</Project>\n' });
   let canLink = true;
   try { fs.symlinkSync(path.join(tmp, "nowhere"), path.join(tmp, "probe")); } catch { canLink = false; }
-  if (!canLink) console.log("skip the links: this machine lets the test make none");
+  if (!canLink) console.log("not run: the links: this machine lets the test make none");
   else restores("one that points an imported link at a file that adds a package", dir => { fs.rmSync(path.join(dir, "build/link.xml")); fs.symlinkSync("adds.xml", path.join(dir, "build/link.xml")); },
     { start: { "build/deps.xml": '<Project>\n  <Import Project="link.xml" />\n</Project>\n', "build/empty.xml": EMPTY, "build/adds.xml": ADDS }, link: ["build/link.xml", "empty.xml"] });
 }
@@ -186,7 +186,7 @@ if (sdk) {
 
 // the whole job on a machine without the SDK band the project's global.json pins (a stand-in for dotnet that says so): the
 // restore is not run, the machine's fault, and the job says what it lacks with its mend, not that a lock file failed
-if (process.platform === "win32") console.log("skip the job without the SDK band: the stand-in for dotnet is a shell script");
+if (process.platform === "win32") console.log("not run: the job without the SDK band: the stand-in for dotnet is a shell script");
 else {
   const bin = path.join(tmp, "no-band");
   fs.mkdirSync(bin);
@@ -222,7 +222,7 @@ else {
 // outside the copy, at the path the caller gives (CORE_AT), whatever the copy holds. A stand-in for dotnet writes one for
 // the project and, inside the copy, one that downloads a package beside a lock file, which only a look that reads the
 // copy as a project's own file reports (the SDK's own word is tried above, where there is one).
-if (process.platform === "win32") console.log("skip the copy at another path: the stand-in for dotnet is a shell script");
+if (process.platform === "win32") console.log("not run: the copy at another path: the stand-in for dotnet is a shell script");
 else {
   const standIn = path.join(tmp, "stand-in");
   fs.mkdirSync(standIn);

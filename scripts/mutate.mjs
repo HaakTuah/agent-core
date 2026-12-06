@@ -28,6 +28,7 @@ import os from "node:os";
 import path from "node:path";
 import { tokens } from "./code-shape.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
+import { andHidden } from "./hidden.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
@@ -141,16 +142,30 @@ export const stopAll = () => { for (const stop of live) stop(); };
 
 // One run of a test file in a working copy: "passed", "failed" or "timeout", and how long it took, in seconds. `test`
 // is the file node runs, or the words node is given (a runner's program, its words and the file: stryker.mjs, argsOf).
-// `started` is told the test's process id as it starts (off Windows, its group's too).
-export function run(test, cwd, limit, env = process.env, started = () => {}) {
+// `started` is told the test's process id as it starts (off Windows, its group's too). Given `tail`, a count of
+// bytes, it keeps that much of the end of the run's errors, as `err` (test-first.mjs reads what node could not import),
+// and once the run ends stops what it left running and lets its errors go, so that nothing it started holds the caller.
+export function run(test, cwd, limit, env = process.env, started = () => {}, tail = 0) {
   return new Promise(done => {
     // (in a group of its own off Windows, so that a test past its time is stopped with what it started)
-    const start = Date.now(), group = process.platform !== "win32", child = spawn(process.execPath, [test].flat(), { cwd, env, stdio: "ignore", detached: group });
+    const start = Date.now(), group = process.platform !== "win32", child = spawn(process.execPath, [test].flat(), { cwd, env, stdio: tail ? ["ignore", "ignore", "pipe"] : "ignore", detached: group });
     const stop = () => { try { if (group) process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); } catch { /* (it ended) */ } };
+    let err = "", over = false;
+    const end = result => {
+      if (over) return;
+      over = true; clearTimeout(timer); live.delete(stop);
+      if (tail) { stop(); child.stderr?.destroy(); }
+      done({ result, took: result === "timeout" ? limit : (Date.now() - start) / 1000, ...(tail ? { err } : {}) });
+    };
     if (child.pid) started(child.pid);
     live.add(stop);
-    const timer = setTimeout(() => { stop(); live.delete(stop); done({ result: "timeout", took: limit }); }, limit * 1000);
-    child.on("exit", code => { clearTimeout(timer); live.delete(stop); done({ result: code === 0 ? "passed" : "failed", took: (Date.now() - start) / 1000 }); });
+    const timer = setTimeout(() => { stop(); end("timeout"); }, limit * 1000);
+    child.on("error", () => end("failed"));
+    if (!tail) { child.on("exit", code => end(code === 0 ? "passed" : "failed")); return; }
+    child.stderr.on("data", d => { err = (err + d).slice(-tail); });
+    // (its errors read to their end, or, where something it started holds them open, a second after it exits)
+    child.on("close", code => end(code === 0 ? "passed" : "failed"));
+    child.on("exit", code => setTimeout(() => end(code === 0 ? "passed" : "failed"), 1000));
   });
 }
 
@@ -303,7 +318,7 @@ export function takeAway(copies, scratch, links = linked, root = ".") {
 // The project's code and tests, as the shape check's config (where shape.mjs finds it) reads them: the config, each
 // file's text, the tests, the files of code that are no test, and each test's text.
 export function projectOf() {
-  const rules = [path.join(".", "core-manifest.md"), path.join(".", "AGENTS.md")].map(f => ownText(f)).find(t => t !== null);
+  const rules = ownText(path.join(".", "core-manifest.md")) ?? andHidden(".", "AGENTS.md", ownText(path.join(".", "AGENTS.md")), ownText);
   const configAt = where(rules);
   try { notLinked(configAt); } catch (e) { refuse(String(e.message).split(". Mend: ")[0], "make the shape check's config a plain file of the project's own"); }
   const config = parseConfig(readOwn(configAt), configAt);

@@ -8,6 +8,7 @@
 //
 //   node tests/checks-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
@@ -24,7 +25,7 @@ Object.assign(env, { GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYS
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 // (a stand-in prints its name, its arguments and the base it was given, and fails where the project's fails.txt names it)
-const STAND_IN = name => `import fs from "node:fs";\nconst base = Object.entries(process.env).filter(([k]) => /_BASE$|^BASE_SHA$|^PR_BODY$/.test(k)).map(([k, v]) => \`\${k}=\${v}\`).join(",");\nconsole.log(\`ran ${name} [\${process.argv.slice(2).join(" ")}] \${base}\`);\nconst failing = fs.existsSync("fails.txt") ? fs.readFileSync("fails.txt", "utf8") : "";\nif (failing.includes("${name}")) { console.log("FAIL ${name} failed here. Mend: mend it."); process.exit(1); }\n`;
+const STAND_IN = name => `import fs from "node:fs";\nconst base = Object.entries(process.env).filter(([k]) => /_BASE$|^BASE_SHA$|^PR_BODY$|^PR_CREATED$/.test(k)).map(([k, v]) => \`\${k}=\${v}\`).join(",");\nconsole.log(\`ran ${name} [\${process.argv.slice(2).join(" ")}] \${base}\`);\nconst failing = fs.existsSync("fails.txt") ? fs.readFileSync("fails.txt", "utf8") : "";\nif (failing.includes("${name}")) { console.log("FAIL ${name} failed here. Mend: mend it."); process.exit(1); }\n`;
 const CALLS = with_ => `name: core\non:\n  pull_request:\njobs:\n  core:\n    uses: ${CORE}/.github/workflows/core.yml@${"a".repeat(40)}\n${with_}`;
 let n = 0;
 function project(files = {}) {
@@ -56,8 +57,8 @@ const run = (dir, args, extra = {}) => {
   const r = run(dir, ["copies", "--copies", "checks/copies.json", "--sizes", "checks/sizes.json", "--base", head]);
   const ran = [...r.out.matchAll(/^ran (\S+)/gm)].map(m => m[1]);
   ok(r.status === 1 && ran.join() === COPIES.map(([, s]) => s).join() && /^ran copies\.mjs \[checks\/copies\.json\] COPIES_BASE=[0-9a-f]{40}/m.test(r.out) && /^ran reading-size\.mjs \[checks\/sizes\.json\] SIZES_BASE=/m.test(r.out)
-    && /^ran shape\.mjs \[\] SHAPE_BASE=[0-9a-f]{40}/m.test(r.out) && /^ran choices\.mjs \[\] CHOICES_BASE=[0-9a-f]{40}/m.test(r.out) && /1 of 10 checks failed/.test(r.out) && mended(r.out),
-  "copies: each of its nine checks runs, in order, the one that fails not stopping the rest, each with its base and its file; it fails, and says each failure's mend", r.out);
+    && /^ran shape\.mjs \[\] SHAPE_BASE=[0-9a-f]{40}/m.test(r.out) && /^ran choices\.mjs \[\] CHOICES_BASE=[0-9a-f]{40}/m.test(r.out) && /^ran types\.mjs \[\] TYPES_BASE=[0-9a-f]{40}/m.test(r.out) && /1 of 11 checks failed/.test(r.out) && mended(r.out),
+  "copies: each of its ten checks runs, in order, the one that fails not stopping the rest, each with its base and its file; it fails, and says each failure's mend", r.out);
   const none = run(dir, ["copies", "--copies", "c.json", "--sizes", "s.json", "--base", ""]);
   ok(/^ran copies\.mjs \[c\.json\] COPIES_BASE=(,|$)/m.test(none.out), "with the base given empty, as on a push to main, each check is given none", none.out);
 }
@@ -126,6 +127,11 @@ const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
   fs.writeFileSync(path.join(folded, "body.md"), "the description\n");
   const d = run(folded, ["--description", "body.md"]);
   ok(d.status === 0 && /^ran pr-description\.mjs \[\] .*PR_BODY=the description/m.test(d.out), "given a description's file, it runs the description check on it", d.out);
+  // the time the host gives the check is whole seconds and the Z: one given with milliseconds is read as the same moment, in that form (#1887)
+  const stamped = time => run(folded, ["--description", "body.md"], { PR_CREATED: time }).out.match(/^ran pr-description.*PR_CREATED=([^,\s]*)/mu)?.[1];
+  ok(stamped("2026-11-30T23:19:12.200Z") === "2026-11-30T23:19:12Z" && stamped("2026-11-30T23:19:12Z") === "2026-11-30T23:19:12Z" && stamped("2026-11-30T23:19:12.999Z") === "2026-11-30T23:19:12Z",
+    "a PR_CREATED that holds milliseconds is given to the description check as the host's form of the same moment, as one without them is", stamped("2026-11-30T23:19:12.200Z"));
+  ok(["notatime", "2001", "12", "2026-11-30T23:19:12", "Nov302026", "2026-13-45T99:99:99.123Z", "2026-02-30T10:00:00.5Z"].every(t => stamped(t) === t), "  and any other form, a time with no zone and a year alone among them, is passed unchanged, for the check to say it is out of form", stamped("2001"));
   const separate = project({ ".github/workflows/copies.yml": `name: copies\non: pull_request\njobs:\n  copies:\n    uses: ${CORE}/.github/workflows/copies.yml@${"a".repeat(40)}\n    with:\n      config: own/copies.json\n      sizes: own/sizes.json\n`,
     ".github/workflows/signatures.yml": `name: signatures\non: pull_request\njobs:\n  signatures:\n    uses: ${CORE}/.github/workflows/signatures.yml@${"a".repeat(40)}\n    with:\n      directory: web\n` });
   const s = run(separate, []);
@@ -242,6 +248,7 @@ case "$project" in *"$FAIL_RESTORE"*) [ -n "$FAIL_RESTORE" ] && exit 1;; esac; e
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "core/scripts/nuget.mjs"), `import fs from "node:fs";
 const args = process.argv.slice(2);
+if (process.env.MARK_SEEN) fs.appendFileSync(process.env.MARK_SEEN, \`\${process.env.CORE_PRINTER_MARK ?? "none"} \${args.join(" ")}\\n\`);
 if (args.includes("--projects")) { console.log("src/A/A.csproj\\nsrc/B/B.csproj"); process.exit(0); }
 if (args.includes("--sources")) { console.log("https://api.nuget.org/v3/index.json"); process.exit(0); }
 console.log(\`ran nuget.mjs [\${args.join(" ")}]\`);
@@ -255,6 +262,15 @@ if (args.includes("--restored") && process.env.FAIL_READ && args.join(" ").inclu
     ok(r.status === 0 && before.length === 1 && before.every(m => / --fetched$/.test(m[1])) && restores.map(m => m[1]).join() === "./src/A/A.csproj,./src/B/B.csproj"
       && reads.length === 2 && reads.every((m, i) => m.index > restores[i].index && (!restores[i + 1] || m.index < restores[i + 1].index) && m[1].endsWith(` --restored --lock src/${"AB"[i]}/packages.lock.json`)),
       `nuget: whatever the look says it ran (built=${built}), the read before the restore runs, and each project's restore is read at once, given --restored and its lock file`, r.out);
+  }
+  // (each run of nuget.mjs, the core's own, that lists the projects or sources is handed the printer's mark, so the
+  // printer above reads its lines as marked; with no mark given, none. Its other runs go through a printer below, which
+  // gives a mark of its own)
+  for (const given of [randomBytes(16).toString("hex"), ""]) {
+    const seen = path.join(tmp, `mark-seen-${given ? "given" : "none"}`);
+    const r = run(dir, ["nuget", "--nuget", "checks/licences.json", "--own-repository"], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, CORE_PRINTER_MARK: given, MARK_SEEN: seen });
+    const handed = (fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").split("\n") : []).filter(l => / --(projects|sources)$/u.test(l));
+    ok(r.status === 0 && handed.length === 2 && handed.every(l => l.startsWith(`${given || "none"} `)), `nuget: each run of the core's nuget.mjs that lists the projects or sources is handed the printer's mark${given ? "" : ", and none where none was given"}`, `${handed.join("\n")}\n${r.out}`);
   }
   // (no earlier project's folder stands as a later one restores: where each restore passed, where the first failed, and
   // where the first one's read failed)

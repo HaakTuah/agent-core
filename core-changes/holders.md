@@ -56,14 +56,15 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   builds it instead. A rule goes to its check's firing only where the check teaches before the act it guards, in
   seconds, and not first on the host: before the push for what is committed, and before the post, as a hook on the
   tool that posts, for what a session writes to the host or sends another session. That builder names each moment, and
-  for a check's firing when the check runs, in the rule's entry in `scripts/holders/`, and with the first such rule
-  builds the failure in `scripts/holders.mjs` that reads it. The one condition that changes it: a rule whose check can
+  for a check's firing when the check runs, in the rule's entry in `scripts/holders/` ("moment"). The one condition that changes it: a rule whose check can
   run only after the act stays shown at a session's start, as point 7's first kind. It does not mean a rule binds less
   where it comes later, that a check on the host goes, nor that a rule, new or standing, is given only when its check
   fires, or moved from a session's start to a task, before point 13 finds that change ahead: until then each stands
   where it would today. Reason: a rule learned from a check after the work comes too late where it shapes the work, and
-  a check of an issue's text fires once the text is public, the host keeping it. Held by nothing yet: no rule leaves a
-  session's start before that change, whose first rule to leave brings the failure.
+  a check of an issue's text fires once the text is public, the host keeping it. Held, in part, by `scripts/holders.mjs`, which
+  fails a moment in no form and a check's firing where none of the rule's holders is a check of the core's own, held
+  whole, that can run before the act (before the push, no workflow nor setting of the host's; before the post, a hook on
+  the tool that posts); which moment a rule is given, and that its check teaches in seconds, by nothing yet.
 - **A rule is given whole, never the check** (#692, point 9). By default a session finds a rule in the file that holds
   it and looks each placeholder up in the manifest. Where a session is given one rule rather than its file (a check's
   failure that names the rule it holds, as #692's point 12 asks, or a rule given when a task touches its ground, once
@@ -78,8 +79,9 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   ahead. Reason: a rule looked up across files and placeholders costs a session more than the rule, and a skill loads
   at the model's own pick (`reports/2026-11-16-a-module-as-a-skill.md`), which a check's firing cannot wait on. Held,
   in part, by `tests/rule-test.mjs`, which fails where the script gives a rule with a citation, a holder, or a slot it
-  can fill left in, or a rule it names left out; that a check gives its rule so, by nothing yet: #692's point 12
-  builds it.
+  can fill left in, or a rule it names left out, and, with `tests/printer-test.mjs`, where a check that fired is not
+  given the rules it holds so (#692's point 12, "A check that fires names its rule, and the session it stopped says
+  whether it fired rightly" in `tasks/tests.md`).
 - **The checks are watched for what they cost** (#692, point 10). By default the session that takes a pruning ("Rules
   are pruned by their numbers") records with its counts, for each check, a step of a workflow that runs one, in the
   span: how often it fired on a pull request, how often wrongly (the owner's account's bugs, not closed as not planned,

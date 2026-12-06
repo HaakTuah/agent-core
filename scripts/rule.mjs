@@ -1,18 +1,20 @@
 // One rule, whole, for the session that needs it (core-changes/holders.md, "A rule is given whole, never the check";
-// #692, point 9): the rule's text as rules.mjs beside this file reads it, its own items with it, each line joined as one;
+// #692, point 9): the rule's text as rules.mjs beside this file reads it (one a trial's setup hid, hidden.mjs, under its
+// old key), its own items with it, each line joined as one;
 // its citations taken out (a bracket that holds only pointers: an issue, a point, a rule's number, a file's path, a
 // quoted title of a rule or heading of the core), so no pointer is left to follow; its "Held by" sentence left out, so
 // the session is given the rule and never how a check finds a breach or where it stops; in a project, each path of the
 // core's own named as its copy holds it; each slot filled, from the manifest's row (in the core, from its AGENTS.md's
 // "The slots here:"), else from the default the core's README gives, and each word the manifest's "Names" gives beside
-// it. A check that fires gives it with what in the change breaks the rule and the mend; whoever builds that gives the
-// rule by this script. Reads only. Node's own modules and the scripts beside it.
+// it. A check that fires gives it with what in the change breaks the rule and the mend: the printer gives, after a
+// failed check's output, what fired() here gives (#692, point 12), and the rule on what the session does then. Reads only. Node's own modules and the scripts beside it.
 //
 //   node scripts/rule.mjs "<file>: <lead>"   the rule scripts/holders/ names so (a lead alone, where one rule has it)
 //   node scripts/rule.mjs --check <path>     each rule whose entry in scripts/holders/ names that check
 //   (in a project: node core/scripts/rule.mjs ..., from its root)
 import path from "node:path";
 import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
+import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
@@ -27,9 +29,9 @@ const FILE_REF = "`[\\w.-]+(?:/[\\w.-]+)*(?:\\.(?:md|mjs|js|json|yml|yaml|sh|tmp
 // The other pointers: an issue (with its point), the archive's number, a rule, topic, point, part or step by number.
 const OTHER_REF = "#\\d+(?:'s)?|(?:the core's |core )?archive(?: item)? #?\\d+(?:\\.\\d+)?|(?:floor )?(?:rules?|topics?) \\d+|" +
   "points? \\d+(?:(?: to |, | and )\\d+)*|parts? [A-Z0-9]\\b|steps? \\d+|(?:the core's )?(?:README|AGENTS|SECURITY|CLAUDE)\\.md";
-const QUOTE = /"([^"]+)"|“([^”]+)”/gu;
+const QUOTE = /"([^"]+)"|“([^“”]+)”/gu;
 // (a title or a rule's name as it is matched: its italics, its closing stop and its case left out)
-const key = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").toLowerCase();
+const key = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/(?<![.:,;])[.:,;]+$/u, "").toLowerCase();
 
 /** The titles a quoted citation may name: each rule's lead and each heading of the files `texts` holds. */
 export function titlesOf(all, texts = []) {
@@ -68,7 +70,7 @@ export function uncited(line, titles) {
 
 // (a line's spaces mended where something was taken out: none before a stop that ends a word's run, one between words,
 // its indent kept)
-const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + line.slice(indent.length).replace(/ +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
+const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + line.slice(indent.length).replace(/(?<! ) +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
 
 // ---- what holds it, left out ----
 
@@ -244,19 +246,43 @@ export function ofCheck(all, holdersOf, check) {
 
 /** What the script needs, read once from `cwd` (the project's root, or the core's own) and the core at `root`. */
 export function context(cwd = process.cwd(), root = ROOT) {
-  // (each a file of the core's own, read so that a link out of it is not followed)
+  // (each a file of the core's own, read so that a link out of it is not followed; a rule file with its hidden part,
+  // hidden.mjs, so that a rule or the slots a trial's setup moved there are read under their old file)
   const read = p => ownText(p, { root });
   const all = rules(root, { agents: true });
-  const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => read(path.join(root, f))));
+  const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => withHidden(root, f)));
   const defaults = slotDefaults(read(path.join(root, "README.md")));
   const manifest = manifestText(path.join(cwd, MANIFEST));
-  const own = manifest === null ? coreSlots(read(path.join(root, "AGENTS.md"))) : manifestSlots(manifest);
+  const own = manifest === null ? coreSlots(withHidden(root, "AGENTS.md")) : manifestSlots(manifest);
   // (a value is given as a rule is, its citations taken out)
   const values = new Map([...defaults].map(([n, v]) => [n, own.get(n) ?? v]));
   for (const [n, v] of own) if (!values.has(n)) values.set(n, v);
   for (const [n, v] of values) if (v) values.set(n, uncited(v, titles));
   const copy = manifest === null ? "" : corePath(cwd);
   return { all, titles, values, names: namesOf(manifest), copy };
+}
+
+/** The rule that says what a session a check stopped does (tasks/tests.md; #692, point 12), as scripts/holders/ names it. */
+export const FIRED = "tasks/tests.md: A check that fires names its rule, and the session it stopped says whether it fired rightly";
+
+/** What a check that failed gives after its failures (FIRED), as the printer writes it once the program it ran exits
+ *  failed: each rule whose entry in scripts/holders/ names the script at `script` (a path from `cwd`, or a whole one) as
+ *  its check, whole, under the file it stands in, then FIRED itself, whole, for what the session it stopped does, where
+ *  the rules read hold it (a project may not take its module). ""
+ *  where the script is none of the core's (in a project, one outside its copy, so that a project's own check is never
+ *  given the core's rule of a script of the same name), where no entry names it, or where `cwd` holds no manifest and is
+ *  not the core's own, since then the slots could not be filled. */
+export function fired(script, cwd = process.cwd()) {
+  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return "";
+  const ctx = context(cwd);
+  const rel = path.relative(cwd, path.resolve(cwd, String(script))).replace(/\\/gu, "/");
+  if (ctx.copy && !rel.startsWith(ctx.copy)) return "";
+  const found = ofCheck(ctx.all, named(ROOT).named, ctx.copy ? rel.slice(ctx.copy.length) : rel);
+  if (!found.length) return "";
+  const one = found.length === 1, ask = find(ctx.all, FIRED);
+  return [`The check ${rel} holds ${one ? "the rule" : `the ${found.length} rules`} below, given whole: judge each failure above against what ${one ? "it is" : "they are"} for.`,
+    ...found.map(r => `\nFrom \`${ctx.copy}${r.file}\`:\n${whole(r, ctx)}`),
+    ...(ask.wrong ? [] : [`\nWhat the session ${rel} stopped does, from \`${ctx.copy}${ask.file}\`:\n${whole(ask, ctx)}`])].join("\n");
 }
 
 /** What a run with the arguments `args` gives, from the folder `cwd`: { out, code }, what it prints and its exit code. */

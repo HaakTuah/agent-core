@@ -139,7 +139,7 @@ if (process.argv[2] === "--spent") {
 
 const { ok, done } = tally();
 for (const tool of ["jq", "timeout"]) {
-  try { execFileSync(tool, ["--version"], { stdio: "ignore" }); } catch { console.log(`skip: ${tool} is not on the PATH, which the workflow's shell needs, as GitHub's runners have it`); process.exit(0); }
+  try { execFileSync(tool, ["--version"], { stdio: "ignore" }); } catch { console.log(`not run: ${tool} is not on the PATH, which the workflow's shell needs, as GitHub's runners have it`); process.exit(0); }
 }
 const fx = fixture(tmp, env);
 const spentDir = fs.mkdtempSync(path.join(tmp, "spent-"));

@@ -33,6 +33,31 @@ reads is the *shape check*'s config.
   names every test under "select.whole", citing them in that pull request, and nothing is asked of its owner. Reason: the suites ran whole on every pull request, one that changed a line of the queue
   too, and set the pace of every pull request. Held by `core/scripts/steps.mjs`, which reports a project whose job of
   tests selects nothing, and by the whole run on the default branch.
+- **A test is seen to fail first** (#1109). By default, on a pull request, the job that runs a project's tests also runs
+  each test file the pull request adds or changes on its base, that file alone written in (`core/scripts/test-first.mjs`,
+  which `select.mjs` runs), and says of each whether it fails there, passes there or cannot be imported there. One that
+  fails there is seen to fail first; one that imports a file or an export the change brings is said as one the base
+  cannot import, not counted against it; one that passes there is reported as proving nothing of the change, with its
+  mend, and fails nothing, since a test of a rule that already stands passes there by right. The one condition that
+  changes it: a pull request that closes a bug, or a feature whose "Done when" names a test written first as a proof,
+  fails where none fails there (`tasks/bugs.md`, "A bug is made to happen before it is mended"; `tasks/done-when.md`,
+  "An entry says how done will be judged"). It does not mean a new job: it runs where the tests already run, on the
+  tests the pull request adds; nor that a file node does not run by itself is run, which it names; nor that it runs past
+  its budget of 300 s. Reason: "a test written first and seen to fail" was taken on trust, never shown by a run. Held
+  by `tests/test-first-test.mjs`, with a new test that fails on the base, one that passes there and one the base cannot
+  import, and, in the core, by `tests/workflows-test.mjs`, which fails where its job runs none.
+- **Types are checked where the language has a checker** (#1110). By default the job that already runs a project's
+  checks of the core on a pull request runs its language's type checker over the project's own code, with no output:
+  TypeScript's compiler, for TypeScript and for JavaScript, checked as written with types (`core/scripts/types.mjs`, its
+  config `.github/types.json`), and Pyright for Python (a config and a baseline of its own, which the sync's step 833
+  writes); C# is typed by its compiler already. What it finds is counted by file and error and held to a baseline that may only
+  shrink, written at the project's sync, so a project with no types yet starts from where it stands: a count above it, a
+  baseline raised over its base's, or a comment that turns the checker off fails, saying its mend. The one condition
+  that changes it: where the checker is not installed or reads nothing, it says the check did not run and passes
+  ("Nothing locks a project", `core-changes/projects.md`); in the core, it fails. It does not mean a new job, nor that a
+  project's code is rewritten to add types. Reason: a type error is a fault a checker finds with no judgement, and
+  neither the core's scripts nor its projects were checked for them. Held by `tests/types-test.mjs`, and by the upgrade
+  test, on a project of each kind.
 - **A test keeps its place by one of three:** it alone catches a fault, it guards a rule the project states, or it has
   failed for a real reason; the project's proof keeps its place too. The record reads a test as guarding a rule where
   a rule file names its path, or its opening line names a rule file or an issue (`#n`). By default the audit's record proposes each
@@ -177,6 +202,31 @@ reads is the *shape check*'s config.
   second run that hides an unsteady test is only a stopgap, and such a test is mended once it is counted. Held by the
   scheduled look, which keeps an issue open while a check on the default branch's newest commit has failed
   (`core/scripts/look.mjs`), and by the staged case `red-main`, for the second run and what is filed.
+- **A check that fires names its rule, and the session it stopped says whether it fired rightly** (#692, point 12). By
+  default a check of the core's that fails a pull request says, beside what is wrong and its mend, the rule it holds,
+  whole, as `core/scripts/rule.mjs` gives it, so the session can judge the failure against what the rule is for. The
+  session it stopped then does one of two things, and says which under "Readings taken", naming the check: it mends;
+  or, where it finds the check read the rule wrongly (a case the rule does not mean, a file the check should not read),
+  it files a `bug` on the check where the check comes from (one of the core's in the core, as "Reporting to the core"
+  in its README says), naming the rule and the case: by its file and line in the repository the check fired in, and
+  from a project in the core only by the kind of file and what the check read, as that section allows; never the text
+  it matched where that is a secret or personal (floor rules 1 and 11); with a line
+  `Fired wrongly: <the workflow's path>#<the step's name>` as the failed run names them; and its pull request waits on
+  that bug as on any other (`Waits on: #<n>`, or `<the core's address>#<n>` for a bug filed in the core). It never switches the check off, narrows it or works round it in that
+  pull request: whether the check was wrong is judged by whoever takes the bug, never by the session it stopped. A
+  failure that says the check did not run (an argument it does not take, a package not installed, its time run out) is
+  mended as it says, and is no firing. A check is a floor, not the rule: passing it does not make a change right, and a
+  session that notices a case a check misses files it as a `bug` on that check, a gap in it, which counts as good
+  work. Nothing changes it. It does not mean a check that guards against harm lets anything through meanwhile, nor that
+  the owner is not told it failed (floor rule 14); nor that a project's own checks are asked to name their rule, though a
+  session one of them stops mends or files as here; nor that a workflow's own step that runs no script gives a rule,
+  since what holds a rule names the workflow as a whole, whose many rules would mislead; nor, yet, that a check run by
+  hand or by a hook in a session gives its rule (#1911). Reason: a session told only that a check failed cannot tell a
+  rule broken from a check mistaken, and nothing counted the second; the bugs filed so are how often each check fired
+  wrongly. Held, in part, by `tests/printer-test.mjs` and `tests/rule-test.mjs`, which fail where the printer
+  (`core/scripts/printer.mjs`) no longer gives, after the output of a check of the core's that failed, unless the step
+  reads its status itself (`--read-status`), the rules it holds
+  and this rule, as `core/scripts/rule.mjs` gives them; that the session mends or files, by nothing yet.
 - **A new test says what it guards.** By default a test file opens with a line that names the rule it holds or the
   fault it catches (a module's rule, an issue, a bug's number), and sets up only what that needs (`roles/shared/how-to-work.md`,
   "The smallest setup that tests the rule"). The trigger is a test file a pull request adds: its builder writes that
@@ -210,6 +260,19 @@ reads is the *shape check*'s config.
   test never waits for a program it starts. Reason: in one project's suite (#426), the one failure at random in many
   thousands of runs came from a test that asserted a duration on a real clock. Held by the record's list of tests that
   failed for no reason, at the audit.
+- **A test that did not run is counted as not run** (#457, point 3). By default a test that cannot find what it needs
+  (a tool, a package, a host, a platform) fails, or says so in a line of its own that opens `not run:` with its reason;
+  it never passes. Nothing changes it. A suite's result gives three numbers, passed, failed and not run: the record
+  gives them for each test file and in all, a case a JUnit report marks `<skipped>` counted as not run. The trigger is
+  a test file, in a language the shape check reads as code (`tasks/code-shape.md`), that skips a case (the marks the
+  check of a weakened test reads: `.skip`, `[Ignore]`, pytest's skip and their kin) or holds a string that opens
+  `not run:`: the shape check lists each as an entry ("not run: <test> -> <what>", found by the reader "skips"). What
+  stood is held as the screens' is, above, so the tests that may not run do not grow: a new one fails, and its builder
+  makes it run, or fail where it cannot, or, where it cannot run everywhere, gives what it needs (a platform, a tool, a
+  host) under "grown". It does not mean a test of one platform is forced onto another: it is listed, its platform its
+  reason. Reason: a test that finds nothing it needs and passes reads as a guard where none ran. Held, in part, by the
+  shape check, which reads a string that opens `not run:` and the skip marks, not such a line built another way, and
+  by the record.
 - **A tree that passed is not run again.** By default, where a pull request's head was up to date with the default
   branch and its whole suite passed on that tree, the run on the default branch for the same tree runs no test again:
   whoever writes a job of tests that a pull request and a push both run gives its selection, on a push, `--passed` with

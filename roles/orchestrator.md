@@ -84,15 +84,15 @@ nothing yet.
     data.
   - Reason: an owner who never asks for an audit, or for anything else, is kept to the standard all the same.
 - **Hand over at once:** start the next session as soon as a task merges, where a lane merges sooner (below). One
-  session per task, continued for its review fixes while its context is under an hour old and under the mark of "A
-  builder hands over by its context"; otherwise a fresh one, from its hand-off note.
+  session per task, continued for its review fixes while its context is under an hour old; otherwise a fresh one, from
+  its hand-off note.
 - **A finished session is archived** by the orchestrator, never by itself, where the tool that runs the sessions can:
   once its task merged, or it stopped with its hand-off note in its PR, its last message read and nothing scheduled
   bound to it.
   - It first checks that the session cleaned up and does so for one that could not.
   - Never deleted; never one the owner works in or that waits only on the owner's yes.
-- **A new lane only where it merges sooner** (#702). By default each independent entry gets a lane, cleaning its share
-  by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
+- **A new lane only where it merges sooner** (#702). By default each independent entry chosen gets a lane, cleaning
+  its share by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
   while paying down. Where a PR opened now could not merge before the wait ahead is over (the ready PRs times a
   merge's time: `core/scripts/merge-line.mjs --measure`), it starts none and keeps its builders on the line: the next few
   kept ready, what makes a merge faster, long or blocked work others wait on. It does not mean a session idles where a

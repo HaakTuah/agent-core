@@ -3,9 +3,9 @@
 // (agent-tools-project.mjs, agent-tools-listing.mjs).
 import path from "node:path";
 import { textAt, objectAt as objectIn } from "./git-objects.mjs";
-import { canonical, show, markOf, fold, describe } from "./agent-tools-entries.mjs";
+import { canonical, show, markOf, fold, describe, SKILL_FOLDERS } from "./agent-tools-entries.mjs";
 import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
-import { whereToolsRead, TOOL_FILES, READS } from "./agent-tools-links.mjs";
+import { whereToolsRead, TOOL_FILES, READS, OPENAI, PLUGIN_AT, nestedSkill, startingWith } from "./agent-tools-links.mjs";
 import { agentFile, readProject } from "./agent-tools-project.mjs";
 import { parseBounded } from "./guards.mjs";
 import { asNote } from "./mend.mjs";
@@ -142,18 +142,33 @@ export function sortBehind(root, base, fail, notes) {
   // (each path either commit holds, a folder or an entry, folded, so a way that ends where neither holds anything is
   // known: where an install puts what a tool reads, as node_modules or a virtual environment)
   const holds = new Set([was, now].flatMap(l => [...l.dirs, ...l.ids.keys()]).map(fold));
+  // (the folders read whole where each path stands, once; behindOne() adds those that stand so only through its link,
+  // from the paths below where it leads alone, found in `sorted` by their shared start)
+  const sorted = [...holds].sort(), wholeAt = new Set(sorted.flatMap(wholeOf));
   for (const at of standing) {
     const text = textAt(root, "HEAD", at) ?? null, ways = [false, true].map(win => namedWay(at, text, win));
-    for (const key of new Set(ways.map(w => JSON.stringify(w)))) behindOne(at, parseBounded(key), { was, now, raw, changed, holds }, fail, notes);
+    for (const key of new Set(ways.map(w => JSON.stringify(w)))) behindOne(at, parseBounded(key), { was, now, raw, changed, holds, sorted, wholeAt }, fail, notes);
   }
 }
+// The folder a folded path makes read whole: a skill's folder that holds a .claude-plugin, a plug-in's
+// (agent-tools-skills.mjs), and a skill's folder within another (nestedSkill()).
+// (each stands in a folder of skills, so through a link that stands in none and holds none, a path names no such folder)
+const wholeOf = p => [PLUGIN_AT.exec(p)?.[1], nestedSkill(p)].filter(Boolean);
+const nearSkills = p => SKILL_FOLDERS.some(d => p === d || p.startsWith(`${d}/`) || d.startsWith(`${p}/`));
 // One such link `at`, by the way `way` its text names, as sortBehind() reads it.
-function behindOne(at, way, { was, now, raw, changed, holds }, fail, notes) {
-  const odd = m => m === "120000" || m === "160000", reads = low => TOOL_FILES.includes(low) || READS.test(low);
+function behindOne(at, way, { was, now, raw, changed, holds, sorted, wholeAt }, fail, notes) {
+  const odd = m => m === "120000" || m === "160000";
   const said = `${show(at)} is a link where an agent tool reads its files, which the base held`;
   if (!way) { notes.push(`${said}, and its text leaves the checkout or names a whole path, so what this pull request changes where it leads is not read: reported, never failed. Replace the link with the file or folder it leads to, committed in the project`); return; }
   if (raw === null) { fail.push(own`${said}, and git cannot say what this pull request changes, so what changes behind the link is not read. Mend: run the check again; where it fails the same way, replace the link with the file or folder it leads to, committed in the project, in this pull request`); return; }
   const t = way.to === "." ? "" : fold(way.to), below = t ? `${t}/` : "", steps = [...way.via, ...(t ? t.split("/").map((_, i, s) => s.slice(0, i + 1).join("/")) : [])];
+  // (each path folded as a tool reads it, where it stands and, below where the link leads, through the link; all is read
+  // of a skill's folder that holds a .claude-plugin in either commit, a plug-in's (agent-tools-skills.mjs), and of a
+  // skill's folder within another (nestedSkill()), as where each stands without a link)
+  const through = nearSkills(fold(at)) ? startingWith(sorted, below).map(low => `${fold(at)}/${low.slice(below.length)}`) : [];
+  const whole = new Set(through.flatMap(wholeOf));
+  const inWhole = low => low.split("/").some((_, i, parts) => { const p = parts.slice(0, i + 1).join("/"); return wholeAt.has(p) || whole.has(p); });
+  const reads = low => TOOL_FILES.includes(low) || READS.test(low) || OPENAI.test(low) || inWhole(low);
   const unread = steps.some(p => was.linked.has(p) || now.linked.has(p));
   // (an entry changed on the way, at a step a ".." steps back out of, or where the way ends, a link put there among them,
   // fails; and below where it ends, a link or submodule, or a file a tool reads there through the link)

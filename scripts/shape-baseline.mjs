@@ -15,8 +15,9 @@ export function groupOf(id) {
   if (kind === "cycle") return { kind, group: "cycle" };
   if (kind === "lost") return { kind, group: key }; // (a file lost covers itself alone)
   if (kind === "clock" || kind === "global" || kind === "change") return { kind, group: key.slice(key.lastIndexOf(": ") + 2) };
-  // (a test's reach is its file's: one that reaches another name, or keeps a later one, stands under its old entry)
-  if (kind === "timed" || kind === "process") return { kind, group: key.slice(0, key.lastIndexOf(" -> ")) };
+  // (a test's reach, and what may keep it from running, is its file's: one that reaches another name, or skips by
+  // another mark, stands under its old entry)
+  if (kind === "timed" || kind === "process" || kind === "not run") return { kind, group: key.slice(0, key.lastIndexOf(" -> ")) };
   return { kind, group: key.slice(key.lastIndexOf(" -> ") + 4) };
 }
 
@@ -32,7 +33,7 @@ export function fileOf(id) {
 
 // The reader that found an entry: the reader of its file as the check reads it now, the shared space's own; null where
 // the file is not read now.
-const OWN_READER = { global: "scripts", screen: "screens", timed: "clocks", process: "processes", change: "changes" };
+const OWN_READER = { global: "scripts", screen: "screens", timed: "clocks", process: "processes", "not run": "skips", change: "changes" };
 export const readerOf = (id, readers) => OWN_READER[groupOf(id).kind] ?? readers.get(fileOf(id)) ?? null;
 
 export const NUMBERS = ["lines", "depth", "branches", "count"];
@@ -89,7 +90,7 @@ export const said = (grown, id) => (grown[id] ?? "").trim().length > 0;
 export function parseBaseline(text, at, restore) {
   let b;
   try { b = JSON.parse(text); } catch { refuse(`${at} could not be read as JSON`, restore); }
-  if (!isObject(b) || !isObject(b.listed) || !Object.entries(b.listed).every(([id, v]) => /^[a-z]+: \S/u.test(id) && anEntry(v))) refuse(`${at} has no "listed" object of entries the check reads`, restore);
+  if (!isObject(b) || !isObject(b.listed) || !Object.entries(b.listed).every(([id, v]) => /^[a-z]+(?: [a-z]+)?: \S/u.test(id) && anEntry(v))) refuse(`${at} has no "listed" object of entries the check reads`, restore);
   if (!optional(b.grown, g => isObject(g) && Object.values(g).every(v => typeof v === "string"))) refuse(`"grown" in ${at} is not an object of reasons`, "give each entry that had to join, by its id, its reason in a sentence, or take \"grown\" out");
   if (!optional(b.reads, r => Array.isArray(r) && r.every(x => Object.hasOwn(READERS, x)))) refuse(`"reads" in ${at} is not a list of the check's readers (${Object.keys(READERS).join(", ")})`, `take it out, then run the check with --write, which writes it`);
   return { listed: new Map(Object.entries(b.listed)), grown: b.grown ?? {}, audited: isObject(b.audited) ? b.audited : null, reads: b.reads ?? FIRST_READS };

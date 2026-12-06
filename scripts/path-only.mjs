@@ -38,7 +38,9 @@ export const WORKFLOW = ".github/workflows/own-description.yml";
 // in the workflow all the same; a .gitattributes, in any folder, decides the bytes the checkout writes)
 export const SETUP = [".node-version", ".packages/", ".gitattributes", "package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc"];
 export const decides = (own, p) => own.has(p) || p.endsWith("/.gitattributes") || SETUP.some(s => (s.endsWith("/") ? p.startsWith(s) : p === s));
-const IMPORT = /^\s*(?:import|export)\b[^"'`]*?\bfrom\s*["'](\.{1,2}\/[^"']+)["']|^\s*import\s*["'](\.{1,2}\/[^"']+)["']/gmu;
+// A relative import: read from its "from" and quote back to the import or export that opens its line, no quote between,
+// or an import of a path alone, so that no start of a search reads on past the next
+const IMPORT = /\bfrom\s*["'](?<=^\s*(?:import|export)\b[^"'`]*?\bfrom\s*["'])(\.{1,2}\/[^"']+)["']|^[^\S\n\r\u2028\u2029]*import\s*["'](\.{1,2}\/[^"']+)["']/gmu;
 
 // The files `ROOTS` import at any depth, as `textOf(path)` gives each (null: not there), with the workflow.
 export function ownFiles(textOf) {

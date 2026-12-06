@@ -24,14 +24,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
 import { coreText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
-import { own as ownMend } from "./own-mend.mjs";
-import { unmarked as quotedMarkers, withoutMark } from "./guards.mjs";
+import { MARK_FORM, own as ownMend } from "./own-mend.mjs";
+import { opener, unmarked as quotedMarkers, withoutMark } from "./guards.mjs";
 guardProcess();
-// (guards.mjs's mark and opener, written here again, since scripts/work-saved.sh runs this file alone, with none of the
-// core's beside it; tests/printer-test.mjs holds the two alike)
-const MARK_FORM = "[0-9a-f]{32}";
-/** The opener of one of the core's own workflow commands, behind this process's mark, as guards.mjs's opener. */
-export const opener = kind => `${new RegExp(`^${MARK_FORM}$`, "u").test(process.env.CORE_PRINTER_MARK ?? "") ? process.env.CORE_PRINTER_MARK : ""}::${kind}::`;
+export { opener };
 /** A line of a script's output with the printer's mark taken off an opener at its start, where one stands. */
 export const unmarked = line => line.replace(new RegExp(`^${MARK_FORM}(?=::)`, "u"), "");
 
@@ -39,8 +35,13 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 // (the core's own repository, which holds its tests: a copy holds none, .gitattributes keeping them out)
 const own = fs.existsSync(path.join(root, "tests"));
 // The core's installs, each by the name install.mjs knows it by, and its folder below the core, which holds its own
-// package list, lock file, .npmrc and install: the first in every job, the parser's only where a job names it (#719).
-export const INSTALLS = { npm: ".packages", parser: ".packages/parser" };
+// package list, lock file, .npmrc and install: the first in every job, the parser's and the type checkers' only where a
+// job names it (#719, #1110).
+export const INSTALLS = { npm: ".packages", parser: ".packages/parser", types: ".packages/types" };
+// The installs `install.mjs all` names, as the sync and the starter kit run it: every one but the type checkers', which
+// only the jobs that run the type check name: the core's own, and the copies check's where a project holds the check's
+// config (#1110).
+export const EVERY = Object.keys(INSTALLS).filter(n => n !== "types");
 
 const FIRST = Object.keys(INSTALLS)[0];
 // For a copy of .packages/ made by a test that reads no C#: false for the parser's own node_modules/, some 70 MB it would
@@ -48,7 +49,7 @@ const FIRST = Object.keys(INSTALLS)[0];
 export const parserLeftOut = src => !path.resolve(src).endsWith(path.join(path.normalize(INSTALLS.parser), "node_modules"));
 
 // What to hand the installer of a copy of the core at `copy` (a folder holding scripts/install.mjs) so that it installs
-// every one of its installs, as the sync and the starter kit run it: `all`, where the copy holds the parser's package
+// every one of its installs that `all` names (EVERY), as the sync and the starter kit run it: `all`, where the copy holds the parser's package
 // list, which came with that word (#719); nothing, for an older copy's installer, which knows no word but its first.
 export function everyInstall(copy) {
   return fs.existsSync(path.join(copy, INSTALLS.parser, "package.json")) ? ["all"] : [];
@@ -143,7 +144,7 @@ export function npmrcOthers(text) {
 // the package list its own fields alone; each lock entry a folder of node_modules/ named in npm's name characters,
 // fetched from npm's registry at an address in its one plain form and held to its sha512, with no field but those a
 // package fetched from the registry carries, and none of those that make npm skip an entry or install it only on
-// some platforms, which the core's locks write for its linter and its reader of code nothing uses alone (`platforms`, below; ACTED); and every dependency spec a version, range or tag of
+// some platforms, which the core's locks write for its linter, its reader of code nothing uses and its type checkers alone (`platforms`, below; ACTED); and every dependency spec a version, range or tag of
 // npm's registry, never one that names git, a web address, a file, a folder or a tarball, which the npm that comes with the least Node
 // would fetch, and run its prepare script, whatever setting says otherwise (#654). Each fault as a line; none, [].
 export const ENTRY_FIELDS = new Set(["version", "resolved", "integrity", "license", "dev", "peer", "engines", "bin", "funding",
@@ -164,7 +165,7 @@ const plainAddress = r => { try { return /^https:\/\/registry\.npmjs\.org\//u.te
 // for the core's own mutation tool's install alone (install.mjs, #581), never for an install a copy carries, since npm
 // acts on it in place of what the packages ask. `platforms` lets an entry hold the fields that name the systems a package
 // is for (optional, os, cpu, libc), which a program built for each system has in its lock, one entry for each: given for
-// the core's own installs of such programs (its linter's, #589, and its reader of code nothing uses', knip's, #591), where npm acts on them only to leave a package named
+// the core's own installs of such programs (its linter's, #589, and its reader of code nothing uses', knip's, #591) and to the type checkers', which a copy carries, for Pyright's one optional entry for macOS (#1110), where npm acts on them only to leave a package named
 // in the lock, with its address and integrity, out of one machine's install; the program then not found says so.
 export function lockFaults(list, lock, { overrides = false, platforms = false } = {}) {
   const out = [], specs = (where, o) => { for (const [n, v] of Object.entries(o ?? {})) if (!registrySpec(v)) out.push(`${where}: the spec of ${JSON.stringify(n)} is not of npm's registry: it names no version, range or tag there`); };

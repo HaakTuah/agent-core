@@ -1,7 +1,7 @@
 // What it reads as configured, in the files at the project's root that git does not ignore: `.claude/settings.json` and,
 // where it is committed, `.claude/settings.local.json`, each hook by its event, matcher and command ("Stop: bash -c
 // '...'") and each plug-in their "enabledPlugins" turn on ("name@marketplace"); `.mcp.json`, each tool server of its
-// "mcpServers"; and `.claude/skills/`, each folder holding a SKILL.md; and what Kiro and Codex configure (#407), each
+// "mcpServers"; each tool's skills, each folder holding a SKILL.md, and what one declares (agent-tools-skills.mjs); and what Kiro and Codex configure (#407), each
 // named with its tool first: Kiro's hooks, in each JSON file directly under `.kiro/hooks` ("Kiro Stop: <command>"), and
 // its tool servers in `.kiro/settings/mcp.json` ("Kiro <name>"); Codex's hooks in `.codex/hooks.json` and inline in
 // `.codex/config.toml` ("Codex Stop: <command>"), the program config.toml's "notify" starts ("Codex notify: <its
@@ -11,6 +11,7 @@
 // tool server's command points, are the review's. Claude Code's, and the dispatch to Kiro's and Codex's, are read here.
 import { parseBounded, DEEPEST } from "./guards.mjs";
 import { readHooks, readCommands, readMarkets, addHook, NO_KIT, addServers, SERVERS, readFrontmatter, readShell } from "./agent-tools-read.mjs";
+import { readSkills } from "./agent-tools-skills.mjs";
 import { readEnv, readCodex } from "./agent-tools-codex.mjs";
 import { canonical } from "./agent-tools-entries.mjs";
 import { readKiro } from "./agent-tools-kiro.mjs";
@@ -20,10 +21,11 @@ import { own } from "./own-mend.mjs";
 // The tools a project's files configure, as "kind name" keys, each with the file that configures it; the problems met
 // reading them; `sources`, each hook that does not run its copy on main, with why (readSource()); `runs`, each hook's
 // commands, and whether it is a command at all. `read(file)` gives a
-// file's text or null; `skills()` the names of the folders under .claude/skills/ that hold a SKILL.md; `files(dir)` the
-// names in a folder of the project (here .kiro/hooks); `linked(path)` whether the project, or main, holds a path as a
+// file's text or null; `skills(folder)` the names of the folders in a folder of skills that hold a SKILL.md; `files(dir)`
+// the names in a folder of the project (here .kiro/hooks and the folders of skills); `linked(path)` whether the project, or main, holds a path as a
 // link; `inLibrary(library, path)` what the commit that main pins of a library holds at a path of it: "file", "other"
-// (a link, a folder or a submodule's entry) or "unread" (its objects are not at hand), null where no library is pinned.
+// (a link, a folder or a submodule's entry), "unread" (its objects are not at hand) or { refused } (git's refusal to
+// start in its repository, with its reason and mend), null where no library is pinned.
 export function configured(read, skills, files = () => [], linked = () => false, markdown = () => [], inLibrary = () => null) {
   // (each tool's name, as the list writes it, and what it is: for a hook its tool, event, matcher and the whole hook,
   // its type, command, timeout and all, which is what the kit's hooks and the base's are compared by)
@@ -69,7 +71,7 @@ export function configured(read, skills, files = () => [], linked = () => false,
   // of a marketplace of the "settings" kind, its own fields and this plug-in's entries alone, as pluginPin() reads it)
   for (const name of plugins) add(`plugin ${name}`, canonical(["plugin", name, marketOf(name, markets)]));
   addServers(state, ".mcp.json", entries(".mcp.json", "mcpServers", json(".mcp.json")?.mcpServers, SERVERS), "");
-  for (const name of skills()) { tools.set(`skill ${name}`, `.claude/skills/${name}/SKILL.md`); add(`skill ${name}`, `skill ${name}`); readFrontmatter(state, `.claude/skills/${name}/SKILL.md`, read(`.claude/skills/${name}/SKILL.md`)); readShell(state, `.claude/skills/${name}/SKILL.md`, read(`.claude/skills/${name}/SKILL.md`)); }
+  readSkills(state, read, skills, files);
   for (const file of markdown()) { readFrontmatter(state, file, read(file)); if (/^\.claude\/commands\//iu.test(file.normalize("NFC"))) readShell(state, file, read(file)); }
   readKiro(state, json, files);
   readCodex(state, json, read);

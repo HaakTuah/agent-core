@@ -5,9 +5,11 @@
 // request in a scratch repository are tests/code-scan-test.mjs. Git and Node's own modules.
 //
 //   node tests/code-scan-logic-test.mjs
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
@@ -89,6 +91,18 @@ ok([...falseAlarms("Scan false alarm: `src/a.js:12`, a fixed list\n- Scan false 
   const own = targets(checkout(tmp, "targets-own", { ...both, ...OWN_SCRIPT })), copy = targets(checkout(tmp, "targets-copy", both));
   ok(own.includes("lib/a.js") && own.includes("scripts/core-path.mjs") && !copy.includes("lib/a.js") && copy.includes("src/b.js"),
     "in the core's own repository a manifest at its root leaves no folder out of the scan; in a project its copy is left out", JSON.stringify([own, copy]));
+}
+
+// --install hands the printer's mark on to install.mjs, the core's own, whose lines the printer above reads as marked;
+// with no mark given, none (a stand-in install.mjs beside a copy of the scripts says what it was handed)
+{
+  const scripts = path.join(tmp, "install-mark", "scripts"), project = path.join(tmp, "install-mark", "project");
+  fs.cpSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../scripts"), scripts, { recursive: true, filter: f => !f.includes(`${path.sep}.`) });
+  fs.writeFileSync(path.join(scripts, "install.mjs"), 'console.log(`handed: ${process.env.CORE_PRINTER_MARK ?? "none"}`);\n');
+  fs.mkdirSync(project);
+  execFileSync("git", ["init", "-q"], { cwd: project });
+  const mark = randomBytes(16).toString("hex"), handed = given => spawnSync(process.execPath, [path.join(scripts, "code-scan.mjs"), "--install"], { cwd: project, encoding: "utf8", env: { ...process.env, CORE_PRINTER_MARK: given } }).stdout;
+  ok(handed(mark).includes(`handed: ${mark}`) && handed("").includes("handed: none"), "--install hands the printer's mark on to the core's install.mjs, and none where it was given none", handed(mark));
 }
 
 done("the code scan's own logic");

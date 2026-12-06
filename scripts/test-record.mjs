@@ -6,13 +6,16 @@
 // mutate.mjs --every, beside this file, or Stryker's with its bail turned off), whether it guards a rule the project
 // states (a rule file names its path, or its opening line names a rule file or an issue), whether it is the project's proof (the shape check's config, "select.proof") and whether it opens a screen, reaches a real clock or starts
 // another process (the shape check's entries of the readers "screens", "clocks" and "processes"), with the share of the
-// tests' time each of those three takes (#457). A test that none of the three keeps (it alone catches a fault, it
+// tests' time each of those three takes (#457), and the cases it passed, failed and did not run, summed over the runs
+// read, a case a JUnit report marks <skipped> counted as not run, never as passed, and a run of which no case ran
+// counted in no time nor failure (tasks/tests.md, "A test that did not run is counted as not run"; #457, point 3).
+// A test that none of the three keeps (it alone catches a fault, it
 // guards a stated rule, it failed for a real reason) is proposed for removal or for merging with its neighbour; the reader of the
 // audit decides, never by coverage alone, and one whose faults are not counted yet is never proposed. A test that
 // failed for no reason is named, to be mended or removed. It reports and fails nothing.
 //
 // The runs are read from the workflow's own jobs through gh (each step that starts a test file the config names, one
-// a step; the core's tests workflow runs most of its tests in one step, scripts/tests-run.mjs), or from JUnit reports a project's runner writes (each file one run;
+// a step and one case, a step skipped one not run; the core's tests workflow runs most of its tests in one step, scripts/tests-run.mjs), or from JUnit reports a project's runner writes (each file one run;
 // each <testcase> counted under its "file", else its "classname").
 //
 //   node core/scripts/test-record.mjs [<config>] [--repo <owner>/<name> --workflow <file> [--count <n>]]
@@ -23,6 +26,7 @@ import path from "node:path";
 import { ghApi } from "./labels.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { coreItself, rulesFile } from "./core-path.mjs";
+import { andHidden } from "./hidden.mjs";
 import { matcher } from "./select-matcher.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
@@ -69,32 +73,40 @@ export function stepsOf(workflowText, tests) {
 }
 
 // The runs of a test, from the jobs GitHub gives (each { name, run_attempt, head_sha, created_at, steps }): one
-// observation for each step that ran a test, { test, key, at, seconds, passed }, key the commit and the job.
+// observation for each step that ran a test, { test, key, at, seconds, passed, cases }, key the commit and the job,
+// cases the step as one case passed, failed or not run; a step skipped is one not run, passed null.
+const CASES = { success: { passed: 1, failed: 0, notRun: 0 }, failure: { passed: 0, failed: 1, notRun: 0 }, skipped: { passed: 0, failed: 0, notRun: 1 } };
 export function fromJobs(jobs, steps) {
   const out = [];
   for (const job of jobs) for (const s of job.steps ?? []) {
-    const test = steps.get(s.name);
+    const test = steps.get(s.name), key = `${job.head_sha} ${job.name}`;
+    if (test && s.conclusion === "skipped") out.push({ test, key, at: job.created_at ?? s.started_at, seconds: 0, passed: null, cases: CASES.skipped });
     if (!test || !["success", "failure"].includes(s.conclusion) || !s.started_at || !s.completed_at) continue;
-    out.push({ test, key: `${job.head_sha} ${job.name}`, at: job.created_at ?? s.started_at, seconds: (Date.parse(s.completed_at) - Date.parse(s.started_at)) / 1000, passed: s.conclusion === "success" });
+    out.push({ test, key, at: job.created_at ?? s.started_at, seconds: (Date.parse(s.completed_at) - Date.parse(s.started_at)) / 1000, passed: s.conclusion === "success", cases: CASES[s.conclusion] });
   }
   return out;
 }
 
+// A case's body with what it printed taken out (its <system-out> and <system-err>, and any CDATA), so that a case
+// whose output holds "<skipped/>" or "<failure>" is read by its own elements alone.
+const statusOf = body => String(body ?? "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/gu, "").replace(/<(system-out|system-err)\b[\s\S]*?(?:<\/\1>|\/>)/gu, "");
 const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/gu)].map(m => [m[1], m[2]]));
 
 // The runs of each test file from JUnit reports ({ name: text }, each one run, in the order given): one observation for
-// each file of tests in each report, its cases' seconds summed, failed where one of them failed or erred.
+// each file of tests in each report, its cases' seconds summed and counted passed, failed (a failure or an error) and
+// not run (<skipped>); failed where one of them failed or erred, passed null where none of them ran.
 export function fromJunit(reports) {
   const out = [];
   for (const [name, text] of Object.entries(reports)) {
     const files = new Map();
     for (const m of text.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/gu)) {
-      const a = attrs(m[1]), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, passed: true };
+      const a = attrs(m[1]), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, cases: { passed: 0, failed: 0, notRun: 0 } };
       f.seconds += Number(a.time) || 0;
-      if (m[3] && /<(failure|error)\b/u.test(m[3])) f.passed = false;
+      const status = statusOf(m[3]);
+      f.cases[/<(failure|error)\b/u.test(status) ? "failed" : /<skipped\b/u.test(status) ? "notRun" : "passed"]++;
       files.set(file, f);
     }
-    for (const [test, f] of files) out.push({ test, key: name, at: name, ...f });
+    for (const [test, f] of files) out.push({ test, key: name, at: name, ...f, passed: f.cases.failed ? false : f.cases.passed ? true : null });
   }
   return out;
 }
@@ -122,27 +134,29 @@ export function alone(report) {
 export function record({ tests, runs, alone: caught, named, proof, screens, clocks = new Set(), processes = new Set() }) {
   const passedOn = new Set(runs.filter(r => r.passed).map(r => `${r.test}\n${r.key}`));
   return [...new Set([...tests, ...runs.map(r => r.test)])].sort().map(test => {
-    const mine = runs.filter(r => r.test === test), fails = mine.filter(r => !r.passed);
+    const all = runs.filter(r => r.test === test), mine = all.filter(r => r.passed !== null), fails = mine.filter(r => !r.passed);
+    const cases = Object.fromEntries(["passed", "failed", "notRun"].map(k => [k, all.reduce((n, r) => n + r.cases[k], 0)]));
     const flaky = fails.filter(r => passedOn.has(`${r.test}\n${r.key}`)), real = fails.filter(r => !passedOn.has(`${r.test}\n${r.key}`));
     const only = caught === null ? null : caught.get(test) ?? 0;
     const keeps = [only ? `alone catches ${only}` : "", named.has(test) ? "it guards a stated rule" : "", real.length ? "failed for a real reason" : "", proof.has(test) ? "the project's proof" : ""].filter(Boolean);
     const verdict = keeps.length ? `kept: ${keeps.join(", ")}` : only === null ? "not weighed: no run counted what it alone catches" : "proposed: for removal, or for merging with its neighbour";
-    return { test, runs: mine.length, seconds: median(mine.map(r => r.seconds)), real: real.length, last: real.map(r => r.at).sort().at(-1) ?? null, flaky: flaky.length, alone: only, screen: screens.has(test), clock: clocks.has(test), process: processes.has(test), verdict };
+    return { test, runs: mine.length, seconds: median(mine.map(r => r.seconds)), real: real.length, last: real.map(r => r.at).sort().at(-1) ?? null, flaky: flaky.length, cases, alone: only, screen: screens.has(test), clock: clocks.has(test), process: processes.has(test), verdict };
   });
 }
 
 // The table the audit's report shows, and what it asks.
 export function table(rows) {
   const cell = v => (v === null ? "-" : String(v));
-  const lines = ["| Test | Runs | Seconds (median) | Real failures (last) | For no reason | Alone catches | Screen | Clock | Process | Verdict |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...rows.map(r => `| \`${r.test}\` | ${r.runs} | ${cell(r.seconds === null ? null : Math.round(r.seconds * 10) / 10)} | ${r.real}${r.last ? ` (${String(r.last).slice(0, 10)})` : ""} | ${r.flaky} | ${cell(r.alone)} | ${r.screen ? "yes" : ""} | ${r.clock ? "yes" : ""} | ${r.process ? "yes" : ""} | ${r.verdict} |`)];
+  const lines = ["| Test | Runs | Passed | Failed | Not run | Seconds (median) | Real failures (last) | For no reason | Alone catches | Screen | Clock | Process | Verdict |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ...rows.map(r => `| \`${r.test}\` | ${r.runs} | ${r.cases.passed} | ${r.cases.failed} | ${r.cases.notRun} | ${cell(r.seconds === null ? null : Math.round(r.seconds * 10) / 10)} | ${r.real}${r.last ? ` (${String(r.last).slice(0, 10)})` : ""} | ${r.flaky} | ${cell(r.alone)} | ${r.screen ? "yes" : ""} | ${r.clock ? "yes" : ""} | ${r.process ? "yes" : ""} | ${r.verdict} |`)];
   const flaky = rows.filter(r => r.flaky), proposed = rows.filter(r => r.verdict.startsWith("proposed")), screened = rows.filter(r => r.screen);
   const time = rs => Math.round(rs.reduce((s, r) => s + (r.seconds ?? 0), 0));
   // (each share from the summed medians as they stand, rounded only as it is shown)
   const sum = rs => rs.reduce((s, r) => s + (r.seconds ?? 0), 0);
   const share = rs => (sum(rows) ? ` (${Math.round(100 * sum(rs) / sum(rows))}%)` : "");
   const clocked = rows.filter(r => r.clock), spawning = rows.filter(r => r.process);
-  lines.push("", `${rows.length} tests, ${time(rows)} s in all by their medians. ${screened.length} open a screen, ${time(screened)} s of it. ${clocked.length} reach a real clock, ${time(clocked)} s of it${share(clocked)}; ${spawning.length} start another process, ${time(spawning)} s of it${share(spawning)}.`);
+  const cases = k => rows.reduce((n, r) => n + r.cases[k], 0);
+  lines.push("", `${rows.length} tests, ${time(rows)} s in all by their medians; their cases ${cases("passed")} passed, ${cases("failed")} failed, ${cases("notRun")} not run. ${screened.length} open a screen, ${time(screened)} s of it. ${clocked.length} reach a real clock, ${time(clocked)} s of it${share(clocked)}; ${spawning.length} start another process, ${time(spawning)} s of it${share(spawning)}.`);
   if (flaky.length) lines.push(`Failed for no reason, each to be mended or removed, never retried in silence: ${flaky.map(r => `\`${r.test}\` (${r.flaky})`).join(", ")}.`);
   if (proposed.length) lines.push(`Proposed for removal or merging, for the reader to decide, each in a small pull request that leaves the tests' strength no worse: ${proposed.map(r => `\`${r.test}\``).join(", ")}.`);
   return lines;
@@ -161,7 +175,7 @@ export const saysWhatItGuards = text => {
 // list, or whose opening line names a rule file or an issue.
 function guarding(tests, texts) {
   const entries = fs.existsSync("scripts/holders") ? fs.readdirSync("scripts/holders").map(f => `scripts/holders/${f}`) : [];
-  const rules = ["AGENTS.md", "SECURITY.md", ...coreItself(".") ? [] : ["core-manifest.md"], ...entries].map(f => ownText(f)).filter(t => t !== null).join("\n");
+  const rules = ["AGENTS.md", "SECURITY.md", ...coreItself(".") ? [] : ["core-manifest.md"], ...entries].map(f => andHidden(".", f, ownText(f), ownText)).filter(t => t !== null).join("\n");
   return new Set([...tests].filter(t => rules.includes(t) || saysWhatItGuards(texts[t] ?? "")));
 }
 
@@ -189,7 +203,7 @@ function main(argv) {
     if (!["--repo", "--workflow", "--count", "--junit", "--mutation"].includes(rest[i]) || rest[i + 1] === undefined) refuse(`the record does not know ${rest.slice(i).join(" ")}`, "run node core/scripts/test-record.mjs [<config>] [--repo <owner>/<name> --workflow <file>] [--count <n>] [--junit <folder>] [--mutation <report>]");
     opts[rest[i]] = rest[i + 1];
   }
-  const rules = rulesFile(), at = named ?? where(rules ? readOwn(rules) : "");
+  const rules = rulesFile(), at = named ?? where(rules ? andHidden(".", rules, readOwn(rules)) : "");
   if (!fs.existsSync(asOwn(() => notLinked(at)))) refuse(`there is no shape check's config at ${at}`, "write it as the starter kit does, with the project's test files under \"tests\"");
   const config = asOwn(() => parseConfig(readOwn(at), at)), now = standing(config);
   let mutation = null;

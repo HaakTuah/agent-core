@@ -16,9 +16,17 @@ export const marked = to => /^\.github\/(?:workflows\/[^/]+\.yml|dependabot\.yml
 // The kinds: the rule files the core holds a part of; the kit's files that are the project's own from its first
 // commit, written only where they are not there; and the core's whole files, every other the kit writes.
 export const BLOCKS = ["AGENTS.md", "CLAUDE.md"];
-export const OWN = new Set(["core-manifest.md", "SECURITY.md", "docs/threat-model.md", "docs/PROGRESS.md", "docs/choices.md", "checks/copies.json", "checks/shape.json", "checks/licences-audit.json"]);
+export const OWN = new Set(["core-manifest.md", "SECURITY.md", "docs/threat-model.md", "docs/PROGRESS.md", "docs/choices.md", "docs/purpose.md", "checks/copies.json", "checks/shape.json", "checks/licences-audit.json"]);
 const WHOLE = [".github/dependabot.yml", ".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md", ".claude/settings.json", ".codex/hooks.json", ".kiro/steering/core.md", ".kiro/hooks/work-saved.json", ".agents/rules/core.md"];
-export const whole = to => /^\.github\/workflows\/[^/]+\.yml$/u.test(to) || WHOLE.includes(to);
+export const whole = to => /^\.github\/workflows\/[^/]+\.yml$/u.test(to) || WHOLE.includes(to) || SKILLS.test(to);
+
+// Each tool's file for a module read on need (kit-skills.mjs; #1116, point 1): a whole file of the core's, by its path,
+// which names the module after "core-", and by its last line, the mark below (read by its opening, since the kit
+// writes each core/ as the copy's path), each tool's form opening with its own front matter. One of the core's that the
+// kit no longer writes (a module gone or left out) is taken out.
+export const SKILLS = /^\.(?:claude|agents|kiro)\/skills\/core-[a-z0-9]+(?:-[a-z0-9]+)*\/SKILL\.md$/u;
+export const SKILL_MARK = "<!-- The core's file: core/scripts/converge.mjs writes it from the core's copy at each sync. -->";
+const endsMarked = text => /(?:^|\n)<!-- The core's file: [^\n]*-->$/u.test(lf(text).trimEnd());
 
 // line ends alone never count, as git makes them one: safe while every whole file is YAML, JSON or Markdown
 export const lf = t => t.replace(/\r\n/gu, "\n");
@@ -83,7 +91,7 @@ export function converged(to, now, want, older = [], there = () => true, stub = 
   if (now === null) return { text: want };
   if (BLOCKS.includes(to)) return partConverged(now, want, older, there, stub);
   if (!whole(to)) return {};
-  const core = (marked(to) && /^# The core's file:/u.test(now)) || [want, ...older].some(t => t && plainOf(t) === plainOf(now));
+  const core = (marked(to) && /^# The core's file:/u.test(now)) || (SKILLS.test(to) && endsMarked(now)) || [want, ...older].some(t => t && plainOf(t) === plainOf(now));
   if (!core) return { left: "is not the core's (no mark of the core's, and not what a starter kit writes for the project): left as it is" };
   // (a file whose line ends alone differ, as a checkout on Windows holds it, is as the core writes it: git makes them one)
   return lf(now) === lf(want) ? {} : { text: want };
@@ -97,7 +105,7 @@ export const FOLDED = { ".github/workflows/copies.yml": "copies", ".github/workf
 // Whether a whole file of the core's that the kit no longer writes, standing as `now`, is to be taken out: it carries
 // the core's mark, or it is, but for its mark and its pins, what an earlier kit wrote (`older`); any other is the
 // project's and stays.
-export const dropped = (to, now, older) => whole(to) && ((marked(to) && /^# The core's file:/u.test(now)) || older.some(t => plainOf(t) === plainOf(now)));
+export const dropped = (to, now, older) => whole(to) && ((marked(to) && /^# The core's file:/u.test(now)) || (SKILLS.test(to) && endsMarked(now)) || older.some(t => plainOf(t) === plainOf(now)));
 
 // A rule file of the project's own after the process: its core's part written where it stands, or at its end. Outside
 // the part, an import line the part holds is taken out, so none stands twice, and so is one an earlier kit wrote whose

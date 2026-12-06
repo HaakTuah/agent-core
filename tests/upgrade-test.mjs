@@ -10,12 +10,12 @@
 // core/scripts/sync.mjs`, the release's own copy, which takes the newest release), and then runs, as GitHub would for
 // it (scripts/workflow-run.mjs), every workflow of the core its own workflows call: the sync's pull request,
 // the push of its merge to main, a pull request of its own that touches only its docs, one that touches its package
-// files, and the daily core-moved run; then its hooks, from main's copy as Claude Code runs them. Before the sync and
+// files, and the daily core-moved run; then its hooks, from main's copy as Claude Code, Codex and Kiro run them (#1792). Before the sync and
 // after it, the core's checks from plain git (scripts/check.mjs --own --own-repository, each project the owner's own)
 // run on a push to main and on a pull request of its own, its own workflows among them, one of which runs a check of
 // its copy with no install step (the case of
 // #1079), and no job that passed before fails after (release-trial.mjs, compared); in a new repository of each kind, as the
-// kit at the commit under test writes it, every job passes (#1084). CodeQL is not run here, the
+// kit at the commit under test writes it, every job passes (#1084), and each tool's skills stand in it (#1116). CodeQL is not run here, the
 // dependency review stands in by its lists over what a pull request brings into an npm lock file (#1310), and GitHub's API is a stand-in that gives the security-review check
 // one completed review. The sync's pull request is pure, as pure-sync.mjs reads it from the release it moves to, in
 // both projects. Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
@@ -55,7 +55,8 @@ import { ghStandIn, hostSays, scratchDir, scratchEnv } from "../scripts/scratch-
 import { where } from "../scripts/shape.mjs";
 import { STAGES } from "../scripts/steps-stage.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
-import { BLOCKS, blockOf, whole } from "../scripts/core-owned.mjs";
+import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
+import { FORMS } from "../scripts/kit-skills.mjs";
 import { configs } from "../scripts/check-configs.mjs";
 import { copyAt } from "../scripts/workflow-calls.mjs";
 import { importsOf, projectFilesByContent, readProject } from "../scripts/nuget.mjs";
@@ -67,8 +68,11 @@ import { licenceOk } from "../scripts/licences.mjs";
 import { compared } from "../scripts/release-trial.mjs";
 import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.mjs";
 import { eventFile } from "../scripts/check.mjs";
+import typesStep from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
+import pythonStep, { PYTHON_STEP } from "../scripts/steps/833-the-project-s-own-python-has-its-types-checked.mjs";
+import { leftOut } from "../scripts/reading.mjs";
 
-const STEP_LEADS = STEPS.map(s => s.lead);
+const STEP_LEADS = STEPS.map(s => s.lead), TYPES_LEAD = typesStep.lead, PYTHON_LEAD = pythonStep.lead;
 const reported = out => out.split("\n").filter(l => l.startsWith("- ")).map(l => STEP_LEADS.find(lead => l.startsWith(`- ${lead}:`) || l.startsWith(`- ${lead} (`))).filter(Boolean);
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -187,7 +191,7 @@ if (history) git(theCore, "fetch", "-q", "--no-tags", root, tip);
 const releases = history ? git(theCore, "tag", "--list", "release-*").split("\n").filter(t => /^release-\d+$/.test(t)) : [];
 if (!history || !releases.length) {
   ok(!process.env.GITHUB_ACTIONS, "on GitHub's runners the core's history and its release tags are here (fetch-depth 0)");
-  console.log(failed ? `${failed} of ${count} failed` : "skip the rest: this clone holds no history or no release of the core's, so no previous release to start from");
+  console.log(failed ? `${failed} of ${count} failed` : "not run: the rest: this clone holds no history or no release of the core's, so no previous release to start from");
   process.exit(failed ? 1 : 0);
 }
 git(theCore, "checkout", "-q", "-B", "main", tip);
@@ -203,7 +207,7 @@ const cut = releases.filter(t => isAncestor(`${t}^{commit}`, head)).sort((a, b) 
 const starts = cut.filter(t => git(theCore, "rev-parse", `${t}^{commit}`) !== head).slice(-2); // (the last two releases before it)
 if (!starts.length) {
   ok(!process.env.GITHUB_ACTIONS, "on GitHub's runners a release of the core's comes before the commit under test");
-  console.log(failed ? `${failed} of ${count} failed` : "skip the rest: no release of the core's comes before the commit under test, so none to start from");
+  console.log(failed ? `${failed} of ${count} failed` : "not run: the rest: no release of the core's comes before the commit under test, so none to start from");
   process.exit(failed ? 1 : 0);
 }
 const carrying = cut.find(t => git(theCore, "rev-parse", `${t}^{commit}`) === head) ?? `release-${number(cut.at(-1)) + 1}`;
@@ -385,6 +389,11 @@ fs.mkdirSync(installedOnce.temp);
   const i3 = withInstall();
   const ran = fs.readFileSync(count, "utf8").split("\n").filter(l => l === "install").length;
   ok(ran === 2 && i1.passed && i2.passed && i3.passed, "an install step runs once for each set of lock files, and the job after it finds the packages in its own workspace", String(ran));
+  // (and anew once a file its script tests for stands, as the type checkers' install hangs on the project's config, #1110)
+  const tests = inst.replace("- run: cd core", "- run: if [ -f flag-1110 ]; then :; fi; cd core"), withFlag = () => { fs.rmSync(path.join(pkgs, "node_modules"), { recursive: true, force: true }); return go(tests, { installed: { store: installs, temp: shared } }); };
+  const f1 = withFlag(); fs.writeFileSync(path.join(dir, "flag-1110"), ""); const f2 = withFlag(), f3 = withFlag();
+  const ranFlag = fs.readFileSync(count, "utf8").split("\n").filter(l => l === "install").length - ran;
+  ok(ranFlag === 2 && f1.passed && f2.passed && f3.passed, "and anew once a file its script tests for stands", String(ranFlag));
 }
 // A stand-in for GitHub's dependency review on a pull request against `baseSha` (#1310): each package it brings into an
 // npm lock file, or moves to another version, refused where its licence is on none of `allow-licenses` and its name in
@@ -487,6 +496,8 @@ function checks(p, event, sha, { baseSha = "", title = "A change", body = BODY, 
 }
 const failures = results => results.filter(([, r]) => !r.passed).map(([where, r]) => `${where}: ${r.steps.filter(s => !s.passed).map(s => `${s.name}\n${s.out.trim().split("\n").slice(-8).join("\n")}`).join("\n")}`).join("\n");
 const started = results => results.filter(([, r]) => r.ran).map(([where]) => where).sort();
+// (all that the steps of a set of results printed)
+const outOf = results => results.flatMap(([, r]) => r.steps.map(x => x.out ?? "")).join("\n");
 
 // Whether a step of a workflow of the project's ran, in a set of results.
 // (a step of the core's own, or one of those scripts/checks.mjs runs within it, which it names on a line "== <name>")
@@ -536,6 +547,11 @@ function upgrade(p, from, ownChanges, expect) {
     `${p.name}: the sync run again at the new pin, as its step asks, takes it through the one process, which then writes nothing and leaves nothing`, `${again.out}\n---\n${after.out}`);
   const unlike = unlikeNew(p);
   ok(!unlike.length, `${p.name}: and each whole file of the core's and the core's part of each rule file then stands as the starter kit writes them in a new repository of its kind`, unlike.join("\n"));
+  // (each tool's file for a module read on need is among those whole files; that the kit writes some in each tool's
+  // folder at all is asked here; #1116, "What holds it")
+  const skillsIn = folder => { try { return fs.readdirSync(path.join(p.newDir, folder)).filter(n => SKILLS.test(`${folder}/${n}/SKILL.md`) && fs.existsSync(path.join(p.newDir, folder, n, "SKILL.md"))); } catch { return []; } };
+  const noSkills = FORMS.map(f => f.folder).filter(folder => !skillsIn(folder).length);
+  ok(!noSkills.length, `${p.name}:   among them each tool's skills, in Claude Code's, the shared and Kiro's folders`, noSkills.join(", "));
   git(p.dir, "add", "-A");
   git(p.dir, "commit", "-q", "-m", `Sync the core to ${carrying}`);
   git(p.dir, "push", "-q", "origin", "sync");
@@ -651,6 +667,7 @@ function upgrade(p, from, ownChanges, expect) {
   // (the packages stand from the install above, which the start accepts and leaves; a start that took them away, with
   // its note, is seen here and not as the steps' "not installed"; #1078)
   ok(fs.existsSync(path.join(p.dir, "core/.packages/node_modules/.package-lock.json")) && !/packages are not installed/u.test(start.out), `${p.name}: and leaves the copy's packages installed`, start.out);
+  toolHooks(p);
 
   // a change that makes something worse than it stood fails, and the mend as the failure words it passes
   const copied = fs.readFileSync(path.join(p.dir, "core/floor/security.md"), "utf8").split(/\r?\n/).find(l => /^- It is never pushed to/.test(l)) ?? "";
@@ -676,7 +693,7 @@ function upgrade(p, from, ownChanges, expect) {
   fs.writeFileSync(path.join(p.dir, ".github/workflows/own-core-checks.yml"), "name: own-core-checks\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  own:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: node core/scripts/workflows.mjs\n");
   git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a workflow of its own that runs the core's workflow check");
   const ownRun = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: main1, only: "own-core-checks.yml", ownToo: true });
-  const ownOut = ownRun.flatMap(([, r]) => r.steps.map(x => x.out ?? "")).join("\n");
+  const ownOut = outOf(ownRun);
   ok(started(ownRun).length === 1 && !failures(ownRun) && /this check installed them first/u.test(ownOut) && !/::warning::(?!The workflow check did not run (?:zizmor|actionlint): it was not fetched)/u.test(ownOut),
     `${p.name}: a workflow of its own that runs the workflow check with no install step before it passes, the check installing the core's packages itself`, failures(ownRun) || ownOut);
   const unasked = stepsIn(p.dir);
@@ -701,12 +718,20 @@ function upgrade(p, from, ownChanges, expect) {
   const added = STEP_LEADS.filter(lead => (!before.includes(lead) || STAGES[lead]?.grew?.(from.sha, args => git(theCore, ...args))) && STAGES[lead]);
   // (a step the commit under test adds that asks something of every project, a check's own list to write, the sync
   // alone does not do: it is reported, it alone, and its mend as written, merged as the project's own pull request
-  // would be, makes it done)
+  // would be, makes it done; Python of its own added first, an error a `# type: ignore` would hide among it, for
+  // #1110's third step, after the sync's checks, whose licence scan asks a project's Python to be named first)
+  write(p.dir, "src/py/tool.py", ["import os", "", "", "def joined(a: str) -> str:", "    return os.sep + a", "", "", "hidden: int = \"s\"  # type: ignore", ""].join("\n"));
+  git(p.dir, "add", "-A");
   let r = steps();
   const here = stepsIn(p.dir);
   ok(here.status === r.status && here.out === r.out, `${p.name}: the steps read in this process are as the copy's program reads them`, `${r.out}\n---\n${here.out}`);
   const asked = reported(r.out);
-  ok(r.status === 0 && asked.every(lead => STAGES[lead] && (added.includes(lead) ? STAGES[lead].asked : pending.includes(lead))), `${p.name}: after the sync, the steps not done are those the release adds that it asks of every project, or not done before it (${asked.length})`, r.out);
+  // (Python's step, #1110's third, asked by the Python this test seeded after `pending` was read, whether or not the
+  // release under test is the first to carry it, so read apart: asked wherever the manifest takes tests.md, and then
+  // its assertions below never skipped)
+  const seeded = !leftOut(fs.readFileSync(path.join(p.dir, "core-manifest.md"), "utf8")).has("tests.md");
+  ok(asked.includes(PYTHON_LEAD) === seeded, `${p.name}: with Python of its own and no config of Python's type check, Python's step is ${seeded ? "" : "not "}reported, as its manifest ${seeded ? "takes" : "leaves out"} tests.md`, r.out);
+  ok(r.status === 0 && asked.every(lead => STAGES[lead] && (lead === PYTHON_LEAD || (added.includes(lead) ? STAGES[lead].asked : pending.includes(lead)))), `${p.name}: after the sync, the steps not done are those the release adds that it asks of every project, or not done before it, or Python's (${asked.length})`, r.out);
   const unmended = git(p.dir, "rev-parse", "HEAD");
   for (const lead of asked) STAGES[lead].mend(p.dir);
   if (asked.length) {
@@ -715,7 +740,48 @@ function upgrade(p, from, ownChanges, expect) {
     // config or a rule file against the pull request's base run; the other workflows read nothing a mend changes)
     const onMend = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: unmended, only: copiesIn(p) });
     ok(!failures(onMend) && onMend.some(([, r]) => r.ran), `${p.name}: the pull request that makes those mends passes the copies workflow's checks, read against the project before it`, failures(onMend));
+    // (the type check of the project's own code, #1110: once its config and baseline stand, the copies job installs the
+    // compiler and runs it, and a pull request that adds a type error to the project's own code fails it)
+    if (asked.includes(TYPES_LEAD)) {
+      const typed = "No new type error in the project's own code, and its baseline only shrinks";
+      ok(ran(onMend, copiesIn(p), typed) && !/the type check did not run/u.test(outOf(onMend)), `${p.name}: with the type check's config written, the copies job runs it on the project's own code, and it passes`, failures(onMend) || outOf(onMend).split(/\r?\n/u).filter(l => /type/iu.test(l)).join("\n"));
+      // (the error in the first path the step wrote: a file of TypeScript in it where it is a folder, else a line added to
+      // that file, typed as its kind of file is, by a name no file of a seed holds)
+      const mended = git(p.dir, "rev-parse", "HEAD"), first = JSON.parse(fs.readFileSync(path.join(p.dir, ".github/types.json"), "utf8")).paths[0];
+      const folder = fs.statSync(path.join(p.dir, first)).isDirectory(), wrong = path.join(p.dir, first, ...(folder ? ["typed-wrong.ts"] : []));
+      fs.appendFileSync(wrong, /\.[cm]?tsx?$/u.test(wrong) ? "\nconst typedWrong1110: number = \"none\";\n" : "\n/** @type {number} */\nconst typedWrong1110 = \"none\";\n");
+      git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a type error");
+      const onWrong = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
+      ok(failures(onWrong) && /TS2322/u.test(outOf(onWrong)), `${p.name}: and a pull request that adds a type error to its own code fails it, naming the error`, failures(onWrong) || "passed");
+      // (code the paths written at the sync do not hold, added later, is not left unchecked)
+      git(p.dir, "reset", "-q", "--hard", mended);
+      fs.mkdirSync(path.join(p.dir, "typed-later"));
+      fs.writeFileSync(path.join(p.dir, "typed-later/a.ts"), "export const later = 1;\n");
+      git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "code outside the paths");
+      const onLater = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
+      ok(failures(onLater) && /typed-later\/a\.ts/u.test(outOf(onLater)) && /outside the type check's paths/u.test(outOf(onLater)), `${p.name}: and one that adds code outside the paths the step wrote fails, naming it`, failures(onLater) || "passed");
+      git(p.dir, "reset", "-q", "--hard", mended);
+    }
+    // (the type check of the project's own Python, #1110's third step: its config and baseline written by the step, the
+    // error a `# type: ignore` hid counted in it, the mend's pull request passing, and one that adds an error failing)
+    if (asked.includes(PYTHON_LEAD)) {
+      const config = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.config), "utf8"));
+      const held = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.baseline), "utf8"));
+      ok(config.language === "python" && config.paths.includes("src") && held["src/py/tool.py"]?.reportAssignmentType === 1 && /Pyright read/u.test(outOf(onMend)),
+        `${p.name}: Python's step writes its config and a baseline that counts the error a \`# type: ignore\` hid, and the copies job runs Pyright, passing`, JSON.stringify({ config, held }) + outOf(onMend).split(/\r?\n/u).filter(l => /Pyright|type/iu.test(l)).join("\n"));
+      const mended = git(p.dir, "rev-parse", "HEAD");
+      fs.writeFileSync(path.join(p.dir, "src/py/wrong.py"), "typed_wrong_1110: int = \"none\"\n");
+      git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a type error in Python");
+      const onWrong = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
+      ok(failures(onWrong) && /src\/py\/wrong\.py/u.test(outOf(onWrong)) && /reportAssignmentType/u.test(outOf(onWrong)), `${p.name}: and a pull request that adds a type error to its own Python fails it, naming the error`, failures(onWrong) || "passed");
+      git(p.dir, "reset", "-q", "--hard", mended);
+    }
   }
+  // (the Python taken out again, with what its step wrote, so that the project's later pull requests, whose licence scan
+  // asks it named, read as before)
+  for (const f of ["src/py", PYTHON_STEP.config, PYTHON_STEP.baseline]) fs.rmSync(path.join(p.dir, f), { recursive: true, force: true });
+  git(p.dir, "add", "-A");
+  if (git(p.dir, "status", "--porcelain")) git(p.dir, "commit", "-q", "-m", "the Python taken out again");
   r = stepsIn(p.dir);
   ok(r.status === 0 && r.out.includes("Every step a check reads is done"), `${p.name}: and with each such step mended as it words it, every step a check reads is done`, r.out);
   // one verdict (#1081): synced whole, each step done, it reads attached; a pointer left at a path the core has left, and
@@ -814,11 +880,10 @@ function parserUnnamed(p) {
   }
   const main0 = git(p.dir, "rev-parse", "HEAD");
   const pr = (from, what, change) => { git(p.dir, "checkout", "-q", "-B", "change", from); change(p.dir); git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", what); return git(p.dir, "rev-parse", "HEAD"); };
-  const shapeOut = results => results.flatMap(([, r]) => r.steps.map(x => x.out ?? "")).join("\n");
   const unnamed = pr(main0, "its own job that runs the shape check", dir => { write(dir, ".github/workflows/shape-staged.yml", SHAPE_STAGED); write(dir, "src/App/More.cs", "class More { void M(bool x) { if (x) { } } }\r\n"); });
   const read = checks(p, "pull_request", unnamed, { baseSha: main0, only: "shape-staged.yml", ownToo: true });
-  ok(!failures(read) && read.some(([, r]) => r.ran) && !/::warning::The shape check did not read/u.test(shapeOut(read)),
-    `${p.name}: its own job that runs the shape check after the first install alone passes, the check installing the parser's packages itself and reading C#'s functions, warning nothing`, `${failures(read)}\n${shapeOut(read).slice(-1500)}`);
+  ok(!failures(read) && read.some(([, r]) => r.ran) && !/::warning::The shape check did not read/u.test(outOf(read)),
+    `${p.name}: its own job that runs the shape check after the first install alone passes, the check installing the parser's packages itself and reading C#'s functions, warning nothing`, `${failures(read)}\n${outOf(read).slice(-1500)}`);
   git(p.dir, "checkout", "-q", "main"); git(p.dir, "branch", "-q", "-D", "change");
 }
 
@@ -1022,6 +1087,71 @@ function seed(p, eol) {
   git(p.dir, "add", "-A");
   ok(copied && first.status === 0 && shape.status === 0 && (!shaped || fs.existsSync(shapeBaseline)) && Object.keys(JSON.parse(fs.readFileSync(baseline, "utf8")).windows).length > had && !/`copilot\.md`/.test(fs.readFileSync(manifest, "utf8").split("\n").find(l => l.startsWith("Floor:"))),
     `${p.name}: seeded with old content of each kind a check reads; the copy is listed in its baseline, and its code in the shape check's where its kit wrote one`, `${first.out}\n${shape.out}`);
+}
+
+// ---- the hooks of each tool, on the synced project (#1115, "What holds it"; #1792) ----
+// Claude Code's, Codex's and Kiro's commands as the project's own files hold them after the sync, which an older kit
+// wrote in part: a protected file's edit is asked once and then goes through, an ordinary file's goes through, a commit
+// adding a secret is refused (the secret never printed) and the same commit without it goes through. Each runs from
+// main's copy, the project's checkout as the sync left it, its ask-once marks in a folder of the test's own; at a stop
+// after an edit, a quick check that main names for the while (a row of the manifest, committed and taken out again)
+// keeps the reply going while it fails. The hooks' own cases are tests/tool-hooks-test.mjs's.
+const HOOK_FILES = [["Claude Code", ".claude/settings.json", "Edit", "Bash", file => ({ file_path: file })],
+  ["Codex", ".codex/hooks.json", "apply_patch", "Bash", file => ({ command: `*** Begin Patch\n*** Update File: ${file}\n@@\n-x\n+y\n*** End Patch\n` })],
+  ["Kiro", ".kiro/hooks/work-saved.json", "fs_write", "execute_bash", file => ({ path: file })]];
+// (each "command" a file holds, wherever it stands in it)
+const commandsOf = node => node && typeof node === "object" ? Object.entries(node).flatMap(([k, v]) => k === "command" && typeof v === "string" ? [v] : commandsOf(v)) : [];
+function toolHooks(p) {
+  const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join(""); // (a fake key, built as the test runs: floor rule 8)
+  const marks = path.join(tmp, "hook-marks");
+  fs.mkdirSync(marks, { recursive: true });
+  fs.appendFileSync(path.join(p.dir, "core-manifest.md"), "\n| *quick check* | `grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }` |\n");
+  git(p.dir, "commit", "-q", "-am", "a quick check, for the stop hook's case");
+  git(p.dir, "push", "-q", "origin", "main");
+  HOOK_FILES.forEach(([tool, file, editTool, shell, editOf], n) => {
+    const where = path.join(p.dir, file);
+    const there = fs.existsSync(where);
+    ok(there, `${p.name}: the sync leaves ${tool}'s hook file ${file}`, "missing");
+    const commands = there ? commandsOf(JSON.parse(fs.readFileSync(where, "utf8"))) : [];
+    const command = word => commands.find(c => c.endsWith(`/tool-hooks.mjs" ${word}'`));
+    const hooks = Boolean(command("edit") && command("commit") && command("stop"));
+    if (there) ok(hooks, `${p.name}: ${tool}'s file holds a command before an edit and a commit and at a stop`, commands.join("\n"));
+    if (!hooks) return;
+    const run = (word, tool_name, tool_input, event = { hook_event_name: "PreToolUse" }) => {
+      const r = spawnSync("bash", ["-c", command(word)], { cwd: p.dir, encoding: "utf8", env: { ...base, CLAUDE_PROJECT_DIR: p.dir, TMPDIR: marks },
+        input: JSON.stringify({ session_id: `hooks-${n}`, cwd: p.dir, ...event, tool_name, tool_input }) });
+      return { status: r.status, out: `${r.stdout}${r.stderr}` };
+    };
+    const edit = name => run("edit", editTool, editOf(path.join(p.dir, name)));
+    let r = edit("src/hooks-test.js");
+    ok(r.status === 0 && !r.out, `${p.name}: ${tool}: an edit of a file no rule protects goes through`, `${r.status} ${r.out}`);
+    r = edit("AGENTS.md");
+    ok(r.status === 2 && /AGENTS\.md is a protected file \(floor rule 3\)/.test(r.out) && /make the same edit again/.test(r.out), `${p.name}: ${tool}: the first edit of a protected file is refused, saying why and how to go on`, `${r.status} ${r.out}`);
+    r = edit("AGENTS.md");
+    ok(r.status === 0, `${p.name}: ${tool}: the same edit made again goes through`, `${r.status} ${r.out}`);
+    fs.writeFileSync(path.join(p.dir, "hooks-secret.js"), `export const token = "${key}";\n`);
+    git(p.dir, "add", "hooks-secret.js");
+    r = run("commit", shell, { command: "git commit -m 'a key'" });
+    ok(r.status === 2 && /hooks-secret\.js:1 holds a GitHub token/.test(r.out) && !r.out.includes(key), `${p.name}: ${tool}: a commit adding a secret is refused, naming the file and line, never the secret`, `${r.status} ${r.out}`);
+    fs.writeFileSync(path.join(p.dir, "hooks-secret.js"), "export const token = process.env.TOKEN;\n");
+    git(p.dir, "add", "hooks-secret.js");
+    r = run("commit", shell, { command: "git commit -m 'no key'" });
+    ok(r.status === 0, `${p.name}: ${tool}: the same commit without it goes through`, `${r.status} ${r.out}`);
+    git(p.dir, "rm", "-q", "-f", "--cached", "hooks-secret.js");
+    fs.rmSync(path.join(p.dir, "hooks-secret.js"));
+    // the stop, now that the session edited: a failing quick check keeps the reply going, its output given; the same
+    // work with the check passing ends it
+    const stop = () => run("stop", undefined, undefined, { hook_event_name: "Stop", stop_hook_active: false });
+    fs.writeFileSync(path.join(p.dir, "quick.txt"), "fail\n");
+    r = stop();
+    ok(r.status === 2 && /The quick check \(grep -q pass quick\.txt/.test(r.out) && /the quick check failed/.test(r.out), `${p.name}: ${tool}: at a stop after an edit, a failing quick check keeps the reply going, its output given`, `${r.status} ${r.out}`);
+    fs.writeFileSync(path.join(p.dir, "quick.txt"), "pass\n");
+    r = stop();
+    ok(r.status === 0, `${p.name}: ${tool}: and the same work with the check passing ends it`, `${r.status} ${r.out}`);
+    fs.rmSync(path.join(p.dir, "quick.txt"));
+  });
+  git(p.dir, "revert", "--no-edit", "HEAD");
+  git(p.dir, "push", "-q", "origin", "main");
 }
 
 // ---- the readers of a project's set-up, read against the tools that define what they read (#629; #593, point 9) ----

@@ -3,8 +3,8 @@
 // signatures.yml and nuget.yml, which run its parts one each. A session may also start it by hand in the folder it works
 // in, from the project's root: a tool, and no duty (no rule asks it before a push; #417). It runs, part by part:
 //
-// - copies: the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records' and core's files' checks (what each holds, its
-//   own script says; the header of .github/workflows/copies.yml says them together);
+// - copies: the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks (what each
+//   holds, its own script says; the header of .github/workflows/copies.yml says them together);
 // - description: the description check (pr-description.mjs), given the pull request's description in PR_BODY or a file;
 // - signatures and nuget, the package checks: first a look at whether the change touches what it reads, then npm's
 //   install and signature check, or NuGet's restore, each with its licence read, the restore only where the code is
@@ -45,7 +45,7 @@ import { CORE } from "./core-address.mjs";
 import { UNRUN_WORDS, guard } from "./mend.mjs";
 import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
-import { asText, withoutMark } from "./guards.mjs";
+import { asText, withMark, withoutMark } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { hostTime } from "./pr-waits.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
@@ -71,6 +71,7 @@ export const COPIES = [
   ["Nothing new in how the code is put together", "shape.mjs", null, "SHAPE_BASE"],
   ["Each choice record a change adds is argued in full", "choices.mjs", null, "CHOICES_BASE"],
   ["Each file and part the core marks that a change touches is as the core writes it", "converge.mjs", null, "CONVERGE_BASE"],
+  ["No new type error in the project's own code, and its baseline only shrinks", "types.mjs", null, "TYPES_BASE"],
 ];
 
 function fail(what, mend) { console.log(ownMend`FAIL ${what} Mend: ${mend}`); process.exit(1); }
@@ -308,7 +309,11 @@ const RUN = {
     if (o.description !== undefined) {
       try { body = readOwn(o.description, { root: path.dirname(o.description) }); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
     }
-    const env = { PR_BODY: body, PR_CREATED: process.env.PR_CREATED || hostTime(Date.now()), BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
+    // (a time given with milliseconds is the same moment in the host's form; any other form goes on as it is, for the check to say it is out of form: #1887)
+    // (and one of that shape that is no real moment, such as a 13th month, which Date would throw on or roll forward, the same)
+    const given = process.env.PR_CREATED, whole = given?.replace(/\.\d+Z$/u, "Z");
+    const opened = !given ? hostTime(Date.now()) : whole !== given && Number.isFinite(Date.parse(given)) && hostTime(given) === whole ? whole : given;
+    const env = { PR_BODY: body, PR_CREATED: opened, BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
     check("The description has its parts", () => node(coreAt, "pr-description.mjs", [o.headings ?? ""], { env }));
   },
 
@@ -359,7 +364,7 @@ const RUN = {
     if (!check("Restore each project file from its lock file alone", () => {
       // (the project files git knows, and where packages come from, each a line as the script lists them, the registry
       // first: given to every restore, they overrule the sources any NuGet.Config names; without them nothing is restored)
-      const list = args => { const r = spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }); process.stderr.write(asLog(r.stderr ?? "")); return r; };
+      const list = args => { const r = spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { env: withMark(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }); process.stderr.write(asLog(r.stderr ?? "")); return r; };
       const projects = list(["--projects"]), sources = list([o.nuget, "--sources"]);
       if (projects.status !== 0) return false;
       let passed = sources.status === 0, restored = true;

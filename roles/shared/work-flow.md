@@ -5,13 +5,13 @@ Read at the start of every task.
 1. **Review in the background.**
    - When the work is done, read the task's spec again: build what changed, or queue it if large.
    - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
-   - Once every review the order names has answered on the head commit with no finding open, turn on auto-merge
+   - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge
      (a sync or pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
      the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
      12 says. A check that then fails on `main` is yours while you run (`tasks/tests.md`).
    - A push after that turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
-   - **Ready pull requests merge in a line** (#702). By default only the first whose reviews answered with no
-     finding open is brought up to date; one in a round of fixes keeps its place and lets the next go first. The
+   - **Ready pull requests merge in a line** (#702). By default only the first whose reviews answered, none
+     blocking, is brought up to date; one in a round of fixes keeps its place and lets the next go first. The
      orchestrator keeps the order; with none, the oldest goes first, and each builder brings its own up to date once
      the one ahead merged. Where the host's merge queue is on, it keeps the line (`tasks/hosts.md`). It does not
      mean a builder holds back its own fixes, nor that anything waits where no up-to-date branch is asked. Reason:
@@ -44,14 +44,14 @@ owner creates from any device to stop its agents and deletes to let them go on.
 - A session runs the *quick check* before its first change; a failure there is a bug outside its task ("Bugs don't
   wait"), and the task goes on with what does not hang on it. It does not mean the whole suite. Reason: one that
   starts on a broken `main` cannot tell its own faults from those it inherited.
-- **A builder hands over by its context** (#750, point 7; #1505, point 2). By default a builder carries its task to its
-  merge in one session; once its context passes the mark `core/scripts/session-cost.mjs --context` prints, given
-  `--condenses` where its own session's record shows it condenses, it commits and stops at its next passed gate (checks
-  green, a review answered), its hand-off note in its pull request's description, kept current at each gate
-  (`tasks/tools.md`), and the orchestrator starts a fresh one from that note. It does not mean it stops mid-step, nor
-  where the script prints nothing, nor that one no orchestrator started stops. Reason: each step costs more as a
-  context grows (one builder ran to 553,000), and a mark above condensing (224,000) never fired. Held by no check; that
-  reading shows it.
+- **A session condenses and goes on** (#2147). By default a builder or an orchestrator condenses where its project
+  sets and goes on, rereading its hand-off after each: an orchestrator its lease issue's current text, a builder its
+  PR's description and newest `Next:`. The one condition that changes it: where `core/scripts/session-cost.mjs
+  --context` says to hand over, or one that condensed several times cannot pick up from its hand-off, it stops at its
+  next passed gate (a builder's: checks green, a review answered; an orchestrator's: a wake's end), its hand-off note
+  current (`tasks/tools.md`) for a fresh one. It does not mean it stops mid-step, nor that a builder no orchestrator
+  started stops. Reason: on 5 December 2026 the core's orchestrator handed over nine times in eight hours, about $1.60
+  a start. Held, in part, by the kit's settings and `session-cost.mjs`.
 - A builder session that no orchestrator started, and the orchestrator on every wake, first checks whether the core
   has moved (`core/scripts/core-moved.mjs --dry`) and syncs it if so (`core/scripts/sync.mjs`, then each step and
   difference it reports), between tasks, a floor change at once (`tasks/planning.md`); where checks cost money, not on a day a sync PR was already opened. Then both read what reviews left after a merge (`tasks/reviews.md`, point 2), and take up a check failed on `main`'s newest commit that no running session owns (`tasks/tests.md`).
@@ -68,7 +68,7 @@ The calls from a cloud session: `tasks/github-calls.md`.
   the script printed none." It does not mean a thing left out is wrong. Reason: the cost line stood on 58% to 74% of
   PRs, and nothing told one left out by the rule from one forgotten.
 - **Nothing waits silently:** above that line stands one that says what the PR waits on, `Waits on:`
-  `nothing`, `a review`, `checks`, `#<n>` or `the owner: <the question, in one sentence>?`, with the label
+  `nothing`, `a review`, `checks`, `[<owner>/<repo>]#<n>` or `the owner: <the question, in one sentence>?`, with the label
   `needs-owner` on the PR where it is the owner; its builder edits it whenever that changes. Reason: a finished draft stood still and no one was shown it.
 - **A description is written in as few edits as the work allows** (#829). By default a builder opens its draft
   pull request with a short description (its first line and the line `Waits on:`), writes the full description in one

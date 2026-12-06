@@ -126,7 +126,7 @@ fs.rmSync(ran, { force: true });
 // (and each git a guarded process starts, inheriting it, runs in the folder it is run in, with no command the
 // repository's own settings name)
 const listed = inGuarded(`const { spawnSync } = await import("node:child_process"); const r = spawnSync("git", ["ls-files"], { encoding: "utf8" }); process.stdout.write(r.stdout + spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout);`);
-ok(runsBare && listed.status === 0 && listed.stdout.split("\n")[0] === "a" && fs.realpathSync(listed.stdout.split("\n")[1] || tmp) === fs.realpathSync(repo) && !fs.existsSync(ran),
+ok(runsBare && listed.status === 0 && listed.stdout.split("\n")[0] === "a" && fs.realpathSync.native(listed.stdout.split("\n")[1] || tmp) === fs.realpathSync.native(repo) && !fs.existsSync(ran),
   "a git that a guarded process starts lands in the folder it runs in and runs none of a command its settings name, where git started without the guard runs it", `ran unguarded: ${runsBare}; ${JSON.stringify(listed.stdout)} ${listed.stderr}`);
 // (a held script, imported, guards the process that imports it before its own code runs)
 const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(path.join(scripts, "check-runs.mjs")).href)}); console.log(process.env.GIT_DIR ?? "none", process.env.GIT_CONFIG_PARAMETERS ?? "")`], { cwd: repo, env: pointed, encoding: "utf8" });
@@ -154,6 +154,10 @@ git(clean, "config", "filter.x.clean", "x");
 const refused = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); } try { e.gitSync(["status"]); } catch { /* (said once) */ }`, clean);
 ok(/^true .*filter\.x\.clean/u.test(refused.stdout) && /Mend: /u.test(refused.stdout) && !/^ran/mu.test(refused.stdout) && refused.stderr.split("\n").filter(l => /^FAIL .*filter\.x\.clean.*Mend: /u.test(l)).length === 1,
   "a repository whose own settings hold one that can name a program is refused before git starts, saying the mend, once on the error output too", refused.stdout + refused.stderr);
+// (a caller that answers for the refusal itself is refused all the same, with nothing printed; the line is said at the next call that does not #1949)
+const caught = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore", caught: true }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); } console.error("then"); for (let n = 0; n < 2; n++) try { e.gitSync(["status"]); } catch { /* (said once) */ }`, clean);
+ok(/^true .*filter\.x\.clean.*Mend: /u.test(caught.stdout) && !/^ran/mu.test(caught.stdout) && caught.stderr.split("\n")[0] === "then" && caught.stderr.split("\n").filter(l => /^FAIL .*filter\.x\.clean.*Mend: /u.test(l)).length === 1,
+  "and so is a call that answers for the refusal itself, printing nothing, the line then said once at the next call that does not", caught.stdout + caught.stderr);
 fs.writeFileSync(path.join(tmp, "inc"), "[alias]\n\tx = !y\n");
 git(clean, "config", "--unset", "filter.x.clean");
 git(clean, "config", "include.path", path.join(tmp, "inc"));
@@ -199,7 +203,7 @@ git(sub, "commit", "-q", "-m", "s");
 const nested = path.join(tmp, "nested");
 const statuses = `for (const c of [["status"], ["diff", "--quiet"], ["add", "-A"], ["diff-files"]]) try { e.gitExec(c, { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`;
 const filtered = (at, calls = statuses, top = sub) => {
-  git(at, "config", "filter.f.clean", `${process.execPath} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
+  git(at, "config", "filter.f.clean", `${JSON.stringify(process.execPath)} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
   fs.writeFileSync(path.join(at, ".gitattributes"), "a filter=f\n");
   const file = path.join(at, "a"), { atime, mtimeMs } = fs.statSync(file);
   fs.utimesSync(file, atime, new Date(mtimeMs + 5000));
@@ -212,18 +216,25 @@ const filtered = (at, calls = statuses, top = sub) => {
   return { ranBare, r };
 };
 const deep = filtered(deepest);
-ok(deep.ranBare && deep.r.stdout.split("\n").filter(l => l.startsWith(`true git was not started in ${sub}: a submodule git may enter there (${deepest})`) && /filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
+// (the submodule named as git names it, which on Windows may be the long form of a folder the test names by its short
+// one: the same folder, read by the system's own realpath)
+const sameFolder = (a, b) => { try { return fs.realpathSync.native(a) === fs.realpathSync.native(b); } catch { return false; } };
+const namesDeepest = l => { const m = /^true git was not started in (.*?): a submodule git may enter there \((.*?)\)'s /u.exec(l); return m !== null && sameFolder(m[1], sub) && sameFolder(m[2], deepest); };
+ok(deep.ranBare && deep.r.stdout.split("\n").filter(l => namesDeepest(l) && /filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
   "a repository with a filled submodule, inside a filled submodule, whose own settings name a program is refused before git starts, naming the submodule", deep.r.stdout + deep.r.stderr);
 // (a call that reads its pathspecs literally, by git's option or its variable, still has every submodule looked at)
 const literal = filtered(deepest, `for (const [c, env] of [[["--literal-pathspecs", "status"], process.env], [["status"], { ...process.env, GIT_LITERAL_PATHSPECS: "1" }]]) try { e.gitExec(c, { stdio: "ignore", env }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`);
 ok(literal.ranBare && literal.r.stdout.split("\n").filter(l => /^true .*filter\.f\.clean.*Mend: /u.test(l)).length === 2 && !fs.existsSync(nested),
   "and so is a call that reads its pathspecs literally, by git's option or by its variable", literal.r.stdout + literal.r.stderr);
 // (a work tree whose folder's name ends in a space has its submodules looked at all the same)
-const spaced = path.join(tmp, "spaced ");
-fs.cpSync(sub, spaced, { recursive: true });
-const ending = filtered(path.join(spaced, "s", "t"), statuses, spaced);
-ok(ending.ranBare && ending.r.stdout.split("\n").filter(l => /^true .*filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
-  "and so is one in a work tree whose folder's name ends in a space", ending.r.stdout + ending.r.stderr);
+if (process.platform === "win32") console.log("not run: a work tree whose folder's name ends in a space: Windows takes the space from a folder's name");
+else {
+  const spaced = path.join(tmp, "spaced ");
+  fs.cpSync(sub, spaced, { recursive: true });
+  const ending = filtered(path.join(spaced, "s", "t"), statuses, spaced);
+  ok(ending.ranBare && ending.r.stdout.split("\n").filter(l => /^true .*filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
+    "and so is one in a work tree whose folder's name ends in a space", ending.r.stdout + ending.r.stderr);
+}
 git(sub, "submodule", "init", "-q");
 git(sub, "submodule", "absorbgitdirs");
 const kept = filtered(inner);
@@ -244,7 +255,7 @@ fs.writeFileSync(path.join(embedded, "x"), "x\n");
 fs.writeFileSync(path.join(embedded, ".gitattributes"), "x filter=f\n");
 git(embedded, "add", "-A");
 git(embedded, "commit", "-q", "-m", "x");
-git(embedded, "config", "filter.f.clean", `${process.execPath} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
+git(embedded, "config", "filter.f.clean", `${JSON.stringify(process.execPath)} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
 const added = viaEntry(`const fs = await import("node:fs"); for (const c of [["status"], ["add", "-A"], ["status"]]) { if (c[0] === "status" && fs.existsSync(${JSON.stringify(path.join(adds, ".git", "index"))})) { const f = ${JSON.stringify(path.join(embedded, "x"))}, { atime, mtimeMs } = fs.statSync(f); fs.utimesSync(f, atime, new Date(mtimeMs + 5000)); } try { e.gitExec(c, { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); } }`, adds);
 ok(/^ran\nran\ntrue .*filter\.f\.clean.*Mend: /u.test(added.stdout) && !fs.existsSync(nested), "a nested repository an add records as a submodule is looked at before the next call", added.stdout + added.stderr);
 // (a remote's address that names a program of git's for it, "<x>::", is refused; git's local transport still works)

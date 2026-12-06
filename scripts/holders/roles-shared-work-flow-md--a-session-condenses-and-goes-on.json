@@ -1,0 +1,11 @@
+{
+  "rule": "roles/shared/work-flow.md: A session condenses and goes on",
+  "holder": ["check: tests/session-cost-test.mjs, in part", "check: scripts/session-cost.mjs, in part"],
+  "behind": [
+    "#2147",
+    "#750.7",
+    "#1505",
+    "#1106"
+  ],
+  "number": "correction: does not work; outcome: fast"
+}

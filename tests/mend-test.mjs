@@ -19,6 +19,7 @@ import { logged } from "../scripts/guards.mjs";
 import { asLogLine } from "../scripts/printer.mjs";
 import { ANSWERS } from "../scripts/check-runs-read.mjs";
 import { folders, partsIn, whole } from "../scripts/inventory.mjs";
+import { HIDDEN } from "../scripts/hidden.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -193,6 +194,7 @@ const CHECKS = {
   "scripts/security-review.mjs": "tests/security-review-test.mjs",
   "scripts/code-review-wait.mjs": "tests/code-review-wait-test.mjs",
   "scripts/size.mjs": "tests/size-test.mjs",
+  "scripts/model-check.mjs": "tests/model-check-test.mjs",
   "scripts/queue.mjs": "tests/queue-test.mjs",
   "scripts/general.mjs": "tests/general-test.mjs",
   "scripts/pattern.mjs": "tests/pattern-test.mjs",
@@ -201,8 +203,10 @@ const CHECKS = {
   "scripts/tests-run.mjs": "tests/tests-run-test.mjs",
   "scripts/manifest-reads.mjs": "tests/manifest-reads-test.mjs",
   "scripts/holders.mjs": "tests/holders-test.mjs",
+  "scripts/hidden.mjs": "tests/hidden-test.mjs",
   "scripts/entry-files.mjs": "tests/entry-files-test.mjs",
   "scripts/tools-offer.mjs": "tests/tools-offer-test.mjs",
+  "scripts/own-skills.mjs": "tests/kit-skills-test.mjs",
   "scripts/reading.mjs": "tests/reading-role-test.mjs",
   "scripts/select.mjs": "tests/select-test.mjs",
   "scripts/shape.mjs": "tests/shape-runs-test.mjs",
@@ -212,6 +216,7 @@ const CHECKS = {
   ".github/workflows/own-description.yml": "tests/own-description-test.mjs",
   "scripts/lint.mjs": "tests/lint-test.mjs",
   "scripts/unused.mjs": "tests/unused-test.mjs",
+  "scripts/types.mjs": "tests/types-test.mjs",
   ".github/workflows/core.yml": "tests/core-yml-test.mjs",
   // (their own step that fails is the one that reads where the core's copy stands)
   ".github/workflows/copies.yml": "tests/core-path-hooks-test.mjs",
@@ -232,6 +237,7 @@ const CHECKS = {
 const NOT_CHECKS = {
   "scripts/core-moved.mjs": "runs on a schedule, and tells a project the core has moved",
   "scripts/look.mjs": "runs on a schedule, and opens issues",
+  "scripts/test-first.mjs": "runs a pull request's new or changed tests on its base and says what each showed, its notes with their mends, and fails nothing (tasks/tests.md, \"A test is seen to fail first\"; #1109)",
   "scripts/daily-try.mjs": "runs on a schedule, tries the core on the owner's own projects and files a bug from its counts, and fails no pull request",
   "scripts/issue-terms.mjs": "runs on a schedule, takes the personal terms out of issues and comments, and fails nothing",
   "scripts/lychee.sh": "fetches the link checker the pointer check runs, at set-up, and always exits 0; the check (pointers.mjs) says where it was not fetched",
@@ -359,7 +365,9 @@ const stray = [...(entries("inventory") ?? []).filter(d => !named.includes(`inve
   ...named.flatMap(f => (entries(f) ?? []).filter(e => !e.isFile() || !e.name.endsWith(".md")).map(e => `${f}/${e.name}, no file of Markdown`))];
 ok(stray.length === 0, `each folder of inventory/ is named in INVENTORY.md, and holds its parts, each a file of Markdown directly in it${stray.length ? `: not so for ${stray.join("; ")}. Mend: name each folder under its heading in INVENTORY.md with the line "Its parts stand in \`inventory/<folder>/\`, a file each, read in the order of their names.", or take it out where it holds no part; and make each part a file NNN-<name>.md directly in a folder named there` : ""}`);
 const inv = inventoryOf(inventoryText);
-const left = unclaimed(tracked ?? [], inv);
+// (save the hidden place's files, which stand on a trial's branch alone, each a part of the rule file whose path it
+// mirrors, so claimed with it; on main the place stands empty: hidden.mjs)
+const left = unclaimed((tracked ?? []).filter(f => !f.startsWith(`${HIDDEN}/`)), inv);
 ok(left.length === 0, `each tracked file is claimed by a part of the inventory or left out there with its reason${left.length
   ? `: not so for ${left.length}, ${left.slice(0, 20).join(", ")}${left.length > 20 ? ", ..." : ""}. Mend: name each on the line of the part it belongs to, in its file under inventory/, or add a file for it to the folder INVENTORY.md names under the heading it belongs to, named to stand in order between its neighbours (NNN-<name>.md), its line as "How a line reads" says (what it does, where it must run, what else does it, searched on the web too, and a verdict); or, where it is no part (a rule file's content, a record), name it or its folder under "${LEAVES}" with the reason`
   : ""}`);

@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE, CORE_SOURCE, OWNER } from "../scripts/core-address.mjs";
+import { withHidden } from "../scripts/hidden.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
@@ -35,7 +36,7 @@ for (const f of list(".github/workflows")) {
 
 // where GitHub needs it written out: each follows the one place
 const templates = list(".github/ISSUE_TEMPLATE");
-const slot = read("AGENTS.md").match(/\*owner's account\*: `([^`]+)`/u)?.[1];
+const slot = withHidden(root, "AGENTS.md").match(/\*owner's account\*: `([^`]+)`/u)?.[1];
 ok(slot === OWNER, `AGENTS.md fills the *owner's account* with ${slot}, core-address.mjs says ${OWNER}`);
 for (const f of templates.filter(f => f.endsWith(".md"))) {
   const assignee = read(f).match(/^assignees: (.+?)\r?$/mu)?.[1];
@@ -47,6 +48,8 @@ const written = [
   ["README.md", /uses: ([^\s/`]+\/[^\s/`]+)\/\.github\/workflows\//gu, "a call to one of the core's workflows"],
   ["README.md", /^Core: (\S+) at </gmu, "the manifest's line"],
   ["README.md", /`([\w.-]+\/[\w.-]+)\*`/gu, "what a project's Actions settings allow"],
+  ["README.md", /\/plugin marketplace add ([\w.-]+\/[\w.-]+)/gu, "the line that adds the core's plugin's marketplace"],
+  [".claude-plugin/plugin.json", /github\.com\/([\w.-]+\/[\w.-]+)"/gu, "the plugin's links to the repository (its author's and the marketplace's owner's, to the account: tests/plugin-test.mjs)"],
   ...templates.map(f => [f, /github\.com\/([^\s/()#]+\/[^\s/()#]+)/gu, "a link to this repository"]),
 ];
 for (const [f, form, what] of written) {

@@ -31,7 +31,7 @@ if (NAMES) {
   branch("sel-newline", () => write("test/b\nX=1.test.mjs", 'import "../src/a.mjs";\n'));
   r = select();
   ok(r.status === 0 && said() === "RUN=all\n", "select: a test named with a line's end sets no variable of its own: the whole suite runs");
-} else console.log("skip select: a test named with a line's end: Windows holds no file name with a line's end or a control character");
+} else console.log("not run: select: a test named with a line's end: Windows holds no file name with a line's end or a control character");
 branch("sel-space", () => write("test/b c.test.mjs", 'import "../src/a.mjs";\n'));
 ok(select().status === 0 && said() === "RUN=all\n", "select: a test named with a space, which a list of names cannot hold, runs the whole suite");
 branch("sel-binary", () => fs.writeFileSync(path.join(p, "src/a.mjs"), Buffer.from([0, 0xff, 0x27, 0x22, 0x60, 10])));
@@ -46,7 +46,8 @@ ok(r.status === 0 && said() === "RUN=  \n", "select: an empty diff selects no te
 // (dense code of each kind found for each reader at the largest it takes: one long list, braces nested as deep as the
 // grammar goes, one call of many arguments, after a chain of casts too, a line of many statements, a tuple of many
 // names, and statements C# holds no such thing as, which its grammar recovers from at about 50 s a megabyte; each read
-// as the job reads it, the process, its parser's thread and the grammar started, stopped at SECURITY.md's 5 s)
+// as the job reads it, the process, its parser's thread and the grammar started, stopped at SECURITY.md's 5 s; each
+// timed run with --first off, the tests the branch adds not run on its base, so that the readers alone are timed)
 const filled = (head, unit, tail, size) => `${head}${unit.repeat(Math.floor((size - head.length - tail.length) / unit.length))}${tail}`;
 const nested = size => { const d = Math.floor((size - 22) / 2); return `class C { void M() ${"{".repeat(d)}${"}".repeat(d)} }\n`; };
 const SLOWEST = {
@@ -64,7 +65,7 @@ for (const [file, made] of Object.entries(SLOWEST)) {
   const text = made(largestOf(file));
   branch(`sel-${path.basename(file)}`, () => write(file, text));
   fs.writeFileSync(envFile, "");
-  const timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN"], { cwd: p, env: { ...env, SELECT_BASE: MAIN, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
+  const timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN", "--first", "off"], { cwd: p, env: { ...env, SELECT_BASE: MAIN, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
   ok(timed.status === 0 && !raw(`${timed.stdout}${timed.stderr}`) && /^RUN=/u.test(said()), `select: ${file} of ${text.length} characters, the largest its reader takes, is read within 5 s and selects`, `${timed.signal ?? ""}${timed.stderr}`);
 }
 // (the count is no limit of its own: several files each at the largest its reader takes, and one file past it that the
@@ -72,7 +73,7 @@ for (const [file, made] of Object.entries(SLOWEST)) {
 const together = (key, what, files, whole = true) => {
   branch(`sel-${key}`, () => { for (const [file, text] of Object.entries(files)) write(file, text); });
   fs.writeFileSync(envFile, "");
-  const from = Date.now(), timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN"], { cwd: p, env: { ...env, SELECT_BASE: MAIN, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
+  const from = Date.now(), timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN", "--first", "off"], { cwd: p, env: { ...env, SELECT_BASE: MAIN, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
   console.log(`     ${key}: ${Date.now() - from} ms`);
   ok(timed.status === 0 && !raw(`${timed.stdout}${timed.stderr}`) && (whole ? said() === "RUN=all\n" : /^RUN=/u.test(said())), `select: ${what} are read within 5 s${whole ? ", and the whole suite runs" : " and select"}`, `${timed.signal ?? ""}${timed.stderr}${said()}`);
 };
@@ -106,7 +107,7 @@ const large = (key, what, files, change, said1) => {
   change();
   git(p, "commit", "-q", "-am", `${key}: the change`);
   fs.writeFileSync(envFile, "");
-  const from = Date.now(), timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN"], { cwd: p, env: { ...env, SELECT_BASE: base, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
+  const from = Date.now(), timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN", "--first", "off"], { cwd: p, env: { ...env, SELECT_BASE: base, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
   console.log(`     ${key}: ${Date.now() - from} ms`);
   ok(timed.status === 0 && !raw(`${timed.stdout}${timed.stderr}`) && (said1 instanceof RegExp ? said1.test(said()) : said() === said1), `select: ${what}, within 5 s`, `${timed.signal ?? ""}${timed.stderr}${said()}`);
 };

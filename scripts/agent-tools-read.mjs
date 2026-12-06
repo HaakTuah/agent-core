@@ -147,20 +147,29 @@ export function readMarkets(state, file, settings) {
 // writes, unless it is a plain mapping of simple keys at its top, none of them "hooks" or "mcpServers" in any case or
 // spelling, and no longer than FRONT_MAX: one in any other form may hold them in a way this check does not read.
 const FRONT = /^\uFEFF?---[^\S\n]*\n(?:[^\S\n]*\n)*(?![^\S\n]*\n)([\s\S]*?)---\s*\n?/u, FRONT_MAX = 1 << 16, SIMPLE = /^([A-Za-z0-9_-]+):(?:[ \t].*)?$/u;
+const ODD = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029]/u;
+// A YAML text's lines at its top, and whether it is a plain mapping of simple keys there no longer than FRONT_MAX, with
+// each key folded (case, "_" and "-" aside), so one in any other form is read as holding what this check does not read.
+export function topKeys(yaml) {
+  // (split at every line break a YAML reader takes, a lone carriage return's among them; only a space or a tab indents, so
+  // a line led by any other blank is read at the top, where it is no simple key)
+  // (a text holding any other line break some YAML readers take, U+0085, U+2028 or U+2029, or any other control
+  // character but a tab, is no plain mapping: what this check reads as one indented line a reader may take as two)
+  const lines = yaml.split(/\r\n?|\n/u), top = lines.filter(l => l.trim() && !/^[ \t]*#/u.test(l) && !/^[ \t]/u.test(l));
+  const plain = yaml.length <= FRONT_MAX && !ODD.test(yaml) && !/^[ \t]/u.test(lines.find(l => l.trim() && !/^[ \t]*#/u.test(l)) ?? "") && top.every(l => SIMPLE.test(l));
+  return { plain, top, keys: top.map(l => fold(SIMPLE.exec(l)?.[1] ?? "").replace(/[_-]/gu, "")) };
+}
 export function readFrontmatter(state, file, text) {
   const front = FRONT.exec(text ?? "")?.[1];
   if (front === undefined) return;
-  // (split at every line break a YAML reader takes, a lone carriage return's among them; only a space or a tab indents, so
-  // a line led by any other blank is read at the top, where it is no simple key)
-  const lines = front.split(/\r\n?|\n/u), top = lines.filter(l => l.trim() && !/^[ \t]*#/u.test(l) && !/^[ \t]/u.test(l));
-  const plain = front.length <= FRONT_MAX && !/^[ \t]/u.test(lines.find(l => l.trim() && !/^[ \t]*#/u.test(l)) ?? "") && top.every(l => SIMPLE.test(l));
+  const { plain, top, keys } = topKeys(front);
   // (its hooks, its tool servers, and the tools it lets run without asking, under any key that folds to theirs)
-  const runs = top.some(l => ["hooks", "mcpservers", "allowedtools"].includes(fold(SIMPLE.exec(l)?.[1] ?? "").replace(/[_-]/gu, "")));
+  const runs = keys.some(k => ["hooks", "mcpservers", "allowedtools"].includes(k));
   if (!plain || runs) addHook(state, file, { tool: "", event: `${file} frontmatter`, matcher: "", hook: front, runs: true, text: "what it may run", commands: [NO_KIT], setting: true });
   // (and a permission mode of a subagent's own but the default, which lets it run what it would ask about)
   // (each key that folds to it, whichever one a reader keeps: all must be exactly "permissionMode: default")
   const modes = top.map(l => SIMPLE.exec(l)).filter(m => m && fold(m[1]).replace(/[_-]/gu, "") === "permissionmode");
-  const values = modes.map(m => `${m[1]}: ${m[0].slice(m[0].indexOf(":") + 1).replace(/\s#.*$/u, "").trim().replace(/^["']|["']$/gu, "")}`);
+  const values = modes.map(m => `${m[1]}: ${m[0].slice(m[0].indexOf(":") + 1).replace(/\s#[^]*$/u, "").trim().replace(/^["']|["']$/gu, "")}`);
   if (values.some(v => v !== "permissionMode: default")) addHook(state, file, { tool: "", event: `${file} permissionMode`, matcher: "", hook: front, runs: true, text: values.join(", "), commands: [NO_KIT], setting: true });
 }
 // A skill's or a command's body that runs a command where it is invoked (`!` and a command in backquotes, or a block
@@ -185,7 +194,7 @@ export function readCommands(state, file, settings) {
 // file the kit's form fetches the project holds as a link (`linked`), whose target's name main gives in the script's
 // place, a file the branch can change, and where a library's commit main pins holds the file it reads there as anything
 // but a plain file (`inLibrary`: git prints a link's target, which bash then runs). Where the library's objects are not
-// at hand, the file is not read: said, never failed.
+// at hand, or git refuses to start in its repository, the file is not read: said, with git's refusal, never failed.
 function readSource(state, name, commands) {
   const main = commands.every(fetchesMain);
   for (const command of commands) {
@@ -198,6 +207,8 @@ function readSource(state, name, commands) {
     const from = libraryOf(command), held = from && state.inLibrary(from.library, from.rest);
     if (held === "link") return void state.sources.set(name, { why: `reads ${show(from.rest)} from the library ${show(from.library)}, which this project commits as a link, so the folder it leads to is the branch's to choose, not the submodule main pins`, how: `commit ${show(from.library)} as the submodule that carries the core (git submodule add), never as a link`, main });
     if (held === "other") return void state.sources.set(name, { why: `reads ${show(from.rest)} from the commit of ${show(from.library)} that main pins, which holds it as no plain file (a link, a folder or a submodule), so what runs is what git prints of it`, how: `make ${show(from.rest)} a plain file committed in ${show(from.library)}, the script itself in place of the link, folder or submodule, and pin that commit`, main });
-    if (held === "unread") state.notRead.add(`${name}: the file ${show(from.rest)} of the commit of ${show(from.library)} that main pins was not read, since the submodule's repository is not at hand here, so whether it is a plain file is not known. To mend: bring it in (git submodule update --init ${from.library}), a submodule named as its path (git submodule add --name ${from.library}), which a hook reads it by`);
+    const unread = () => `${name}: the file ${show(from.rest)} of the commit of ${show(from.library)} that main pins was not read`;
+    if (held === "unread") state.notRead.add(`${unread()}, since the submodule's repository is not at hand here, so whether it is a plain file is not known. To mend: bring it in (git submodule update --init ${from.library}), a submodule named as its path (git submodule add --name ${from.library}), which a hook reads it by`);
+    if (held?.refused) state.notRead.add(`${unread()}, so whether it is a plain file is not known: ${held.refused}`);
   }
 }

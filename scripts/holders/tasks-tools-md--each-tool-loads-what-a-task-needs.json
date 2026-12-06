@@ -1,0 +1,12 @@
+{
+  "rule": "tasks/tools.md: Each tool loads what a task needs",
+  "holder": [
+    "check: tests/kit-skills-test.mjs",
+    "check: tests/upgrade-test.mjs, in part",
+    "check: scripts/own-skills.mjs, in part"
+  ],
+  "behind": [
+    "#1116"
+  ],
+  "number": "check fires; outcome: robust; rare harm"
+}

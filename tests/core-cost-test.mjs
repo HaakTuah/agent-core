@@ -4,7 +4,8 @@
 //
 //   node tests/core-cost-test.mjs
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { CAP_DAYS, mergedPulls, EVERY, REPO, cap, classify, pullsOf, sumOf, summed, sums, rulesFor, defaultRef, median, priced, print, reading, readings, sessionOf, table, weekOf } from "../scripts/core-cost.mjs";
@@ -130,6 +131,45 @@ ok(!print(rows, false).includes("answers"), "without --cost the table says nothi
     try { mergedPulls([]); } catch (e) { thrown = e.message; }
     ok(thrown === gap, "mergedPulls throws it rather than count the merges the clone holds as all of them", thrown);
   } finally { process.chdir(here); }
+}
+
+// A squash-merged pull request is one commit on the first-parent line, its subject ending (#N) (#1927): counted as a merge is.
+{
+  const dir = scratchDir("squash-"), here = process.cwd(), was = process.env.GITHUB_REPOSITORY, noted = console.error;
+  const ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+  const run = (...args) => execFileSync("git", [...ident, ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const dated = (day, email, ...args) => execFileSync("git", [...ident, ...args], { cwd: dir, env: { ...process.env, GIT_COMMITTER_DATE: `${day}T12:00:00Z`, GIT_AUTHOR_DATE: `${day}T12:00:00Z`, GIT_AUTHOR_EMAIL: email }, stdio: "ignore" });
+  const commit = (day, subject, files, email = "t@example.invalid") => {
+    for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
+    run("add", "-A");
+    dated(day, email, "commit", "-q", "-m", subject);
+  };
+  const bot = "49699333+dependabot[bot]@users.noreply.github.com";
+  try {
+    run("init", "-q", "-b", "main");
+    commit("2026-11-01", "Initial (#1)", { "README.md": "x\n" }); // (a commit of no parent: a root commit is no pull request)
+    commit("2026-11-02", "Own work (#5)", { "src/a.js": "1\n2\n3\n" });
+    commit("2026-11-03", "Take the core (#6)", { "core/a.md": "x\n", "core-manifest.md": "x\n" });
+    commit("2026-11-04", "Bump x from 1 to 2 in /tools (#7)", { "tools/package-lock.json": "x\n" }, bot);
+    commit("2026-11-05", "Bump x from 2 to 3 in /tools (#8)", { "tools/package-lock.json": "y\n" });
+    commit("2026-11-06", "Fix (#9) properly", { "src/b.js": "1\n" });
+    commit("2026-11-07", "Fix a thing (#3) (#10)", { "src/c.js": "1\n" });
+    run("switch", "-q", "-c", "b11"); commit("2026-11-08", "side", { "src/d.js": "1\n" }); run("switch", "-q", "main");
+    dated("2026-11-09", "t@example.invalid", "merge", "-q", "--no-ff", "b11", "-m", "Merge pull request #11 from o/b11");
+    run("switch", "-q", "-c", "b12"); commit("2026-11-10", "side two", { "src/e.js": "1\n" }); run("switch", "-q", "main");
+    dated("2026-11-10", "t@example.invalid", "merge", "-q", "--no-ff", "b12", "-m", "Merge side (#12)"); // (two parents, and not the host's merge form)
+    commit("2026-11-11", "Bump x from 3 to 4 (#13)", { "tools/package-lock.json": "z\n" }, "x-dependabot[bot]@users.noreply.github.com");
+    commit("2026-11-12", "Bump x from 4 to 5 (#14)", { "tools/package-lock.json": "w\n" }, "dependabot[bot]@users.noreply.github.com");
+    commit("2026-11-13", "Merge pull request #3 from some/dependabot/x (#20)", { "src/f.js": "1\n" }); // (a title that reads as a merge's, squash-merged: it is #20, and no branch of Dependabot's)
+    process.chdir(dir); process.env.GITHUB_REPOSITORY = "some/project";
+    const read = () => mergedPulls(["AGENTS.md"], "2026-11-02").merged.map(m => `${m.number}:${m.kind}:${m.lines}`).sort((a, b) => parseInt(a) - parseInt(b)).join(" ");
+    const got = read();
+    ok(got === "5:own:3 6:sync:0 7:update:0 8:own:2 10:own:1 11:own:1 13:own:2 14:update:0 20:own:1", "squash-merged pull requests are counted by the trailing (#N), as merged ones are, each kind read from its files against its one parent, a Dependabot one by its author's address, whole or after a +, never as the tail of another", got);
+    ok(!got.split(" ").some(g => /^(1|3|9|12):/.test(g)) && mergedPulls(["AGENTS.md"]).merged.length === got.split(" ").length, "a subject with (#N) not at its end, a commit with none, a root commit and a commit of two parents that is not the host's merge form are no pull request");
+    delete process.env.GITHUB_REPOSITORY; console.error = () => {};
+    const unknown = read(); console.error = noted;
+    ok(unknown.includes("7:own:1") && unknown.includes("14:own:2"), "where the repository is not known, no squash commit counts as an update of Dependabot's, as no merge does", unknown);
+  } finally { console.error = noted; process.chdir(here); if (was === undefined) delete process.env.GITHUB_REPOSITORY; else process.env.GITHUB_REPOSITORY = was; }
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the core's measurement`);

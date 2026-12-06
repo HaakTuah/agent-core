@@ -1,7 +1,9 @@
 // Tests for the total read (scripts/read-total.mjs; tasks/cleaning.md, "A cut or a join lowers the total read"; #469):
 // on a small core held in memory, a cut that lets a kind of task read less passes the three conditions, and one that
 // makes a reader read more, that raises the sum, or that leaves a reader without a file it read fails, each saying its
-// mend, save a file the description says was never needed; a change that adds or takes out no file is no cut. And on
+// mend, save a file the description says was never needed; a change that adds or takes out no file is no cut. A
+// project's half is read beside the core's, and a split by place is held to the two halves' sum and the third
+// condition alone (#1778). And on
 // the core's own history and tree, the script runs and fails a call it does not know with its mend.
 //
 //   node tests/read-total-test.mjs
@@ -12,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
 import { FLOOR, MAKE, START } from "../scripts/reading.mjs";
-import { OPEN, candidates, conditions, cuts, tasks, total } from "../scripts/read-total.mjs";
+import { OPEN, candidates, conditions, cuts, placeOf, tasks, total } from "../scripts/read-total.mjs";
 
 let count = 0, failed = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -101,9 +103,65 @@ const ranked = candidates(memory(core), given);
 ok(ranked.length === 1 && ranked[0][0] === "tasks/screens.md" && JSON.stringify(ranked[0][1]) === JSON.stringify(["polish", "screen"]) && ranked[0][2] === 2 * Buffer.byteLength(core["tasks/screens.md"]),
   "a file two kinds of task open is a candidate, with its kinds and what the readers read of it", JSON.stringify(ranked));
 
+// (a project's half (#1778): the core's own folder, 60 rules of which the last 20 a project reads, sent there by a
+// pointer in its start's module; the split moves those 20 to a module of tasks/, the pointer with them)
+const placed = { ...core, "AGENTS.md": text("# A", "agents", 10),
+  "roles/shared/work.md": text("# W\n\nRead at the start of every task. The rules of a rule: `core-changes/rules.md`.", "work", 40),
+  "core-changes/rules.md": text("# R\n\nRead in the core by a builder of a rule: the kind `rule`.", "rules", 60) };
+const placedBefore = total(memory(placed), given), start = placedBefore.project.readers.get("in a project, the role builder, at its start");
+ok(start.files.includes("core-changes/rules.md") && !start.files.includes("AGENTS.md") && placedBefore.readers.get("the role builder, at its start").files.includes("AGENTS.md")
+  && !placedBefore.project.kinds.includes("rule") && placedBefore.kinds.includes("rule") && ![...placedBefore.project.readers.keys()].some(n => / of [0-9a-f]{7}$/.test(n)),
+  "a project's half reads the core's own folder where a file it reads sends it there, not the core's entry file, no kind the core's own folder alone names, and no merged pull request", JSON.stringify(start.files));
+const split = to => ({ ...placed, "roles/shared/work.md": text("# W\n\nRead at the start of every task.", "work", 40),
+  "core-changes/rules.md": text("# R\n\nRead in the core by a builder of a rule: the kind `rule`.", "rules", 40), [to]: text("# T\n\nRead when a rule is written: the kind `rule`.", "rules", 20, 40) });
+const afterOf = texts => { const head = total(memory(texts), given, placedBefore); return [total(memory(placed), given, head), head]; };
+const NEVER = "Never needed: `core-changes/rules.md`, for a project's readers, whose lines for a project moved to `tasks/rules.md`.";
+got = conditions(...afterOf(split("tasks/rules.md")), NEVER);
+const [splitBase, splitHead] = afterOf(split("tasks/rules.md"));
+ok(got.cut && got.split && !got.failures.length && splitHead.readers.get("a builder's task of the kind rule").opens > splitBase.readers.get("a builder's task of the kind rule").opens
+  && splitHead.sum + splitHead.project.sum < splitBase.sum + splitBase.project.sum && splitHead.sum > splitBase.sum,
+  "a split by place, a project's lines moved out of the core's own folder, passes where the two halves' sum goes down, though the core's half and a reader of it read more", got.failures.join("\n"));
+got = conditions(...afterOf(split("tasks/rules.md")));
+ok(got.split && got.failures.some(f => /in a project, the role builder, at its start no longer reads core-changes\/rules\.md/.test(f)) && said(got.failures),
+  "a split by place is still held to the third condition: a project's reader that loses a file it read fails, saying the mend", got.failures.join("\n"));
+got = conditions(...afterOf(split("core-changes/more.md")), NEVER);
+ok(got.cut && !got.split && got.failures.some(f => /a builder's task of the kind rule reads more/.test(f)),
+  "a split within one place is a cut like any, held to the second condition too", got.failures.join("\n"));
+// (the core's entry file stands in no place's folder: its lines moved to the core's own folder or to a shared one are a
+// cut held to the second condition, never a split by place)
+for (const to of ["core-changes/more.md", "tasks/more.md"]) {
+  got = conditions(...afterOf({ ...placed, "AGENTS.md": text("# A", "agents", 5), [to]: text("# M\n\nRead when a rule is written: the kind `rule`.", "agents", 5, 5) }), NEVER);
+  ok(placeOf("AGENTS.md") === "core" && got.cut && !got.split && got.failures.some(f => /a builder's task of the kind rule reads more/.test(f)),
+    `lines of the core's entry file moved to ${to} are no split by place, and the cut is held to the second condition`, got.failures.join("\n"));
+}
+
 // (the core's own: its history gives tasks with their paths, and the script runs on its tree)
 const own = tasks("HEAD", 3);
 ok(own.every(t => /^[0-9a-f]{7}$/.test(t.id) && Array.isArray(t.paths)), "the core's merged pull requests read as tasks, each with the paths it changed");
+// (a squash-merged pull request is one commit of one parent on the first-parent line, its subject ending (#N): a task as a
+// merge commit is, and the last `n` are of both kinds, not the last `n` commits; #1928)
+{
+  const dir = scratchDir("read-total-squash-");
+  const run = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const commit = (subject, name) => { fs.writeFileSync(path.join(dir, name), "x\n"); run("add", "-A"); run("commit", "-q", "-m", subject); return run("rev-parse", "HEAD").trim(); };
+  try {
+    run("init", "-q", "-b", "main");
+    commit("root", "root.txt");
+    const a = commit("Own work (#5)", "a.txt");
+    commit("Fix (#9) properly", "plain.txt");
+    commit("a commit with no number", "plain2.txt");
+    run("switch", "-q", "-c", "side"); commit("side", "side.txt"); run("switch", "-q", "main");
+    run("merge", "-q", "--no-ff", "side", "-m", "Merge pull request #11 from o/side");
+    const m = run("rev-parse", "HEAD").trim();
+    const c = commit("Another (#12)", "c.txt");
+    run("switch", "-q", "-c", "other"); commit("other", "other.txt"); run("switch", "-q", "main");
+    run("merge", "-q", "--no-ff", "other", "-m", "Merge branch 'other'");
+    const got = tasks("HEAD", 10, dir);
+    ok(got.map(t => t.id).join(" ") === [c, m, a].map(s => s.slice(0, 7)).join(" "), "squash commits and merge commits are the tasks, newest first; a commit with its number not at its end, one with none, a merge that names no pull request and the root are none", got.map(t => t.id).join(" "));
+    ok(JSON.stringify(got.map(t => t.paths)) === JSON.stringify([["c.txt"], ["side.txt"], ["a.txt"]]), "each task's paths are what it changed against its first parent", JSON.stringify(got.map(t => t.paths)));
+    ok(tasks("HEAD", 2, dir).map(t => t.id).join(" ") === [c, m].map(s => s.slice(0, 7)).join(" "), "the last n tasks are n pull requests, not n commits");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 const script = fileURLToPath(new URL("../scripts/read-total.mjs", import.meta.url));
 const line = spawnSync(process.execPath, [script, "--line"], { encoding: "utf8" });
 ok(line.status === 0 && /^The total read: [\d.]+ KB, over each role's start, each kind of task and the last \d+ merged pull requests/.test(line.stdout), "the state report's line is printed", line.stdout + line.stderr);
@@ -116,7 +174,7 @@ ok(bad.status === 1 && mended(bad.stderr) && noBase.status === 1 && mended(noBas
 // (in a project, whose copy of the core it stands in, it reads nothing, says so, and decides nothing)
 const proj = scratchDir("read-total-"), copy = path.join(proj, "core/scripts");
 fs.mkdirSync(copy, { recursive: true });
-for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
+for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
 execFileSync("git", ["init", "-q"], { cwd: proj });
 const inProject = spawnSync(process.execPath, [path.join(copy, "read-total.mjs"), "--compare", "HEAD"], { cwd: proj, encoding: "utf8" });
 fs.rmSync(proj, { recursive: true, force: true });
@@ -127,6 +185,26 @@ const folded = scratchDir("read-total-folded-");
 if (linkedAway(folded, "AGENTS.md")) {
   const said = inTime(`import { tree } from ${JSON.stringify(new URL("../scripts/read-total.mjs", import.meta.url).href)};\nconsole.log(JSON.stringify(tree(null, ${JSON.stringify(folded)}).read("AGENTS.md")));`);
   ok(said?.trim() === "null", "a link the system reads out of the tree, though its spelling stays inside, is read as no file", said ?? "stopped past its time");
+}
+
+// (a floor move the owner agreed to, #2141: a merged pull request's reader reads more only by opening the agreed topic,
+// the sum going down; nothing else gets that allowance)
+{
+  const line = i => `Line ${i} of the floor, which says what it says at some length for a reader.`;
+  const body = (from, to) => Array.from({ length: to - from }, (_, i) => line(from + i)).join("\n");
+  const TOPIC = "floor/topics/protected-files.md", PR = "the builder of abc1234", START_OF = "the role builder, at its start";
+  const reader = (files, bytes) => ({ files, bytes, opens: files.length, cost: bytes + files.length * OPEN });
+  const side = (named, readers, text, sum) => ({ named: new Set(named), read: text, readers: new Map(readers), project: { readers: new Map(), sum: 0 }, sum });
+  const base = side(["floor/security.md"], [[PR, reader(["floor/security.md"], 3000)], [START_OF, reader(["floor/security.md"], 3000)]], () => body(0, 40), 4000);
+  const head = (prRead, startBytes = 2000, topic = TOPIC) => side(["floor/security.md", topic], [[PR, prRead], [START_OF, reader(["floor/security.md"], startBytes)]], f => (f === "floor/security.md" ? body(0, 30) : body(30, 40)), 3000);
+  const opened = reader(["floor/security.md", TOPIC], 3300);
+  const rises = (got, name) => got.failures.some(f => f.includes(`${name} reads more`));
+  let got = conditions(base, head(opened), "", [TOPIC]);
+  ok(got.cut && !rises(got, PR), "a merged pull request's reader that reads more only by opening the agreed topic, new on the head, passes", got.failures.join("\n"));
+  ok(rises(conditions(base, head(opened), "", []), PR), "the same rise fails where no agreed move names that topic");
+  ok(rises(conditions(base, head(reader(["floor/security.md", TOPIC], 3300 + 5 * OPEN)), "", [TOPIC]), PR), "a rise beyond what opening the agreed topic costs fails");
+  ok(rises(conditions(base, head(opened, 5000), "", [TOPIC]), START_OF), "a role's start that reads more still fails beside the agreed topic");
+  ok(rises(conditions(base, head(reader(["floor/security.md", "tasks/other.md"], 3300), 2000, "tasks/other.md"), "", [TOPIC]), PR), "a rise by opening a topic no agreed move names fails");
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the total read`);

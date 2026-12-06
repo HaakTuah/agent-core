@@ -14,13 +14,18 @@
 // only those GitHub Actions posted count. That the head held the default branch is read from the tree, never assumed:
 // floor rule 12 lets a pull request merge without being brought up to date where users get a release.
 //
-//   node core/scripts/select.mjs [<config>] [--failed <file>] [--env <NAME>] [--passed <check>]
+// A test is seen to fail first (tasks/tests.md; #1109): where a base is told, once the selection is written, each test
+// file the pull request adds or changes is run on the base and said, by test-first.mjs, beside this file, loaded only
+// then; what it shows never fails the step. --first off leaves it out, for a job whose like runs it already.
+//
+//   node core/scripts/select.mjs [<config>] [--failed <file>] [--env <NAME>] [--passed <check>] [--first on|off]
 //       with SELECT_BASE the pull request's base (origin/main, fetched; or HEAD^1 of the merge a pull request's run
 //       checks out): prints what it selected and why; --failed names a file of the tests that failed last time, one
 //       path a line; --env appends NAME=" <test> <test> " (or NAME=all) to the file GITHUB_ENV names, for the steps
 //       that follow, or NAME=none where nothing is selected; --passed, on a push alone (no SELECT_BASE), names the check
-//       whose pass on the merged head lets the run select nothing. Reads only, but for those two files and that one question to the host; git and Node's own
-//       modules.
+//       whose pass on the merged head lets the run select nothing; --first off runs no test on the base. Reads only, but for
+//       those two files, that one question to the host and the base's runs of the tests the pull request adds or
+//       changes; git and Node's own modules.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +40,7 @@ import { git, passedWhole } from "./select-passed.mjs";
 import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
+import { andHidden } from "./hidden.mjs";
 
 class Refused extends Error {}
 const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
@@ -70,11 +76,12 @@ function said(s, total) {
 function options(rest, self) {
   const opts = {};
   for (let i = 0; i < rest.length; i += 2) {
-    if (!["--failed", "--env", "--passed"].includes(rest[i]) || rest[i + 1] === undefined) refuse(`the selection does not know ${rest.slice(i).join(" ")}`, `run node ${self} [<config>] [--failed <file>] [--env <NAME>] [--passed <check>]`);
+    if (!["--failed", "--env", "--passed", "--first"].includes(rest[i]) || rest[i + 1] === undefined) refuse(`the selection does not know ${rest.slice(i).join(" ")}`, `run node ${self} [<config>] [--failed <file>] [--env <NAME>] [--passed <check>] [--first on|off]`);
     opts[rest[i]] = rest[i + 1];
   }
   if (opts["--env"] !== undefined && !/^[A-Z_][A-Z0-9_]*$/u.test(opts["--env"])) refuse(`--env ${JSON.stringify(opts["--env"]).slice(0, 40)} is no name of a variable`, "name it in capitals, digits and _, as RUN");
   if (opts["--env"] !== undefined && !process.env.GITHUB_ENV) refuse("--env was given and GITHUB_ENV names no file", "run it as a step of a workflow, or leave --env out");
+  if (opts["--first"] !== undefined && !["on", "off"].includes(opts["--first"])) refuse(`--first ${JSON.stringify(opts["--first"]).slice(0, 40)} is neither on nor off`, "give --first on, or --first off where another job runs the tests on the base");
   if (opts["--passed"] !== undefined && !/^[\w .()/-]{1,100}$/u.test(opts["--passed"])) refuse(`--passed ${JSON.stringify(opts["--passed"]).slice(0, 40)} is no name of a check`, "name the check that gates the tests on a pull request, as its job is named, such as tests");
   return opts;
 }
@@ -124,7 +131,8 @@ async function chosen({ config, at, base, passed, select, unread }) {
 function rulesRead(named) {
   const rules = named ? null : (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
   const read = rules ? manifestRead(rules, { linked: false }) : { text: "", unread: null };
-  return { text: read.text ?? "", unread: read.unread ? rules : null };
+  // (the core's AGENTS.md with its part in the hidden place, hidden.mjs)
+  return { text: (rules === "AGENTS.md" ? andHidden(".", rules, read.text) : read.text) ?? "", unread: read.unread ? rules : null };
 }
 
 async function main(argv) {
@@ -146,7 +154,18 @@ async function main(argv) {
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
   // (nothing selected is "none", as everything is "all": a runner given an empty list would run every test)
   if (opts["--env"]) fs.appendFileSync(process.env.GITHUB_ENV, `${opts["--env"]}=${s.all ? "all" : s.none ? "none" : ` ${s.tests.join(" ")} `}\n`);
+  if (base && opts["--first"] !== "off") await firstRun(base);
   return 0;
+}
+
+// Each test file the pull request adds or changes, run on the base `base` and said, here and on the job's summary
+// (test-first.mjs): a report, so that what goes wrong in it is said and never fails the step.
+async function firstRun(base) {
+  const { firstRuns, report } = await import("./test-first.mjs");
+  let lines;
+  try { lines = await firstRuns(".", base); }
+  catch (e) { lines = [`note the tests this pull request adds or changes were not run on its base: ${String(e?.message ?? e).slice(0, 300)}`]; }
+  report(lines);
 }
 
 if (guard(import.meta.url)) {

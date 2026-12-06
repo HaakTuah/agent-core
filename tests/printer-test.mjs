@@ -2,19 +2,20 @@
 // a program's output and errors reads there as text alone, the core's own openers kept behind the run's mark alone; a file the step writes is left
 // as the program wrote it; the program's status, signal and a start that failed are passed on; checks.mjs's programs
 // and check.mjs's lines go through it; and every step of the core's workflows that runs a script of the core directly
-// runs it through the printer, as the bash grammar reads the step. Node's own modules, git, and the parser's packages
+// runs it through the printer, as the bash grammar reads the step; and that a check of the core's that fails is followed
+// by the rules it holds (#692, point 12). Node's own modules, git, and the parser's packages
 // (node scripts/install.mjs parser).
 //
 //   node tests/printer-test.mjs
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { bashCommands } from "../scripts/bash-commands.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
-import { MARK, opener } from "../scripts/guards.mjs";
+import { MARK, opener, withMark } from "../scripts/guards.mjs";
 import { opener as packagesOpener, unmarked } from "../scripts/packages.mjs";
-import { asLog, asLogLine, printedSync } from "../scripts/printer.mjs";
+import { asLog, asLogLine, failedAbove, printedSync, ruleOf } from "../scripts/printer.mjs";
 import { loadedBy, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -39,13 +40,16 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
     "the core's own opener behind the run's mark stands at a line's start, the mark taken off and the rest of its line as text; one with parameters, or behind spaces, is broken, the mark taken off a line it opens", asLogLine(`${M}::error file=a::x`, M, ""));
   ok(asLogLine("::warning::x", M, "") === ": :warning: :x" && asLogLine(`${ABOVE}::add-mask::x`, M, "") === `${ABOVE}: :add-mask: :x` && asLogLine("::notice::x", "") === ": :notice: :x" && asLogLine("::error::x") === ": :error: :x",
     "an opener with no mark, or another, is broken, and with no mark given every opener is", asLogLine("::warning::x", M, ""));
-  const alike = [undefined, M, "xyz", M.toUpperCase(), `${M}0`].every(v => {
-    if (v === undefined) delete process.env[MARK]; else process.env[MARK] = v;
-    return opener("warning") === packagesOpener("warning");
-  });
-  delete process.env[MARK];
-  ok(alike && unmarked(`${M}::warning::x`) === "::warning::x" && unmarked(`${M}x`) === `${M}x` && unmarked("::error::y") === "::error::y",
-    "packages.mjs, which runs alone, writes an opener behind the mark as guards.mjs does, and takes the mark off a line's opener alone");
+  // (the mark as the process was given it when it started, of the printer's form alone)
+  const GUARDS = JSON.stringify(pathToFileURL(path.join(root, "scripts/guards.mjs")).href);
+  const openers = [undefined, M, "xyz", M.toUpperCase(), `${M}0`].map(v => spawnSync(process.execPath, ["--input-type=module", "-e", `import { opener } from ${GUARDS}; process.stdout.write(opener("warning"));`],
+    { encoding: "utf8", env: v === undefined ? { ...process.env } : { ...process.env, [MARK]: v } }).stdout);
+  ok(openers.join("|") === `::warning::|${M}::warning::|::warning::|::warning::|::warning::`, "an opener stands behind the mark the process was given as it started, where it is of the printer's form", openers.join("|"));
+  ok(packagesOpener === opener && unmarked(`${M}::warning::x`) === "::warning::x" && unmarked(`${M}x`) === `${M}x` && unmarked("::error::y") === "::error::y",
+    "packages.mjs writes an opener as guards.mjs does, and takes the mark off a line's opener alone");
+  ok(asLogLine(`${ABOVE}::warning::x`, "", ABOVE) === ": :warning: :x" && asLogLine(`a ${ABOVE}Mend: w${ABOVE}"f"${ABOVE}`, "", ABOVE) === 'a Mend: w"f"'
+    && asLogLine(`${M}::warning::${ABOVE}x`, M, ABOVE) === `${ABOVE}::warning::x`,
+    "the mark kept from project code: below another printer, the words a program writes lose the mark above too, which it was never handed", asLogLine(`${ABOVE}::warning::x`, "", ABOVE));
   const once = asLog(`a\tb::c\r\n${M}::notice::d\n`, M, ABOVE), twice = asLog(once, ABOVE, ABOVE);
   ok(once === `a\tb: :c\n${ABOVE}::notice::d\n` && twice === once, "a tab is kept, a line's carriage return dropped, a kept opener passed on behind the mark above, and a script that prints it again changes nothing", JSON.stringify(once));
 }
@@ -97,6 +101,16 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
   const outside = printed(["node", "--input-type=module", "-e", outer]);
   ok(outside.status === 0 && /^none$/mu.test(outside.stdout) && /^: :warning: :below$/mu.test(outside.stdout) && !/^::/mu.test(outside.stdout) && !/[0-9a-f]{32}/u.test(outside.stdout),
     "a program run as one that runs outside code is given no mark, nor is what it starts, and every opener below it is broken", `${outside.stdout}\n${outside.stderr}`);
+  // (the mark kept from project code: a script of the core run through the printer holds it out of its environment, so
+  // a program it starts is handed it only where the script hands it, as to a script of the core's own)
+  const given = `import { withMark } from ${JSON.stringify(pathToFileURL(path.join(root, "scripts/guards.mjs")).href)};
+import { spawnSync } from "node:child_process";
+const probe = ["-e", "process.stdout.write(String(/^[0-9a-f]{32}$/.test(process.env.CORE_PRINTER_MARK ?? '')))"];
+const seen = [spawnSync(process.execPath, probe, { encoding: "utf8" }).stdout, spawnSync(process.execPath, probe, { encoding: "utf8", env: process.env }).stdout, spawnSync(process.execPath, probe, { encoding: "utf8", env: withMark() }).stdout];
+console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.join(" "));`;
+  const starts = printed(["node", "--input-type=module", "-e", given]);
+  ok(starts.status === 0 && starts.stdout.trim() === "true false false true", "the mark kept from project code: a script under the printer holds it out of its environment, and hands it on only where it says so", `${starts.stdout}\n${starts.stderr}`);
+  ok(withMark({ a: "1", [MARK]: M }).a === "1" && !(MARK in withMark({ [MARK]: M })), "where this process was given no mark, withMark hands none on, nor one the environment it is given holds");
 }
 
 // checks.mjs passes each program's output through it; check.mjs each line it prints
@@ -143,7 +157,7 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
    *  (`printed=(node .../scripts/printer.mjs)`). */
   const unprinted = (run, env = {}) => {
     const commands = bashCommands(run);
-    const arrays = new Set(commands.flat().map(w => /^(\w+)=\(node\s*"?(\S+)\)$/u.exec(w.text)).filter(m => m && THE_PRINTER.test(m[2].replace(/"$/u, ""))).map(m => `\${${m[1]}[@]}`));
+    const arrays = new Set(commands.flat().map(w => /^(\w+)=\(node\s*"?(\S+?)"?(?:\s*--\w+(?:-\w+)*)*\)$/u.exec(w.text)).filter(m => m && THE_PRINTER.test(m[2])).map(m => `\${${m[1]}[@]}`));
     const program = (words, i) => named(words.slice(i + 1).find(x => !x.text.startsWith("-"))?.text ?? "", env);
     return commands.filter(words => words.some((w, i) => /^(?:node|bash|sh)$/u.test(w.text) && SCRIPT.test(program(words, i))
       && !THE_PRINTER.test(program(words, i))
@@ -168,6 +182,127 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
     "each step of the core's workflows that runs a script of the core runs it through the printer (or a job that sets up no Node says why it cannot)", [...steps.unread, ...found].join("\n"));
   const preview = fs.readFileSync(path.join(root, ".github/workflows/preview.yml"), "utf8");
   ok(!/setup-node/u.test(preview), "the one workflow left out sets up no Node, as it says");
+}
+
+// a check of the core's that fails is followed by the rules it holds and what the session it stopped does; nothing else
+// is (#692, point 12; tasks/tests.md, "A check that fires names its rule, and the session it stopped says whether it fired rightly")
+{
+  const r = printed([process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root });
+  const fail = r.stderr.indexOf("FAIL"), rule = r.stderr.indexOf("The check scripts/size.mjs holds "), ask = r.stderr.indexOf("What the session scripts/size.mjs stopped does");
+  const last = r.stderr.trimEnd().split("\n").at(-1), first = r.stderr.slice(fail).split("\n")[0];
+  ok(r.status === 1 && fail >= 0 && rule > fail && ask > rule,
+    "a check of the core's that fails gives, after its failure, the rules it holds and what the session it stopped does, its status kept", r.stderr.slice(0, 600));
+  ok(last === failedAbove({ count: 1, first }) && failedAbove({ count: 0, first: "" }) === "The check's failures stand above.",
+    "the rules end with a line that repeats the failure, so a log read by its last lines still shows it", last);
+  const file = path.join(tmp, "errors.txt"), fd = fs.openSync(file, "w");
+  const toFile = spawnSync(process.execPath, [PRINTER, process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root, stdio: ["ignore", "ignore", fd] });
+  fs.closeSync(fd);
+  ok(toFile.status === 1 && /FAIL/u.test(fs.readFileSync(file, "utf8")) && !fs.readFileSync(file, "utf8").includes("The check "), "errors a file holds get no rule: the file is the program's own");
+  const other = printed([process.execPath, HOSTILE, "3"], { cwd: root }), outside = printed(["--outside", process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root });
+  ok(other.status === 3 && !other.stderr.includes("The check ") && outside.status === 1 && !outside.stderr.includes("The check "),
+    "a program that is no check of the core's, and one run as code the core did not write, give no rule");
+  ok(await ruleOf("git", ["status"], root) === "" && (await ruleOf(process.execPath, ["scripts/size.mjs"], root)).split("\n").every(l => l === asLogLine(l, "")),
+    "a step that runs no script gives none, and each line given reads as text alone");
+  const passed = printed([process.execPath, "scripts/size.mjs"], { cwd: root }), read = printed(["--read-status", process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root });
+  ok(passed.status === 0 && !passed.stderr.includes("The check ") && read.status === 1 && /FAIL/u.test(read.stderr) && !read.stderr.includes("The check "),
+    "a check that passes gives no rule, nor one whose status the step reads itself (--read-status)", `${passed.stderr.slice(0, 300)}\n${read.stderr.slice(-300)}`);
+  const nested = printed([process.execPath, PRINTER, process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root }), end = nested.stderr.trimEnd().split("\n").at(-1);
+  ok(nested.status === 1 && nested.stderr.includes("The check scripts/size.mjs holds ") && /^The check's failures stand above: 1 line said a mend, the first: FAIL\b/u.test(end),
+    "a printer below another counts its check's mends too, so its last line still repeats the failure", end);
+  const wrapped = printed([process.execPath, "scripts/shape.mjs", ".github/shape.json", "--suite", "staged", "--", process.execPath, HOSTILE, "3"], { cwd: root });
+  ok(wrapped.status !== 0 && !wrapped.stderr.includes("The check ")
+    && await ruleOf(process.execPath, ["scripts/shape.mjs", "a.json", "--suite", "b", "--", process.execPath, "scripts/size.mjs"], root) === await ruleOf(process.execPath, ["scripts/size.mjs"], root),
+    "a command a wrapper runs after \"--\" is read in the wrapper's place: a test gives none, a check of the core's its own rules", wrapped.stderr.slice(-400));
+  const own = await ruleOf(process.execPath, ["scripts/size.mjs", "--base", "b", "--", "a.md"], root);
+  ok(own !== "" && own === await ruleOf(process.execPath, ["scripts/size.mjs"], root) && await ruleOf(process.execPath, ["scripts/shape.mjs", "a.json", "--", process.execPath, "scripts/size.mjs"], root) === await ruleOf(process.execPath, ["scripts/shape.mjs"], root),
+    "a check that takes \"--\" of its own keeps its rules, and only shape.mjs with --suite is read past its \"--\"");
+  // (a reader of the errors that has gone before the rule is given: the program's status stands, not the broken pipe's)
+  const gone = path.join(tmp, "gone.mjs");
+  fs.writeFileSync(gone, `console.error("FAIL one line. Mend: none");\nprocess.exitCode = 3;\n`);
+  const code = await new Promise(resolve => {
+    const child = spawn(process.execPath, [PRINTER, process.execPath, gone], { stdio: ["ignore", "ignore", "pipe"] });
+    child.stderr.once("data", () => child.stderr.destroy());
+    child.on("close", c => resolve(c));
+  });
+  ok(code === 3, "a program's status stands when the reader of its errors has gone", code);
+  // (in a project, a slot its manifest fills is the project's text, which a pull request can change)
+  const project = scratchDir("printer-project-");
+  fs.writeFileSync(path.join(project, "core-manifest.md"), `# Core manifest\n\nCore: x at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *size marks* | ::error::forged ##[group]g a Mend: x then Mend: y |\n`);
+  const given = await ruleOf(process.execPath, ["core/scripts/size.mjs"], project);
+  let fields = 0;
+  given.split("\n").forEach(l => asLogLine(l, M, "", () => { fields++; }));
+  ok(given.includes(": :error: :forged # #[group]g a Mend: x then Mend: y") && !commandIn(given) && fields === 0,
+    "a slot a project fills with workflow commands and mends' markers is given as text alone, and a printer above finds no mend in it", given.slice(0, 300));
+}
+
+// a step that reads a printed check's status itself passes --read-status, so no rule follows a failure that fails no
+// pull request; save those listed, whose failure is one (#692, point 12)
+{
+  // (the steps, by workflow and name, that test a printed check's status where its failure fails the pull request, each
+  // with how)
+  const DRAFT = "in a draft its failure is reported in the log and on the pull request, which it fails once marked ready";
+  const FAILS = {
+    "own-description.yml#The description has its parts, and where the rules change, what holds the change and what it asks": DRAFT,
+    "own-description.yml#A pull request that changes the queue takes out the lines of closed issues (scripts/queue.mjs)": DRAFT,
+    "tests.yml#The staged cases, each read as set, kept and broken; what is due, and when they hold a release": "a staged case's failure is counted and fails the job at its end",
+  };
+  const AT = String.raw`(?:node\s+\S*?scripts/printer\.mjs"?|"\$\{(\w+)\[@\]\}")((?:\s+--[\w-]+)*)\s+(?:node|bash)\s+\S*?scripts/[\w.-]+\.(?:mjs|sh)`;
+  /** Each line of a step's run, its lines joined where a backslash ends one, that runs a script of the core through the
+   *  printer (directly, or by an array filled with it) and tests its status (in an if, elif, while or until condition,
+   *  or followed by "||" or "&&"), with neither --read-status nor its errors sent to a file. */
+  const unread = run => {
+    const filled = new Map([...run.matchAll(/(\w+)=\(node\s+\S*?scripts\/printer\.mjs"?((?:\s+--[\w-]+)*)\)/gu)].map(m => [m[1], m[2]]));
+    return run.replace(/\\\n/gu, " ").split("\n").filter(line => [...line.matchAll(new RegExp(AT, "gu"))].some(m => {
+      if (m[1] && !filled.has(m[1])) return false;
+      if (/--read-status/u.test(`${m[1] ? filled.get(m[1]) : ""}${m[2]}`)) return false;
+      const before = line.slice(0, m.index), after = line.slice(m.index + m[0].length).split(/;|\bthen\b/u)[0];
+      if (/(?:^|\s)2>\s*[^&\s]|>\s*\S+\s+2>&1/u.test(after)) return false;
+      return /\b(?:if|elif|while|until)\s[^;]*$/u.test(before) || /\|\||&&/u.test(after);
+    })).map(l => l.trim());
+  };
+  ok(unread('if ! node "$C"scripts/printer.mjs node "$C"scripts/x.mjs; then echo; fi').length === 1 && unread('p=(node "$R/scripts/printer.mjs")\nif h=$(timeout 9 "${p[@]}" node "$R/scripts/x.mjs" \\\n  a) && [ -n "$h" ]; then :; fi').length === 1
+    && unread('node scripts/printer.mjs node scripts/x.mjs || failed=1').length === 1 && unread('p=(node "$R/scripts/printer.mjs")\nif [ -f a ] && "${p[@]}" node "$R/scripts/x.mjs" > f; then :; fi').length === 1,
+    "the reader: a printed check in a condition, behind an array, across a continued line, or followed by || is found");
+  ok(!unread('p=(node "$R/scripts/printer.mjs" --read-status)\nif ! "${p[@]}" node "$R/scripts/x.mjs"; then :; fi').length && !unread('if ! node scripts/printer.mjs --read-status node scripts/x.mjs; then :; fi').length
+    && !unread('if (cd d && node scripts/printer.mjs node scripts/x.mjs > f 2>&1); then :; fi').length && !unread('if [ -f a ]; then node scripts/printer.mjs node scripts/x.mjs; fi').length
+    && !unread('x=$(node scripts/printer.mjs node scripts/x.mjs)').length && !unread('p=(node "$R/scripts/printer.mjs")\nif jq . f | "${p[@]}" cat; then :; fi').length
+    && !unread('q=(node x)\nif "${q[@]}" node "$R/scripts/x.mjs"; then :; fi').length,
+    "  but not one with --read-status, by its array or its own, one whose errors go to a file, one after a condition, an assignment under bash -e, a program that is no script, nor an array not filled with the printer");
+  const found = [], seen = new Set();
+  for (const file of fs.readdirSync(path.join(root, ".github/workflows")).filter(f => /\.ya?ml$/u.test(f)).sort()) {
+    const workflow = parseYaml(fs.readFileSync(path.join(root, ".github/workflows", file), "utf8"));
+    for (const [id, job] of Object.entries(workflow.jobs ?? {})) for (const step of job.steps ?? []) {
+      if (typeof step.run !== "string") continue;
+      const key = `${file}#${step.name}`;
+      for (const line of unread(step.run)) if (FAILS[key]) seen.add(key); else found.push(`${key} (${id}): ${line.slice(0, 200)}`);
+    }
+  }
+  ok(!found.length && Object.keys(FAILS).every(f => seen.has(f)),
+    "each step of the core's workflows that tests a printed check's status passes --read-status, save those listed, whose failure fails the pull request, each of which still has one", [...found, ...Object.keys(FAILS).filter(f => !seen.has(f)).map(f => `${f}: listed, but none found`)].join("\n"));
+  // (a printer from before the flag, as a project's copy is until the sync that brings it, reads it as the program to
+  // run: each step that fills an array with it drops it there, run here against both printers)
+  const old = path.join(tmp, "old-root"), now = path.join(tmp, "new-root");
+  for (const [dir, text] of [[old, "// a printer that takes no flags\n"], [now, "// takes --read-status\n"]]) {
+    fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "scripts/printer.mjs"), text);
+  }
+  const unguarded = [];
+  let arrays = 0;
+  for (const file of fs.readdirSync(path.join(root, ".github/workflows")).filter(f => /\.ya?ml$/u.test(f)).sort()) {
+    const workflow = parseYaml(fs.readFileSync(path.join(root, ".github/workflows", file), "utf8"));
+    for (const [id, job] of Object.entries(workflow.jobs ?? {})) for (const step of job.steps ?? []) {
+      if (typeof step.run !== "string") continue;
+      const lines = step.run.split("\n");
+      for (const line of lines) for (const m of line.matchAll(/(\w+)=\(node\s+\S*?scripts\/printer\.mjs"?\s+--read-status\)/gu)) {
+        arrays++;
+        const guard = lines.find(l => l.trim() === `grep -qF -e --read-status "$ROOT/scripts/printer.mjs" 2> /dev/null || unset '${m[1]}[2]'`);
+        const got = [old, now].map(dir => spawnSync("bash", ["-c", `set -euo pipefail; here="$ROOT" printed=() answered=()\n${line}\n${guard ?? ""}\nprintf '%s\\n' "\${${m[1]}[@]}"`],
+          { env: { ...process.env, ROOT: dir }, encoding: "utf8" }).stdout.trim().split("\n"));
+        if (!guard || got[0].length !== 2 || got[1].at(-1) !== "--read-status") unguarded.push(`${file} ${id}: ${m[1]}: ${JSON.stringify(got)}`);
+      }
+    }
+  }
+  ok(arrays >= 3 && !unguarded.length, "each step drops --read-status where the default branch's printer does not take it, and keeps it where it does", unguarded.join("\n"));
 }
 
 done("the printer");

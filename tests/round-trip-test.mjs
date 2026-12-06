@@ -19,6 +19,7 @@ import { markdownReader } from "../scripts/markdown.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { ownerOf } from "../scripts/releases.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
+import { PAGE, PARTS, pageFaults, pageOf } from "../scripts/outline.mjs";
 import { npmWithCache, root, scratch, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { parseBaseline, parseConfig } from "../scripts/shape.mjs";
 import { KIT_CONFIGS, call, configs, project } from "../scripts/steps.mjs";
@@ -29,7 +30,7 @@ const { ok, done } = tally();
 // ---- the list: each script that writes a file, and where its round trip stands ----
 // `here`: this test; else the test that holds it. Each is read back by the reader named.
 const WRITERS = {
-  "init.mjs": ["here", "the starter kit's files, read by the YAML, Markdown and JSON readers, the manifest's, the configs', the one process and the fresh comparison"],
+  "init.mjs": ["here", "the starter kit's files, read by the YAML, Markdown and JSON readers, the manifest's, the configs', outline.mjs's of the purpose page, the one process and the fresh comparison"],
   "converge.mjs": ["here", "the one process's files, the kit's as it renders them, which its own plan reads back as nothing to write"],
   "sync.mjs": ["here", "the manifest's Core: line and the calls' pins, read by the manifest's reader and the calls' reader"],
   "copies.mjs": ["here", "the copies baseline, read by the copies check"],
@@ -51,24 +52,31 @@ const WRITERS = {
 // The scripts that write a file no reader of the core reads in a project, each with why.
 const ELSEWHERE = {
   "agent-tools-scratch.mjs": "a scratch project for a test", "releases-scratch.mjs": "a test's scratch core", "stage-helpers.mjs": "a test's stage", "steps-kit.mjs": "a test's kit project",
-  "licence-scan-stage.mjs": "a test's stage", "nuget-gate-scratch.mjs": "a test's scratch project", "scratch-core.mjs": "a test's scratch folders", "reading-scratch.mjs": "a test's scratch project", "holders-scratch.mjs": "a test's scratch project", "scratch-shallow.mjs": "a test's scratch history", "twice-scratch.mjs": "a test's scratch project", "core-path-scratch.mjs": "a test's scratch checkouts",
+  "licence-scan-stage.mjs": "a test's stage", "nuget-gate-scratch.mjs": "a test's scratch project", "scratch-core.mjs": "a test's scratch folders",  "before-ready-scratch.mjs": "a test's scratch repositories", "reading-scratch.mjs": "a test's scratch project", "holders-scratch.mjs": "a test's scratch project", "scratch-shallow.mjs": "a test's scratch history", "twice-scratch.mjs": "a test's scratch project", "core-path-scratch.mjs": "a test's scratch checkouts",
   "check.mjs": "the verdicts, to a file outside every repository, read by release-trial.mjs in the core",
+  "own-skills.mjs": "the core's own skills, in the core's repository alone; a project's, the one process writes",
+  "model-check.mjs": "a check's measure beside it, in the core's repository alone, read back by the runner itself",
   "checks.mjs": "a job's output (GITHUB_OUTPUT)", "install.mjs": "a job's environment (GITHUB_ENV)", "select.mjs": "a job's output",
   "tests-parts.mjs": "a job's output", "printer.mjs": "a check's own mends, to the file CORE_MENDS names for a run by hand", "lookup.mjs": "a job's summary", "look.mjs": "a job's output and summary",
   "workflow-run.mjs": "a workflow's run for a test, into its scratch folder", "workflow-install.mjs": "an install set aside for a test's runner",
   "code-scan.mjs": "a scan's files in a temporary folder", "hostile.mjs": "files in a temporary folder", "links.mjs": "a temporary folder",
   "workflows.mjs": "a temporary folder", "pure-sync.mjs": "the base it renders, in a temporary folder",
+  "types.mjs": "Pyright's config of the check's own, in a temporary folder removed after the run",
   "toolchain.mjs": "a toolchain for a release's trial, in a folder under the home folder outside every repository",
   "core-moved.mjs": "an issue's text, handed to gh", "helper-call.mjs": "a helper's mark, read by nothing of a project's", "tool-hooks.mjs": "a session's marks, in a private folder outside every repository, read by itself alone",
   "lint.mjs": "its own baseline, which the core's check alone reads: a project holds no linter",
   "unused.mjs": "its own baseline, which the core's check alone reads, and a copy of the folders knip reads, in a temporary folder: a project holds no knip",
-  "mutate.mjs": "a mutation run's files", "bug-fails-first.mjs": "a job's output, and a pull request's tests in a copy of its base, in a temporary folder", "stryker.mjs": "a mutation run's config and report", "stryker-plugin.mjs": "a mutation run's report",
+  "mutate.mjs": "a mutation run's files", "bug-fails-first.mjs": "a job's output, and a pull request's tests in a copy of its base, in a temporary folder", "test-first.mjs": "a job's summary, and a pull request's tests in a copy of its base, in a temporary folder", "stryker.mjs": "a mutation run's config and report", "stryker-plugin.mjs": "a mutation run's report",
   "npm-once.mjs": "a program fetched to a cache", "nuget-fetch.mjs": "a program fetched to a cache", "session-cost.mjs": "its own part of a session's cost", "before-ready.mjs": "a step and a description in a temporary folder, for the checks it runs",
   "code-shape.mjs": "the JSON asked for with --json", "pruning.mjs": "the core's own record of a pruning", "pruning-record.mjs": "the core's own record of a pruning",
   "staged.mjs": "the core's own record of the staged cases", "security-review-record.mjs": "the core's own record of reviews",
   "release-trial.mjs": "the core's own record of a release's trial",
   "evidence.mjs": "the core's own evidence page, which its own check alone reads",
   "daily-try.mjs": "its clones, logs and counts, in a folder of the runner's outside every repository",
+  "replay.mjs": "a replay's or a queue line's copy, brief, record and setup's commit, and the staged cases' clone of a setup, each in a new folder under the temporary folder outside every repository, read by replay-read.mjs and the trial's own runs alone",
+  "replay-read.mjs": "the blind packets and their key, in the replays' folder outside every repository, read by itself alone",
+  "replay-start.mjs": "a setup's change committed in a replay's copy, and the start made again in a folder of its own under the temporary folder, removed after, read by replay-read.mjs alone",
+  "replay-run.mjs": "two empty settings files in a run's own home in the temporary folder, given to npm and removed after the run",
 };
 // (and every staged case, which writes its scratch project: scripts/staged/)
 const STAGED = "staged/";
@@ -93,7 +101,7 @@ const md = await markdownReader();
 const CASES = [
   { args: ["--name", "An npm project", "--npm", "."] },
   { args: ["--name", "A game (the 2nd), its packages in a folder", "--npm", "web", "--game", "--pages", "Build (web)", "--versions"] },
-  { args: ["--name", "A private .NET project", "--nuget", ".", "--private"], crlf: true },
+  { args: ["--name", "A private .NET project", "--nuget", ".", "--private", "--outline"], crlf: true },
 ];
 const fenced = text => { let inFence = false; return text.split("\n").map(l => { if (/^ {0,3}(```|~~~)/u.test(l)) { inFence = !inFence; return null; } return inFence ? null : l; }); };
 const headsOf = text => fenced(text.replace(/\r\n/g, "\n")).flatMap(l => { const m = l !== null && /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u.exec(l); return m ? [`${m[1].length} ${m[2]}`] : []; });
@@ -175,6 +183,14 @@ for (const c of CASES) {
   const all = ["tasks", "roles/shared", "tools"].flatMap(d => fs.readdirSync(path.join(core, d)).filter(n => n.endsWith(".md")));
   ok(o.game ? taken === "all" : taken instanceof Set && !taken.has("game-design.md") && [...taken].every(n => all.includes(n)) && taken.has("cleaning.md"),
     `  the modules it takes read as written`, taken instanceof Set ? [...taken].join(" ") : String(taken));
+
+  // the *purpose page* of a project that starts from an outline (#1867, point 2): found where the manifest's reading
+  // names it, and read by outline.mjs with each of its headings found and nothing yet under any
+  if (o.outline) {
+    const said = pageFaults(held.read(pageOf(held.manifest)), PAGE);
+    ok(pageOf(held.manifest) === PAGE && PARTS.every(part => said.some(f => f.includes(`has nothing under "${part}"`))) && !said.some(f => f.includes("has no heading")),
+      `${o.name}: the purpose page is read by outline.mjs, each heading found`, said.join("\n"));
+  }
 
   // the one process and the fresh comparison: the kit's text read back as their own
   const { kit } = kits(held, null, k);

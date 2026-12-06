@@ -1,5 +1,6 @@
 // Tests the check that the core takes each of its own modules or gives its reason (own-modules.mjs), on small texts of
-// AGENTS.md made here, and then on the core's own: its tests workflow runs this on every pull request here. Reads only;
+// AGENTS.md made here, the hidden place's part of them among them (#692, point 13's plan, step 4), and then on the
+// core's own: its tests workflow runs this on every pull request here. Reads only;
 // Node's own modules.
 //
 //   node tests/own-modules-test.mjs
@@ -64,8 +65,17 @@ try {
   fs.writeFileSync(path.join(made, "AGENTS.md"), agents("@tasks/a.md."));
   const bad = report(made);
   ok(bad.status === 1 && bad.out.length === 0 && bad.err.length === 1 && bad.err[0].startsWith("FAIL: ") && bad.err[0].includes("roles/shared/c.md is neither taken") && mended(bad.err.join("\n")), `a module neither taken nor given a reason fails, saying its mend: ${bad.err}`);
+  // (the hidden place, #692 point 13's plan, step 4: AGENTS.md's section and a module a trial's setup moved there are
+  // read where they stood)
+  stand("hidden/roles/shared", "d.md");
+  fs.writeFileSync(path.join(made, "AGENTS.md"), "@floor/security.md\n");
+  fs.writeFileSync(path.join(made, "hidden", "AGENTS.md"), agents("@tasks/a.md, `roles/shared/c.md` and `roles/shared/d.md`."));
+  const moved = report(made);
+  ok(moved.status === 0 && moved.out.join() === "each of the 3 modules is taken here, or given its reason", `AGENTS.md's section and a module moved to the hidden place are read where they stood: ${moved.out}${moved.err}`);
   fs.rmSync(path.join(made, "tools"), { recursive: true });
   ok(report(made).status === 1 && report(made).err[0].includes("could not be read"), "a folder of the modules that is not there fails, saying so");
+  stand("hidden/tools");
+  ok(report(made).status === 0, "unless it stands in the hidden place");
 } finally { fs.rmSync(made, { recursive: true, force: true }); }
 
 console.log(`${count - failed} of ${count} passed`);

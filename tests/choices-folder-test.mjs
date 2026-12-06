@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { LINK, baseRecords, checkOf } from "../scripts/choices-check.mjs";
 import { look } from "../scripts/choices-look.mjs";
 import { MOST, POINTER, parse, records, wholeOf } from "../scripts/choices-records.mjs";
+import { rulesOf } from "../scripts/dose.mjs";
 import { PART, folderFaults } from "../scripts/choices-folder.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -114,7 +115,7 @@ let link = true;
   fs.rmSync(dir, { recursive: true, force: true });
 }
 // the core's own records: the form holds, and the folder is read in the order of its files' names as the file stood before
-ok(folderFaults("CHOICES.md", path.join(here, "..")).length === 0 && parse(records(fs.readFileSync(path.join(here, "..", "AGENTS.md"), "utf8"), path.join(here, "..")).text ?? "").records.length > 0,
+ok(folderFaults("CHOICES.md", path.join(here, "..")).length === 0 && parse(records(rulesOf(null, path.join(here, "..")).rules, path.join(here, "..")).text ?? "").records.length > 0,
   `the core's records stand in a file each, none in CHOICES.md itself${folderFaults("CHOICES.md", path.join(here, "..")).map(f => `\n     ${f}`).join("")}`);
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;

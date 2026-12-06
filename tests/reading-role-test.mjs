@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { importedBy, FLOOR, FLOOR_WHEN, calledByPaths, coreAt, kindsOf, leftOut, library, ownOf, ownPaths, reading, taken, asked } from "../scripts/reading.mjs";
+import { importedBy, FLOOR, FLOOR_WHEN, HERE, THERE, calledByPaths, coreAt, kindsOf, leftOut, library, ownOf, ownPaths, reading, taken, asked, whenOf } from "../scripts/reading.mjs";
 import { eq, file, lib, own, run } from "../scripts/reading-scratch.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
 
@@ -58,6 +58,12 @@ ok(eq([...leftOut(listOf)], ["games.md"]) && eq([...leftOut("Floor: whole. Modul
   "a module is left out where the manifest's list does not name it and its \"Not taken:\" does; with \"all\", or a line that cannot be read, none is");
 ok(eq(files(reading(taken(lib, leftOut(listOf)), { role: "builder", kinds: ["polish"] })), ["tasks/screens.md"]) && eq(calledByPaths(taken(lib, leftOut(listOf)), ["a/site.css"], own).map(c => c.file), ["tasks/screens.md"]) && eq(reading(taken(lib, leftOut(listOf)), { role: "builder" }).start, reading(lib, { role: "builder" }).start),
   "so a kind or a path calls only the modules the project takes, and the start is the same");
+// (a project's own place, THERE, read in a project alone as HERE is in the core alone; a file there goes with the module
+// whose name it shares; #692, point 2)
+const placed = { roles: lib.roles, modules: { ...lib.modules, [`${THERE}/updates.md`]: whenOf("# U\n\nRead when a project takes an update: the kind `update`.\n"), [`${HERE}/updates.md`]: whenOf("# U\n\nRead in the core by a builder of an update: the kind `update`.\n") } };
+const updates = (out, prefix) => files(reading(taken(placed, out, prefix), { role: "builder", kinds: ["update"] })).filter(f => f.endsWith("/updates.md") && !f.startsWith("tasks/"));
+ok(eq(updates(new Set(), ""), [`${HERE}/updates.md`]) && eq(updates(new Set(), "core/"), [`${THERE}/updates.md`]) && eq(updates(new Set(["updates.md"]), "core/"), []),
+  "a project's own place is read in a project and not in the core, the core's own folder the other way round, and a project that leaves a module out leaves out its file there too");
 
 ok(eq([...kindsOf(lib).keys()].filter(k => !Object.values(FLOOR_WHEN).some(f => f.kinds.includes(k))), ["polish", "review", "screen", "update", "workflow"]) && eq(kindsOf(lib).get("update"), ["tasks/updates.md", "floor/topics/workflows.md"]), "the kinds are those the modules name, each with its files");
 

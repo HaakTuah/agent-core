@@ -48,8 +48,9 @@ export const entries = text => String(text ?? "").split("\n").map(l => l.replace
 // another field's text), and its entry, of the same name, stays in the notes but leaves the report a sync prints. A set
 // of their lines; empty where the commit holds no such step or cannot be read.
 export const QUIET = 'asks: "nothing"';
-// (at a line's start or after a { or a comma, so a line break that JavaScript reads as a line's start is read once)
-export const quiet = text => /^(?!\s*\/\/)(?:[^\n]*?[{,])?\s*asks:\s*"nothing"\s*(?:,|\}|$)/mu.test(String(text ?? ""));
+// (at a line's start or after a { or a comma on it, a line begun by a line feed alone, so that no start reads on past the
+// next)
+export const quiet = text => /(?<![^\n])(?![^\S\n]*\/\/)(?:[^\n]*?[{,]\s*|[^\S\n]*)asks:\s*"nothing"\s*(?:,|\}|$)/mu.test(String(text ?? ""));
 export function quietAt(rev, run) {
   let names;
   try { names = run(["ls-tree", "--name-only", `${rev}:scripts/steps`]).split("\n").filter(f => f.endsWith(".mjs")); } catch { return new Set(); }

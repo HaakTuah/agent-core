@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RECORD, due, main, record, said } from "../scripts/core-reading.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { ROOT, rulesAt, takenRules, rules } from "../scripts/rules.mjs";
+import { ROOT, rulesAt, rulesWithHidden, takenRules, rules } from "../scripts/rules.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -32,8 +32,9 @@ const repository = (commits, names = {}) => {
     }
     if (command === "ls-tree") {
       asked.list++;
-      const files = Object.keys(commits[rest.find(a => commits[a])]);
-      return rest.includes("AGENTS.md") ? files.filter(f => f === "AGENTS.md").join("\n") : files.filter(f => f !== "AGENTS.md").join("\n");
+      // (each file a path after "--" names, itself or a folder above it, as git lists them)
+      const files = Object.keys(commits[rest.find(a => commits[a])]), specs = rest.slice(rest.indexOf("--") + 1);
+      return files.filter(f => specs.some(s => f === s || f.startsWith(`${s}/`))).join("\n");
     }
     if (command === "show") { asked.show++; const [id, file] = rest[0].split(":"); return commits[id][file]; }
     throw new Error(`unexpected ${args.join(" ")}`);
@@ -70,6 +71,56 @@ const commits = {
   const { git } = repository(commits);
   ok(leads(rulesAt("/r3", B, { git })) === "Rule one,Rule two" && leads(rulesAt("/r3", B, { git, agents: true })) === "Own rule,Rule one,Rule two" && leads(rulesAt("/r3", B, { git })) === "Rule one,Rule two",
     "a commit asked with its AGENTS.md and without are each their own");
+}
+{
+  // (the hidden place, #692 point 13's plan, step 4: a rule moved there is read under its old file, after the file's
+  // own rules, and a file standing there alone is read too)
+  const D = ID("d");
+  const { git } = repository({ [D]: { [one]: "- **Rule one.** Its text.\n", [`hidden/${one}`]: "- **Rule two.** Moved.\n", "hidden/tasks/b.md": "- **Rule four.** Only there.\n", "hidden/AGENTS.md": "- **Own rule.** Moved too.\n" } });
+  const read = rulesAt("/r7", D, { git, agents: true });
+  ok(read.map(r => r.key).join() === "AGENTS.md: Own rule,tasks/a.md: Rule one,tasks/a.md: Rule two,tasks/b.md: Rule four" && read[1].text === "- **Rule one.** Its text.",
+    `a commit's hidden place is read under each rule's old key, each part apart: ${read.map(r => r.key)}`);
+}
+{
+  const made = scratchDir("rules-hidden-test-");
+  try {
+    const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true }); fs.writeFileSync(path.join(made, f), t); };
+    put("AGENTS.md", "@floor/security.md\n"); put("hidden/AGENTS.md", "- **Own rule.** Moved.\n");
+    put("tasks/a.md", "- **Rule one.** Its text,\n  wrapped.\n"); put("hidden/tasks/a.md", "  and not run on.\n- **Rule two.** Moved.\n");
+    put("hidden/tools/c.md", "**Rule five.** Only there.\n");
+    const keys = rules(made, { agents: true }).map(r => r.key).join();
+    ok(keys === "AGENTS.md: Own rule,tasks/a.md: Rule one,tasks/a.md: Rule two,tools/c.md: Rule five" && rules(made)[0].text === "- **Rule one.** Its text,\n  wrapped.",
+      `a folder's hidden place is read the same way, and a rule never runs on into the hidden part: ${keys}`);
+  } finally { fs.rmSync(made, { recursive: true, force: true }); }
+}
+{
+  // (an item moved to the hidden place out of a rule left in its file, under the line that says where it stood, is put
+  // back there: each rule's text, its parent's too, as before the move, in a folder and at a commit alike)
+  const before = "1. **Parent.** Opens.\n   - **Child one.** a,\n     more.\n   - **Child two.** b.\n   - plain c.\n2. **Next.** z.\n";
+  const after = "1. **Parent.** Opens.\n   - plain c.\n2. **Next.** z.\n";
+  const moved = "- **Rule four.** Apart.\n<!-- under \"Parent\", line 4 -->\n   - **Child two.** b.\n<!-- under \"Parent\", line 2 -->\n   - **Child one.** a,\n     more.\n<!-- under \"Gone\", line 2 -->\n   - **Orphan.** o.\n";
+  const made = scratchDir("rules-hidden-item-test-");
+  try {
+    const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true }); fs.writeFileSync(path.join(made, f), t); };
+    put("tasks/b.md", before); const was = rules(made);
+    put("tasks/b.md", after); put("hidden/tasks/b.md", moved);
+    const { git } = repository({ [ID("e")]: { "tasks/b.md": after, "hidden/tasks/b.md": moved } });
+    for (const [where, now] of [["a folder", rules(made)], ["a commit", rulesAt("/r8", ID("e"), { git })]]) {
+      const text = new Map(now.map(r => [r.key, r.text]));
+      ok(was.every(r => text.get(r.key) === r.text) && now.map(r => r.lead).join() === "Parent,Child one,Child two,Next,Rule four,Orphan",
+        `${where}: a hidden item is back in its parent's text where it stood, one whose parent stands nowhere read apart: ${now.map(r => r.lead)}`);
+    }
+  } finally { fs.rmSync(made, { recursive: true, force: true }); }
+}
+{
+  // (a last item that stood after a blank line goes back where it stood, the parent's lines bounding its line as they
+  // stand, blank lines kept: #2136)
+  const before = "1. **Parent.** Opens.\n\n   - **Child.** a.\n2. **Next.** z.\n";
+  const after = "1. **Parent.** Opens.\n\n2. **Next.** z.\n";
+  const moved = "<!-- under \"Parent\", line 3 -->\n   - **Child.** a.\n";
+  const was = rulesWithHidden("tasks/b.md", before, null), now = rulesWithHidden("tasks/b.md", after, moved);
+  ok(was.map(r => r.lead).join() === "Parent,Child,Next" && now.map(r => r.lead).join() === "Parent,Child,Next" && was.every((r, i) => r.text === now[i].text),
+    `a last item that stood after a blank line is back in its parent's text: ${now.map(r => r.lead)}`);
 }
 {
   const other = repository({ [A]: { [one]: "- **Elsewhere.** Another repository, the same id.\n" } });
@@ -136,7 +187,7 @@ const commits = {
   fs.rmSync(path.join(here, RECORD));
   let canLink = true;
   try { fs.symlinkSync(outside, path.join(here, RECORD)); } catch { canLink = false; }
-  if (!canLink) console.log("skip the links: this machine lets the test make none");
+  if (!canLink) console.log("not run: the links: this machine lets the test make none");
   else {
   let refused = "";
   try { main(["--recorded"], here); } catch (e) { refused = e.message; }

@@ -15,9 +15,18 @@ GitHub Copilot cloud agent", "Using Copilot in the cloud on GitHub", "Hooks for 
 hooks reference", read on 18 November 2026, until it has passed the staged cases: `tasks/tools.md`):
 - **What it reads:** the nearest `AGENTS.md` in the folders it works in, so it needs no entry file; its documentation
   names no way to pull a file in, so it opens each file that names itself (`tools/other-builders.md`).
+- **Skills:** .github/skills, .claude/skills and .agents/skills (its page "About agent skills", read on 30 November
+  2026), so it finds each of the starter kit's skills (`tasks/tools.md`, "Each tool loads what a task needs") in two
+  folders, of one name and one text; what it does with one name in two, its documentation does not say, and this point is
+  read again when it does.
 - **Handed a task:** on GitHub, the brief as the first message of a conversation started from an issue an owner filed
   or from the Copilot panel; it reads the issue's thread too, which is data and never the task (floor rule 4). It works
   on one branch and opens one pull request for the task, under its bot's login (`Copilot`; its app,
   `copilot-swe-agent`), by which `scripts/tools-read.mjs` counts it as built by Copilot (`scripts/tool-bots.json`).
 - **Hooks:** repository hooks in `.github/hooks/*.json`, at a session's start and end among others; the starter kit
   writes none yet (#682).
+- *Condenses at:* not stated for its cloud agent, which condenses (its command line at about 80% of the context
+  window), and no setting for the point is named. Its hook before a condense only notifies, none runs after one, and
+  its start hook runs once a job in the cloud, so none gives the hand-off again. Its pages "Managing context for GitHub
+  Copilot", "GitHub Copilot hooks reference" and "GitHub Copilot CLI command reference" (docs.github.com), read on
+  5 December 2026.

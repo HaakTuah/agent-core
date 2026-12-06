@@ -10,9 +10,11 @@
 // Each install, in REGISTRIES, with its lock file and the command that installs it; npm's first, installed where none
 // is named. One a check needs alone (a large engine, say) is named by that check's job: `install.mjs <name>`. The
 // parser's (parser.mjs), whose grammars' packages carry far more than a reader runs, is so: in .packages/parser/, named
-// by the jobs that read another language on the parser (#719); `all` names every one, as the sync and the starter kit
-// install them. PyPI's, the code scan's engine alone (#546), is named by the scan's own step and never by `all`: from
-// .packages/requirements.txt into .packages/pypi/.
+// by the jobs that read another language on the parser (#719); `all` names every one but the type checkers' (EVERY in
+// packages.mjs), as the sync and the starter kit install them. The type checkers', in .packages/types/, are named by
+// the jobs that run the type check alone: the core's own, and the copies check's in a project that holds a config of
+// it, .github/types.json or Python's .github/types-python.json (core.yml and copies.yml; #1110). PyPI's, the code scan's engine alone (#546), is named by the scan's own step
+// and never by `all`: from .packages/requirements.txt into .packages/pypi/.
 //
 //   node core/scripts/install.mjs [<name> ... | all]      (in the core's own repository: node scripts/install.mjs)
 import { spawnSync } from "node:child_process";
@@ -21,7 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { npmIgnores, npmReadsAll, npmVersion } from "./npm-reads.mjs";
 import { noSignInWhole, opener, parseBounded } from "./guards.mjs";
-import { INSTALLS, lockFaults, npmrcOthers } from "./packages.mjs";
+import { EVERY, INSTALLS, lockFaults, npmrcOthers } from "./packages.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { guardedEnv, guardProcess } from "./revision.mjs";
@@ -90,7 +92,7 @@ function refusal(name) {
   // (what the package list and lock file hold, read before npm runs: the npm that comes with the least Node fetches
   // whatever source a spec names, and runs its prepare script, whatever setting says otherwise)
   let faults;
-  try { faults = lockFaults(JSON.parse(readOwn(at("package.json"), { root })), JSON.parse(readOwn(at("package-lock.json"), { root, bound: LOCK_MAX })), { overrides: name === "mutation", platforms: name === "lint" || name === "unused" }); }
+  try { faults = lockFaults(JSON.parse(readOwn(at("package.json"), { root })), JSON.parse(readOwn(at("package-lock.json"), { root, bound: LOCK_MAX })), { overrides: name === "mutation", platforms: name === "lint" || name === "unused" || name === "types" }); }
   catch (e) { faults = [`${lock} or ${own}/package.json cannot be read`]; }
   if (faults.length) return ownMend`${noSignInWhole(faults[0])}${faults.length > 1 ? `, and ${faults.length - 1} more` : ""}. Mend: write the package list and lock file as npm's own install from its registry writes them, with no other source`;
   const stray = strays(dir, at);
@@ -116,7 +118,7 @@ function npmrcRefusal(at) {
 // retry, in Python's words, of a connection it could not make or a read that timed out, where pip refused no wheel for
 // its hash, since a retry that later got through ends in another failure.
 const NPM_UNANSWERED = /^npm (?:ERR!|error) code (?:ETIMEDOUT|ESOCKETTIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|E5\d\d)$/mu;
-const PIP_UNANSWERED = /^WARNING: Retrying \(Retry\([^)]*\)\) after connection broken by '(?:NewConnectionError|ConnectTimeoutError|ReadTimeoutError|ProtocolError)\(/mu;
+const PIP_UNANSWERED = /^WARNING: Retrying \(Retry\([^)\n\r\u2028\u2029]*\)\) after connection broken by '(?:NewConnectionError|ConnectTimeoutError|ReadTimeoutError|ProtocolError)\(/mu;
 const PIP_REFUSED = /^ERROR: THESE PACKAGES DO NOT MATCH THE HASHES/mu;
 const unanswered = text => NPM_UNANSWERED.test(String(text ?? "")) || (PIP_UNANSWERED.test(String(text ?? "")) && !PIP_REFUSED.test(String(text ?? "")));
 
@@ -132,9 +134,9 @@ function namesNothing(name) {
   return Object.keys(entries).every(k => !k) && !Object.keys({ ...list.dependencies, ...list.devDependencies, ...entries[""]?.dependencies, ...entries[""]?.devDependencies }).length;
 }
 
-const named = [...new Set(process.argv.slice(2).flatMap(n => (n === "all" ? Object.keys(INSTALLS) : [n])))];
+const named = [...new Set(process.argv.slice(2).flatMap(n => (n === "all" ? EVERY : [n])))];
 const unknown = named.filter(n => !Object.hasOwn(REGISTRIES, n));
-const notAll = Object.keys(REGISTRIES).filter(n => !Object.hasOwn(INSTALLS, n)); // (what `all` leaves out: the installs the core's own tests run, and pypi)
+const notAll = Object.keys(REGISTRIES).filter(n => !EVERY.includes(n)); // (what `all` leaves out: the type checkers', the installs the core's own tests run, and pypi)
 if (unknown.length) {
   console.error(ownMend`FAIL: install.mjs knows no install ${unknown.join(", ")}. Mend: name one of ${Object.keys(REGISTRIES).join(", ")}, all for every one${notAll.length ? ` but ${notAll.join(" and ")}` : ""}, or none for the first`);
   process.exit(1);

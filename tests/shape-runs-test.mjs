@@ -142,14 +142,14 @@ git("checkout", "-q", "--", ".");
 put("checks/shape.json", fs.readFileSync(path.join(dir, "checks/shape.json"), "utf8").replace('"checks/shape-baseline.json"', '"checks/moved.json"'));
 put("checks/moved.json", JSON.stringify({ reads: ["javascript"], listed: {} }));
 r = run([], { SHAPE_BASE: "base" });
-ok(r.status === 1 && mended(r.out) && /no longer names 11 readers/.test(r.out), "a baseline moved to a new path is compared with the one the base's config names: its readers too only grow", r.out);
+ok(r.status === 1 && mended(r.out) && /no longer names 12 readers/.test(r.out), "a baseline moved to a new path is compared with the one the base's config names: its readers too only grow", r.out);
 fs.rmSync(path.join(dir, "checks/moved.json"));
 git("checkout", "-q", "--", ".");
 put("core-manifest.md", "| *shape check* | `core/scripts/shape.mjs` with `checks/other.json` |\n");
 put("checks/other.json", fs.readFileSync(path.join(dir, "checks/shape.json"), "utf8").replace('"checks/shape-baseline.json"', '"checks/moved.json"'));
 put("checks/moved.json", JSON.stringify({ reads: ["javascript"], listed: {} }));
 r = run([], { SHAPE_BASE: "base" });
-ok(r.status === 1 && mended(r.out) && /no longer names 11 readers/.test(r.out), "a config moved by the manifest is compared with the one the base's own manifest names, its baseline too", r.out);
+ok(r.status === 1 && mended(r.out) && /no longer names 12 readers/.test(r.out), "a config moved by the manifest is compared with the one the base's own manifest names, its baseline too", r.out);
 for (const f of ["core-manifest.md", "checks/other.json", "checks/moved.json"]) fs.rmSync(path.join(dir, f));
 git("checkout", "-q", "--", ".");
 put("core-manifest.md", "| *shape check* | `core/scripts/shape.mjs` with `checks/gone.json` |\n");
@@ -328,6 +328,19 @@ ok(["../shape.json", "checks/../../shape.json", "/etc/shape.json", "C:/shape.jso
   try { standing({ code: ["src"], tests: [] }, dir); } catch (e) { refused = e.message; }
   fs.rmSync(big);
   ok(/src\/rules\/big\.js stands and is not read: it is past 64 MB/.test(refused) && mended(`FAIL: ${refused}`), "a file of code past the 64 MB the check reads is refused with its mend, not left out of the count", refused);
+}
+
+// (a file git lists under a folder that is a link, as git for Windows lists one under a junction, is passed over as the
+// link itself is, never refused: here a tracked folder made a link out of the project; #2041)
+if (process.platform !== "win32") { // (a link is made without a privilege only off Windows)
+  const away = scratchDir("shape-linked-"), at = path.join(dir, "src/linked");
+  fs.mkdirSync(at); fs.writeFileSync(path.join(at, "a.js"), "export const a = 1;\n");
+  git("add", "src/linked/a.js");
+  fs.renameSync(path.join(at, "a.js"), path.join(away, "a.js")); fs.rmdirSync(at); fs.symlinkSync(away, at, "junction");
+  let said = "", read;
+  try { read = standing({ code: ["src"], tests: [] }, dir); } catch (e) { said = e.message; }
+  fs.rmSync(at); git("rm", "-q", "--cached", "src/linked/a.js");
+  ok(said === "" && !("src/linked/a.js" in read.texts), "a file git lists under a folder that is a link is passed over, as the link is, never refused nor read through it", said);
 }
 
 // shape.mjs, dose.mjs and choices.mjs read the rows from AGENTS.md in the core's own repository, whatever manifest stands at its root, and from the manifest in a project (#1842; core-path.mjs's coreItself; reading.mjs's hookLine is in tests/reading-hook-test.mjs)

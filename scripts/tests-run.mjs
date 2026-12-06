@@ -13,12 +13,13 @@
 // names, as select.mjs writes it (" <test> <test> ", "all" or "none"; unset, all), in the map's order, then the files
 // it does not name, in order of their names. Each runs with Node, from the repository's root, with the environment
 // this was given but the printer's mark (a test's output is text, as a step's was), though another failed; each is
-// said before it runs, with its seconds after. It fails where one failed, naming each and its mend, and where the map
-// cannot be read or gives the part network. This repository only; no project runs it. Node's own modules.
+// said before it runs, with its seconds after; one that exits 0 having printed a line that opens "not run:" is said and
+// counted not run whole, never passed (#457, point 3). It fails where one failed, naming each and its mend, and where
+// the map cannot be read or gives the part network. This repository only; no project runs it. Node's own modules.
 //
 //   node scripts/tests-run.mjs "<parts>" [--list]
 //       --list prints the files it would run, one a line, and runs none.
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,7 +37,7 @@ export const TESTS = "tests";
 export const TEST = /^[\w.-]+-test\.mjs$/u;
 // (the part whose tests reach the network: the workflow names each of its steps, never the map)
 export const NETWORK = "network";
-const RUN = /(?:^|[\s;&|(])node\s+(?:-\S+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;
+const RUN = /(?:^|[\s;&|(])node\s+(?:-[^\s;&|(]+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;
 
 // The tests the workflow's text runs itself, by a line that is no comment, as `node [<option> …] tests/<file>`,
 // wherever on the line (a run line, a loop, a command another script starts after `--`): the set of their paths.
@@ -114,7 +115,32 @@ export function read(root, parts, env = process.env) {
 
 const say = line => console.log(asText(line));
 
-function main(argv) {
+// One test file run with Node, from the repository's root: its output passed on as it comes, each line read for one that
+// opens "not run:", the line a test prints where it cannot find what it needs (tasks/tests.md, "A test that did not run
+// is counted as not run"; #457, point 3). Gives { status, signal, error, notRun }, notRun the count of such lines. The
+// shape check lists each test that holds a string opening so (shape-survey.mjs).
+export const NOT_RUN = "not run:";
+function runOne(file, root) {
+  return new Promise(done => {
+    let notRun = 0, error = null;
+    const child = spawn(process.execPath, [file], { cwd: root, stdio: ["inherit", "pipe", "pipe"], env: withoutMark() });
+    const lines = [child.stdout, child.stderr].map((from, k) => {
+      const to = k ? process.stderr : process.stdout, at = { head: "" };
+      from.setEncoding("utf8");
+      from.on("data", text => {
+        to.write(text);
+        const parts = (at.head + text).split("\n");
+        at.head = parts.pop().slice(0, NOT_RUN.length); // (only a line's opening is read, so no long line is kept)
+        notRun += parts.filter(l => l.startsWith(NOT_RUN)).length;
+      });
+      return at;
+    });
+    child.on("error", e => { error = e; });
+    child.on("close", (status, signal) => done({ status: error ? null : status, signal, error, notRun: notRun + lines.filter(l => l.head.startsWith(NOT_RUN)).length }));
+  });
+}
+
+async function main(argv) {
   const list = argv.includes("--list"), rest = argv.filter(a => a !== "--list");
   if (rest.length !== 1 || !rest[0].trim()) { console.error(ownMend`FAIL: give the job's parts as one argument. Mend: run node scripts/tests-run.mjs "<parts>" [--list], as ${WORKFLOW} does with the job's parts`); return 1; }
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -122,17 +148,19 @@ function main(argv) {
   if (got.refused) { console.error(`FAIL: ${got.refused}`); return 1; }
   if (list) { for (const t of got.tests) say(t.file); return 0; }
   const failed = [];
+  let notWhole = 0;
   for (const { file, part } of got.tests) {
     say(`---- ${file} (the part ${part})`);
     const start = Date.now();
-    const r = spawnSync(process.execPath, [file], { cwd: root, stdio: "inherit", env: withoutMark() });
+    const r = await runOne(file, root);
     const seconds = ((Date.now() - start) / 1000).toFixed(1);
-    if (r.status === 0) say(`---- ${file} passed in ${seconds} s`);
-    else { failed.push(file); say(`---- ${file} failed in ${seconds} s (${r.error ? r.error.message : r.signal ? `ended by ${r.signal}` : `exit ${r.status}`})`); }
+    if (r.status !== 0) { failed.push(file); say(`---- ${file} failed in ${seconds} s (${r.error ? r.error.message : r.signal ? `ended by ${r.signal}` : `exit ${r.status}`})`); }
+    else if (r.notRun) { notWhole++; say(`---- ${file} ran in ${seconds} s, but not whole: ${r.notRun} line${r.notRun === 1 ? "" : "s"} "${NOT_RUN}"`); }
+    else say(`---- ${file} passed in ${seconds} s`);
   }
-  say(`ran ${got.tests.length} test${got.tests.length === 1 ? "" : "s"} of the parts ${rest[0].trim()}: ${got.tests.length - failed.length} passed, ${failed.length} failed`);
+  say(`ran ${got.tests.length} test${got.tests.length === 1 ? "" : "s"} of the parts ${rest[0].trim()}: ${got.tests.length - failed.length - notWhole} passed, ${failed.length} failed, ${notWhole} not run whole`);
   for (const f of failed) console.error(`${opener("error")}${asText(ownMend`FAIL: ${f} failed, its own lines above. Mend: read its FAIL lines under "---- ${f}", each with its mend, fix that, and run it alone with node ${f}`)}`);
   return failed.length ? 1 : 0;
 }
 
-if (guard(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (guard(import.meta.url)) main(process.argv.slice(2)).then(code => { process.exitCode = code; });

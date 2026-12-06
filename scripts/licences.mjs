@@ -47,7 +47,8 @@ import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { shapeFaults } from "./schemas.mjs";
 import { projectAt } from "./core-path.mjs";
-import { coreText, ownText as ownFile, readOwn } from "./own-read.mjs";
+import { CORE_ROOT, ownText as ownFile, readOwn } from "./own-read.mjs";
+import { readWithHidden } from "./hidden.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -119,7 +120,7 @@ export function baseOf(root) {
 
 /** Floor rule 10's list for what ships, read from its own words: { any, data, fonts, publicDomain }. */
 export function floorList() {
-  const text = coreText("floor/topics/licences.md").replace(/\s+/gu, " ");
+  const text = readWithHidden(CORE_ROOT, "floor/topics/licences.md").replace(/\s+/gu, " ");
   const found = /\*\*10\. Licences.*? is under (.+?); never copyleft/u.exec(text);
   if (!found) throw new Error(ownMend`floor/topics/licences.md: rule 10's list for what ships (\"is under ...; never copyleft\") is not there. Mend: take the floor's topics/licences.md back as the core holds it (in a project, node core/scripts/sync.mjs <the pin>, which writes core/ whole)`);
   const lists = { any: [], data: [], fonts: [], publicDomain: false };
@@ -182,7 +183,7 @@ export function policy(config = {}) {
  */
 export function licenceOk(expression, allow) {
   if (typeof expression !== "string") return false;
-  expression = expression.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, "");
+  expression = expression.replace(/^[ \t\r\n]+/u, "").replace(/(?<![ \t\r\n])[ \t\r\n]+$/u, "");
   if (!expression || /[^\x20-\x7e]/u.test(expression)) return false;
   if (allow.has(expression)) return true;
   const tokens = expression.match(/\(|\)|[^ ()]+/gu) ?? [];

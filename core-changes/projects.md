@@ -36,9 +36,10 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a 
   `scripts/converge.mjs` (the kit by the same `converged` of `scripts/core-owned.mjs`), which writes what the core owns
   from the kit's templates at the copy's commit and what the project holds, its kind read from the host (#1095), so both
   end in the same state, and run again changes nothing. The core owns each workflow, Dependabot
-  config, issue form, hooks' settings and tool entry file the kit writes, whole, where it is not there, carries the
-  core's mark or is what a kit writes for the project; and its part of `AGENTS.md` and `CLAUDE.md`, between its marks.
-  A workflow of the core's whose check the one job of the `core.yml` it ends with runs, it takes out (#1083, point 1).
+  config, issue form, hooks' settings, tool entry file and skill of a module read on need (#1116) the kit writes, whole,
+  where it is not there, carries the core's mark or is what a kit writes for the project; and its part of `AGENTS.md`
+  and `CLAUDE.md`, between its marks. A workflow of the core's whose check the one job of the `core.yml` it ends with
+  runs, it takes out (#1083, point 1), and a skill of the core's whose module the kit no longer writes.
   Each value of the project's that lands in a file it writes is held to its form first (floor topic 5), and where one is
   not, it writes nothing and says the mend. The one condition that changes it: a file the project holds that is not
   the core's, or one the manifest's "Differences" names: the process writes nothing of it and names it as a
@@ -159,7 +160,7 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a 
   shape check where its config is missing, its "code" and "tests" name no file of a language its readers know, or the
   manifest turns it off with `none` and the owner's reason, the tests' strength where the manifest names no *mutation
   tool*, or `none`, or Stryker from a folder that holds no lock file, or the shape check's config, whose files it
-  measures, is missing or names no file it measures, or the licence check where packages stand in a file it does not read (a package.json with no lock file, a yarn.lock, a pnpm-lock.yaml), or the run of a bug's test on its base where package.json's test script names a runner other than node or the shape check's config names under "tests" no file node runs by itself. Then `scripts/read-nothing.mjs` names it, with the rules of the
+  measures, is missing or names no file it measures, or the licence check where packages stand in a file it does not read (a package.json with no lock file, a yarn.lock, a pnpm-lock.yaml), or the run of a bug's test on its base where package.json's test script names a runner other than node or the shape check's config names under "tests" no file node runs by itself, or the type check where the project holds TypeScript or JavaScript of its own and no `.github/types.json`, or Python of its own and no `.github/types-python.json`. Then `scripts/read-nothing.mjs` names it, with the rules of the
   modules the project takes that it holds, in the report every sync prints (`scripts/steps.mjs`), and where it cannot
   tell, the report says so. The trigger is such a check, written or widened: whoever builds it gives it its case in
   `read-nothing.mjs` in the same pull request. It does not mean that it fails anything. Reason: a check that passes on

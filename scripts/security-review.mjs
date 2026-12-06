@@ -23,7 +23,7 @@
 // a review posted before that counts no longer while it runs; where Codex does not start it on a push, the later commit
 // needs a posted review naming the head, as above. Where Codex's summary says a finding of its security review is open,
 // the check waits until such a comment is posted after Codex's newest security finding, and after Codex's summary last
-// changed, naming the head: the fallback reviewer's check of the fix (Codex's own mark of an open finding does not
+// changed, naming the head: the revision's reviewer's check of the fix (Codex's own mark of an open finding does not
 // clear by itself once the finding is fixed). A finding given in a review's own body alone, which the workflow does not
 // fetch, is not to be found among the comments, so the summary's last change is the latest any can have come; where
 // none is found at all, the status says so. A pull request from before the check whose review came before that change

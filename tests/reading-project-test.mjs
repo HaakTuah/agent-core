@@ -30,6 +30,11 @@ r = at("builder", "--issue", "inbox/idea.md");
 ok(r.status === 0 && /  core\/tasks\/helpers\.md +the issue names it\n/.test(r.out) && /  core\/tasks\/choices\.md +the kind choice, which the issue names\n/.test(r.out) && /note the issue names "whatever" under "What to read", which is no kind or file of the core/.test(r.out) && !/^  .*constructor/m.test(r.out), "an item of the inbox's folder is read as the issue: the kinds and files it names, a word that is neither noted, and a name every object carries no file", r.out);
 r = at("builder", "--kind", "rule", "--kind", "trial", "--path", "scripts/release-due.mjs", "--path", "archive/x.md");
 ok(r.status === 0 && !/core-changes/.test(r.out) && !/core-changes/.test(at("--kinds").out), "in a project, its copy's core-changes/ is called for by no kind or path: the core's own rules, never a project's (#1202)", r.out);
+// (a module of the copy's setup/rules/, a project's own place, is read there: #692, point 2)
+fs.mkdirSync(path.join(project, "core/setup/rules"), { recursive: true });
+fs.writeFileSync(path.join(project, "core/setup/rules/own.md"), "# O\n\nRead when a project cuts a release of its own: the kind `own-release`.\n");
+r = at("builder", "--kind", "own-release");
+ok(r.status === 0 && /  core\/setup\/rules\/own\.md +the kind own-release\n/.test(r.out), "in a project, a module of its copy's setup/rules/ is called for by the kind its opening names", r.out);
 r = at("builder", "--issue", "41");
 ok(r.status === 0 && /note the issue 41 could not be read: give its kinds with --kind/.test(r.out) && /core\/roles\/builder\.md/.test(r.out), "an issue that cannot be read is noted, and the start still printed", r.out);
 fs.mkdirSync(path.join(project, "src", "screens"), { recursive: true }); fs.mkdirSync(path.join(project, ".github", "workflows"), { recursive: true });

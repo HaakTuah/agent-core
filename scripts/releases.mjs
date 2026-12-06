@@ -238,7 +238,7 @@ export function asksLeft(old, pin, dir) {
 // The core's own files that no project reads (#342): its queue, and each of its workflows that no project can call,
 // named one by one, never by a pattern (each has no workflow_call trigger and no starter-kit file names it:
 // releases-test.mjs).
-export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", ".github/workflows/own-look.yml",
+export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", ".github/workflows/own-look.yml", ".github/workflows/own-model-checks.yml",
   ".github/workflows/own-security-review.yml", ".github/workflows/own-security-review-start.yml", ".github/workflows/release.yml", ".github/workflows/size.yml",
   ".github/workflows/tests.yml"];
 

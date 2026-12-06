@@ -15,7 +15,9 @@ or under "What to read"; the idea template asks its filer to.
   comes out at the review or when the owner tries it, and a wrong reading caught before the code costs a paragraph,
   after it a pull request. Held by the description check (`scripts/pr-description.mjs`, with `scripts/done-when.mjs`),
   which fails a pull request that adds a feature's issue to the *progress file* without the heading, and lines the
-  builder writes that are not in this form, and by the idea template's heading.
+  builder writes that are not in this form, and by the idea template's heading; a proof that is a test written first,
+  read against a run (#1109), by `scripts/bug-fails-first.mjs`, which runs the test files the pull request that closes
+  the issue adds or changes on its base and fails where none fails there, as `tasks/bugs.md` says of a bug's.
 - **Where an entry has none, the builder writes them before any code.** By default the builder of a feature whose issue
   has no "Done when" lines in that form writes them, in that form and with its readings, under "Done when" in its draft
   pull request's description before its first commit of code, and hands them to the stand-in (`roles/stand-in.md`),

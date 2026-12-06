@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/planning.md: From an outline to a queue, one procedure",
+  "holder": ["check: scripts/outline.mjs, in part", "check: scripts/pr-outline.mjs, in part"],
+  "behind": ["#325"],
+  "number": "correction: misread; outcome: asked"
+}

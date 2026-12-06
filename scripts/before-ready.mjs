@@ -22,6 +22,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { bothSignals } from "./core-both.mjs";
 import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -30,7 +31,7 @@ import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
-import { own } from "./own-mend.mjs";
+import { own, ownParts } from "./own-mend.mjs";
 import { withoutMark } from "./guards.mjs";
 guardProcess();
 
@@ -45,6 +46,8 @@ export const EXPRESSIONS = {
   "github.token": () => process.env.GH_TOKEN ?? "",
   "github.event_name == 'pull_request' && 'HEAD^1' || ''": () => "HEAD^1",
   "github.event_name == 'pull_request'": () => "true",
+  "github.base_ref == 'main'": v => String(v.baseRef === "main"), // (hidden.mjs's emptiness step: a pull request into main alone; the base `--base` names, as the host's base_ref)
+  "always()": () => "true", // (the host runs a step that says so whatever came before, on a pull request too: #1890)
 };
 // A step the host alone can run: it reads the pull request's comments, through files its first step puts by, or
 // another job's result (own-description.yml's step on the job bugs, which runs a bug's tests on the base).
@@ -80,7 +83,7 @@ export function stepsOf(top, values) {
 // The repository's owner and name, as the host names it, from the address of origin, for the checks that read the host.
 function repoOf(top) {
   if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
-  try { return /([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(\.git)?\/?$/u.exec(gitExec(["-C", top, "remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1] ?? ""; } catch { return ""; }
+  try { return /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(\.git)?\/?$/u.exec(gitExec(["-C", top, "remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1] ?? ""; } catch { return ""; }
 }
 
 // Whether gh can read the repository the description's line checks ask the host about.
@@ -111,6 +114,16 @@ function commits(baseName) {
   try { return { top, name, base: git(top, "rev-parse", "--verify", "-q", `${name}^{commit}`).trim(), head: git(top, "rev-parse", "HEAD").trim() }; } catch { fail(`${name} is no commit here.`, "fetch the branch the pull request merges into (git fetch origin main), or give its commit with --base."); }
 }
 
+// Where a step asks what this script does not know, the script run here may be older than the merge's workflows: the
+// merge's own copy of it, which the host's run would use, differs from this one when the base moved past the branch
+// (#1890). Then the failure's own mend is to bring the branch up to date before adding what the base knows.
+function behind(tree) {
+  try {
+    const here = fileURLToPath(import.meta.url);
+    return readOwn(path.join(tree, "scripts", "before-ready.mjs"), { root: tree }) !== readOwn(here, { root: path.dirname(here) });
+  } catch { return false; }
+}
+
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.
 function checks({ tree, scratch, project, body, env }) {
   const failed = [];
@@ -126,7 +139,7 @@ function checks({ tree, scratch, project, body, env }) {
     return failed;
   }
   let steps;
-  try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA }); } catch (e) { console.error(`FAIL ${e.message}`); return ["the steps"]; }
+  try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA, baseRef: env.BASE_REF }); } catch (e) { const { what, mend } = ownParts(e.message); console.error(mend !== null && behind(tree) ? own`FAIL ${what}. The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed). Mend: bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again; if it fails the same: ${mend}` : `FAIL ${e.message}`); return ["the steps"]; }
   if (!answers(env)) console.log(own`note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again`);
   for (const s of steps) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone, from the pull request's comments: a raise of a cap there asks its "Leanness check:" comment`); continue; }
@@ -149,7 +162,7 @@ export function main(args) {
     try { git(top, "worktree", "add", "-q", "--detach", tree, base); } catch (e) { console.error(own`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). Mend: free the disk or the worktree git names (git worktree prune), and run this again.`); return ["the worktree"]; }
     const merge = gitSync(["-C", tree, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
     if (merge.status !== 0) { console.error(own`FAIL the branch does not merge into ${name} without a conflict. Mend: bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); return ["the merge"]; }
-    const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, GITHUB_REPOSITORY: repoOf(top) };
+    const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, BASE_REF: name.replace(/^(refs\/(remotes\/origin|heads)|origin)\//u, ""), GITHUB_REPOSITORY: repoOf(top) };
     return checks({ tree, scratch, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env });
   } finally {
     gitSync(["-C", top, "worktree", "remove", "--force", tree], { stdio: "ignore" });

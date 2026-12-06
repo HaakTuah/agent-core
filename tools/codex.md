@@ -15,7 +15,7 @@ Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
 - Its code review is asked by a comment `@codex review` alone: it answers every mention of itself, even in backticks, so
   other text says "the Codex mention".
 - Its security review runs by itself (`tasks/reviews.md`, point 3). Where its app starts it so, it is never asked
-  for one by a comment, which it answers with a code review: a later commit's security check is the fallback
+  for one by a comment, which it answers with a code review: a later commit's security check is the revision's
   reviewer's (point 3). Through its plug-in, below, it is asked again for one where a later commit touches a way in
   (point 3).
 - It cannot push there, so it builds nothing.
@@ -33,9 +33,19 @@ owner's to accept: floor rule 18):
   it works in, and pulls in no file those name, so it opens each itself (`tools/other-builders.md`); it needs no
   entry file.
 - Handed a task: the brief as its first message, or `codex exec "<the brief>"`.
+- Its skills: `.agents/skills` in each folder from the one it works in up to the repository's root, each skill's name
+  and description offered ahead of the work and its file opened when a task matches (its page on skills,
+  learn.chatgpt.com, read on 30 November 2026), which is where the kit's skills stand (`tasks/tools.md`, "Each tool
+  loads what a task needs").
 - Its hooks run at a session's start and at its stop, Claude Code's way (exit 2 and a reason keep it going), from a
   repository's `.codex/hooks.json` once the owner trusts that folder in Codex: the starter kit's runs the work-saved
   hook's copy merged into `main` at both (its documentation on hooks, read on 15 November 2026), and `tool-hooks.mjs`'s
   before `apply_patch` and `Bash` and at its stop (its page on hooks, learn.chatgpt.com, read on 30 November 2026:
   before a tool, exit 2 and a reason on stderr refuse the call; `apply_patch` gives its patch in `tool_input.command`).
+- *Condenses at:* the point a project sets as `model_auto_compact_token_limit`, in tokens, in its .codex/config.toml,
+  which Codex loads once the owner trusts the project; unset, the model's own, which its documentation gives in no number. After
+  it condenses a root session, a `SessionStart` hook whose matcher takes the source `compact` runs before the next
+  request, mid-turn too, its words added to the context, so a hook can give the hand-off again. The starter kit sets
+  no point, and its start hook, with no matcher, runs `work-saved.sh` at a condense too, which names no hand-off
+  (#2172). Its pages "Configuration Reference" and "Hooks" (developers.openai.com), read on 5 December 2026.
 - Its folder .codex, where it is the project's, is protected (floor rule 3).

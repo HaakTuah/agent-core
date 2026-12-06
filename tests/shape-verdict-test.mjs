@@ -170,6 +170,19 @@ ok(before.fail.length === 0 && before.notes.some(n => /1 test file of 1 reaches 
 const after = said(reachJudge(timedTest, Object.keys(READERS), { "src/view/b.js": timedTest["src/view/b.js"] }));
 ok(mended(after) && /1 test reaches a real clock/.test(after) && /beneath the clock/.test(after) && /a fake clock it installs/.test(after) && /1 test starts another process/.test(after) && /beneath the process/.test(after),
   "once it does, a new one of each fails, its mend to test beneath the clock or the process, or give its reason under \"grown\"", after);
+// (the tests that may not run, #457, point 3: held as the clocks' are)
+const skipTest = { "src/view/b.js": "export const b = 1;\n", "src/view/b.test.js": "import { b } from './b.js';\nit.skip('b', () => {});\n" }, skipId = `${"not run"}: src/view/b.test.js -> it.skip`; // (built so that the reader does not read this test as one that says "not run:")
+const skipJudge = ({ reads = Object.keys(READERS), listed = {}, grown = {}, baseListed = {}, baseTexts = { "src/view/b.js": skipTest["src/view/b.js"] } } = {}) => verdict({ config: reachCfg, at: "checks/shape.json", self: "core/scripts/shape.mjs", found: survey(skipTest, reachCfg, new Set(["src/view/b.test.js"])), baselineText: JSON.stringify({ reads, grown, listed }),
+  base: { name: "origin/main", baseline: JSON.stringify({ reads, listed: baseListed }), config: JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"] }), standing: () => ({ texts: baseTexts, tests: new Set(Object.keys(baseTexts).filter(f => f.endsWith(".test.js"))) }) } });
+const skipBefore = skipJudge({ reads: Object.keys(READERS).filter(r => r !== "skips"), baseTexts: skipTest });
+ok(skipBefore.fail.length === 0 && skipBefore.notes.some(n => /1 test file of 1 may not run/.test(n)) && skipBefore.notes.some(n => /the tests that may not run: 1 breach that stood before/.test(n)),
+  "a test that skipped a case before the baseline named the reader \"skips\" is counted and said, never failed (a sync turns nothing red)", JSON.stringify(skipBefore));
+const skipAfter = said(skipJudge());
+ok(mended(skipAfter) && /1 test skips a case or says "not run:"/.test(skipAfter) && /make the test run, or fail where it cannot find what it needs/.test(skipAfter) && skipAfter.includes("src/view/b.test.js -> it.skip"),
+  "once it does, a new one fails, its mend to make it run, or fail, or give its reason under \"grown\"", skipAfter);
+const skipGrown = skipJudge({ listed: { [skipId]: true }, grown: { [skipId]: "a test of Windows alone" } }), skipListed = skipJudge({ listed: { [skipId]: true }, baseListed: { [skipId]: true }, baseTexts: skipTest }), skipUnsaid = skipJudge({ listed: { [skipId]: true } });
+ok(skipGrown.fail.length === 0 && skipListed.fail.length === 0 && skipUnsaid.fail.some(f => /neither listed nor held/.test(f[0])) && mended(said(skipUnsaid)),
+  "one listed with its reason under \"grown\" passes, and so does one the base's baseline listed; one listed with neither fails", JSON.stringify([skipGrown.fail, skipListed.fail, skipUnsaid.fail]));
 v = judge({ now: {}, conf: cfg({ marks: { lines: 80 } }), baseline: JSON.stringify({ reads: ["javascript", "javascript-tree"], grown: { "mark: lines": "the generated tables run to 75 lines each" }, listed: {} }), base: baseOf(listed([]), {}, config({})) });
 ok(v.fail.length === 0, "and pass where \"grown\" gives the raise its reason");
 const named = cfg({ systems: { rules: { paths: ["src/rules/"] } } });
@@ -184,7 +197,7 @@ ok(parseBaseline(JSON.stringify({ audited: { day: "2026-11-15", listed: 3, read:
 // a reader the baseline does not name yet: what the base held of it is said, never failed (a sync turns nothing red)
 const csBig = { "src/A.cs": `namespace N;\nclass A {\n${csLong("Big", 70)}}\n` }, allReads = { reads: Object.keys(READERS) };
 v = judge({ now: csBig, baseline: listed([]), base: baseOf(listed([]), csBig) });
-ok(v.fail.length === 0 && v.notes.some(n => /written before the check read files that hold JSX, C#, its functions by the lexer, C#, by the parser, Python, its functions by the lexer, Python, by the parser, scripts that share one global space, the tests that open a screen, a window or a device, the tests that reach a real clock, the tests that start another process, the comments that mark a change: 1 breach that stood before is not listed yet/.test(n) && /--write/.test(n)),
+ok(v.fail.length === 0 && v.notes.some(n => /written before the check read files that hold JSX, C#, its functions by the lexer, C#, by the parser, Python, its functions by the lexer, Python, by the parser, scripts that share one global space, the tests that open a screen, a window or a device, the tests that reach a real clock, the tests that start another process, the tests that may not run, the comments that mark a change: 1 breach that stood before is not listed yet/.test(n) && /--write/.test(n)),
   "a baseline written before a reader came: what the base held of it is said, not failed", JSON.stringify(v));
 v = judge({ now: { ...csBig, "src/B.cs": `namespace N;\nclass B {\n${csLong("New", 70)}}\n` }, baseline: listed([]), base: baseOf(listed([]), csBig) });
 ok(mended(said(v)) && v.fail.length === 1 && /1 function passes/.test(said(v)) && /B\.cs#New/.test(said(v)) && !/A\.cs/.test(said(v)), "and what is new of it fails, from the sync on", said(v));
@@ -210,7 +223,7 @@ ok(mended(said(v)) && /src\/b\.tsx/.test(said(v)) && /cannot follow/.test(said(v
 const refusedReads = reads => { try { parseBaseline(JSON.stringify({ reads, listed: {} }), "b.json", ""); return ""; } catch (e) { return `FAIL: ${e.message}`; } };
 ok(mended(refusedReads("all")) && mended(refusedReads(["javascript", "cobol"])), "readers that are no list, or a name no reader has, are refused, with their mend");
 v = judge({ now: csBig, baseline: JSON.stringify({ reads: ["javascript"], listed: {} }), base: baseOf(JSON.stringify({ ...allReads, listed: { "function: src/A.cs#Big": { lines: 70, depth: 0, branches: 0 } } }), csBig) });
-ok(mended(said(v)) && /no longer names 11 readers that origin\/main's names: jsx, javascript-tree, csharp, csharp-tree, python, python-tree, scripts, screens, clocks, processes, changes/.test(said(v)), "a baseline that drops a reader its base named fails, so that what it lists cannot go unlisted while it stands", said(v));
+ok(mended(said(v)) && /no longer names 12 readers that origin\/main's names: jsx, javascript-tree, csharp, csharp-tree, python, python-tree, scripts, screens, clocks, processes, skips, changes/.test(said(v)), "a baseline that drops a reader its base named fails, so that what it lists cannot go unlisted while it stands", said(v));
 
 
 done("the shape check: verdict");

@@ -6,14 +6,24 @@ project's own guidelines, its `SECURITY.md` and the floor.
 ## How a review passes
 
 - **Every reviewer** lists everything that keeps the work from 10, each point concrete (a file and line, or a design
-  section) and marked **blocking** or not, and scores the work from 1 to 10. A 10 is a list with
-  nothing blocking open: the work does all of the task's text, keeps every standing rule, leaves nothing behind, its
-  tests prove it, and a demanding expert would hand it over as it stands. Where a reviewer's tool gives priorities and
-  no score, its P0 and P1 block, and what blocks here is P1 or P0.
+  section) and marked **blocking** or not, and scores the work from 1 to 10, save on a routine pull request while
+  the trial of `tasks/reviews.md`, point 3, "A routine pull request's reviews leave the score out", runs. A 10 is a
+  list with nothing blocking open: the work does all of the task's text, keeps every standing rule, leaves nothing
+  behind, its tests prove it, and a demanding expert would hand it over as it stands. Where a reviewer's tool gives
+  priorities and no score, its P0 and P1 block, and what blocks here is P1 or P0.
 - **A finding names its rule** (#254): every reviewer ends each finding that the change breaks a
   written rule with a line `Rule:` and the rule's file and bold lead (`Rule: floor/security.md: 1. Nothing secret in
   the repository`); a plain bug's has none. It does not mean one without it blocks less. Reason: what reviews find
   twice is counted only so (`tasks/reviews.md`, point 8). Held by no check.
+- **A reviewer does four jobs** (#1120). By default every reviewer looks for: that the change does what its issue's
+  current text sets out and no more (`asked`); what no rule foresaw, a new kind of fault, a way in, a design that will
+  cost later (`unforeseen`); a broken written rule no check holds, of those the task touches alone (`unchecked rule`);
+  where the next check goes, a finding it knows a review made before, named a missing check (`next check`;
+  `tasks/reviews.md`, point 8). Each finding ends with a line `Job:`, after any line `Rule:`, naming the first of
+  these it fits, `next check` before all (`Job: next check, as on #12`, naming the earlier pull request where it knows
+  it). Nothing changes it. It does not mean a reviewer stands in for a check, nor that a check removes the need for
+  review. Reason: as rules move into checks, a reviewer's work is what checks cannot do. Held by no check;
+  `core/scripts/review-record.mjs` counts findings by that line.
 - **Its stance is its brief's** (#397). By default a reviewer reviews against these guidelines. Where its brief says
   adversarial, it also looks for an input or a sequence that breaks the change, and argues that the approach is wrong,
   each a finding. Either way a posted code review says "Stance: adversarial." or "Stance:
@@ -48,7 +58,7 @@ project's own guidelines, its `SECURITY.md` and the floor.
 - a quote of the owner's, in the change or its description, that holds more than a decision and the reason behind it,
   or that is left misspelled where it is no floor yes relayed word for word as its issue holds it
   (floor rules 3 and 4);
-- a size mark raised without its reason in the PR (one on what every session reads: below);
+- a size mark raised without its reason in the PR;
 - an entry that joins the shape check's or the strength check's baseline under "grown" without its reason in the PR
   and a fresh session's word there that it found no other way (`tasks/code-shape.md`, "Never worse");
 - against "One fact, one place" in `roles/shared/how-to-work.md`, a second copy of a fact, rule or piece of logic;
@@ -68,7 +78,6 @@ A finding, not blocking:
 - A finding for any line that reads machine-made (one shape again and again, filler, hedging, clichés, voices alike, the
   same joke twice).
 - Only a 10 passes; where a PR shows lines before and after, the owner's read is final.
-- The project's guidelines add its own tells.
 
 **A mark on what every session reads** (the *size marks*) rises only when it has to.
 - First the text is trimmed, and what no session needs at every start moves to a file read when needed.

@@ -54,7 +54,7 @@ import { CODE, append, cycles, globals, imports, isModule, packageName, resolve 
 guardProcess();
 
 // The lexer and the readers stand in files of their own (#973); this file stays the one entrance of the measures.
-export { COMMENT_READ, NEST, commentLines, isId, isP, jsxIn, tokens } from "./code-shape-lexer.mjs";
+export { COMMENT_READ, HEAD, NEST, commentLines, isId, isP, jsxIn, tokens } from "./code-shape-lexer.mjs";
 export { CODE, append, cycles, globals, holdsUnder, imports, isModule, lyingUnder, nameTree, packageName, resolve } from "./code-shape-readers.mjs";
 
 export const OTHER = [".cs", ".fs", ".vb", ".py", ".go", ".rs", ".java", ".kt", ".scala", ".swift", ".dart", ".gd", ".lua", ".c", ".cpp", ".h", ".rb", ".php"];
