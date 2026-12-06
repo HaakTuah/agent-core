@@ -990,36 +990,48 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const wrong = [], pass = (c, why) => { const r = hook(c); if (r.status !== 0) wrong.push([`${c} (${why})`, r]); };
   const set = (pairs, f) => { for (const [k, v] of pairs) git(dir, "config", k, v); f(); for (const [k] of pairs) git(dir, "config", "--unset", k); };
   for (const [key, value] of [["core.sshCommand", "ssh -i k"], ["core.askpass", "tools/a"], ["credential.helper", "!sh h.sh"], ["credential.https://example.invalid.helper", "tools/h"],
-    ["remote.origin.receivepack", "tools/r"]]) {
+    ["remote.origin.receivepack", "tools/r"], ...["store; x", "store && x", "store | x", "store `x`", "store $(x)", "cache --timeout=1 >x"].map(v => ["credential.helper", v]),
+    ["core.gitProxy", "tools/x"], ["protocol.ext.allow", "always"], ["protocol.allow", "always"]]) {
     set([[key, value]], () => { for (const c of ["git push", "git push -q origin main"]) { const r = hook(c); if (!sent(r, key.toLowerCase())) wrong.push([`${c} (${key})`, r]); } });
   }
   fs.writeFileSync(path.join(dir, "more cfg"), "[core]\n\tsshCommand = ssh -i k\n");
   set([["include.path", "../more cfg"]], () => { const r = hook("git push"); if (!sent(r, "core.sshcommand")) wrong.push(["git push (a file the repository includes, a space in its name)", r]); });
   set([["gpg.program", "tools/g"], ["push.gpgSign", "true"]], () => { const r = hook("git push"); if (!sent(r, "gpg.program")) wrong.push(["git push (a signed push)", r]); });
   set([["credential.helper", "store"]], () => pass("git push", "a helper of git's by its name"));
+  set([["credential.helper", "cache --timeout=60"]], () => pass("git push", "a helper of git's by its name and plain words"));
+  set([["protocol.ext.allow", "never"]], () => pass("git push", "the ext transport kept off"));
+  set([["includeIf.gitdir:/x y/.path", "../inc.cfg"]], () => { const r = hook("echo x > inc.cfg && git push"); if (r.status !== 2) wrong.push(["a file an include with a space in its key names, written (includeIf)", r]); });
   set([["gpg.program", "tools/g"]], () => pass("git push", "a program that signs, the push unsigned"));
   git(dir, "config", "--file", mine, "credential.helper", "!sh h.sh"); git(dir, "config", "--file", mine, "core.sshCommand", "ssh -i k");
   pass("git push", "the user's own settings"); fs.rmSync(mine);
-  const steps = [[["core.editor", "tools/e"], ["git rebase -i main && git push", "git tag -a v9 && git push", "git merge -e f && git push", "git cherry-pick -e f && git push",
-    "git revert HEAD && git push", "git branch --edit-description && git push"], ["git rebase main && git push", "git tag -a v9 -m x && git push", "git revert --no-edit HEAD && git push", "git push"]],
-  [["sequence.editor", "tools/e"], ["git rebase -i main && git push"], ["git rebase main && git push", "git branch --edit-description && git push",
-    "git merge -e f && git push"]],
-  [["gpg.program", "tools/g"], ["git log --show-signature -1 && git push", "git show --show-signature && git push", "git merge --verify-signatures f && git push"], ["git log -1 && git push", "git merge -q --no-edit f && git push"]],
-  [["interactive.diffFilter", "tools/d"], ["git add -p && git push", "git add -i && git push", "git checkout -p && git push"], ["git add z && git push"]]];
-  for (const [[key, value], refused, plain] of steps) {
-    set([[key, value]], () => {
-      for (const c of refused) { const r = hook(c); if (!step(r, `at ${key.toLowerCase()}`)) wrong.push([`${c} (${key})`, r]); }
-      for (const c of plain) pass(c, key);
+  // (a program the repository names for an editor, a signature or a filter of the changes shown is read at any git
+  // step beside a push, however the step is spelt; a push alone, unsigned, passes)
+  const anyStep = ["git rebase -i main && git push", "git rebase main && git push", "git tag -a v9 -m x && git push", "git tag -e -m x v9 && git push",
+    "git merge --edi f && git push", "git merge --continue && git push", "git rebase --edit-todo && git push", "git branch --edit-desc && git push", "git add -e && git push",
+    "git add --patc && git push", "git pull --rebase=i && git push", "git log -1 --format=%G? && git push", "git rev-list -1 --format=%G? HEAD && git push",
+    "git shortlog --format=%G? && git push", "git rev-parse HEAD && git push", "git log -1 && git push"];
+  for (const key of ["core.editor", "sequence.editor", "gpg.program", "gpg.ssh.program", "gpg.ssh.defaultKeyCommand", "interactive.diffFilter"]) {
+    set([[key, "tools/x"]], () => {
+      for (const c of anyStep) { const r = hook(c); if (!step(r, `at ${key.toLowerCase()}`)) wrong.push([`${c} (${key})`, r]); }
+      pass("git push", key);
     });
   }
-  set([["gpg.program", "tools/g"], ["log.showSignature", "true"]], () => { const r = hook("git log -1 && git push"); if (!step(r, "at gpg.program")) wrong.push(["git log -1 && git push (signatures shown)", r]); });
-  set([["gpg.program", "tools/g"], ["merge.verifySignatures", "true"]], () => { const r = hook("git merge -q --no-edit f && git push"); if (!step(r, "at gpg.program")) wrong.push(["git merge (signatures checked)", r]); });
+  set([["gpg.program", "tools/g"]], () => { const r = hook("git push --signed"); if (!step(r, "at gpg.program")) wrong.push(["git push --signed (gpg.program)", r]); });
   const sub = path.join(dir, ".git", "modules", "m", "hooks");
   fs.mkdirSync(sub, { recursive: true }); fs.writeFileSync(path.join(sub, "post-checkout"), "#!/bin/sh\n", { mode: 0o755 });
-  for (const c of ["git pull --recurse-submodules && git push", "git fetch --recurse-submodules && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
+  for (const c of ["git pull --recurse-submodules && git push", "git fetch --recurse-submodules && git push", "git push --recurse-sub=on-demand",
+    "git -c push.recurseSubmodules=on-demand push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
+  set([["push.recurseSubmodules", "on-demand"]], () => { const r = hook("git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git push (submodules pushed)", r]); });
   set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git checkout (submodules followed)", r]); });
   pass("git log -1 && git push", "a submodule's hook"); pass("git checkout -q main && git push", "a submodule's hook, submodules not followed");
   fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true });
+  // (a submodule whose git folder lies in the work tree, as `.gitmodules` places it, and one whose settings include a file)
+  fs.writeFileSync(path.join(dir, ".gitmodules"), "[submodule \"s\"]\n\tpath = s\n\turl = ./s\n");
+  fs.mkdirSync(path.join(dir, "s", ".git", "hooks"), { recursive: true }); fs.writeFileSync(path.join(dir, "s", ".git", "hooks", "pre-push"), "#!/bin/sh\n", { mode: 0o755 });
+  for (const c of ["git checkout --recurse-submodules main && git push", "git pull --recurse-submodules && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([`${c} (in the work tree)`, r]); }
+  fs.rmSync(path.join(dir, "s", ".git", "hooks"), { recursive: true }); fs.writeFileSync(path.join(dir, "s", ".git", "config"), "[include]\n\tpath = ../x.cfg\n");
+  { const r = hook("git push --recurse-submodules=on-demand"); if (!step(r, "a submodule's own hook")) wrong.push(["a submodule's settings that include a file", r]); }
+  fs.rmSync(path.join(dir, "s"), { recursive: true }); fs.rmSync(path.join(dir, ".gitmodules"));
   for (const c of ["git ci -m x && git push", "git x && git push"]) {
     const r = hook(c);
     if (r.status !== 2 || !r.stderr.includes("not git's own (an alias") || r.stderr.includes("a program that signs")) wrong.push([c, r]);
@@ -1338,7 +1350,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit -m \"$(cat <<'EOF'\nfix: a\n\n(see #1) the commit hook\nEOF\n)\""];
   const wrong = [...named.filter(c => commitOf(c)?.named !== filled), ...plain.filter(c => commitOf(c)?.named !== null)];
   ok(/fills from a variable or a substitution/u.test(filled) && !wrong.length && !commits("$EDITOR file") && !commits("$(echo ls) x") && !commits("node $(ls) x; echo commit")
-    && !commits("! echo $G commit") && !commits("X=$Y echo commit") && !commits("`true`; echo `date` commit") && !commits("echo `date` commit")
+    && !commits("! echo $G commit") && !commits("X=$Y echo commit") && !commits("x=`true`; echo `date` commit") && !commits("echo `date` commit")
     && !commits('env $G add "$F" && git status') && !commits("cat cmds | xargs $G") && !commits("ls | xargs git add") && !commits("find . | xargs grep commit")
     && ['gh api repos/o/r/pulls/$N/commits --jq ".[].commit.message"', "gh pr view $N --json commits", "node scripts/review-record.mjs --pr $N --commit $SHA"].every(c => !commits(c))
     && !commits("env $G 'commi?'") && !commits("env $G <(echo commit)") && !commits("echo `env $G`; git status; echo commit")
@@ -1593,6 +1605,15 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
       "repos/o/r/%63ontents/a", "repos/o/r/CONTENTS/a", "\"repos/$R/contents/a\"", "\"$U\"", "repos/o/r/cont*/a", "repos/o/r/issues/../contents/a"].map(r => `gh api -X PUT ${r} -f content=eA==`),
     "gh api -X POST repos/o/r/GIT/blobs -f content=x", "gh api graphql -F query=@q.graphql", "gh api graphql --input q.json", "gh api graphql -f query=\"$Q\"",
     "gh api https://api.github.com/graphql -F query=@q.graphql", "gh repo create x --source=. --push",
+    ...["2>/dev/null -X PUT", ">out -X PUT", "<<<x -X PUT", "-X PUT 2>/dev/null"].map(o => `gh api ${o} repos/o/r/contents/a -f content=eA==`),
+    "gh api > o repos/o/r/git/blobs -f content=x", "gh api 2>/dev/null graphql -f query='mutation{createCommitOnBranch(input:{}){commit{url}}}'",
+    // (gh's short options run together, a route with a fragment or a host's own `api/`, a query the shell builds or a
+    // backtick ends, and gh by its Windows name)
+    "gh api -iX PUT repos/o/r/contents/a --input b.json", "gh api -X PUT -iH Accept:x repos/o/r/contents/a -f content=eA==", "gh api -if content=eA== repos/o/r/git/blobs",
+    "gh api 'graphql#x' -F query=@q.graphql", "gh api -iF query=@q.graphql graphql", "gh api graphql -iFquery=@q.graphql", "gh api api/graphql -F query=@q.graphql",
+    "gh api -X PUT repos/o/r/contents#x --input b.json", "gh api graphql -F query=`cat q`", "gh api graphql -f query=$'mutation{createCommit\\x4fnBranch(input:{}){commit{url}}}'",
+    "gh.exe api -X PUT repos/o/r/contents/a --input b.json", "GH.EXE api -X PUT repos/o/r/contents/a --input b.json",
+    "gh api graphql -F \"$K=@q.graphql\"", "gh api graphql -f \"$K=$Q\"",
     "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
     ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
@@ -1655,6 +1676,13 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git rebase -i main && G=git; $G p", "git rebase -i main && G=git; printf -vP push; $G $P", "git rebase -i main && G=git; printf -v'P' push; $G $P",
     "G=git; ./s.sh; $G \"$P\""]
     .filter(c => !commitOf(c)?.pushed);
+  // (and, after a commit, a backtick's substitution where a command's word stands, one nested, one a parameter's
+  // operation gives, a fill a substitution or `read` sets run alone, and a read loop or python's options on the pipe:
+  // each a push beside the commit)
+  const lone = ["`cat cmd.txt`", "`echo git` p", "$(printf %s \"$(git log -1 --format=%B)\")", "X=$(cat cmd.txt); $X", "L=`git log -1 --format=%B`; $L",
+    "read -r L < cmd.txt; $L", "${X:-$(cat c)}", "G=`echo git`; $G p"].map(t => `git commit -qm x && ${t}`)
+    .concat(["| (read l; $l)", "| (while read l; do $l; done)", "| python3 -X dev", "| python3 -W ignore", "| python3 -m code"].map(t => `git commit -qm 'git push' && git log -1 --format=%B ${t}`))
+    .filter(c => !commitOf(c)?.pushed && !commitOf(c)?.pushes);
   // (a word read again as a command is read as the shell splits it and as a program may, at any white space: one the
   // shell's split gives back whole is read once, never again without end, and one `env -S` or a script splits at a
   // character the shell keeps is read as that program runs it; a comment starts only after a blank)
@@ -1758,8 +1786,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api repos/o/r/contents/a.txt", "gh api -X GET repos/o/r/contents/a.txt -f ref=main", "gh api repos/o/r/pulls -f title=x -f head=b -f base=main",
     "gh api \"repos/o/r/issues/$N/comments\" -f body=x", "gh api \"repos/o/r/pulls/$N/merge\" -X PUT", "gh api graphql -f query='query { viewer { login } }'",
     "gh api graphql -f name=r -f 'query=query($name:String!){repository(owner:\"o\",name:$name){name}}'",
-    "gh api \"repos/$R/pulls\"", "gh repo create x --private", "gh api \"user/$X\""].filter(c => commitOf(c)?.pushed);
-  const wrong = [...under, ...alike, ...pushed, ...plain];
+    "gh api \"repos/$R/pulls\"", "gh repo create x --private", "gh api \"user/$X\"", "gh api -i repos/o/r/pulls/1", "gh api -iq .sha repos/o/r/commits/main"].filter(c => commitOf(c)?.pushed);
+  const wrong = [...under, ...alike, ...pushed, ...lone, ...plain];
   // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
   // as one that may be git's push program, which the same command started in the project is not)
   const own = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
