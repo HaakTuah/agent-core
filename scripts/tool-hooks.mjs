@@ -608,7 +608,7 @@ function wordOf(st) {
     else plainOf(st, w, c);
   }
   w.raw = st.s.slice(start, st.i);
-  if (/\{[^{}]*(?:,|\.\.)[^{}]*\}/u.test(w.bare)) w.split = true;
+  if ([...w.bare.matchAll(/\{([^{}]*)\}/gu)].some(m => /,|\.\./u.test(m[1]))) w.split = true;
   if (w.split) w.lit = null;
   return w;
 }
@@ -806,7 +806,7 @@ function gitOf(words, at) {
 // take it as an option, a method or a route)
 const API_VALUED = /^--(?:method|field|raw-field|header|template|jq|preview|input|hostname|cache)$/u;
 const API_SHORT = /^-(?!-)[A-EGI-WYZa-eg-orsu-z]*([XfFHtqp])([^]*)$/u;
-const SAFE_VALUE = /^(?:-[A-Za-z]*[fF][^=\s]+=|--(?:raw-)?field=[^=\s]+=|-[A-Za-z]*[qt]|--(?:jq|template)=)/u;
+const SAFE_VALUE = /^(?:-[A-EG-Za-eg-z]*[fF][^=\s]+=|--(?:raw-)?field=[^=\s]+=|-[A-Za-z]*[qt]|--(?:jq|template)=)/u;
 function apiOf(words) {
   const call = { method: undefined, fields: [], input: false, routes: [], unread: null, routeUnread: false, query: [] };
   for (let k = 0, ended = false; k < words.length; k++) {
@@ -982,7 +982,7 @@ function awkRead(words, at, found) {
     return;
   }
 }
-const SED_SAFE = /^\s*(?:(?:\d+|\$|\/[^/\\]*\/)(?:,(?:\d+|\$|\/[^/\\]*\/))?)?\s*!?\s*(?:[pdqPDNnhHgGx=]|s([^\w\s\\])(?:(?!\1)[^\\\n]|\\.)*\1(?:(?!\1)[^\\\n]|\\.)*\1[gpiI\d]*|y([^\w\s\\])(?:(?!\2).)*\2(?:(?!\2).)*\2)?\s*$/u;
+const SED_SAFE = /^\s*(?:(?:\d+|\$|\/[^/\\]*\/)(?:,(?:\d+|\$|\/[^/\\]*\/))?\s*)?(?:!\s*)?(?:(?:[pdqPDNnhHgGx=]|s([^\w\s\\])(?:(?!\1)[^\\\n]|\\.)*\1(?:(?!\1)[^\\\n]|\\.)*\1[gpiI\d]*|y([^\w\s\\])(?:(?!\2).)*\2(?:(?!\2).)*\2)\s*)?$/u;
 function sedRead(words, at, found) {
   let script = null;
   for (let k = at + 1; k < words.length; k++) {
