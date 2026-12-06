@@ -275,7 +275,7 @@ function unwritten(root, from, own, language, install) {
   if (own && file !== DEFAULT) return [];
   if (own) fail(ownMend`there is no config at ${file}. Mend: take it back as main holds it (git checkout origin/main -- ${file})`);
   if (from && typeof atCommit(from, file, root) === "string") fail(ownMend`${file} is gone, and ${from} holds it: no pull request takes the type check's config out. Mend: take it back as ${from} holds it (git checkout ${from} -- ${file})`);
-  if (file !== DEFAULT && !ownCode(fs.realpathSync(root), install, language.code).length) return [];
+  if (file !== DEFAULT && !ownCode(fs.realpathSync.native(root), install, language.code).length) return [];
   return [`${file === DEFAULT ? "the type check" : `the type check of ${language.name}`} did not run, and decides nothing: the project holds no ${file} (the sync's step "${language.step}" writes it; nothing locks a project)`];
 }
 
