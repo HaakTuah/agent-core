@@ -896,14 +896,34 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const stepped = [...steps.map((c, k) => runsOwn(c, ["post-merge", "prepare-commit-msg", "post-merge", "post-rewrite"][k])), runsOwn("git add z && git push", "post-index-change"),
     runsOwn("git branch f2 && git push origin f2", "reference-transaction"), runsOwn("git stash && git push", "reference-transaction"),
     runsOwn("git checkout -q f && git push", "post-checkout"), runsOwn("git revert --no-edit HEAD && git push", "commit-msg"), runsOwn("git rebase -i main && git push", "pre-commit"),
-    runsOwn("git x && git push", "pre-commit")].filter(([, r]) => !step(r, "a hook"));
+    runsOwn("git x && git push", "pre-commit"), runsOwn("git restore -s HEAD z && git push", "post-checkout"), runsOwn("git restore --staged z && git push", "post-checkout"),
+    runsOwn("git stash -k && git push", "post-checkout"), runsOwn("git stash branch b && git push", "post-checkout"),
+    runsOwn("git describe --dirty && git push", "post-index-change")].filter(([, r]) => !step(r, "a hook"));
   fs.writeFileSync(path.join(hooks, "pre-commit"), "#!/bin/sh\n", { mode: 0o755 });
   plain.push(...["git stash && git push", "git reset -q --hard && git push", "git checkout -q main && git push", "git pull -q --rebase && git push", "git add z && git push",
     "git branch -v && git push", "git tag && git push", "git log -p && git push", "git rev-parse HEAD && git push", "git revert --no-edit HEAD && git push"].map(c => [`${c} (a commit's first hook alone)`, hook(c)]));
   fs.rmSync(path.join(hooks, "pre-commit"));
+  // (husky's way: the hooks' folder in the work tree, holding what husky writes; a step that reads or lists goes with
+  // its push, one that changes the work tree, which may change the hooks the push runs, or runs a hook, does not, and
+  // a commit and a push each go alone)
+  const husky = path.join(dir, ".husky", "_");
+  fs.mkdirSync(husky, { recursive: true }); git(dir, "config", "core.hooksPath", ".husky/_");
+  for (const h of ["pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit", "applypatch-msg", "pre-applypatch", "post-applypatch", "pre-rebase", "post-rewrite", "post-checkout", "post-merge", "pre-push", "pre-auto-gc"]) {
+    fs.writeFileSync(path.join(husky, h), "#!/bin/sh\n", { mode: 0o755 });
+  }
+  plain.push(...["git add z && git push", "git log -p && git push", "git branch -v && git push", "git tag && git push", "git status && git push", "git commit -qm x", "git push"]
+    .map(c => [`${c} (husky's hooks' folder)`, hook(c)]));
+  for (const [c, what] of [["git reset -q --hard && git push", "what a step before it may change"], ["git stash && git push", "a hook"], ["git checkout -q main && git push", "a hook"]]) {
+    const r = hook(c);
+    if (!step(r, what)) stepped.push([`${c} (husky's hooks' folder)`, r]);
+  }
+  asked.push(["git commit -qm x && git push (husky's hooks' folder)", hook("git commit -qm x && git push"), "a hook"]);
+  git(dir, "config", "--unset", "core.hooksPath"); fs.rmSync(path.join(dir, ".husky"), { recursive: true });
   for (const [key, value, c, what, alike] of [["filter.x.smudge", "tools/f", "git checkout -q f && git push", "a filter", "git add z && git push"],
     ["filter.x.clean", "tools/f", "git add z && git push", "a filter", "git fetch -q && git push"], ["merge.x.driver", "tools/d", "git merge -q --no-edit f && git push", "a merge's driver", "git add z && git push"],
-    ["diff.x.textconv", "tools/c", "git diff && git push", "a diff's program", "git status && git push"], ["tag.gpgSign", "true", "git tag v9 && git push", "a program that signs", "git tag -l && git push"]]) {
+    ["diff.x.textconv", "tools/c", "git diff && git push", "a diff's program", "git status && git push"], ["tag.gpgSign", "true", "git tag v9 && git push", "a program that signs", "git tag -l && git push"],
+    ["core.fsmonitor", "tools/m", "git fetch -q && git push", "a program that watches the index", "git log -1 && git push"],
+    ["filter.x.clean", "tools/f", "git ls-files -m && git push", "a filter", "git ls-files && git push"]]) {
     git(dir, "config", key, value);
     const r = hook(c);
     if (!step(r, what)) stepped.push([`${c} (${key} set)`, r]);
@@ -934,14 +954,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   }
   // (a path walked from a drive's root or a share's, as Windows names them, keeps its root whole, so a hooks folder there
   // reads as in the work tree on every system)
-  const walked = [["C:\\work\\repo\\.husky", path.win32], ["\\\\server\\share\\repo\\.husky", path.win32], ["/work/repo/.husky", path.posix]].map(([p, paths]) => [p, chainOf(p, paths)]);
-  ok(walked.every(([p, places]) => places.length === 1 && places[0] === p), "a path walked from a drive's root, a share's or /, with no link on its way, ends where it names", JSON.stringify(walked));
+  const walked = [["C:\\work\\repo\\.husky", path.win32], ["\\\\server\\share\\repo\\.husky", path.win32], ["/work/repo/.husky", path.posix], ["/work/a\\b", path.posix]].map(([p, paths]) => [p, chainOf(p, paths)]);
+  ok(walked.every(([p, places]) => places.length === 1 && places[0] === p), "a path walked from a drive's root, a share's or /, with no link on its way, ends where it names, a \\ in a POSIX name kept", JSON.stringify(walked));
   // (a file the configuration includes, not there yet, that the command writes before its commit or step)
   git(dir, "config", "include.path", "../inc.cfg");
   asked.push(...["echo x > inc.cfg && git commit -qm x && git push", "echo x >> ./inc.cfg; git commit -qm x && git push"]
-    .map(c => [`${c} (a file included, not yet there)`, hook(c), "what a step before it may change"]));
+    .map(c => [`${c} (a file included, not yet there)`, hook(c), "what a file written before it may change"]));
   const written = hook("echo x > inc.cfg && git add z && git push");
-  if (!step(written, "what a step before it may change")) stepped.push(["echo x > inc.cfg && git add z && git push", written]);
+  if (!step(written, "what a file written before it may change")) stepped.push(["echo x > inc.cfg && git add z && git push", written]);
   plain.push(["echo x > notes.txt && git commit -qm x && git push (a file included, not written)", hook("echo x > notes.txt && git commit -qm x && git push")]);
   git(dir, "config", "--unset", "include.path");
   plain.push(["git branch --list && git commit -qm x && git push (nothing set up)", hook("git branch --list && git commit -qm x && git push")]);

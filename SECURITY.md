@@ -367,7 +367,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      owner's terms file are read for a secret or a personal term alone, nothing in them run or followed; where a command pushes,
      git's configuration (the hooks folder, the settings that run a program at a commit or beside it, and where the
      files it includes lie) and the hooks folder's entries, their modes and where each link on their way leads are read
-     to tell what may run, as names and places alone, nothing in them run or opened; what a safety
+     to tell what may run, as names and places alone, nothing in them run or opened, and the files a command writes are
+     placed against the files it includes; to tell whether the folder a command starts in is git's own program folder,
+     the hook runs `git --exec-path` once, in the system's temporary folder with nothing from the command, and reads
+     that folder's real path; what a safety
      hook (edit, commit) cannot read, or where its own work throws, it refuses once, and the stop hook lets the reply
      end; limits: 64 MB of the input
      (`HOOK_BYTES`, written again from the shared reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`),

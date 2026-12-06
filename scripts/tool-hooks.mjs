@@ -2314,8 +2314,10 @@ const COMMIT_HOOKS = ["pre-commit", "pre-merge-commit", "prepare-commit-msg", "c
   "post-applypatch", "pre-rebase"];
 const SET_RUNS = "^(core\\.fsmonitor|commit\\.gpgsign|tag\\.gpgsign|filter\\..+\\.(clean|smudge|process)|trailer\\..+\\.(cmd|command)|merge\\..+\\.driver|diff\\..+\\.(textconv|command)|diff\\.external)$";
 // (what each git step may run as it runs: the hooks of its own, and the kinds of setting it reads, `index` (a program
-// that watches the index, a filter that cleans), `tree` (a filter that smudges, a merge's driver), `diff` (a diff's
-// program or text conversion), `makes` (a trailer's command, signing) and `tags` (a tag's signing); a step that runs
+// that watches the index, a filter that cleans), `watch` (that program alone), `tree` (a filter that smudges, a merge's
+// driver), `diff` (a diff's program or text conversion), `makes` (a trailer's command, signing) and `tags` (a tag's
+// signing), as git 2.43 was seen to run them; a listing or a name that reads the work tree's state (REFRESHES) runs
+// what a status does; a step that runs
 // none of these (STILL, a push, whose hooks are its own) none, and any other, an alias among them, all of them, as
 // may a commit the hook reads by no step (#2152))
 const I = "post-index-change", R = "reference-transaction", MSG = ["prepare-commit-msg", "commit-msg", "post-commit", I, R, "pre-auto-gc"];
@@ -2323,19 +2325,20 @@ const WRITES = ["index", "tree"], MAKING = [...WRITES, "makes"];
 const STEP_RUNS = new Map(/** @type {[string, string[][]][]} */ ([...["add", "stage", "rm", "mv", "status"].map(v => [v, [[I], ["index"]]]), ["diff", [[I], ["index", "diff"]]],
   ["commit", [["pre-commit", "post-rewrite", ...MSG], ["index", "makes"]]], ["merge", [["pre-merge-commit", "post-merge", ...MSG], MAKING]],
   ["rebase", [["pre-rebase", "post-checkout", "post-rewrite", ...MSG], MAKING]], ...["cherry-pick", "revert"].map(v => [v, [MSG, MAKING]]),
-  ["am", [["applypatch-msg", "pre-applypatch", "post-applypatch", "post-rewrite", ...MSG], MAKING]], ["fetch", [[R, "pre-auto-gc"], []]],
-  ...["stash", "reset"].map(v => [v, [[I, R], WRITES]]), ["restore", [[I], WRITES]], ...["checkout", "switch"].map(v => [v, [["post-checkout", I, R], WRITES]]),
+  ["am", [["applypatch-msg", "pre-applypatch", "post-applypatch", "post-rewrite", ...MSG], MAKING]], ["fetch", [[R, "pre-auto-gc"], ["watch"]]],
+  ["stash", [["post-checkout", I, R], WRITES]], ["reset", [[I, R], WRITES]], ["restore", [["post-checkout", I], WRITES]], ...["checkout", "switch"].map(v => [v, [["post-checkout", I, R], WRITES]]),
   ["branch", [[R], []]], ["tag", [[R], ["tags"]]], ...["log", "show", "blame"].map(v => [v, [[], ["diff"]]])]));
 STEP_RUNS.set("pull", ["fetch", "merge", "rebase"].map(v => STEP_RUNS.get(v)).reduce(([h, k], [h2, k2]) => [[...h, ...h2], [...k, ...k2]], [[], []]));
 const STILL = new Set(["push", "config", "rev-parse", "describe", "ls-files", "ls-remote", "rev-list", "merge-base", "reflog", "show-ref", "for-each-ref",
   "shortlog", "version", "help", "cat-file", "var", "check-ignore", "name-rev", "count-objects"]);
-const ALL = [COMMIT_HOOKS, ["index", "tree", "diff", "makes", "tags"]];
+const ALL = [COMMIT_HOOKS, ["index", "watch", "tree", "diff", "makes", "tags"]];
+const REFRESHES = new Map([["describe", /^--(?:dirty|broken)(?:=.*)?$/u], ["ls-files", /^(?:-[A-Za-z]*[md][A-Za-z]*|--modified|--deleted)$/u]]);
 // (a step's own reading by its words past its command word: a rebase that stops for its own commands, a pick or a
 // revert that edits (a revert does unless told not to), runs a commit's first hook too; a branch or a tag that only
 // lists (no word but its options, or a list's option) runs none; a tag that signs or verifies runs a signing program)
 const LISTS = /^(?:--list|-l|--show-current|-n\d*)$/u, SIGNS = /^(?:-[A-Za-z]*[suv]|--sign|--local-user(?:=.*)?|--verify)$/u;
 function stepRuns(verb, args) {
-  if (STILL.has(verb)) return [[], [], false];
+  if (STILL.has(verb)) return args.some(a => REFRESHES.get(verb)?.test(a)) ? [[I], ["index"], false] : [[], [], false];
   const set = STEP_RUNS.get(verb);
   if (!set) return [...ALL, true];
   const [hooks, kinds] = set, edit = (verb === "rebase" && args.some(a => /^(?:-[A-Za-z]*[ix]|--interactive|--exec(?:=.*)?)$/u.test(a)))
@@ -2356,7 +2359,7 @@ function commitRuns(root, made, hooks, runs) {
 function settingsRun(set, has) {
   const keys = [...set.keys()], monitor = set.get("core.fsmonitor") ?? "";
   const filter = ends => keys.some(k => k.startsWith("filter.") && ends.some(e => k.endsWith(`.${e}`)));
-  return [[has("index") && !OFF.test(monitor) && !ON.test(monitor), "a program that watches the index"],
+  return [[(has("index") || has("watch")) && !OFF.test(monitor) && !ON.test(monitor), "a program that watches the index"],
     [(has("index") && filter(["clean", "process"])) || (has("tree") && filter(["smudge", "process"])), "a filter"],
     [has("tree") && keys.some(k => /^merge\..+\.driver$/u.test(k)), "a merge's driver"],
     [has("diff") && keys.some(k => k.startsWith("diff.")), "a diff's program"],
@@ -2402,7 +2405,7 @@ const treeOf = (top, dirs) => {
 // where it ends; `..` taken after the links before it, as the disk takes it; 40 links at most; a root, a drive's or a
 // share's, taken whole before the walk, so it is never joined again; `paths` the system's path rules)
 export function chainOf(p, paths = path) {
-  const places = [], partsOf = q => q.slice(paths.parse(q).root.length).split(/[\\/]+/u).filter(Boolean);
+  const places = [], partsOf = q => q.slice(paths.parse(q).root.length).split(paths.sep === "/" ? /\/+/u : /[\\/]+/u).filter(Boolean);
   let at = paths.parse(p).root, rest = partsOf(p), links = 0;
   while (rest.length) {
     const part = rest.shift();
@@ -2451,16 +2454,19 @@ function runsBefore(root, made, text, at) {
   const [top, common, dir] = revParse(root, ["--show-toplevel", "--git-common-dir", "--absolute-git-dir"]);
   if (!common) return null;
   const hooks = hooksOf(root, common), found = commitRuns(root, made ?? { edits: false, signs: false }, hooks, runs);
-  if (!found.length && mayChange(root, { steps, writes, parts, at }, hooks, [top, common, dir])) found.push("what a step before it may change");
+  const changed = found.length ? null : mayChange(root, { steps, writes, parts, at }, hooks, [top, common, dir]);
+  if (changed) found.push(changed);
   return found.length ? runsRefusal(Boolean(made), found) : null;
 }
 // (what the steps run, and, where the command commits in a way they do not read (a commit's message no step of theirs
 // prepares), everything a commit may run)
 const madeRuns = (made, stepped) => made && !stepped.hooks.includes("prepare-commit-msg")
   ? { hooks: [...stepped.hooks, ...ALL[0]], kinds: [...stepped.kinds, ...ALL[1]], signs: stepped.signs } : stepped;
-// (whether a git step before the push may change what git runs, or a shell write may change a file git's settings include)
+// (what may change what git runs before the push, said as the refusal says it: a git step, or a shell write to a file
+// git's settings include; else none)
 const mayChange = (root, { steps, writes, parts, at }, hooks, [top, common, dir]) =>
-  (steps && top && changeable(root, hooks, top, [common, dir])) || (writes && writesIncluded(root, parts, at));
+  (steps && top && changeable(root, hooks, top, [common, dir]) && "what a step before it may change")
+  || (writes && writesIncluded(root, parts, at) && "what a file written before it may change") || null;
 const runsRefusal = (made, found) => `Not run: the command ${made ? "commits" : "takes a git step that may commit"} and pushes, and ${made ? "its commit" : "the step"} runs ${found.join(", ")}, as the repository is set up or the command asks, which may commit more than the hook reads, read only at the next command, after the push (floor rules 1 and 11). ${made ? "Commit" : "Take the step"} in this command and push in the next, once the hook has read what it made.`;
 const refuse = text => text ? say(2, text) : undefined;
 function commit(input) {
