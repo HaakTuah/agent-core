@@ -1,0 +1,312 @@
+From f4e3d79b5e0b0104c6df7db4d9b85d014130d47a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 07:55:08 +0000
+Subject: [PATCH 1/2] The outcomes' sample gets its share of the budget, not
+ the remainder (#1970)
+
+The state report of 2026-12 read 3 of its 60 sampled pull requests: the listings, the corrections' notes and the
+queue's thirty events were read in turn, and the sample took whatever was left of 150 calls and 90 seconds.
+
+- What the listings and the corrections' notes leave is now shared between the queue and the sample by what each
+  needs (one call an issue for the queue, about PER = 5 for a sampled pull request), and what the queue leaves passes
+  on to the sample. The corrections, the direct measures and few, are still read first.
+- An issue or pull request the listing gives with no comments is no longer asked for its notes.
+- The budget is CALLS = 450 and SECONDS = 120: about what 60 pull requests take at PER calls each, with the listings,
+  the corrections and the queue, under half the job token's 1,000 calls an hour. The time is the guess: it is 30 s
+  more of the look's five-minute job, unmeasured here; each line still says how many it read, so the first monthly
+  run shows whether the sample is read whole.
+- Tests: the sharing (the old code read 30 of the queue and 2 of the sample on that budget; now 15 and 6), each read
+  whole where the budget holds both, the notes skipped where the listing says none, and the calls' bound moved from
+  200 to 500.
+
+Fixes #1970
+
+Next: reviews
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/outcomes-read.mjs | 47 ++++++++++++++++++++++++++-------------
+ tests/outcomes-test.mjs   | 25 ++++++++++++++++++++-
+ 2 files changed, 55 insertions(+), 17 deletions(-)
+
+diff --git a/scripts/outcomes-read.mjs b/scripts/outcomes-read.mjs
+index 2d5a4d04..2d8ab767 100644
+--- a/scripts/outcomes-read.mjs
++++ b/scripts/outcomes-read.mjs
+@@ -27,17 +27,26 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
+ // What is read of `repo` from `from` to `to` (ms), through gh, as the measures take it: the pull requests and issues of
+ // the span, listed, and item by item only what the measures need, so that the calls stay bounded however busy the
+ // repository is (the look's token has an hourly limit): the notes on each issue labelled `correction`, the events of
+-// the LEAST newest issues closed as done (for when each joined the queue), and the sample's own reads.
++// the LEAST newest issues closed as done (for when each joined the queue), and the sample's own reads. An issue or pull
++// request the listing gives with no comments is not asked for its notes.
+ //
+-// The look's job stops after five minutes, and its token has an hourly limit: a run of `read` spends at most CALLS of
+-// gh's calls and SECONDS of time (`budget`); the span's two listings must fit in it, or nothing is read, and the
+-// items one by one are read only while it lasts, each line saying how many it read.
+-export const CALLS = 150, SECONDS = 90;
++// The look's job stops after five minutes, and its token has an hourly limit (1,000 calls for the job's token): a run
++// of `read` spends at most CALLS of gh's calls and SECONDS of time (`budget`), about what the sample of SAMPLE takes at
++// about PER calls each, with the listings, the corrections and the queue beside it (#1970: at 150 calls and 90 seconds
++// it read 3 of its 60). The span's two listings must fit in it, or nothing is read; the corrections' notes, the direct
++// measures' and few, are read next while it lasts; what is left is then shared between the queue and the sample by
++// what each needs, so the sample is never left the remainder; each line says how many it read.
++export const CALLS = 450, SECONDS = 120, PER = 5;
+ export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }) => {
+   const until = Date.now() + budget.ms;
+-  let left = budget.calls;
+-  const spend = (...a) => { if (left <= 0 || Date.now() > until) throw new RangeError("the budget is spent"); left--; return gh(...a); };
+-  spend.left = () => left > 0 && Date.now() <= until;
++  let left = budget.calls, part = null;
++  const spend = (...a) => { if (!spend.left()) throw new RangeError("the budget is spent"); left--; if (part) part.left--; return gh(...a); };
++  spend.left = () => left > 0 && Date.now() <= until && (!part || (part.left > 0 && Date.now() <= part.until));
++  // (`fn` run on `share` of the calls and time left, whatever it leaves passed on)
++  spend.part = (share, fn) => {
++    part = { left: Math.floor(left * share), until: Date.now() + Math.max(0, until - Date.now()) * share };
++    try { return fn(); } finally { part = null; }
++  };
+   return spend;
+ };
+ 
+@@ -51,8 +60,9 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi,
+     pulls.push(...rows);
+     if (rows.length < 100 || rows.every(p => String(p.updated_at) < iso)) break;
+   }
+-  const issues = pagesOf(`repos/${repo}/issues?state=all&since=${iso}`, gh).filter(i => !i.pull_request);
+-  const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh).map(c => ({ issue: n, at: c.created_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
++  const listed = pagesOf(`repos/${repo}/issues?state=all&since=${iso}`, gh), issues = listed.filter(i => !i.pull_request);
++  const said = new Map(listed.map(i => [i.number, i.comments]));
++  const notes = n => (said.get(n) === 0 ? [] : pagesOf(`repos/${repo}/issues/${n}/comments`, gh)).map(c => ({ issue: n, at: c.created_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
+   const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
+   return gather({ repo, owner, to, pulls, issues, notes, events, gh });
+ }
+@@ -68,16 +78,21 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
+   const { merged, reverts } = merges(repo, pulls, labelled);
+   const done = issues.filter(i => i.state === "closed" && i.state_reason === "completed");
+   const bugs = done.filter(i => labelled.get(i.number).includes("bug")).map(i => ({ at: i.created_at, closed: i.closed_at }));
+-  // (item by item while the budget lasts: the corrections' notes first, then the queue's events of the LEAST newest
+-  // issues closed as done, one call each, then the sample, several each)
++  // (item by item: the corrections' notes first while the budget lasts, one call each; then the queue's events of the
++  // LEAST newest issues closed as done, one call each, on its share by need of what is left, and the sample, about PER
++  // calls each, on the rest)
+   const comments = whileLeft(issues.filter(i => labelled.get(i.number).includes(LABEL)), i => notes(i.number), gh).flat();
+-  const queued = whileLeft(newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST), i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), gh).filter(q => q.joined);
+-  const sample = whileLeft(newest(merged.filter(p => Date.parse(p.when) < to), "when"), p => sampled(p, { repo, owner, gh, notes, events }), gh);
++  const due = newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST), drawn = newest(merged.filter(p => Date.parse(p.when) < to), "when");
++  const queued = whileLeft(due, i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), gh,
++    due.length / (due.length + PER * drawn.length || 1)).filter(q => q.joined);
++  const sample = whileLeft(drawn, p => sampled(p, { repo, owner, gh, notes, events }), gh);
+   return { merged, reverts, queued, bugs, sample, corrections: corrections(issues, comments, owner) };
+ }
+ 
+-// Each of `items` read by `one` while the budget of `gh` (spending's) lasts; an item the budget ran out within is left out.
+-function whileLeft(items, one, gh) {
++// Each of `items` read by `one` while the budget of `gh` (spending's), or its `share` of what is left, lasts; an item
++// the budget ran out within is left out.
++function whileLeft(items, one, gh, share = 1) {
++  if (share < 1 && gh?.part) return gh.part(share, () => whileLeft(items, one, gh));
+   const out = [];
+   for (const item of items) {
+     if (gh?.left && !gh.left()) break;
+diff --git a/tests/outcomes-test.mjs b/tests/outcomes-test.mjs
+index 426737cf..1d5dacec 100644
+--- a/tests/outcomes-test.mjs
++++ b/tests/outcomes-test.mjs
+@@ -158,7 +158,30 @@ ok(/^- Not read: the pull requests and issues of the months to 2026-10 took more
+   "where the listings alone pass the budget, nothing is read, and the line says why");
+ const spend = spending(() => "[]", { calls: 2, ms: 60e3 });
+ spend(); spend();
+-ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS <= 200, "the budget refuses the call past it");
++ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS <= 500, "the budget refuses the call past it, and stays under half the token's 1,000 calls an hour");
++// (#1970: the queue's thirty events were read whole before the sample, which was left three calls of its own)
++const many = {
++  pulls: Array.from({ length: 10 }, (_, k) => ({ number: 100 + k, merged_at: iso(10 + k), created_at: iso(9), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "t", body: "" })),
++  issues: Array.from({ length: 30 }, (_, k) => ({ number: 200 + k, state: "closed", state_reason: "completed", created_at: iso(2), closed_at: iso(3), labels: [{ name: "queued" }], user: { login: "o" }, body: "" })),
++};
++let shared = 0;
++const sharing = route => {
++  shared++;
++  if (/\/pulls\?state=all/.test(route)) return JSON.stringify(/page=1$/.test(route) ? many.pulls : []);
++  if (/\/issues\?state=all/.test(route)) return JSON.stringify(/page=1$/.test(route) ? many.issues : []);
++  if (/\/issues\/2\d\d\/events/.test(route)) return JSON.stringify([{ event: "labeled", created_at: iso(2), label: { name: "queued" } }]);
++  return "[]";
++};
++const split = read("o/r", Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z"), "o", sharing, { calls: 2 + 40, ms: 60e3 });
++ok(shared <= 42 && split.queued.length >= 10 && split.queued.length < 30 && split.sample.length >= 5,
++  "what the listings leave is shared between the queue and the sample by what each needs, so the sample is not left the remainder", `${shared} calls, ${split.queued.length} queued, ${split.sample.length} sampled`);
++const whole = read("o/r", Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z"), "o", sharing);
++ok(whole.queued.length === 30 && whole.sample.length === 10, "and where the budget holds both, each is read whole", `${whole.queued.length} queued, ${whole.sample.length} sampled`);
++const asked = [];
++const quiet = route => { asked.push(route); return /\/issues\?state=all/.test(route) && /page=1$/.test(route) ? JSON.stringify([...fixtures.issues, { number: 20, pull_request: {}, comments: 0 }]) : gh(route); };
++const hushed = read("o/r", Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z"), "o", quiet);
++ok(!asked.some(r => /issues\/20\/comments/.test(r)) && asked.some(r => /issues\/6\/comments/.test(r)) && hushed.sample.some(p => p.number === 20) && hushed.corrections.length === 2,
++  "a pull request the listing gives with no comments is not asked for its notes; one with comments, or none said, is", asked.join(" "));
+ const tmp = scratchDir("outcomes-");
+ fs.mkdirSync(path.join(tmp, "reports"));
+ fs.writeFileSync(path.join(tmp, FIRST), "[".repeat(20000) + "]".repeat(20000));
+-- 
+2.43.0
+
+
+From dac60f3919e91c9e6ce8d0fe54be59a849a7ed63 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:51:52 +0000
+Subject: [PATCH 2/2] The outcomes' readers share calls and time alike, the
+ corrections' notes among them (#1970)
+
+The review's two blocking findings:
+- The clock ran out before the calls (450 calls, 120 seconds: past about 267 ms a call), and the sample, read last,
+  took what time was left. The time is now shared as the calls are: each reader runs on its part of both.
+- The corrections' notes were still read first with no cap, so the sample was still the remainder. They now take a
+  share by need like the queue and the sample (one call an issue with notes; the queue one an issue; the sample an
+  estimated PER = 5 a pull request), and the state report says when they were not all read, since their lines do not
+  say how many were.
+
+On a simulated GitHub at the core's size (1,200 pull requests, 1,048 merged; 1,000 issues), with the default budget:
+70 corrections at up to 267 ms a call read all of it (60 of 60 sampled); at 400 ms the sample reads 41 of 60, with the
+queue's 21 of 30 and the notes' 49 of 70 (the review's run of the first commit: 35); with 200 corrections and no
+delay, 48 of 60 (was 39).
+
+Also, from the review's other findings: a part gets at least one call where its share is above none, and a part
+inside another is bounded by it and gives it back; the comment names both time limits (the core's own look job, five
+minutes; a project's look step, twelve), calls PER an estimate, claims no more than the code does, and keeps no
+issue history; the test of the call limit no longer claims "under half" of the token's hourly calls.
+
+Tests changed: tests/outcomes-test.mjs, the calls' limit raised from 200 to 500 (the budget is 450, the token's 1,000
+an hour shared with the rest of the job); added the time shared on a slow clock, the corrections' notes on their
+share, the report's line where they are not all read, and a part's bounds.
+
+Next: reviews
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/outcomes-read.mjs | 51 +++++++++++++++++++++++----------------
+ tests/outcomes-test.mjs   | 22 ++++++++++++++++-
+ 2 files changed, 51 insertions(+), 22 deletions(-)
+
+diff --git a/scripts/outcomes-read.mjs b/scripts/outcomes-read.mjs
+index 2d8ab767..126371fd 100644
+--- a/scripts/outcomes-read.mjs
++++ b/scripts/outcomes-read.mjs
+@@ -30,22 +30,28 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
+ // the LEAST newest issues closed as done (for when each joined the queue), and the sample's own reads. An issue or pull
+ // request the listing gives with no comments is not asked for its notes.
+ //
+-// The look's job stops after five minutes, and its token has an hourly limit (1,000 calls for the job's token): a run
+-// of `read` spends at most CALLS of gh's calls and SECONDS of time (`budget`), about what the sample of SAMPLE takes at
+-// about PER calls each, with the listings, the corrections and the queue beside it (#1970: at 150 calls and 90 seconds
+-// it read 3 of its 60). The span's two listings must fit in it, or nothing is read; the corrections' notes, the direct
+-// measures' and few, are read next while it lasts; what is left is then shared between the queue and the sample by
+-// what each needs, so the sample is never left the remainder; each line says how many it read.
++// The look stops at a time limit (the core's own look job after five minutes, own-look.yml; a project's look step
++// after twelve, look.yml), and the job's token has an hourly limit of 1,000 calls that the rest of the job shares: a
++// run of `read` spends at most CALLS of gh's calls and SECONDS of time (`budget`). The span's two listings must fit in
++// it, or nothing is read. What they leave, calls and time alike, is shared by need among the three readers item by
++// item, each in turn on its part of what is left, whatever one leaves passed on: the corrections' notes, one call an
++// issue; the queue's events, one an issue; the sample, an estimated PER a pull request (its notes, its line comments,
++// its events, its commits, and the checks of a commit before one after it was ready, whose count is not known before
++// they are read). Where the budget cannot hold all, each is read to about the same part of its need, none left the
++// remainder of the others; the queue's and the sample's lines say how many they read, and a line says where the
++// corrections' notes were not all read.
+ export const CALLS = 450, SECONDS = 120, PER = 5;
+ export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }) => {
+-  const until = Date.now() + budget.ms;
+-  let left = budget.calls, part = null;
+-  const spend = (...a) => { if (!spend.left()) throw new RangeError("the budget is spent"); left--; if (part) part.left--; return gh(...a); };
+-  spend.left = () => left > 0 && Date.now() <= until && (!part || (part.left > 0 && Date.now() <= part.until));
+-  // (`fn` run on `share` of the calls and time left, whatever it leaves passed on)
++  const now = budget.now ?? Date.now, until = now() + budget.ms;
++  let left = budget.calls;
++  const parts = []; // (the parts running, the innermost last, each bounded within the one around it)
++  const spend = (...a) => { if (!spend.left()) throw new RangeError("the budget is spent"); left--; for (const q of parts) q.left--; return gh(...a); };
++  spend.left = () => [{ left, until }, ...parts].every(q => q.left > 0 && now() <= q.until);
++  // (`fn` run on `share` of the calls and time left, at least one call where its share is above none)
+   spend.part = (share, fn) => {
+-    part = { left: Math.floor(left * share), until: Date.now() + Math.max(0, until - Date.now()) * share };
+-    try { return fn(); } finally { part = null; }
++    const outer = parts.at(-1) ?? { left, until }, calls = Math.min(left, outer.left), end = Math.min(until, outer.until);
++    parts.push(share > 0 ? { left: Math.max(1, Math.floor(calls * share)), until: now() + Math.max(0, end - now()) * share } : { left: 0, until: now() });
++    try { return fn(); } finally { parts.pop(); }
+   };
+   return spend;
+ };
+@@ -78,15 +84,17 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
+   const { merged, reverts } = merges(repo, pulls, labelled);
+   const done = issues.filter(i => i.state === "closed" && i.state_reason === "completed");
+   const bugs = done.filter(i => labelled.get(i.number).includes("bug")).map(i => ({ at: i.created_at, closed: i.closed_at }));
+-  // (item by item: the corrections' notes first while the budget lasts, one call each; then the queue's events of the
+-  // LEAST newest issues closed as done, one call each, on its share by need of what is left, and the sample, about PER
+-  // calls each, on the rest)
+-  const comments = whileLeft(issues.filter(i => labelled.get(i.number).includes(LABEL)), i => notes(i.number), gh).flat();
++  // (item by item, each reader on its share by need of what is left: the corrections' notes, the queue's events of the
++  // LEAST newest issues closed as done, and the sample; an issue the listing gives with no comments costs no call)
++  const noted = issues.filter(i => labelled.get(i.number).includes(LABEL) && i.comments !== 0);
+   const due = newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST), drawn = newest(merged.filter(p => Date.parse(p.when) < to), "when");
++  const need = [noted.length, due.length, PER * drawn.length];
++  const shareOf = k => need[k] / (need.slice(k).reduce((a, b) => a + b, 0) || 1);
++  const notesRead = whileLeft(noted, i => notes(i.number), gh, shareOf(0)), comments = notesRead.flat();
+   const queued = whileLeft(due, i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), gh,
+-    due.length / (due.length + PER * drawn.length || 1)).filter(q => q.joined);
+-  const sample = whileLeft(drawn, p => sampled(p, { repo, owner, gh, notes, events }), gh);
+-  return { merged, reverts, queued, bugs, sample, corrections: corrections(issues, comments, owner) };
++    shareOf(1)).filter(q => q.joined);
++  const sample = whileLeft(drawn, p => sampled(p, { repo, owner, gh, notes, events }), gh, shareOf(2));
++  return { merged, reverts, queued, bugs, sample, corrections: corrections(issues, comments, owner), unnoted: noted.length - notesRead.length, noted: noted.length };
+ }
+ 
+ // Each of `items` read by `one` while the budget of `gh` (spending's), or its `share` of what is left, lasts; an item
+@@ -149,7 +157,8 @@ export function report({ repo, month, manifest = null, root = ".", previous = nu
+   catch (e) { return [e instanceof RangeError ? `- Not read: the pull requests and issues of the months to ${month} took more than the ${CALLS} calls and ${SECONDS} seconds a run may spend.` : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
+   let grown = null;
+   try { grown = growth(shapeReading(rulesOf(manifest, root).rules, root), root); } catch { grown = null; }
+-  return lines({ rows: measure(data, month), grown, share, first: manifest ? null : firstOf(repo, root), previous, blind });
++  const out = lines({ rows: measure(data, month), grown, share, first: manifest ? null : firstOf(repo, root), previous, blind });
++  return data.unnoted ? [...out, `- Not read whole: the notes on ${data.unnoted} of the ${data.noted} issues labelled \`${LABEL}\` that have notes, past the ${CALLS} calls and ${SECONDS} seconds a run may spend; the corrections above may be fewer than were made.`] : out;
+ }
+ 
+ // How the code grows in the project at `root` (its manifest's shape check, or the core's AGENTS.md where it has no
+diff --git a/tests/outcomes-test.mjs b/tests/outcomes-test.mjs
+index 1d5dacec..d3b00e1e 100644
+--- a/tests/outcomes-test.mjs
++++ b/tests/outcomes-test.mjs
+@@ -158,7 +158,11 @@ ok(/^- Not read: the pull requests and issues of the months to 2026-10 took more
+   "where the listings alone pass the budget, nothing is read, and the line says why");
+ const spend = spending(() => "[]", { calls: 2, ms: 60e3 });
+ spend(); spend();
+-ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS <= 500, "the budget refuses the call past it, and stays under half the token's 1,000 calls an hour");
++ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS <= 500, "the budget refuses the call past it, and stays under 500 of the token's 1,000 calls an hour, the rest the job's other work's");
++const parted = spending(() => "[]", { calls: 5, ms: 60e3 });
++const inner = parted.part(0.5, () => { const outerLeft = parted.left(); parted(); parted(); const two = !parted.left(); return parted.part(1, () => [outerLeft, two, parted.left()]); });
++ok(inner.join() === "true,true,false" && parted.left() && parted.part(0.01, () => { parted(); return !parted.left(); }),
++  "a part is bounded within the part around it and gives the outer back when it ends, and a share above none gets at least one call", inner.join());
+ // (#1970: the queue's thirty events were read whole before the sample, which was left three calls of its own)
+ const many = {
+   pulls: Array.from({ length: 10 }, (_, k) => ({ number: 100 + k, merged_at: iso(10 + k), created_at: iso(9), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "t", body: "" })),
+@@ -182,6 +186,22 @@ const quiet = route => { asked.push(route); return /\/issues\?state=all/.test(ro
+ const hushed = read("o/r", Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z"), "o", quiet);
+ ok(!asked.some(r => /issues\/20\/comments/.test(r)) && asked.some(r => /issues\/6\/comments/.test(r)) && hushed.sample.some(p => p.number === 20) && hushed.corrections.length === 2,
+   "a pull request the listing gives with no comments is not asked for its notes; one with comments, or none said, is", asked.join(" "));
++// (where the clock runs out before the calls do: 400 ms a call, time for 40 calls past the listings, 80 needed)
++let clock = 0;
++const slow = route => { clock += 400; return sharing(route); };
++const timed = read("o/r", Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z"), "o", slow, { calls: 10000, ms: 2 * 400 + 40 * 400, now: () => clock });
++ok(timed.queued.length >= 10 && timed.queued.length < 30 && timed.sample.length >= 5, "the time is shared by need as the calls are, so a slow gh does not leave the sample the remainder", `${timed.queued.length} queued, ${timed.sample.length} sampled`);
++// (where the corrections' notes are many: 40 of them, 30 in the queue, 10 sampled, 60 calls past the listings)
++const noted = { pulls: many.pulls, issues: [...many.issues, ...Array.from({ length: 40 }, (_, k) => ({ number: 300 + k, state: "open", created_at: iso(4), labels: [{ name: "correction" }], user: { login: "o" }, body: "", comments: 1 })), { number: 399, state: "open", created_at: iso(4), labels: [{ name: "correction" }], user: { login: "o" }, body: "", comments: 0 }] };
++const crowded = route => (/\/issues\?state=all/.test(route) ? JSON.stringify(/page=1$/.test(route) ? noted.issues : []) : sharing(route));
++const busy = read("o/r", Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z"), "o", crowded, { calls: 2 + 60, ms: 60e3 });
++ok(busy.sample.length >= 5 && busy.queued.length >= 10 && busy.unnoted > 0 && busy.unnoted < 40 && busy.noted === 40,
++  "the corrections' notes are read on their share too, not before the sample, and one with no comments is not counted unread", `${busy.unnoted} of ${busy.noted} unnoted, ${busy.queued.length} queued, ${busy.sample.length} sampled`);
++const flood = { issues: [...noted.issues, ...Array.from({ length: 600 }, (_, k) => ({ number: 1000 + k, state: "open", created_at: iso(4), labels: [{ name: "correction" }], user: { login: "o" }, body: "", comments: 1 }))] };
++const flooded = route => (/\/issues\?state=all/.test(route) ? JSON.stringify(/page=1$/.test(route) ? flood.issues : []) : sharing(route));
++const said = monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: flooded }).join("\n");
++ok(/^- Not read whole: the notes on \d+ of the 640 issues labelled `correction` that have notes/mu.test(said) && /open hours[^\n]*of the (?:[5-9]|10) newest merged/u.test(said),
++  "where the corrections' notes are not all read the report says so, and the sample still has its share", said.split("\n").filter(l => /Not read|open hours/.test(l)).join(" | "));
+ const tmp = scratchDir("outcomes-");
+ fs.mkdirSync(path.join(tmp, "reports"));
+ fs.writeFileSync(path.join(tmp, FIRST), "[".repeat(20000) + "]".repeat(20000));
+-- 
+2.43.0
+

@@ -1,0 +1,62 @@
+From 490599e167b339ee11c333834a299572d22758ef Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 04:35:34 +0000
+Subject: [PATCH] The workflows test's fetch cases wait on no sleep they do not
+ guard (#812)
+
+Each run of workflow-tools.sh in the test's stand-in folders has a python that
+fails, so the zizmor install waited its 5 s before its second try: nine runs,
+45 of the file's 69 s. A stand-in for sleep in each folder returns at once;
+what the cases assert (ShellCheck's asset for each system, a failed fetch's log
+with its folders named) is unchanged, line for line.
+
+Next: time the suite "second third" after the change, run lint, types and the copies check, write the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tests/workflows-test.mjs | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/tests/workflows-test.mjs b/tests/workflows-test.mjs
+index dccee7ac..c47dd5b7 100644
+--- a/tests/workflows-test.mjs
++++ b/tests/workflows-test.mjs
+@@ -634,12 +634,18 @@ for (const file of ["copies.yml", "core.yml"]) {
+   ok(jobs.length === 1 && bad.length === 0, `${file}: the copies checks read their base as HEAD^1 of a checkout that holds it, with no fetch that would need a token (#674)`, bad.join(" | "));
+ }
+ 
++// (a stand-in for sleep, in each folder of stand-ins below that workflow-tools.sh runs with: its python fails, so the
++// zizmor install waits 5 s before its second try, a wait these cases do not guard, which took 45 of this file's 69 s;
++// #812)
++const noWait = dir => fs.writeFileSync(path.join(dir, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
++
+ // (#1223) the two fetch scripts name the temporary and home folders where they show a failed fetch's log, never write
+ // them out: on a runner on the owner's own computer each holds the account's name
+ if (process.platform !== "win32") {
+   const runnerTemp = scratchDir("fetch-temp-"), home = scratchDir("fetch-home-"), stubs = scratchDir("fetch-stubs-");
+   const fail = `#!/bin/sh\necho "could not write to $PWD/x and $HOME/.cache/x" >&2\necho "args: $*"\nexit 1\n`;
+   for (const name of ["python3", "python", "curl"]) fs.writeFileSync(path.join(stubs, name), fail, { mode: 0o755 });
++  noWait(stubs);
+   for (const script of ["workflow-tools.sh", "lychee.sh"]) {
+     const run = spawnSync("bash", [path.join(core, "scripts", script)], { encoding: "utf8", env: { ...process.env, RUNNER_TEMP: runnerTemp, HOME: home, PATH: `${stubs}:${process.env.PATH}` } });
+     const err = run.stderr || "";
+@@ -657,6 +663,7 @@ w=$(cygpath -w "$PWD"); printf '%s\n' "at $w, $(cygpath -m "$PWD"), $(cygpath -u
+ exit 1
+ `;
+   for (const name of ["python3", "python", "curl"]) fs.writeFileSync(path.join(win, name), forms, { mode: 0o755 });
++  noWait(win);
+   for (const script of ["workflow-tools.sh", "lychee.sh"]) {
+     const run = spawnSync("bash", [path.join(core, "scripts", script)], { encoding: "utf8", env: { ...process.env, RUNNER_TEMP: runnerTemp, HOME: home, PATH: `${win}:${process.env.PATH}` } });
+     const err = (run.stderr || "").toLowerCase(), names = [runnerTemp, home].map(p => path.basename(p).toLowerCase());
+@@ -677,6 +684,7 @@ if (process.platform !== "win32") {
+   fs.writeFileSync(path.join(stubs, "uname"), '#!/bin/sh\ncase $1 in -s) echo "$FAKE_S" ;; -m) echo "$FAKE_M" ;; esac\n', { mode: 0o755 });
+   fs.writeFileSync(path.join(stubs, "curl"), `#!/bin/sh\nfor a in "$@"; do case $a in https://*) echo "$a" >> "${asked}" ;; esac; done\nwhile [ $# -gt 1 ]; do [ "$1" = -o ] && echo tampered > "$2"; shift; done\n`, { mode: 0o755 });
+   for (const name of ["python3", "python"]) fs.writeFileSync(path.join(stubs, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
++  noWait(stubs);
+   const fetched = (s, m) => {
+     fs.rmSync(asked, { force: true });
+     const r = spawnSync("bash", [path.join(core, "scripts", "workflow-tools.sh")], { encoding: "utf8", env: { ...process.env, FAKE_S: s, FAKE_M: m, RUNNER_TEMP: stubs, PATH: `${stubs}:${process.env.PATH}` } });
+-- 
+2.43.0
+
