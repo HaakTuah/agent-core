@@ -173,7 +173,8 @@ const STARTS = new Set(["{", "!", "if", "elif", "then", "while", "until", "do", 
 // (a word after which a command starts again: one of STARTS, or the `run` of git's `bisect run`, which runs the words
 // after it)
 const startsAt = (words, i) => STARTS.has(words[i]) || (words[i] === "run" && words[i - 1] === "bisect");
-const isGit = w => /(?:^|[\\/])git(?:\.exe)?$/iu.test(w), GIT_COMMIT = /(?:^|[\\/])git-commit(?:\.exe)?$/iu;
+// (zsh's `=git`, the program's path, among them)
+const isGit = w => /(?:^=?|[\\/])git(?:\.exe)?$/iu.test(w), GIT_COMMIT = /(?:^=?|[\\/])git-commit(?:\.exe)?$/iu;
 function movesAt(words, i, name) {
   if (name === "popd") return name;
   if ((name === "cd" && process.env.CDPATH) || /^CDPATH\+?=/u.test(words[i])) return "CDPATH";
@@ -375,8 +376,8 @@ const PLAIN_SUBS = new Set(["add", "commit", "push", "status", "log", "diff", "s
   "rev-list", "merge-base", "reflog", "show-ref", "for-each-ref", "shortlog"]);
 // (a word the shell fills: one whose last part, past its last `/` outside them, holds a variable or a substitution,
 // `${S:-bash}`, `$S$T` and `/usr/bin/$S` among them; never a path whose last part is written out (`"$X"/scripts/c.sh`),
-// nor a `$` alone, a substitution's start whose rest partsOf parts)
-const FILLS = /\$[{\w@*]|`/u;
+// nor a `$` alone, a substitution's start whose rest partsOf parts; zsh's `$~G`, `$=G` and `$^G` among them)
+const FILLS = /\$[{\w@*~=^]|`/u;
 const bareFilled = w => FILLS.test(w.slice(w.replace(/\$\{(?:[^$}]|\$(?!\{))*\}|\$\((?:[^$)]|\$(?!\())*\)|`[^`]*`/gu, m => " ".repeat(m.length)).lastIndexOf("/") + 1));
 const WRAPS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid"]);
 // (a wrapper's options that take the next word as their value, a short one ending a cluster of its letters)
@@ -472,8 +473,20 @@ function plainAt(words, heads, i, sub, moved, quiet) {
   if (words.before) return false;
   if (heads[i] < 0) return quietSet(words, i);
   if (heads[i] !== i) return !isGit(words[heads[i]]) || (!gitRuns(words, i, sub) && !writesAt(words, i, sub));
-  return !heads.wrapped.has(i) && !words.built.has(i) && (GIT_WORD.test(w) ? plainSub(sub) : !/\S/u.test(w) || PLAIN.has(w) || (quiet && w === "gh" && words[i + 1] === "api"));
+  return !heads.wrapped.has(i) && !words.built.has(i) && (GIT_WORD.test(w) ? plainSub(sub) : !/\S/u.test(w) || PLAIN.has(w) || (quiet && w === "gh" && words[i + 1] === "api" && !hostCommits(words)));
 }
+// (whether a part's `gh api` makes a commit on the host from contents it gives, which no commit here holds, so the hook
+// never reads them: a route of a file's contents or of git's objects with a field, an input or a method that writes
+// (gh posts where a field is given, save with `-X GET`), or a GraphQL query that commits on a branch; such a command
+// pushes (pushesOf), and is no plain one)
+const HOSTED = "a `gh api` call that makes a commit on the host from contents no commit here holds, which the hook never reads (commit them here and push them instead)";
+const HOST_ROUTE = /^\/?repos\/[^/]+\/[^/]+\/(?:contents(?:\/|$|\?)|git\/(?:blobs|trees|commits|tags)(?:\/|$|\?))/u;
+const hostCommits = words => words.some((w, i) => {
+  if (nameOf(w) !== "gh" || words[i + 1] !== "api") return false;
+  const rest = words.slice(i + 2), method = rest.flatMap((x, k) => /^(?:-X|--method)$/u.test(x) ? [rest[k + 1] ?? ""] : /^(?:-X|--method=)(.+)$/u.exec(x)?.slice(1) ?? []).at(-1);
+  const writes = method !== undefined ? !/^get$/iu.test(method) : rest.some(x => /^(?:-[fF]|--(?:raw-)?field(?:=|$)|--input(?:=|$))/u.test(x));
+  return (rest.some(x => HOST_ROUTE.test(x)) && writes) || (rest.includes("graphql") && rest.some(x => readsAs(x).some(t => /createCommitOnBranch/u.test(t))));
+});
 // (git's command word, plain: none, one of PLAIN_SUBS, or one not git's own, which only an alias or a program an
 // earlier command set up can take, as pushesIn reads it)
 const plainSub = sub => sub === undefined || PLAIN_SUBS.has(sub) || !OWN.has(sub.split(",")[0]);
@@ -524,23 +537,95 @@ const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "bla
 const TEXT_NAMES = "body|title|subject|notes";
 const TEXT_OPTS = new RegExp(`^(?:-[A-Za-z]*m|--?(?:${TEXT_NAMES}|b|t))$`, "u"), TEXT_FULL = new RegExp(`^--(?:${TEXT_NAMES}|description)$`, "u");
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
-// (whether a part pushes, carrying along the parts whether one before it may move or link the folder)
-const partPushes = (moved = false) => words => { moved ||= leads(words); return pushesIn(words, moved); };
-function pushesIn(words, near) {
+// (whether a command's parts push, carrying along them whether one before may move or link the folder, what its
+// variables may hold (varsOf) and the substitutions a part opens where a command's word stands (substitutedPush))
+const pushesAll = parts => {
+  const vars = varsOf(parts), open = [];
+  let moved = false;
+  return parts.some(words => { moved ||= leads(words); return pushesIn(words, moved, vars) || substitutedPush(words, open, vars); });
+};
+// (a word the shell fills that stands as a command's word, or as the first word eval runs)
+const filledHead = (words, heads, i) => (heads[i] === i || (heads[i - 1] === i - 1 && words[i - 1] === "eval")) && bareFilled(words[i]);
+function pushesIn(words, near, vars) {
   const heads = headsOf(words), at = programsOf(words, heads), subs = new Map();
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
   for (let i = 0, end = -1; i < words.length; i++) {
     const git = isGit(words[i]);
     if (GIT_PUSH.test(words[i]) || foundRun(words, heads, i) || (!git && scriptPushes(words, i, at, subs, near))) return true;
-    if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
+    if (!(git || filledHead(words, heads, i)) || i < end) continue;
     const opts = optionsOf(words, i + 1);
-    if (nextPushes(git, heads[i] === i, opts.next)) return true;
+    if (nextPushes(git, heads[i] === i, opts.next) || filledPushes(git ? "git" : words[i], opts.next, vars)) return true;
     end = opts.end;
   }
   return false;
 }
 // (whether the command word after git pushes: a push word, or, where git starts a command, any word but git's own)
 const nextPushes = (git, head, next) => PUSHES.has(next) || (git && head && next !== undefined && !OWN.has(next));
+// (a git, or a command word the shell fills, whose next word the shell fills too, read by what the command's own
+// assignments may give them (varsOf): one that may be git before one that may be a push word, or, where the command
+// word is git by its value, before one that may be an alias, any word but git's own. A fill no plain assignment in
+// the command gives (one from the shell's start-up, `read`, `for`, a substitution, a name a word gives bare) may be
+// any word, so `PY=python3; "$PY" "$f"` is no push, and `"$PY" "$f"` with nothing setting PY may be one (#2152))
+function filledPushes(cmd, next, vars) {
+  if (next === undefined || !/[$`]/u.test(next)) return false;
+  const cmds = isGit(cmd) ? ["git"] : valuesOf(cmd, vars), nexts = valuesOf(next, vars);
+  const git = cmds !== null && cmds.some(v => isGit(firstOf(v)));
+  if (cmds !== null && !git && !cmds.some(v => mayBeGit(firstOf(v)))) return false;
+  return nexts === null || nexts.some(v => !/\S/u.test(v) || PUSH_WORD.test(v) || nextPushes(git, true, firstOf(v)));
+}
+const firstOf = v => v.trim().split(/\s+/u)[0];
+// (what each fill in a word may give, as varsOf reads the command's assignments: every word it may make, or null
+// where a fill may give any (a substitution, a parameter's operation, a name no plain assignment sets), or more
+// than 64 words)
+const STARTED = ["\u0001"];
+const NAMED = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))$/u, COUNTS = /^\$\{?[#?$!]\}?$/u;
+function valuesOf(w, vars) {
+  if (vars === null) return null;
+  let out = [""], at = 0;
+  for (const m of w.matchAll(FILL_FORMS)) {
+    const name = NAMED.exec(m[0]), key = name?.[1] ?? name?.[2], text = w.slice(at, m.index);
+    const set = COUNTS.test(m[0]) ? ["0"] : key !== undefined && !vars.unknown.has(key) ? vars.known.get(key) ?? STARTED : undefined;
+    if (set === undefined || /[$`]/u.test(text)) return null;
+    out = out.flatMap(o => set.map(v => o + text + v));
+    if (out.length > 64) return null;
+    at = m.index + m[0].length;
+  }
+  return /[$`]/u.test(w.slice(at)) ? null : out.map(o => o + w.slice(at));
+}
+// (what a command's variables may hold: each name's values, as its plain assignments in the command give them, before
+// a command (`G=git`) or to `export`, `declare` and their like, all of them, wherever they stand; a name set by `+=`,
+// to a value the shell fills, through a name reference (`declare -n`), by a parameter's operation (`${P:=…}`,
+// `${!P}`) or given as a word of its own (`read P`, `for P in …`, `printf -v P`) may hold any; and any may hold any
+// where the command sets IFS or runs `eval` or a sourced script, which may set them where the hook cannot see)
+const SET_NAME = /^([A-Za-z_]\w*)(\+?)=([^]*)$/su, BARE = /^[A-Za-z_]\w*$/u, OPERATED = /\$\{[#!]?([A-Za-z_]\w*)(?![\w}])/gu;
+function varsOf(parts) {
+  const known = new Map(), unknown = new Set();
+  for (const words of parts) {
+    const heads = headsOf(words), named = NAMEREFS.has(words[heads.find(h => h >= 0)]) && words.some(w => /^-[A-Za-z]*n/u.test(w));
+    if (words.some((w, i) => /^IFS\+?=/u.test(w) || (heads[i] === i && (w === "eval" || SOURCES.has(w))))) return null;
+    for (const w of words) {
+      const set = SET_NAME.exec(w);
+      for (const [, name] of w.matchAll(OPERATED)) unknown.add(name);
+      if (BARE.test(w)) unknown.add(w);
+      else if (set && (named || set[2] || /[$`]/u.test(set[3]))) unknown.add(set[1]);
+      else if (set) known.set(set[1], [...known.get(set[1]) ?? [], set[3]]);
+    }
+  }
+  return { known, unknown };
+}
+// (whether a part after a substitution closes, where that substitution is a command's word (`$(…) …`), has as its next
+// word one that may push: another substitution, or a fill valuesOf reads as one that may; `open` holds, for each
+// substitution a part opens, whether it stands where a command's word does)
+function substitutedPush(words, open, vars) {
+  let push = false;
+  if (words.after) {
+    const next = optionsOf(words, 0).next, was = open.pop() === true;
+    const nexts = next === "$" ? null : next !== undefined && /[$`]/u.test(next) ? valuesOf(next, vars) : [];
+    push = was && (nexts === null || nexts.some(v => !/\S/u.test(v) || PUSH_WORD.test(v)));
+  }
+  if (words.opens) open.push(!words.after && words.at(-1) === "$" && headsOf(words).at(-1) === words.length - 1);
+  return push;
+}
 // (a path a find or an fd finds, run as the command its option runs (`-exec {} …`, `-x {} …`): any program the search
 // may find, git's push program among them, its name a pattern the hook does not match against the disk (#2152))
 const foundRun = (words, heads, i) => words[i].includes("{}") && heads[i] >= 0 && heads[i] < i
@@ -584,20 +669,23 @@ const PUSH_FILES = ["push", "send-pack", "http-push"].flatMap(p => [`git-${p}`, 
 const pushFile = (w, moved) => {
   const path = w.replace(/(?<![)`])[)`]+$/u, ""), cut = path.lastIndexOf("/"), last = path.slice(cut + 1), folder = path.slice(0, Math.max(cut, 0));
   const letters = last.replace(/\[([A-Za-z])\]/gu, "$1").replace(/\[[^\][]*\]/gu, "").replace(/[^A-Za-z]/gu, "").length;
-  const written = !moved && /^[\w./~+@:,-]*$/u.test(folder) && !folder.split("/").some(p => /^git(?:-|$)/iu.test(p));
+  const written = !moved && /^[\w./~+@:,-]*$/u.test(folder) && !folder.split("/").some(p => /^git(?:-|$)/iu.test(p))
+    && !/^~[-+\d]/u.test(folder) && (/^[/~]/u.test(folder) || !startsOwn());
   return /(?<!\\)[*?[{]/u.test(w) && /[/-]/u.test(w) && couldBeGit(path, PUSH_FILES) && (!written || letters >= (last.includes("-") ? 3 : 4));
 };
 const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
 const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
 // (whether a command may lead a folder written out to git's own program folder, where its push programs lie: a part
-// that opens a substitution, cut from its words, or a word that holds a fill, either of which may build any path, or,
+// that opens a substitution, cut from its words, save one of assignments alone (`V=$(node -v)`), whose output a later
+// word reads only as a fill, or a word that holds a fill, either of which may build any path, or,
 // in some reading, git's exec path by name, a path part `git` or `git-…`, or a pattern or braces in a folder part, or
-// in a last part that may be `git` or `git-core` (`*` alone is no such part: `dist/*`). A move, a link, a copy or a mount must name its source, so none is listed; a folder a command
-// before this one left (`~-`, the folder it starts in) is not read here)
+// in a last part that may be `git` or `git-core` (`*` alone is no such part: `dist/*`). A move, a link, a copy or a
+// mount must name its source, so none is listed; a folder a command before this one left is read by pushFile: one the
+// shell keeps (`~-`, `~+`, `~1`), and the folder the command starts in where that may be git's own (startsOwn))
 const FILL = /\$[\w{(@*#?!$-]|`/u;
 const dirPart = (p, k, ps) => (/^git(?:-|$)/iu.test(p) ? ps.length > 1 || p.toLowerCase() !== "git"
   : /(?<!\\)[*?[{]/u.test(p) && (k < ps.length - 1 || (!/^\*+$/u.test(p) && couldBeGit(p, ["git", "git-core"]))));
-const leads = words => Boolean(words.opens) || words.some(w => FILL.test(w)
+const leads = words => (Boolean(words.opens) && !words.every(w => /^\w+=/u.test(w))) || words.some(w => FILL.test(w)
   || (/["'\\]/u.test(w) ? readsAs(w) : [w]).some(r => /exec-path|EXEC_PATH/u.test(r) || r.split(/[/=:\\]+/u).some(dirPart)));
 const builtPushes = (t, around = false) => {
   const raws = t.split(/[\s;&|<>]+/u).filter(w => w.replace(OPENERS, "") !== ""), ws = raws.map(w => w.replace(OPENERS, "")), moved = around || leads(ws);
@@ -658,7 +746,7 @@ const scriptOf = (w, program, short) => {
 const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
 const scriptPushes = (words, i, ats, subs, near) => {
   const w = words[i].replace(/\\_/gu, " ");
-  if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{]/u.test(w)) return false;
+  if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{$`]/u.test(w)) return false;
   const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
   return script !== null && !textGiven(words[i - 1] ?? "", program, w)
     && [...new Set(readsAs(script))].some(t => PUSH_WORD.test(t) || builtPushes(t, near));
@@ -842,12 +930,12 @@ function globbed(pieces, name) {
 // names, which its own start-up may set where the hook cannot see it, so each commit after it is refused (place), by
 // a reason that says more where one does; never one written from `/`, `./`, `../`, `~`, a drive or a variable, which no CDPATH looks up.)
 const STACKED = "a move to the folder before or to one of pushd's stack";
-// (where a move's folder word stands: past its options, and no further than the word after a `--`, which ends them;
+// (where a move's folder word stands: past its options, zsh's `-q` and `-s` among them, and no further than the word after a `--`, which ends them;
 // -1 where there is none)
 function operandAt(words, i) {
   for (let k = i + 1; k < words.length; k++) {
     if (words[k] === "--") return k + 1 < words.length ? k + 1 : -1;
-    if (!/^-[LPe@n]+$/u.test(words[k])) return k;
+    if (!/^-[LPe@nqs]+$/u.test(words[k])) return k;
   }
   return -1;
 }
@@ -1427,7 +1515,7 @@ function inertOf(text) {
   inert = true;
   try {
     const listed = text.replace(/^\* /gmu, ""), command = joined(listed);
-    return commitOf(listed, true) === null && !partsOf(command, command !== listed).some(partPushes());
+    return commitOf(listed, true) === null && !pushesAll(partsOf(command, command !== listed));
   } finally { inert = false; }
 }
 // (a command's pieces, each part followed by the character that cut it, as cutsOf cuts it, else at each such character;
@@ -1477,10 +1565,23 @@ function partsOf(command, continued) {
 // that starts outside the project, so keptAt's lone `cat` and a here-document's message are read there as before)
 let readFrom = null;
 export function commitOf(text, away = false, at = process.cwd(), top = null, folders = []) {
-  const outer = readFrom;
+  const outer = readFrom, outerAt = startAt;
   readFrom = !READING.size && !inert && !away ? { at, top, folders } : null;
-  try { return commitRead(text, away, at, top, folders); } finally { readFrom = outer; }
+  startAt = at;
+  try { return commitRead(text, away, at, top, folders); } finally { readFrom = outer; startAt = outerAt; }
 }
+// (whether the folder a command starts in, which a command before it may have moved to, may be git's own program
+// folder, where its push programs lie: git's exec path, or a folder named `git-core` on its real path; each read once)
+let startAt = process.cwd(), execPath;
+const owns = new Map();
+const startsOwn = () => {
+  if (!owns.has(startAt)) {
+    execPath ??= realOf((spawnSync("git", ["--exec-path"], { cwd: os.tmpdir(), encoding: "utf8" }).stdout ?? "").trim() || os.tmpdir());
+    const at = realOf(startAt);
+    owns.set(startAt, at === execPath || at.split(/[\\/]+/u).some(p => /^git-core$/iu.test(p)));
+  }
+  return owns.get(startAt);
+};
 // (the first of a command's parts that moves or runs in a way the hook does not follow, by each reading in turn)
 const unsureAny = parts => parts.map(unsureOf).find(Boolean) ?? parts.map(disguiseOf).find(Boolean);
 function commitRead(text, away, at, top, folders) {
@@ -1496,7 +1597,34 @@ function commitRead(text, away, at, top, folders) {
   const named = got.named ?? (hides ? unsure : got.lookup), window = named === null || (!got.places.length && !hides) ? windowOf(parts, unsure, away, at, folders) : undefined;
   if (!got.places.length && !hides && window === undefined) return null;
   if (window !== undefined) return { named: window, places: got.places, pushed: true };
-  return { named, places: got.places, pushes: parts.some(partPushes()), edits: Boolean(got.edits), signs: Boolean(got.signs) };
+  return { named, places: got.places, pushes: pushesOf(parts), edits: Boolean(got.edits), signs: Boolean(got.signs) };
+}
+// (whether a command pushes (pushesAll), or may as text it makes says: a shell or an interpreter that runs its input
+// (`| sh`, `bash -s`, `python3 -`) or a file the command writes, in a command that commits or holds a push word in
+// some reading of a word, a commit's message among them, which it may read back (`git log -1 --format=%B | sh`))
+const RUNS_INPUT = /^(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|busybox|python[\d.]*|node|nodejs|perl|ruby|php|lua|tclsh|deno|bun|pwsh|powershell)$/u;
+const pushesOf = parts => pushesAll(parts) || readsBack(parts) || parts.some(hostCommits);
+function readsBack(parts) {
+  if (!parts.some(words => words.some(w => w.includes("commit")) && gitsOf(words).some(o => o.next === "commit"))) return false;
+  const files = new Set(writesOf(parts).files);
+  return parts.some(words => {
+    const heads = headsOf(words);
+    return words.some((w, i) => {
+      if (heads[i] !== i || !RUNS_INPUT.test(nameOf(w))) return false;
+      let given = false;
+      for (let k = i + 1; k < words.length; k++) {
+        const r = redirectOf(words, k);
+        if (r) {
+          const to = aloneAt(words, k, r) ? words[++k] : words[k].slice(r[0].length);
+          if (/^0?<$/u.test(r[0])) { if (files.has(to)) return true; given = true; }
+          continue;
+        }
+        if (words[k] === "-" || files.has(words[k])) return true;
+        if (!words[k].startsWith("-") || /^-[A-Za-z]*[ceE]/u.test(words[k])) return false;
+      }
+      return !given;
+    });
+  });
 }
 // (whether each commit's message a here-document gives (messageAt) is read as `-m`'s text is (readMessages): where the
 // command is read at the top and every part of it is plain as unplainOf reads it (a git, `tail`, `grep`), each file
@@ -1550,7 +1678,8 @@ function readMessages(parts, got) {
 // (in a command that pushes (pushesIn), what may commit where the hook reads it only after the push, a move the hook
 // does not follow left out, since it commits nothing)
 function windowOf(parts, unsure, away, at, folders) {
-  if (!parts.some(partPushes())) return undefined;
+  if (!pushesOf(parts)) return undefined;
+  if (parts.some(hostCommits)) return HOSTED;
   return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? hiddenIn(parts, away, at, folders);
 }
 // (`folders`, placeOf's: a file written by its path that, as the disk holds it, lands in one of git's folders, through
@@ -2173,7 +2302,8 @@ function hooksOf(top, common) {
 // run, a program that watches the index (`core.fsmonitor`, save git's own), a filter that cleans what is staged, a
 // trailer's command, a program that signs where signing is on, and an editor where the commit may open one (asksOf).
 // Where the command also pushes, any of them may commit more before the push, read only at the next command; so the
-// push waits for a command of its own. So it does where a git step before the push (one of STEPS, or a word not git's
+// push waits for a command of its own. Each git step in it, one that makes no commit too, is read for what it runs of
+// these (stepRuns), so a step that runs none of them beside a push passes whatever else is set up. So it does where a git step before the push (one of STEPS, or a word not git's
 // own, or a branch's rename or copy) may change what the repository runs from how it stood: where its hooks' folder, a
 // hook in it by a link, or a file its configuration includes, lies in the work tree, which a checkout may change, or a
 // file is included by the branch. Writing a hook stays free (husky's among them): a commit runs it where the hook reads
@@ -2182,16 +2312,59 @@ function hooksOf(top, common) {
 const COMMIT_HOOKS = ["pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit", "post-rewrite",
   "post-index-change", "reference-transaction", "pre-auto-gc", "post-checkout", "post-merge", "applypatch-msg", "pre-applypatch",
   "post-applypatch", "pre-rebase"];
-const SET_RUNS = "^(core\\.fsmonitor|commit\\.gpgsign|filter\\..+\\.(clean|process)|trailer\\..+\\.(cmd|command))$";
+const SET_RUNS = "^(core\\.fsmonitor|commit\\.gpgsign|tag\\.gpgsign|filter\\..+\\.(clean|smudge|process)|trailer\\..+\\.(cmd|command)|merge\\..+\\.driver|diff\\..+\\.(textconv|command)|diff\\.external)$";
+// (what each git step may run as it runs: the hooks of its own, and the kinds of setting it reads, `index` (a program
+// that watches the index, a filter that cleans), `watch` (that program alone), `tree` (a filter that smudges, a merge's
+// driver), `diff` (a diff's program or text conversion), `makes` (a trailer's command, signing) and `tags` (a tag's
+// signing), as git 2.43 was seen to run them; a listing or a name that reads the work tree's state (REFRESHES) runs
+// what a status does, and any listing of the index (WATCHES) runs that program; a step that runs
+// none of these (STILL, a push, whose hooks are its own) none, and any other, an alias among them, all of them, as
+// may a commit the hook reads by no step (#2152))
+const I = "post-index-change", R = "reference-transaction", MSG = ["prepare-commit-msg", "commit-msg", "post-commit", I, R, "pre-auto-gc"];
+const WRITES = ["index", "tree"], MAKING = [...WRITES, "makes"];
+const STEP_RUNS = new Map(/** @type {[string, string[][]][]} */ ([...["add", "stage", "rm", "mv", "status"].map(v => [v, [[I], ["index"]]]), ["diff", [[I], ["index", "diff"]]],
+  ["commit", [["pre-commit", "post-rewrite", ...MSG], ["index", "makes"]]], ["merge", [["pre-merge-commit", "post-merge", ...MSG], MAKING]],
+  ["rebase", [["pre-rebase", "post-checkout", "post-rewrite", ...MSG], MAKING]], ...["cherry-pick", "revert"].map(v => [v, [MSG, MAKING]]),
+  ["am", [["applypatch-msg", "pre-applypatch", "post-applypatch", "post-rewrite", ...MSG], MAKING]], ["fetch", [[R, "pre-auto-gc"], ["watch"]]],
+  ["stash", [["post-checkout", I, R], WRITES]], ["reset", [[I, R], WRITES]], ["restore", [["post-checkout", I], WRITES]], ...["checkout", "switch"].map(v => [v, [["post-checkout", I, R], WRITES]]),
+  ["branch", [[R], []]], ["tag", [[R], ["tags"]]], ...["log", "show", "blame"].map(v => [v, [[], ["diff"]]])]));
+STEP_RUNS.set("pull", ["fetch", "merge", "rebase"].map(v => STEP_RUNS.get(v)).reduce(([h, k], [h2, k2]) => [[...h, ...h2], [...k, ...k2]], [[], []]));
+const STILL = new Set(["push", "config", "rev-parse", "describe", "ls-files", "ls-remote", "rev-list", "merge-base", "reflog", "show-ref", "for-each-ref",
+  "shortlog", "version", "help", "cat-file", "var", "check-ignore", "name-rev", "count-objects"]);
+const ALL = [COMMIT_HOOKS, ["index", "watch", "tree", "diff", "makes", "tags"]];
+const WATCHES = new Set(["ls-files"]);
+const REFRESHES = new Map([["describe", /^--(?:dirty|broken)(?:=.*)?$/u], ["ls-files", /^(?:-[A-Za-ce-ln-z]*[md][A-Za-z]*|--modified|--deleted)$/u]]);
+// (a step's own reading by its words past its command word: a rebase that stops for its own commands, a pick or a
+// revert that edits (a revert does unless told not to), runs a commit's first hook too; a branch or a tag that only
+// lists (no word but its options, or a list's option) runs none; a tag that signs or verifies runs a signing program)
+const LISTS = /^(?:--list|-l|--show-current|-n\d*)$/u, SIGNS = /^(?:-[A-Za-z]*[suv]|--sign|--local-user(?:=.*)?|--verify)$/u;
+function stepRuns(verb, args) {
+  if (STILL.has(verb)) return args.some(a => REFRESHES.get(verb)?.test(a)) ? [[I], ["index"], false] : [[], WATCHES.has(verb) ? ["watch"] : [], false];
+  const set = STEP_RUNS.get(verb);
+  if (!set) return [...ALL, true];
+  const [hooks, kinds] = set, edit = (verb === "rebase" && args.some(a => /^(?:-[A-Za-z]*[ix]|--interactive|--exec(?:=.*)?)$/u.test(a)))
+    || (["cherry-pick", "revert"].includes(verb) && args.some(a => /^(?:-[A-Za-z]*e|--edit)$/u.test(a))) || (verb === "revert" && !args.includes("--no-edit"));
+  if ((verb === "branch" || verb === "tag") && (args.some(a => LISTS.test(a)) || args.every(a => a.startsWith("-")))) return [[], [], false];
+  return [edit ? ["pre-commit", ...hooks] : hooks, kinds, verb === "tag" && args.some(a => SIGNS.test(a))];
+}
 const OFF = /^(?:false|no|off|0|)$/iu, ON = /^(?:true|yes|on|1)$/iu;
 const STEPS = new Set([...TREE_SUBS, "am", "config", "worktree", "submodule"]);
 const runnable = p => { try { const s = fs.statSync(p); return s.isFile() && (process.platform === "win32" || (s.mode & 0o111) !== 0); } catch { return false; } };
-function commitRuns(root, made, hooks) {
-  const set = setOf(root), keys = [...set.keys()], monitor = set.get("core.fsmonitor") ?? "";
-  return [[made.edits, "an editor"], [COMMIT_HOOKS.some(h => runnable(path.join(hooks, h))), "a hook"],
-    [!OFF.test(monitor) && !ON.test(monitor), "a program that watches the index"], [keys.some(k => k.startsWith("filter.")), "a filter"],
-    [keys.some(k => k.startsWith("trailer.")), "a trailer's command"], [made.signs || ON.test(set.get("commit.gpgsign") ?? ""), "a program that signs"]]
+function commitRuns(root, made, hooks, runs) {
+  const set = setOf(root), has = k => runs.kinds.includes(k);
+  const signs = made.signs || runs.signs || (has("makes") && ON.test(set.get("commit.gpgsign") ?? "")) || (has("tags") && ON.test(set.get("tag.gpgsign") ?? ""));
+  return [[made.edits, "an editor"], [runs.hooks.some(h => runnable(path.join(hooks, h))), "a hook"], ...settingsRun(set, has), [signs, "a program that signs"]]
     .flatMap(([on, what]) => on ? [what] : []);
+}
+// (the programs the repository's settings run at the steps of the kinds `has` holds, each with what it is)
+function settingsRun(set, has) {
+  const keys = [...set.keys()], monitor = set.get("core.fsmonitor") ?? "";
+  const filter = ends => keys.some(k => k.startsWith("filter.") && ends.some(e => k.endsWith(`.${e}`)));
+  return [[(has("index") || has("watch")) && !OFF.test(monitor) && !ON.test(monitor), "a program that watches the index"],
+    [(has("index") && filter(["clean", "process"])) || (has("tree") && filter(["smudge", "process"])), "a filter"],
+    [has("tree") && keys.some(k => /^merge\..+\.driver$/u.test(k)), "a merge's driver"],
+    [has("diff") && keys.some(k => k.startsWith("diff.")), "a diff's program"],
+    [has("makes") && keys.some(k => k.startsWith("trailer.")), "a trailer's command"]];
 }
 // (the settings of SET_RUNS as the repository stands, each key's last value, the hook's own settings aside)
 function setOf(root) {
@@ -2203,26 +2376,69 @@ function setOf(root) {
   return set;
 }
 const entriesOf = folder => { try { return fs.readdirSync(folder); } catch { return []; } };
-// (whether a step may change what the repository runs: its hooks' folder, or a hook in it, a link followed whether or
-// not what it names stands yet, in the work tree, outside git's own folders, a
-// file included by the branch (`includeIf.onbranch:`), or one included from the work tree, read from the file that
-// includes it, or from a place the hook cannot read, a file's name git quotes among them)
+// (whether a step may change what the repository runs: its hooks' folder, or a hook in it, in the work tree, outside
+// git's own folders, or a link on its way there, as treeOf reads it, a file included by the branch
+// (`includeIf.onbranch:`), or one included from the work tree, or from a place the hook cannot read)
 const INCLUDES = "^include(if\\..+)?\\.path$";
 function changeable(root, hooks, top, dirs) {
-  const inTree = p => within(real(top), real(p)) && !dirs.some(d => within(real(d), real(p)));
+  const inTree = treeOf(top, dirs);
+  return inTree(hooks) || entriesOf(hooks).some(name => inTree(path.join(hooks, name))) || includesOf(root).some(i => i.branch || i.at === null || inTree(i.at));
+}
+// (each file the configuration includes, the hook's own settings aside: whether a branch includes it, and where it
+// lies, read from the file that includes it, or null where the hook cannot read that, a file's name git quotes among
+// them)
+function includesOf(root) {
   const r = git(root, ["config", "--type=path", "--show-origin", "--show-scope", "--get-regexp", INCLUDES]);
   const lines = (r.status === 0 ? r.stdout.split("\n") : []).map(l => l.split("\t")).filter(([scope, , entry]) => scope && scope !== "command" && entry);
-  return inTree(hooks) || entriesOf(hooks).some(name => inTree(path.join(hooks, name))) || lines.some(([, origin, entry]) => {
+  return lines.map(([, origin, entry]) => {
     const cut = entry.indexOf(" "), file = /^file:([^"].*)$/su.exec(origin)?.[1];
-    return /^includeif\.onbranch:/iu.test(entry) || !file || inTree(path.resolve(root, path.dirname(file), entry.slice(cut + 1)));
+    return { branch: /^includeif\.onbranch:/iu.test(entry), at: file ? path.resolve(root, path.dirname(file), entry.slice(cut + 1)) : null };
   });
 }
-// (git's steps in a command that may commit for themselves or change what a commit runs, and whether it pushes; read
-// only where it names git)
+// (whether a path lies in the work tree, outside git's own folders, or passes on its way through a link that does, a
+// folder's link too, each link of the chain read where it stands, whether or not what it names stands yet: a checkout
+// may change any of them)
+const treeOf = (top, dirs) => {
+  const tree = real(top), own = dirs.map(d => real(d));
+  return p => chainOf(path.resolve(p)).some(q => within(tree, q) && !own.some(d => within(d, q)));
+};
+// (the places a path passes through as the disk resolves it: each link's own, read from the folder it stands in, and
+// where it ends; `..` taken after the links before it, as the disk takes it; 40 links at most; a root, a drive's or a
+// share's, taken whole before the walk, so it is never joined again; `paths` the system's path rules)
+export function chainOf(p, paths = path) {
+  const places = [], partsOf = q => q.slice(paths.parse(q).root.length).split(paths.sep === "/" ? /\/+/u : /[\\/]+/u).filter(Boolean);
+  let at = paths.parse(p).root, rest = partsOf(p), links = 0;
+  while (rest.length) {
+    const part = rest.shift();
+    if (part === ".") continue;
+    if (part === "..") { at = paths.dirname(at); continue; }
+    const next = paths.join(at, part);
+    let to;
+    try { to = fs.readlinkSync(next); } catch { at = next; continue; }
+    if (++links > 40) break;
+    places.push(next);
+    if (paths.parse(to).root) at = paths.resolve(at, paths.parse(to).root);
+    rest = [...partsOf(to), ...rest];
+  }
+  return [...places, at];
+}
+// (whether a file the command writes by a redirection, read from where it starts and from each folder a move leads
+// to, lands on a file the configuration includes, standing or not, or one it cannot place: what it writes there may
+// set what a step after it runs)
+function writesIncluded(root, parts, at) {
+  const includes = includesOf(root);
+  if (includes.some(i => i.at === null)) return true;
+  const targets = includes.map(i => real(i.at)), dirs = ledTo(parts, at);
+  return writesOf(parts).files.some(t => dirs.some(d => targets.includes(real(path.resolve(d, t)))));
+}
+// (git's steps in a command that may commit for themselves or change what a commit runs, what its steps may run
+// (stepRuns), and whether it pushes; read only where it names git)
 function stepsIn(text) {
-  if (!text.includes("git")) return { steps: false, pushes: false };
-  const parts = partsRead(joined(text), joined(text) !== text);
-  return { steps: parts.some(words => gitsOf(words).some(o => stepAt(words, o))), pushes: parts.some(partPushes()) };
+  if (!text.includes("git")) return { steps: false, pushes: false, runs: { hooks: [], kinds: [], signs: false }, parts: [] };
+  const read = joined(text), parts = partsRead(read, read !== text), gits = parts.flatMap(words => gitsOf(words).map(o => [words, o]));
+  const each = gits.flatMap(([words, o]) => o.next === undefined ? [] : [stepRuns(o.next, words.slice(o.end + 1))]);
+  const runs = { hooks: each.flatMap(r => r[0]), kinds: each.flatMap(r => r[1]), signs: each.some(r => r[2]) };
+  return { steps: gits.some(([words, o]) => stepAt(words, o)), pushes: pushesAll(parts), runs, parts };
 }
 // (a git whose next word is one of STEPS or not git's own, or a branch it renames or copies, which may move the
 // checked-out branch to one a file is included by: a long option by any beginning of its name, as git takes it)
@@ -2231,16 +2447,31 @@ const stepAt = (words, o) => o.next !== undefined && (STEPS.has(o.next) || !plai
   (o.next === "branch" && words.slice(o.end + 1).some(branchMoves)));
 // (the refusal where a command pushes and what it commits runs something, or a step before may change what it runs,
 // else none)
-function runsBefore(root, made, text) {
+function runsBefore(root, made, text, at) {
   if (made && !made.pushes) return null;
-  const { steps, pushes } = stepsIn(text);
-  if (!made && !(pushes && steps)) return null;
+  const { steps, pushes, runs: stepped, parts } = stepsIn(text), writes = writesOf(parts).files.length > 0;
+  const runs = madeRuns(made, stepped);
+  if (!made && !(pushes && (steps || writes || runs.hooks.length || runs.kinds.length || runs.signs))) return null;
   const [top, common, dir] = revParse(root, ["--show-toplevel", "--git-common-dir", "--absolute-git-dir"]);
   if (!common) return null;
-  const hooks = hooksOf(root, common), runs = commitRuns(root, made ?? { edits: false, signs: false }, hooks);
-  if (!runs.length && steps && top && changeable(root, hooks, top, [common, dir])) runs.push("what a step before it may change");
-  return runs.length ? `Not run: the command ${made ? "commits" : "takes a git step that may commit"} and pushes, and ${made ? "its commit" : "the step"} runs ${runs.join(", ")}, as the repository is set up or the command asks, which may commit more than the hook reads, read only at the next command, after the push (floor rules 1 and 11). ${made ? "Commit" : "Take the step"} in this command and push in the next, once the hook has read what it made.` : null;
+  const hooks = hooksOf(root, common), found = commitRuns(root, made ?? { edits: false, signs: false }, hooks, runs);
+  const changed = found.length ? null : mayChange(root, { steps, writes, parts, at }, hooks, [top, common, dir]);
+  if (changed) found.push(changed);
+  return found.length ? runsRefusal(Boolean(made), found) : null;
 }
+// (what the steps run, and, where the command commits in a way they do not read (a commit's message no step of theirs
+// prepares), everything a commit may run)
+const madeRuns = (made, stepped) => made && !stepped.hooks.includes("prepare-commit-msg")
+  ? { hooks: [...stepped.hooks, ...ALL[0]], kinds: [...stepped.kinds, ...ALL[1]], signs: stepped.signs } : stepped;
+// (what may change what git runs before the push, said as the refusal says it: a git step, or a shell write to a file
+// git's settings include; else none)
+const mayChange = (root, { steps, writes, parts, at }, hooks, [top, common, dir]) =>
+  (steps && top && changeable(root, hooks, top, [common, dir]) && "what a step before it may change")
+  || (writes && writesIncluded(root, parts, at) && WROTE) || null;
+const WROTE = "what a file written before it may change";
+const runsRefusal = (made, found) => !made && found[0] === WROTE
+  ? `Not run: the command writes a file git's settings include and pushes, and the push runs ${WROTE}, as the repository is set up, which may commit more than the hook reads, read only at the next command, after the push (floor rules 1 and 11). Write the file in this command and push in the next, once the hook has read what it made.`
+  : `Not run: the command ${made ? "commits" : "takes a git step that may commit"} and pushes, and ${made ? "its commit" : "the step"} runs ${found.join(", ")}, as the repository is set up or the command asks, which may commit more than the hook reads, read only at the next command, after the push (floor rules 1 and 11). ${made ? "Commit" : "Take the step"} in this command and push in the next, once the hook has read what it made.`;
 const refuse = text => text ? say(2, text) : undefined;
 function commit(input) {
   const early = rootOf(input);
@@ -2253,7 +2484,7 @@ function commit(input) {
   if (typeof command !== "string") return;
   const made = commitOf(command, away, startOf(input), early, folders), root = early;
   if (root === null) return;
-  if (made === null) return refuse(runsBefore(root, null, command));
+  if (made === null) return refuse(runsBefore(root, null, command, startOf(input)));
   if (made.pushed) {
     return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`);
   }
@@ -2261,7 +2492,7 @@ function commit(input) {
   // or names a home or a variable the hook does not read, is in no repository)
   const off = offOf(root, input, made);
   if (off) return say(2, off);
-  const runs = runsBefore(root, made, command);
+  const runs = runsBefore(root, made, command, startOf(input));
   if (runs) return say(2, runs);
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
   if (lines === null) return unreadCommit(root, input, command, "diff");

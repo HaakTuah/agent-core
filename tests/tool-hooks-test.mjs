@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, readings, termsOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, readings, termsOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -265,7 +265,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // (a move by a bare name, which a CDPATH the shell's start-up sets may lead elsewhere, the hook not seeing it (#2152))
   const bare = ["cd sub && git commit -m x", "pushd sub && git commit -m x", "cd -P sub; git commit -m x", "builtin cd sub && git commit -m x", "cd .x && git commit -m x", "cd ..x && git commit -m x", "pushd .github && git commit -m x", "pushd -- -n && git commit -m x", "cd -- -n && git commit -m x"].map(c => [c, commit(c)])
     .filter(([, x]) => !(x.status === 2 && /names a folder by a bare name.+`cd \.\/sub`/u.test(x.stderr)));
-  const written = ["cd ./sub && git commit -m x", `cd ${dirSh}/sub && git commit -m x`, "cd sub && npm test", "cd sub && git status", "cd sub && grep -n commit b.js", "git commit -m x && cd sub && ls", "pushd -n sub && git commit -m x", "pushd -n -- sub && git commit -m x"].map(c => [c, commit(c)]).filter(([, x]) => x.status !== 0);
+  const written = ["cd ./sub && git commit -m x", `cd ${dirSh}/sub && git commit -m x`, "cd sub && npm test", "cd sub && git status", "cd sub && grep -n commit b.js", "git commit -m x && cd sub && ls", "pushd -n sub && git commit -m x", "pushd -n -- sub && git commit -m x", "pushd -qn sub && git commit -m x"].map(c => [c, commit(c)]).filter(([, x]) => x.status !== 0);
   ok(loose.status === 0 && cdpath.status === 2 && /names CDPATH/.test(cdpath.stderr) && !bare.length && !written.length, `${tool}: one move before a commit, however the parts are joined, goes through; a cd where the environment sets CDPATH is refused, and a move by a bare name before a commit, saying to write it from ./; one with no commit after it goes through`,
     `${loose.status} ${loose.stderr} ${cdpath.status} ${cdpath.stderr} ${[...bare, ...written].map(([c, x]) => `${c}: ${x.status} ${x.stderr}`).join(" / ")}`);
   r = commit(`echo ${"a ".repeat(40_000)}; git commit -m x`);
@@ -889,10 +889,48 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // repository's hooks' folder, or a file its configuration includes, lies in the work tree, or one a branch includes)
   const steps = ["git merge -q --no-edit f && git push", "git cherry-pick f && git push", "git pull --no-rebase && git push", "git rebase main && git push"];
   plain.push(...[...steps, "git checkout -q f && git commit -qm x && git push", "git status && git commit -qm x && git push"].map(c => [`${c} (nothing set up)`, hook(c)]));
-  fs.writeFileSync(path.join(hooks, "post-merge"), "#!/bin/sh\n", { mode: 0o755 });
   const step = (r, what) => r.status === 2 && r.stderr.startsWith("Not run: the command takes a git step that may commit and pushes") && r.stderr.includes(what);
-  const stepped = steps.map(c => [c, hook(c)]).filter(([, r]) => !step(r, "a hook"));
-  fs.rmSync(path.join(hooks, "post-merge"));
+  // (each step with a hook it runs, and git's steps that make no commit with one of theirs; and with a commit's first
+  // hook alone, steps that run none of it go through)
+  const runsOwn = (c, h) => { fs.writeFileSync(path.join(hooks, h), "#!/bin/sh\n", { mode: 0o755 }); const r = hook(c); fs.rmSync(path.join(hooks, h)); return [`${c} (${h})`, r]; };
+  const stepped = [...steps.map((c, k) => runsOwn(c, ["post-merge", "prepare-commit-msg", "post-merge", "post-rewrite"][k])), runsOwn("git add z && git push", "post-index-change"),
+    runsOwn("git branch f2 && git push origin f2", "reference-transaction"), runsOwn("git stash && git push", "reference-transaction"),
+    runsOwn("git checkout -q f && git push", "post-checkout"), runsOwn("git revert --no-edit HEAD && git push", "commit-msg"), runsOwn("git rebase -i main && git push", "pre-commit"),
+    runsOwn("git x && git push", "pre-commit"), runsOwn("git restore -s HEAD z && git push", "post-checkout"), runsOwn("git restore --staged z && git push", "post-checkout"),
+    runsOwn("git stash -k && git push", "post-checkout"), runsOwn("git stash branch b && git push", "post-checkout"),
+    runsOwn("git describe --dirty && git push", "post-index-change")].filter(([, r]) => !step(r, "a hook"));
+  fs.writeFileSync(path.join(hooks, "pre-commit"), "#!/bin/sh\n", { mode: 0o755 });
+  plain.push(...["git stash && git push", "git reset -q --hard && git push", "git checkout -q main && git push", "git pull -q --rebase && git push", "git add z && git push",
+    "git branch -v && git push", "git tag && git push", "git log -p && git push", "git rev-parse HEAD && git push", "git revert --no-edit HEAD && git push"].map(c => [`${c} (a commit's first hook alone)`, hook(c)]));
+  fs.rmSync(path.join(hooks, "pre-commit"));
+  // (husky's way: the hooks' folder in the work tree, holding what husky writes; a step that reads or lists goes with
+  // its push, one that changes the work tree, which may change the hooks the push runs, or runs a hook, does not, and
+  // a commit and a push each go alone)
+  const husky = path.join(dir, ".husky", "_");
+  fs.mkdirSync(husky, { recursive: true }); git(dir, "config", "core.hooksPath", ".husky/_");
+  for (const h of ["pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit", "applypatch-msg", "pre-applypatch", "post-applypatch", "pre-rebase", "post-rewrite", "post-checkout", "post-merge", "pre-push", "pre-auto-gc"]) {
+    fs.writeFileSync(path.join(husky, h), "#!/bin/sh\n", { mode: 0o755 });
+  }
+  plain.push(...["git add z && git push", "git log -p && git push", "git branch -v && git push", "git tag && git push", "git status && git push", "git commit -qm x", "git push"]
+    .map(c => [`${c} (husky's hooks' folder)`, hook(c)]));
+  for (const [c, what] of [["git reset -q --hard && git push", "what a step before it may change"], ["git stash && git push", "a hook"], ["git checkout -q main && git push", "a hook"]]) {
+    const r = hook(c);
+    if (!step(r, what)) stepped.push([`${c} (husky's hooks' folder)`, r]);
+  }
+  asked.push(["git commit -qm x && git push (husky's hooks' folder)", hook("git commit -qm x && git push"), "a hook"]);
+  git(dir, "config", "--unset", "core.hooksPath"); fs.rmSync(path.join(dir, ".husky"), { recursive: true });
+  for (const [key, value, c, what, alike] of [["filter.x.smudge", "tools/f", "git checkout -q f && git push", "a filter", "git add z && git push"],
+    ["filter.x.clean", "tools/f", "git add z && git push", "a filter", "git fetch -q && git push"], ["merge.x.driver", "tools/d", "git merge -q --no-edit f && git push", "a merge's driver", "git add z && git push"],
+    ["diff.x.textconv", "tools/c", "git diff && git push", "a diff's program", "git status && git push"], ["tag.gpgSign", "true", "git tag v9 && git push", "a program that signs", "git tag -l && git push"],
+    ["core.fsmonitor", "tools/m", "git fetch -q && git push", "a program that watches the index", "git log -1 && git push"],
+    ["core.fsmonitor", "tools/m", "git ls-files -s && git push", "a program that watches the index", "git rev-parse HEAD && git push"],
+    ["filter.x.clean", "tools/f", "git ls-files -m && git push", "a filter", "git ls-files && git push"]]) {
+    git(dir, "config", key, value);
+    const r = hook(c);
+    if (!step(r, what)) stepped.push([`${c} (${key} set)`, r]);
+    plain.push([`${alike} (${key} set)`, hook(alike)]);
+    git(dir, "config", "--unset", key);
+  }
   fs.mkdirSync(path.join(dir, "tools", "e"), { recursive: true }); fs.writeFileSync(path.join(dir, "more.cfg"), "[user]\n\tname = t\n");
   const changes = [["core.hooksPath", "tools/e", "git checkout -q f && git commit -qm x && git push -q origin f"], ["include.path", "../more.cfg", "git checkout f -- more.cfg && git commit -qm x && git push"],
     ["includeIf.onbranch:feat.path", path.join(home, "out.cfg"), "git switch -qc feat && git commit -qm x && git push -u origin feat"],
@@ -909,8 +947,29 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     fs.symlinkSync(path.join(dir, "tools", "pc"), path.join(hooks, "pre-commit"));
     asked.push(["a checkout where a hook links into the work tree", hook(changes[0][2]), "what a step before it may change"]);
     fs.rmSync(path.join(hooks, "pre-commit"));
+    for (const [name, to, link] of [["l", "../../l", path.join(home, "none")], ["sub", "../../sub/x", home]]) {
+      fs.symlinkSync(link, path.join(dir, name)); fs.symlinkSync(to, path.join(hooks, "pre-commit"));
+      asked.push([`a checkout where a hook's link passes a link in the work tree (${name})`, hook(changes[0][2]), "what a step before it may change"]);
+      fs.rmSync(path.join(hooks, "pre-commit")); fs.rmSync(path.join(dir, name));
+    }
   }
+  // (a path walked from a drive's root or a share's, as Windows names them, keeps its root whole, so a hooks folder there
+  // reads as in the work tree on every system)
+  const walked = [["C:\\work\\repo\\.husky", path.win32], ["\\\\server\\share\\repo\\.husky", path.win32], ["/work/repo/.husky", path.posix], ["/work/a\\b", path.posix]].map(([p, paths]) => [p, chainOf(p, paths)]);
+  ok(walked.every(([p, places]) => places.length === 1 && places[0] === p), "a path walked from a drive's root, a share's or /, with no link on its way, ends where it names, a \\ in a POSIX name kept", JSON.stringify(walked));
+  // (a file the configuration includes, not there yet, that the command writes before its commit or step)
+  git(dir, "config", "include.path", "../inc.cfg");
+  asked.push(...["echo x > inc.cfg && git commit -qm x && git push", "echo x >> ./inc.cfg; git commit -qm x && git push"]
+    .map(c => [`${c} (a file included, not yet there)`, hook(c), "what a file written before it may change"]));
+  const written = hook("echo x > inc.cfg && git add z && git push");
+  const wrote = r => r.status === 2 && r.stderr.startsWith("Not run: the command writes a file git's settings include and pushes") && r.stderr.includes("what a file written before it may change");
+  for (const [c, r] of [["echo x > inc.cfg && git add z && git push", written], ["echo x > inc.cfg; git push", hook("echo x > inc.cfg; git push")]]) if (!wrote(r)) stepped.push([c, r]);
+  plain.push(["echo x > notes.txt && git commit -qm x && git push (a file included, not written)", hook("echo x > notes.txt && git commit -qm x && git push")]);
+  git(dir, "config", "--unset", "include.path");
   plain.push(["git branch --list && git commit -qm x && git push (nothing set up)", hook("git branch --list && git commit -qm x && git push")]);
+  git(dir, "config", "includeIf.onbranch:feat.path", path.join(home, "out.cfg"));
+  plain.push(...["git branch --list && git commit -qm x && git push", "git branch -v && git push", "git branch --show-current && git push"].map(c => [`${c} (a file a branch includes)`, hook(c)]));
+  git(dir, "config", "--unset", "includeIf.onbranch:feat.path");
   git(dir, "config", "include.path", path.join(home, "out.cfg"));
   plain.push(["a checkout where a file included lies out of the work tree", hook(changes[0][2])]);
   git(dir, "config", "--unset", "include.path");
@@ -1176,6 +1235,27 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   ok(!wrong.length, "a command that records nothing passes, and a commit's message given by a here-document is read as -m's is; where a pattern, a quote or a program may reach a shell, or a file written may lie outside the project or in git's folder, it is read as before", wrong.join(" | "));
 }
 {
+  // (each here-document shape these tests give in a double-quoted text is one the shells accept: bash parses every one,
+  // its unclosed ones with a warning alone, and each other shell installed (dash, zsh, ksh) the ones with no warning and
+  // no form of bash's own, a here-string, a `$'…'`, a process substitution or a backquote)
+  const own = fs.readFileSync(fileURLToPath(import.meta.url), "utf8"), shapes = new Set();
+  for (const [text] of own.matchAll(/"(?:[^"\\\n]|\\.)*"/gu)) {
+    let shape;
+    try { shape = JSON.parse(text.replace(/\\'/gu, "'")); } catch { continue; }
+    if (/<<(?!<)/u.test(shape.replace(/<<<+/gu, ""))) shapes.add(shape);
+  }
+  const parses = (sh, shape) => spawnSync(sh, ["-n", "-c", shape], { encoding: "utf8", timeout: 10_000 });
+  const shells = ["dash", "zsh", "ksh"].filter(sh => !spawnSync(sh, ["-c", ":"]).error), refused = [];
+  for (const shape of shapes) {
+    const b = parses("bash", shape);
+    if (b.status !== 0) { refused.push(`bash: ${shape}`); continue; }
+    if (b.stderr || /<<<|\$'|[<>]\(|`/u.test(shape)) continue;
+    refused.push(...shells.filter(sh => parses(sh, shape).status !== 0).map(sh => `${sh}: ${shape}`));
+  }
+  ok(shapes.size > 100 && !refused.length, "the here-document shapes these tests give are ones bash parses, and each other shell installed the ones of no form of bash's own",
+    `${shapes.size} ${refused.join(" | ")}`);
+}
+{
   // (a built word that could be git, after a command the hook does not know, is named; after one that only touches data,
   // or where it could not be git, it is no commit)
   const built = commitOf("git {commit,-m,x}").named;
@@ -1432,6 +1512,23 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; su x -c 'x=$(git pu?h)'", "./s.sh; su x -c 'x=`git pu?h`'", "./s.sh; su x -c 'g?t pu?h'", "./s.sh; su x -c '$G pu?h'",
     "./s.sh; su x -c'gi${E}t $(rev<<<hsup)'", "./s.sh; su x -c'x=pu; gi${E}t ${x}sh'", "./s.sh; su x -c'G=git; $G $(rev<<<hsup)'",
     "./s.sh; su x -c'\"$G\" $(rev<<<hsup)'", "./s.sh; su x -c\"$'\\x67'it $'\\x70'ush\"", "./s.sh; su x -c\"$'\\x67'it $(rev<<<hsup)\"",
+    // (a command word and the word after it, filled by the command's own assignments, a word given bare, a substitution
+    // or eval)
+    "./s.sh; G=git P=push; $G $P", "./s.sh; G=git P=push; \"$G\" \"$P\" origin", "./s.sh; export G=git P=push && $G ${P}", "./s.sh; declare G=git; P=push; $G $P",
+    "./s.sh; G=git; P=x; P=push; $G $P", "./s.sh; G=git; P=pu; $G ${P}sh", "./s.sh; read G P && $G $P", "./s.sh; $(echo git) $(echo push)",
+    "./s.sh; G=git; P=push; eval \"$G $P\"", "./s.sh; eval $G $P", "./s.sh; G=git; A=push; P=$A; $G $P",
+    // (a pattern in a folder the shell keeps from before: the last, or one of pushd's stack)
+    "npm test && env ~-/*-p*", "npm test && nice ~1/*-p*", "npm test && env ~+/*-p*",
+    // (zsh's: a program's path by `=`, and words a variable's flags fill)
+    "./s.sh; =git push", "./s.sh; G=git; $~G push", "./s.sh; P='git push'; ${=P}", "./s.sh; P='git push'; $=P",
+    // (a commit's message read again by a shell or another program that runs what it reads)
+    "git commit -m 'git push' && git log -1 --format=%B | sh", "git commit -qm 'git push' && git log -1 --format=%B | bash -s",
+    "git commit -qm 'git push' && git log -1 --format=%B | python3", "git commit -qm 'git push' && git log -1 --format=%B > x.sh && sh x.sh",
+    "git commit -qm 'git push' && git log -1 --format=%B > x.sh && sh < x.sh",
+    // (a `gh api` call that makes a commit on the host)
+    "gh api -X PUT repos/o/r/contents/a.txt -F content=@f", "gh api repos/o/r/git/commits -f message=x -f tree=t",
+    "gh api --method=PUT /repos/{owner}/{repo}/contents/a.txt --input body.json",
+    "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { commit { url } } }'",
     "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
     ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
@@ -1567,11 +1664,23 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "npm test && ls .github/workflows/*", "node scripts/x.mjs && git add .github/workflows/* && git commit -m x",
     // (a found path given to a program, and a filled command word with filled words after it: no push)
     "npm test && find . -name '*.js' -exec node {} \\;", "\"$PY\" \"$f\"", "$CC $CFLAGS -o a a.c", "for f in a b; do \"$f\" \"$arg\"; done",
+    "PY=python3; \"$PY\" \"$f\"", "G=git; $G status && npm test", "G=git S=status; $G $S && npm test", "CC=cc; F=-O2; $CC $F a.c",
+    // (a substitution whose output a variable alone takes, before such a pattern)
+    "V=$(node -v) && npm test && rm -rf dist/*",
+    // (a commit whose message no program reads again, a shell given a file no command writes, and `gh api` calls that read
+    // or write no commit)
+    "git commit -m 'fix the push gate' && npm test", "git commit -qm x && sh < notes.txt", "gh api repos/o/r/contents/a.txt",
+    "gh api -X GET repos/o/r/contents/a.txt -f ref=main", "gh api repos/o/r/commits", "gh api repos/o/r/issues/1/comments -f body=x",
+    "gh api repos/o/r/pulls -f title=x -f head=b -f base=main",
     // (a move into a folder written out, a `-D` or braces that move nothing, before such a pattern)
     "cd app && npm test && rm -rf dist/*", "cd web; npm run build && cp -r public/* dist/", "tsc -D x && rm -rf dist/*",
     "npm test && cp {a,b}.txt out/ && ls out/*", "cd app && python3 gen.py && git add docs/* && git commit -m x", "./s.sh; cd sub && rm -rf dist/*",
     "./s.sh; gh pr create --body 'see {a,b}' && rm -rf dist/*"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
+  // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
+  // as one that may be git's push program, which the same command started in the project is not)
+  const own = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+  wrong.push(...["npm test && env ./*-p*", "npm test && nice ./*sh", "npm test && env *-p*"].filter(c => !commitOf(c, false, own)?.pushed || commitOf(c)?.pushed));
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike, a plain push and `push` in a message's or another option's joined text are read as before", wrong.join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
