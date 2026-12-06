@@ -1,13 +1,14 @@
 // Checks the description check's line "Reading only:" (scripts/pr-form.mjs; #896, part 1): a rule a pull request adds
 // or whose own text it changes, held by a reading alone, is named on that line under "What holds it" with why, and the
-// rules it reads so from git, in a scratch repository whose rules and holders are made up when the test runs. Run by
-// the core's tests workflow (.github/workflows/tests.yml).
+// rules it reads so from git, in a scratch repository whose rules and holders are made up when the test runs; and the
+// line "Reads from:" (#593, point 11), asked where "What holds it" names a check the pull request adds or changes. Run
+// by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/pr-description-form-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { formMend, fromBase, ownLines, readingOnly, readingOnlyAt } from "../scripts/pr-form.mjs";
+import { checksChanged, formMend, fromBase, ownLines, readingOnly, readingOnlyAt, readsFromMend } from "../scripts/pr-form.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -39,6 +40,25 @@ ok(/^1 rule this pull request adds or changes is held by a reading alone, with n
 const outside = formMend(holds(), two), absent = formMend("## Readings taken\nReading only: Changed: why it is so here.\n", two);
 ok(/2 rules .* "tasks\/x\.md: Changed"; "tasks\/x\.md: New one"\. Mend: /u.test(outside ?? "") && /Mend: .*add the heading "## What holds it" and, under/u.test(absent ?? "") && !/add the heading/u.test(outside),
   "a line outside \"What holds it\" stands for nothing, and where the part is missing the mend says to add it", `${outside}\n${absent}`);
+
+// ---- the line "Reads from:" (#593, point 11) ----
+{
+  const changed = ["scripts/a.mjs", "tests/a-test.mjs"], part = (...lines) => `## What holds it\n${lines.join("\n")}\n## Readings taken\nReads from: a source outside the part, which counts for nothing\n`;
+  const names = "- A rule: held by `scripts/a.mjs`, its test `tests/a-test.mjs`.";
+  ok(["a source the files git tracks, `git ls-files` counts them", "**an authority** git itself, on the projects the upgrade test builds", "No full set exists: no one defines every phrase a rule may use"].every(l => readsFromMend(part(names, `- Reads from: ${l}`), changed) === null),
+    "a check named under \"What holds it\" passes with a line in each of the three forms, its answer then what or why, past a list's mark, bold or a capital");
+  ok(readsFromMend(part("- A rule: held by `scripts/b.mjs`, which this pull request leaves as it was."), changed) === null && readsFromMend(part("- A rule: held by scripts/a.mjs, in no backticks."), changed) === null
+    && readsFromMend("## Readings taken\n`scripts/a.mjs`\n", changed) === null && readsFromMend(part(names), []) === null,
+    "nothing is asked where the part names no check the pull request adds or changes, names one outside backticks, or is not there, or where no check changed");
+  const lacking = readsFromMend(part(names, "Reads from: a source.", "Reads from: a sourced list of files", "Reads from: the files git tracks", "Reads from: no full set"), changed);
+  ok(/^the part "What holds it" names 2 checks this pull request adds or changes \(scripts\/a\.mjs, tests\/a-test\.mjs\) and no line "Reads from:" in its form\. Mend: /u.test(lacking ?? "") && mended(`FAIL ${lacking}`),
+    "an answer with no what or why, a word that only opens with an answer's, a line that names none of the three and one cut short fail, naming the checks, with the mend", String(lacking));
+  ok(/^the part "What holds it" names a check .*Mend: /u.test(readsFromMend(part("- Held by `tests/a-test.mjs`."), changed) ?? ""), "one check named alone is named so");
+  const git = r => args => (args[0] === "diff" ? r : { status: 1, stdout: "" });
+  ok(JSON.stringify(checksChanged(".", git({ status: 0, stdout: "scripts/a.mjs\0tasks/x.md\0scripts/holders/x.json\0.github/workflows/w.yml\0setup/s.tmpl\0tests/a-test.mjs\0" }))) === JSON.stringify(["scripts/a.mjs", ".github/workflows/w.yml", "setup/s.tmpl", "tests/a-test.mjs"])
+    && checksChanged(".", git({ status: 128, stdout: "" })) === null,
+    "from git, the checks changed are the scripts, tests, workflows and setup files the change adds or changes, an entry of scripts/holders/ and a rule file not among them; where git cannot read the change, null");
+}
 
 // ---- read from git: the merge commit against its base ----
 // (a stand-in for git that answers rev-parse, ls-tree and show over the base's files, as rulesAt asks them, so no process is
@@ -99,6 +119,9 @@ try {
     && !project.mends.length && project.said.length === 2 && project.said.every(l => /^ok {3}.*no core's own repository/u.test(l))
     && !ownLines(".", "", { entries: false, form: false }, gitOver([CORE_FILES])).mends.length,
     "the lines \"Number:\" and \"Reading only:\" each fail with its mend in a core of one commit, and are said unread in a project; neither is read where it is not asked", JSON.stringify({ one, project }));
+  const reads = { readsFrom: true }, short = ownLines(".", "## What holds it\nHeld by `scripts/a.mjs`.\n", reads, gitOver([CORE_FILES])), elsewhere = ownLines(".", "", reads, gitOver([PROJECT, PROJECT]));
+  ok(short.mends.length === 1 && /^the line "Reads from:" cannot be read in the core's own repository/u.test(short.mends[0]) && mended(`FAIL ${short.mends[0]}`) && !elsewhere.mends.length && /^ok {3}the line "Reads from:" is not asked here: .*no core's own repository/u.test(elsewhere.said.join("")),
+    "the line \"Reads from:\" fails with its mend in a core of one commit, and is said unread in a project, whose own checks are asked nothing", JSON.stringify({ short, elsewhere }));
 }
 
 console.log(failed ? `${failed} failed` : "all passed");
