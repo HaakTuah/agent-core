@@ -2501,14 +2501,15 @@ const STEP_RUNS = new Map(/** @type {[string, string[][]][]} */ ([...["add", "st
 STEP_RUNS.set("pull", ["fetch", "merge", "rebase"].map(v => STEP_RUNS.get(v)).reduce(([h, k], [h2, k2]) => [[...h, ...h2], [...k, ...k2]], [[], []]));
 const STILL = new Set(["push", "config", "rev-parse", "describe", "ls-files", "ls-remote", "rev-list", "merge-base", "reflog", "show-ref", "for-each-ref",
   "shortlog", "version", "help", "cat-file", "var", "check-ignore", "name-rev", "count-objects"]);
-const ALL = [COMMIT_HOOKS, ["index", "watch", "tree", "diff", "makes", "tags", "edits", "verifies", "patches", "recurses"]];
+const ALL = [COMMIT_HOOKS, ["index", "watch", "tree", "diff", "makes", "tags", "edits", "sequences", "verifies", "patches", "recurses"]];
 const WATCHES = new Set(["ls-files"]);
 const REFRESHES = new Map([["describe", /^--(?:dirty|broken)(?:=.*)?$/u], ["ls-files", /^(?:-[A-Za-ce-ln-z]*[md][A-Za-z]*|--modified|--deleted)$/u]]);
 // (a step's own reading by its words past its command word: a rebase that stops for its own commands, a pick or a
 // revert that edits (a revert does unless told not to), runs a commit's first hook too; a branch or a tag that only
 // lists (no word but its options, or a list's option) runs none; a tag that signs or verifies runs a signing program.
 // And the kinds its words add: `edits` where it opens an editor (a rebase's list, a pick, revert or merge that edits, a
-// branch's description, a tag that annotates with no message given), `verifies` where it checks signatures (`logs` and
+// branch's description, a tag that annotates with no message given), `sequences` where that is a rebase's list, which
+// alone opens the sequence editor, `verifies` where it checks signatures (`logs` and
 // `merges` where a setting may ask it to), `patches` where it shows its changes to choose from (`-p`, `add -i`), and
 // `recurses` where it may run in each submodule (`checks` where a setting may ask it to). Any other word, an alias
 // among them, may run anything: all of them, and `aliased` (the fourth))
@@ -2520,7 +2521,7 @@ function stepRuns(verb, args) {
   const set = STEP_RUNS.get(verb);
   if (!set) return [...ALL, false, true];
   const [hooks, kinds] = set, edit = editsAt(verb, args), editor = edit || editorAt(verb, args), checks = checksAt(verb, args);
-  if (editor) more.push("edits");
+  if (editor) more.push("edits", ...(verb === "rebase" && edit ? ["sequences"] : []));
   if (checks) more.push(checks);
   if (!editor && onlyLists(verb, args)) return [[], more, false];
   return [edit ? ["pre-commit", ...hooks] : hooks, [...kinds, ...more], verb === "tag" && args.some(a => SIGNS.test(a))];
@@ -2559,7 +2560,7 @@ function settingsRun(set, has) {
     [has("makes") && keys.some(k => k.startsWith("trailer.")), "a trailer's command"],
     ...ownNamed(set, has)];
 }
-const ownNamed = (set, has) => [[has("edits"), /^(?:core|sequence)\.editor$/u], [checksSigs(set, has), /^gpg\.(?:.+\.)?program$/u], [has("patches"), /^interactive\.difffilter$/u]]
+const ownNamed = (set, has) => [[has("edits"), /^core\.editor$/u], [has("sequences"), /^sequence\.editor$/u], [checksSigs(set, has), /^gpg\.(?:.+\.)?program$/u], [has("patches"), /^interactive\.difffilter$/u]]
   .map(([on, re]) => (key => [on && key, `the program the repository's settings name at ${key}`])(set.own.find(e => re.test(e.key))?.key));
 const checksSigs = (set, has) => has("verifies") || (has("logs") && ON.test(set.get("log.showsignature") ?? "")) || (has("merges") && ON.test(set.get("merge.verifysignatures") ?? ""));
 // (whether a submodule of the repository holds a hook that may run, in its own git folder under `modules`, or sets

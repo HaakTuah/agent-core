@@ -1002,7 +1002,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   pass("git push", "the user's own settings"); fs.rmSync(mine);
   const steps = [[["core.editor", "tools/e"], ["git rebase -i main && git push", "git tag -a v9 && git push", "git merge -e f && git push", "git cherry-pick -e f && git push",
     "git revert HEAD && git push", "git branch --edit-description && git push"], ["git rebase main && git push", "git tag -a v9 -m x && git push", "git revert --no-edit HEAD && git push", "git push"]],
-  [["sequence.editor", "tools/e"], ["git rebase -i main && git push"], ["git rebase main && git push"]],
+  [["sequence.editor", "tools/e"], ["git rebase -i main && git push"], ["git rebase main && git push", "git branch --edit-description && git push",
+    "git merge -e f && git push"]],
   [["gpg.program", "tools/g"], ["git log --show-signature -1 && git push", "git show --show-signature && git push", "git merge --verify-signatures f && git push"], ["git log -1 && git push", "git merge -q --no-edit f && git push"]],
   [["interactive.diffFilter", "tools/d"], ["git add -p && git push", "git add -i && git push", "git checkout -p && git push"], ["git add z && git push"]]];
   for (const [[key, value], refused, plain] of steps) {
