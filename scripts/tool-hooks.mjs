@@ -747,7 +747,9 @@ const KEYS = new Set(["if", "then", "else", "elif", "fi", "do", "done", "while",
 const DATA_KEYS = new Set(["for", "select", "case", "[[", "test", "["]);
 const ASSIGNED = /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/u;
 const WRAPPERS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid", "chrt", "taskset", "unbuffer", "caffeinate"]);
-const WRAPPER_VALUED = /^-(?:[ugphrtUCDTRn]|-(?:user|group|chdir|unset|signal|kill-after|adjustment)|[ioe])$/u;
+// (a wrapper's option that takes the next word as its value: main's table, and those of the wrappers it does not name)
+const WRAPPER_MORE = new Map([["chrt", /^-[A-Za-z]*[TPD]$/u], ["caffeinate", /^-[A-Za-z]*[tw]$/u]]);
+const wrapperValued = (wrapper, x) => (WRAP_VALUED.get(wrapper) ?? WRAPPER_MORE.get(wrapper))?.test(x) ?? false;
 const TEXT_RUNNERS = /^(?:eval|source|\.|xargs|parallel|watch|su|runuser|script|flock|ssh|busybox|make|gmake|trap|alias|shopt|hash|enable|function|coproc|fc|sudoedit|expect|osascript)$/u;
 const INTERPS = /^(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|ash|hush|csh|tcsh|pwsh|powershell|python[\d.]*|pypy[\d.]*|node|nodejs|deno|bun|tsx|ts-node|perl[\d.]*|ruby[\d.]*|irb|php[\d.]*|lua[\d.]*|luajit|tclsh[\d.]*|wish|rscript|r|julia|guile|racket|ocaml|swift|elixir|escript|groovy|jshell|vim?|nvim|ex|ed|emacs|gdb)$/u;
 // (the options each kind of interpreter may take that give it no program: node's tests and checks, python's flags,
@@ -783,14 +785,14 @@ function pastWrapper(words, at) {
     if (w.lit === null) return { at: k, unread: "a word the shell builds after a wrapper" };
     if (wrapper === "env" && /^-(?:S|-split-string)/u.test(w.lit)) return { at: k, runs: "env's split string" };
     if (wrapper === "command" && /^-[vV]/u.test(w.lit)) return { at: -1 };
-    if (WRAPPER_VALUED.test(w.lit)) { k++; continue; }
+    if (wrapperValued(wrapper, w.lit)) { k++; continue; }
     if (!wrapperWord(wrapper, w.lit)) break;
   }
   return k;
 }
 // (a word a wrapper takes as its own: an option, env's assignment, or a time or a number)
 const wrapperWord = (wrapper, x) => /^-/u.test(x) || (wrapper === "env" && ASSIGNED.test(x))
-  || (/^(?:timeout|nice|chrt|taskset)$/u.test(wrapper) && /^[\d.]+[smhd]?$|^0x[\da-f]+$|^-?\d+$/iu.test(x));
+  || (/^(?:timeout|nice|chrt|taskset)$/u.test(wrapper) && /^[\d.]+[smhd]?$|^0x[\da-f]+$|^-?\d+$|^\d[\d,-]*$/iu.test(x));
 // (git's command word, past its own options; `unread` where one of them, or the command word, the shell builds)
 function gitOf(words, at) {
   for (let k = at + 1; k < words.length; k++) {
@@ -862,6 +864,7 @@ const hostedBy = call => call.routes.some(r => {
 // the host)
 // (a word the shell may split into several, an option among them; the mend of a command word the shell builds)
 const SPLIT_WORD = "a word the shell may split";
+const HOST_RUN_MEND = "Run the gh call in a command of its own, its words written out, not in another program's text.";
 const BUILT_MEND = "Run the command the shell builds in a command of its own, and the push, the commit or the write to the host in another, with literal words.";
 export function unreadOf(text) {
   const st = scanOf(text), found = { unread: [], hosted: false, gh: false };
@@ -869,8 +872,9 @@ export function unreadOf(text) {
   if (st.unsure !== null) found.unread.push({ kind: "text", why: st.unsure });
   const written = writtenOf(st.cmds);
   for (const cmd of st.cmds) stepRead(cmd, found, written);
-  const why = found.unread.find(u => u.kind === "self") ?? found.unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host)) ?? found.unread.find(() => push);
-  if (why) return { why: why.why, mend: why.mend, hosted: false };
+  const why = found.unread.find(u => u.kind === "self") ?? found.unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host))
+    ?? found.unread.find(u => push || (u.kind === "runs" && HOST_WORDS.test(u.text ?? text)));
+  if (why) return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : HOST_RUN_MEND, hosted: false };
   if (found.hosted) return { why: "hosted", hosted: true };
   return null;
 }
@@ -887,7 +891,7 @@ function stepRead(cmd, found, written) {
   if (name === "git") return gitRead(words, p.at, found);
   if (name === "gh") return ghRead(words, p.at, found);
   if (name === "xargs") return xargsRead(cmd, p.at, found, written);
-  if (TEXT_RUNNERS.test(name)) return found.unread.push({ kind: "runs", why: `\`${name}\`, which runs text the hook does not read` });
+  if (TEXT_RUNNERS.test(name)) return found.unread.push({ kind: "runs", why: `\`${name}\`, which runs text the hook does not read`, text: evalText(name, words, p.at) });
   if (INTERPS.test(name)) return interpRead(cmd, p.at, found, written);
   if (/^[gmn]?awk$/u.test(name)) return awkRead(words, p.at, found);
   if (/^g?sed$/u.test(name)) return sedRead(words, p.at, found);
@@ -958,7 +962,7 @@ function interpRead(cmd, at, found, written, runner = "") {
   const { words } = cmd, name = runner || progName(words[at].lit);
   let k = at + 1;
   for (; k < words.length && words[k].lit !== null && words[k].lit.startsWith("-") && words[k].lit !== "-"; k++) {
-    if (!safeOpt(name, words[k].lit)) return found.unread.push({ kind: "runs", why: `\`${name}\` given its program in the command` });
+    if (!safeOpt(name, words[k].lit)) return found.unread.push({ kind: "runs", why: `\`${name}\` given its program in the command`, text: givenText(words, k) });
     if (words[k].lit === "-o") k++;
   }
   if (SUBS_RUN.test(name) && words[k]?.lit !== undefined && /^(?:run|x|eval|repl|exec)$/u.test(words[k].lit)) return interpRead({ ...cmd, words: [words[at], ...words.slice(k + 1)] }, 0, found, written, name);
@@ -968,6 +972,10 @@ function interpRead(cmd, at, found, written, runner = "") {
   if (/^(?:-|\/dev\/stdin|\/dev\/fd\/\d+|\/proc\/self\/fd\/\d+)$/u.test(script.lit)) return found.unread.push({ kind: "runs", why: `\`${name}\` reading its program from its input` });
   if (wroteElse(written, progName(script.lit), script)) found.unread.push({ kind: "runs", why: "a file the command writes, moves, copies or links, then runs" });
 }
+// (the program a command is given as its words, where the shell builds none of them)
+const givenText = (words, from) => words.slice(from).every(w => w.lit !== null) ? words.slice(from).map(w => w.lit).join(" ") : undefined;
+// (the program `eval` is given, as its words; another runner of text takes it from elsewhere)
+const evalText = (name, words, at) => name === "eval" ? givenText(words, at + 1) : undefined;
 // (the file a command's input is redirected from, where its last redirection of its input is a plain `<`)
 const fileFed = cmd => { const from = cmd.redirs.filter(r => r.input).at(-1); return from?.op === "<" ? from.to : undefined; };
 const AWK_EXEC = /system|getline|\||>|print\s*>|close|ENVIRON|@/u;
@@ -3025,7 +3033,8 @@ function stepRuns(verb, args) {
   if (!edit && !editorAt(verb, args) && onlyLists(verb, args)) return [[], more, false];
   return [edit ? ["pre-commit", ...hooks] : hooks, [...kinds, ...more], verb === "tag" && args.some(a => SIGNS.test(a))];
 }
-const recursesAt = (verb, args) => args.some(recurses) || verb === "submodule" ? ["recurses"] : CHECKS.has(verb) ? ["checks"] : [];
+const recursesAt = (verb, args) => args.some(recurses) || verb === "submodule" ? ["recurses"] : CHECKS.has(verb) ? [CHECKS_OWN.get(verb) ?? "checks"] : [];
+const CHECKS_OWN = new Map([["push", "checks-push"], ["fetch", "checks-fetch"], ["pull", "checks-fetch"]]);
 const recurses = a => { const [opt, value] = a.split(/=(.*)/su); return opt.length > 5 && "--recurse-submodules".startsWith(opt) && !/^no$/iu.test(value ?? ""); };
 const stillRuns = (verb, args, more) => args.some(a => REFRESHES.get(verb)?.test(a)) ? [[I], ["index", ...more], false] : [[], [...(WATCHES.has(verb) ? ["watch"] : []), ...more], false];
 const editsAt = (verb, args) => (verb === "rebase" && args.some(a => /^(?:-[A-Za-z]*[ix]|--interactive|--exec(?:=.*)?)$/u.test(a)))
@@ -3040,7 +3049,7 @@ function commitRuns(root, made, hooks, runs, set, [top, common]) {
   const has = k => runs.kinds.includes(k);
   const signs = made.signs || runs.signs || (has("makes") && ON.test(set.get("commit.gpgsign") ?? "")) || (has("tags") && ON.test(set.get("tag.gpgsign") ?? ""));
   return [[made.edits, "an editor"], [runs.hooks.some(h => runnable(path.join(hooks, h))), "a hook"], ...settingsRun(set, has),
-    [(has("recurses") || (has("checks") && followsSubs(set))) && submoduleHooks(common, top), "a submodule's own hook"],
+    [(has("recurses") || runs.kinds.some(k => k.startsWith("checks") && followsSubs(set, k))) && submoduleHooks(common, top), "a submodule's own hook"],
     [signs, "a program that signs"], [runs.aliased, "a word after git that is not git's own (an alias, or a program git finds by its name), which may run anything"]]
     .flatMap(([on, what]) => on ? [what] : []);
 }
@@ -3059,10 +3068,11 @@ function settingsRun(set, has) {
 }
 const OWN_PROGRAMS = /^(?:core\.editor|sequence\.editor|gpg\.(?:.+\.)?program|gpg\.ssh\.defaultkeycommand|interactive\.difffilter)$/u;
 const ownNamed = (set, has) => (key => [[has("any") && key, `the program the repository's settings name at ${key}`]])(set.own.find(e => OWN_PROGRAMS.test(e.key))?.key);
-// (whether the repository follows its submodules at a step that may: `submodule.recurse`, or a push's or a fetch's own
-// setting)
-const followsSubs = set => ON.test(set.get("submodule.recurse") ?? "") || /^(?:on-demand|only)$/iu.test(set.get("push.recursesubmodules") ?? "")
-  || /^(?:on-demand|true|yes|on|1)$/iu.test(set.get("fetch.recursesubmodules") ?? "");
+// (whether the repository follows its submodules at a step of the kind given: `submodule.recurse` at any, a push's own
+// setting at a push, a fetch's at a fetch or a pull)
+const followsSubs = (set, kind) => ON.test(set.get("submodule.recurse") ?? "")
+  || (kind === "checks-push" && /^(?:on-demand|only)$/iu.test(set.get("push.recursesubmodules") ?? ""))
+  || (kind === "checks-fetch" && /^(?:on-demand|true|yes|on|1)$/iu.test(set.get("fetch.recursesubmodules") ?? ""));
 // (whether a submodule of the repository holds a hook that may run, in its own git folder under `modules` or at the
 // path `.gitmodules` gives it, a folder `.git` there or the folder its `.git` file names, or sets its hooks' folder
 // elsewhere, or includes another file, which may; 64 folders read at most, past which one may)
@@ -3171,13 +3181,18 @@ function writesIncluded(root, parts, at) {
   return writesOf(parts).files.some(t => dirs.some(d => targets.includes(real(path.resolve(d, t)))));
 }
 // (git's steps in a command that may commit for themselves or change what a commit runs, what its steps may run
-// (stepRuns), a `-c` before one that follows submodules read as its option, and whether it pushes; read only where it
+// (stepRuns), a `-c` before one that follows submodules at that step read as its option, and whether it pushes; read only where it
 // names git)
-const SUBS_SET = /^(?:--config-env=(?:submodule\.recurse|(?:push|fetch)\.recursesubmodules)=|(?:submodule\.recurse|(?:push|fetch)\.recursesubmodules)(?:$|=(?!(?:no|off|false|0|check)$)))/iu;
+const SUBS_SET = /^(?:--config-env=(submodule\.recurse|(?:push|fetch)\.recursesubmodules)=|(submodule\.recurse|(?:push|fetch)\.recursesubmodules)(?:$|=(?!(?:no|off|false|0|check)$)))/iu;
+const subsSet = (w, verb) => {
+  const m = SUBS_SET.exec(w), key = (m?.[1] ?? m?.[2] ?? "").toLowerCase();
+  return key === "submodule.recurse" || (key === "push.recursesubmodules" && verb === "push")
+    || (key === "fetch.recursesubmodules" && (verb === "fetch" || verb === "pull"));
+};
 function stepsIn(text) {
   if (!text.includes("git")) return { steps: false, pushes: false, runs: { hooks: [], kinds: [], signs: false, aliased: false }, parts: [] };
   const read = joined(text), parts = partsRead(read, read !== text), gits = parts.flatMap(words => gitsOf(words).map(o => [words, o]));
-  const each = gits.flatMap(([words, o]) => o.next === undefined ? [] : [stepRuns(o.next, [...words.slice(o.end + 1), ...words.slice(0, o.end).filter(w => SUBS_SET.test(w)).map(() => "--recurse-submodules")])]);
+  const each = gits.flatMap(([words, o]) => o.next === undefined ? [] : [stepRuns(o.next, [...words.slice(o.end + 1), ...words.slice(0, o.end).filter(w => subsSet(w, o.next)).map(() => "--recurse-submodules")])]);
   const runs = { hooks: each.flatMap(r => r[0]), kinds: each.flatMap(r => r[1]), signs: each.some(r => r[2]), aliased: each.some(r => r[3] === true) };
   return { steps: gits.some(([words, o]) => stepAt(words, o)), pushes: pushesAll(parts), runs, parts };
 }
@@ -3203,7 +3218,7 @@ function runsBefore(root, made, text, at) {
 }
 // (whether what the steps run holds anything: a hook, a kind (`checks` only where the repository follows its
 // submodules, `any` only where its own settings name a program ownNamed reads), a signing program or a word not git's own)
-const runsAny = (runs, set) => runs.hooks.length || runs.kinds.some(k => k === "any" ? set.own.some(e => OWN_PROGRAMS.test(e.key)) : k !== "checks" || followsSubs(set))
+const runsAny = (runs, set) => runs.hooks.length || runs.kinds.some(k => k === "any" ? set.own.some(e => OWN_PROGRAMS.test(e.key)) : !k.startsWith("checks") || followsSubs(set, k))
   || runs.signs || runs.aliased;
 // (what the steps run, and, where the command commits in a way they do not read (a commit's message no step of theirs
 // prepares), everything a commit may run)

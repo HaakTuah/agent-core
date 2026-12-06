@@ -1906,7 +1906,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "echo x | xargs git commit -m y", "echo x | xargs -I{} git {} -m y", "echo x | xargs --replace git {} -m y", "echo a | xargs -- git push",
     "echo a | xargs env git push", "echo x | xargs -a \"$(x)\" git status && git push", "git push origin [m]ain", "git push origin {-n,main}",
     "printf x | sh < /dev/stdin && git commit -m x", "git commit -m x && sh 3< f", "gh api -H \"$(x)\" repos/o/r/issues -f title=x",
-    "a=(x) b=(git) && $b push"
+    "a=(x) b=(git) && $b push",
+    // (a wrapper's option that takes a value, or one that takes none, before a write; a write in a shell's program text)
+    "exec -a x gh api -X PUT repos/o/r/contents/a -F content=@p", "command -p gh api -X PUT repos/o/r/contents/a -F content=@p",
+    "taskset -c 0-1 gh api -X PUT repos/o/r/contents/a -F content=@p", "sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
+    "eval 'gh api -X PUT repos/o/r/contents/a -F content=@p'"
   ].filter(c => !unreadOf(c));
   // (their neighbours: a gh call whose text names a push or a commit, one whose output goes to a file a substitution
   // names, a comment mark, a here-document or a case beside a substitution, $'…' words and quoted defaults, the calls
@@ -1934,7 +1938,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     // a field's key with brackets)
     "[ -f bash ] && git push", "[[ -f x ]] && git push", "a=(x y) && git commit -m x", "a=(\ngit\n) && git commit -m x", "find . | xargs grep commit",
     "ls | xargs -0 -n 1 grep commit", "ls | xargs git add && git commit -m x", "git commit -m x && sh < f", "gh api -H \"Accept: $(cat a)\" repos/o/r/pulls/1",
-    "gh api repos/o/r/issues -f title=x -f labels[]=bug"
+    "gh api repos/o/r/issues -f title=x -f labels[]=bug",
+    // (a program given as text that names no gh, beside a read or a write with literal words)
+    "gh api repos/o/r/pulls/1 | node -e 'console.log(1)'", "node -e 'console.log(1)' && gh api repos/o/r/issues/1/comments -f body=x"
   ].filter(c => unreadOf(c));
   ok(!refused.length && !passed.length, "a command that pushes, commits or writes to the host and holds what the hook cannot read in full is refused by kind; its neighbours with literal words go through",
     [...refused.map(c => `refused not: ${c}`), ...passed.map(c => `passed not: ${c}`)].join(" | "));
@@ -1954,7 +1960,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   fs.mkdirSync(hooks, { recursive: true }); fs.writeFileSync(path.join(hooks, "pre-push"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const subs = ["git -c Submodule.Recurse commit -m x && git push", "git commit -m x && git -c Submodule.Recurse push", "git commit -m x && git --config-env=push.recurseSubmodules=V push",
     "git commit -m x && git -c fetch.recurseSubmodules=on-demand fetch && git push"].map(c => [c, hook(c)]).filter(([, r]) => r.status !== 2);
-  const free = ["git -c core.editor=vi status && git push", "gh api repos/o/r/issues -X POST -f title=\"Hook: a push beside a commit\" -F body=@b.md", "git commit -m x && git push"]
+  const free = ["git -c core.editor=vi status && git push", "git -c fetch.recurseSubmodules=on-demand push", "gh api repos/o/r/issues -X POST -f title=\"Hook: a push beside a commit\" -F body=@b.md", "git commit -m x && git push"]
     .map(c => [c, hook(c)]).filter(([, r]) => r.status !== 0);
   const still = ["git -c core.editor=vi commit -q && git push", "gh api repos/o/r/issues -X POST -f title=\"$(git push)\""].map(c => [c, hook(c)]).filter(([, r]) => r.status !== 2);
   fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true, force: true });
