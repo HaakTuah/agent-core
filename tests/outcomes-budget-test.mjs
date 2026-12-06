@@ -21,13 +21,15 @@ ok(spend.left() && spend.left({ calls: 1, ms: 0 }) && !spend.left({ calls: 2, ms
 ok(CALLS * 2 <= 1000 && SECONDS * 2 <= 300, "the run's budget is under half the token's hourly 1,000 calls and half the job's five minutes");
 
 // ---- a busy repository ----
-// (the issues labelled correction, the queue's issues and the merges of the span, each sampled pull request taking
-// five calls; `notes` gives each correction issue's note count as the listing gives it; issue 509 never joined the queue)
-const busy = ({ fixes, done, merges, notes = () => 1 }) => {
+// (the issues labelled correction, the queue's issues and the merges of the span, the issues' listing giving the pull
+// requests too, as GitHub's does; each sampled pull request taking five calls, or four where `cheap`, with one commit
+// after ready and no check read; `notes` gives each correction issue's note count as listed; issue 509 never queued)
+const busy = ({ fixes, done, merges, notes = () => 1, cheap = false }) => {
   const day = n => new Date(Date.UTC(2026, 9, 2) + n * 60e3).toISOString().replace(/\.\d{3}Z$/u, "Z");
   const pulls = Array.from({ length: merges }, (_, n) => ({ number: 1000 + n, merged_at: day(2 * n + 1), created_at: day(2 * n), updated_at: day(2 * n + 1), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }));
   const issues = [...Array.from({ length: fixes }, (_, n) => ({ number: 100 + n, state: "open", created_at: day(n), comments: notes(n), labels: [{ name: "correction" }], user: { login: "o" }, body: "Correction: misread\nBrought in by: #1000" })),
-    ...Array.from({ length: done }, (_, n) => ({ number: 500 + n, state: "closed", state_reason: "completed", created_at: day(n), closed_at: day(n + 1), labels: [{ name: "queued" }], user: { login: "o" }, body: "" }))];
+    ...Array.from({ length: done }, (_, n) => ({ number: 500 + n, state: "closed", state_reason: "completed", created_at: day(n), closed_at: day(n + 1), labels: [{ name: "queued" }], user: { login: "o" }, body: "" })),
+    ...pulls.map(p => ({ number: p.number, pull_request: {}, state: "closed", created_at: p.created_at, labels: [], user: p.user, body: "" }))];
   const asked = [];
   const answer = route => {
     asked.push(route);
@@ -38,7 +40,7 @@ const busy = ({ fixes, done, merges, notes = () => 1 }) => {
     if (/\/issues\/\d+\/comments/u.test(route)) return JSON.stringify([{ created_at: day(5), user: { login: "o" }, body: "Correction: looks wrong" }]);
     if (/\/issues\/509\/events/u.test(route)) return JSON.stringify([{ event: "labeled", created_at: day(0), label: { name: "bug" } }]);
     if (/\/issues\/\d+\/events/u.test(route)) return JSON.stringify([{ event: "labeled", created_at: day(0), label: { name: "queued" } }, { event: "ready_for_review", created_at: day(0) }]);
-    if (/\/pulls\/\d+\/commits/u.test(route)) return JSON.stringify([{ sha: "c1", commit: { committer: { date: day(1e4) } }, parents: [{}] }, { sha: "c2", commit: { committer: { date: day(1e4 + 1) } }, parents: [{}] }]);
+    if (/\/pulls\/\d+\/commits/u.test(route)) return JSON.stringify([{ sha: "c1", commit: { committer: { date: day(1e4) } }, parents: [{}] }, { sha: "c2", commit: { committer: { date: day(1e4 + 1) } }, parents: [{}] }].slice(cheap ? 1 : 0));
     if (/check-runs/u.test(route)) return JSON.stringify({ check_runs: [] });
     return "[]";
   };
@@ -75,9 +77,26 @@ const from = Date.parse("2026-10-01T00:00:00Z"), end = Date.parse("2026-11-01T00
     "a correction issue the listing gives no note costs no call, and is still counted", `${notesRead(asked)} reads of notes, ${got.corrections.length} corrections`);
 }
 
+{
+  // (a sample cheaper than EACH: 2 + 50 + 10 + 20 × 4 calls needed, 150 given)
+  const { answer, asked } = busy({ fixes: 50, done: 10, merges: 20, cheap: true });
+  const got = read("o/r", from, end, "o", answer, { calls: 150, ms: 60e3 });
+  ok(got.short.length === 0 && notesRead(asked) === 50 && got.queued.length === 9 && got.sample.length === 20 && asked.length === 142,
+    "what a later part leaves unspent goes back to the parts cut before it, so none is said cut short while calls are left", `${asked.length} calls; ${JSON.stringify(got.short)}`);
+}
+{
+  const { answer, asked } = busy({ fixes: 50, done: 10, merges: 20 });
+  const got = read("o/r", from, end, "o", answer, { calls: Infinity, ms: Infinity });
+  ok(got.short.length === 0 && notesRead(asked) === 50 && got.queued.length === 9 && got.sample.length === 20,
+    "a reading with no budget, as the pruning's, reads every part whole", `${asked.length} calls; ${JSON.stringify(got.short)}`);
+}
+ok(/took more than the 7 calls and 3 seconds a run may spend\.$/u.test(monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: () => { throw new RangeError("spent"); }, budget: { calls: 7, ms: 3000 } })[0]),
+  "where the listings pass the budget, the line names the budget the run was given");
+
 // ---- the core's own ----
 {
-  // (as the core in 2026-12: 1,048 merged in three months, about 75 correction issues with notes, the queue's 30)
+  // (as the core in 2026-12: 1,048 merged in three months, about 75 correction issues with notes, the queue's 30, each
+  // pull request of the sample costing what EACH holds; one that costs more reads fewer, as the report's line says)
   const { answer, asked } = busy({ fixes: 75, done: LEAST, merges: 1048 });
   const got = read("o/r", from - 60 * 864e5, end, "o", answer);
   ok(asked.length <= CALLS && got.sample.length >= SAMPLE * 0.9 && got.queued.length >= LEAST * 0.9,

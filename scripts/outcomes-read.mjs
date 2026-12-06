@@ -33,7 +33,7 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 // most CALLS of gh's calls and SECONDS of time (`budget`), under half of each; the span's two listings must fit in it,
 // or nothing is read. What they leave is shared among the parts read item by item, the corrections' notes, the
 // queue's events and the sample, in proportion to the calls each needs (`shares`), so that none is left only what the
-// parts before it did not spend (#1970); a part that needs less than its share leaves the rest to those after it. Each
+// parts before it did not spend (#1970); what a part leaves unspent goes to the others, after and then before it. Each
 // line says how many it read, and a part cut short is named (`shortLine`). EACH is about what one pull request of the
 // sample takes: its notes, its line comments, its events, its commits, and the checks of about one commit (the first
 // reading's 93 commits after ready in 60 pull requests, a third of them after a finding, which reads none).
@@ -82,21 +82,30 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
     queued: newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST),
     sample: newest(merged.filter(p => Date.parse(p.when) < to), "when"),
   };
-  const [forNotes, forQueue, forSample] = shares(gh, [parts.corrections.length, parts.queued.length, parts.sample.length * EACH]);
-  const comments = whileLeft(parts.corrections, i => notes(i.number), gh, forNotes);
-  const joined = whileLeft(parts.queued, i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), gh, forQueue);
-  const sample = whileLeft(parts.sample, p => sampled(p, { repo, owner, gh, notes, events }), gh, forSample);
-  const short = [["corrections", comments], ["queued", joined], ["sample", sample]].map(([part, got]) => ({ part, read: got.length, of: parts[part].length })).filter(s => s.read < s.of);
-  return { merged, reverts, queued: joined.filter(q => q.joined), bugs, sample, corrections: corrections(issues, comments.flat(), owner), short };
+  const one = {
+    corrections: i => notes(i.number),
+    queued: i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }),
+    sample: p => sampled(p, { repo, owner, gh, notes, events }),
+  };
+  const keys = Object.keys(parts), keeps = shares(gh, [parts.corrections.length, parts.queued.length, parts.sample.length * EACH]);
+  const got = Object.fromEntries(keys.map((k, n) => [k, whileLeft(parts[k], one[k], gh, keeps[n])]));
+  // (what the later parts left unspent goes back to those cut before them, each going on where it stopped, so that no
+  // part is said cut short while the budget has calls left)
+  for (const k of keys) if (got[k].length < parts[k].length) got[k].push(...whileLeft(parts[k].slice(got[k].length), one[k], gh, NONE));
+  const short = keys.map(part => ({ part, read: got[part].length, of: parts[part].length })).filter(s => s.read < s.of);
+  return { merged, reverts, queued: got.queued.filter(q => q.joined), bugs, sample: got.sample, corrections: corrections(issues, got.corrections.flat(), owner), short };
 }
 
 // What each part read item by item is to leave for the parts after it, { calls, ms }: what the budget of `gh`
-// (spending's) has left now, shared in proportion to `needs`, the calls each part needs; nothing kept where it has none.
+// (spending's) has left now, shared in proportion to `needs`, the calls each part needs; nothing kept where it has none,
+// nor of a bound it has none of (a reading with no budget, as the pruning's, reads every part whole; #1970).
+const NONE = { calls: 0, ms: 0 };
 function shares(gh, needs) {
   const room = gh?.room?.(), all = needs.reduce((s, n) => s + n, 0);
+  const part = (have, after) => (Number.isFinite(have) && all ? (have * after) / all : 0);
   return needs.map((_, i) => {
     const after = needs.slice(i + 1).reduce((s, n) => s + n, 0);
-    return room && all ? { calls: Math.floor((room.calls * after) / all), ms: (room.ms * after) / all } : { calls: 0, ms: 0 };
+    return room ? { calls: Math.floor(part(room.calls, after)), ms: part(room.ms, after) } : NONE;
   });
 }
 
@@ -163,10 +172,10 @@ export function firstOf(repo, root = ".") {
 
 // The lines for the state report of `repo` for `month`, the owner's account its manifest's (`manifest`; null in the
 // core, whose account is its own); one line that says why where GitHub did not answer.
-export function report({ repo, month, manifest = null, root = ".", previous = null, share = null, blind = null, gh = ghApi, budget = undefined }) {
+export function report({ repo, month, manifest = null, root = ".", previous = null, share = null, blind = null, gh = ghApi, budget = { calls: CALLS, ms: SECONDS * 1000 } }) {
   let data;
   try { data = read(repo, windowOf(month, MONTHS).from, windowOf(month).to, ownerOf(manifest ?? "") ?? repo.split("/")[0], gh, budget); }
-  catch (e) { return [e instanceof RangeError ? `- Not read: the pull requests and issues of the months to ${month} took more than the ${CALLS} calls and ${SECONDS} seconds a run may spend.` : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
+  catch (e) { return [e instanceof RangeError ? `- Not read: the pull requests and issues of the months to ${month} took more than the ${budget.calls} calls and ${budget.ms / 1000} seconds a run may spend.` : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
   let grown = null;
   try { grown = growth(shapeReading(rulesOf(manifest, root).rules, root), root); } catch { grown = null; }
   return withShort(lines({ rows: measure(data, month), grown, share, first: manifest ? null : firstOf(repo, root), previous, blind }), data.short);
