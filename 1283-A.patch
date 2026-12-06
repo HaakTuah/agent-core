@@ -1,0 +1,350 @@
+From a8e6ba4a690fcc66d20b8277a5d8b1f66aa163d8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 09:51:30 +0000
+Subject: [PATCH] Split tests/converge-test.mjs by its readers: the imports
+ around the core's part, and the key merge (#1283)
+
+The cases of the core's part of a rule file and its imports move to tests/converge-imports-test.mjs, those of the key
+merge to tests/converge-merge-test.mjs, word for word; the 40 assertions stand, the rest under the split mark, its
+"past" line taken out. Both run in the converge part, and hold "One process takes the core in" beside it.
+
+Fixes #1283
+Next: push the branch and open the pull request with the description written for it, then ask its reviews.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .github/sizes.json                            |  3 +-
+ core-changes/projects.md                      |  2 +-
+ ...cts-md--one-process-takes-the-core-in.json |  2 +
+ tests/converge-imports-test.mjs               | 85 +++++++++++++++++++
+ tests/converge-merge-test.mjs                 | 38 +++++++++
+ tests/converge-test.mjs                       | 81 ++----------------
+ tests/parts.json                              |  2 +
+ 7 files changed, 136 insertions(+), 77 deletions(-)
+ create mode 100644 tests/converge-imports-test.mjs
+ create mode 100644 tests/converge-merge-test.mjs
+
+diff --git a/.github/sizes.json b/.github/sizes.json
+index 9c7689b5..84612e73 100644
+--- a/.github/sizes.json
++++ b/.github/sizes.json
+@@ -27,7 +27,6 @@
+     "tests/nuget-gate-test.mjs": { "mark": 21798, "why": "the question of a split is asked in #1326" },
+     "tests/steps-write-test.mjs": { "mark": 27675, "why": "the question of a split is asked in #1253" },
+     "tests/stryker-test.mjs": { "mark": 24074, "why": "One script's tests, read by their headings (---- … ----) and found by searching; the runs with Stryker itself share the scratch repository the cases beside them build, so a split would have a reader open two files where one does now" },
+-    "tests/converge-test.mjs": { "mark": 22202, "why": "the question of a split is asked in #1283" },
+     "scripts/job-holds.mjs": { "mark": 24745, "why": "a split by meaning, the reading of what a job holds apart from the rules that keep a project's code from it, goes in a pull request of its own, asked in #2034" },
+     "scripts/types.mjs": { "mark": 26321, "why": "a split by meaning, Python's part of the check apart from what both languages share, goes in a pull request of its own, asked in #2079" },
+     "tests/types-test.mjs": { "mark": 46349, "why": "a split by meaning, the tests of Pyright and of the checkers' wrapper apart from the rest, goes in a pull request of its own, asked in #2079" },
+@@ -43,7 +42,7 @@
+     "tasks/code-shape.md": { "mark": 28394, "why": "the question of a split is asked in #1853" },
+     "tasks/reviews.md": { "mark": 21736, "why": "the question of a split is asked in #1156" },
+     "tasks/tools.md": { "mark": 21896, "why": "the question of a split is asked in #1778" },
+-    ".github/sizes.json": { "mark": 21377, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
++    ".github/sizes.json": { "mark": 27036, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
+     ".github/workflows/security-review.yml": { "mark": 29919, "why": "One job that each project calls pinned, its shell inline so that nothing the pull request checks out runs with its token; a session reads the step it changes, found by its name, and a second called workflow would start a second job, billed a whole minute on a private repository's free plan" },
+     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
+     "scripts/init.mjs": { "mark": 23567, "why": "What it writes moved to kit-files.mjs (#1098); what stays is the run alone, its options, refusals, writing and what it says is left, which whoever changes how the kit runs reads in order, each step taking what the last one gave." },
+diff --git a/core-changes/projects.md b/core-changes/projects.md
+index 056d40c6..c5740723 100644
+--- a/core-changes/projects.md
++++ b/core-changes/projects.md
+@@ -54,7 +54,7 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a
+   reads nothing (an empty list, mapping or text, false or null) and whose absence fails no check (a missing "ships" does), which the
+   steps' writers add after the sync with every value of the project's kept (#1095, point 5). Reason: a release asked 63 things of each project, 19 of them workflow changes each with two security
+   reviews, built by hand from the notes, and a project of another owner held 25 differences from what the kit writes
+-  for a new one. Held by `tests/converge-test.mjs` and `tests/pure-sync-test.mjs` (a render that differs, a word outside
++  for a new one. Held by `tests/converge-test.mjs` (with its splits `tests/converge-imports-test.mjs` and `tests/converge-merge-test.mjs`) and `tests/pure-sync-test.mjs` (a render that differs, a word outside
+   the core's part changed, a value out of its form, a deletion the one job does not cover, each refused), by `tests/upgrade-test.mjs`, which takes
+   projects of the last two releases through the process and finds the core's files and parts as the kit writes them in
+   a new repository set up as the project is, and by the copies part's check of
+diff --git a/scripts/holders/core-changes-projects-md--one-process-takes-the-core-in.json b/scripts/holders/core-changes-projects-md--one-process-takes-the-core-in.json
+index d14fbc6b..dabc0e8f 100644
+--- a/scripts/holders/core-changes-projects-md--one-process-takes-the-core-in.json
++++ b/scripts/holders/core-changes-projects-md--one-process-takes-the-core-in.json
+@@ -2,6 +2,8 @@
+   "rule": "core-changes/projects.md: One process takes the core in",
+   "holder": [
+     "check: tests/converge-test.mjs",
++    "check: tests/converge-imports-test.mjs",
++    "check: tests/converge-merge-test.mjs",
+     "check: tests/pure-sync-test.mjs, in part",
+     "check: tests/upgrade-test.mjs, in part",
+     "check: scripts/converge.mjs, in part",
+diff --git a/tests/converge-imports-test.mjs b/tests/converge-imports-test.mjs
+new file mode 100644
+index 00000000..e1e689f0
+--- /dev/null
++++ b/tests/converge-imports-test.mjs
+@@ -0,0 +1,85 @@
++// Tests of the core's part of a rule file as the one process writes it (scripts/core-owned.mjs, run through
++// scripts/converge.mjs; #1083), split from converge-test.mjs (#1283), in a project the starter kit writes from a scratch
++// copy of the core: a run of the kit's imports the project took one out of is written as the kit writes it; a run that
++// holds a line of the project's own keeps that line, the kit's lines taken out of it; an import the part holds, one an
++// earlier kit wrote whose path is gone, or one of a moved stub whose target the part imports, is taken out and named
++// (#1246, point 4; #1272, point 2), and every other import, a fenced example's line and a file of the project's own
++// that opens as a stub does, kept; and where it cannot tell which run is the core's, it takes none. Git and Node's own
++// modules.
++//
++//   node tests/converge-imports-test.mjs
++import fs from "node:fs";
++import path from "node:path";
++import { BEGIN, END, converged, partIn, stubOf } from "../scripts/core-owned.mjs";
++import { scratch, tally } from "../scripts/scratch-core.mjs";
++
++const { ok, done } = tally();
++const { tmp, git, run, project } = scratch("converge-imports-test-");
++const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
++const write = (dir, f, t) => fs.writeFileSync(path.join(dir, f), t);
++const converge = (dir, ...args) => run(dir, "core/scripts/converge.mjs", ...args);
++const commit = (dir, m) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", m); };
++
++try {
++  const p = project("an-npm-project", "--owner", "the-owner", "--npm", ".");
++  ok(p.status === 0, "the starter kit writes a new project", p.out);
++  commit(p.dir, "the kit");
++
++  // (a run from before the marks that the project took an import out of: written as the kit writes it, and named)
++  write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace(`${BEGIN}\n`, "").replace(`${END}\n`, "").replace("@core/roles/shared/inbox.md\n", ""));
++  const back = converge(p.dir, "--write");
++  ok(read(p.dir, "AGENTS.md").includes(`${BEGIN}\n`) && read(p.dir, "AGENTS.md").includes("@core/roles/shared/inbox.md\n") && /Left as the project's[\s\S]*AGENTS\.md held a run of the kit's imports that no kit writes as it stood/.test(back.out),
++    "  a run of the kit's imports the project took one out of is written as the kit writes it, and named", back.out);
++  git(p.dir, "checkout", "-q", "--", ".");
++
++  // ---- a run of imports with a line of the project's own ----
++  write(p.dir, "CLAUDE.md", "# Claude's part\n\n@AGENTS.md\n@docs/the-project-s-own.md\n@core/tools/claude.md\n");
++  commit(p.dir, "a run of imports with a line of the project's own");
++  const own = converge(p.dir, "--write");
++  const claudeMd = read(p.dir, "CLAUDE.md");
++  ok(claudeMd.startsWith("# Claude's part\n\n@docs/the-project-s-own.md\n\n") && claudeMd.endsWith(`${END}\n`) && claudeMd.split("@AGENTS.md\n").length === 2 && /CLAUDE\.md held @AGENTS\.md, @core\/tools\/claude\.md outside the core's part/.test(own.out),
++    "  a run of imports that holds a line of the project's own keeps that line, the kit's lines taken out of it and named, and the core's part goes after it, each import once (#1246, point 4)", `${claudeMd}\n${own.out}`);
++  // (an import of an earlier layout, which an earlier kit wrote and whose path is gone, is taken out; one whose path is there, kept)
++  {
++    const want = `# C\n\n${BEGIN}\n@AGENTS.md\n@core/tools/claude.md\n${END}\n`, earlier = "# C\n\n@AGENTS.md\n@core/modules/claude.md\n", stood = "# C\n\n@AGENTS.md\n@core/modules/claude.md\n@docs/own.md\n";
++    const gone = converged("CLAUDE.md", stood, want, [earlier], f => f === "docs/own.md"), kept = converged("CLAUDE.md", stood, want, [earlier], () => true);
++    ok(gone.text === `# C\n\n@docs/own.md\n\n${BEGIN}\n@AGENTS.md\n@core/tools/claude.md\n${END}\n` && /held @AGENTS\.md, @core\/modules\/claude\.md/.test(gone.left) && !Object.keys(converged("CLAUDE.md", gone.text, want, [earlier], f => f === "docs/own.md")).length,
++      "  an import an earlier kit wrote whose path is gone is taken out with it, and run again nothing changes", JSON.stringify(gone));
++    ok(kept.text?.includes("@core/modules/claude.md\n@docs/own.md\n") && kept.text.split("@AGENTS.md").length === 2, "  and one whose path is there is the project's, kept", JSON.stringify(kept));
++    ok(!Object.keys(converged("CLAUDE.md", `${want}~~~\n\`\`\`\n@AGENTS.md\n~~~\n`, want, [earlier], () => false)).length, "  and a line of a fenced example is no import: kept");
++    ok(!Object.keys(converged("CLAUDE.md", `~~~\n${want}@core/modules/claude.md\n~~~\n`, want, [earlier], () => false)).length, "  so is one round the part");
++    // (an import of a moved stub whose every target the part imports counts as replaced, wherever it came from; one
++    // whose target the part does not import, kept: #1272, point 2)
++    const stub = f => ({ "core/modules/claude.md": ["core/tools/claude.md"], "core/modules/x.md": ["core/tools/x.md"] })[f] ?? null;
++    const stubbed = converged("CLAUDE.md", `# C\n\n@core/modules/claude.md\n@core/modules/x.md\n\n${want.slice(5)}`, want, [], () => true, stub);
++    ok(stubbed.text === `# C\n\n@core/modules/x.md\n\n${want.slice(5)}` && /held @core\/modules\/claude\.md outside/.test(stubbed.left ?? ""),
++      "  an import of a moved stub whose target the part imports is taken out and named, one whose target it does not, kept (#1272, point 2)", JSON.stringify(stubbed));
++    // (a stub is its pointers alone: one that holds a line of its own beside them is read as no stub, so it is kept)
++    const pointer = "# Moved: Claude's part\n\n[`tools/claude.md`](../tools/claude.md) holds these rules now: read it whole.\n\n@../tools/claude.md\n";
++    ok(JSON.stringify(stubOf(() => pointer, ".", "core/modules/claude.md")) === '["core/tools/claude.md"]' && stubOf(() => `${pointer}\nNever push on a Friday.\n`, ".", "core/modules/claude.md") === null,
++      "  a moved stub is read as one only where it holds its pointers and nothing else", String(stubOf(() => `${pointer}\nNever push on a Friday.\n`, ".", "core/modules/claude.md")));
++  }
++  ok(partIn("@a.md\n\n@b.md\n", new Set(["@a.md", "@b.md"])) === "many" && partIn(`${BEGIN}\n${BEGIN}\n${END}\n`, new Set()) === "many", "  where it cannot tell which run of imports is the core's, it says so, and takes none");
++  git(p.dir, "checkout", "-q", "--", ".");
++  // (the trial's case on the core's own stub: CLAUDE.md that imports core/modules/claude.md above the part, which pulls
++  // in what the part's core/tools/claude.md is, loses it; core/modules/git.md, whose target CLAUDE.md's part does not
++  // import, stays: #1272, point 2)
++  {
++    const kitText = read(p.dir, "core/setup/template/CLAUDE.md.tmpl");
++    write(p.dir, "CLAUDE.md", kitText.replace(BEGIN, `@core/modules/claude.md\n@core/modules/git.md\n${BEGIN}`));
++    const stubbed = converge(p.dir, "--write");
++    ok(read(p.dir, "CLAUDE.md") === kitText.replace(BEGIN, `@core/modules/git.md\n${BEGIN}`) && /CLAUDE\.md held @core\/modules\/claude\.md outside the core's part/.test(stubbed.out),
++      "  the one process takes out an import of the core's moved stub whose target the part imports, and names it; a stub whose target it does not import stays", `${read(p.dir, "CLAUDE.md")}\n${stubbed.out}`);
++    git(p.dir, "checkout", "-q", "--", ".");
++    // (a file of the project's own that opens as a stub does is no stub of the core's: its import stays)
++    fs.mkdirSync(path.join(p.dir, "docs"), { recursive: true });
++    write(p.dir, "docs/deploy.md", "# Moved: our deploy notes now open with the rules below\n\nNever deploy on a Friday.\n\n@../AGENTS.md\n");
++    write(p.dir, "CLAUDE.md", kitText.replace(BEGIN, `@docs/deploy.md\n${BEGIN}`));
++    git(p.dir, "add", "docs/deploy.md");
++    const own = converge(p.dir, "--write");
++    ok(read(p.dir, "CLAUDE.md") === kitText.replace(BEGIN, `@docs/deploy.md\n${BEGIN}`), "  a file of the project's own that opens \"# Moved:\" is no stub of the core's: its import stays", `${read(p.dir, "CLAUDE.md")}\n${own.out}`);
++  }
++} finally {
++  fs.rmSync(tmp, { recursive: true, force: true });
++}
++done("the core's part of a rule file");
+diff --git a/tests/converge-merge-test.mjs b/tests/converge-merge-test.mjs
+new file mode 100644
+index 00000000..2f5a26fe
+--- /dev/null
++++ b/tests/converge-merge-test.mjs
+@@ -0,0 +1,38 @@
++// Tests of the one process's key merge (`merged` of scripts/converge.mjs; #1095, point 5), split from converge-test.mjs
++// (#1283), in a project the starter kit writes from a scratch copy of the core: a key whose absence its check fails is
++// never added, a path two checks' configs name is merged by neither, and the keys a check asks are read from its schema.
++// Git and Node's own modules.
++//
++//   node tests/converge-merge-test.mjs
++import fs from "node:fs";
++import path from "node:path";
++import { merged } from "../scripts/converge.mjs";
++import { requiredOf } from "../scripts/schemas.mjs";
++import { scratch, tally } from "../scripts/scratch-core.mjs";
++
++const { ok, done } = tally();
++const { tmp, git, project } = scratch("converge-merge-test-");
++const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
++const write = (dir, f, t) => fs.writeFileSync(path.join(dir, f), t);
++const commit = (dir, m) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", m); };
++
++try {
++  const m = project("a-merge-project", "--owner", "the-owner", "--npm", ".");
++  ok(m.status === 0, "the starter kit writes a new project", m.out);
++  const lic = JSON.parse(read(m.dir, "checks/licences.json"));
++  write(m.dir, "checks/licences-audit.json", "{}\n");
++  commit(m.dir, "an audit with no entries");
++  ok(!merged(m.dir, new Set()).some(r => r.wrote) && read(m.dir, "checks/licences-audit.json") === "{}\n", "the key merge never adds the audit's \"entries\", whose absence its check fails");
++  delete lic.ships;
++  delete lic.scan.served;
++  write(m.dir, "checks/licences.json", JSON.stringify({ ...lic, audit: "checks/licences.json" }));
++  commit(m.dir, "the licences file named as its own audit");
++  const both = merged(m.dir, new Set());
++  ok(!both.some(r => r.wrote) && both.filter(r => r.why?.includes("`checks/licences.json` is named as the config of two checks")).length === 1 && !("ships" in JSON.parse(read(m.dir, "checks/licences.json"))),
++    "  and a file named as the licence config and its audit is left as it is, the report saying why once", JSON.stringify(both));
++  const asks = requiredOf("licences");
++  ok(asks.required.includes("ships") && asks.required.includes("audit") && asks.keys.scan.required.includes("served"), "  the keys a check asks are read from its schema, at each depth and from its dependencies", JSON.stringify(asks));
++} finally {
++  fs.rmSync(tmp, { recursive: true, force: true });
++}
++done("the key merge");
+diff --git a/tests/converge-test.mjs b/tests/converge-test.mjs
+index 2d675d49..80259275 100644
+--- a/tests/converge-test.mjs
++++ b/tests/converge-test.mjs
+@@ -1,25 +1,24 @@
+ // Tests of the one process that takes the core into a repository (scripts/converge.mjs; #1083), run as a project runs
+ // it, in projects the starter kit writes from a scratch copy of the core: a new project has nothing more to write, and
+ // run twice the process changes nothing; a project at a kit from before the marks gets its whole files and its parts of
+-// AGENTS.md and CLAUDE.md written, every byte outside the parts kept but an import the part holds, or one an earlier
+-// kit wrote whose path is gone (#1246, point 4); a workflow of the project's own, a file the manifest's "Differences"
+-// names and a rule file's own lines in a run of imports that holds one are never written over;
++// AGENTS.md and CLAUDE.md written, every byte outside the parts kept; a workflow of the project's own and a file the
++// manifest's "Differences" names are never written over;
+ // a value out of its form writes nothing and says the mend; the kind is read from the host (whether the repository is
+ // private: from GitHub's event in a job, from gh, or GitHub's API with no sign-in, in a session: host-private-test.mjs),
+ // never from the workflows that stand, and with no answer the process writes nothing and says the mend; and the check fails a pull request that makes a file or
+ // part the core marks other than the core writes it, with its mend, and passes one that changes only what is the
+-// project's. Git and Node's own modules.
++// project's. The imports around the core's part of a rule file: converge-imports-test.mjs; the key merge of the checks'
++// configs: converge-merge-test.mjs (#1283). Git and Node's own modules.
+ //
+ //   node tests/converge-test.mjs
+ import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+-import { BEGIN, END, converged, partIn, stubOf } from "../scripts/core-owned.mjs";
+-import { kits, merged, plan } from "../scripts/converge.mjs";
++import { BEGIN, END } from "../scripts/core-owned.mjs";
++import { kits, plan } from "../scripts/converge.mjs";
+ import { kind } from "../scripts/fresh.mjs";
+ import { privateOf } from "../scripts/host-private.mjs";
+ import { mended } from "../scripts/mend.mjs";
+-import { requiredOf } from "../scripts/schemas.mjs";
+ import { scratch, projectOf } from "../scripts/scratch-core.mjs";
+ import { project as held } from "../scripts/steps.mjs";
+ 
+@@ -88,65 +87,14 @@ try {
+     for (const f of ["copies", "pr-description", "signatures", "nuget"]) fs.rmSync(path.join(p.dir, wf(f)));
+     git(p.dir, "checkout", "-q", "--", "core-manifest.md");
+   }
+-  // (a run from before the marks that the project took an import out of: written as the kit writes it, and named)
+-  write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace(`${BEGIN}\n`, "").replace(`${END}\n`, "").replace("@core/roles/shared/inbox.md\n", ""));
+-  const back = converge(p.dir, "--write");
+-  ok(read(p.dir, "AGENTS.md").includes(`${BEGIN}\n`) && read(p.dir, "AGENTS.md").includes("@core/roles/shared/inbox.md\n") && /Left as the project's[\s\S]*AGENTS\.md held a run of the kit's imports that no kit writes as it stood/.test(back.out),
+-    "  a run of the kit's imports the project took one out of is written as the kit writes it, and named", back.out);
+-  git(p.dir, "checkout", "-q", "--", ".");
+ 
+   // ---- what is the project's is never written ----
+   write(p.dir, "core-manifest.md", read(p.dir, "core-manifest.md").replace(/^## Differences\r?\n+None\./m, '## Differences\n\n- ".github/workflows/delete-merged-branches.yml": kept as the project\'s own, on the owner\'s word.'));
+   fs.rmSync(path.join(p.dir, ".github/workflows/delete-merged-branches.yml"));
+-  write(p.dir, "CLAUDE.md", "# Claude's part\n\n@AGENTS.md\n@docs/the-project-s-own.md\n@core/tools/claude.md\n");
+-  commit(p.dir, "a difference declared, and a run of imports with a line of the project's own");
++  commit(p.dir, "a difference declared");
+   const own = converge(p.dir, "--write");
+   ok(!fs.existsSync(path.join(p.dir, ".github/workflows/delete-merged-branches.yml")), "a file the manifest's \"Differences\" names is the project's: never written", own.out);
+-  const claudeMd = read(p.dir, "CLAUDE.md");
+-  ok(claudeMd.startsWith("# Claude's part\n\n@docs/the-project-s-own.md\n\n") && claudeMd.endsWith(`${END}\n`) && claudeMd.split("@AGENTS.md\n").length === 2 && /CLAUDE\.md held @AGENTS\.md, @core\/tools\/claude\.md outside the core's part/.test(own.out),
+-    "  a run of imports that holds a line of the project's own keeps that line, the kit's lines taken out of it and named, and the core's part goes after it, each import once (#1246, point 4)", `${claudeMd}\n${own.out}`);
+-  // (an import of an earlier layout, which an earlier kit wrote and whose path is gone, is taken out; one whose path is there, kept)
+-  {
+-    const want = `# C\n\n${BEGIN}\n@AGENTS.md\n@core/tools/claude.md\n${END}\n`, earlier = "# C\n\n@AGENTS.md\n@core/modules/claude.md\n", stood = "# C\n\n@AGENTS.md\n@core/modules/claude.md\n@docs/own.md\n";
+-    const gone = converged("CLAUDE.md", stood, want, [earlier], f => f === "docs/own.md"), kept = converged("CLAUDE.md", stood, want, [earlier], () => true);
+-    ok(gone.text === `# C\n\n@docs/own.md\n\n${BEGIN}\n@AGENTS.md\n@core/tools/claude.md\n${END}\n` && /held @AGENTS\.md, @core\/modules\/claude\.md/.test(gone.left) && !Object.keys(converged("CLAUDE.md", gone.text, want, [earlier], f => f === "docs/own.md")).length,
+-      "  an import an earlier kit wrote whose path is gone is taken out with it, and run again nothing changes", JSON.stringify(gone));
+-    ok(kept.text?.includes("@core/modules/claude.md\n@docs/own.md\n") && kept.text.split("@AGENTS.md").length === 2, "  and one whose path is there is the project's, kept", JSON.stringify(kept));
+-    ok(!Object.keys(converged("CLAUDE.md", `${want}~~~\n\`\`\`\n@AGENTS.md\n~~~\n`, want, [earlier], () => false)).length, "  and a line of a fenced example is no import: kept");
+-    ok(!Object.keys(converged("CLAUDE.md", `~~~\n${want}@core/modules/claude.md\n~~~\n`, want, [earlier], () => false)).length, "  so is one round the part");
+-    // (an import of a moved stub whose every target the part imports counts as replaced, wherever it came from; one
+-    // whose target the part does not import, kept: #1272, point 2)
+-    const stub = f => ({ "core/modules/claude.md": ["core/tools/claude.md"], "core/modules/x.md": ["core/tools/x.md"] })[f] ?? null;
+-    const stubbed = converged("CLAUDE.md", `# C\n\n@core/modules/claude.md\n@core/modules/x.md\n\n${want.slice(5)}`, want, [], () => true, stub);
+-    ok(stubbed.text === `# C\n\n@core/modules/x.md\n\n${want.slice(5)}` && /held @core\/modules\/claude\.md outside/.test(stubbed.left ?? ""),
+-      "  an import of a moved stub whose target the part imports is taken out and named, one whose target it does not, kept (#1272, point 2)", JSON.stringify(stubbed));
+-    // (a stub is its pointers alone: one that holds a line of its own beside them is read as no stub, so it is kept)
+-    const pointer = "# Moved: Claude's part\n\n[`tools/claude.md`](../tools/claude.md) holds these rules now: read it whole.\n\n@../tools/claude.md\n";
+-    ok(JSON.stringify(stubOf(() => pointer, ".", "core/modules/claude.md")) === '["core/tools/claude.md"]' && stubOf(() => `${pointer}\nNever push on a Friday.\n`, ".", "core/modules/claude.md") === null,
+-      "  a moved stub is read as one only where it holds its pointers and nothing else", String(stubOf(() => `${pointer}\nNever push on a Friday.\n`, ".", "core/modules/claude.md")));
+-  }
+-  ok(partIn("@a.md\n\n@b.md\n", new Set(["@a.md", "@b.md"])) === "many" && partIn(`${BEGIN}\n${BEGIN}\n${END}\n`, new Set()) === "many", "  where it cannot tell which run of imports is the core's, it says so, and takes none");
+   git(p.dir, "checkout", "-q", "--", ".");
+-  // (the trial's case on the core's own stub: CLAUDE.md that imports core/modules/claude.md above the part, which pulls
+-  // in what the part's core/tools/claude.md is, loses it; core/modules/git.md, whose target CLAUDE.md's part does not
+-  // import, stays: #1272, point 2)
+-  {
+-    const kitText = read(p.dir, "core/setup/template/CLAUDE.md.tmpl");
+-    write(p.dir, "CLAUDE.md", kitText.replace(BEGIN, `@core/modules/claude.md\n@core/modules/git.md\n${BEGIN}`));
+-    const stubbed = converge(p.dir, "--write");
+-    ok(read(p.dir, "CLAUDE.md") === kitText.replace(BEGIN, `@core/modules/git.md\n${BEGIN}`) && /CLAUDE\.md held @core\/modules\/claude\.md outside the core's part/.test(stubbed.out),
+-      "  the one process takes out an import of the core's moved stub whose target the part imports, and names it; a stub whose target it does not import stays", `${read(p.dir, "CLAUDE.md")}\n${stubbed.out}`);
+-    git(p.dir, "checkout", "-q", "--", ".");
+-    // (a file of the project's own that opens as a stub does is no stub of the core's: its import stays)
+-    fs.mkdirSync(path.join(p.dir, "docs"), { recursive: true });
+-    write(p.dir, "docs/deploy.md", "# Moved: our deploy notes now open with the rules below\n\nNever deploy on a Friday.\n\n@../AGENTS.md\n");
+-    write(p.dir, "CLAUDE.md", kitText.replace(BEGIN, `@docs/deploy.md\n${BEGIN}`));
+-    git(p.dir, "add", "docs/deploy.md");
+-    const own = converge(p.dir, "--write");
+-    ok(read(p.dir, "CLAUDE.md") === kitText.replace(BEGIN, `@docs/deploy.md\n${BEGIN}`), "  a file of the project's own that opens \"# Moved:\" is no stub of the core's: its import stays", `${read(p.dir, "CLAUDE.md")}\n${own.out}`);
+-    git(p.dir, "rm", "-q", "--cached", "docs/deploy.md"); fs.rmSync(path.join(p.dir, "docs/deploy.md"));
+-    git(p.dir, "checkout", "-q", "--", ".");
+-  }
+ 
+   // ---- a value out of its form ----
+   const named = read(p.dir, "AGENTS.md");
+@@ -222,21 +170,6 @@ try {
+   ok(skills.status === 1 && [".agents", ".kiro"].every(f => skills.out.includes(`FAIL ${skill(f)}: the core's file`)) && /name the file in core-manifest\.md's "Differences"/u.test(skills.out) && !/take out its first line[^\n]*\n?[^\n]*skills/u.test(skills.out),
+     "  and fails a skill of the kit's changed in any tool's folder, its mark kept or not, its mend naming \"Differences\"", skills.out);
+   git(p.dir, "reset", "-q", "--hard", "skills");
+-  // ---- the key merge (`merged`; #1095, point 5): a key whose absence its check fails is never added, and a path two
+-  // checks' configs name is merged by neither ----
+-  const m = project("a-merge-project", "--owner", "the-owner", "--npm", "."), lic = JSON.parse(read(m.dir, "checks/licences.json"));
+-  write(m.dir, "checks/licences-audit.json", "{}\n");
+-  commit(m.dir, "an audit with no entries");
+-  ok(!merged(m.dir, new Set()).some(r => r.wrote) && read(m.dir, "checks/licences-audit.json") === "{}\n", "the key merge never adds the audit's \"entries\", whose absence its check fails");
+-  delete lic.ships;
+-  delete lic.scan.served;
+-  write(m.dir, "checks/licences.json", JSON.stringify({ ...lic, audit: "checks/licences.json" }));
+-  commit(m.dir, "the licences file named as its own audit");
+-  const both = merged(m.dir, new Set());
+-  ok(!both.some(r => r.wrote) && both.filter(r => r.why?.includes("`checks/licences.json` is named as the config of two checks")).length === 1 && !("ships" in JSON.parse(read(m.dir, "checks/licences.json"))),
+-    "  and a file named as the licence config and its audit is left as it is, the report saying why once", JSON.stringify(both));
+-  const asks = requiredOf("licences");
+-  ok(asks.required.includes("ships") && asks.required.includes("audit") && asks.keys.scan.required.includes("served"), "  the keys a check asks are read from its schema, at each depth and from its dependencies", JSON.stringify(asks));
+ } finally {
+   fs.rmSync(tmp, { recursive: true, force: true });
+ }
+diff --git a/tests/parts.json b/tests/parts.json
+index eb30497b..4d4cbac4 100644
+--- a/tests/parts.json
++++ b/tests/parts.json
+@@ -204,6 +204,8 @@
+     "tests/copy-left-out-test.mjs": "hostile",
+     "tests/pure-sync-test.mjs": "sync",
+     "tests/converge-test.mjs": "converge",
++    "tests/converge-imports-test.mjs": "converge",
++    "tests/converge-merge-test.mjs": "converge",
+     "tests/round-trip-test.mjs": "converge",
+     "tests/comment-only-test.mjs": "third",
+     "tests/comment-only-run-test.mjs": "third",
+-- 
+2.43.0
+
