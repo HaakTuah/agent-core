@@ -774,6 +774,7 @@ function programOf(words) {
     if (typeof past !== "number") return past;
     k = past;
   }
+  if (words[k]?.lit && WRAPPERS.has(progName(words[k].lit))) return { unread: "wrappers nested past what the hook reads" };
   return { at: k < words.length ? k : -1 };
 }
 // (a word before a command's program: an assignment, its value built or not, or a keyword)
@@ -870,16 +871,23 @@ const HOST_RUN_MEND = "Run the gh call in a command of its own, its words writte
 const BUILT_MEND = "Run the command the shell builds in a command of its own, and the push, the commit or the write to the host in another, with literal words.";
 export function unreadOf(text) {
   const st = scanOf(text), found = { unread: [], hosted: false, gh: false };
-  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(text);
+  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(dequoted(text));
   if (st.unsure !== null) found.unread.push({ kind: "text", why: st.unsure });
   const written = writtenOf(st.cmds);
-  for (const cmd of st.cmds) stepRead(cmd, found, written);
+  for (const cmd of st.cmds) { stepRead(cmd, found, written); ghAnywhere(cmd.words, found); }
   const why = found.unread.find(u => u.kind === "self") ?? found.unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host))
-    ?? found.unread.find(u => push || (u.kind === "runs" && RUN_HOST.test(u.text ?? text)));
+    ?? found.unread.find(u => push || (u.kind === "runs" && RUN_HOST.test(dequoted(u.text ?? text))));
   if (why) return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : HOST_RUN_MEND, hosted: false };
   if (found.hosted) return { why: "hosted", hosted: true };
   return null;
 }
+// (a text read as the shell reads a name, its quotes and escapes taken out)
+const dequoted = t => t.replace(/["'\\]/gu, "");
+// (a gh call wherever it stands among a command's words, as `main` read it: a program that runs its words as a
+// command, find's `-exec` among them, runs it as written)
+const ghAnywhere = (words, found) => words.forEach((w, i) => {
+  if (i > 0 && w.lit !== null && progName(w.lit) === "gh" && /^(?:api|repo)$/u.test(words[i + 1]?.lit ?? "")) ghRead(words, i, found);
+});
 function stepRead(cmd, found, written) {
   const { words } = cmd, p = programOf(words);
   if (p.unread) return found.unread.push({ kind: "word", why: p.unread });

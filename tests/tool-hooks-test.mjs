@@ -1910,7 +1910,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     // (a wrapper's option that takes a value, or one that takes none, before a write; a write in a shell's program text)
     "exec -a x gh api -X PUT repos/o/r/contents/a -F content=@p", "command -p gh api -X PUT repos/o/r/contents/a -F content=@p",
     "taskset -c 0-1 gh api -X PUT repos/o/r/contents/a -F content=@p", "sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
-    "eval 'gh api -X PUT repos/o/r/contents/a -F content=@p'"
+    "eval 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
+    // (a write run by a program that runs its words as a command, under more wrappers than the hook unwraps, or named
+    // with quotes after what the scanner cannot read)
+    "find . -maxdepth 0 -exec gh api -X PUT repos/o/r/contents/a -F content=@p \\;",
+    "env env env env env env env env env gh api -X PUT repos/o/r/contents/a -F content=@p",
+    "(( 1 )); g\"h\" a\"pi\" -X PUT repos/o/r/contents/a -F content=@p"
   ].filter(c => !unreadOf(c));
   // (their neighbours: a gh call whose text names a push or a commit, one whose output goes to a file a substitution
   // names, a comment mark, a here-document or a case beside a substitution, $'…' words and quoted defaults, the calls
@@ -1941,7 +1946,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api repos/o/r/issues -f title=x -f labels[]=bug",
     // (a program given as text that names no gh, beside a read or a write with literal words)
     "gh api repos/o/r/pulls/1 | node -e 'console.log(1)'", "node -e 'console.log(1)' && gh api repos/o/r/issues/1/comments -f body=x",
-    ". ./env.sh && gh api repos/o/r/issues -f title=x", "sh -c 'ls ./docs/api/x'", "node -e 'require(\"./x\").api()'"
+    ". ./env.sh && gh api repos/o/r/issues -f title=x", "sh -c 'ls ./docs/api/x'", "node -e 'require(\"./x\").api()'",
+    // (a program that runs its words with no gh among them, a wrapper with a read, a scanner's gap with no write)
+    "find . -name x -exec ls {} \\;", "env FOO=1 gh api repos/o/r/pulls/1", "(( 1 )); echo x"
   ].filter(c => unreadOf(c));
   ok(!refused.length && !passed.length, "a command that pushes, commits or writes to the host and holds what the hook cannot read in full is refused by kind; its neighbours with literal words go through",
     [...refused.map(c => `refused not: ${c}`), ...passed.map(c => `passed not: ${c}`)].join(" | "));
