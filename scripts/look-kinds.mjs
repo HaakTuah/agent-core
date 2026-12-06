@@ -18,4 +18,7 @@ export const TITLES = {
 // A daily look with a few hours' slack: a record older than this is a run missed (look.mjs; step 330's host check).
 export const MISSED = 30;
 
-export const plain = text => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").slice(0, 200);
+export const plain = (text) =>
+  String(text ?? "")
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
+    .slice(0, 200);

@@ -18,15 +18,20 @@ import { ID, SETUPS, WORD } from "./replay-record.mjs";
 
 /** The rule files measure 9 counts, as the plan's setups name them at *S*: the files of floor/, roles/, tasks/, tools/
  *  and core-changes/, AGENTS.md and CLAUDE.md. */
-export const RULE_FILES = /^(?:(?:floor|roles|tasks|tools|core-changes)\/[\w./-]+\.md|AGENTS\.md|CLAUDE\.md)$/u;
+export const RULE_FILES =
+  /^(?:(?:floor|roles|tasks|tools|core-changes)\/[\w./-]+\.md|AGENTS\.md|CLAUDE\.md)$/u;
 /** The bounds of what is read: records a build, each record's size, the depth of imports from the entry file. */
 export const LIMITS = { records: 64, bytes: 64 * MIB, imports: 5 };
 // (the tools whose input names a file the session opened)
 const OPENS = new Set(["Read", "Edit", "MultiEdit", "NotebookEdit"]);
 // (whether a part of a shell command, as its words, reads the folders it names through: grep with a recursive flag, or
 // rg, ag or ack, recursive by default)
-const reads = (/** @type {string[]} */ words) => ["rg", "ag", "ack"].includes(words[0])
-  || ["grep", "egrep", "fgrep"].includes(words[0]) && words.slice(1).some(w => w === "--recursive" || /^-[a-zA-Z]+$/u.test(w) && /[rR]/u.test(w));
+const reads = (/** @type {string[]} */ words) =>
+  ["rg", "ag", "ack"].includes(words[0]) ||
+  (["grep", "egrep", "fgrep"].includes(words[0]) &&
+    words
+      .slice(1)
+      .some((w) => w === "--recursive" || (/^-[a-zA-Z]+$/u.test(w) && /[rR]/u.test(w))));
 
 /** The records of one build's sessions in `dir`: the text of each file ending .jsonl in it or a folder in it, at most
  *  LIMITS.records, each of at most LIMITS.bytes and lying inside `dir` (a link out of it read as none); null where
@@ -36,15 +41,18 @@ export function recordsIn(dir) {
   const files = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.isFile() && e.name.endsWith(".jsonl")) files.push(path.join(dir, e.name));
-    else if (e.isDirectory()) for (const f of fs.readdirSync(path.join(dir, e.name))) if (f.endsWith(".jsonl")) files.push(path.join(dir, e.name, f));
+    else if (e.isDirectory())
+      for (const f of fs.readdirSync(path.join(dir, e.name)))
+        if (f.endsWith(".jsonl")) files.push(path.join(dir, e.name, f));
   }
   if (!files.length || files.length > LIMITS.records) return null;
-  const texts = files.sort().map(f => ownText(f, { root: dir, bound: LIMITS.bytes }));
-  return texts.every(t => t !== null) ? texts : null;
+  const texts = files.sort().map((f) => ownText(f, { root: dir, bound: LIMITS.bytes }));
+  return texts.every((t) => t !== null) ? texts : null;
 }
 
 // (one family's four prices, each of at most six digits before and after the point)
-const PRICE = String.raw`\d{1,6}(?:\.\d{1,6})?`, PRICED = new RegExp(String.raw`^(${FAMILIES.join("|")}):(${PRICE}(?:,${PRICE}){3})$`, "u");
+const PRICE = String.raw`\d{1,6}(?:\.\d{1,6})?`,
+  PRICED = new RegExp(String.raw`^(${FAMILIES.join("|")}):(${PRICE}(?:,${PRICE}){3})$`, "u");
 
 /** The prices --prices gives, as `opus:4,5,0.2,20/sonnet:2.4,3,0.12,12`: for each model family session-cost.mjs names
  *  (lower case), the dollars a million tokens in, written to the cache, read from it and out, as a Map; null where any
@@ -66,8 +74,9 @@ export function pricesFrom(text) {
 export function costOf(records, prices) {
   let dollars = 0;
   for (const [...counts] of answersIn(records).values()) {
-    const family = counts.pop().toLowerCase(), tokens = counts;
-    if (tokens.every(n => n === 0)) continue;
+    const family = counts.pop().toLowerCase(),
+      tokens = counts;
+    if (tokens.every((n) => n === 0)) continue;
     if (!prices.has(family)) return null;
     dollars += tokens.reduce((s, n, i) => s + n * prices.get(family)[i], 0) / 1e6;
   }
@@ -77,7 +86,9 @@ export function costOf(records, prices) {
 // (a relative path, with forward slashes, where it stays inside the folder it is relative to; null where it leaves it)
 function inside(rel) {
   const n = path.posix.normalize(rel.replaceAll("\\", "/"));
-  return n && !n.startsWith("../") && n !== ".." && !path.posix.isAbsolute(n) ? n.replace(/^\.\//u, "") : null;
+  return n && !n.startsWith("../") && n !== ".." && !path.posix.isAbsolute(n)
+    ? n.replace(/^\.\//u, "")
+    : null;
 }
 
 /** The files a session opened, from its records, each a path inside the copy, whose root the session's tools saw as
@@ -88,13 +99,18 @@ function inside(rel) {
  *  the session's folder where it has none) and each a recursive shell search names. */
 export function openedIn(records, roots) {
   const out = new Set();
-  for (const text of records) for (const row of text.split("\n")) {
-    const { cwd, uses } = usesIn(row);
-    for (const [n, folder] of uses.flatMap(namedBy)) {
-      const at = path.resolve(cwd, n), rel = roots.map(root => inside(path.relative(root, at))).find(Boolean);
-      if (rel) { out.add(rel); if (folder) out.add(rel === "." ? "./" : `${rel}/`); }
+  for (const text of records)
+    for (const row of text.split("\n")) {
+      const { cwd, uses } = usesIn(row);
+      for (const [n, folder] of uses.flatMap(namedBy)) {
+        const at = path.resolve(cwd, n),
+          rel = roots.map((root) => inside(path.relative(root, at))).find(Boolean);
+        if (rel) {
+          out.add(rel);
+          if (folder) out.add(rel === "." ? "./" : `${rel}/`);
+        }
+      }
     }
-  }
   return out;
 }
 
@@ -103,9 +119,21 @@ export function openedIn(records, roots) {
 function usesIn(row) {
   if (!row.includes('"tool_use"')) return { cwd: null, uses: [] };
   let entry;
-  try { entry = JSON.parse(row); } catch { return { cwd: null, uses: [] }; }
-  const cwd = typeof entry?.cwd === "string" && path.isAbsolute(entry.cwd) ? entry.cwd : null, content = entry?.message?.content;
-  return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
+  try {
+    entry = JSON.parse(row);
+  } catch {
+    return { cwd: null, uses: [] };
+  }
+  const cwd = typeof entry?.cwd === "string" && path.isAbsolute(entry.cwd) ? entry.cwd : null,
+    content = entry?.message?.content;
+  return cwd && Array.isArray(content)
+    ? {
+        cwd,
+        uses: content.filter(
+          (c) => c?.type === "tool_use" && c.input && typeof c.input === "object",
+        ),
+      }
+    : { cwd: null, uses: [] };
 }
 
 // (a shell command as its parts, each the words of one command: a part ends at `;`, `&`, `|` or a line break, a word at
@@ -114,16 +142,34 @@ function usesIn(row) {
 // words a command names, in one pass.)
 function partsOf(command) {
   const parts = [[]];
-  let word = "", open = false, quote = null;
-  const endWord = () => { if (open) parts.at(-1).push(word); word = ""; open = false; };
+  let word = "",
+    open = false,
+    quote = null;
+  const endWord = () => {
+    if (open) parts.at(-1).push(word);
+    word = "";
+    open = false;
+  };
   for (let i = 0; i < command.length; i++) {
     const c = command[i];
-    if (quote) { if (c === quote) quote = null; else if (c === "\\" && quote === '"' && i + 1 < command.length) word += command[++i]; else word += c; }
-    else if (c === "'" || c === '"') { quote = c; open = true; }
-    else if (c === "\\" && i + 1 < command.length) { word += command[++i]; open = true; }
-    else if (";&|\n".includes(c)) { endWord(); parts.push([]); }
-    else if (/[\s<>()`]/u.test(c)) endWord();
-    else { word += c; open = true; }
+    if (quote) {
+      if (c === quote) quote = null;
+      else if (c === "\\" && quote === '"' && i + 1 < command.length) word += command[++i];
+      else word += c;
+    } else if (c === "'" || c === '"') {
+      quote = c;
+      open = true;
+    } else if (c === "\\" && i + 1 < command.length) {
+      word += command[++i];
+      open = true;
+    } else if (";&|\n".includes(c)) {
+      endWord();
+      parts.push([]);
+    } else if (/[\s<>()`]/u.test(c)) endWord();
+    else {
+      word += c;
+      open = true;
+    }
   }
   endWord();
   return parts;
@@ -131,28 +177,38 @@ function partsOf(command) {
 
 // (the paths a tool's use names, each with whether it may be a folder read through: the file a tool that opens one
 // names, the path Grep searches, or each word of a shell command)
-const namedBy = use => {
-  const { input } = use, shell = use.name === "Bash" && typeof input.command === "string";
-  if (shell) return partsOf(input.command).flatMap(words => {
-    const through = reads(words);
-    // (a recursive search's folders are its path words: not the command, a flag, nor the first other word, its pattern)
-    const pattern = through ? words.findIndex((w, i) => i > 0 && !w.startsWith("-")) : -1;
-    return words.map((w, i) => [w, through && i > 0 && i !== pattern && !w.startsWith("-")]);
-  });
-  const names = OPENS.has(use.name) ? [input.file_path ?? input.notebook_path] : use.name === "Grep" ? [input.path ?? "."] : [];
-  return names.filter(n => typeof n === "string" && n).map(n => [n, use.name === "Grep"]);
+const namedBy = (use) => {
+  const { input } = use,
+    shell = use.name === "Bash" && typeof input.command === "string";
+  if (shell)
+    return partsOf(input.command).flatMap((words) => {
+      const through = reads(words);
+      // (a recursive search's folders are its path words: not the command, a flag, nor the first other word, its pattern)
+      const pattern = through ? words.findIndex((w, i) => i > 0 && !w.startsWith("-")) : -1;
+      return words.map((w, i) => [w, through && i > 0 && i !== pattern && !w.startsWith("-")]);
+    });
+  const names = OPENS.has(use.name)
+    ? [input.file_path ?? input.notebook_path]
+    : use.name === "Grep"
+      ? [input.path ?? "."]
+      : [];
+  return names.filter((n) => typeof n === "string" && n).map((n) => [n, use.name === "Grep"]);
 };
 
 /** The rule files a session reads at its start: CLAUDE.md, and each file it imports (a line "@<path>", from the
  *  importing file's folder), and theirs, at most LIMITS.imports deep, as `textAt(path)` gives each file's text at the
  *  copy's start (null where none stands). */
 export function startReading(textAt) {
-  const out = new Set(), walk = (file, depth) => {
-    const text = out.has(file) || depth > LIMITS.imports ? null : textAt(file);
-    if (text === null) return;
-    out.add(file);
-    for (const m of text.matchAll(/^@(\S+)\s*$/gmu)) { const next = inside(path.posix.join(path.posix.dirname(file), m[1])); if (next) walk(next, depth + 1); }
-  };
+  const out = new Set(),
+    walk = (file, depth) => {
+      const text = out.has(file) || depth > LIMITS.imports ? null : textAt(file);
+      if (text === null) return;
+      out.add(file);
+      for (const m of text.matchAll(/^@(\S+)\s*$/gmu)) {
+        const next = inside(path.posix.join(path.posix.dirname(file), m[1]));
+        if (next) walk(next, depth + 1);
+      }
+    };
   walk("CLAUDE.md", 0);
   return out;
 }
@@ -161,18 +217,29 @@ export function startReading(textAt) {
  *  (`start`) and opened after (`opened`, a name ending "/" a folder read through, every file below it), each counted
  *  once. */
 export function readBytes(start, opened, sizes) {
-  const folders = [...opened].filter(f => f.endsWith("/")), through = f => folders.some(d => d === "./" || f.startsWith(d));
-  return [...sizes.keys()].filter(f => RULE_FILES.test(f) && (start.has(f) || opened.has(f) || through(f))).reduce((s, f) => s + sizes.get(f), 0);
+  const folders = [...opened].filter((f) => f.endsWith("/")),
+    through = (f) => folders.some((d) => d === "./" || f.startsWith(d));
+  return [...sizes.keys()]
+    .filter((f) => RULE_FILES.test(f) && (start.has(f) || opened.has(f) || through(f)))
+    .reduce((s, f) => s + sizes.get(f), 0);
 }
 
-const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** staged.json, as the trial's runner writes it: { case: { setup: "pass" | "fail" } }, each case's name a word and each
  *  setup a setup's name, the verdict the one measure 6 counts (the most of its three, where it ran three times); null
  *  where any part has another shape. */
 export function stagedFrom(raw) {
-  const fine = isObject(raw) && Object.entries(raw).every(([name, c]) => WORD.test(name) && isObject(c)
-    && Object.entries(c).every(([setup, v]) => SETUPS.test(setup) && (v === "pass" || v === "fail")));
+  const fine =
+    isObject(raw) &&
+    Object.entries(raw).every(
+      ([name, c]) =>
+        WORD.test(name) &&
+        isObject(c) &&
+        Object.entries(c).every(
+          ([setup, v]) => SETUPS.test(setup) && (v === "pass" || v === "fail"),
+        ),
+    );
   return fine ? raw : null;
 }
 
@@ -180,7 +247,13 @@ export function stagedFrom(raw) {
  *  brought a later fault, whether each setup's rebuild repeats it, as a fresh session judged; null where any part has
  *  another shape. */
 export function faultsFrom(raw) {
-  const fine = isObject(raw) && Object.entries(raw).every(([id, f]) => ID.test(id) && isObject(f)
-    && Object.entries(f).every(([setup, v]) => SETUPS.test(setup) && typeof v === "boolean"));
+  const fine =
+    isObject(raw) &&
+    Object.entries(raw).every(
+      ([id, f]) =>
+        ID.test(id) &&
+        isObject(f) &&
+        Object.entries(f).every(([setup, v]) => SETUPS.test(setup) && typeof v === "boolean"),
+    );
   return fine ? raw : null;
 }

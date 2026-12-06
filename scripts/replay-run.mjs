@@ -28,21 +28,34 @@ export const KEPT = ["PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "COMSPEC", "P
 /** A command given to the reading: one line, no control character, bounded. */
 export const COMMAND = /^[^\p{Cc}]{1,1000}$/u;
 
-const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+const git = (dir, args) =>
+  gitExec(args, {
+    cwd: dir,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 1 << 28,
+  });
 
 /** The quick check an AGENTS.md names (the text in backticks after "the *quick check*:"), or null. */
-export const quickCheckOf = text => /the \*quick check\*: `([^`]+)`/u.exec(String(text ?? ""))?.[1] ?? null;
+export const quickCheckOf = (text) =>
+  /the \*quick check\*: `([^`]+)`/u.exec(String(text ?? ""))?.[1] ?? null;
 
 /** The command a replay's checks run: `check`, given to the reading, else the quick check of the AGENTS.md at `base` in
  *  `source`, the core's clone; null where neither names one. */
 export function commandFor(source, base, check = null) {
   if (check) return check;
-  try { return quickCheckOf(git(source, ["show", `${base}:AGENTS.md`])); } catch { return null; }
+  try {
+    return quickCheckOf(git(source, ["show", `${base}:AGENTS.md`]));
+  } catch {
+    return null;
+  }
 }
 
 /** A run's environment: the names KEPT of `from`, and `home` as its home and temporary folder. */
 export function runEnv(home, from = process.env) {
-  const env = Object.fromEntries(KEPT.filter(name => from[name] !== undefined).map(name => [name, from[name]]));
+  const env = Object.fromEntries(
+    KEPT.filter((name) => from[name] !== undefined).map((name) => [name, from[name]]),
+  );
   for (const name of ["HOME", "USERPROFILE", "TMPDIR", "TMP", "TEMP"]) env[name] = home;
   return { ...env, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
 }
@@ -51,7 +64,15 @@ export function runEnv(home, from = process.env) {
 export const PACKAGES = [".packages", ".packages/parser"];
 /** The names an install is given beside a run's: how the machine reaches npm's registry. npm runs no package's code
  *  (--ignore-scripts), so they reach npm alone, never the rebuild's code. */
-export const REACH = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS"];
+export const REACH = [
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "NO_PROXY",
+  "no_proxy",
+  "NODE_EXTRA_CA_CERTS",
+];
 /** A lock file read, at most, as install.mjs reads the core's. */
 const LOCK_MAX = 64 * MIB;
 /** One install, at most. */
@@ -68,43 +89,105 @@ export class Unprepared extends Error {}
  *  the folder, and a package list or lock file naming any source but npm's registry, which some npm fetches whatever
  *  its options. */
 export function installFault(at, folder) {
-  const dir = path.join(at, folder), file = f => path.join(dir, f);
-  if (leadsOut(at, file("package-lock.json")) || leadsOut(at, file("package.json"))) return `${folder} or its package list or lock file leads out of the worktree, through a link`;
-  if (fs.lstatSync(file("etc"), { throwIfNoEntry: false })) return `${folder}/etc is in the commit, where npm would read settings beside the core's`;
-  if (fs.lstatSync(file("node_modules"), { throwIfNoEntry: false })) return `${folder}/node_modules is in the commit, which the install would empty`;
-  if (fs.lstatSync(file("npm-shrinkwrap.json"), { throwIfNoEntry: false })) return `${folder} holds a shrinkwrap, which npm would install from`;
+  const dir = path.join(at, folder),
+    file = (f) => path.join(dir, f);
+  if (leadsOut(at, file("package-lock.json")) || leadsOut(at, file("package.json")))
+    return `${folder} or its package list or lock file leads out of the worktree, through a link`;
+  if (fs.lstatSync(file("etc"), { throwIfNoEntry: false }))
+    return `${folder}/etc is in the commit, where npm would read settings beside the core's`;
+  if (fs.lstatSync(file("node_modules"), { throwIfNoEntry: false }))
+    return `${folder}/node_modules is in the commit, which the install would empty`;
+  if (fs.lstatSync(file("npm-shrinkwrap.json"), { throwIfNoEntry: false }))
+    return `${folder} holds a shrinkwrap, which npm would install from`;
   try {
-    if (npmrcOthers(readOwn(file(".npmrc"), { root: dir })).length) return `${folder}/.npmrc holds a line beside the core's own two settings`;
-  } catch (e) { if (e.code !== "ENOENT") return `${folder}/.npmrc is no plain file of the folder's own`; }
+    if (npmrcOthers(readOwn(file(".npmrc"), { root: dir })).length)
+      return `${folder}/.npmrc holds a line beside the core's own two settings`;
+  } catch (e) {
+    if (e.code !== "ENOENT") return `${folder}/.npmrc is no plain file of the folder's own`;
+  }
   try {
-    const faults = lockFaults(parseBounded(readOwn(file("package.json"), { root: dir })), parseBounded(readOwn(file("package-lock.json"), { root: dir, bound: LOCK_MAX })));
-    return faults.length ? `${folder}'s package list or lock file names more than npm's registry holds (${faults.length})` : null;
-  } catch { return `${folder}'s package list or lock file does not read`; }
+    const faults = lockFaults(
+      parseBounded(readOwn(file("package.json"), { root: dir })),
+      parseBounded(readOwn(file("package-lock.json"), { root: dir, bound: LOCK_MAX })),
+    );
+    return faults.length
+      ? `${folder}'s package list or lock file names more than npm's registry holds (${faults.length})`
+      : null;
+  } catch {
+    return `${folder}'s package list or lock file does not read`;
+  }
 }
 
 /** The packages of the worktree at `at`, installed from each lock file of PACKAGES it holds, with the home `home`;
  *  Unprepared, npm not started, where installFault finds one. */
 export function installIn(at, home, from = process.env) {
-  const env = { ...runEnv(home, from), ...Object.fromEntries(REACH.filter(name => from[name] !== undefined).map(name => [name, from[name]])) };
+  const env = {
+    ...runEnv(home, from),
+    ...Object.fromEntries(
+      REACH.filter((name) => from[name] !== undefined).map((name) => [name, from[name]]),
+    ),
+  };
   // (a package folder the commit holds as a link stands as a plain file where git makes no links, as git for Windows by
   // default, with no lock file under it to be seen: refused as the link is, never taken for no packages to install; #2041)
-  const stat = f => { try { return fs.lstatSync(path.join(at, f), { throwIfNoEntry: false }); } catch { return undefined; } };
-  const notFolder = PACKAGES.find(f => stat(f)?.isFile());
-  if (notFolder) throw new Unprepared(own`the packages of a commit of the rebuild were not installed: ${notFolder} is a file, no folder, in its worktree (a link, which git writes as a file where it makes none). Mend: leave that replay out of the trial, or read the commit by hand where its code may run; its rebuild changed what the install reads`);
-  for (const folder of PACKAGES.filter(f => stat(path.join(f, "package-lock.json")))) {
+  const stat = (f) => {
+    try {
+      return fs.lstatSync(path.join(at, f), { throwIfNoEntry: false });
+    } catch {
+      return undefined;
+    }
+  };
+  const notFolder = PACKAGES.find((f) => stat(f)?.isFile());
+  if (notFolder)
+    throw new Unprepared(
+      own`the packages of a commit of the rebuild were not installed: ${notFolder} is a file, no folder, in its worktree (a link, which git writes as a file where it makes none). Mend: leave that replay out of the trial, or read the commit by hand where its code may run; its rebuild changed what the install reads`,
+    );
+  for (const folder of PACKAGES.filter((f) => stat(path.join(f, "package-lock.json")))) {
     const fault = installFault(at, folder);
-    if (fault) throw new Unprepared(own`the packages of a commit of the rebuild were not installed: ${fault}. Mend: leave that replay out of the trial, or read the commit by hand where its code may run; its rebuild changed what the install reads`);
+    if (fault)
+      throw new Unprepared(
+        own`the packages of a commit of the rebuild were not installed: ${fault}. Mend: leave that replay out of the trial, or read the commit by hand where its code may run; its rebuild changed what the install reads`,
+      );
     // (its arguments written out, so the licence scan reads what it runs; through the shell on Windows, as npm is npm.cmd;
     // started in the run's own home, never the rebuild's worktree, so a `.` or an empty entry of PATH, or the shell's
     // look in its own folder, finds no program the rebuild holds, and given the worktree's folder by --prefix, quoted for
     // the shell on Windows, whose paths hold no quote; its global and user settings each an empty file of the run's home,
     // two since npm refuses one file loaded twice, so npm reads no settings file but the folder's .npmrc, checked above)
-    const quoted = p => process.platform === "win32" ? `"${p}"` : p;
-    const prefix = quoted(path.join(at, folder)), global = path.join(home, "npmrc-global"), user = path.join(home, "npmrc-user");
+    const quoted = (p) => (process.platform === "win32" ? `"${p}"` : p);
+    const prefix = quoted(path.join(at, folder)),
+      global = path.join(home, "npmrc-global"),
+      user = path.join(home, "npmrc-user");
     for (const empty of [global, user]) fs.writeFileSync(empty, "");
-    const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", "--globalconfig", quoted(global), "--userconfig", quoted(user), "--prefix", prefix],
-      { cwd: home, stdio: "ignore", timeout: INSTALL_LIMIT, env, shell: process.platform === "win32" });
-    if (r.error || r.status !== 0) throw new Unprepared(own`the packages of ${folder} could not be installed for a commit of the rebuild (npm ci failed). Mend: run --read where npm's registry can be reached, or mend the lock file the rebuild changed`);
+    const r = spawnSync(
+      "npm",
+      [
+        "ci",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--allow-git=none",
+        "--allow-remote=none",
+        "--allow-file=none",
+        "--allow-directory=none",
+        "--workspaces=false",
+        "--globalconfig",
+        quoted(global),
+        "--userconfig",
+        quoted(user),
+        "--prefix",
+        prefix,
+      ],
+      {
+        cwd: home,
+        stdio: "ignore",
+        timeout: INSTALL_LIMIT,
+        env,
+        shell: process.platform === "win32",
+      },
+    );
+    if (r.error || r.status !== 0)
+      throw new Unprepared(
+        own`the packages of ${folder} could not be installed for a commit of the rebuild (npm ci failed). Mend: run --read where npm's registry can be reached, or mend the lock file the rebuild changed`,
+      );
   }
 }
 
@@ -112,15 +195,33 @@ export function installIn(at, home, from = process.env) {
  *  its packages installed first (installIn, which throws Unprepared): [{ conclusion }], "success" where it ended with
  *  0, else "failure", as checksOn reads a commit's check runs. */
 export function checkRun(dir, sha, command) {
-  const at = fs.mkdtempSync(path.join(os.tmpdir(), "replay-run-")), home = fs.mkdtempSync(path.join(os.tmpdir(), "replay-home-"));
+  const at = fs.mkdtempSync(path.join(os.tmpdir(), "replay-run-")),
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "replay-home-"));
   try {
     git(dir, ["worktree", "add", "--detach", "--quiet", at, sha]);
     installIn(at, home);
-    const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT, env: runEnv(home) });
+    const r = spawnSync(command, {
+      cwd: at,
+      shell: true,
+      stdio: "ignore",
+      timeout: RUN_LIMIT,
+      env: runEnv(home),
+    });
     return [{ conclusion: !r.error && r.status === 0 ? "success" : "failure" }];
-  } catch (e) { if (e instanceof Unprepared) throw e; return [{ conclusion: "failure" }]; } finally {
-    try { git(dir, ["worktree", "remove", "--force", at]); } catch { /* (removed below, and pruned) */ }
+  } catch (e) {
+    if (e instanceof Unprepared) throw e;
+    return [{ conclusion: "failure" }];
+  } finally {
+    try {
+      git(dir, ["worktree", "remove", "--force", at]);
+    } catch {
+      /* (removed below, and pruned) */
+    }
     for (const made of [at, home]) fs.rmSync(made, { recursive: true, force: true });
-    try { git(dir, ["worktree", "prune"]); } catch { /* (nothing to prune) */ }
+    try {
+      git(dir, ["worktree", "prune"]);
+    } catch {
+      /* (nothing to prune) */
+    }
   }
 }

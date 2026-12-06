@@ -5,7 +5,15 @@ import { at, write, TWICE } from "../stage-helpers.mjs";
 
 export default {
   // (a workflow whose step gives if: twice; the mend keeps one, with both conditions in it, and the file goes after)
-  stage: dir => write(dir, ".github/workflows/twice-staged.yml", TWICE),
-  after: dir => fs.rmSync(at(dir, ".github/workflows/twice-staged.yml"), { force: true }),
-  mend: dir => write(dir, ".github/workflows/twice-staged.yml", TWICE.replace("        if: github.event_name == 'push'\n        if: always()\n", "        if: github.event_name == 'push' && always()\n")),
+  stage: (dir) => write(dir, ".github/workflows/twice-staged.yml", TWICE),
+  after: (dir) => fs.rmSync(at(dir, ".github/workflows/twice-staged.yml"), { force: true }),
+  mend: (dir) =>
+    write(
+      dir,
+      ".github/workflows/twice-staged.yml",
+      TWICE.replace(
+        "        if: github.event_name == 'push'\n        if: always()\n",
+        "        if: github.event_name == 'push' && always()\n",
+      ),
+    ),
 };

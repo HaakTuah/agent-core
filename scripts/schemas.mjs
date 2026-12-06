@@ -17,12 +17,13 @@ import { parseBounded } from "./guards.mjs";
 import { coreText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 
-const schemaOf = name => parseBounded(coreText(`scripts/schemas/${name}.json`));
+const schemaOf = (name) => parseBounded(coreText(`scripts/schemas/${name}.json`));
 const checkers = new Map();
 function checker(name) {
   if (!checkers.has(name)) {
     // (a union of types, such as a key that is a number or a string, gives one failure where "anyOf" gives one a branch)
-    const Ajv = loadSync("ajv"), ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
+    const Ajv = loadSync("ajv"),
+      ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
     ajv.addKeyword({ keyword: "mend", schemaType: "string" });
     ajv.addKeyword({ keyword: "mendFor", schemaType: "object" });
     const schema = schemaOf(name);
@@ -33,26 +34,48 @@ function checker(name) {
 
 /** The keys the schema `name` gives its file, read from the schema alone, with no package: for a script that tells its
  *  own file from another's by them. */
-export const keysOf = name => Object.keys(schemaOf(name).properties ?? {});
+export const keysOf = (name) => Object.keys(schemaOf(name).properties ?? {});
 /** The keys the schema `name` asks at each depth, read from the schema alone: { required, keys: { <key>: the same of its
  *  value } }, for a writer that must never add a key whose absence the check fails (converge.mjs, `merged`). A key any
  *  branch or dependency may ask counts as asked, so it reads more than ajv would, never less; a reference it cannot
  *  follow throws. */
-export const requiredOf = name => {
-  const schema = schemaOf(name), at = node => {
-    if (!node?.$ref) return node ?? {};
-    if (!node.$ref.startsWith("#/$defs/") || !schema.$defs?.[node.$ref.slice(8)] || Object.keys(node).some(k => !["$ref", "mend", "mendFor"].includes(k))) throw new Error(`${name}'s schema refers to ${node.$ref}, or holds keys beside it, which requiredOf cannot follow`);
-    return schema.$defs[node.$ref.slice(8)];
+export const requiredOf = (name) => {
+  const schema = schemaOf(name),
+    at = (node) => {
+      if (!node?.$ref) return node ?? {};
+      if (
+        !node.$ref.startsWith("#/$defs/") ||
+        !schema.$defs?.[node.$ref.slice(8)] ||
+        Object.keys(node).some((k) => !["$ref", "mend", "mendFor"].includes(k))
+      )
+        throw new Error(
+          `${name}'s schema refers to ${node.$ref}, or holds keys beside it, which requiredOf cannot follow`,
+        );
+      return schema.$defs[node.$ref.slice(8)];
+    };
+  const asked = (n) => [
+    ...(n.required ?? []),
+    ...[n.dependencies, n.dependentRequired, n.dependentSchemas]
+      .flatMap((d) => Object.values(d ?? {}))
+      .flatMap((v) => (Array.isArray(v) ? v : asked(at(v)))),
+    ...[...(n.allOf ?? []), ...(n.anyOf ?? []), ...(n.oneOf ?? []), n.then, n.else]
+      .filter(Boolean)
+      .flatMap((v) => asked(at(v))),
+  ];
+  const tree = (node) => {
+    const n = at(node);
+    return {
+      required: asked(n),
+      keys: Object.fromEntries(Object.entries(n.properties ?? {}).map(([k, v]) => [k, tree(v)])),
+    };
   };
-  const asked = n => [...(n.required ?? []), ...[n.dependencies, n.dependentRequired, n.dependentSchemas].flatMap(d => Object.values(d ?? {})).flatMap(v => Array.isArray(v) ? v : asked(at(v))),
-    ...[...(n.allOf ?? []), ...(n.anyOf ?? []), ...(n.oneOf ?? []), n.then, n.else].filter(Boolean).flatMap(v => asked(at(v)))];
-  const tree = node => { const n = at(node); return { required: asked(n), keys: Object.fromEntries(Object.entries(n.properties ?? {}).map(([k, v]) => [k, tree(v)])) }; };
   return tree(schema);
 };
 
 // The mend of a failing rule: the nearest "mendFor" of its keyword, else "mend", up its schema's path.
 function mendOf(schema, schemaPath, keyword) {
-  let at = schema, found = schema.mendFor?.[keyword] ?? schema.mend;
+  let at = schema,
+    found = schema.mendFor?.[keyword] ?? schema.mend;
   const steps = schemaPath.replace(/^#\/?/u, "").split("/").filter(Boolean).slice(0, -1);
   for (const step of steps) {
     at = at?.[step.replace(/~1/gu, "/").replace(/~0/gu, "~")];
@@ -63,7 +86,18 @@ function mendOf(schema, schemaPath, keyword) {
 
 // Where a failure lies, in words: the file itself, called by its schema's "title" ("the config" where it gives none), or
 // the key or item the path names.
-const where = (path, file) => (path ? `${file}'s ${path.split("/").slice(1).map(k => (/^\d+$/u.test(k) ? `item ${k}` : JSON.stringify(k.replace(/~1/gu, "/").replace(/~0/gu, "~")))).join(", ")}` : file);
+const where = (path, file) =>
+  path
+    ? `${file}'s ${path
+        .split("/")
+        .slice(1)
+        .map((k) =>
+          /^\d+$/u.test(k)
+            ? `item ${k}`
+            : JSON.stringify(k.replace(/~1/gu, "/").replace(/~0/gu, "~")),
+        )
+        .join(", ")}`
+    : file;
 
 /** The failures of `value` against the schema `name`, each with its mend, {core} read as `core`, said of `file` (its path)
  *  where given, else of the schema's title; [] where it holds;
@@ -75,13 +109,22 @@ export function shapeFaults(name, value, core = "", file = null) {
   file ??= schema.title ?? "the config";
   // (a name's failure is said once, by the rule it breaks, naming the name: ajv adds a line of its own for the
   // "propertyNames" around it, which says no more)
-  const errors = validate.errors.filter(e => e.keyword !== "propertyNames");
+  const errors = validate.errors.filter((e) => e.keyword !== "propertyNames");
   // (the first SHOWN alone, and a count of the rest: a config of many bad items says each kind once, not a line each)
   const left = errors.length - SHOWN;
-  return errors.slice(0, SHOWN).map(e => {
-    const named = e.params?.additionalProperty ?? e.propertyName;
-    const extra = named !== undefined ? ` (${JSON.stringify(named)})` : "";
-    return own`${where(e.instancePath, file)} ${e.propertyName !== undefined ? "names a key that " : ""}${e.message}${extra}. Mend: ${String(mendOf(schema, e.schemaPath, e.keyword) ?? "write it as the starter kit does").replaceAll("{core}", core)}`;
-  }).concat(left > 0 ? [own`${file} holds ${left} more faults than those said. Mend: mend those said, then run the check again to see the rest`] : []);
+  return errors
+    .slice(0, SHOWN)
+    .map((e) => {
+      const named = e.params?.additionalProperty ?? e.propertyName;
+      const extra = named !== undefined ? ` (${JSON.stringify(named)})` : "";
+      return own`${where(e.instancePath, file)} ${e.propertyName !== undefined ? "names a key that " : ""}${e.message}${extra}. Mend: ${String(mendOf(schema, e.schemaPath, e.keyword) ?? "write it as the starter kit does").replaceAll("{core}", core)}`;
+    })
+    .concat(
+      left > 0
+        ? [
+            own`${file} holds ${left} more faults than those said. Mend: mend those said, then run the check again to see the rest`,
+          ]
+        : [],
+    );
 }
 const SHOWN = 20;

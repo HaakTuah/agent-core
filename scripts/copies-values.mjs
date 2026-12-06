@@ -37,17 +37,38 @@ guardProcess();
 export const PATTERN_LEAST = 30;
 // The key a value is listed by in the baseline's "values": the first 12 hexadecimal characters of its SHA-256, so that a
 // pin, which may be a secret, never stands whole in the list.
-export const keyOf = v => crypto.createHash("sha256").update(v).digest("hex").slice(0, 12);
+export const keyOf = (v) => crypto.createHash("sha256").update(v).digest("hex").slice(0, 12);
 // (a list's form: an object of keys, each to a whole count of one or more)
-export const listForm = l => !!l && typeof l === "object" && !Array.isArray(l) && Object.entries(l).every(([h, n]) => /^[0-9a-f]{12}$/u.test(h) && Number.isInteger(n) && n >= 1);
+export const listForm = (l) =>
+  !!l &&
+  typeof l === "object" &&
+  !Array.isArray(l) &&
+  Object.entries(l).every(([h, n]) => /^[0-9a-f]{12}$/u.test(h) && Number.isInteger(n) && n >= 1);
 const PIN = /(?<![0-9A-Za-z_])(?:[0-9a-fA-F]{64}|[0-9a-fA-F]{40})(?![0-9A-Za-z_])/gu;
 // (whether a line's text before a pin ends in "uses:", a run of what names an action or image, then "@" or "@sha256:",
 // spaces or a quote between: read backwards from the pin's own index, never past the "@" or space that ends the run
 // before it, so a line of many pins is read once, not once a pin)
 const USES = /(?<=uses:[ \t]*["']?[^\s"'@]+@(?:sha256:)?)/uy;
-const usesAt = (line, at) => { USES.lastIndex = at; return USES.test(line); };
+const usesAt = (line, at) => {
+  USES.lastIndex = at;
+  return USES.test(line);
+};
 const CORE_PIN = /^Core: \S+ at $/u;
-const LOCKS = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "packages.lock.json", "Cargo.lock", "poetry.lock", "Pipfile.lock", "uv.lock", "Gemfile.lock", "composer.lock", "go.sum"];
+const LOCKS = [
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "bun.lock",
+  "packages.lock.json",
+  "Cargo.lock",
+  "poetry.lock",
+  "Pipfile.lock",
+  "uv.lock",
+  "Gemfile.lock",
+  "composer.lock",
+  "go.sum",
+];
 // (the licence audit's config, by the kit's file name: the "version" of a tool fetched by its checksum is that pin,
 // written there and in the file that fetches it, so it stands in both by design)
 const AUDITS = ["licences-audit.json"];
@@ -58,13 +79,16 @@ const READ_MOST = 1 << 20;
 // The pins a text holds, each once, in lower case.
 export function pinsIn(text) {
   const found = new Map();
-  String(text).split("\n").forEach((line, i) => {
-    for (const m of line.matchAll(PIN)) {
-      if (/^\d+$/u.test(m[0]) || usesAt(line, m.index) || CORE_PIN.test(line.slice(0, m.index))) continue;
-      const v = m[0].toLowerCase();
-      if (!found.has(v)) found.set(v, i + 1);
-    }
-  });
+  String(text)
+    .split("\n")
+    .forEach((line, i) => {
+      for (const m of line.matchAll(PIN)) {
+        if (/^\d+$/u.test(m[0]) || usesAt(line, m.index) || CORE_PIN.test(line.slice(0, m.index)))
+          continue;
+        const v = m[0].toLowerCase();
+        if (!found.has(v)) found.set(v, i + 1);
+      }
+    });
   return found;
 }
 
@@ -73,7 +97,11 @@ export function pinsIn(text) {
 export function widens(literal) {
   const body = literal.slice(1, literal.lastIndexOf("/"));
   for (let i = 0; i < body.length; i++) {
-    if (body[i] === "\\") { if (/[dDwWsSpP]/u.test(body[i + 1] ?? "")) return true; i++; continue; }
+    if (body[i] === "\\") {
+      if (/[dDwWsSpP]/u.test(body[i + 1] ?? "")) return true;
+      i++;
+      continue;
+    }
     if (".[*+?{|".includes(body[i])) return true;
   }
   return false;
@@ -84,56 +112,127 @@ export function patternsIn(text, file) {
   let toks = tokens(text, jsxIn(file));
   if (toks.lost) toks = tokens(text, false);
   const found = new Map();
-  for (const t of toks) if (t.t === "regex" && t.v.length >= PATTERN_LEAST && widens(t.v) && !found.has(t.v)) found.set(t.v, t.line);
+  for (const t of toks)
+    if (t.t === "regex" && t.v.length >= PATTERN_LEAST && widens(t.v) && !found.has(t.v))
+      found.set(t.v, t.line);
   return found;
 }
 
 const git = (args, ok = [0]) => {
-  try { return gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }); }
-  catch (e) { if (ok.includes(e.status)) return e.stdout ?? ""; throw e; }
+  try {
+    return gitExec(args, {
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (e) {
+    if (ok.includes(e.status)) return e.stdout ?? "";
+    throw e;
+  }
 };
-const list = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x) : []);
+const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x) : []);
 
 // A file's text at a commit or ("") in the work tree, or null where it is not a file or past READ_MOST.
 function readAt(commit, f) {
-  if (commit) { try { return Number(git(["cat-file", "-s", `${commit}:${f}`])) > READ_MOST ? null : git(["show", `${commit}:${f}`]); } catch { return null; } }
+  if (commit) {
+    try {
+      return Number(git(["cat-file", "-s", `${commit}:${f}`])) > READ_MOST
+        ? null
+        : git(["show", `${commit}:${f}`]);
+    } catch {
+      return null;
+    }
+  }
   return ownText(f, { bound: READ_MOST, linked: false });
 }
 
 // What is read: `specs`, every tracked file less what is left out, the config among it; `codeSpecs`, the config's "code" less the same.
 // (git's pathspec magic kept: an exclusion is ":!", ":^" or a long form naming exclude; any other, a glob among them,
 // includes, and a test's spec, so included, is turned into its exclusion with its magic kept)
-export const excludes = s => /^:(?:[!^]|\([^)]*\bexclude\b)/u.test(s);
-const excluded = s => {
+export const excludes = (s) => /^:(?:[!^]|\([^)]*\bexclude\b)/u.test(s);
+const excluded = (s) => {
   const long = /^:\(([^)]*)\)(.*)$/su.exec(s);
   if (long) return `:(${long[1] ? `${long[1]},` : ""}exclude)${long[2]}`;
   const short = /^:([/]*)(?![/]):?(.*)$/su.exec(s);
-  return short && s.startsWith(":") ? `:(${short[1] ? "top," : ""}exclude)${short[2]}` : `:(exclude)${s}`;
+  return short && s.startsWith(":")
+    ? `:(${short[1] ? "top," : ""}exclude)${short[2]}`
+    : `:(exclude)${s}`;
 };
 function scope(config, core, configAt) {
   const out = list(config.code).concat(list(config.prose)).filter(excludes);
-  const leftOut = [...out, ...list(config.tests).filter(s => !excludes(s)).map(excluded),
-    ...(configAt ? [`:(exclude,literal)${configAt}`] : []), ...LOCKS.map(f => `:(exclude,glob)**/${f}`), ...AUDITS.map(f => `:(exclude,glob)**/${f}`), ...RECORDS.flatMap(r => [`:(exclude)${r}`, ...(core ? [`:(exclude)${core}${r}`] : [])])];
-  const code = list(config.code).filter(s => !excludes(s));
+  const leftOut = [
+    ...out,
+    ...list(config.tests)
+      .filter((s) => !excludes(s))
+      .map(excluded),
+    ...(configAt ? [`:(exclude,literal)${configAt}`] : []),
+    ...LOCKS.map((f) => `:(exclude,glob)**/${f}`),
+    ...AUDITS.map((f) => `:(exclude,glob)**/${f}`),
+    ...RECORDS.flatMap((r) => [`:(exclude)${r}`, ...(core ? [`:(exclude)${core}${r}`] : [])]),
+  ];
+  const code = list(config.code).filter((s) => !excludes(s));
   return { specs: [".", ...leftOut], code, codeSpecs: [...code, ...leftOut] };
 }
 
 // Each value, as a Map of value -> Map of file -> line, at a commit or ("") in the work tree; at a commit, the patterns of
 // `want` alone, read only in the scripts that hold one of them as text, found by one git grep of fixed strings.
 function valuesAt({ specs, code, codeSpecs }, ls, commit, want = []) {
-  const at = new Map(), add = (v, f, line) => { const m = at.get(v) ?? at.set(v, new Map()).get(v); if (!m.has(f)) m.set(f, line); };
+  const at = new Map(),
+    add = (v, f, line) => {
+      const m = at.get(v) ?? at.set(v, new Map()).get(v);
+      if (!m.has(f)) m.set(f, line);
+    };
   const prefix = commit ? `${commit}:` : "";
-  const raw = git(["grep", "-I", "-z", "-n", "-E", "-i", "-e", "[0-9a-f]{40}", ...(commit ? [commit] : []), "--", ...specs], [0, 1]);
+  const raw = git(
+    [
+      "grep",
+      "-I",
+      "-z",
+      "-n",
+      "-E",
+      "-i",
+      "-e",
+      "[0-9a-f]{40}",
+      ...(commit ? [commit] : []),
+      "--",
+      ...specs,
+    ],
+    [0, 1],
+  );
   for (let i = 0; i < raw.length;) {
-    const a = raw.indexOf("\0", i), b = raw.indexOf("\0", a + 1), e = raw.indexOf("\n", b + 1);
+    const a = raw.indexOf("\0", i),
+      b = raw.indexOf("\0", a + 1),
+      e = raw.indexOf("\n", b + 1);
     if (a < 0 || b < 0) break;
-    const file = raw.slice(i, a).slice(prefix.length), line = Number(raw.slice(a + 1, b)), text = raw.slice(b + 1, e < 0 ? raw.length : e);
+    const file = raw.slice(i, a).slice(prefix.length),
+      line = Number(raw.slice(a + 1, b)),
+      text = raw.slice(b + 1, e < 0 ? raw.length : e);
     for (const v of pinsIn(text).keys()) add(v, file, line);
     i = e < 0 ? raw.length : e + 1;
   }
-  const scripts = !code.length ? [] : !commit ? ls(codeSpecs) : !want.length ? []
-    : git(["grep", "-l", "-z", "-F", ...want.flatMap(t => ["-e", t]), commit, "--", ...codeSpecs], [0, 1]).split("\0").filter(Boolean).map(f => f.slice(prefix.length));
-  for (const f of scripts.filter(x => SCRIPT.test(x))) {
+  const scripts = !code.length
+    ? []
+    : !commit
+      ? ls(codeSpecs)
+      : !want.length
+        ? []
+        : git(
+            [
+              "grep",
+              "-l",
+              "-z",
+              "-F",
+              ...want.flatMap((t) => ["-e", t]),
+              commit,
+              "--",
+              ...codeSpecs,
+            ],
+            [0, 1],
+          )
+            .split("\0")
+            .filter(Boolean)
+            .map((f) => f.slice(prefix.length));
+  for (const f of scripts.filter((x) => SCRIPT.test(x))) {
     const text = readAt(commit, f);
     if (text !== null) for (const [v, line] of patternsIn(text, f)) add(v, f, line);
   }
@@ -144,19 +243,27 @@ function valuesAt({ specs, code, codeSpecs }, ls, commit, want = []) {
 // of the project's own that held it there. (only a file the change touched can hold a value it did not hold at the base)
 // (the core writes it: a file of its copy, or one of a kind that carries the core's mark, carrying it; a whole file of
 // a kind with no mark is the project's own, since only its text tells it from a kit's, as converged() reads it)
-const writesOf = core => (f, at) => !!core && (f.startsWith(core) || (marked(f) && /^# The core's file:/u.test(readAt(at, f) ?? "")));
+const writesOf = (core) => (f, at) =>
+  !!core && (f.startsWith(core) || (marked(f) && /^# The core's file:/u.test(readAt(at, f) ?? "")));
 
 function freshOf(asked, { read, ls, base, core }) {
   if (!base) return [];
   const coreWrites = writesOf(core);
-  const changed = new Set(git(["diff", "--name-only", "-z", base, "--"]).split("\0").filter(Boolean));
+  const changed = new Set(
+    git(["diff", "--name-only", "-z", base, "--"]).split("\0").filter(Boolean),
+  );
   let before = null;
   const fresh = [];
   for (const [v, places] of asked) {
-    const own = [...places.keys()].filter(f => !coreWrites(f, ""));
-    if (!own.some(f => changed.has(f))) continue;
-    before ??= valuesAt(read, ls, base, asked.map(([k]) => k).filter(k => k.startsWith("/")));
-    const was = [...(before.get(v)?.keys() ?? [])].filter(f => !coreWrites(f, base));
+    const own = [...places.keys()].filter((f) => !coreWrites(f, ""));
+    if (!own.some((f) => changed.has(f))) continue;
+    before ??= valuesAt(
+      read,
+      ls,
+      base,
+      asked.map(([k]) => k).filter((k) => k.startsWith("/")),
+    );
+    const was = [...(before.get(v)?.keys() ?? [])].filter((f) => !coreWrites(f, base));
     if (own.length > was.length) fresh.push([v, places, was]);
   }
   return fresh;
@@ -169,10 +276,17 @@ function freshOf(asked, { read, ls, base, core }) {
 // yet, and `listedBase`, the base's, the same; `baseline` and `self`, the baseline's path and how a session runs the
 // check, for the mends. It prints its notes and failures and returns whether anything failed.
 export function valuesTwice(run) {
-  try { return values(run); }
-  catch (e) {
+  try {
+    return values(run);
+  } catch (e) {
     if (!/^fatal:/mu.test(String(e.stderr ?? ""))) throw e;
-    console.error(ownMend`FAIL: git could not read the values ${logged(run.configPath)} names: ${logged(String(e.stderr || e.message).trim().split("\n")[0])}. Mend: write each pathspec of its "code", "prose" and "tests" as git reads it (a path, or one of git's magic words), and run the check again`);
+    console.error(
+      ownMend`FAIL: git could not read the values ${logged(run.configPath)} names: ${logged(
+        String(e.stderr || e.message)
+          .trim()
+          .split("\n")[0],
+      )}. Mend: write each pathspec of its "code", "prose" and "tests" as git reads it (a path, or one of git's magic words), and run the check again`,
+    );
     return true;
   }
 }
@@ -182,14 +296,26 @@ export function valuesTwice(run) {
 // them; `read`, the scope.
 function standing({ core, config, configAt, ls }) {
   // (a pin named in capitals is the pin, read in lower case as every pin is; a pattern is kept as written)
-  const said = Object.fromEntries(Object.entries(config.twice && typeof config.twice === "object" && !Array.isArray(config.twice) ? config.twice : {})
-    .map(([v, why]) => [pinsIn(v).has(v.toLowerCase()) ? v.toLowerCase() : v, why]));
+  const said = Object.fromEntries(
+    Object.entries(
+      config.twice && typeof config.twice === "object" && !Array.isArray(config.twice)
+        ? config.twice
+        : {},
+    ).map(([v, why]) => [pinsIn(v).has(v.toLowerCase()) ? v.toLowerCase() : v, why]),
+  );
   const read = scope(config, core, configAt);
   const twice = [...valuesAt(read, ls, "")].filter(([, places]) => places.size >= 2);
   const kept = twice.filter(([v]) => typeof said[v] === "string" && said[v].trim());
   const asked = twice.filter(([v]) => !kept.some(([k]) => k === v));
-  const coreWrites = writesOf(core), own = places => [...places.keys()].filter(f => !coreWrites(f, ""));
-  return { read, asked, kept, own, stale: Object.keys(said).filter(v => !twice.some(([k]) => k === v)) };
+  const coreWrites = writesOf(core),
+    own = (places) => [...places.keys()].filter((f) => !coreWrites(f, ""));
+  return {
+    read,
+    asked,
+    kept,
+    own,
+    stale: Object.keys(said).filter((v) => !twice.some(([k]) => k === v)),
+  };
 }
 
 // The list as it stands now, for copies.mjs's --first and --write: each value written twice that the config does not
@@ -198,7 +324,12 @@ function standing({ core, config, configAt, ls }) {
 // sync brought the core's, so it is read against the base alone, and a sync never fails here)
 export function listNow(run) {
   const { asked, own } = standing(run);
-  return Object.fromEntries(asked.map(([v, places]) => [keyOf(v), own(places).length]).filter(([, n]) => n >= 2).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return Object.fromEntries(
+    asked
+      .map(([v, places]) => [keyOf(v), own(places).length])
+      .filter(([, n]) => n >= 2)
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
 }
 
 function values(run) {
@@ -212,43 +343,86 @@ function values(run) {
   // (the list stands: a value two files of the project's own hold or more fails past it, and against the base, too, each
   // one the change wrote into one more such file, so that neither a first list nor one held beside the core's takes in
   // what the change wrote)
-  const over = asked.filter(([v, places]) => own(places).length >= 2 && own(places).length > (listed[keyOf(v)] ?? 0)).map(([v, places]) => [v, places, []]);
-  const fresh = [...over, ...freshOf(asked, { read, ls, base, core }).filter(([v]) => !over.some(([k]) => k === v))];
-  const raised = base && listForm(listedBase) ? Object.entries(listed).filter(([h, n]) => !(h in listedBase) || n > listedBase[h]).length : 0;
+  const over = asked
+    .filter(
+      ([v, places]) => own(places).length >= 2 && own(places).length > (listed[keyOf(v)] ?? 0),
+    )
+    .map(([v, places]) => [v, places, []]);
+  const fresh = [
+    ...over,
+    ...freshOf(asked, { read, ls, base, core }).filter(([v]) => !over.some(([k]) => k === v)),
+  ];
+  const raised =
+    base && listForm(listedBase)
+      ? Object.entries(listed).filter(([h, n]) => !(h in listedBase) || n > listedBase[h]).length
+      : 0;
   const now = new Map(Object.entries(listNow(run)));
   const shrunk = Object.entries(listed).filter(([h, n]) => (now.get(h) ?? 0) < n).length;
   report({ ...run, asked, fresh, kept, stale, listed: true, raised, shrunk });
   return fresh.length > 0 || raised > 0 || shrunk > 0;
 }
 
-function report({ asked, fresh, kept, stale, base, configPath, listed, raised = 0, shrunk = 0, baseline, self }) {
+function report({
+  asked,
+  fresh,
+  kept,
+  stale,
+  base,
+  configPath,
+  listed,
+  raised = 0,
+  shrunk = 0,
+  baseline,
+  self,
+}) {
   // (a pin by its first 12 characters, so a secret written twice never stands whole in a log: its file and line find it)
-  const shown = v => {
+  const shown = (v) => {
     if (pinsIn(v).has(v)) return `${v.slice(0, 12)}...`;
     const cut = noSignInWhole(v); // (any address's sign-in cut out before the value is cut short: floor rule 1)
     return cut.length > 80 ? `${cut.slice(0, 77)}...` : cut;
   };
-  const where = places => [...places].map(([f, l]) => `${f}:${l}`).join(" and ");
+  const where = (places) => [...places].map(([f, l]) => `${f}:${l}`).join(" and ");
   const old = asked.filter(([v]) => !fresh.some(([k]) => k === v));
   if (old.length) {
-    const as = listed ? `, as ${logged(baseline)} lists them` : base ? ", as the pull request's base held them" : ", with no base to read against";
-    console.log(`note ${old.length} ${old.length === 1 ? "value stands" : "values stand"} in two files or more${as}: each a debt to work down, failing nothing (read it from one file, or say in ${logged(configPath)}'s "twice" why both must hold it)`);
-    for (const [v, places] of old.slice(0, 10)) console.log(`  ${logged(`${shown(v)}: ${where(places)}`)}`);
+    const as = listed
+      ? `, as ${logged(baseline)} lists them`
+      : base
+        ? ", as the pull request's base held them"
+        : ", with no base to read against";
+    console.log(
+      `note ${old.length} ${old.length === 1 ? "value stands" : "values stand"} in two files or more${as}: each a debt to work down, failing nothing (read it from one file, or say in ${logged(configPath)}'s "twice" why both must hold it)`,
+    );
+    for (const [v, places] of old.slice(0, 10))
+      console.log(`  ${logged(`${shown(v)}: ${where(places)}`)}`);
     if (old.length > 10) console.log(`  and ${old.length - 10} more`);
   }
-  for (const v of stale) console.log(`note ${logged(configPath)}'s "twice" names ${logged(shown(v))}, which no longer stands in two files: take it out of "twice"`);
+  for (const v of stale)
+    console.log(
+      `note ${logged(configPath)}'s "twice" names ${logged(shown(v))}, which no longer stands in two files: take it out of "twice"`,
+    );
   for (const [v, places, was] of fresh) {
     const first = was[0] ?? [...places.keys()][0];
-    console.error(ownMend`FAIL: ${logged(`a value written twice: ${shown(v)} stands in ${where(places)}`)}. Mend: read the value from ${logged(first)} (import it, or read the file), or say in ${logged(configPath)}'s "twice" why both must hold it`);
+    console.error(
+      ownMend`FAIL: ${logged(`a value written twice: ${shown(v)} stands in ${where(places)}`)}. Mend: read the value from ${logged(first)} (import it, or read the file), or say in ${logged(configPath)}'s "twice" why both must hold it`,
+    );
   }
   listFailed({ raised, shrunk, base, baseline, self, configPath });
-  if (!fresh.length && !raised && !shrunk) console.log(`ok   no value newly written twice (a pin or a pattern${kept.length ? `; ${kept.length} said in ${logged(configPath)}'s "twice"` : ""})`);
+  if (!fresh.length && !raised && !shrunk)
+    console.log(
+      `ok   no value newly written twice (a pin or a pattern${kept.length ? `; ${kept.length} said in ${logged(configPath)}'s "twice"` : ""})`,
+    );
 }
 
 // The list's own failures: an entry the change added or raised against the base's list, and one whose value stands in
 // fewer files now, each with its mend.
 function listFailed({ raised, shrunk, base, baseline, self, configPath }) {
-  const values = n => (n === 1 ? "value" : "values");
-  if (raised) console.error(ownMend`FAIL: ${logged(baseline)}'s "values" adds or raises ${raised} ${values(raised)} against ${logged(base)}, and the list only shrinks. Mend: take it back as ${logged(base)} holds it (git checkout ${logged(base)} -- ${logged(baseline)}), read each value the change wrote again from one file, and run ${logged(self)} ${logged(configPath)} --write`);
-  if (shrunk) console.error(ownMend`FAIL: ${logged(baseline)}'s "values" lists ${shrunk} ${values(shrunk)} gone or in fewer files now. Mend: run ${logged(self)} ${logged(configPath)} --write and commit the baseline it lowers`);
+  const values = (n) => (n === 1 ? "value" : "values");
+  if (raised)
+    console.error(
+      ownMend`FAIL: ${logged(baseline)}'s "values" adds or raises ${raised} ${values(raised)} against ${logged(base)}, and the list only shrinks. Mend: take it back as ${logged(base)} holds it (git checkout ${logged(base)} -- ${logged(baseline)}), read each value the change wrote again from one file, and run ${logged(self)} ${logged(configPath)} --write`,
+    );
+  if (shrunk)
+    console.error(
+      ownMend`FAIL: ${logged(baseline)}'s "values" lists ${shrunk} ${values(shrunk)} gone or in fewer files now. Mend: run ${logged(self)} ${logged(configPath)} --write and commit the baseline it lowers`,
+    );
 }

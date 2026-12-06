@@ -17,28 +17,44 @@ export const MANIFEST = "core-manifest.md";
 // (the manifest's first `Core:` line alone, as pure-sync.mjs reads its pin; each call to the core's workflows)
 const PIN_LINE = /^Core: .*$/mu;
 // (any case, as GitHub reads a call's address, and as pure-sync.mjs reads it)
-const CALL = new RegExp(`(?<![\\w./-])(${A}\\/\\.github\\/workflows\\/[\\w.-]+@)([0-9a-f]{40})(?![\\w./-])`, "giu");
+const CALL = new RegExp(
+  `(?<![\\w./-])(${A}\\/\\.github\\/workflows\\/[\\w.-]+@)([0-9a-f]{40})(?![\\w./-])`,
+  "giu",
+);
 // The form of the pins `f` may hold, or null where a sync moves none in it.
-const pinsIn = f => f === MANIFEST ? PIN_LINE : WORKFLOW.test(f) ? CALL : null;
-const lf = t => t.replace(/\r\n/gu, "\n"), all = (t, re) => re.global ? [...t.matchAll(re)] : [re.exec(t)].filter(Boolean);
+const pinsIn = (f) => (f === MANIFEST ? PIN_LINE : WORKFLOW.test(f) ? CALL : null);
+const lf = (t) => t.replace(/\r\n/gu, "\n"),
+  all = (t, re) => (re.global ? [...t.matchAll(re)] : [re.exec(t)].filter(Boolean));
 
 // Whether `f`, in the project at `root`, differs from its last commit, in the index and in the tree, in its pins alone
 // (line ends read as one, as git with core.autocrlf writes a tree the blob holds with LF alone).
 export function pinsOnly(root, f) {
   const re = pinsIn(f);
   if (!re) return false;
-  const at = rev => { try { return gitExec(["show", `${rev}:${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
+  const at = (rev) => {
+    try {
+      return gitExec(["show", `${rev}:${f}`], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      return null;
+    }
+  };
   const tree = ownText(path.join(root, f), { root }); // (gone or no file of the project's: not its pins alone)
-  const head = at("HEAD"), but = t => lf(t).replace(re, (m, call) => f === MANIFEST ? "" : call);
-  return head !== null && [at(""), tree].every(t => t !== null && but(t) === but(head));
+  const head = at("HEAD"),
+    but = (t) => lf(t).replace(re, (m, call) => (f === MANIFEST ? "" : call));
+  return head !== null && [at(""), tree].every((t) => t !== null && but(t) === but(head));
 }
 
 // The pins of each of `files` that holds any, as they stand in the tree of the project at `root`: { file: [pin, …] }.
 export function pinsOf(root, files) {
   const out = {};
   for (const f of files) {
-    const re = pinsIn(f), at = path.join(root, f);
-    if (re && fs.existsSync(at)) out[f] = all(readOwn(at, { root }), re).map(m => m[0]);
+    const re = pinsIn(f),
+      at = path.join(root, f);
+    if (re && fs.existsSync(at)) out[f] = all(readOwn(at, { root }), re).map((m) => m[0]);
   }
   return out;
 }
@@ -51,7 +67,10 @@ export function pinsBack(root, pins) {
     const at = path.join(root, f);
     if (!fs.existsSync(at)) continue;
     const text = readOwn(at, { root });
-    if (all(text, pinsIn(f)).length !== list.length) { left.push(f); continue; }
+    if (all(text, pinsIn(f)).length !== list.length) {
+      left.push(f);
+      continue;
+    }
     let i = 0;
     const next = text.replace(pinsIn(f), () => list[i++]);
     if (next !== text) fs.writeFileSync(at, next);
@@ -65,7 +84,25 @@ export function pinsBack(root, pins) {
 export const ASIDE = "the steps' writes (#1091)";
 export const asideName = (root, at = new Date()) => {
   let pin = null;
-  try { pin = readCore(readOwn(path.join(root, MANIFEST), { root })).pin ?? null; } catch { /* (no manifest to read: the time alone) */ }
+  try {
+    pin = readCore(readOwn(path.join(root, MANIFEST), { root })).pin ?? null;
+  } catch {
+    /* (no manifest to read: the time alone) */
+  }
   return `${ASIDE}${pin ? ` at ${pin.slice(0, 7)}` : ""}, ${at.toISOString()}`;
 };
-export const stashed = (root, files, name) => () => gitExec(["--literal-pathspecs", "stash", "push", "--include-untracked", "--quiet", "-m", name, "--", ...files], { cwd: root, stdio: ["ignore", "ignore", "pipe"] });
+export const stashed = (root, files, name) => () =>
+  gitExec(
+    [
+      "--literal-pathspecs",
+      "stash",
+      "push",
+      "--include-untracked",
+      "--quiet",
+      "-m",
+      name,
+      "--",
+      ...files,
+    ],
+    { cwd: root, stdio: ["ignore", "ignore", "pipe"] },
+  );

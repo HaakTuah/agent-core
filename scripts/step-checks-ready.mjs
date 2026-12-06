@@ -20,15 +20,29 @@ import { onPullRequests, shown } from "./step-checks.mjs";
 // `${{ }}`, which GitHub reads as a string and so as true) is read as not done.
 // (a text with a line that runs shape.mjs with --suite after it, read from its first shape.mjs, since a pattern tried
 // from each would read on to the line's end)
-export const suiteRun = text => String(text).split("\n").some(l => { const at = /shape\.mjs\b/u.exec(l); return at !== null && /--suite\b/u.test(l.slice(at.index + at[0].length)); });
+export const suiteRun = (text) =>
+  String(text)
+    .split("\n")
+    .some((l) => {
+      const at = /shape\.mjs\b/u.exec(l);
+      return at !== null && /--suite\b/u.test(l.slice(at.index + at[0].length));
+    });
 
 const READY_TYPES = ["opened", "synchronize", "reopened", "ready_for_review"];
 
-const DRAFT_PART = /^(?:!\s*github\.event\.pull_request\.draft|github\.event\.pull_request\.draft\s*==\s*false)$/u;
+const DRAFT_PART =
+  /^(?:!\s*github\.event\.pull_request\.draft|github\.event\.pull_request\.draft\s*==\s*false)$/u;
 
-const skipsDraft = cond => {
-  const inner = String(cond ?? "").trim().replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1").replace(/'(?:[^']|'')*'/gu, "text").replace(/(?:!|(?<!\s))\s*\b(?:always|success|cancelled|failure)\(\)/gu, "status");
-  return !/\|\||[()[\]'$]|\$\{\{|\}\}/u.test(inner) && inner.split("&&").some(part => DRAFT_PART.test(part.trim()));
+const skipsDraft = (cond) => {
+  const inner = String(cond ?? "")
+    .trim()
+    .replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1")
+    .replace(/'(?:[^']|'')*'/gu, "text")
+    .replace(/(?:!|(?<!\s))\s*\b(?:always|success|cancelled|failure)\(\)/gu, "status");
+  return (
+    !/\|\||[()[\]'$]|\$\{\{|\}\}/u.test(inner) &&
+    inner.split("&&").some((part) => DRAFT_PART.test(part.trim()))
+  );
 };
 
 // A workflow of the project's own that publishes what its users get otherwise than from a green default branch (floor
@@ -41,20 +55,48 @@ const skipsDraft = cond => {
 // is read by the session that syncs, since no file says it publishes.
 const PUBLISH_USES = /^actions\/deploy-pages@/u;
 
-const RUN_PARTS = [/^github\.event\.workflow_run\.conclusion\s*==\s*'success'$/u, /^(?:github\.event\.workflow_run\.head_repository\.full_name\s*==\s*github\.repository|github\.repository\s*==\s*github\.event\.workflow_run\.head_repository\.full_name)$/u];
+const RUN_PARTS = [
+  /^github\.event\.workflow_run\.conclusion\s*==\s*'success'$/u,
+  /^(?:github\.event\.workflow_run\.head_repository\.full_name\s*==\s*github\.repository|github\.repository\s*==\s*github\.event\.workflow_run\.head_repository\.full_name)$/u,
+];
 
-const greenOnly = cond => {
-  const inner = String(cond ?? "").trim().replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1").replace(/'(?:[^']|'')*'/gu, q => (q === "'success'" ? "'success'" : "text"));
+const greenOnly = (cond) => {
+  const inner = String(cond ?? "")
+    .trim()
+    .replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1")
+    .replace(/'(?:[^']|'')*'/gu, (q) => (q === "'success'" ? "'success'" : "text"));
   if (/\|\||[()[\]$]|\$\{\{|\}\}/u.test(inner)) return false;
-  const parts = inner.split("&&").map(x => x.trim());
-  return RUN_PARTS.every(re => parts.some(x => re.test(x)));
+  const parts = inner.split("&&").map((x) => x.trim());
+  return RUN_PARTS.every((re) => parts.some((x) => re.test(x)));
 };
 
-const triggers = on => (typeof on === "string" ? { [on]: null } : Array.isArray(on) ? Object.fromEntries(on.map(t => [t, null])) : on && typeof on === "object" ? on : {});
+const triggers = (on) =>
+  typeof on === "string"
+    ? { [on]: null }
+    : Array.isArray(on)
+      ? Object.fromEntries(on.map((t) => [t, null]))
+      : on && typeof on === "object"
+        ? on
+        : {};
 
-const tagsAlone = push => !!push && typeof push === "object" && Array.isArray(push.tags) && push.tags.length > 0 && !("branches" in push) && !("branches-ignore" in push);
+const tagsAlone = (push) =>
+  !!push &&
+  typeof push === "object" &&
+  Array.isArray(push.tags) &&
+  push.tags.length > 0 &&
+  !("branches" in push) &&
+  !("branches-ignore" in push);
 
-const oneBranch = run => !!run && typeof run === "object" && Array.isArray(run.branches) && run.branches.length === 1 && typeof run.branches[0] === "string" && !/[*?[\]!+]/u.test(run.branches[0]) && Array.isArray(run.types) && run.types.length === 1 && run.types[0] === "completed";
+const oneBranch = (run) =>
+  !!run &&
+  typeof run === "object" &&
+  Array.isArray(run.branches) &&
+  run.branches.length === 1 &&
+  typeof run.branches[0] === "string" &&
+  !/[*?[\]!+]/u.test(run.branches[0]) &&
+  Array.isArray(run.types) &&
+  run.types.length === 1 &&
+  run.types[0] === "completed";
 
 const needsOf = (jobs, name, seen = new Set()) => {
   if (seen.has(name)) return seen;
@@ -64,46 +106,82 @@ const needsOf = (jobs, name, seen = new Set()) => {
   return seen;
 };
 
-const publishesUngated = p => Object.entries(p.workflows).filter(([, { yaml }]) => {
-  const jobs = yaml?.jobs && typeof yaml.jobs === "object" ? yaml.jobs : {};
-  const publishing = Object.keys(jobs).filter(name => (Array.isArray(jobs[name]?.steps) ? jobs[name].steps : []).some(st => typeof st?.uses === "string" && PUBLISH_USES.test(st.uses)));
-  if (!publishing.length) return false;
-  const on = triggers(yaml?.on);
-  return Object.entries(on).some(([t, v]) => {
-    if (t === "workflow_dispatch" || t === "release") return false;
-    if (t === "push") return !tagsAlone(v);
-    if (t === "workflow_run") return !oneBranch(v) || !Object.keys(jobs).every(name => greenOnly(jobs[name]?.if) || (!("if" in (jobs[name] ?? {})) && [...needsOf(jobs, name)].some(j => greenOnly(jobs[j]?.if))));
-    return true;
-  });
-}).map(([file]) => `\`.github/workflows/${shown(file)}\``);
+const publishesUngated = (p) =>
+  Object.entries(p.workflows)
+    .filter(([, { yaml }]) => {
+      const jobs = yaml?.jobs && typeof yaml.jobs === "object" ? yaml.jobs : {};
+      const publishing = Object.keys(jobs).filter((name) =>
+        (Array.isArray(jobs[name]?.steps) ? jobs[name].steps : []).some(
+          (st) => typeof st?.uses === "string" && PUBLISH_USES.test(st.uses),
+        ),
+      );
+      if (!publishing.length) return false;
+      const on = triggers(yaml?.on);
+      return Object.entries(on).some(([t, v]) => {
+        if (t === "workflow_dispatch" || t === "release") return false;
+        if (t === "push") return !tagsAlone(v);
+        if (t === "workflow_run")
+          return (
+            !oneBranch(v) ||
+            !Object.keys(jobs).every(
+              (name) =>
+                greenOnly(jobs[name]?.if) ||
+                (!("if" in (jobs[name] ?? {})) &&
+                  [...needsOf(jobs, name)].some((j) => greenOnly(jobs[j]?.if))),
+            )
+          );
+        return true;
+      });
+    })
+    .map(([file]) => `\`.github/workflows/${shown(file)}\``);
 
 export function testsWhenReady(p) {
   return [suitesWhenReady(p), publishedWhenGreen(p)].filter(Boolean).join(" ") || null;
 }
 
 function publishedWhenGreen(p) {
-  readable(p, text => /deploy-pages/u.test(text));
+  readable(p, (text) => /deploy-pages/u.test(text));
   const on = publishesUngated(p);
-  return on.length ? `The project publishes what its users get otherwise than from a green default branch (${on.join("; ")}): in one small pull request, with floor rule 3's two security reviews, make it wait on one: trigger it on \`workflow_run\` of the one workflow that holds every check run on the default branch (where they stand in several, gather them in one that calls the rest by \`workflow_call\`), types [completed] and branches [its default branch], each of its jobs, or a first job every other \`needs\`, asking \`if: \${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository }}\` (floor topic workflows, rule 2), and check out \`github.event.workflow_run.head_sha\`; or publish from a release cut from a green commit (a push of tags alone, or the event release); a person's dispatch may stay, started only on a green commit. Then set the manifest's row *users get* to \`releases\`, so a pull request merges on its own green checks (\`node core/scripts/merge-line.mjs --repo <owner>/<name>\` reads it). Until then a pull request is brought up to date first, as now, and nothing fails.` : null;
+  return on.length
+    ? `The project publishes what its users get otherwise than from a green default branch (${on.join("; ")}): in one small pull request, with floor rule 3's two security reviews, make it wait on one: trigger it on \`workflow_run\` of the one workflow that holds every check run on the default branch (where they stand in several, gather them in one that calls the rest by \`workflow_call\`), types [completed] and branches [its default branch], each of its jobs, or a first job every other \`needs\`, asking \`if: \${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository }}\` (floor topic workflows, rule 2), and check out \`github.event.workflow_run.head_sha\`; or publish from a release cut from a green commit (a push of tags alone, or the event release); a person's dispatch may stay, started only on a green commit. Then set the manifest's row *users get* to \`releases\`, so a pull request merges on its own green checks (\`node core/scripts/merge-line.mjs --repo <owner>/<name>\` reads it). Until then a pull request is brought up to date first, as now, and nothing fails.`
+    : null;
 }
 
 function suitesWhenReady(p) {
   readable(p, suiteRun);
-  const loose = Object.entries(p.workflows).filter(([, { yaml }]) => onPullRequests(yaml?.on)).flatMap(([file, { yaml }]) => {
-    const types = yaml.on?.pull_request?.types, ready = Array.isArray(types) && READY_TYPES.every(t => types.includes(t));
-    return Object.entries(yaml.jobs ?? {})
-      .filter(([, job]) => (Array.isArray(job?.steps) ? job.steps : []).some(st => typeof st?.run === "string" && suiteRun(st.run)) && !(ready && skipsDraft(job?.if)))
-      .map(([name]) => `\`.github/workflows/${shown(file)}\`, its job \`${shown(name)}\``);
-  });
-  return loose.length ? `In one small pull request, with floor rule 3's two security reviews, bring the project's own test workflow to \`core/tasks/tests.md\` as its kind reads it (${loose.join("; ")}): give its \`pull_request\` trigger the types opened, synchronize, reopened and ready_for_review, and have each job that starts a suite skip a draft (\`if: \${{ !github.event.pull_request.draft }}\`, or that beside other parts joined by && alone), the check the ruleset requires failing on a draft rather than skipped, since a required check whose job is skipped passes (the core's own \`tests.yml\` shows it); then run the platform suites on the schedule \`node core/scripts/runners.mjs --repo <owner>/<name>\` prints from where the tests run, who pays and what users get (where every merge goes live, on each pull request, as now; where users get a release, at the default branch's newest commit), and give the runs on the default branch one concurrency group that does not cancel the run in progress, so a started run finishes and only a waiting one gives way to a newer merge's. Where \`node core/scripts/merge-line.mjs --repo <owner>/<name>\` says the project's users get a release and the host still asks an up-to-date branch, file the issue it names for the owner, labelled needs-owner; nothing waits on it.` : null;
+  const loose = Object.entries(p.workflows)
+    .filter(([, { yaml }]) => onPullRequests(yaml?.on))
+    .flatMap(([file, { yaml }]) => {
+      const types = yaml.on?.pull_request?.types,
+        ready = Array.isArray(types) && READY_TYPES.every((t) => types.includes(t));
+      return Object.entries(yaml.jobs ?? {})
+        .filter(
+          ([, job]) =>
+            (Array.isArray(job?.steps) ? job.steps : []).some(
+              (st) => typeof st?.run === "string" && suiteRun(st.run),
+            ) && !(ready && skipsDraft(job?.if)),
+        )
+        .map(([name]) => `\`.github/workflows/${shown(file)}\`, its job \`${shown(name)}\``);
+    });
+  return loose.length
+    ? `In one small pull request, with floor rule 3's two security reviews, bring the project's own test workflow to \`core/tasks/tests.md\` as its kind reads it (${loose.join("; ")}): give its \`pull_request\` trigger the types opened, synchronize, reopened and ready_for_review, and have each job that starts a suite skip a draft (\`if: \${{ !github.event.pull_request.draft }}\`, or that beside other parts joined by && alone), the check the ruleset requires failing on a draft rather than skipped, since a required check whose job is skipped passes (the core's own \`tests.yml\` shows it); then run the platform suites on the schedule \`node core/scripts/runners.mjs --repo <owner>/<name>\` prints from where the tests run, who pays and what users get (where every merge goes live, on each pull request, as now; where users get a release, at the default branch's newest commit), and give the runs on the default branch one concurrency group that does not cancel the run in progress, so a started run finishes and only a waiting one gives way to a newer merge's. Where \`node core/scripts/merge-line.mjs --repo <owner>/<name>\` says the project's users get a release and the host still asks an up-to-date branch, file the issue it names for the owner, labelled needs-owner; nothing waits on it.`
+    : null;
 }
 
 // The files that hold only calls to the core's workflows, each job of each a call: a sync moves their pins, which
 // `core.yml` checks on every pull request.
-const coreCall = job => typeof job?.uses === "string" && job.uses.toLowerCase().startsWith(`${CORE}/.github/workflows/`.toLowerCase());
+const coreCall = (job) =>
+  typeof job?.uses === "string" &&
+  job.uses.toLowerCase().startsWith(`${CORE}/.github/workflows/`.toLowerCase());
 
-export const callers = p => (readable(p, text => text.toLowerCase().includes(`${CORE}/.github/workflows/`.toLowerCase())), Object.entries(p.workflows))
-  .filter(([, w]) => { const jobs = Object.values(w.yaml?.jobs ?? {}); return jobs.length > 0 && jobs.every(coreCall); }).map(([f]) => `.github/workflows/${f}`);
+export const callers = (p) =>
+  (readable(p, (text) => text.toLowerCase().includes(`${CORE}/.github/workflows/`.toLowerCase())),
+  Object.entries(p.workflows))
+    .filter(([, w]) => {
+      const jobs = Object.values(w.yaml?.jobs ?? {});
+      return jobs.length > 0 && jobs.every(coreCall);
+    })
+    .map(([f]) => `.github/workflows/${f}`);
 
 // Each workflow of the project's own whose pull-request path filter starts it on a change to such a file alone, as
 // GitHub reads a filter (a path filter sees which files changed, never what changed in them); null where none does. A
@@ -119,33 +197,101 @@ export const callers = p => (readable(p, text => text.toLowerCase().includes(`${
 // mend that makes it one, never `!<its path>`, which could leave that check unreported: "Nothing locks a project".
 export function suitesOnPins(p) {
   const pins = callers(p);
-  readable(p, text => /paths(-ignore)?\s*:/.test(text));
+  readable(p, (text) => /paths(-ignore)?\s*:/.test(text));
   const selects = runFiles(p, "select.mjs");
-  const filter = (w, key) => { const list = w.yaml?.on?.pull_request?.[key]; return Array.isArray(list) ? new Set(list.map(String)) : null; };
+  const filter = (w, key) => {
+    const list = w.yaml?.on?.pull_request?.[key];
+    return Array.isArray(list) ? new Set(list.map(String)) : null;
+  };
   // (each job's check name, or null where one is not read exactly)
-  const names = w => { const jobs = w.yaml?.jobs; return jobs && typeof jobs === "object" ? Object.entries(jobs).map(([k, j]) => { const n = String(j?.name ?? k); return n.includes("${{") || j?.strategy?.matrix !== undefined ? null : n; }) : []; };
+  const names = (w) => {
+    const jobs = w.yaml?.jobs;
+    return jobs && typeof jobs === "object"
+      ? Object.entries(jobs).map(([k, j]) => {
+          const n = String(j?.name ?? k);
+          return n.includes("${{") || j?.strategy?.matrix !== undefined ? null : n;
+        })
+      : [];
+  };
   // (the start of each name not read exactly as GitHub reports it: an expression's literal part before it, or a matrix
   // job's name and " (", which GitHub follows with the matrix's values)
-  const starts = w => Object.entries(w.yaml?.jobs ?? {}).map(([k, j]) => String(j?.name ?? k)).filter((n, i) => names(w)[i] === null).map(n => n.includes("${{") ? n.slice(0, n.indexOf("${{")) : `${n} (`);
-  const suites = Object.entries(p.workflows).map(([f, w]) => [f, filter(w, "paths-ignore"), new Set(names(w).filter(n => n !== null)), starts(w)]).filter(([, l]) => l !== null);
-  const shares = (f, w) => suites.filter(([g, , c]) => g !== f && names(w).some(n => n !== null && c.has(n)));
+  const starts = (w) =>
+    Object.entries(w.yaml?.jobs ?? {})
+      .map(([k, j]) => String(j?.name ?? k))
+      .filter((n, i) => names(w)[i] === null)
+      .map((n) => (n.includes("${{") ? n.slice(0, n.indexOf("${{")) : `${n} (`));
+  const suites = Object.entries(p.workflows)
+    .map(([f, w]) => [
+      f,
+      filter(w, "paths-ignore"),
+      new Set(names(w).filter((n) => n !== null)),
+      starts(w),
+    ])
+    .filter(([, l]) => l !== null);
+  const shares = (f, w) =>
+    suites.filter(([g, , c]) => g !== f && names(w).some((n) => n !== null && c.has(n)));
   // (a suite one of whose checks the workflow's may be: a name of its not read exactly starts as one the suite reports,
   // or as the start of one the suite does not read exactly, or that start as it; or an exact name of its starts as such
   // a start of the suite's, so that a stand-in whose names are all exact still meets it: #1361, point 20)
-  const mayShare = (f, w) => suites.some(([g, , c, at]) => g !== f && (starts(w).some(s => [...c].some(n => n.startsWith(s)) || at.some(t => s.startsWith(t) || t.startsWith(s)))
-    || names(w).some(n => n !== null && at.some(t => n.startsWith(t)))));
-  const standsIn = (f, w) => { const own = filter(w, "paths"), n = names(w); return own !== null && n.length > 0 && shares(f, w).some(([, l, c]) => [...l].every(x => own.has(x)) && n.every(x => x !== null && c.has(x))); };
-  const started = Object.entries(p.workflows).filter(([f, w]) => !pins.includes(`.github/workflows/${f}`) && !selects.includes(`.github/workflows/${f}`) && !standsIn(f, w)).flatMap(([f, w]) => {
-    const on = w.yaml?.on?.pull_request, only = on?.paths, ignore = on?.["paths-ignore"];
-    const by = Array.isArray(only) ? pins.filter(c => pathsLetThrough(only, [c])) : Array.isArray(ignore) ? pins.filter(c => !pathsLetThrough(ignore, [c])) : [];
-    return by.length ? [[`\`.github/workflows/${shown(f)}\` (${by.map(shown).join(", ")})`, Array.isArray(only) && (shares(f, w).length > 0 || mayShare(f, w))]] : [];
-  });
+  const mayShare = (f, w) =>
+    suites.some(
+      ([g, , c, at]) =>
+        g !== f &&
+        (starts(w).some(
+          (s) =>
+            [...c].some((n) => n.startsWith(s)) ||
+            at.some((t) => s.startsWith(t) || t.startsWith(s)),
+        ) ||
+          names(w).some((n) => n !== null && at.some((t) => n.startsWith(t)))),
+    );
+  const standsIn = (f, w) => {
+    const own = filter(w, "paths"),
+      n = names(w);
+    return (
+      own !== null &&
+      n.length > 0 &&
+      shares(f, w).some(
+        ([, l, c]) => [...l].every((x) => own.has(x)) && n.every((x) => x !== null && c.has(x)),
+      )
+    );
+  };
+  const started = Object.entries(p.workflows)
+    .filter(
+      ([f, w]) =>
+        !pins.includes(`.github/workflows/${f}`) &&
+        !selects.includes(`.github/workflows/${f}`) &&
+        !standsIn(f, w),
+    )
+    .flatMap(([f, w]) => {
+      const on = w.yaml?.on?.pull_request,
+        only = on?.paths,
+        ignore = on?.["paths-ignore"];
+      const by = Array.isArray(only)
+        ? pins.filter((c) => pathsLetThrough(only, [c]))
+        : Array.isArray(ignore)
+          ? pins.filter((c) => !pathsLetThrough(ignore, [c]))
+          : [];
+      return by.length
+        ? [
+            [
+              `\`.github/workflows/${shown(f)}\` (${by.map(shown).join(", ")})`,
+              Array.isArray(only) && (shares(f, w).length > 0 || mayShare(f, w)),
+            ],
+          ]
+        : [];
+    });
   if (!started.length) return null;
-  const suite = started.filter(([, s]) => !s).map(([t]) => t), standing = started.filter(([, s]) => s).map(([t]) => t);
-  return [`A sync that only moves the pin of a call to the core's workflows starts no suite of the project's own (\`core.yml\` checks those pins on every pull request).`,
-    suite.length && `Each workflow named here lists in its \`paths-ignore\`, beside \`core/**\` and \`core-manifest.md\`, each file that holds only such calls by its exact path, or, where it filters with \`paths\`, takes each out with \`!<its path>\` after its patterns; a workflow that stands in for such a suite, so that a check a ruleset asks for reports where the suite is skipped, gains the same paths under its \`paths\`, never \`!<its path>\`. Started by such a file alone: ${suite.join("; ")}.`,
-    standing.length && `Each workflow named here reports a check a suite with \`paths-ignore\` reports, so it may stand in for that suite: it gains the same paths under its \`paths\`, never \`!<its path>\`, which could leave that check unreported, until its \`paths\` hold each path of the suite's \`paths-ignore\` and each of its jobs is named by a plain \`name\` (no expression, no matrix) the suite's jobs report too; then it reads as a stand-in and is left out. Started by such a file alone: ${standing.join("; ")}.`]
-    .filter(Boolean).join(" ");
+  const suite = started.filter(([, s]) => !s).map(([t]) => t),
+    standing = started.filter(([, s]) => s).map(([t]) => t);
+  return [
+    `A sync that only moves the pin of a call to the core's workflows starts no suite of the project's own (\`core.yml\` checks those pins on every pull request).`,
+    suite.length &&
+      `Each workflow named here lists in its \`paths-ignore\`, beside \`core/**\` and \`core-manifest.md\`, each file that holds only such calls by its exact path, or, where it filters with \`paths\`, takes each out with \`!<its path>\` after its patterns; a workflow that stands in for such a suite, so that a check a ruleset asks for reports where the suite is skipped, gains the same paths under its \`paths\`, never \`!<its path>\`. Started by such a file alone: ${suite.join("; ")}.`,
+    standing.length &&
+      `Each workflow named here reports a check a suite with \`paths-ignore\` reports, so it may stand in for that suite: it gains the same paths under its \`paths\`, never \`!<its path>\`, which could leave that check unreported, until its \`paths\` hold each path of the suite's \`paths-ignore\` and each of its jobs is named by a plain \`name\` (no expression, no matrix) the suite's jobs report too; then it reads as a stand-in and is left out. Started by such a file alone: ${standing.join("; ")}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 // A call to one of the core's pull-request checks whose job is skipped on a draft, or which skips a draft by itself (the
@@ -155,28 +301,60 @@ export function suitesOnPins(p) {
 export function readyOnlyHolds(p) {
   // (a workflow with a line break the YAML package does not read is read from its text, as a YAML 1.1 reader reads it, never from the
   // YAML the package gave, which may be none, and as it stands too; where neither reads, it is said unread as any other: #876)
-  const mentions = text => /\/\.github\/workflows\/(core|copies|personal-terms|signatures|nuget|pr-description)\.yml@/i.test(text);
-  const odd = text => installed("yaml") && foreignBreaks(text ?? "") !== null;
-  readable(p, text => !(odd(text) && reads11(text)) && mentions(text));
-  const wrong = Object.entries(p.workflows).filter(([, w]) => draftHoles(odd(w.text) ? w.text : w.yaml).length);
-  return wrong.length ? `A call to the core's checks whose job is skipped on a draft never runs once the pull request is marked ready, since its trigger leaves that out: add \`ready_for_review\` to the \`types:\` under \`pull_request:\` (where it lists none, \`types: [opened, reopened, synchronize, ready_for_review]\`) in ${wrong.map(([f]) => `\`.github/workflows/${shown(f)}\``).join(", ")}.` : null;
+  const mentions = (text) =>
+    /\/\.github\/workflows\/(core|copies|personal-terms|signatures|nuget|pr-description)\.yml@/i.test(
+      text,
+    );
+  const odd = (text) => installed("yaml") && foreignBreaks(text ?? "") !== null;
+  readable(p, (text) => !(odd(text) && reads11(text)) && mentions(text));
+  const wrong = Object.entries(p.workflows).filter(
+    ([, w]) => draftHoles(odd(w.text) ? w.text : w.yaml).length,
+  );
+  return wrong.length
+    ? `A call to the core's checks whose job is skipped on a draft never runs once the pull request is marked ready, since its trigger leaves that out: add \`ready_for_review\` to the \`types:\` under \`pull_request:\` (where it lists none, \`types: [opened, reopened, synchronize, ready_for_review]\`) in ${wrong.map(([f]) => `\`.github/workflows/${shown(f)}\``).join(", ")}.`
+    : null;
 }
 
 // A call to the core's core.yml that runs part of its one job (#376) runs every check the project ran before: the copies
 // checks and the description check each folded into it, still called on their own or run by a workflow of the project's,
 // the copies checks with their marks,
 // and none both folded and called, which would bill its job twice. Null where no call folds any part.
-const FOLDS = [["copies", "copies.yml"], ["description", "pr-description.yml"], ["signatures", "signatures.yml"], ["nuget", "nuget.yml"]];
+const FOLDS = [
+  ["copies", "copies.yml"],
+  ["description", "pr-description.yml"],
+  ["signatures", "signatures.yml"],
+  ["nuget", "nuget.yml"],
+];
 
 export function oneJobHolds(p) {
-  readable(p, text => /\/\.github\/workflows\/(core|copies|pr-description|signatures|nuget)\.ya?ml@/i.test(text));
+  readable(p, (text) =>
+    /\/\.github\/workflows\/(core|copies|pr-description|signatures|nuget)\.ya?ml@/i.test(text),
+  );
   if (!FOLDS.some(([key]) => folded(p, key).length)) return null;
   // (a check a workflow of the project's own runs, by its script, is run as well)
   const script = { copies: "copies.mjs", description: "pr-description.mjs" };
-  const left = FOLDS.slice(0, 2).filter(([key, own]) => !folded(p, key).length && !calls(p, own).length && !runFiles(p, script[key]).length).map(([key]) => key === "copies"
-    ? "`copies: checks/copies.json` and `sizes: checks/sizes.json` (the copies check's config and marks, where the project keeps them elsewhere, their paths)" : "`description: true`");
-  if (folded(p, "copies").length && !folded(p, "sizes").length) left.push("`sizes: checks/sizes.json` beside its `copies:`");
-  const twice = FOLDS.filter(([key, own]) => folded(p, key).length && calls(p, own).length).map(([key, own]) => `the call of its own to the core's \`${own}\`, which its \`${key}:\` runs too`);
-  const wrong = [left.length ? `pass it ${left.join(" and ")}, as \`core/setup/template/workflows/core.yml.tmpl\` has it, or call the core's \`copies.yml\` or \`pr-description.yml\` again for what it leaves out` : "", twice.length ? `take out ${twice.join(", and ")}, since it bills its job twice` : ""].filter(Boolean);
-  return wrong.length ? `The project's call to the core's \`core.yml\` runs part of its one job and not every check the project ran: ${wrong.join("; ")}.` : null;
+  const left = FOLDS.slice(0, 2)
+    .filter(
+      ([key, own]) =>
+        !folded(p, key).length && !calls(p, own).length && !runFiles(p, script[key]).length,
+    )
+    .map(([key]) =>
+      key === "copies"
+        ? "`copies: checks/copies.json` and `sizes: checks/sizes.json` (the copies check's config and marks, where the project keeps them elsewhere, their paths)"
+        : "`description: true`",
+    );
+  if (folded(p, "copies").length && !folded(p, "sizes").length)
+    left.push("`sizes: checks/sizes.json` beside its `copies:`");
+  const twice = FOLDS.filter(([key, own]) => folded(p, key).length && calls(p, own).length).map(
+    ([key, own]) => `the call of its own to the core's \`${own}\`, which its \`${key}:\` runs too`,
+  );
+  const wrong = [
+    left.length
+      ? `pass it ${left.join(" and ")}, as \`core/setup/template/workflows/core.yml.tmpl\` has it, or call the core's \`copies.yml\` or \`pr-description.yml\` again for what it leaves out`
+      : "",
+    twice.length ? `take out ${twice.join(", and ")}, since it bills its job twice` : "",
+  ].filter(Boolean);
+  return wrong.length
+    ? `The project's call to the core's \`core.yml\` runs part of its one job and not every check the project ran: ${wrong.join("; ")}.`
+    : null;
 }

@@ -84,9 +84,23 @@ import { dueIssue as trialDue } from "./release-due.mjs";
 import { dueIssue as leaseDue } from "./lease.mjs";
 import { dueIssue as builtItself } from "./built-itself.mjs";
 import { dueIssue as stagedCases } from "./staged.mjs";
-import { line as blindLine, reader as blindSample, shareNow, TITLE as BLIND } from "./blind-sample.mjs";
+import {
+  line as blindLine,
+  reader as blindSample,
+  shareNow,
+  TITLE as BLIND,
+} from "./blind-sample.mjs";
 import { ownReport } from "./holders.mjs";
-import { before as monthBefore, copies, monthOf, pushWait, readCounts, shape, body as stateReport, TITLE as REPORT } from "./state-report.mjs";
+import {
+  before as monthBefore,
+  copies,
+  monthOf,
+  pushWait,
+  readCounts,
+  shape,
+  body as stateReport,
+  TITLE as REPORT,
+} from "./state-report.mjs";
 import { STEPS, notDone, report as stepsReport } from "./steps.mjs";
 import { MISSED, TITLES } from "./look-kinds.mjs";
 import { idleFinding } from "./look-pulls.mjs";
@@ -105,15 +119,43 @@ guardProcess();
 // issues, or in the inbox's files). What they hold stands here too, where tests and scripts have always imported it from.
 export { TITLES } from "./look-kinds.mjs";
 export { checksOf, idleBody, NOTICE_LOGINS, noticesOf, stillFinding } from "./look-pulls.mjs";
-export { FAILED, LATE_DAYS, LATE_PAGES, LATE_PULLS, lateFinding, redBody, staleFinding } from "./look-checks.mjs";
-export { BOT, inboxFile, LABELS, lastRun, mine, OWNERS, plan, RECORD, relabelled, reopening, slug, text, updating } from "./look-keep.mjs";
+export {
+  FAILED,
+  LATE_DAYS,
+  LATE_PAGES,
+  LATE_PULLS,
+  lateFinding,
+  redBody,
+  staleFinding,
+} from "./look-checks.mjs";
+export {
+  BOT,
+  inboxFile,
+  LABELS,
+  lastRun,
+  mine,
+  OWNERS,
+  plan,
+  RECORD,
+  relabelled,
+  reopening,
+  slug,
+  text,
+  updating,
+} from "./look-keep.mjs";
 
 // How soon a session's run after another does nothing more; MISSED, a daily look's slack, stands in look-kinds.mjs.
 export const SOON = 20;
 export { MISSED } from "./look-kinds.mjs";
 
 // A project's own rules by what holds them, as holders.mjs --own reads them (#662); null where it cannot.
-const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } catch { return null; } };
+const ownHeld = (scripts) => {
+  try {
+    return ownReport(process.cwd(), scripts);
+  } catch {
+    return null;
+  }
+};
 
 // The readers of what else is due, each (ctx) => { title, body, unread, owner } or null, a body of null closing the
 // issue it keeps and `unread` leaving it as it stands: the staged cases (staged.mjs), a cap passed (size.mjs) and a
@@ -125,26 +167,58 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
 // each month. One that says `owner`, true or false, has its issue's state label kept to it:
 // needs-owner where true, else queued; one that gives `requeue`, the key of a line of its lists, has it put back to
 // queued where an update brings a key the issue did not hold (`updating`).
-export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample];
+export const DUE = [
+  stagedCases,
+  capPassed,
+  trialDue,
+  leaseDue,
+  builtItself,
+  splitAsked,
+  choicesDue,
+  signs,
+  cleaningDue,
+  auditIsDue,
+  blindSample,
+];
 
 // What the look gives each reader of what is due: its repository, manifest, time and the owner's account.
 export const dueContext = ({ repo, manifest, at, owner }) => ({ repo, manifest, at, owner });
 
-export const dueNow = (ctx, readers = DUE) => readers.map(read => read(ctx)).filter(Boolean).map(d => ({ title: d.title, what: d.body, unread: d.unread ?? null, owner: d.owner, ...(typeof d.requeue === "function" ? { requeue: d.requeue } : {}) }));
+export const dueNow = (ctx, readers = DUE) =>
+  readers
+    .map((read) => read(ctx))
+    .filter(Boolean)
+    .map((d) => ({
+      title: d.title,
+      what: d.body,
+      unread: d.unread ?? null,
+      owner: d.owner,
+      ...(typeof d.requeue === "function" ? { requeue: d.requeue } : {}),
+    }));
 
 // Hours from one time to another, as a number with one decimal.
 const hoursBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 360000) / 10;
 
 // The steps' issue body: the steps not done, and the files the steps' reader left unread, where there is either; else
 // none (#423).
-const stepsBody = missed => (missed.length || missed.unread?.length ? `${stepsReport(missed)}\n\nEach step is a task an agent takes alone, in a pull request of its own; one marked the owner's is labelled needs-owner and the rest go on.` : null);
+const stepsBody = (missed) =>
+  missed.length || missed.unread?.length
+    ? `${stepsReport(missed)}\n\nEach step is a task an agent takes alone, in a pull request of its own; one marked the owner's is labelled needs-owner and the rest go on.`
+    : null;
 
 // The options the look is given, or null where one is no option of the look's, said as a failure.
 function optionsOf(args) {
   const known = ["--dry", "--now", "--inbox"];
-  const odd = args.find(a => !known.includes(a));
-  if (odd) { console.error(`FAIL: ${odd} is no option of the look's (${known.join(", ")})`); return null; }
-  return { dry: args.includes("--dry"), now: args.includes("--now"), toInbox: args.includes("--inbox") };
+  const odd = args.find((a) => !known.includes(a));
+  if (odd) {
+    console.error(`FAIL: ${odd} is no option of the look's (${known.join(", ")})`);
+    return null;
+  }
+  return {
+    dry: args.includes("--dry"),
+    now: args.includes("--now"),
+    toInbox: args.includes("--inbox"),
+  };
 }
 
 // The manifest, read as the steps read it (own-files.mjs): { manifest }, null in the core itself, whatever manifest stands at
@@ -153,8 +227,14 @@ function optionsOf(args) {
 export function manifestHere(root = ".") {
   if (coreItself(root)) return { manifest: null };
   const manifest = ownFiles(root).read("core-manifest.md", true);
-  if (manifest !== null || !fs.lstatSync(path.join(root, "core-manifest.md"), { throwIfNoEntry: false })) return { manifest };
-  return { refused: own`FAIL: core-manifest.md is no regular file of the project's own of at most ${READ_MOST} bytes (a link that leads out of the project, a device, a folder, or a file too large), so nothing was looked at. Mend: make it the project's own manifest, a file tracked in git, as the starter kit writes it` };
+  if (
+    manifest !== null ||
+    !fs.lstatSync(path.join(root, "core-manifest.md"), { throwIfNoEntry: false })
+  )
+    return { manifest };
+  return {
+    refused: own`FAIL: core-manifest.md is no regular file of the project's own of at most ${READ_MOST} bytes (a link that leads out of the project, a device, a folder, or a file too large), so nothing was looked at. Mend: make it the project's own manifest, a file tracked in git, as the starter kit writes it`,
+  };
 }
 
 // Where the look runs, with its options: GitHub's job or a session's run, the time, the manifest (null in the core),
@@ -163,11 +243,17 @@ function settingOf(options, manifest) {
   const job = process.env.GITHUB_ACTIONS === "true";
   const carrier = job ? "GitHub's daily job" : "a session's run";
   const at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-  const repo = job && /^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPOSITORY ?? "") ? process.env.GITHUB_REPOSITORY
-    : repoOf(gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout);
+  const repo =
+    job && /^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPOSITORY ?? "")
+      ? process.env.GITHUB_REPOSITORY
+      : repoOf(gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout);
   const owner = ownerOf(manifest ?? "") ?? repo?.split("/")[0] ?? "";
   const scripts = manifest === null ? "scripts" : `${pathIn(manifest)}scripts`;
-  const say = line => { console.log(line); if (job && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`); };
+  const say = (line) => {
+    console.log(line);
+    if (job && process.env.GITHUB_STEP_SUMMARY)
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+  };
   return { ...options, job, carrier, at, manifest, repo, owner, scripts, say };
 }
 
@@ -175,9 +261,18 @@ function settingOf(options, manifest) {
 // that names no host, which inbox.mjs leaves unasked, reads here as no: the look's own job always runs on one.
 function reachOf(repo) {
   if (!repo) return { yes: false, why: "its origin is not on github.com" };
-  let got = null, refused = false;
-  try { got = parseBounded(ghApi(`repos/${repo}`)); } catch (e) { refused = /\bHTTP 404\b/.test(String(e.message)); }
-  return got && typeof got === "object" && got.permissions ? asked(got) : refused ? { yes: false, why: "GitHub finds no such repository for this account" } : null;
+  let got = null,
+    refused = false;
+  try {
+    got = parseBounded(ghApi(`repos/${repo}`));
+  } catch (e) {
+    refused = /\bHTTP 404\b/.test(String(e.message));
+  }
+  return got && typeof got === "object" && got.permissions
+    ? asked(got)
+    : refused
+      ? { yes: false, why: "GitHub finds no such repository for this account" }
+      : null;
 }
 
 function findingsOf(ctx, reach, last) {
@@ -196,46 +291,120 @@ function findingsOf(ctx, reach, last) {
   let stepsLeft = null;
   if (manifest !== null) {
     try {
-      const missed = notDone(process.cwd(), STEPS, host); stepsLeft = missed.length; add(TITLES.steps, stepsBody(missed));
-      if (missed.hostUnread?.length) say(`Steps not read on the host this run: ${missed.hostUnread.map(u => `${u.lead} (${u.why})`).join("; ")}.`);
-    } catch { add(TITLES.steps, null, "the steps could not be read here"); }
+      const missed = notDone(process.cwd(), STEPS, host);
+      stepsLeft = missed.length;
+      add(TITLES.steps, stepsBody(missed));
+      if (missed.hostUnread?.length)
+        say(
+          `Steps not read on the host this run: ${missed.hostUnread.map((u) => `${u.lead} (${u.why})`).join("; ")}.`,
+        );
+    } catch {
+      add(TITLES.steps, null, "the steps could not be read here");
+    }
     // the settings only the owner gives, as the job's token reads them, and each write refused (#1092)
-    if (host) { ctx.hostRead = at; findings.push({ title: TITLES.settings, what: settingsTask(repo, settingsOf(host, process.cwd()), refused), unread: null, owner: true }); }
-    else add(TITLES.settings, null, "GitHub's answers for the repository could not be read here");
+    if (host) {
+      ctx.hostRead = at;
+      findings.push({
+        title: TITLES.settings,
+        what: settingsTask(repo, settingsOf(host, process.cwd()), refused),
+        unread: null,
+        owner: true,
+      });
+    } else add(TITLES.settings, null, "GitHub's answers for the repository could not be read here");
   }
   // labels and openers
   if (reach.yes) {
     try {
-      const since = sinceHere(), got = gather(repo, since), core = manifest === null;
+      const since = sinceHere(),
+        got = gather(repo, since),
+        core = manifest === null;
       // (in the core alone, beside them: a question or idea from a project that names a rule says which reasons do not hold)
-      const found = [...check({ ...got, owner, since, core }), ...(core ? reasonsUnsaid({ issues: got.issues, owner, since }) : [])];
+      const found = [
+        ...check({ ...got, owner, since, core }),
+        ...(core ? reasonsUnsaid({ issues: got.issues, owner, since }) : []),
+      ];
       add(TITLES.labels, found.length ? labelsReport(found, repo) : null);
+    } catch {
+      add(TITLES.labels, null, "the labels and openers could not be read");
     }
-    catch { add(TITLES.labels, null, "the labels and openers could not be read"); }
   }
   // a missed run
-  if (last && hoursBetween(last, at) > MISSED) add(TITLES.missed, `The look before this one ran at ${last}, ${hoursBetween(last, at)} h before this run at ${at}: over ${MISSED} h. Find why and mend it, then close this issue: GitHub switches a scheduled workflow off after 60 days with no activity in the repository (\`gh workflow enable\` turns it back on, as an orchestrator's wake does), a run can fail, and an orchestrator that carries the look may not have woken.`);
+  if (last && hoursBetween(last, at) > MISSED)
+    add(
+      TITLES.missed,
+      `The look before this one ran at ${last}, ${hoursBetween(last, at)} h before this run at ${at}: over ${MISSED} h. Find why and mend it, then close this issue: GitHub switches a scheduled workflow off after 60 days with no activity in the repository (\`gh workflow enable\` turns it back on, as an orchestrator's wake does), a run can fail, and an orchestrator that carries the look may not have woken.`,
+    );
   // what else is due, as each rule that sets it comes
   findings.push(...dueNow(dueContext(ctx)));
   return { findings, stepsLeft };
 }
 
 // (open since its last reopening, where the look reopened it: a task that came back is not one that stood)
-const reopenedSince = (repo, i) => { try { return pagesOf(`repos/${repo}/issues/${i.number}/events`).filter(e => e.event === "reopened").map(e => e.created_at).sort().at(-1) ?? i.created_at; } catch { return i.created_at; } };
+const reopenedSince = (repo, i) => {
+  try {
+    return (
+      pagesOf(`repos/${repo}/issues/${i.number}/events`)
+        .filter((e) => e.event === "reopened")
+        .map((e) => e.created_at)
+        .sort()
+        .at(-1) ?? i.created_at
+    );
+  } catch {
+    return i.created_at;
+  }
+};
 
 // The state report, once a month: its title, its file in the inbox, and `monthly`, its body where it is due, else null.
 function monthlyOf({ repo, owner, manifest, at, scripts }, reach, kept, stepsLeft) {
-  const month = monthOf(at), reportTitle = `${REPORT}, ${month}`;
+  const month = monthOf(at),
+    reportTitle = `${REPORT}, ${month}`;
   let monthly = null;
   // (in the inbox, a month's report is written once: while no commit has held its file)
   const reportFile = path.join(FOLDER, slug(reportTitle));
-  const written = !reach.yes && gitSync(["log", "--all", "--format=%H", "-1", "--", reportFile], { encoding: "utf8" }).stdout.trim() !== "";
+  const written =
+    !reach.yes &&
+    gitSync(["log", "--all", "--format=%H", "-1", "--", reportFile], {
+      encoding: "utf8",
+    }).stdout.trim() !== "";
   if (reach.yes ? !kept.has(reportTitle) : !written && !fs.existsSync(reportFile)) {
-    const previous = [...kept.entries()].filter(([t]) => t.startsWith(`${REPORT}, `) && t < reportTitle).sort(([a], [b]) => a.localeCompare(b)).at(-1)?.[1] ?? null;
-    const overdue = [...kept.entries()].filter(([t, i]) => i.state === "open" && t !== RECORD && !t.startsWith(`${REPORT}, `) && hoursBetween(i.created_at, at) > 7 * 24)
-      .map(([t, i]) => ({ number: i.number, title: t, since: reopenedSince(repo, i) })).filter(o => hoursBetween(o.since, at) > 7 * 24);
-    const counts = manifest === null ? null : readCounts({ repo, manifest, month, steps: stepsLeft }), last = previous?.body ?? null;
-    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
+    const previous =
+      [...kept.entries()]
+        .filter(([t]) => t.startsWith(`${REPORT}, `) && t < reportTitle)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .at(-1)?.[1] ?? null;
+    const overdue = [...kept.entries()]
+      .filter(
+        ([t, i]) =>
+          i.state === "open" &&
+          t !== RECORD &&
+          !t.startsWith(`${REPORT}, `) &&
+          hoursBetween(i.created_at, at) > 7 * 24,
+      )
+      .map(([t, i]) => ({ number: i.number, title: t, since: reopenedSince(repo, i) }))
+      .filter((o) => hoursBetween(o.since, at) > 7 * 24);
+    const counts =
+        manifest === null ? null : readCounts({ repo, manifest, month, steps: stepsLeft }),
+      last = previous?.body ?? null;
+    monthly = stateReport({
+      core: manifest === null,
+      month,
+      measures: copies(process.cwd(), manifest),
+      shape: shape(process.cwd(), manifest),
+      wait: pushWait(repo, process.cwd(), manifest),
+      previous: last,
+      overdue,
+      counts,
+      cited: citedReport({ repo, month: monthBefore(month) }),
+      outcomes: outcomesReport({
+        repo,
+        month: monthBefore(month),
+        manifest,
+        previous: last,
+        blind: blindLine(shareNow(repo, kept.get(BLIND), owner)),
+      }),
+      ...(manifest === null ? {} : { holders: ownHeld(scripts) }),
+      scripts,
+    });
   }
   return { reportTitle, reportFile, monthly };
 }
@@ -244,9 +413,15 @@ function main(args) {
   const options = optionsOf(args);
   if (!options) return 1;
   const below = gitSync(["rev-parse", "--show-prefix"], { encoding: "utf8" });
-  if (below.status !== 0 || below.stdout.trim() !== "") { console.error("FAIL: run it from the root of the project's git repository"); return 1; }
+  if (below.status !== 0 || below.stdout.trim() !== "") {
+    console.error("FAIL: run it from the root of the project's git repository");
+    return 1;
+  }
   const { manifest, refused } = manifestHere();
-  if (refused) { console.error(refused); return 1; }
+  if (refused) {
+    console.error(refused);
+    return 1;
+  }
   const ctx = settingOf(options, manifest);
   const { job, now, at, repo, owner, scripts, say } = ctx;
   const both = bothSignals();
@@ -254,15 +429,31 @@ function main(args) {
 
   // whether issues can be read and written here, as inbox.mjs asks it: no answer, nothing is done
   const reach = reachOf(repo);
-  if (!reach) { say(`The scheduled look could not ask GitHub here (gh is not installed, answers for no account, answers for an app's token, such as a GitHub job's, whose grant of \`issues:\` its workflow does not say, or gave no answer): nothing was looked at. Run \`node ${scripts}/look.mjs\` where gh answers.`); return 0; }
+  if (!reach) {
+    say(
+      `The scheduled look could not ask GitHub here (gh is not installed, answers for no account, answers for an app's token, such as a GitHub job's, whose grant of \`issues:\` its workflow does not say, or gave no answer): nothing was looked at. Run \`node ${scripts}/look.mjs\` where gh answers.`,
+    );
+    return 0;
+  }
 
   // the record, and whether a session's run is due
   let kept = new Map();
   if (reach.yes) {
-    try { kept = mine(pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`), owner); } catch { say("The issues the scheduled look keeps could not be read: nothing was looked at."); return 0; }
+    try {
+      kept = mine(pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`), owner);
+    } catch {
+      say("The issues the scheduled look keeps could not be read: nothing was looked at.");
+      return 0;
+    }
   }
-  const record = kept.get(RECORD) ?? null, last = lastRun(record?.body);
-  if (!job && !now && last && hoursBetween(last, at) < SOON) { say(`The scheduled look ran ${hoursBetween(last, at)} h ago (${last}): nothing more to do until ${SOON} h have passed.`); return 0; }
+  const record = kept.get(RECORD) ?? null,
+    last = lastRun(record?.body);
+  if (!job && !now && last && hoursBetween(last, at) < SOON) {
+    say(
+      `The scheduled look ran ${hoursBetween(last, at)} h ago (${last}): nothing more to do until ${SOON} h have passed.`,
+    );
+    return 0;
+  }
   const stale = recordRead(ctx, record);
 
   const { findings, stepsLeft } = findingsOf(ctx, reach, last);
@@ -271,7 +462,10 @@ function main(args) {
   findings.push(...staleOf(ctx, report, stale));
 
   // what is done with each
-  if (!reach.yes) { toFolder(ctx, reach, findings, report); return 0; }
+  if (!reach.yes) {
+    toFolder(ctx, reach, findings, report);
+    return 0;
+  }
   keepIssues(ctx, kept, record, findings, report);
   return 0;
 }

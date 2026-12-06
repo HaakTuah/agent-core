@@ -15,19 +15,38 @@ const pointers = (p, Refused, args = []) => {
   return r;
 };
 
-export default { lead: "26 November 2026, the pointer check reads the names in the descriptions", cost: COST.config,
+export default {
+  lead: "26 November 2026, the pointer check reads the names in the descriptions",
+  cost: COST.config,
   // (the list stands and reads, or nothing is left to list; a run that never reached its verdict read nothing)
-  check: p => {
+  check: (p) => {
     const text = p.read(LIST);
-    if (text !== null) return listOf(text) ? null : `\`${LIST}\` cannot be read as { "names": [{ "file", "name" }] }: delete it, then ${MEND}.`;
+    if (text !== null)
+      return listOf(text)
+        ? null
+        : `\`${LIST}\` cannot be read as { "names": [{ "file", "name" }] }: delete it, then ${MEND}.`;
     const r = pointers(p, Unread);
-    if (r.error || !(/^ok {3}\d+ pointers/m.test(r.out) || /^FAIL: a broken pointer: /m.test(r.err))) throw new Unread("the pointer check did not run to its verdict");
-    const found = [...r.out.matchAll(/^note a name in a description that stands nowhere: (.*?) \(with no base to read against/gm)].map(m => shown(m[1]));
-    return found.length ? `The descriptions hold ${found.length} names that stand nowhere (${found.join("; ")}): ${MEND}.` : null;
+    if (
+      r.error ||
+      !(/^ok {3}\d+ pointers/m.test(r.out) || /^FAIL: a broken pointer: /m.test(r.err))
+    )
+      throw new Unread("the pointer check did not run to its verdict");
+    const found = [
+      ...r.out.matchAll(
+        /^note a name in a description that stands nowhere: (.*?) \(with no base to read against/gm,
+      ),
+    ].map((m) => shown(m[1]));
+    return found.length
+      ? `The descriptions hold ${found.length} names that stand nowhere (${found.join("; ")}): ${MEND}.`
+      : null;
   },
   write: (p, busy) => {
     writable(p, LIST, busy);
     const r = pointers(p, Unwritten, ["--write-names"]);
-    if (r.error || r.status !== 0) throw new Unwritten(`pointers.mjs wrote no list: ${shown((r.err || "").split(/\r?\n/u).find(l => l.startsWith("FAIL")) ?? `it ended with status ${r.status}`)}`);
+    if (r.error || r.status !== 0)
+      throw new Unwritten(
+        `pointers.mjs wrote no list: ${shown((r.err || "").split(/\r?\n/u).find((l) => l.startsWith("FAIL")) ?? `it ended with status ${r.status}`)}`,
+      );
     return [LIST];
-  } };
+  },
+};

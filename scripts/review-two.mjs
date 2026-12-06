@@ -15,65 +15,118 @@ import { own } from "./own-mend.mjs";
 // it ran and could not read it (null), each changed file that may run (any but text, data and pictures) and each that
 // runs by itself beyond .github/ (an agent tool's folder, the install and build files), as power.mjs's mayRun reads them; where it did not run (a
 // default branch whose core is older), what runs by itself alone, as that core reads it
-const withPower = (file, copy, power) => (power instanceof Set ? [file.filename, file.previous_filename].some((name) => typeof name === "string" && power.has(name))
-  : runs(file, copy) || (power === null && [file.filename, file.previous_filename].some((name) => typeof name === "string" && !aside(name, copy) && mayRun(name))));
+const withPower = (file, copy, power) =>
+  power instanceof Set
+    ? [file.filename, file.previous_filename].some(
+        (name) => typeof name === "string" && power.has(name),
+      )
+    : runs(file, copy) ||
+      (power === null &&
+        [file.filename, file.previous_filename].some(
+          (name) => typeof name === "string" && !aside(name, copy) && mayRun(name),
+        ));
 export function floorTwo(verdict, { sha, pull, files, posted, review, bound, pure, copy, power }) {
-  if (!(verdict.done && pure !== true && files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha)))) return verdict;
+  if (
+    !(
+      verdict.done &&
+      pure !== true &&
+      files !== undefined &&
+      (!whole(pull, files) ||
+        flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) &&
+      !posted.some((comment) => commentsAlone(comment.body, sha))
+    )
+  )
+    return verdict;
   const codexDone = review !== null && typeof review === "object" && review.status === "completed";
   if ((codexDone ? 1 : 0) + posted.length < 2) {
     const why = own`floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}`;
     // a pull request whose head does not hold this check as the default branch does stood before it came: reported
-    return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
+    return bound
+      ? { sha, done: false, why }
+      : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
   }
   return { ...verdict, why: `${verdict.why}; floor rule 3's two are there` };
 }
 
 // whether a pull request's files are those of a queue-only one, which its caller proved with queue-only.mjs (#750): the
 // list whole, one file, Markdown, none of what runs by itself; scripts/code-review-wait.mjs reads it too
-export const queueOnly = (pull, files, copy) => files !== undefined && whole(pull, files) && flat(files).length === 1 && /\.md$/iu.test(String(flat(files)[0].filename)) && !runs(flat(files)[0], copy);
+export const queueOnly = (pull, files, copy) =>
+  files !== undefined &&
+  whole(pull, files) &&
+  flat(files).length === 1 &&
+  /\.md$/iu.test(String(flat(files)[0].filename)) &&
+  !runs(flat(files)[0], copy);
 // whether GitHub gave every file the pull request changes (it gives at most 3000): a list cut short is read as one
 // that changes what runs by itself, never as one that does not
-export const whole = (pull, files) => Number.isInteger(pull.changed_files) && pull.changed_files >= 0 && flat(files).length >= pull.changed_files;
+export const whole = (pull, files) =>
+  Number.isInteger(pull.changed_files) &&
+  pull.changed_files >= 0 &&
+  flat(files).length >= pull.changed_files;
 // what runs by itself, as comment-only.mjs reads it, the copy of the core aside (only a sync changes it, and its code
 // passed its reviews in the core's own pull request: floor rule 8), under core/ or the path the default branch's manifest
 // names (`copy`, core-path.mjs's copyHeld, given by the script's caller); a file moved counts on either side
-const runs = (file, copy) => [file.filename, file.previous_filename].some((name) => typeof name === "string" && !aside(name, copy) && RUNS.test(name));
+const runs = (file, copy) =>
+  [file.filename, file.previous_filename].some(
+    (name) => typeof name === "string" && !aside(name, copy) && RUNS.test(name),
+  );
 // (a name under the copy: none where the caller found no copy, null, as in the core's own repository; core/ where a caller
 // gives none, undefined, as an older default branch's does)
 const aside = (name, copy) => copy !== null && name.startsWith(copy ?? "core/");
 // a `uses:` line pinned to a whole SHA, with the note after it if any: [the line with the pin and note set aside]
-const USES = /^(\s*(?:-\s+)?["']?uses["']?\s*:\s*["']?[^\s"'@#]+@)[0-9a-f]{40}(["']?)(?:\s+#\s*[\w.+-]*)?$/u;
+const USES =
+  /^(\s*(?:-\s+)?["']?uses["']?\s*:\s*["']?[^\s"'@#]+@)[0-9a-f]{40}(["']?)(?:\s+#\s*[\w.+-]*)?$/u;
 // whether a file, as GitHub's API gives it among a pull request's files, only moves pins: changed in place, and in
 // each hunk of its patch the removed and added lines pair one to one, each pair a `uses:` line whose whole SHA moved
 // and that differs in nothing else but the note after it, a version's word (a patch GitHub leaves out, a file too
 // large, is no proof); or, given another pattern, lines it reads alike once its groups alone are kept
 export function pinsAlone(file, pinned = USES) {
-  if (file?.status !== "modified" || typeof file.patch !== "string" || file.patch === "") return false;
+  if (file?.status !== "modified" || typeof file.patch !== "string" || file.patch === "")
+    return false;
   const hunks = [];
   for (const line of file.patch.split("\n")) {
     if (line.startsWith("@@")) hunks.push({ "-": [], "+": [] });
-    else if (hunks.length && (line[0] === "-" || line[0] === "+")) hunks.at(-1)[line[0]].push(line.slice(1));
+    else if (hunks.length && (line[0] === "-" || line[0] === "+"))
+      hunks.at(-1)[line[0]].push(line.slice(1));
   }
   const bare = (line) => pinned.exec(line)?.slice(1).join("\u0000");
   const pin = (line) => /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u.exec(line)?.[0];
-  return hunks.length > 0 && hunks.every((hunk) => hunk["-"].length === hunk["+"].length
-    && hunk["-"].every((line, i) => bare(line) !== undefined && bare(line) === bare(hunk["+"][i]) && pin(line) !== pin(hunk["+"][i])));
+  return (
+    hunks.length > 0 &&
+    hunks.every(
+      (hunk) =>
+        hunk["-"].length === hunk["+"].length &&
+        hunk["-"].every(
+          (line, i) =>
+            bare(line) !== undefined &&
+            bare(line) === bare(hunk["+"][i]) &&
+            pin(line) !== pin(hunk["+"][i]),
+        ),
+    )
+  );
 }
 // whether a posted review holds what comment-only.mjs printed on this head: comments and steps' names alone
-const ALONE = /^[^\S\n\r\u2028\u2029]*(?:comments and steps' names alone in \.github\/|nothing changed in \.github\/)/mu;
-export const commentsAlone = (body, sha) => typeof body === "string" && ALONE.test(body) && new RegExp(`^[^\\S\\n\\r\\u2028\\u2029]*checked head ${sha}(?![0-9a-f])`, "mu").test(body);
+const ALONE =
+  /^[^\S\n\r\u2028\u2029]*(?:comments and steps' names alone in \.github\/|nothing changed in \.github\/)/mu;
+export const commentsAlone = (body, sha) =>
+  typeof body === "string" &&
+  ALONE.test(body) &&
+  new RegExp(`^[^\\S\\n\\r\\u2028\\u2029]*checked head ${sha}(?![0-9a-f])`, "mu").test(body);
 
 // the commits power.mjs read as light, from the file it wrote (POWER, set by the workflow where it ran), or undefined
 // where it did not run or wrote no list, so that a review stands as before
 export function lightOf(file, read) {
   if (!file) return undefined;
   const light = read(file)?.light;
-  return Array.isArray(light) ? light.filter((at) => typeof at === "string" && SHA.test(at)) : undefined;
+  return Array.isArray(light)
+    ? light.filter((at) => typeof at === "string" && SHA.test(at))
+    : undefined;
 }
 // the paths power.mjs read as running with power, from the same file: a Set, null where it wrote none it could read,
 // or undefined where it did not run
 export function powerFilesOf(file, read) {
   if (!file) return undefined;
   const power = read(file)?.power;
-  return Array.isArray(power) && power.every((name) => typeof name === "string") ? new Set(power) : null;
+  return Array.isArray(power) && power.every((name) => typeof name === "string")
+    ? new Set(power)
+    : null;
 }

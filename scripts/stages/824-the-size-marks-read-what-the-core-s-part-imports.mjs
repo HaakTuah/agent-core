@@ -12,12 +12,17 @@ export default {
   asked: true,
   // (the size marks of a project whose kit predates the role files, those files not under "read"; the mend names each
   // there at the marks' "each", as the step words it)
-  stage: dir => {
-    const m = parseBounded(read(dir, "checks/sizes.json")), rest = Object.fromEntries(Object.entries(m.read).filter(([f]) => !FILES.includes(f)));
+  stage: (dir) => {
+    const m = parseBounded(read(dir, "checks/sizes.json")),
+      rest = Object.fromEntries(Object.entries(m.read).filter(([f]) => !FILES.includes(f)));
     write(dir, "checks/sizes.json", `${JSON.stringify({ ...m, read: rest }, null, 2)}\n`);
   },
-  mend: dir => {
+  mend: (dir) => {
     const m = parseBounded(read(dir, "checks/sizes.json"));
-    write(dir, "checks/sizes.json", `${JSON.stringify({ ...m, read: { ...m.read, ...Object.fromEntries(FILES.map(f => [f, m.each])) } }, null, 2)}\n`);
+    write(
+      dir,
+      "checks/sizes.json",
+      `${JSON.stringify({ ...m, read: { ...m.read, ...Object.fromEntries(FILES.map((f) => [f, m.each])) } }, null, 2)}\n`,
+    );
   },
 };

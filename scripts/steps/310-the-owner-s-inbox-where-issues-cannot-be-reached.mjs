@@ -3,4 +3,8 @@
 import { COST } from "../step-checks.mjs";
 import { inbox } from "../step-checks-host.mjs";
 
-export default { lead: "15 November 2026, the owner's inbox where issues cannot be reached", cost: COST.read, host: inbox };
+export default {
+  lead: "15 November 2026, the owner's inbox where issues cannot be reached",
+  cost: COST.read,
+  host: inbox,
+};

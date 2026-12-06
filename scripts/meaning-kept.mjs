@@ -27,14 +27,25 @@ import { gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 guardProcess();
 
-export const LINE = "Meaning unchanged:", ABSENT = "absent";
+export const LINE = "Meaning unchanged:",
+  ABSENT = "absent";
 const DESIGN = /^Design check:[ \t]*([0-9a-f]{40})(?![0-9a-f])/u;
 
 // The paths a comment states keep their meaning, on lines of their own that open LINE: split at commas or blanks, each
 // taken out of backticks, a closing "." dropped.
 export function pathsOf(body) {
-  const lines = String(body ?? "").split(/\r\n|\r|\n/u).filter(l => l.trimStart().startsWith(LINE));
-  return lines.flatMap(l => l.trimStart().slice(LINE.length).split(/[,\s]+/u)).map(p => p.replace(/^`+/u, "").replace(/(?<![`.])[`.]+$/u, "")).filter(Boolean);
+  const lines = String(body ?? "")
+    .split(/\r\n|\r|\n/u)
+    .filter((l) => l.trimStart().startsWith(LINE));
+  return lines
+    .flatMap((l) =>
+      l
+        .trimStart()
+        .slice(LINE.length)
+        .split(/[,\s]+/u),
+    )
+    .map((p) => p.replace(/^`+/u, "").replace(/(?<![`.])[`.]+$/u, ""))
+    .filter(Boolean);
 }
 
 // Of `asked` (paths that ask the yes), those the newest design check among `notes` (countedOf's, in the host's order)
@@ -44,16 +55,34 @@ export function pathsOf(body) {
 // none null. So a merge from the base branch whose settling undoes what the base branch changed in the file states
 // nothing, and the base branch's moving the file asks the design check again.
 export function stated({ notes, asked, blob, base }) {
-  const design = [...notes].reverse().find(n => n.comment && DESIGN.test(String(n.body).trimStart()));
+  const design = [...notes]
+    .reverse()
+    .find((n) => n.comment && DESIGN.test(String(n.body).trimStart()));
   if (!design) return [];
-  const sha = String(design.body).trimStart().match(DESIGN)[1], named = new Set(pathsOf(design.body)), from = base(sha);
-  const same = (p, x, y) => { const one = blob(x, p); return one !== null && one === blob(y, p); };
-  return from === null ? [] : asked.filter(p => named.has(p) && same(p, sha, "head") && same(p, from, "base"));
+  const sha = String(design.body).trimStart().match(DESIGN)[1],
+    named = new Set(pathsOf(design.body)),
+    from = base(sha);
+  const same = (p, x, y) => {
+    const one = blob(x, p);
+    return one !== null && one === blob(y, p);
+  };
+  return from === null
+    ? []
+    : asked.filter((p) => named.has(p) && same(p, sha, "head") && same(p, from, "base"));
 }
 
 // (owner-yes.mjs's call, a REST route or "graphql" with its query, null where gh's answer is no JSON)
-const ghJson = (route, query) => { try { return ghCall(route, query); } catch { return null; } };
-const git = (cwd, args) => { const r = gitSync(args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 }); return r.status === 0 ? r.stdout : null; };
+const ghJson = (route, query) => {
+  try {
+    return ghCall(route, query);
+  } catch {
+    return null;
+  }
+};
+const git = (cwd, args) => {
+  const r = gitSync(args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 });
+  return r.status === 0 ? r.stdout : null;
+};
 
 // The paths of `asked` the design check of pull request `number` of `repo` states keep their meaning, in `cwd` with the
 // merge commit checked out (HEAD^1 the base, HEAD^2 the head): { paths, refused }, paths [] where anything cannot be
@@ -61,21 +90,35 @@ const git = (cwd, args) => { const r = gitSync(args, { cwd, encoding: "utf8", ma
 // `refused` what the host or git did not answer (countedOf's among it), so the description check fails where the read
 // came back less than whole, never states nothing unseen. `gh`, `run` (git's output for its arguments, null where it
 // fails) and `change` (path-only.mjs's read) stand in for the host and git in the tests.
-export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args => git(cwd, args), change = () => read(cwd, "HEAD^1", "HEAD") }) {
-  const none = refused => ({ paths: [], refused });
+export function statedWhole({
+  cwd,
+  repo,
+  number,
+  asked,
+  gh = ghJson,
+  run = (args) => git(cwd, args),
+  change = () => read(cwd, "HEAD^1", "HEAD"),
+}) {
+  const none = (refused) => ({ paths: [], refused });
   if (!asked.length) return none([]);
-  if (!/^\d{1,7}$/u.test(String(number)) || !/^[\w.-]+\/[\w.-]+$/u.test(repo)) return none(["the pull request's number"]);
+  if (!/^\d{1,7}$/u.test(String(number)) || !/^[\w.-]+\/[\w.-]+$/u.test(repo))
+    return none(["the pull request's number"]);
   const got = change();
   if (got === null) return none(["the change against its base (git)"]);
   if (got.self) return none([]);
   const { notes, read: whole, refused } = countedOf(repo, [Number(number)], gh);
   if (!whole) return none(refused);
   // (a commit read whole from the host's tree once; a tree it gives cut short is unread)
-  const trees = new Map(), parent = { head: "HEAD^2", base: "HEAD^1" }, lost = [];
+  const trees = new Map(),
+    parent = { head: "HEAD^2", base: "HEAD^1" },
+    lost = [];
   const blob = (at, p) => {
     if (at in parent) {
       const out = run(["--literal-pathspecs", "ls-tree", "-z", "--full-tree", parent[at], "--", p]);
-      if (out === null) { lost.push("the merge's tree (git)"); return null; }
+      if (out === null) {
+        lost.push("the merge's tree (git)");
+        return null;
+      }
       if (out === "") return ABSENT;
       const m = out.match(/^\d{6} blob ([0-9a-f]{40})\t([^\0]*)\0$/u);
       return m && m[2] === p ? m[1] : null;
@@ -87,13 +130,19 @@ export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args 
     }
     const tree = trees.get(at);
     if (tree === null) return null;
-    const entry = tree.find(e => e?.path === p);
-    return entry === undefined ? ABSENT : entry.type === "blob" && typeof entry.sha === "string" ? entry.sha : null;
+    const entry = tree.find((e) => e?.path === p);
+    return entry === undefined
+      ? ABSENT
+      : entry.type === "blob" && typeof entry.sha === "string"
+        ? entry.sha
+        : null;
   };
   // (the merge base, as the host gives it, of the base branch now and the commit the design check names)
-  const base = sha => {
+  const base = (sha) => {
     const now = run(["rev-parse", "--verify", "--quiet", "HEAD^1"])?.trim();
-    const got = /^[0-9a-f]{40}$/u.test(now ?? "") ? gh(`repos/${repo}/compare/${now}...${sha}?per_page=1`)?.merge_base_commit?.sha : null;
+    const got = /^[0-9a-f]{40}$/u.test(now ?? "")
+      ? gh(`repos/${repo}/compare/${now}...${sha}?per_page=1`)?.merge_base_commit?.sha
+      : null;
     if (!/^[0-9a-f]{40}$/u.test(String(got))) lost.push("the design check's merge base");
     return /^[0-9a-f]{40}$/u.test(String(got)) ? got : null;
   };
@@ -101,9 +150,9 @@ export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args 
   return { paths, refused: [...new Set(lost)] };
 }
 
-
 // The pull request's number in the run of a pull request's event (GITHUB_REF refs/pull/<n>/merge), or null.
-export const numberOf = ref => String(ref ?? "").match(/^refs\/pull\/(\d{1,7})\/merge$/u)?.[1] ?? null;
+export const numberOf = (ref) =>
+  String(ref ?? "").match(/^refs\/pull\/(\d{1,7})\/merge$/u)?.[1] ?? null;
 
 // Of `pulls` merged ({ number, title, body, files }), those whose files ask the yes, each saying whether its description
 // quotes anything under "The owner's word", those that quote nothing first: the lines of the state report, every such
@@ -111,13 +160,18 @@ export const numberOf = ref => String(ref ?? "").match(/^refs\/pull\/(\d{1,7})\/
 // null where `pulls` could not be read.
 export function floorChanges(pulls) {
   if (pulls === null) return null;
-  const found = pulls.filter(p => p.files !== null && p.files.some(asks)), line = (p, how) => `- #${p.number} ${p.title}: ${p.files.filter(asks).join(", ")}; ${how}.`;
-  const unread = pulls.filter(p => p.files === null).length;
+  const found = pulls.filter((p) => p.files !== null && p.files.some(asks)),
+    line = (p, how) => `- #${p.number} ${p.title}: ${p.files.filter(asks).join(", ")}; ${how}.`;
+  const unread = pulls.filter((p) => p.files === null).length;
   return [
-    ...found.filter(p => quoted(p.body).length === 0).map(p => line(p, "no yes quoted")),
-    ...found.filter(p => quoted(p.body).length > 0).map(p => line(p, "a yes quoted")),
+    ...found.filter((p) => quoted(p.body).length === 0).map((p) => line(p, "no yes quoted")),
+    ...found.filter((p) => quoted(p.body).length > 0).map((p) => line(p, "a yes quoted")),
     ...(found.length ? [] : ["- None."]),
-    ...(unread ? [`- Not read: the files of ${unread} merged pull request${unread === 1 ? "" : "s"}, which the host did not give whole (gh).`] : []),
+    ...(unread
+      ? [
+          `- Not read: the files of ${unread} merged pull request${unread === 1 ? "" : "s"}, which the host did not give whole (gh).`,
+        ]
+      : []),
   ];
 }
 
@@ -125,30 +179,52 @@ export function floorChanges(pulls) {
 // away from, as the host gives them (a merge of any method, rebased ones too), null where they could not be listed.
 export function mergedFiles({ repo, from, to, list = mergedIn, gh = ghJson }) {
   try {
-    return list(repo, from, to).map(p => {
+    return list(repo, from, to).map((p) => {
       const files = [];
       for (let page = 1; page <= 30; page++) {
-        const one = /^\d{1,7}$/u.test(String(p.number)) ? gh(`repos/${repo}/pulls/${p.number}/files?per_page=100&page=${page}`) : null;
-        if (!Array.isArray(one)) return { number: p.number, title: p.title, body: p.body ?? "", files: null };
-        files.push(...one.flatMap(f => [f?.filename, f?.previous_filename]).filter(f => typeof f === "string"));
-        if (one.length < 100) return { number: p.number, title: p.title, body: p.body ?? "", files };
+        const one = /^\d{1,7}$/u.test(String(p.number))
+          ? gh(`repos/${repo}/pulls/${p.number}/files?per_page=100&page=${page}`)
+          : null;
+        if (!Array.isArray(one))
+          return { number: p.number, title: p.title, body: p.body ?? "", files: null };
+        files.push(
+          ...one
+            .flatMap((f) => [f?.filename, f?.previous_filename])
+            .filter((f) => typeof f === "string"),
+        );
+        if (one.length < 100)
+          return { number: p.number, title: p.title, body: p.body ?? "", files };
       }
       // (past the host's 3,000 files a list is cut short)
       return { number: p.number, title: p.title, body: p.body ?? "", files: null };
     });
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 // The command's run: its exit code, what it printed through `say`.
 export function main(args, say = console.log) {
-  const at = name => { const i = args.indexOf(name); return i === -1 ? null : args[i + 1] ?? null; };
-  const month = at("--month"), repo = at("--repo") ?? CORE;
+  const at = (name) => {
+    const i = args.indexOf(name);
+    return i === -1 ? null : (args[i + 1] ?? null);
+  };
+  const month = at("--month"),
+    repo = at("--repo") ?? CORE;
   if (!/^\d{4}-(0[1-9]|1[0-2])$/u.test(month ?? "") || !/^[\w.-]+\/[\w.-]+$/u.test(repo)) {
-    say(own`FAIL: the month or the repository is not given in its form. Mend: run node scripts/meaning-kept.mjs --month <YYYY-MM> [--repo <owner>/<name>]`);
+    say(
+      own`FAIL: the month or the repository is not given in its form. Mend: run node scripts/meaning-kept.mjs --month <YYYY-MM> [--repo <owner>/<name>]`,
+    );
     return 1;
   }
-  const lines = floorChanges(mergedFiles({ repo, from: `${month}-01T00:00:00Z`, to: `${after(month)}-01T00:00:00Z` }));
-  say((lines ?? [`- Not read: the pull requests merged in ${month} could not be listed (gh).`]).join("\n"));
+  const lines = floorChanges(
+    mergedFiles({ repo, from: `${month}-01T00:00:00Z`, to: `${after(month)}-01T00:00:00Z` }),
+  );
+  say(
+    (lines ?? [`- Not read: the pull requests merged in ${month} could not be listed (gh).`]).join(
+      "\n",
+    ),
+  );
   return 0;
 }
 

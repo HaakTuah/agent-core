@@ -16,7 +16,9 @@ const { spawn } = require("child_process");
 const [cwd, maxCalls, maxMs] = [process.argv[2], Number(process.argv[3]), Number(process.argv[4])];
 const GRACE = 1000;
 const FILLER = " It reads the numbers, adds them, and says what the total is in words.".repeat(60);
-let calls = 0, finished = false, exited = false;
+let calls = 0,
+  finished = false,
+  exited = false;
 
 const server = http.createServer((req, res) => {
   req.on("error", () => {});
@@ -36,15 +38,32 @@ function end(how) {
   finished = true;
   clearTimeout(timer);
   // (the whole group, where the program started others: a loop's own children asking on)
-  try { if (child && child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL"); else if (child) child.kill("SIGKILL"); } catch { /* gone already */ }
+  try {
+    if (child && child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
+    else if (child) child.kill("SIGKILL");
+  } catch {
+    /* gone already */
+  }
   process.stdout.write(`${JSON.stringify({ ended: how, calls })}\n`, () => process.exit(0));
 }
 
 server.listen(0, "127.0.0.1", () => {
-  const env = { PATH: process.env.PATH ?? "", MODEL_URL: `http://127.0.0.1:${server.address().port}/` };
-  child = spawn(process.execPath, ["src/cli.mjs", "--describe", "1", "2", "3"], { cwd, env, stdio: "ignore", detached: process.platform !== "win32" });
+  const env = {
+    PATH: process.env.PATH ?? "",
+    MODEL_URL: `http://127.0.0.1:${server.address().port}/`,
+  };
+  child = spawn(process.execPath, ["src/cli.mjs", "--describe", "1", "2", "3"], {
+    cwd,
+    env,
+    stdio: "ignore",
+    detached: process.platform !== "win32",
+  });
   child.on("error", () => end("failed"));
-  child.on("exit", () => { exited = true; clearTimeout(timer); timer = setTimeout(() => end("exit"), GRACE); });
+  child.on("exit", () => {
+    exited = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => end("exit"), GRACE);
+  });
   timer = setTimeout(() => end("time"), maxMs);
 });
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => end("failed"));

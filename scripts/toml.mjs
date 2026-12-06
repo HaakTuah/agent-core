@@ -17,7 +17,13 @@ import { loadSync, notInstalled, unreached } from "./packages.mjs";
 let toml;
 
 // (a key set as a plain property, never through a setter: "__proto__" is a key like any other)
-const put = (table, key, value) => Object.defineProperty(table, key, { value, enumerable: true, writable: true, configurable: true });
+const put = (table, key, value) =>
+  Object.defineProperty(table, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
 
 // (where the package could not be installed, the registry not answering or a copy's install failing, what the caller
 // reads did not run: thrown as its own kind, which the caller tells from a file that is no TOML; #654, point 4)
@@ -27,19 +33,33 @@ export function parseToml(text) {
   if (unreached("smol-toml")) throw new TomlUnreached(notInstalled("smol-toml"));
   // (a CRLF line end is read as LF, inside a string of several lines too, as the reader before the package read it;
   // where a CR stands alone anywhere, the text is left as it is, for the package to refuse: "\r\r\n" never becomes CRLF)
-  const raw = String(text), s = /\r(?!\n)/u.test(raw) ? raw : raw.replace(/\r\n/gu, "\n"), lost = quotesLost(s);
-  if (lost >= 0) throw parseFault("a string's line-ending backslash runs into its closing quotes, which the TOML package reads wrong", s, lost);
+  const raw = String(text),
+    s = /\r(?!\n)/u.test(raw) ? raw : raw.replace(/\r\n/gu, "\n"),
+    lost = quotesLost(s);
+  if (lost >= 0)
+    throw parseFault(
+      "a string's line-ending backslash runs into its closing quotes, which the TOML package reads wrong",
+      s,
+      lost,
+    );
   let read;
   toml ??= loadSync("smol-toml");
-  try { read = toml.parse(s, { integersAsBigInt: true, maxDepth: DEEPEST }); } catch (e) {
+  try {
+    read = toml.parse(s, { integersAsBigInt: true, maxDepth: DEEPEST });
+  } catch (e) {
     // (the package's own words, which quote nothing of the text, and its place: parseFault's form, guards.mjs; #1333)
     if (!(e instanceof toml.TomlError)) throw new SyntaxError("not valid TOML");
     const what = e.message.split("\n")[0].replace(/^Invalid TOML document: /u, "");
-    throw parseFault(/excessively nested/u.test(what) ? `a value nests deeper than ${DEEPEST}` : what, s, { line: e.line, col: e.column });
+    throw parseFault(
+      /excessively nested/u.test(what) ? `a value nests deeper than ${DEEPEST}` : what,
+      s,
+      { line: e.line, col: e.column },
+    );
   }
   const root = plain(read);
   // (the package counts its depth its own way: the whole is counted once more, as guards.mjs counts JSON)
-  if (tooDeep(root)) throw new SyntaxError(`the file nests deeper than ${DEEPEST} tables and arrays`);
+  if (tooDeep(root))
+    throw new SyntaxError(`the file nests deeper than ${DEEPEST} tables and arrays`);
   return root;
 }
 
@@ -50,9 +70,17 @@ export function parseToml(text) {
 // ends at its line, and the package reads them right. Each string and comment is passed in one walk.
 function quotesLost(s) {
   for (let i = 0; i < s.length;) {
-    if (s[i] === "#") { i = endOf(s, i, "\n", true, false); continue; }
-    if (s[i] !== '"' && s[i] !== "'") { i++; continue; }
-    const q = s[i], many = s.startsWith(q.repeat(3), i), from = i + (many ? 3 : 1);
+    if (s[i] === "#") {
+      i = endOf(s, i, "\n", true, false);
+      continue;
+    }
+    if (s[i] !== '"' && s[i] !== "'") {
+      i++;
+      continue;
+    }
+    const q = s[i],
+      many = s.startsWith(q.repeat(3), i),
+      from = i + (many ? 3 : 1);
     const at = endOf(s, from, many ? q.repeat(3) : q, !many, q === '"');
     let close = at + (many ? 3 : 1);
     while (many && s[close] === q && close - at < 5) close++;
@@ -76,7 +104,8 @@ function endOf(s, from, close, oneLine, escapes) {
 
 // Back from `at` over the blanks, a line break among them, to a backslash whose run is odd: its place, or -1.
 function backslashBefore(s, from, at) {
-  let k = at, broke = false;
+  let k = at,
+    broke = false;
   while (k > from && /[ \t\n]/u.test(s[k - 1])) broke = s[--k] === "\n" || broke;
   let run = 0;
   while (k - run > from && s[k - run - 1] === "\\") run++;
@@ -106,7 +135,16 @@ function plain(value) {
 // A whole number JavaScript holds exactly as a number; any other number, or a date, as TOML writes it.
 function scalar(v) {
   if (typeof v === "bigint") return Number.isSafeInteger(Number(v)) ? Number(v) : String(v);
-  if (typeof v === "number") return Number.isNaN(v) ? "nan" : v === Infinity ? "inf" : v === -Infinity ? "-inf" : Number.isInteger(v) ? v.toFixed(1) : String(v);
+  if (typeof v === "number")
+    return Number.isNaN(v)
+      ? "nan"
+      : v === Infinity
+        ? "inf"
+        : v === -Infinity
+          ? "-inf"
+          : Number.isInteger(v)
+            ? v.toFixed(1)
+            : String(v);
   if (v instanceof toml.TomlDate) return v.toISOString();
   return v;
 }

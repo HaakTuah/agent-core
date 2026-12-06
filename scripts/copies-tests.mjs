@@ -10,20 +10,25 @@ import { excludes } from "./copies-values.mjs";
 // The files of the config's "tests" that are among the code the check reads, from the files `ls` lists for its
 // pathspecs (a list of exclusions alone names none, where git would list every file).
 export const testFiles = (specs, code, ls) => {
-  const named = specs.filter(s => !excludes(s));
-  return named.length ? new Set(ls(specs).filter(f => code.has(f))) : new Set();
+  const named = specs.filter((s) => !excludes(s));
+  return named.length ? new Set(ls(specs).filter((f) => code.has(f))) : new Set();
 };
 
 // Whether a copy, by the files of its places, stands in a test and in a file that is none.
-export const ofTest = (files, tests) => files.some(f => tests.has(f)) && files.some(f => !tests.has(f));
+export const ofTest = (files, tests) =>
+  files.some((f) => tests.has(f)) && files.some((f) => !tests.has(f));
 
 export const KIND = "copy of product code in a test";
-export const MEND = "export the code from its product file and import it in the test, so that the test runs the code and not a copy of it";
+export const MEND =
+  "export the code from its product file and import it in the test, so that the test runs the code and not a copy of it";
 
 // The lines of each run's note for the old ones of this kind: a debt to work down, failing nothing. `show` says a place
 // to the log as the check does.
 export const standing = (copies, show) => {
   if (!copies.length) return [];
-  return [`note ${copies.length} old ${copies.length === 1 ? "copy" : "copies"} of product code ${copies.length === 1 ? "stands" : "stand"} in tests, listed in the baseline: ${MEND}`,
-    ...copies.slice(0, 10).map(c => `  ${show(c.places.join(" and "))}`), ...(copies.length > 10 ? [`  and ${copies.length - 10} more`] : [])];
+  return [
+    `note ${copies.length} old ${copies.length === 1 ? "copy" : "copies"} of product code ${copies.length === 1 ? "stands" : "stand"} in tests, listed in the baseline: ${MEND}`,
+    ...copies.slice(0, 10).map((c) => `  ${show(c.places.join(" and "))}`),
+    ...(copies.length > 10 ? [`  and ${copies.length - 10} more`] : []),
+  ];
 };

@@ -22,10 +22,14 @@ import { started } from "./started.mjs";
 guardProcess();
 
 // (a matcher Claude Code reads as every call)
-const everyCall = m => m === undefined || m === "" || m === "*";
+const everyCall = (m) => m === undefined || m === "" || m === "*";
 // (a command with the blanks and quotes at its end taken off, by a loop: an anchored pattern backtracks on a long run of
 // blanks, in time that grows as its square)
-const trimEnd = c => { let end = c.length; while (end > 0 && /['"\s]/u.test(c[end - 1])) end--; return c.slice(0, end); };
+const trimEnd = (c) => {
+  let end = c.length;
+  while (end > 0 && /['"\s]/u.test(c[end - 1])) end--;
+  return c.slice(0, end);
+};
 
 // The commands by which settings (the parsed file) run `script` (a file name under scripts/) at `event`, in a group
 // matched as `matcher` is or on every call, each command's last word `arg` where one is given; none where they run it
@@ -33,27 +37,64 @@ const trimEnd = c => { let end = c.length; while (end > 0 && /['"\s]/u.test(c[en
 export function commands(settings, event, matcher, script, arg = "") {
   const groups = settings?.hooks?.[event];
   if (!Array.isArray(groups) || typeof script !== "string" || !script) return [];
-  const named = new RegExp(`(?:^|[\\s'"/:])scripts/${script.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?=[\\s'"]|$)`, "u");
-  return groups.filter(g => (everyCall(g?.matcher) || g.matcher === matcher) && Array.isArray(g?.hooks)).flatMap(g => g.hooks
-    .filter(h => h?.type === "command" && typeof h.command === "string" && named.test(h.command)
-      && (!arg || trimEnd(h.command).split(/\s+/u).at(-1) === arg))
-    .map(h => h.command));
+  const named = new RegExp(
+    `(?:^|[\\s'"/:])scripts/${script.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?=[\\s'"]|$)`,
+    "u",
+  );
+  return groups
+    .filter((g) => (everyCall(g?.matcher) || g.matcher === matcher) && Array.isArray(g?.hooks))
+    .flatMap((g) =>
+      g.hooks
+        .filter(
+          (h) =>
+            h?.type === "command" &&
+            typeof h.command === "string" &&
+            named.test(h.command) &&
+            (!arg || trimEnd(h.command).split(/\s+/u).at(-1) === arg),
+        )
+        .map((h) => h.command),
+    );
 }
 
 if (started(import.meta.url)) {
   const [event, matcher, script, arg] = process.argv.slice(2);
   const project = process.env.CLAUDE_PROJECT_DIR || ".";
-  const parsed = read => { try { return JSON.parse(read() ?? "null"); } catch { return null; } };
-  const working = parsed(() => ownText(path.join(project, ".claude", "settings.json"), { root: project }));
+  const parsed = (read) => {
+    try {
+      return JSON.parse(read() ?? "null");
+    } catch {
+      return null;
+    }
+  };
+  const working = parsed(() =>
+    ownText(path.join(project, ".claude", "settings.json"), { root: project }),
+  );
   // (main's copy, by git through the one guarded entry, as the hooks' other calls are; none where main or the file is
   // missing, where the repository's own settings stop git, or where it is not yet fetched in a partial clone, since
   // fetching it would run the repository's own settings and wait on the network)
   const main = parsed(() => {
-    const r = gitSync(["--no-optional-locks", "--no-replace-objects", "show", "refs/remotes/origin/main:.claude/settings.json"], { cwd: project, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
+    const r = gitSync(
+      [
+        "--no-optional-locks",
+        "--no-replace-objects",
+        "show",
+        "refs/remotes/origin/main:.claude/settings.json",
+      ],
+      {
+        cwd: project,
+        encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "ignore"],
+        env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+      },
+    );
     return r.status === 0 ? r.stdout : null;
   });
   // (a command the working tree runs steps the hook aside only where main runs the very same one, so the hook Claude
   // Code loads is a reviewed one, never a working tree's that only names the script)
   const reviewed = new Set(commands(main, event, matcher, script, arg));
-  process.exitCode = event && matcher && commands(working, event, matcher, script, arg).some(c => reviewed.has(c)) ? 0 : 1;
+  process.exitCode =
+    event && matcher && commands(working, event, matcher, script, arg).some((c) => reviewed.has(c))
+      ? 0
+      : 1;
 }

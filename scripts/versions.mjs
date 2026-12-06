@@ -24,40 +24,70 @@ const DAY = 864e5;
 const STABLE = /^(\d{1,9})\.(\d{1,9})(?:\.(\d{1,9}))?$/;
 // A package's name as its registry spells it, and where a release of it is shown; the first, npm, is the default.
 const REGISTRIES = {
-  npm: { name: /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/, page: (n, v) => `https://www.npmjs.com/package/${n}/v/${v}` },
-  pypi: { name: /^[A-Za-z0-9]([\w.-]*[A-Za-z0-9])?$/, page: (n, v) => `https://pypi.org/project/${n}/${v}/` },
+  npm: {
+    name: /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/,
+    page: (n, v) => `https://www.npmjs.com/package/${n}/v/${v}`,
+  },
+  pypi: {
+    name: /^[A-Za-z0-9]([\w.-]*[A-Za-z0-9])?$/,
+    page: (n, v) => `https://pypi.org/project/${n}/${v}/`,
+  },
 };
 // The one place an entry's registry is decided.
-const registryOf = e => {
+const registryOf = (e) => {
   const key = e.registry ?? Object.keys(REGISTRIES)[0];
-  if (typeof key !== "string" || !Object.hasOwn(REGISTRIES, key)) throw new Error(`${e.name}: no registry ${key}`);
+  if (typeof key !== "string" || !Object.hasOwn(REGISTRIES, key))
+    throw new Error(`${e.name}: no registry ${key}`);
   return key;
 };
-const registry = e => REGISTRIES[registryOf(e)];
+const registry = (e) => REGISTRIES[registryOf(e)];
 
 // Each entry with the version its file holds now: exactly one, or it throws (a pattern that no longer finds it, an
 // entry without its wait or its "how", or a file outside the project).
 export function current(entries, root) {
-  return entries.map(e => {
-    if (!registry(e).name.test(e.name ?? "")) throw new Error(`${e.name}: not a name its registry takes`);
-    if (!Number.isInteger(e.days) || e.days < 7 || typeof e.how !== "string" || !e.how.trim()) throw new Error(`${e.name}: needs "days" (7 or more, floor rule 7) and "how"`);
+  return entries.map((e) => {
+    if (!registry(e).name.test(e.name ?? ""))
+      throw new Error(`${e.name}: not a name its registry takes`);
+    if (!Number.isInteger(e.days) || e.days < 7 || typeof e.how !== "string" || !e.how.trim())
+      throw new Error(`${e.name}: needs "days" (7 or more, floor rule 7) and "how"`);
     let text;
-    try { text = readOwn(path.join(root, e.file), { root }); } catch (err) {
-      throw err.code === "ENOTOWN" ? new Error(`${e.name}: ${e.file} is outside the project, or no regular file of at most a mebibyte`) : err;
+    try {
+      text = readOwn(path.join(root, e.file), { root });
+    } catch (err) {
+      throw err.code === "ENOTOWN"
+        ? new Error(
+            `${e.name}: ${e.file} is outside the project, or no regular file of at most a mebibyte`,
+          )
+        : err;
     }
-    const found = new Set([...text.matchAll(new RegExp(e.pattern, "g"))].map(m => m[1]));
-    if (found.size !== 1) throw new Error(`${e.name}: ${e.file} holds ${found.size ? [...found].join(", ") : "no version"} by ${e.pattern}, not one`);
+    const found = new Set([...text.matchAll(new RegExp(e.pattern, "g"))].map((m) => m[1]));
+    if (found.size !== 1)
+      throw new Error(
+        `${e.name}: ${e.file} holds ${found.size ? [...found].join(", ") : "no version"} by ${e.pattern}, not one`,
+      );
     return { ...e, version: [...found][0] };
   });
 }
 
 // The newest stable release published at least `days` before `now` (and of the same major, if asked), from the
 // registry's release times ({ version: ISO date }); null if none.
-const parts = v => v.match(STABLE).slice(1).map(x => Number(x ?? 0));
-export const later = (a, b) => { const x = parts(a), y = parts(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+const parts = (v) =>
+  v
+    .match(STABLE)
+    .slice(1)
+    .map((x) => Number(x ?? 0));
+export const later = (a, b) => {
+  const x = parts(a),
+    y = parts(b);
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+};
 export function newest(times, { days, sameMajor, version }, now) {
-  const ok = Object.keys(times).filter(v => STABLE.test(v) && now - Date.parse(times[v]) >= days * DAY
-    && (!sameMajor || parts(v)[0] === parts(version)[0]));
+  const ok = Object.keys(times).filter(
+    (v) =>
+      STABLE.test(v) &&
+      now - Date.parse(times[v]) >= days * DAY &&
+      (!sameMajor || parts(v)[0] === parts(version)[0]),
+  );
   return ok.sort(later).pop() || null;
 }
 
@@ -66,11 +96,15 @@ export function newest(times, { days, sameMajor, version }, now) {
 // so a change to PyPI's answer is never read as "up to date".
 export function pypiTimes(json) {
   const releases = json?.releases;
-  if (!releases || typeof releases !== "object" || !Object.keys(releases).length) throw new Error("PyPI's answer lists no releases");
+  if (!releases || typeof releases !== "object" || !Object.keys(releases).length)
+    throw new Error("PyPI's answer lists no releases");
   const out = {};
   for (const [v, files] of Object.entries(releases)) {
-    const up = (Array.isArray(files) ? files : []).filter(f => !f?.yanked).map(f => f?.upload_time_iso_8601)
-      .filter(u => typeof u === "string").sort();
+    const up = (Array.isArray(files) ? files : [])
+      .filter((f) => !f?.yanked)
+      .map((f) => f?.upload_time_iso_8601)
+      .filter((u) => typeof u === "string")
+      .sort();
     if (up.length) out[v] = up[0];
   }
   if (!Object.keys(out).length) throw new Error("PyPI's answer dates no release");
@@ -88,10 +122,17 @@ async function times(e) {
 // shell starts, so there the name reaches a shell: it must be a plain word that no program reads as an option, or
 // nothing is started.
 export function npmView(name, platform = process.platform) {
-  if (typeof name !== "string" || !/^[@a-z0-9][\w@./-]*$/i.test(name)) throw new Error(`${name}: no plain word, so it is given to no shell`);
+  if (typeof name !== "string" || !/^[@a-z0-9][\w@./-]*$/i.test(name))
+    throw new Error(`${name}: no plain word, so it is given to no shell`);
   return platform === "win32"
-    ? execFileSync("cmd.exe", ["/d", "/s", "/c", `npm view ${name} time --json`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
-    : execFileSync("npm", ["view", name, "time", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    ? execFileSync("cmd.exe", ["/d", "/s", "/c", `npm view ${name} time --json`], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      })
+    : execFileSync("npm", ["view", name, "time", "--json"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
 }
 // What an issue says for an entry behind: the Feature request template's headings (.github/ISSUE_TEMPLATE/).
 export const issue = (e, to, config) => ({
@@ -100,24 +141,41 @@ export const issue = (e, to, config) => ({
   body: [
     "**Is your feature request related to a problem? Please describe.**",
     `${e.name} is pinned at ${e.version} in \`${e.file}\`, and ${to} has been out for at least ${e.days} days. Dependabot cannot see it, so the monthly version check (\`${config}\`) opened this.`,
-    "", "**Describe the solution you'd like**", e.how,
-    "", "**Describe alternatives you've considered**", "Staying on the pinned version, if the release notes show nothing worth the change.",
-    "", "**Why it matters, and a rough cost**", "Fixes and security updates arrive; a small PR, with floor rule 7's checks and the licence audited again (floor rule 10).",
-    "", "**Additional context**", `Newest stable release: ${registry(e).page(e.name, to)}`,
-    "", "---", "_Opened by the monthly version check (the core's `.github/workflows/versions.yml`)._",
+    "",
+    "**Describe the solution you'd like**",
+    e.how,
+    "",
+    "**Describe alternatives you've considered**",
+    "Staying on the pinned version, if the release notes show nothing worth the change.",
+    "",
+    "**Why it matters, and a rough cost**",
+    "Fixes and security updates arrive; a small PR, with floor rule 7's checks and the licence audited again (floor rule 10).",
+    "",
+    "**Additional context**",
+    `Newest stable release: ${registry(e).page(e.name, to)}`,
+    "",
+    "---",
+    "_Opened by the monthly version check (the core's `.github/workflows/versions.yml`)._",
   ].join("\n"),
 });
 
 if (started(import.meta.url)) {
   const config = process.argv[2];
-  if (!config) { console.error("FAIL: name the config: node <core>/scripts/versions.mjs <config> [--issues]"); process.exit(1); }
+  if (!config) {
+    console.error("FAIL: name the config: node <core>/scripts/versions.mjs <config> [--issues]");
+    process.exit(1);
+  }
   const { entries } = parseBounded(readOwn(config, { root: path.dirname(config) }));
   const root = gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-  const now = Date.now(), behind = [];
+  const now = Date.now(),
+    behind = [];
   for (const e of current(entries, root)) {
     const to = newest(await times(e), e, now);
     if (to && later(to, e.version) > 0) behind.push(issue(e, to, config));
-    if (!process.argv.includes("--issues")) console.log(`${e.name}: ${e.version} in ${e.file}; newest at least ${e.days} days old: ${to}${to && later(to, e.version) > 0 ? " (behind)" : ""}`);
+    if (!process.argv.includes("--issues"))
+      console.log(
+        `${e.name}: ${e.version} in ${e.file}; newest at least ${e.days} days old: ${to}${to && later(to, e.version) > 0 ? " (behind)" : ""}`,
+      );
   }
   if (process.argv.includes("--issues")) console.log(JSON.stringify(behind));
 }

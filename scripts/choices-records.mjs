@@ -18,53 +18,93 @@ export const KIT = "docs/choices.md";
 // The line of a records file that names the folder its records stand in, a file each, read in the order of their names
 // (core-changes/holders.md, "A record pull requests add to is a folder of one file per entry"; #870): the folder is a plain path
 // from the project's root.
-export const POINTER = /^Its records stand in `([\w][\w.-]*(?:\/[\w][\w.-]*)*)\/`, a file each, read in the order of their names\.$/u;
+export const POINTER =
+  /^Its records stand in `([\w][\w.-]*(?:\/[\w][\w.-]*)*)\/`, a file each, read in the order of their names\.$/u;
 // The records file's text with each line POINTER reads replaced by the records `partsOf(folder)` gives (their texts), a
 // blank line between; a folder a second line names again is read once.
-export const wholeOf = (text, partsOf) => { const seen = new Set(); return String(text).split("\n").map(line => { const m = POINTER.exec(line.replace(/\r$/u, "")); if (!m) return line; if (seen.has(m[1])) return ""; seen.add(m[1]); return partsOf(m[1]).join("\n\n"); }).join("\n"); };
-const trimmed = text => text.replace(/\r?\n$/u, "");
+export const wholeOf = (text, partsOf) => {
+  const seen = new Set();
+  return String(text)
+    .split("\n")
+    .map((line) => {
+      const m = POINTER.exec(line.replace(/\r$/u, ""));
+      if (!m) return line;
+      if (seen.has(m[1])) return "";
+      seen.add(m[1]);
+      return partsOf(m[1]).join("\n\n");
+    })
+    .join("\n");
+};
+const trimmed = (text) => text.replace(/\r?\n$/u, "");
 // The records of one folder, in the order of the files' names: the texts `read(name)` gives of those of `names` that end
 // ".md", each without its last line ending (the one place the order and the trim stand, for the disk, a commit and a
 // project's files alike).
-export const inFolder = (names, read) => names.filter(n => n.endsWith(".md")).sort().map(n => trimmed(String(read(n) ?? "")));
+export const inFolder = (names, read) =>
+  names
+    .filter((n) => n.endsWith(".md"))
+    .sort()
+    .map((n) => trimmed(String(read(n) ?? "")));
 
 // Whether `name` is a plain path inside the project (a name a slot may give; outline.mjs reads it as well).
-export const plainPath = name => /^[\w][\w.-]*(\/[\w][\w.-]*)*$/u.test(name);
+export const plainPath = (name) => /^[\w][\w.-]*(\/[\w][\w.-]*)*$/u.test(name);
 
 // The path a project's rules name for its *choice records* (the manifest's row, or a line of the core's AGENTS.md that
 // gives the slot), else KIT; null where the name is no plain path inside the project.
 export function where(rules) {
-  const named = /\*choice records\*\s*(?:\|\s*|:\s*)`([^`\n]+)`/u.exec(String(rules ?? ""))?.[1] ?? KIT;
+  const named =
+    /\*choice records\*\s*(?:\|\s*|:\s*)`([^`\n]+)`/u.exec(String(rules ?? ""))?.[1] ?? KIT;
   return plainPath(named) ? named : null;
 }
 
 // (control characters, and those that reorder or hide text, so a name reads as its bytes)
-export const plain = text => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ").trim().slice(0, 120);
+export const plain = (text) =>
+  String(text ?? "")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, " ")
+    .trim()
+    .slice(0, 120);
 
 // The measures a line "Trips when:" may name, each [what it counts, how it is read from the dose's reading]: numbers
 // the shape check reads on every run (shape.mjs, survey()), never a command.
 export const MEASURES = {
-  files: ["files of code the shape check reads", r => r.found.read.files],
-  functions: ["functions it reads", r => r.found.read.functions],
-  imports: ["imports it reads", r => r.found.read.imports],
-  listed: ["old breaches its baseline lists", r => r.listed],
-  debt: ["the share of what it reads that its baseline lists, in percent", r => (r.read > 0 ? 100 * r.listed / r.read : 0)],
-  cycles: ["imports that lie on a cycle between files", r => [...r.found.entries.keys()].filter(id => id.startsWith("cycle: ")).length],
-  unnamed: ["files of code that lie in no system", r => r.found.read.unnamed],
+  files: ["files of code the shape check reads", (r) => r.found.read.files],
+  functions: ["functions it reads", (r) => r.found.read.functions],
+  imports: ["imports it reads", (r) => r.found.read.imports],
+  listed: ["old breaches its baseline lists", (r) => r.listed],
+  debt: [
+    "the share of what it reads that its baseline lists, in percent",
+    (r) => (r.read > 0 ? (100 * r.listed) / r.read : 0),
+  ],
+  cycles: [
+    "imports that lie on a cycle between files",
+    (r) => [...r.found.entries.keys()].filter((id) => id.startsWith("cycle: ")).length,
+  ],
+  unnamed: ["files of code that lie in no system", (r) => r.found.read.unnamed],
 };
-export const OPS = { ">": (a, b) => a > b, ">=": (a, b) => a >= b, "<": (a, b) => a < b, "<=": (a, b) => a <= b };
+export const OPS = {
+  ">": (a, b) => a > b,
+  ">=": (a, b) => a >= b,
+  "<": (a, b) => a < b,
+  "<=": (a, b) => a <= b,
+};
 const CONDITION = /^([a-z]+) *(>=|<=|>|<) *(\d{1,9}(?:\.\d{1,3})?)$/u;
-const measured = said => { const m = CONDITION.exec(said); return m && Object.hasOwn(MEASURES, m[1]) ? { measure: m[1], op: m[2], limit: Number(m[3]) } : null; };
-
+const measured = (said) => {
+  const m = CONDITION.exec(said);
+  return m && Object.hasOwn(MEASURES, m[1])
+    ? { measure: m[1], op: m[2], limit: Number(m[3]) }
+    : null;
+};
 
 // A record's line "Trips when:": the conditions it names that the look reads, and, quoted, what else it holds in
 // backticks, or the line itself where it holds none.
 function tripsOf(body) {
   const line = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Trips when:(?:\*\*)?(.*)$/mu.exec(body)?.[1];
   if (line === undefined) return { conditions: [], unknown: [] };
-  const said = [...line.matchAll(/`([^`\n]*)`/gu)].map(m => m[1].trim());
+  const said = [...line.matchAll(/`([^`\n]*)`/gu)].map((m) => m[1].trim());
   if (!said.length) return { conditions: [], unknown: [line.trim()] };
-  return { conditions: said.map(measured).filter(Boolean), unknown: said.filter(c => !measured(c)) };
+  return {
+    conditions: said.map(measured).filter(Boolean),
+    unknown: said.filter((c) => !measured(c)),
+  };
 }
 
 // The lines a record is argued on (tasks/choices.md, "A choice that is hard to undo gets a record"; #515): the
@@ -77,13 +117,20 @@ export const ARGUED = ["Looked for:", "The blind pick:", "The judgment:"];
 // owner/repo#12, or an address under /issues/) or says "none" and nothing more.
 export const UNREAD = "The core cannot read:";
 export const STACK = /\bstacks?\b/iu;
-const closesGaps = body => {
-  const last = body.split("\n").filter(l => l.trim()).at(-1) ?? "";
+const closesGaps = (body) => {
+  const last =
+    body
+      .split("\n")
+      .filter((l) => l.trim())
+      .at(-1) ?? "";
   const said = new RegExp(`${labelled(UNREAD)}(\\S.*)$`, "u").exec(last)?.[1].trim();
   return !!said && (/^["`*]*none["`*]*\.?$/iu.test(said) || /(?:#|\/issues\/)\d+\b/u.test(said));
 };
 // (the label bold whole, or plain and not followed by the bold's close, then content: an empty bold label is none)
-const labelled = label => { const l = label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"); return `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*${l}\\*\\*|${l}(?!\\*))[ \\t]*`; };
+const labelled = (label) => {
+  const l = label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*${l}\\*\\*|${l}(?!\\*))[ \\t]*`;
+};
 const opens = (body, label) => new RegExp(`${labelled(label)}\\S`, "mu").test(body);
 
 // The heading's end of the record of what a project would be built on today (tasks/moves.md, "What the project would
@@ -99,14 +146,30 @@ export const TODAY = /judged again as if written today\s*$/u;
 export function parse(text) {
   const t = String(text ?? "").replace(/\r\n/gu, "\n");
   const heads = [...t.matchAll(/^## Choice: (.+)$/gmu)];
-  const records = heads.map((m, i) => {
-    const body = t.slice(m.index + m[0].length, i + 1 < heads.length ? heads[i + 1].index : t.length).split(/^#{1,2} /mu)[0];
-    return { name: plain(m[1]), today: TODAY.test(m[1]), sign: opens(body, "Reopens it:"), lacks: ARGUED.filter(label => !opens(body, label)),
-      gaps: !STACK.test(m[1]) || closesGaps(body),
-      stood: opens(body, "Stood before:"), suggestion: new RegExp(`${labelled("The suggestion:")}(#\\d+)\\b`, "mu").exec(body)?.[1] ?? null, ...tripsOf(body) };
-  }).filter(r => !r.name.startsWith("FILL IN:"));
+  const records = heads
+    .map((m, i) => {
+      const body = t
+        .slice(m.index + m[0].length, i + 1 < heads.length ? heads[i + 1].index : t.length)
+        .split(/^#{1,2} /mu)[0];
+      return {
+        name: plain(m[1]),
+        today: TODAY.test(m[1]),
+        sign: opens(body, "Reopens it:"),
+        lacks: ARGUED.filter((label) => !opens(body, label)),
+        gaps: !STACK.test(m[1]) || closesGaps(body),
+        stood: opens(body, "Stood before:"),
+        suggestion:
+          new RegExp(`${labelled("The suggestion:")}(#\\d+)\\b`, "mu").exec(body)?.[1] ?? null,
+        ...tripsOf(body),
+      };
+    })
+    .filter((r) => !r.name.startsWith("FILL IN:"));
   const read = /^(?:\*\*)?Read whole:(?:\*\*)?[ \t]*(\d{4}-\d\d-\d\d)\b/mu.exec(t)?.[1] ?? null;
-  return { records, read: read && Number.isFinite(Date.parse(`${read}T00:00:00Z`)) ? read : null, open: (t.match(/FILL IN:/gu) ?? []).length };
+  return {
+    records,
+    read: read && Number.isFinite(Date.parse(`${read}T00:00:00Z`)) ? read : null,
+    open: (t.match(/FILL IN:/gu) ?? []).length,
+  };
 }
 
 // The most a records file is read to: a handful of records a year is a few KB.
@@ -117,32 +180,52 @@ export const MOST = 256 * 1024;
 // folder on its way or at a folder a line POINTER names, and no file past MOST is read, nor a folder's whole past it.
 export function records(rules, root = ".") {
   const file = where(rules);
-  if (!file) return { file: null, unread: "the *choice records* named in the rules is no plain path inside the project" };
+  if (!file)
+    return {
+      file: null,
+      unread: "the *choice records* named in the rules is no plain path inside the project",
+    };
   const parts = file.split("/");
   for (let i = 1; i <= parts.length; i++) {
     let stat;
-    try { stat = fs.lstatSync(path.join(root, ...parts.slice(0, i))); } catch { return { file, text: null }; }
-    if (stat.isSymbolicLink()) return { file, unread: `${file} is no regular file (a link stands on its way)` };
-    if (i === parts.length && !stat.isFile()) return { file, unread: `${file} is no regular file (a folder)` };
-    if (i === parts.length && stat.size > MOST) return { file, unread: `${file} is past ${MOST} bytes` };
+    try {
+      stat = fs.lstatSync(path.join(root, ...parts.slice(0, i)));
+    } catch {
+      return { file, text: null };
+    }
+    if (stat.isSymbolicLink())
+      return { file, unread: `${file} is no regular file (a link stands on its way)` };
+    if (i === parts.length && !stat.isFile())
+      return { file, unread: `${file} is no regular file (a folder)` };
+    if (i === parts.length && stat.size > MOST)
+      return { file, unread: `${file} is past ${MOST} bytes` };
   }
-  let text = ownText(path.join(root, file), { root, bound: MOST, linked: false }), unread = null;
+  let text = ownText(path.join(root, file), { root, bound: MOST, linked: false }),
+    unread = null;
   if (text === null) return { file, unread: `${file} could not be read` };
   let total = Buffer.byteLength(text);
-  text = wholeOf(text, folder => {
+  text = wholeOf(text, (folder) => {
     const at = folder.split("/");
     try {
       for (let i = 1; i <= at.length; i++) {
         const stat = fs.lstatSync(path.join(root, ...at.slice(0, i)));
-        if (stat.isSymbolicLink() || (i === at.length && !stat.isDirectory())) throw new Error("no plain folder");
+        if (stat.isSymbolicLink() || (i === at.length && !stat.isDirectory()))
+          throw new Error("no plain folder");
       }
-      const names = fs.readdirSync(path.join(root, folder), { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name);
-      return inFolder(names, name => {
-        if ((total += fs.statSync(path.join(root, folder, name)).size) > MOST) throw new RangeError("past");
+      const names = fs
+        .readdirSync(path.join(root, folder), { withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => e.name);
+      return inFolder(names, (name) => {
+        if ((total += fs.statSync(path.join(root, folder, name)).size) > MOST)
+          throw new RangeError("past");
         return readOwn(path.join(root, folder, name), { root, bound: MOST });
       });
     } catch (e) {
-      unread ??= e instanceof RangeError ? `${file} with ${folder}/ is past ${MOST} bytes` : `${folder}/ is no plain folder, or could not be read (a link, or none, stands on its way)`;
+      unread ??=
+        e instanceof RangeError
+          ? `${file} with ${folder}/ is past ${MOST} bytes`
+          : `${folder}/ is no plain folder, or could not be read (a link, or none, stands on its way)`;
       return [];
     }
   });

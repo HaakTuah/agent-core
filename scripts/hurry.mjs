@@ -42,28 +42,60 @@ export class Late extends Error {}
  *  request leaves as it was is past it on its own;
  *  `first(paths)` gives the changed ones first, in the order given, then the rest; `timed(file, read)` runs `read` and,
  *  where the changed files read so far have taken past `ms`, or the run since the watch began past `all`, fails. */
-export function hurry({ files, ms = SPENT_MS, characters = CHARACTERS, all = ALL_MS, now = Date.now }) {
+export function hurry({
+  files,
+  ms = SPENT_MS,
+  characters = CHARACTERS,
+  all = ALL_MS,
+  now = Date.now,
+}) {
   let spent = 0;
   const began = now();
-  const whole = () => { const took = now() - began; if (took > all) throw new Late(`reading the project's files of code and linking them took ${took} ms, past the ${all} ms the selection allows, so what each reaches cannot be told in time`); };
+  const whole = () => {
+    const took = now() - began;
+    if (took > all)
+      throw new Late(
+        `reading the project's files of code and linking them took ${took} ms, past the ${all} ms the selection allows, so what each reaches cannot be told in time`,
+      );
+  };
   return {
     // A check, called as the files are linked and the links followed, that fails once that has taken past `ms` since this
     // was asked, or the run past `all` since the watch began.
     pace(ms = LINKS_MS) {
       const from = now();
-      return () => { const took = now() - from; if (took > ms) throw new Late(`linking the files and following the links from the tests took ${took} ms, past the ${ms} ms the selection allows, so what each reaches cannot be told in time`); whole(); };
+      return () => {
+        const took = now() - from;
+        if (took > ms)
+          throw new Late(
+            `linking the files and following the links from the tests took ${took} ms, past the ${ms} ms the selection allows, so what each reaches cannot be told in time`,
+          );
+        whole();
+      };
     },
     size(texts, code = []) {
-      const n = Object.entries(texts).reduce((sum, [file, text]) => sum + (files.has(file) ? text.length : 0), 0);
-      if (n > characters) throw new Late(`the changed files hold ${n.toLocaleString("en")} characters, past the ${characters.toLocaleString("en")} the selection reads, so what each reaches cannot be told in time`);
-      const large = code.find(file => !files.has(file) && texts[file].length > characters);
-      if (large !== undefined) throw new Late(`${large}, a file of code the pull request leaves as it was, holds ${texts[large].length.toLocaleString("en")} characters, past the ${characters.toLocaleString("en")} the selection reads of one file, so what each reaches cannot be told in time`);
+      const n = Object.entries(texts).reduce(
+        (sum, [file, text]) => sum + (files.has(file) ? text.length : 0),
+        0,
+      );
+      if (n > characters)
+        throw new Late(
+          `the changed files hold ${n.toLocaleString("en")} characters, past the ${characters.toLocaleString("en")} the selection reads, so what each reaches cannot be told in time`,
+        );
+      const large = code.find((file) => !files.has(file) && texts[file].length > characters);
+      if (large !== undefined)
+        throw new Late(
+          `${large}, a file of code the pull request leaves as it was, holds ${texts[large].length.toLocaleString("en")} characters, past the ${characters.toLocaleString("en")} the selection reads of one file, so what each reaches cannot be told in time`,
+        );
     },
-    first: paths => [...paths.filter(f => files.has(f)), ...paths.filter(f => !files.has(f))],
+    first: (paths) => [...paths.filter((f) => files.has(f)), ...paths.filter((f) => !files.has(f))],
     timed(file, read) {
-      const from = now(), out = read();
+      const from = now(),
+        out = read();
       if (files.has(file)) spent += now() - from;
-      if (spent > ms) throw new Late(`reading the changed files of code took ${spent} ms, past the ${ms} ms the selection allows, so what each reaches cannot be told in time`);
+      if (spent > ms)
+        throw new Late(
+          `reading the changed files of code took ${spent} ms, past the ${ms} ms the selection allows, so what each reaches cannot be told in time`,
+        );
       whole();
       return out;
     },

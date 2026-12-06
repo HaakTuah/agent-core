@@ -17,11 +17,24 @@ import { guardProcess } from "./revision.mjs";
 guardProcess();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const STAGE_FILES = fs.readdirSync(path.join(HERE, "stages")).filter(f => f.endsWith(".mjs")).sort();
-const STEP_FILES = fs.readdirSync(path.join(HERE, "steps")).filter(f => f.endsWith(".mjs")).sort();
+export const STAGE_FILES = fs
+  .readdirSync(path.join(HERE, "stages"))
+  .filter((f) => f.endsWith(".mjs"))
+  .sort();
+const STEP_FILES = fs
+  .readdirSync(path.join(HERE, "steps"))
+  .filter((f) => f.endsWith(".mjs"))
+  .sort();
 
-const loaded = await Promise.all(STEP_FILES.filter(f => STAGE_FILES.includes(f)).map(async f => ({
-  lead: STEPS[STEP_FILES.indexOf(f)].lead,
-  stage: (await import(pathToFileURL(path.join(HERE, "stages", f)).href)).default,
-})));
-export const STAGES = Object.fromEntries([...loaded.filter(s => !s.stage.last), ...loaded.filter(s => s.stage.last)].map(s => [s.lead, s.stage]));
+const loaded = await Promise.all(
+  STEP_FILES.filter((f) => STAGE_FILES.includes(f)).map(async (f) => ({
+    lead: STEPS[STEP_FILES.indexOf(f)].lead,
+    stage: (await import(pathToFileURL(path.join(HERE, "stages", f)).href)).default,
+  })),
+);
+export const STAGES = Object.fromEntries(
+  [...loaded.filter((s) => !s.stage.last), ...loaded.filter((s) => s.stage.last)].map((s) => [
+    s.lead,
+    s.stage,
+  ]),
+);

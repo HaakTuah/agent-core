@@ -38,7 +38,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { closes, entryFaults, entryOf, isFeature, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
+import {
+  closes,
+  entryFaults,
+  entryOf,
+  isFeature,
+  queueAt,
+  readItem,
+  shown,
+  takesIt,
+  ownerAt,
+} from "./done-when.mjs";
 import { KIND, MOST } from "./pr-bugs.mjs";
 import { baseOf, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
@@ -59,21 +69,41 @@ const BUGS = /^#\d{1,9}(?: #\d{1,9})*$/u;
 
 // Whether a "Done when" entry (done-when.mjs's entryOf) names a test as the proof of one of its lines: a test written
 // first and seen to fail, which a run on the base shows.
-export const testFirst = e => Boolean(e?.lines?.some(l => /^a test\b/iu.test(l.proof ?? "")));
+export const testFirst = (e) => Boolean(e?.lines?.some((l) => /^a test\b/iu.test(l.proof ?? "")));
 
 // { bugs, features, notes, mends } of a description `body`, `read(item)` giving an issue as done-when.mjs's readItem
 // does ({ labels, body }, { limited }, or null): `bugs` the issues it closes labelled `bug` (where `asks.bugs`), and
 // `features` the feature's issues it closes whose "Done when" names a test as a proof (where `asks.features`), the
 // issue's entry read where it is in the form, else the description's.
 export function bugsOf({ body, read, asks = { bugs: true, features: true } }) {
-  const items = closes(body), notes = [], mends = [], bugs = [], features = [], mine = entryOf(body);
-  if (items.length > MOST) return { bugs, features, notes, mends: [own`this pull request closes ${items.length} issues, more than the ${MOST} this check reads for a bug or a feature's test written first. Mend: split it into pull requests that each close ${MOST} or fewer (tasks/bugs.md)`] };
+  const items = closes(body),
+    notes = [],
+    mends = [],
+    bugs = [],
+    features = [],
+    mine = entryOf(body);
+  if (items.length > MOST)
+    return {
+      bugs,
+      features,
+      notes,
+      mends: [
+        own`this pull request closes ${items.length} issues, more than the ${MOST} this check reads for a bug or a feature's test written first. Mend: split it into pull requests that each close ${MOST} or fewer (tasks/bugs.md)`,
+      ],
+    };
   for (const item of items) {
     const got = read(item);
-    if (got?.limited) mends.push(own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (tasks/bugs.md)`);
-    else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug, or a feature whose proof is a test written first, is not asked`);
-    else if ((got.labels ?? []).includes(KIND)) { if (asks.bugs) bugs.push(item); }
-    else if (asks.features && isFeature(got)) {
+    if (got?.limited)
+      mends.push(
+        own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (tasks/bugs.md)`,
+      );
+    else if (!got)
+      notes.push(
+        `${shown(item)} could not be read, so whether it is a bug, or a feature whose proof is a test written first, is not asked`,
+      );
+    else if ((got.labels ?? []).includes(KIND)) {
+      if (asks.bugs) bugs.push(item);
+    } else if (asks.features && isFeature(got)) {
       const e = entryOf(got.body);
       if (testFirst(e && !entryFaults(e, item).length ? e : mine)) features.push(item);
     }
@@ -85,9 +115,14 @@ export function bugsOf({ body, read, asks = { bugs: true, features: true } }) {
 // those node runs by themselves, `left` the rest, `why` where none is run because the tests have another runner.
 export function runnable(files, packageJson) {
   const runner = testRunner(packageJson);
-  if (runner !== null && runner !== "node") return { run: [], left: files, why: `its tests run by \`${plain(runner)}\` (the test script of package.json at the base), and this check runs only tests node runs by themselves` };
-  const run = files.filter(f => NODE_RUNS.includes(path.extname(f).toLowerCase()));
-  return { run, left: files.filter(f => !run.includes(f)), why: null };
+  if (runner !== null && runner !== "node")
+    return {
+      run: [],
+      left: files,
+      why: `its tests run by \`${plain(runner)}\` (the test script of package.json at the base), and this check runs only tests node runs by themselves`,
+    };
+  const run = files.filter((f) => NODE_RUNS.includes(path.extname(f).toLowerCase()));
+  return { run, left: files.filter((f) => !run.includes(f)), why: null };
 }
 
 // Why this check reads nothing in a project, or null where it runs something: its base's package.json (`packageJson`, its
@@ -97,25 +132,42 @@ export function runnable(files, packageJson) {
 export function readsNone(packageJson, tests) {
   const { run: runs, why } = runnable(tests, packageJson);
   if (why) return why;
-  return runs.length ? null : `the shape check's config names under "tests" no file node runs by itself (${NODE_RUNS.join(", ")}), and this check runs only those`;
+  return runs.length
+    ? null
+    : `the shape check's config names under "tests" no file node runs by itself (${NODE_RUNS.join(", ")}), and this check runs only those`;
 }
 
 // The verdict on the runs `results` ([{ file, result, took }]): { failed, line, mend }. `bugs` names the issues closed,
 // bugs and features whose proof is a test written first alike.
 export function verdict(results, { base, bugs = "the bug it closes" }) {
-  const failed = results.filter(r => r.result === "failed"), at = String(base).slice(0, 12);
-  if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test is seen to fail where ${bugs} is not yet mended or built` };
-  return { failed, mend: own`it closes ${bugs}, a bug labelled \`${KIND}\` or a feature whose "Done when" names a test written first as its proof, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to fail before the change (tasks/bugs.md, "A bug is made to happen before it is mended"; tasks/done-when.md, "An entry says how done will be judged"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the change; where a bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time; where a feature's proof is no test written first, its "Done when" line names the proof it has` };
+  const failed = results.filter((r) => r.result === "failed"),
+    at = String(base).slice(0, 12);
+  if (failed.length)
+    return {
+      failed,
+      line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test is seen to fail where ${bugs} is not yet mended or built`,
+    };
+  return {
+    failed,
+    mend: own`it closes ${bugs}, a bug labelled \`${KIND}\` or a feature whose "Done when" names a test written first as its proof, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to fail before the change (tasks/bugs.md, "A bug is made to happen before it is mended"; tasks/done-when.md, "An entry says how done will be judged"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the change; where a bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time; where a feature's proof is no test written first, its "Done when" line names the proof it has`,
+  };
 }
 
-const blobIn = dir => name => { const r = gitSync(["cat-file", "blob", `HEAD:${name}`], { cwd: dir, maxBuffer: 1 << 28 }); return r.status === 0 && !r.error ? r.stdout : null; };
+const blobIn = (dir) => (name) => {
+  const r = gitSync(["cat-file", "blob", `HEAD:${name}`], { cwd: dir, maxBuffer: 1 << 28 });
+  return r.status === 0 && !r.error ? r.stdout : null;
+};
 
 // Whether a link stands at `file` in the copy `dir` or at a folder on its way there, so that a write would leave it.
 function linkOnTheWay(dir, file) {
   let at = dir;
   for (const part of file.split("/")) {
     at = path.join(at, part);
-    try { if (fs.lstatSync(at).isSymbolicLink()) return true; } catch { return false; }
+    try {
+      if (fs.lstatSync(at).isSymbolicLink()) return true;
+    } catch {
+      return false;
+    }
   }
   return false;
 }
@@ -125,19 +177,35 @@ function linkOnTheWay(dir, file) {
 // node_modules installed beside a package.json the base tracks linked in. `links` gathers each link made, as it is made,
 // so that the caller takes them away even where this throws.
 export function copyAt(root, base, files, scratch, links) {
-  const dir = path.join(scratch, "base"), git = gitIn(root), blob = blobIn(root), skipped = [];
+  const dir = path.join(scratch, "base"),
+    git = gitIn(root),
+    blob = blobIn(root),
+    skipped = [];
   if (git("worktree", "add", "--detach", "--quiet", dir, base) === null) return null;
   for (const file of files) {
-    if (/^120000 /u.test(git("ls-tree", "HEAD", "--", file) ?? "")) { skipped.push([file, "which is a link in the pull request, so no test of its own"]); continue; }
+    if (/^120000 /u.test(git("ls-tree", "HEAD", "--", file) ?? "")) {
+      skipped.push([file, "which is a link in the pull request, so no test of its own"]);
+      continue;
+    }
     const content = blob(file);
-    if (content === null || linkOnTheWay(dir, file)) { skipped.push([file, "which could not be written into the copy (a link stands on its way there)"]); continue; }
+    if (content === null || linkOnTheWay(dir, file)) {
+      skipped.push([
+        file,
+        "which could not be written into the copy (a link stands on its way there)",
+      ]);
+      continue;
+    }
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), content);
   }
   const tracked = git("ls-tree", "-r", "-z", "--name-only", base) ?? "";
-  for (const manifest of tracked.split("\0").filter(f => f === "package.json" || f.endsWith("/package.json"))) {
-    const installed = path.join(root, path.dirname(manifest), "node_modules"), to = path.join(dir, path.dirname(manifest), "node_modules");
-    if (!fs.existsSync(installed) || fs.existsSync(to) || linkOnTheWay(dir, path.dirname(manifest))) continue;
+  for (const manifest of tracked
+    .split("\0")
+    .filter((f) => f === "package.json" || f.endsWith("/package.json"))) {
+    const installed = path.join(root, path.dirname(manifest), "node_modules"),
+      to = path.join(dir, path.dirname(manifest), "node_modules");
+    if (!fs.existsSync(installed) || fs.existsSync(to) || linkOnTheWay(dir, path.dirname(manifest)))
+      continue;
     linkInstalled(installed, to, dir, links, root);
   }
   return { dir, skipped };
@@ -146,16 +214,26 @@ export function copyAt(root, base, files, scratch, links) {
 // The environment a test runs with on the base, here and in test-first.mjs: this one's, without a variable that holds a
 // token, a secret, a key or the printer's mark or names a file a step's commands write. It is no wall: the steps that
 // run it hold no more power than those that run the tests.
-export const bare = env => Object.fromEntries(Object.entries(withoutMark(env)).filter(([k]) =>
-  !/(?:^|_)(?:TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIALS?)(?:_|$)/iu.test(k) && !/^GITHUB_(?:ENV|OUTPUT|PATH|STATE|STEP_SUMMARY)$/iu.test(k) && !/^ACTIONS_/iu.test(k)));
+export const bare = (env) =>
+  Object.fromEntries(
+    Object.entries(withoutMark(env)).filter(
+      ([k]) =>
+        !/(?:^|_)(?:TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIALS?)(?:_|$)/iu.test(k) &&
+        !/^GITHUB_(?:ENV|OUTPUT|PATH|STATE|STEP_SUMMARY)$/iu.test(k) &&
+        !/^ACTIONS_/iu.test(k),
+    ),
+  );
 
 // The runs of the files `wanted` in the copy `copy`, each said, until one fails (one failure decides, so the rest are
 // not run: each may take its limit): [{ file, result, took }].
 async function runEach(copy, wanted) {
-  const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
-  for (const file of wanted.filter(f => !skipped.has(f))) {
+  const results = [],
+    skipped = new Set(copy.skipped.map(([f]) => f));
+  for (const file of wanted.filter((f) => !skipped.has(f))) {
     const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, bare(process.env));
-    console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${LIMIT} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
+    console.log(
+      `ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${LIMIT} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`,
+    );
     results.push({ file, ...r });
     if (r.result === "failed") break;
   }
@@ -163,19 +241,38 @@ async function runEach(copy, wanted) {
 }
 
 async function runAll(root) {
-  const bugs = BUGS.test(String(process.env.BUGS ?? "")) ? `${process.env.BUGS}` : "the issue it closes";
+  const bugs = BUGS.test(String(process.env.BUGS ?? ""))
+    ? `${process.env.BUGS}`
+    : "the issue it closes";
   const base = baseOf(root);
   const files = base ? testFiles(root, base, { kept: true }) : null;
-  if (files === null) return console.log("ok   the test files it changes could not be read against a base, so none is run there");
-  if (!files.length) return console.log("ok   it adds or changes no test file, so none is run on its base (the description check asks the line \"No test:\" in its place)");
+  if (files === null)
+    return console.log(
+      "ok   the test files it changes could not be read against a base, so none is run there",
+    );
+  if (!files.length)
+    return console.log(
+      'ok   it adds or changes no test file, so none is run on its base (the description check asks the line "No test:" in its place)',
+    );
   const { run: wanted, left, why } = runnable(files, gitIn(root)("show", `${base}:package.json`));
-  for (const f of left) console.log(`ok   not run here: ${plain(f)}${why ? "" : ", which node does not run by itself"}`);
-  if (!wanted.length) return console.log(`ok   no test file is run on its base: ${why ?? "none of them is one node runs by itself"}`);
+  for (const f of left)
+    console.log(
+      `ok   not run here: ${plain(f)}${why ? "" : ", which node does not run by itself"}`,
+    );
+  if (!wanted.length)
+    return console.log(
+      `ok   no test file is run on its base: ${why ?? "none of them is one node runs by itself"}`,
+    );
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "bug-fails-first-"));
   const links = [];
   try {
     const copy = copyAt(root, base, wanted, scratch, links);
-    if (!copy) { console.log(own`FAIL a working copy of the base ${base.slice(0, 12)} could not be made. Mend: fetch the base (a checkout of the pull request's merge with fetch-depth 2 holds it), then run this again`); return 1; }
+    if (!copy) {
+      console.log(
+        own`FAIL a working copy of the base ${base.slice(0, 12)} could not be made. Mend: fetch the base (a checkout of the pull request's merge with fetch-depth 2 holds it), then run this again`,
+      );
+      return 1;
+    }
     for (const [f, why] of copy.skipped) console.log(`ok   not run here: ${plain(f)}, ${why}`);
     const results = await runEach(copy, wanted);
     if (!results.length) return console.log("ok   no test file could be run on its base");
@@ -183,38 +280,83 @@ async function runAll(root) {
     if (v.line) return console.log(`ok   ${v.line}`);
     console.log(`FAIL ${v.mend}`);
     return 1;
-  } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
+  } finally {
+    takeAway([path.join(scratch, "base")], scratch, links, root);
+  }
 }
 
 // What the manifest at `at` (its `queue`, null where there is none) asks a run on the base of: { bugs, features },
 // each said where it is left out.
 function asksOf(queue, at) {
-  const asks = { bugs: !queue || takesIt(queue.manifest, at, "bugs.md"), features: !queue || takesIt(queue.manifest, at, "done-when.md") };
-  if (!asks.bugs) console.log("ok   a bug's test is not run on the base here: the manifest leaves bugs.md out");
-  if (!asks.features) console.log("ok   a feature's test written first is not run on the base here: the manifest leaves done-when.md out");
+  const asks = {
+    bugs: !queue || takesIt(queue.manifest, at, "bugs.md"),
+    features: !queue || takesIt(queue.manifest, at, "done-when.md"),
+  };
+  if (!asks.bugs)
+    console.log("ok   a bug's test is not run on the base here: the manifest leaves bugs.md out");
+  if (!asks.features)
+    console.log(
+      "ok   a feature's test written first is not run on the base here: the manifest leaves done-when.md out",
+    );
   return asks;
 }
 
 function readBugs(root, output) {
-  const repo = String(process.env.GITHUB_REPOSITORY ?? ""), write = bugs => { if (output) fs.appendFileSync(output, `bugs=${bugs.join(" ")}\n`); };
+  const repo = String(process.env.GITHUB_REPOSITORY ?? ""),
+    write = (bugs) => {
+      if (output) fs.appendFileSync(output, `bugs=${bugs.join(" ")}\n`);
+    };
   const here = coreHere(root);
-  if (here.mend) { console.log(`FAIL ${here.mend}`); return 1; }
-  const queue = queueAt(root, here.at ?? ""), asks = asksOf(queue, here.at ?? "");
-  if (!asks.bugs && !asks.features) { write([]); return 0; }
-  if (!/^[\w-]+\/[\w.-]+$/u.test(repo) || /\/\.+$/u.test(repo)) { write([]); return console.log("ok   the issues it closes are not read: GITHUB_REPOSITORY names no repository"); }
+  if (here.mend) {
+    console.log(`FAIL ${here.mend}`);
+    return 1;
+  }
+  const queue = queueAt(root, here.at ?? ""),
+    asks = asksOf(queue, here.at ?? "");
+  if (!asks.bugs && !asks.features) {
+    write([]);
+    return 0;
+  }
+  if (!/^[\w-]+\/[\w.-]+$/u.test(repo) || /\/\.+$/u.test(repo)) {
+    write([]);
+    return console.log(
+      "ok   the issues it closes are not read: GITHUB_REPOSITORY names no repository",
+    );
+  }
   const owner = queue ? ownerAt(queue.manifest, here.at ?? "", repo) : undefined;
-  const { bugs, features, notes, mends } = bugsOf({ body: process.env.PR_BODY, read: item => readItem(repo, item, root, owner), asks });
+  const { bugs, features, notes, mends } = bugsOf({
+    body: process.env.PR_BODY,
+    read: (item) => readItem(repo, item, root, owner),
+    asks,
+  });
   for (const n of notes) console.log(`ok   ${n}`);
   for (const m of mends) console.log(`FAIL ${m}`);
   write([...bugs, ...features]);
-  console.log(bugs.length ? `ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`: its new or changed tests are run on its base next` : `ok   it closes no issue labelled \`${KIND}\``);
-  if (features.length) console.log(`ok   it closes ${features.join(", ")}, a feature whose "Done when" names a test written first as its proof: its new or changed tests are run on its base next`);
+  console.log(
+    bugs.length
+      ? `ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`: its new or changed tests are run on its base next`
+      : `ok   it closes no issue labelled \`${KIND}\``,
+  );
+  if (features.length)
+    console.log(
+      `ok   it closes ${features.join(", ")}, a feature whose "Done when" names a test written first as its proof: its new or changed tests are run on its base next`,
+    );
   return mends.length ? 1 : 0;
 }
 
 if (guard(import.meta.url)) {
-  const args = process.argv.slice(2), at = args.indexOf("--output"), output = at >= 0 ? args[at + 1] : null;
-  const known = (args.length === 1 && args[0] === "--run") || (args[0] === "--bugs" && (args.length === 1 || (args.length === 3 && at === 1 && output && !output.startsWith("-"))));
-  if (!known) { console.log(own`FAIL the arguments are not ones this script takes. Mend: run node core/scripts/bug-fails-first.mjs --bugs [--output <file>], or --run, as tasks/bugs.md says`); process.exit(2); }
+  const args = process.argv.slice(2),
+    at = args.indexOf("--output"),
+    output = at >= 0 ? args[at + 1] : null;
+  const known =
+    (args.length === 1 && args[0] === "--run") ||
+    (args[0] === "--bugs" &&
+      (args.length === 1 || (args.length === 3 && at === 1 && output && !output.startsWith("-"))));
+  if (!known) {
+    console.log(
+      own`FAIL the arguments are not ones this script takes. Mend: run node core/scripts/bug-fails-first.mjs --bugs [--output <file>], or --run, as tasks/bugs.md says`,
+    );
+    process.exit(2);
+  }
   process.exitCode = (args[0] === "--run" ? await runAll(".") : readBugs(".", output)) ?? 0;
 }

@@ -52,58 +52,113 @@ guardProcess();
 lookOnlyOnPath();
 
 const CORE = `https://github.com/${ADDRESS}.git`;
-const [mode, asked, ...more] = process.argv.slice(2), tried = mode === "--trial" && !more.length && /^[0-9a-f]{40}$/u.test(asked ?? "") ? asked : null;
+const [mode, asked, ...more] = process.argv.slice(2),
+  tried = mode === "--trial" && !more.length && /^[0-9a-f]{40}$/u.test(asked ?? "") ? asked : null;
 if (mode !== undefined && !tried) {
-  console.log("not a pure sync: give no argument, or `--trial <the full SHA of the commit tried>` in a release's trial");
+  console.log(
+    "not a pure sync: give no argument, or `--trial <the full SHA of the commit tried>` in a release's trial",
+  );
   process.exit(2);
 }
-const raw = (args, cwd) => gitExec(args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
+const raw = (args, cwd) =>
+  gitExec(args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
 const git = (args, cwd) => raw(args, cwd).trim();
 // the only SHAs a sync may move: the manifest's pin, and a call's to a core workflow (any case, as GitHub reads it)
 const PIN_REF = new RegExp(`^(Core: ${A} at )([0-9a-f]{40})(?=, copied whole under )`, "gu");
-const CALL = new RegExp(`(?<![\\w./-])(${A}\\/\\.github\\/workflows\\/[\\w.-]+@)([0-9a-f]{40})(?![\\w./-])`, "giu");
+const CALL = new RegExp(
+  `(?<![\\w./-])(${A}\\/\\.github\\/workflows\\/[\\w.-]+@)([0-9a-f]{40})(?![\\w./-])`,
+  "giu",
+);
 const fail = [];
 
 const head = git(["rev-parse", "HEAD"]);
 // (the merge's gate: a head from the repository itself first, before anything of it is read; own-head.mjs)
 const seen = tried ? null : headFrom(head, process.cwd());
-if (seen && !seen.own) { fail.push(seen.why); done("unknown"); }
+if (seen && !seen.own) {
+  fail.push(seen.why);
+  done("unknown");
+}
 // (the project's main, fetched from its origin; a release's trial on a clone that has no origin reads the clone's own
 // main instead, its reading proving no merge, while the merge's gate, which waives the reviews, takes main from the
 // origin alone, and where the clone names none stopped above, the head not shown to be the project's; #1361, point 15)
-const hasOrigin = (() => { try { raw(["remote", "get-url", "origin"]); return true; } catch { return false; } })();
-let mainRef = "FETCH_HEAD", givenPrivate = false;
+const hasOrigin = (() => {
+  try {
+    raw(["remote", "get-url", "origin"]);
+    return true;
+  } catch {
+    return false;
+  }
+})();
+let mainRef = "FETCH_HEAD",
+  givenPrivate = false;
 if (hasOrigin) git(["fetch", "-q", "--no-tags", "origin", "refs/heads/main"]);
 else mainRef = "refs/heads/main";
-const base = (() => { try { return git(["merge-base", mainRef, head]); } catch { return null; } })();
+const base = (() => {
+  try {
+    return git(["merge-base", mainRef, head]);
+  } catch {
+    return null;
+  }
+})();
 if (!base) {
   const why = ownMend`the project's main (${mainRef === "FETCH_HEAD" ? "fetched from the origin" : "the clone's own branch main, as the clone has no origin"}) shares no commit with the sync's branch, so the sync is not proved against it. Mend: run it in a clone that holds the project's main${mainRef === "FETCH_HEAD" ? "" : " as its branch main"}, with the sync's branch made from it checked out`;
   fail.push(why);
   done("unknown");
 }
-const show = (rev, file) => { try { return git(["show", `${rev}:${file}`]); } catch { return ""; } };
+const show = (rev, file) => {
+  try {
+    return git(["show", `${rev}:${file}`]);
+  } catch {
+    return "";
+  }
+};
 // (the copy's path as main's manifest names it: a sync moves the pin, never the path; a core a library carries is
 // synced in the library's repository, so a change here is no sync of it)
-const was = readCore(show(base, "core-manifest.md")), now = readCore(show(head, "core-manifest.md"));
-const oldPin = was.pin, pin = now.pin, at = was.path ?? "core/";
-if (tried && pin && pin !== tried) fail.push(`the sync moves the copy to ${pin}, not to the commit tried, ${tried}`);
-if (!oldPin || !pin) fail.push(`core-manifest.md has no one "Core: ${ADDRESS} at <full SHA>, copied whole under <path>/" line on both sides${was.form === "carried" || now.form === "carried" ? ": a core a library carries is synced in the library's own repository" : ""}`);
-else if (now.path !== at) fail.push(`the copy's path moves from ${at} to ${now.path}: a sync moves the pin alone`);
+const was = readCore(show(base, "core-manifest.md")),
+  now = readCore(show(head, "core-manifest.md"));
+const oldPin = was.pin,
+  pin = now.pin,
+  at = was.path ?? "core/";
+if (tried && pin && pin !== tried)
+  fail.push(`the sync moves the copy to ${pin}, not to the commit tried, ${tried}`);
+if (!oldPin || !pin)
+  fail.push(
+    `core-manifest.md has no one "Core: ${ADDRESS} at <full SHA>, copied whole under <path>/" line on both sides${was.form === "carried" || now.form === "carried" ? ": a core a library carries is synced in the library's own repository" : ""}`,
+  );
+else if (now.path !== at)
+  fail.push(`the copy's path moves from ${at} to ${now.path}: a sync moves the pin alone`);
 
 // what the merge would bring: only the copy, the manifest's pin and the workflows' call pins, each moved to the new pin
 // every file as text (a NUL byte can't hide a change as "binary"), with no diff driver of the project's own
-const diff = (opt, ...paths) => // only the last newline dropped, so a line's trailing whitespace still counts
-  raw(["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", "--no-color", opt, base, head, "--", ...paths]).replace(/\n$/u, "");
+const diff = (opt, ...paths) =>
+  // only the last newline dropped, so a line's trailing whitespace still counts
+  raw([
+    "diff",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--text",
+    "--no-color",
+    opt,
+    base,
+    head,
+    "--",
+    ...paths,
+  ]).replace(/\n$/u, "");
 const files = diff("--name-only").split("\n").filter(Boolean);
 // (every file outside the copy and the manifest is proved below against what the core's one process writes for the
 // project at the new pin, #1083, and a workflow it leaves as the project's is held to its pins alone; a regular file
 // created is let through to that proof, and so is one deleted, which the proof holds to what the process takes out)
-const later = [], gone = [];
+const later = [],
+  gone = [];
 for (const line of diff("--summary").split("\n").filter(Boolean)) {
   const named = line.trim().replace(/^.*\b\d{6} /u, "");
   if (named.startsWith(at)) continue;
   if (/^create mode 100644 /u.test(line.trim())) continue;
-  if (/^delete mode 100644 /u.test(line.trim())) { gone.push(named); continue; }
+  if (/^delete mode 100644 /u.test(line.trim())) {
+    gone.push(named);
+    continue;
+  }
   fail.push(`a file created, deleted or given a new mode: ${line.trim()}`);
 }
 for (const f of files) {
@@ -121,12 +176,19 @@ function pinsOnly(f) {
   }
   if (!hunks.length) fail.push(`${f}: changed, but with no line to check`);
   for (const h of hunks) {
-    if (h["-"].length !== h["+"].length) { fail.push(`${f}: lines added or removed, not only a pin moved: ${(h["+"][0] ?? h["-"][0]).slice(0, 80)}`); continue; }
+    if (h["-"].length !== h["+"].length) {
+      fail.push(
+        `${f}: lines added or removed, not only a pin moved: ${(h["+"][0] ?? h["-"][0]).slice(0, 80)}`,
+      );
+      continue;
+    }
     h["+"].forEach((line, i) => {
       const ref = f === "core-manifest.md" ? PIN_REF : CALL;
       const shas = [...line.matchAll(ref)].map((m) => m[2]);
-      if (!shas.length || shas.some((s) => s !== pin)) fail.push(`${f}: a changed line with no pin, or one not the new pin: ${line.slice(0, 80)}`);
-      else if (line.replace(ref, "$1<sha>") !== h["-"][i].replace(ref, "$1<sha>")) fail.push(`${f}: a change beyond a pin: ${line.slice(0, 80)}`);
+      if (!shas.length || shas.some((s) => s !== pin))
+        fail.push(`${f}: a changed line with no pin, or one not the new pin: ${line.slice(0, 80)}`);
+      else if (line.replace(ref, "$1<sha>") !== h["-"][i].replace(ref, "$1<sha>"))
+        fail.push(`${f}: a change beyond a pin: ${line.slice(0, 80)}`);
     });
   }
 }
@@ -135,7 +197,9 @@ function pinsOnly(f) {
 // read blob by blob, never through `git archive`, which applies the tree's own attributes (an `export-ignore` would hide
 // a file of the project's from the proof, which would then read it as not there); a link as a link, a submodule left.
 function tracked(sha, to) {
-  for (const entry of raw(["ls-tree", "-r", "-z", "--full-tree", sha]).split("\0").filter(Boolean)) {
+  for (const entry of raw(["ls-tree", "-r", "-z", "--full-tree", sha])
+    .split("\0")
+    .filter(Boolean)) {
     const [, mode, type, id, f] = /^(\d{6}) (\w+) ([0-9a-f]+)\t(.*)$/su.exec(entry);
     if (type !== "blob" || f.startsWith(at)) continue;
     const file = join(to, f);
@@ -154,8 +218,11 @@ function tracked(sha, to) {
 // on a private project must, and says so (#1361, point 16); where the host answered, its answer stands, whatever
 // CORE_PRIVATE says (#1420).
 function heldPrivate() {
-  const held = privateOf(process.cwd(), { env: { ...process.env, CORE_HOST_ANSWERS: "", CORE_PRIVATE: "" } });
-  if (!tried || !held.unread || !/^(true|false)$/u.test(process.env.CORE_PRIVATE ?? "")) return held;
+  const held = privateOf(process.cwd(), {
+    env: { ...process.env, CORE_HOST_ANSWERS: "", CORE_PRIVATE: "" },
+  });
+  if (!tried || !held.unread || !/^(true|false)$/u.test(process.env.CORE_PRIVATE ?? ""))
+    return held;
   givenPrivate = true;
   return { private: process.env.CORE_PRIVATE === "true" };
 }
@@ -171,50 +238,142 @@ function heldPrivate() {
 // core's main and releases, fetched.
 function provedOwned(dir) {
   if (!later.length && !gone.length) return;
-  const unproved = (why) => { for (const f of later) { if (WORKFLOW.test(f)) pinsOnly(f); else fail.push(`${f}: ${why}`); } for (const f of gone) fail.push(`${f}: deleted, ${why}`); };
-  const tmp = mkdtempSync(join(tmpdir(), "core-render-")), kits = join(tmp, "kits"), base_ = join(tmp, "project");
+  const unproved = (why) => {
+    for (const f of later) {
+      if (WORKFLOW.test(f)) pinsOnly(f);
+      else fail.push(`${f}: ${why}`);
+    }
+    for (const f of gone) fail.push(`${f}: deleted, ${why}`);
+  };
+  const tmp = mkdtempSync(join(tmpdir(), "core-render-")),
+    kits = join(tmp, "kits"),
+    base_ = join(tmp, "project");
   try {
     // (with the kit, the core's folders each tool's file for a module read on need is rendered from, each where the
     // commit holds it: fresh.mjs renders those files only where the floor stands beside the templates; #1116, point 1)
     const tree = (sha, to) => {
       mkdirSync(to, { recursive: true });
-      untar(to, inBare(dir, ["archive", sha, "setup/template"], { encoding: "buffer", maxBuffer: 1 << 28 }));
-      for (const folder of FOLDERS) { try { untar(to, inBare(dir, ["archive", sha, folder], { encoding: "buffer", maxBuffer: 1 << 28 })); } catch { /* (a commit without it renders no such file) */ } }
+      untar(
+        to,
+        inBare(dir, ["archive", sha, "setup/template"], { encoding: "buffer", maxBuffer: 1 << 28 }),
+      );
+      for (const folder of FOLDERS) {
+        try {
+          untar(
+            to,
+            inBare(dir, ["archive", sha, folder], { encoding: "buffer", maxBuffer: 1 << 28 }),
+          );
+        } catch {
+          /* (a commit without it renders no such file) */
+        }
+      }
     };
     // (a pin whose core holds no kit, or one git cannot read, proves no file outside the copy: never a crash)
-    try { tree(pin, join(kits, "now")); } catch { unproved(`the core at ${pin} holds no starter kit to render, so it is not proved what the core's process writes`); return; }
-    const older = [...new Set([oldPin, ...pinsBefore("core-manifest.md", pin, dir, base), ...releasesIn(dir).map((r) => r.sha)])].flatMap((sha) => { try { tree(sha, join(kits, sha)); return [join(kits, sha)]; } catch { return []; } });
+    try {
+      tree(pin, join(kits, "now"));
+    } catch {
+      unproved(
+        `the core at ${pin} holds no starter kit to render, so it is not proved what the core's process writes`,
+      );
+      return;
+    }
+    const older = [
+      ...new Set([
+        oldPin,
+        ...pinsBefore("core-manifest.md", pin, dir, base),
+        ...releasesIn(dir).map((r) => r.sha),
+      ]),
+    ].flatMap((sha) => {
+      try {
+        tree(sha, join(kits, sha));
+        return [join(kits, sha)];
+      } catch {
+        return [];
+      }
+    });
     // (the project as its main holds it, the copy left out, its manifest the head's, whose one change is the pin, read above)
     mkdirSync(base_);
     gitExec(["init", "-q"], { cwd: base_ });
     tracked(base, base_);
     writeFileSync(join(base_, "core-manifest.md"), raw(["show", `${head}:core-manifest.md`]));
-    const p = project(base_), k = kind(p, heldPrivate()), bad = unformed(p, k);
-    if (bad.length) { unproved(`the project's kind or values cannot be read in their forms, so it is not proved what the core's process writes: ${bad.join("; ")}`); return; }
+    const p = project(base_),
+      k = kind(p, heldPrivate()),
+      bad = unformed(p, k);
+    if (bad.length) {
+      unproved(
+        `the project's kind or values cannot be read in their forms, so it is not proved what the core's process writes: ${bad.join("; ")}`,
+      );
+      return;
+    }
     const kit = fresh(p, join(kits, "now", "setup", "template"), { kitOnly: true, k });
-    if (!kit.length) { unproved(`the kit at ${pin} gives no file this checkout of the core can render`); return; }
+    if (!kit.length) {
+      unproved(`the kit at ${pin} gives no file this checkout of the core can render`);
+      return;
+    }
     // (whether an import's path is there, as the sync reads it with the copy at the new pin: a path in the copy, from the
     // core at the pin, since the project here is written without it; any other, from the project; each path asked once)
-    const seen = new Map(), there = (f) => { if (!f.startsWith(at)) return existsSync(join(base_, f)); try { inBare(dir, ["cat-file", "-e", `${pin}:${f.slice(at.length)}`]); return true; } catch { return false; } };
-    const exists = (f) => { if (!seen.has(f)) seen.set(f, there(f)); return seen.get(f); };
+    const seen = new Map(),
+      there = (f) => {
+        if (!f.startsWith(at)) return existsSync(join(base_, f));
+        try {
+          inBare(dir, ["cat-file", "-e", `${pin}:${f.slice(at.length)}`]);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+    const exists = (f) => {
+      if (!seen.has(f)) seen.set(f, there(f));
+      return seen.get(f);
+    };
     // (a moved stub's text, read as the sync reads it, from the core at the pin; a path outside the copy is no stub, nor
     // one the pin's tree, listed once, does not hold, so a project's many imports start no process each)
     let pinned;
     const stubText = (g) => {
-      pinned ??= new Set(inBare(dir, ["ls-tree", "-r", "-z", "--name-only", pin], { maxBuffer: 1 << 26 }).toString().split("\0"));
+      pinned ??= new Set(
+        inBare(dir, ["ls-tree", "-r", "-z", "--name-only", pin], { maxBuffer: 1 << 26 })
+          .toString()
+          .split("\0"),
+      );
       if (!g.startsWith(at) || !pinned.has(g.slice(at.length))) return null;
-      try { return inBare(dir, ["show", `${pin}:${g.slice(at.length)}`], { maxBuffer: 1 << 26 }).toString(); } catch { return null; }
+      try {
+        return inBare(dir, ["show", `${pin}:${g.slice(at.length)}`], {
+          maxBuffer: 1 << 26,
+        }).toString();
+      } catch {
+        return null;
+      }
     };
-    const { write, remove } = plan(p, kit, older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true })), { exists, stubText });
+    const { write, remove } = plan(
+      p,
+      kit,
+      older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true })),
+      { exists, stubText },
+    );
     provedGone(dir, write, remove);
-    const onMain = (f) => { try { raw(["cat-file", "-e", `${base}:${f}`]); return true; } catch { return false; } };
+    const onMain = (f) => {
+      try {
+        raw(["cat-file", "-e", `${base}:${f}`]);
+        return true;
+      } catch {
+        return false;
+      }
+    };
     for (const f of later) {
       const want = write.find((w) => w.to === f);
       const owned = whole(f) || (BLOCKS.includes(f) && onMain(f));
       // (a workflow not written so, by a sync from a copy before the process among them, is held to its pins alone)
-      if (want && owned && gitExec(["show", `${head}:${f}`], { maxBuffer: 1 << 26 }).equals(Buffer.from(want.text))) continue;
+      if (
+        want &&
+        owned &&
+        gitExec(["show", `${head}:${f}`], { maxBuffer: 1 << 26 }).equals(Buffer.from(want.text))
+      )
+        continue;
       if (WORKFLOW.test(f)) pinsOnly(f);
-      else fail.push(`${f}: not the core's copy, its pin, a workflow's pins or what the core's process writes of the core's own files and parts for the project at ${pin} (converge.mjs)`);
+      else
+        fail.push(
+          `${f}: not the core's copy, its pin, a workflow's pins or what the core's process writes of the core's own files and parts for the project at ${pin} (converge.mjs)`,
+        );
     }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -227,45 +386,110 @@ function provedOwned(dir) {
 // tree holds the process, so no deletion is proved that the kit at the pin would never make (its renderer: #1101).
 function provedGone(dir, write, remove) {
   if (!gone.length) return;
-  try { inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]); } catch { for (const f of gone) fail.push(`${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`); return; }
-  const at_ = (sha) => { try { return gitExec(["show", `${sha}:${CORE_YML}`], { maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
-  const folds = write.find((w) => w.to === CORE_YML), headCore = at_(head), baseCore = at_(base);
-  const runs = headCore !== null && (folds ? headCore.equals(Buffer.from(folds.text)) : baseCore !== null && headCore.equals(baseCore));
-  for (const f of gone) if (!remove.some((r) => r.to === f) || !runs) fail.push(`${f}: deleted, and not a workflow of the core's whose check the one job of the core.yml the core's process at ${pin} ends with runs, which alone it takes out (converge.mjs)`);
+  try {
+    inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]);
+  } catch {
+    for (const f of gone)
+      fail.push(
+        `${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`,
+      );
+    return;
+  }
+  const at_ = (sha) => {
+    try {
+      return gitExec(["show", `${sha}:${CORE_YML}`], {
+        maxBuffer: 1 << 26,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      return null;
+    }
+  };
+  const folds = write.find((w) => w.to === CORE_YML),
+    headCore = at_(head),
+    baseCore = at_(base);
+  const runs =
+    headCore !== null &&
+    (folds
+      ? headCore.equals(Buffer.from(folds.text))
+      : baseCore !== null && headCore.equals(baseCore));
+  for (const f of gone)
+    if (!remove.some((r) => r.to === f) || !runs)
+      fail.push(
+        `${f}: deleted, and not a workflow of the core's whose check the one job of the core.yml the core's process at ${pin} ends with runs, which alone it takes out (converge.mjs)`,
+      );
 }
 
 // every pin the branch ends with: the manifest's and each call's
 const pins = new Set(pin ? [pin] : []);
-for (const f of git(["ls-tree", "--name-only", head, "--", ".github/workflows/"]).split("\n").filter((n) => WORKFLOW.test(n))) {
+for (const f of git(["ls-tree", "--name-only", head, "--", ".github/workflows/"])
+  .split("\n")
+  .filter((n) => WORKFLOW.test(n))) {
   for (const m of show(head, f).matchAll(CALL)) pins.add(m[2]);
 }
 // (the core's main, fetched into a bare repository of its own, which every call names outright: releases.mjs)
 const dir = mkdtempSync(join(tmpdir(), "core-main-"));
 let from = "unknown";
-const inCore = (args) => { try { inBare(dir, args); return true; } catch { return false; } };
+const inCore = (args) => {
+  try {
+    inBare(dir, args);
+    return true;
+  } catch {
+    return false;
+  }
+};
 try {
   inBare(dir, ["init", "-q", "--bare", dir]);
-  inBare(dir, ["fetch", "-q", "--no-tags", CORE, "+refs/heads/main:refs/heads/main", "+refs/tags/release-*:refs/tags/release-*"]);
-  for (const sha of pins) if (!inCore(["merge-base", "--is-ancestor", sha, "refs/heads/main"])) fail.push(`${sha} is not a commit of the core's main`);
-  if (oldPin && pin && !inCore(["merge-base", "--is-ancestor", oldPin, pin])) fail.push(`the pin goes back: ${pin} is not past ${oldPin}`);
+  inBare(dir, [
+    "fetch",
+    "-q",
+    "--no-tags",
+    CORE,
+    "+refs/heads/main:refs/heads/main",
+    "+refs/tags/release-*:refs/tags/release-*",
+  ]);
+  for (const sha of pins)
+    if (!inCore(["merge-base", "--is-ancestor", sha, "refs/heads/main"]))
+      fail.push(`${sha} is not a commit of the core's main`);
+  if (oldPin && pin && !inCore(["merge-base", "--is-ancestor", oldPin, pin]))
+    fail.push(`the pin goes back: ${pin} is not past ${oldPin}`);
   // (a project that follows the core's releases takes, unreviewed, only what the core's owner chose to hand on: a sync
   // to any other commit of main is reviewed like any PR, and merges after its review; core archive 201)
   const follows = followsOf(show(head, "core-manifest.md"), hostSaid(console.error));
   if (pin && follows !== "main" && pin !== tried && !releasesIn(dir).some((r) => r.sha === pin)) {
     // (and how to take a release instead: a copy older than release-1 lands here, its own sync script taking main; #365)
     const [newest] = releasesIn(dir);
-    fail.push(`the project ${follows === "releases" ? "follows the core's releases" : "does not say what it follows"}, and ${pin} is no release of the core: the sync is reviewed like any PR${newest ? `, or made again from the project's main to a release with its full SHA, \`node ${at}scripts/sync.mjs ${newest.sha}\` (${newest.name}, the newest), as a copy older than release-1, whose sync script takes the core's main, must` : ""}${newest && inCore(["merge-base", "--is-ancestor", newest.sha, pin]) ? `; in a release's trial on a copy of a project (the core's core-changes/releases.md, "Each release is tried on a real project first"), ${pin} is a commit of main past the newest release, not yet a release: ask the trial's reading instead, \`--trial ${pin}\`, which proves no merge: outside a trial, this pull request gets its reviews (#1261)` : ""}`);
+    fail.push(
+      `the project ${follows === "releases" ? "follows the core's releases" : "does not say what it follows"}, and ${pin} is no release of the core: the sync is reviewed like any PR${newest ? `, or made again from the project's main to a release with its full SHA, \`node ${at}scripts/sync.mjs ${newest.sha}\` (${newest.name}, the newest), as a copy older than release-1, whose sync script takes the core's main, must` : ""}${newest && inCore(["merge-base", "--is-ancestor", newest.sha, pin]) ? `; in a release's trial on a copy of a project (the core's core-changes/releases.md, "Each release is tried on a real project first"), ${pin} is a commit of main past the newest release, not yet a release: ask the trial's reading instead, \`--trial ${pin}\`, which proves no merge: outside a trial, this pull request gets its reviews (#1261)` : ""}`,
+    );
   }
-  if (pin && oldPin && inCore(["merge-base", "--is-ancestor", pin, "refs/heads/main"])) provedOwned(dir);
-  else if (later.length || gone.length) fail.push(`${[...later, ...gone].join(", ")}: no file outside the copy is proved where the pin is not a commit of the core's main`);
+  if (pin && oldPin && inCore(["merge-base", "--is-ancestor", pin, "refs/heads/main"]))
+    provedOwned(dir);
+  else if (later.length || gone.length)
+    fail.push(
+      `${[...later, ...gone].join(", ")}: no file outside the copy is proved where the pin is not a commit of the core's main`,
+    );
   // (the copy main held, by the release at its pin, `main` for no release, for the trial's record)
-  if (tried) from = releasesIn(dir).find((r) => r.sha === oldPin)?.name ?? (oldPin && inCore(["merge-base", "--is-ancestor", oldPin, "refs/heads/main"]) ? "main" : "unknown");
+  if (tried)
+    from =
+      releasesIn(dir).find((r) => r.sha === oldPin)?.name ??
+      (oldPin && inCore(["merge-base", "--is-ancestor", oldPin, "refs/heads/main"])
+        ? "main"
+        : "unknown");
   const own = git(["rev-parse", "--absolute-git-dir"]); // (the project's clone, named outright as copy-tree.mjs asks)
   if (pin && inCore(["cat-file", "-e", `${pin}^{commit}`])) {
-    const theirs = copyTree(pin, dir), ours = `${head}:${at.slice(0, -1)}`;
-    if (!coreIsFolder(head, own, at.slice(0, -1)) || entries(theirs, dir) !== entries(ours, own)) fail.push(`${at} is not a folder holding the core's tree at ${pin} (copy-tree.mjs)`);
+    const theirs = copyTree(pin, dir),
+      ours = `${head}:${at.slice(0, -1)}`;
+    if (!coreIsFolder(head, own, at.slice(0, -1)) || entries(theirs, dir) !== entries(ours, own))
+      fail.push(`${at} is not a folder holding the core's tree at ${pin} (copy-tree.mjs)`);
     // (a bit the core marks, or none, as a copy made on Windows by an older sync holds; never one it does not: #1093)
-    else { const marks = executable(theirs, dir); for (const f of executable(ours, own).filter((f) => !marks.includes(f))) fail.push(`${at}${f} is marked executable, which the core at ${pin} does not mark it (copy-tree.mjs)`); }
+    else {
+      const marks = executable(theirs, dir);
+      for (const f of executable(ours, own).filter((f) => !marks.includes(f)))
+        fail.push(
+          `${at}${f} is marked executable, which the core at ${pin} does not mark it (copy-tree.mjs)`,
+        );
+    }
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
@@ -277,17 +501,31 @@ done(from);
 function done(from) {
   for (const f of fail) console.log(`  NOT PURE ${f.replace(/[\u0000-\u001f\u007f]/gu, "?")}`);
   if (tried) {
-    console.log(`${fail.length ? "not a pure sync" : "a pure sync"} against the commit tried, ${tried}: a trial's reading, which proves no merge (floor rule 8)`);
+    console.log(
+      `${fail.length ? "not a pure sync" : "a pure sync"} against the commit tried, ${tried}: a trial's reading, which proves no merge (floor rule 8)`,
+    );
     // (where the clone has no origin, which main it was read against, so a record of a main behind the project's is seen)
-    if (mainRef === "refs/heads/main") console.log("read against the clone's own branch main, as the clone has no origin: where that main is behind the project's, take the reading again in a clone whose origin is the project's address");
-    if (givenPrivate) console.log(`read as ${process.env.CORE_PRIVATE === "true" ? "private" : "public"} from CORE_PRIVATE, as the host gave this machine no answer`);
-    console.log(`trial answer: ${JSON.stringify({ commit: tried, pure: !fail.length, from, main: mainRef === "FETCH_HEAD" ? "origin" : "clone" })}`);
+    if (mainRef === "refs/heads/main")
+      console.log(
+        "read against the clone's own branch main, as the clone has no origin: where that main is behind the project's, take the reading again in a clone whose origin is the project's address",
+      );
+    if (givenPrivate)
+      console.log(
+        `read as ${process.env.CORE_PRIVATE === "true" ? "private" : "public"} from CORE_PRIVATE, as the host gave this machine no answer`,
+      );
+    console.log(
+      `trial answer: ${JSON.stringify({ commit: tried, pure: !fail.length, from, main: mainRef === "FETCH_HEAD" ? "origin" : "clone" })}`,
+    );
     process.exit(1);
   }
   if (fail.length) {
     console.log("not a pure sync: it gets its reviews as any PR (floor rule 8)");
     process.exit(1);
   }
-  console.log(`a pure sync: core ${oldPin.slice(0, 7)} -> ${pin.slice(0, 7)}, ${files.length} files, ${pins.size} pins on the core's main`);
-  console.log(`merge it with sha=${head}, the head of an open pull request of ${seen.repo} from a branch of it`);
+  console.log(
+    `a pure sync: core ${oldPin.slice(0, 7)} -> ${pin.slice(0, 7)}, ${files.length} files, ${pins.size} pins on the core's main`,
+  );
+  console.log(
+    `merge it with sha=${head}, the head of an open pull request of ${seen.repo} from a branch of it`,
+  );
 }

@@ -2,4 +2,8 @@
 // of their names.
 import { COST } from "../step-checks.mjs";
 
-export default { lead: "12 November 2026, a feature may wait for a later stage", cost: COST.line, unread: "whether a line of the manifest's \"Differences\" says this is a reading of its words" };
+export default {
+  lead: "12 November 2026, a feature may wait for a later stage",
+  cost: COST.line,
+  unread: 'whether a line of the manifest\'s "Differences" says this is a reading of its words',
+};

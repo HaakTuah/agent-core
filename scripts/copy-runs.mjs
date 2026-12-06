@@ -27,8 +27,15 @@ lookOnlyOnPath();
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (what a script of the core's can load: its scripts, and the packages it imports from .packages/ by its lock files)
 export const LOADED = ["scripts", ".packages"];
-const real = f => { try { return fs.realpathSync.native(f); } catch { return null; } };
-const inside = (base, f) => base !== null && f !== null && (f === base || f.startsWith(`${base}${path.sep}`));
+const real = (f) => {
+  try {
+    return fs.realpathSync.native(f);
+  } catch {
+    return null;
+  }
+};
+const inside = (base, f) =>
+  base !== null && f !== null && (f === base || f.startsWith(`${base}${path.sep}`));
 
 // What the folders of LOADED in `dir` hold, as git lists them there (tracked, and new files it does not ignore), by path
 // from `dir`: a file by a digest of its bytes as they stand, never through git's filters, which a project's own
@@ -37,15 +44,42 @@ const inside = (base, f) => base !== null && f !== null && (f === base || f.star
 function held(dir) {
   let listed;
   try {
-    listed = gitExec(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...LOADED], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
-  } catch { return null; }
+    listed = gitExec(
+      ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...LOADED],
+      { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 },
+    )
+      .split("\0")
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
   const out = new Map();
   for (const f of listed) {
     const at = path.join(dir, f);
     let stat;
-    try { stat = fs.lstatSync(at); } catch { continue; } // (a tracked file taken away: not there)
+    try {
+      stat = fs.lstatSync(at);
+    } catch {
+      continue;
+    } // (a tracked file taken away: not there)
     // (a file read inside `dir`, within 64 mebibytes, since .packages holds the lock files, which grow)
-    try { out.set(f, stat.isSymbolicLink() ? `link ${fs.readlinkSync(at)}` : stat.isFile() ? `file ${crypto.createHash("sha256").update(readOwn(at, { root: dir, bytes: true, bound: 64 * MIB, linked: false })).digest("hex")}` : stat.isDirectory() ? "folder" : "other"); } catch { return null; }
+    try {
+      out.set(
+        f,
+        stat.isSymbolicLink()
+          ? `link ${fs.readlinkSync(at)}`
+          : stat.isFile()
+            ? `file ${crypto
+                .createHash("sha256")
+                .update(readOwn(at, { root: dir, bytes: true, bound: 64 * MIB, linked: false }))
+                .digest("hex")}`
+            : stat.isDirectory()
+              ? "folder"
+              : "other",
+      );
+    } catch {
+      return null;
+    }
   }
   return out;
 }
@@ -55,20 +89,34 @@ let own;
 // their real places, in the project's own tree; else why not, with the mend. A copy outside it is never run.
 export function outside(root, at) {
   const base = real(root);
-  return inside(base, real(path.join(root, at))) && inside(base, real(path.join(root, at, "scripts"))) ? null : ownMend`${shown(at)} or its scripts lie outside the project, so none of them was run from here. Mend: keep the copy in the project's own tree, as the sync writes it`;
+  return inside(base, real(path.join(root, at))) &&
+    inside(base, real(path.join(root, at, "scripts")))
+    ? null
+    : ownMend`${shown(at)} or its scripts lie outside the project, so none of them was run from here. Mend: keep the copy in the project's own tree, as the sync writes it`;
 }
 
 // Null where the copy at `at` may be run from here; else why not, with the mend, naming no path outside the project:
 // `mend`'s where the caller gives one that fits it, else the steps'.
-export function copyRefused(root, at, mend = `run the steps from the project's copy, \`node ${shown(at)}scripts/steps.mjs\`, or from a clone of the core at the copy's pin`) {
+export function copyRefused(
+  root,
+  at,
+  mend = `run the steps from the project's copy, \`node ${shown(at)}scripts/steps.mjs\`, or from a clone of the core at the copy's pin`,
+) {
   const away = outside(root, at);
   if (away) return away;
   if (real(path.join(root, at, "scripts")) === real(HERE)) return null;
   own ??= held(path.dirname(HERE));
   const copy = held(path.join(root, at));
-  const off = own && copy ? [...new Set([...own.keys(), ...copy.keys()])].sort().find(f => own.get(f) !== copy.get(f)) : null;
+  const off =
+    own && copy
+      ? [...new Set([...own.keys(), ...copy.keys()])].sort().find((f) => own.get(f) !== copy.get(f))
+      : null;
   if (own && copy && off === undefined) return null;
-  const which = !own ? "the core running these steps is no work tree git lists" : !copy ? `${shown(at)} could not be listed and read` : `${shown(`${at}${off}`)} ${!copy.has(off) ? "is missing" : !own.has(off) ? "is not the core's" : "is changed"}`;
+  const which = !own
+    ? "the core running these steps is no work tree git lists"
+    : !copy
+      ? `${shown(at)} could not be listed and read`
+      : `${shown(`${at}${off}`)} ${!copy.has(off) ? "is missing" : !own.has(off) ? "is not the core's" : "is changed"}`;
   return ownMend`${shown(at)}'s scripts and packages are not those of the core running these steps (${which}), so none of them was run from here. Mend: ${mend}`;
 }
 
@@ -80,6 +128,12 @@ export function runCopy(root, at, script, args, env = {}) {
   if (!fs.existsSync(file)) return { refused: `no copy of ${script} to run` };
   const refused = copyRefused(root, at);
   if (refused) return { refused };
-  const r = spawnSync(process.execPath, [real(file) ?? file, ...args], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000, env: { ...process.env, ...env } });
+  const r = spawnSync(process.execPath, [real(file) ?? file, ...args], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+    timeout: 600000,
+    env: { ...process.env, ...env },
+  });
   return { status: r.status, out: `${r.stdout}`, err: `${r.stderr}`, error: r.error };
 }

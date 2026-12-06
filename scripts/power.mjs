@@ -47,29 +47,80 @@ guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/u;
 // a file of text, data or a picture, which runs nothing by itself (an action's own action.yml aside)
-const INERT = /\.(?:md|markdown|txt|rst|adoc|json|jsonc|ya?ml|csv|tsv|png|jpe?g|gif|svg|webp|ico|bmp|pdf)$/iu;
+const INERT =
+  /\.(?:md|markdown|txt|rst|adoc|json|jsonc|ya?ml|csv|tsv|png|jpe?g|gif|svg|webp|ico|bmp|pdf)$/iu;
 // a script or a compiled language's source, by its name: a file whose text is read for a call that makes it a seed
-export const SCRIPT = /\.(?:[cm]?[jt]sx?|sh|bash|zsh|py|ps1|psm1|rb|pl|php|lua|bat|cmd|go|rs|java|kts?|scala|groovy|cs|fs|vb|swift|dart|exs?|r|jl|c|cc|cpp|h|hpp)$/iu;
+export const SCRIPT =
+  /\.(?:[cm]?[jt]sx?|sh|bash|zsh|py|ps1|psm1|rb|pl|php|lua|bat|cmd|go|rs|java|kts?|scala|groovy|cs|fs|vb|swift|dart|exs?|r|jl|c|cc|cpp|h|hpp)$/iu;
 export const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/u; // a workflow of the host's, by its path
 const ACTION = /(?:^|\/)action\.ya?ml$/iu;
 // what a workflow's line says of power, comment lines aside, in any letters: a write permission (`<scope>: write`, the
 // scope quoted or not, the value after a tag or an anchor, or on the next line), write-all, or the secrets in any form
 // (`secrets.NAME`, an index, `inherit`, a declared one, `toJSON(secrets)`) but the token the job's own permissions
 // bound (secrets.GITHUB_TOKEN)
-const POWERED = /(?:^|\n)[^#\n][^\n]*?(?:\bwrite-all\b|\b[a-z-]+["']?[ \t]*:(?:[ \t]*#(?:[^\n]*?write["']?[ \t]*(?:[,}#]|\n|$)|[^\n]*\n\s*(?:[!&][^\s]*\s+)*["']?write["']?[ \t]*(?:[,}#]|\n|$))|\s*(?:[!&][^\s]*\s+)*["']?write["']?[ \t]*(?:[,}#]|\n|$))|\bsecrets\b(?!\.GITHUB_TOKEN\b))/iu;
+const POWERED =
+  /(?:^|\n)[^#\n][^\n]*?(?:\bwrite-all\b|\b[a-z-]+["']?[ \t]*:(?:[ \t]*#(?:[^\n]*?write["']?[ \t]*(?:[,}#]|\n|$)|[^\n]*\n\s*(?:[!&][^\s]*\s+)*["']?write["']?[ \t]*(?:[,}#]|\n|$))|\s*(?:[!&][^\s]*\s+)*["']?write["']?[ \t]*(?:[,}#]|\n|$))|\bsecrets\b(?!\.GITHUB_TOKEN\b))/iu;
 const PERMISSIONS = /(?:^|\n)permissions[ \t]*:/u;
 // a call to GitHub, the network or `git push`, as a script's text shows it
-export const CALLS = /\bfetch[ \t]*\(|\bnode:(?:https?|http2|net|tls|dgram)\b|\b(?:require\([ \t]*|from[ \t]+|import[ \t]+)["'](?:https?|http2|net|tls|dgram)["']|\bXMLHttpRequest\b|\bWebSocket\b|\bcurl\b|\bwget\b|\bInvoke-(?:WebRequest|RestMethod)\b|\burllib\b|\bsocket\b|\bhttp\.client\b|\bhttpx\b|\baiohttp\b|\bNet::HTTP\b|["']net\/http["']|\bjava\.net\b|\bSystem\.Net\b|\bHttpClient\b|\breqwest\b|\bURLSession\b|\b(?:ssh|scp|rsync|nc)[ \t]+|\brequests\.(?:get|post|put|patch|delete|request)\b|\bgh[ \t]+(?:api|pr|issue|release|run|repo|workflow|auth|secret|label|search)\b|["']gh["']|api\.github\.com|\bGH_TOKEN\b|\bGITHUB_TOKEN\b|\bgit[ \t]+(?:push|fetch|clone|pull|ls-remote)\b|["'](?:push|fetch|clone|pull|ls-remote)["']/u;
+export const CALLS =
+  /\bfetch[ \t]*\(|\bnode:(?:https?|http2|net|tls|dgram)\b|\b(?:require\([ \t]*|from[ \t]+|import[ \t]+)["'](?:https?|http2|net|tls|dgram)["']|\bXMLHttpRequest\b|\bWebSocket\b|\bcurl\b|\bwget\b|\bInvoke-(?:WebRequest|RestMethod)\b|\burllib\b|\bsocket\b|\bhttp\.client\b|\bhttpx\b|\baiohttp\b|\bNet::HTTP\b|["']net\/http["']|\bjava\.net\b|\bSystem\.Net\b|\bHttpClient\b|\breqwest\b|\bURLSession\b|\b(?:ssh|scp|rsync|nc)[ \t]+|\brequests\.(?:get|post|put|patch|delete|request)\b|\bgh[ \t]+(?:api|pr|issue|release|run|repo|workflow|auth|secret|label|search)\b|["']gh["']|api\.github\.com|\bGH_TOKEN\b|\bGITHUB_TOKEN\b|\bgit[ \t]+(?:push|fetch|clone|pull|ls-remote)\b|["'](?:push|fetch|clone|pull|ls-remote)["']/u;
 // a module a script loads by a name written whole (`import x from "y"`, `import "y"`, `export * from "y"`, `import("y")`,
 // `require("y")`, `module.require("y")`, `require 'y'`), the name a string of its own (one inside another string, a
 // test's fixture, loads nothing), or by a name built at run time that does not start as a path; and Node's own modules
 // that reach nothing beyond the machine: any other name that is no path (a package, `https`, `node:dns`, a URL), and
 // any built one, may call out
-const LOCAL = new Set(["assert", "async_hooks", "buffer", "child_process", "cluster", "console", "constants", "crypto", "diagnostics_channel", "events", "fs", "module", "os", "path", "perf_hooks", "process", "querystring", "readline", "stream", "string_decoder", "test", "timers", "tty", "url", "util", "v8", "vm", "worker_threads", "zlib"]);
+const LOCAL = new Set([
+  "assert",
+  "async_hooks",
+  "buffer",
+  "child_process",
+  "cluster",
+  "console",
+  "constants",
+  "crypto",
+  "diagnostics_channel",
+  "events",
+  "fs",
+  "module",
+  "os",
+  "path",
+  "perf_hooks",
+  "process",
+  "querystring",
+  "readline",
+  "stream",
+  "string_decoder",
+  "test",
+  "timers",
+  "tty",
+  "url",
+  "util",
+  "v8",
+  "vm",
+  "worker_threads",
+  "zlib",
+]);
 function outward(text) {
-  const strings = [], marked = text.replace(STRING, (...string) => { strings.push(string[1] ?? string[2] ?? string[3]); return `\u0001${strings.length - 1}\u0001`; });
-  return UNPLACED.test(bare(text)) || [...marked.matchAll(/(?:(?:^|[^\w$.])from|(?:^|[^\w$])(?:import|require))\s*(?:\(\s*)?\u0001(\d+)\u0001/gu)].map(([, at]) => strings[Number(at)])
-    .some((name) => /^[^\s\\]+$/u.test(name) && !/^(?:\.{0,2}\/|#|file:)/u.test(name) && !LOCAL.has(name.replace(/^node:/u, "").split("/")[0]));
+  const strings = [],
+    marked = text.replace(STRING, (...string) => {
+      strings.push(string[1] ?? string[2] ?? string[3]);
+      return `\u0001${strings.length - 1}\u0001`;
+    });
+  return (
+    UNPLACED.test(bare(text)) ||
+    [
+      ...marked.matchAll(
+        /(?:(?:^|[^\w$.])from|(?:^|[^\w$])(?:import|require))\s*(?:\(\s*)?\u0001(\d+)\u0001/gu,
+      ),
+    ]
+      .map(([, at]) => strings[Number(at)])
+      .some(
+        (name) =>
+          /^[^\s\\]+$/u.test(name) &&
+          !/^(?:\.{0,2}\/|#|file:)/u.test(name) &&
+          !LOCAL.has(name.replace(/^node:/u, "").split("/")[0]),
+      )
+  );
 }
 // a module loaded by a name built at run time that does not start as a path or a file's URL: an import( or require(
 // whose argument is no plain string, and is not one
@@ -80,10 +131,15 @@ const MODULE = /\.(?:[cm]?[jt]sx?)$/iu;
 // a module's code with its comments out (`code`), a `///` directive of TypeScript's, which may add a file, and each
 // string and regular expression kept (so a `//` inside one is no comment); and with its strings left empty but for a
 // path's start (`bare`)
-const COMMENTS = /(?<!\\)\/\*[\s\S]*?\*\/|(?<![/\\])\/\/(?!\/)[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|(?<=(?:^|[(,=:[!&|?{};]|\breturn)[ \t]*)\/(?![/*])(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/gmu;
+const COMMENTS =
+  /(?<!\\)\/\*[\s\S]*?\*\/|(?<![/\\])\/\/(?!\/)[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|(?<=(?:^|[(,=:[!&|?{};]|\breturn)[ \t]*)\/(?![/*])(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/gmu;
 const code = (text) => text.replace(COMMENTS, (found) => (/^\/[/*]/u.test(found) ? " " : found));
-const bare = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\$]|\\.|\$(?!\{))*`/gu,
-  (found) => (/^["'`]/u.test(found) ? `"${found.slice(1).match(/^\.{0,2}\//u)?.[0] ?? ""}"` : " "));
+const bare = (text) =>
+  text.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\$]|\\.|\$(?!\{))*`/gu,
+    (found) =>
+      /^["'`]/u.test(found) ? `"${found.slice(1).match(/^\.{0,2}\//u)?.[0] ?? ""}"` : " ",
+  );
 // a quoted string, its text the first group of the three that matches
 const STRING = /`([^`]*)`|"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'/gu;
 // the largest text read: a file past it is held in the set, unread
@@ -92,7 +148,8 @@ const LARGEST = 1 << 20;
 // a text with its line ends as LF alone, so a file written with CRLF (as Windows may) reads as one written with LF
 const lf = (text) => (text === null ? null : text.replace(/\r\n?/gu, "\n"));
 // whether a workflow's text gives it power
-export const powered = (text) => text === null || POWERED.test(lf(text)) || !PERMISSIONS.test(lf(text));
+export const powered = (text) =>
+  text === null || POWERED.test(lf(text)) || !PERMISSIONS.test(lf(text));
 // whether a path has no extension: an executable named so (`deploy`, `bin/release`) is run as a script is
 const unextended = (name) => path.posix.extname(name) === "";
 // whether a path is in the set by where it stands alone
@@ -109,10 +166,19 @@ export const mayRun = (name) => placed(name) || runnable(name);
 // `why`, where given, is filled with what brought each path in.
 export function setOf({ paths, read: raw, copy, links = new Set() }, why = new Map()) {
   const read = (name) => lf(raw(name));
-  const own = paths.filter((name) => typeof name === "string" && !(typeof copy === "string" && copy !== "" && name.startsWith(copy)));
+  const own = paths.filter(
+    (name) =>
+      typeof name === "string" &&
+      !(typeof copy === "string" && copy !== "" && name.startsWith(copy)),
+  );
   const found = new Map();
-  for (const name of own) { const seed = seedOf(name, read); if (seed) found.set(name, seed); }
-  if (found.size) for (const name of own) if ((runnable(name) || links.has(name)) && !found.has(name)) found.set(name, "runs");
+  for (const name of own) {
+    const seed = seedOf(name, read);
+    if (seed) found.set(name, seed);
+  }
+  if (found.size)
+    for (const name of own)
+      if ((runnable(name) || links.has(name)) && !found.has(name)) found.set(name, "runs");
   for (const [name, from] of found) why.set(name, from);
   return new Set(found.keys());
 }
@@ -120,7 +186,10 @@ export function setOf({ paths, read: raw, copy, links = new Set() }, why = new M
 function seedOf(name, read) {
   if (WORKFLOW.test(name)) return powered(read(name)) ? "power" : null;
   if (placed(name)) return "place";
-  if (!SCRIPT.test(name)) { const text = unextended(name) ? read(name) : null; return text !== null && text.startsWith("#!") && calls(text) ? "calls" : null; }
+  if (!SCRIPT.test(name)) {
+    const text = unextended(name) ? read(name) : null;
+    return text !== null && text.startsWith("#!") && calls(text) ? "calls" : null;
+  }
   const text = read(name);
   if (text === null) return "unread";
   return calls(MODULE.test(name) ? code(text) : text) ? "calls" : null;
@@ -133,8 +202,9 @@ export function diskTree(root) {
   const walk = (at) => {
     for (const entry of readdirSync(path.join(root, at), { withFileTypes: true })) {
       const name = at ? `${at}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) { if (entry.name !== ".git" && entry.name !== "node_modules") walk(name); }
-      else if (entry.isFile() || entry.isSymbolicLink()) paths.push(name);
+      if (entry.isDirectory()) {
+        if (entry.name !== ".git" && entry.name !== "node_modules") walk(name);
+      } else if (entry.isFile() || entry.isSymbolicLink()) paths.push(name);
     }
   };
   walk("");
@@ -142,21 +212,46 @@ export function diskTree(root) {
   return { paths, read };
 }
 
-const git = (args, cwd, input) => gitExec(args, { cwd, input, encoding: "utf8", stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 28 });
+const git = (args, cwd, input) =>
+  gitExec(args, {
+    cwd,
+    input,
+    encoding: "utf8",
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    maxBuffer: 1 << 28,
+  });
 // A tree of a commit in the git repository at `cwd`, its texts read in one call of git's, never checked out; a
 // submodule's pointer (a gitlink) is a path of it, among its `links`.
 export function gitTree(commit, cwd) {
-  const entries = git(["ls-tree", "-r", "-z", "--full-tree", "-l", commit], cwd).split("\0").filter(Boolean).map((line) => {
-    const tab = line.indexOf("\t"), name = line.slice(tab + 1);
-    const [, type, sha, size] = line.slice(0, tab).split(/ +/u);
-    return { name, type, sha, size: Number(size) };
-  });
-  const links = new Set(entries.filter((entry) => entry.type === "commit").map((entry) => entry.name));
-  const wanted = entries.filter((entry) => entry.type === "blob").filter((entry) => WORKFLOW.test(entry.name) || SCRIPT.test(entry.name) || unextended(entry.name) || placed(entry.name));
+  const entries = git(["ls-tree", "-r", "-z", "--full-tree", "-l", commit], cwd)
+    .split("\0")
+    .filter(Boolean)
+    .map((line) => {
+      const tab = line.indexOf("\t"),
+        name = line.slice(tab + 1);
+      const [, type, sha, size] = line.slice(0, tab).split(/ +/u);
+      return { name, type, sha, size: Number(size) };
+    });
+  const links = new Set(
+    entries.filter((entry) => entry.type === "commit").map((entry) => entry.name),
+  );
+  const wanted = entries
+    .filter((entry) => entry.type === "blob")
+    .filter(
+      (entry) =>
+        WORKFLOW.test(entry.name) ||
+        SCRIPT.test(entry.name) ||
+        unextended(entry.name) ||
+        placed(entry.name),
+    );
   const texts = new Map();
   const small = wanted.filter((entry) => entry.size <= LARGEST);
   if (small.length) {
-    const out = gitExec(["cat-file", "--batch"], { cwd, input: small.map((entry) => entry.sha).join("\n") + "\n", maxBuffer: 1 << 28 });
+    const out = gitExec(["cat-file", "--batch"], {
+      cwd,
+      input: small.map((entry) => entry.sha).join("\n") + "\n",
+      maxBuffer: 1 << 28,
+    });
     let at = 0;
     for (const entry of small) {
       const end = out.indexOf(10, at);
@@ -165,20 +260,37 @@ export function gitTree(commit, cwd) {
       at = end + 1 + size + 1;
     }
   }
-  return { paths: entries.filter((entry) => entry.type === "blob" || entry.type === "commit").map((entry) => entry.name), read: (name) => texts.get(name) ?? null, links };
+  return {
+    paths: entries
+      .filter((entry) => entry.type === "blob" || entry.type === "commit")
+      .map((entry) => entry.name),
+    read: (name) => texts.get(name) ?? null,
+    links,
+  };
 }
 
 // The paths of a pull request's files (`files`, as GitHub's API gives them, a moved file by both its names) in any of `sets`.
-export const powerOf = (files, ...sets) => [...new Set(flat(files).flatMap((file) => [file.filename, file.previous_filename])
-  .filter((name) => typeof name === "string" && sets.some((set) => set.has(name))))].sort();
+export const powerOf = (files, ...sets) =>
+  [
+    ...new Set(
+      flat(files)
+        .flatMap((file) => [file.filename, file.previous_filename])
+        .filter((name) => typeof name === "string" && sets.some((set) => set.has(name))),
+    ),
+  ].sort();
 
-const flat = (pages) => (Array.isArray(pages) ? pages.flat() : []).filter((entry) => entry !== null && typeof entry === "object");
+const flat = (pages) =>
+  (Array.isArray(pages) ? pages.flat() : []).filter(
+    (entry) => entry !== null && typeof entry === "object",
+  );
 
 // Of a pull request's commits (`commits`, as GitHub's API gives them), the light ones: one parent, that parent a commit
 // of the pull request's, and no path it changes in the set at the parent or at the commit, read with `setAt(commit)`
 // and `changed(parent, commit)`; the newest first, until `deadline` (a time in milliseconds) passes.
 export function lightOf(commits, { setAt, changed, deadline = Infinity, now = Date.now }) {
-  const list = flat(commits).filter((commit) => typeof commit.sha === "string" && SHA.test(commit.sha));
+  const list = flat(commits).filter(
+    (commit) => typeof commit.sha === "string" && SHA.test(commit.sha),
+  );
   const ours = new Set(list.map((commit) => commit.sha));
   const light = [];
   for (const commit of [...list].reverse()) {
@@ -187,45 +299,83 @@ export function lightOf(commits, { setAt, changed, deadline = Infinity, now = Da
     if (!Array.isArray(parents) || parents.length !== 1 || !ours.has(parents[0]?.sha)) continue;
     try {
       const names = changed(parents[0].sha, commit.sha);
-      const before = setAt(parents[0].sha), after = setAt(commit.sha);
+      const before = setAt(parents[0].sha),
+        after = setAt(commit.sha);
       if (!names.some((name) => before.has(name) || after.has(name))) light.push(commit.sha);
-    } catch { /* a commit not read is not light */ }
+    } catch {
+      /* a commit not read is not light */
+    }
   }
   return light;
 }
 
 if (started(import.meta.url)) {
   const args = process.argv.slice(2);
-  const fail = (why, mend) => { console.error(ownMend`FAIL: scripts/power.mjs ${why}. Mend: ${mend}`); process.exit(1); };
+  const fail = (why, mend) => {
+    console.error(ownMend`FAIL: scripts/power.mjs ${why}. Mend: ${mend}`);
+    process.exit(1);
+  };
   if (args[0] === "--list") {
     const root = args[1] ?? ".";
-    if (!existsSync(root)) fail(`found no folder ${root}`, "give the folder of a repository's checkout, or none for the one you stand in");
+    if (!existsSync(root))
+      fail(
+        `found no folder ${root}`,
+        "give the folder of a repository's checkout, or none for the one you stand in",
+      );
     const copy = (await import("./core-path.mjs")).copyHeld(root) ?? undefined; // (none in the core's own repository: core-path.mjs)
     const why = new Map();
-    for (const name of [...setOf({ ...diskTree(root), copy }, why)].sort()) console.log(`${name}\t${why.get(name)}`);
+    for (const name of [...setOf({ ...diskTree(root), copy }, why)].sort())
+      console.log(`${name}\t${why.get(name)}`);
     process.exit(0);
   }
   const [pullFile, commitsFile, filesFile, baseDir] = args;
   if (!pullFile || !commitsFile || !filesFile || !baseDir) {
-    console.error("usage: node scripts/power.mjs <the pull request, as JSON> <its commits, as JSON> <its files, as JSON> <the default branch's checkout>");
+    console.error(
+      "usage: node scripts/power.mjs <the pull request, as JSON> <its commits, as JSON> <its files, as JSON> <the default branch's checkout>",
+    );
     process.exit(2);
   }
   const read = (file) => {
     // (a file the workflow wrote from GitHub's answer, read in its own folder, at most 256 mebibytes, since the pull
     // request's files with their patches can be large)
-    try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: 256 * MIB })); }
-    catch (e) { return fail(`could not read ${file} as JSON (${e.code ?? e.name})`, "write it again from the GitHub API, as the security-review workflow does, and run the check again"); }
+    try {
+      return JSON.parse(readOwn(file, { root: path.dirname(file), bound: 256 * MIB }));
+    } catch (e) {
+      return fail(
+        `could not read ${file} as JSON (${e.code ?? e.name})`,
+        "write it again from the GitHub API, as the security-review workflow does, and run the check again",
+      );
+    }
   };
-  const pull = read(pullFile), commits = read(commitsFile), files = read(filesFile);
+  const pull = read(pullFile),
+    commits = read(commitsFile),
+    files = read(filesFile);
   const head = pull?.head?.sha;
-  if (typeof head !== "string" || !SHA.test(head)) fail("was given a pull request with no head commit", "give it the pull request as GitHub's API gives it");
+  if (typeof head !== "string" || !SHA.test(head))
+    fail(
+      "was given a pull request with no head commit",
+      "give it the pull request as GitHub's API gives it",
+    );
   const copy = (await import("./core-path.mjs")).copyHeld(baseDir) ?? undefined;
   const sets = new Map();
-  const setAt = (commit) => { if (!sets.has(commit)) sets.set(commit, setOf({ ...gitTree(commit, "."), copy })); return sets.get(commit); };
-  const changed = (parent, commit) => git(["diff-tree", "-r", "-z", "--no-renames", "--name-only", parent, commit], ".").split("\0").filter(Boolean);
+  const setAt = (commit) => {
+    if (!sets.has(commit)) sets.set(commit, setOf({ ...gitTree(commit, "."), copy }));
+    return sets.get(commit);
+  };
+  const changed = (parent, commit) =>
+    git(["diff-tree", "-r", "-z", "--no-renames", "--name-only", parent, commit], ".")
+      .split("\0")
+      .filter(Boolean);
   const deadline = Number(process.env.DEADLINE) * 1000 || Infinity;
   let atHead;
-  try { atHead = setAt(head); } catch (e) { fail(`could not read the head ${head} in this clone (${e.code ?? e.name})`, "run it in a clone that holds the head's commits, as the security-review workflow fetches them"); }
+  try {
+    atHead = setAt(head);
+  } catch (e) {
+    fail(
+      `could not read the head ${head} in this clone (${e.code ?? e.name})`,
+      "run it in a clone that holds the head's commits, as the security-review workflow fetches them",
+    );
+  }
   const power = powerOf(files, setOf({ ...diskTree(baseDir), copy }), atHead);
   console.log(JSON.stringify({ power, light: lightOf(commits, { setAt, changed, deadline }) }));
 }

@@ -28,19 +28,35 @@ import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/u;
-const flat = (pages) => (Array.isArray(pages) ? pages.flat() : []).filter((entry) => entry !== null && typeof entry === "object");
-const git = (args, cwd) => gitExec(args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }).trim();
+const flat = (pages) =>
+  (Array.isArray(pages) ? pages.flat() : []).filter(
+    (entry) => entry !== null && typeof entry === "object",
+  );
+const git = (args, cwd) =>
+  gitExec(args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 1 << 26,
+  }).trim();
 
 // whether git's merge of the commit's two parents, as the pull request's list gives them, is the commit's own tree, its
 // second parent `onto`, the default branch's newest commit, or one before it
 export function isGits(at, parents, cwd, onto) {
-  if (![at, ...parents, onto].every((sha) => typeof sha === "string" && SHA.test(sha)) || parents.length !== 2) return false;
+  if (
+    ![at, ...parents, onto].every((sha) => typeof sha === "string" && SHA.test(sha)) ||
+    parents.length !== 2
+  )
+    return false;
   try {
     // (its parents as git holds them, so that a list that names others proves nothing; a conflict exits 1, and throws)
     if (git(["show", "-s", "--format=%P", at], cwd) !== parents.join(" ")) return false;
     // (a second parent that is not the default branch's exits 1, and throws)
     git(["merge-base", "--is-ancestor", parents[1], onto], cwd);
-    const made = git(["merge-tree", "--write-tree", "--no-messages", parents[0], parents[1]], cwd).split("\n")[0];
+    const made = git(
+      ["merge-tree", "--write-tree", "--no-messages", parents[0], parents[1]],
+      cwd,
+    ).split("\n")[0];
     return SHA.test(made) && made === git(["rev-parse", `${at}^{tree}`], cwd);
   } catch {
     return false;
@@ -51,14 +67,25 @@ export function isGits(at, parents, cwd, onto) {
 // walk stops there; `onto` as isGits reads it, so that none is proved without it
 export function proved(pull, commits, cwd, onto) {
   const head = pull?.head?.sha;
-  if (typeof head !== "string" || !SHA.test(head) || typeof onto !== "string" || !SHA.test(onto)) return [];
+  if (typeof head !== "string" || !SHA.test(head) || typeof onto !== "string" || !SHA.test(onto))
+    return [];
   const list = flat(commits);
-  const by = new Map(list.filter((commit) => typeof commit.sha === "string").map((commit) => [commit.sha, commit]));
+  const by = new Map(
+    list.filter((commit) => typeof commit.sha === "string").map((commit) => [commit.sha, commit]),
+  );
   const out = [];
   for (const at of standsFrom(pull, list, head)) {
     const parents = by.get(at)?.parents;
     if (!Array.isArray(parents) || parents.length !== 2 || by.has(parents[1]?.sha)) break;
-    if (!isGits(at, parents.map((parent) => parent?.sha), cwd, onto)) break;
+    if (
+      !isGits(
+        at,
+        parents.map((parent) => parent?.sha),
+        cwd,
+        onto,
+      )
+    )
+      break;
     out.push(at);
   }
   return out;
@@ -67,7 +94,9 @@ export function proved(pull, commits, cwd, onto) {
 if (started(import.meta.url)) {
   const [pullFile, commitsFile, onto] = process.argv.slice(2);
   if (!pullFile || !commitsFile || !onto) {
-    console.error("usage: node scripts/clean-merges.mjs <the pull request, as JSON> <its commits, as JSON> <the default branch's newest commit>");
+    console.error(
+      "usage: node scripts/clean-merges.mjs <the pull request, as JSON> <its commits, as JSON> <the default branch's newest commit>",
+    );
     process.exit(2);
   }
   // (each file the workflow wrote from the host's answers, read where it stands: within 64 mebibytes, since the commits

@@ -10,7 +10,8 @@
 
 // (a raw interpolated string's "$\"\"\"", one "$" of a run; a line's end other than "\n", "\r\n" (LINE): "\r", U+0085,
 // U+2028 or U+2029, which the scan and the tree read as no end, so a "//" comment it ends may hide a declaration)
-const ODD = /\$"""/u, LINE = /\r(?!\n)|[\u0085\u2028\u2029]/u;
+const ODD = /\$"""/u,
+  LINE = /\r(?!\n)|[\u0085\u2028\u2029]/u;
 const AT = /\/\/|\/\*|\$@?"|@\$"|@"|"{3,}|["'#]/uy; // (what begins at a place in code that the scan passes over)
 
 export function leftOut(text) {
@@ -25,7 +26,8 @@ export function leftOut(text) {
 
 // (a name's escape, "\u" or "\U", the only escape C# code holds, or a formatting character, in a string or not; or an
 // "#if", "#elif", "#else" or "#endif" line, where a comment or string one branch opens may hide a declaration)
-const SPLIT = /\\[uU]|\p{Cf}|(?<![^\n\r\u0085\u2028\u2029])[\t\v\f\x1A\p{Zs}]*#[\t\v\f\x1A\p{Zs}]*(?:if|elif|else|endif)\b/u;
+const SPLIT =
+  /\\[uU]|\p{Cf}|(?<![^\n\r\u0085\u2028\u2029])[\t\v\f\x1A\p{Zs}]*#[\t\v\f\x1A\p{Zs}]*(?:if|elif|else|endif)\b/u;
 // (a line begins past any of C#'s line ends; C#'s spaces, as step reads them, hold none, so no two tries share one:
 // linear; U+FEFF, a space there too, is a formatting character)
 
@@ -36,8 +38,15 @@ const named = (src, i) => src[i] === "\\" || /^\p{Cf}/u.test(src.slice(i, i + 2)
 // leave out, or where it runs across a directive's line: -2 across an "#if", "#elif", "#else" or "#endif", since a comment
 // or string one branch opens may hide a declaration from the tokens, else -1.
 function step(src, i) {
-  const end = past(src, i), span = end > i ? src.slice(i, end) : ""; // (the spans do not overlap: linear)
-  return /\n[\t\v\f\r\x1A\uFEFF\p{Zs}]*#[\t\v\f\x1A\uFEFF\p{Zs}]*(?:if|elif|else|endif)\b/u.test(span) ? -2 : /\n[\t\v\f\r\x1A\uFEFF\p{Zs}]*#/u.test(span) ? -1 : end;
+  const end = past(src, i),
+    span = end > i ? src.slice(i, end) : ""; // (the spans do not overlap: linear)
+  return /\n[\t\v\f\r\x1A\uFEFF\p{Zs}]*#[\t\v\f\x1A\uFEFF\p{Zs}]*(?:if|elif|else|endif)\b/u.test(
+    span,
+  )
+    ? -2
+    : /\n[\t\v\f\r\x1A\uFEFF\p{Zs}]*#/u.test(span)
+      ? -1
+      : end;
 }
 // (C#'s spaces: a tab, U+000B, U+000C, U+001A, U+FEFF and each of Zs; a "\r" too, which reads more)
 
@@ -52,15 +61,18 @@ function past(src, i) {
   const j = i + m.length;
   if (m === "//" || m === "#") return to(src, "\n", j);
   if (m === "/*") return to(src, "*/", j);
-  if (m.includes("$")) { const end = aligns(src, j, m.includes("@")); return end < 0 ? -1 : end - 1; }
-  if (m === "@\"") return verbatim(src, j);
+  if (m.includes("$")) {
+    const end = aligns(src, j, m.includes("@"));
+    return end < 0 ? -1 : end - 1;
+  }
+  if (m === '@"') return verbatim(src, j);
   return m.length > 2 ? raw(src, j, m.length) : closing(src, j, m);
 }
 
 // The index of the last quote of the run of n that closes a raw string whose text begins at i, counted as it goes, never
 // searched for (a needle of n quotes is read again at each place).
 function raw(src, i, n) {
-  for (let run = 0; i < src.length; i++) if ((run = src[i] === "\"" ? run + 1 : 0) === n) return i;
+  for (let run = 0; i < src.length; i++) if ((run = src[i] === '"' ? run + 1 : 0) === n) return i;
   return src.length;
 }
 
@@ -72,7 +84,7 @@ function to(src, end, i) {
 
 // The index of the quote that closes a verbatim string whose text begins at i ("" is a quote in it).
 function verbatim(src, i) {
-  for (; i < src.length; i++) if (src[i] === "\"" && src[++i] !== "\"") return i - 1;
+  for (; i < src.length; i++) if (src[i] === '"' && src[++i] !== '"') return i - 1;
   return src.length;
 }
 
@@ -82,15 +94,21 @@ function verbatim(src, i) {
 // nothing.
 function aligns(src, i, verbatim) {
   const s = { nest: -1, align: false, end: null }; // (nest: -1 in the string's text, else the brackets open in a hole)
-  for (; i < src.length && s.end === null; i++) i = s.nest < 0 ? inText(src, i, verbatim, s) : inHole(src, i, s);
+  for (; i < src.length && s.end === null; i++)
+    i = s.nest < 0 ? inText(src, i, verbatim, s) : inHole(src, i, s);
   return s.end ?? src.length;
 }
 
 // In the string's text at i: the index of the last character read; s.end past the closing quote, s.nest 0 at a hole.
 function inText(src, i, verbatim, s) {
   const c = src[i];
-  if ((c === "\\" && !verbatim) || (c === "{" && src[i + 1] === "{") || (c === "\"" && verbatim && src[i + 1] === "\"")) return i + 1;
-  if (c === "\"" || (c === "\n" && !verbatim)) s.end = i + 1;
+  if (
+    (c === "\\" && !verbatim) ||
+    (c === "{" && src[i + 1] === "{") ||
+    (c === '"' && verbatim && src[i + 1] === '"')
+  )
+    return i + 1;
+  if (c === '"' || (c === "\n" && !verbatim)) s.end = i + 1;
   else if (c === "{") Object.assign(s, { nest: 0, align: false, braced: src[i - 1] === "{" }); // (braced: after "{{", an escaped brace)
   return i;
 }
@@ -99,9 +117,12 @@ function inText(src, i, verbatim, s) {
 function inHole(src, i, s) {
   const c = src[i];
   if (hides(src, i, s)) s.end = -1;
-  else if (c === "\"" || c === "'") return closing(src, i + 1, c);
+  else if (c === '"' || c === "'") return closing(src, i + 1, c);
   else if (c === ":" && src[i + 1] === ":") return i + 1;
-  else if (c === ":" && s.nest === 0) { const j = src.indexOf("}", i); return (j < 0 ? src.length : j) - 1; } // (a format's text: no code)
+  else if (c === ":" && s.nest === 0) {
+    const j = src.indexOf("}", i);
+    return (j < 0 ? src.length : j) - 1;
+  } // (a format's text: no code)
   else if ("([{".includes(c)) s.nest++;
   else if (")]}".includes(c)) s.nest--; // (the "}" that closes the hole back to -1)
   else if (c === "," && s.nest === 0) s.align = true;
@@ -114,7 +135,15 @@ function inHole(src, i, s) {
 // a comment, which may hide where the hole ends.
 function hides(src, i, s) {
   const c = src[i];
-  return (s.align && /[\p{L}\p{Nl}_]/u.test(c)) || (s.braced && (c === "'" || c === "\"")) || named(src, i) || c === "$" || c === "@" || src.startsWith("\"\"\"", i) || (c === "/" && /[/*]/u.test(src[i + 1] ?? ""));
+  return (
+    (s.align && /[\p{L}\p{Nl}_]/u.test(c)) ||
+    (s.braced && (c === "'" || c === '"')) ||
+    named(src, i) ||
+    c === "$" ||
+    c === "@" ||
+    src.startsWith('"""', i) ||
+    (c === "/" && /[/*]/u.test(src[i + 1] ?? ""))
+  );
 }
 
 // The index of the quote that closes a plain string or a character whose text begins at i (or the line's end).

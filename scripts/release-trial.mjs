@@ -8,7 +8,15 @@ import { fileURLToPath } from "node:url";
 import { aRepository, liesOutside } from "./guards.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { answersOf, syncCounts, syncFormed, syncSaid, syncsIn } from "./trial-sync.mjs";
-import { draftFormed, draftHeld, draftRecord, draftSaid, draftReadingsOf, draftsIn, draftsShort } from "./trial-draft-record.mjs";
+import {
+  draftFormed,
+  draftHeld,
+  draftRecord,
+  draftSaid,
+  draftReadingsOf,
+  draftsIn,
+  draftsShort,
+} from "./trial-draft-record.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
@@ -35,43 +43,86 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // jobs of before; unread before and failed after, where its own key, or a place before that holds it, was unread, or
 // failed whole where the run after gives its jobs, as an older check.mjs wrote a file it could not read, that place
 // before counted with them, never as failed before; and unread after where it ran not before, read in neither run.
-export const COUNTS = ["passedBoth", "fixedAfter", "failedBoth", "failedAfter", "failedAfterAlone", "stoppedAfter", "stoppedNeither", "ranAfterAlone", "ranBeforeAlone", "failedBeforeAlone", "unrunAfter", "unrunAfterRan", "unreadAfter", "unreadBefore", "unreadNeither"];
+export const COUNTS = [
+  "passedBoth",
+  "fixedAfter",
+  "failedBoth",
+  "failedAfter",
+  "failedAfterAlone",
+  "stoppedAfter",
+  "stoppedNeither",
+  "ranAfterAlone",
+  "ranBeforeAlone",
+  "failedBeforeAlone",
+  "unrunAfter",
+  "unrunAfterRan",
+  "unreadAfter",
+  "unreadBefore",
+  "unreadNeither",
+];
 export function compared(before, after) {
   const later = jobsOf(after);
-  const stopped = later.filter(([, v]) => v === "stopped").map(([job]) => job), unreadNow = later.filter(([, v]) => v === "unread").map(([job]) => job);
-  const lost = job => [...stopped, ...unreadNow].some(s => within(job, s) || within(s, job));
+  const stopped = later.filter(([, v]) => v === "stopped").map(([job]) => job),
+    unreadNow = later.filter(([, v]) => v === "unread").map(([job]) => job);
+  const lost = (job) => [...stopped, ...unreadNow].some((s) => within(job, s) || within(s, job));
   const { wholes, unreadThen } = unreadBefore(before, after);
-  const out = Object.fromEntries(COUNTS.map(k => [k, []]));
-  const was = Object.fromEntries(Object.entries(ranIn(before)).filter(([job]) => !wholes.includes(job)));
-  for (const job of stopped) out[ranThen(before, wholes, job) ? "stoppedAfter" : "stoppedNeither"].push(job);
-  for (const job of unreadNow) out[ranThen(before, wholes, job) ? "unreadAfter" : "unreadNeither"].push(job);
-  for (const [job] of later.filter(([, v]) => v === "unrun")) out[was[job] ? "unrunAfterRan" : "unrunAfter"].push(job);
-  for (const [job, v] of Object.entries(was)) if (!Object.hasOwn(after ?? {}, job) && !lost(job)) out[v === "passed" ? "ranBeforeAlone" : "failedBeforeAlone"].push(job);
-  for (const [job, v] of Object.entries(ranIn(after))) out[v === "failed" && unreadThen(job) ? "unreadBefore" : ranClass(v, was[job])].push(job);
+  const out = Object.fromEntries(COUNTS.map((k) => [k, []]));
+  const was = Object.fromEntries(
+    Object.entries(ranIn(before)).filter(([job]) => !wholes.includes(job)),
+  );
+  for (const job of stopped)
+    out[ranThen(before, wholes, job) ? "stoppedAfter" : "stoppedNeither"].push(job);
+  for (const job of unreadNow)
+    out[ranThen(before, wholes, job) ? "unreadAfter" : "unreadNeither"].push(job);
+  for (const [job] of later.filter(([, v]) => v === "unrun"))
+    out[was[job] ? "unrunAfterRan" : "unrunAfter"].push(job);
+  for (const [job, v] of Object.entries(was))
+    if (!Object.hasOwn(after ?? {}, job) && !lost(job))
+      out[v === "passed" ? "ranBeforeAlone" : "failedBeforeAlone"].push(job);
+  for (const [job, v] of Object.entries(ranIn(after)))
+    out[v === "failed" && unreadThen(job) ? "unreadBefore" : ranClass(v, was[job])].push(job);
   return out;
 }
 
 // A run's jobs, [place, verdict] each, the key that says where check.mjs ran from left out; those that ran, by place.
-const jobsOf = run => Object.entries(run ?? {}).filter(([job]) => job !== RUN_FROM);
-const ranIn = run => Object.fromEntries(jobsOf(run).filter(([, v]) => v === "passed" || v === "failed"));
+const jobsOf = (run) => Object.entries(run ?? {}).filter(([job]) => job !== RUN_FROM);
+const ranIn = (run) =>
+  Object.fromEntries(jobsOf(run).filter(([, v]) => v === "passed" || v === "failed"));
 // Whether a job ran before, by its key or a place that holds it or that it holds; a job or a call failed before is read
 // as run, since its key cannot say which it was, and a whole file failed before, among `wholes`, as not.
-const ranThen = (before, wholes, job) => Object.keys(ranIn(before)).some(k => (k.includes("/") || !wholes.includes(k)) && (k === job || within(job, k) || within(k, job)));
+const ranThen = (before, wholes, job) =>
+  Object.keys(ranIn(before)).some(
+    (k) =>
+      (k.includes("/") || !wholes.includes(k)) && (k === job || within(job, k) || within(k, job)),
+  );
 // Whether a job's place lies under another's: a job of its file or call, or, with `matrix`, a combination of its matrix.
-const within = (job, place, matrix = true) => job.startsWith(`${place}/`) || (matrix && job.startsWith(`${place} (`));
+const within = (job, place, matrix = true) =>
+  job.startsWith(`${place}/`) || (matrix && job.startsWith(`${place} (`));
 
 // The places before that measured nothing of the jobs the run after gives under them (`wholes`): unread, or failed whole,
 // as an older check.mjs wrote a file it could not read; and whether a job was not read before (`unreadThen`), by its own
 // key or under such a place.
 function unreadBefore(before, after) {
   const now = jobsOf(after).map(([job]) => job);
-  const whole = jobsOf(before).filter(([job, v]) => (v === "unread" || v === "failed") && !Object.hasOwn(after ?? {}, job) && now.some(a => within(a, job, v === "unread")));
-  return { wholes: whole.map(([job]) => job), unreadThen: job => before?.[job] === "unread" || whole.some(([place, v]) => within(job, place, v === "unread")) };
+  const whole = jobsOf(before).filter(
+    ([job, v]) =>
+      (v === "unread" || v === "failed") &&
+      !Object.hasOwn(after ?? {}, job) &&
+      now.some((a) => within(a, job, v === "unread")),
+  );
+  return {
+    wholes: whole.map(([job]) => job),
+    unreadThen: (job) =>
+      before?.[job] === "unread" || whole.some(([place, v]) => within(job, place, v === "unread")),
+  };
 }
 
 // The class of a job that ran after, by its verdict then and the one it had before, where it ran before.
 const ranClass = (now, then) => {
-  const by = now === "passed" ? { passed: "passedBoth", failed: "fixedAfter" } : { passed: "failedAfter", failed: "failedBoth" };
+  const by =
+    now === "passed"
+      ? { passed: "passedBoth", failed: "fixedAfter" }
+      : { passed: "failedAfter", failed: "failedBoth" };
   return by[then] ?? (now === "passed" ? "ranAfterAlone" : "failedAfterAlone");
 };
 
@@ -81,23 +132,40 @@ const ranClass = (now, then) => {
 // drafts' readings, `drafts`, one for each pair, with the count of the owner's own projects found, `own` (trial-draft.mjs;
 // #1334).
 export function trialRecord(sha, day, pairs, answers = [], drafts = [], own = 0) {
-  const counts = Object.fromEntries(COUNTS.map(k => [k, 0]));
-  for (const [before, after] of pairs) for (const [k, jobs] of Object.entries(compared(before, after))) counts[k] += jobs.length;
-  return { commit: sha, day, projects: pairs.length, ...counts, baselineFromClone: pairs.filter(([before]) => Object.hasOwn(before ?? {}, RUN_FROM)).length, ...syncCounts(answers), ownProjects: own, ...draftRecord(drafts) };
+  const counts = Object.fromEntries(COUNTS.map((k) => [k, 0]));
+  for (const [before, after] of pairs)
+    for (const [k, jobs] of Object.entries(compared(before, after))) counts[k] += jobs.length;
+  return {
+    commit: sha,
+    day,
+    projects: pairs.length,
+    ...counts,
+    baselineFromClone: pairs.filter(([before]) => Object.hasOwn(before ?? {}, RUN_FROM)).length,
+    ...syncCounts(answers),
+    ownProjects: own,
+    ...draftRecord(drafts),
+  };
 }
-
 
 // Whether a record is in the form --trial writes: the commit, the day, and counts, all none where no project was tried.
 function formed(r) {
   if (r === null || typeof r !== "object") return false;
-  const counts = [...COUNTS, "baselineFromClone"].map(k => r[k]);
-  return /^[0-9a-f]{40}$/.test(String(r.commit)) && /^\d{4}-\d\d-\d\d$/.test(String(r.day)) && [r.projects, ...counts].every(n => Number.isInteger(n) && n >= 0)
-    && (r.projects > 0 || counts.every(n => n === 0)) && r.baselineFromClone <= r.projects && syncFormed(r) && draftFormed(r);
+  const counts = [...COUNTS, "baselineFromClone"].map((k) => r[k]);
+  return (
+    /^[0-9a-f]{40}$/.test(String(r.commit)) &&
+    /^\d{4}-\d\d-\d\d$/.test(String(r.day)) &&
+    [r.projects, ...counts].every((n) => Number.isInteger(n) && n >= 0) &&
+    (r.projects > 0 || counts.every((n) => n === 0)) &&
+    r.baselineFromClone <= r.projects &&
+    syncFormed(r) &&
+    draftFormed(r)
+  );
 }
 
 // How the runs are taken, for a mend that asks a trial: as the trial's brief sets them out step by step (trial-brief.mjs,
 // beside this file; #1413, point 1), never written out again here.
-export const RUNS = "as the trial's brief, which `node scripts/trial-brief.mjs <the commit tried>` prints, sets them out step by step: in a read-only clone of each project, check.mjs --verdicts before the update and after it, the sync's reading by pure-sync.mjs --trial, and the draft's reading by trial-draft.mjs, each written to a file outside every repository";
+export const RUNS =
+  "as the trial's brief, which `node scripts/trial-brief.mjs <the commit tried>` prints, sets them out step by step: in a read-only clone of each project, check.mjs --verdicts before the update and after it, the sync's reading by pure-sync.mjs --trial, and the draft's reading by trial-draft.mjs, each written to a file outside every repository";
 
 // What the trial's record says of the release at `sha`, read through `git` (its arguments give its output) as the
 // commit `from` holds it (`sha` itself, or main's newest, where the record merged after the commit it names: #1413,
@@ -109,17 +177,42 @@ export const RUNS = "as the trial's brief, which `node scripts/trial-brief.mjs <
 // holds nothing (#1257).
 export function trialAt(sha, git, from = sha) {
   let r = null;
-  try { r = JSON.parse(git(["show", `${from}:${TRIAL}`])); } catch { /* (not there, or not read) */ }
+  try {
+    r = JSON.parse(git(["show", `${from}:${TRIAL}`]));
+  } catch {
+    /* (not there, or not read) */
+  }
   const again = `try the release on a copy of a project that takes the core and whose owner allows it, before the release workflow is started, as core-changes/releases.md says ("A release is cut on the owner's word"): ${RUNS}; record it with \`node scripts/release.mjs --trial <the commit tried> <before> <after> --sync <the reading> --draft <the draft's reading>\` (\`--trial <the commit>\` alone where no project allows one), in a pull request of its own; then start the release again`;
-  if (!formed(r)) return { said: `The trial on a real project has not run for ${sha.slice(0, 7)}: ${TRIAL} ${r === null ? "is not there or cannot be read" : "is in no form this script writes"}.`, held: ownMend`the trial on a real project has not run for ${sha.slice(0, 7)}. Mend: ${again}` };
+  if (!formed(r))
+    return {
+      said: `The trial on a real project has not run for ${sha.slice(0, 7)}: ${TRIAL} ${r === null ? "is not there or cannot be read" : "is in no form this script writes"}.`,
+      held: ownMend`the trial on a real project has not run for ${sha.slice(0, 7)}. Mend: ${again}`,
+    };
   let more;
-  try { git(["merge-base", "--is-ancestor", r.commit, sha]); more = git(["diff", "--no-renames", "--name-only", r.commit, sha]).split("\n").map(f => f.trim()).filter(f => f && f !== TRIAL); } catch { more = null; }
-  if (more === null || more.length) return { said: `The trial on a real project ran on ${r.commit.slice(0, 7)}, and this commit changes more since.`, held: ownMend`the trial's record stands for ${r.commit.slice(0, 7)}, and ${sha.slice(0, 7)} ${more ? `changes more than the record since (${more.slice(0, 3).join(", ")}${more.length > 3 ? ", …" : ""})` : "does not follow it"}. Mend: ${again}` };
-  const failed = r.failedAfter + r.failedAfterAlone, unread = r.unreadAfter + r.unreadBefore, lost = r.stoppedAfter + r.unrunAfterRan;
+  try {
+    git(["merge-base", "--is-ancestor", r.commit, sha]);
+    more = git(["diff", "--no-renames", "--name-only", r.commit, sha])
+      .split("\n")
+      .map((f) => f.trim())
+      .filter((f) => f && f !== TRIAL);
+  } catch {
+    more = null;
+  }
+  if (more === null || more.length)
+    return {
+      said: `The trial on a real project ran on ${r.commit.slice(0, 7)}, and this commit changes more since.`,
+      held: ownMend`the trial's record stands for ${r.commit.slice(0, 7)}, and ${sha.slice(0, 7)} ${more ? `changes more than the record since (${more.slice(0, 3).join(", ")}${more.length > 3 ? ", …" : ""})` : "does not follow it"}. Mend: ${again}`,
+    };
+  const failed = r.failedAfter + r.failedAfterAlone,
+    unread = r.unreadAfter + r.unreadBefore,
+    lost = r.stoppedAfter + r.unrunAfterRan;
   const why = [
-    failed && ownMend`${plural(failed, "check")} failed after the release in the trial on a real project, ${r.failedAfter} of them passing before it and ${r.failedAfterAlone} not run before. Mend: find the release's fault from the trial's run after the update, mend it in the core in a pull request of its own, and ${again}`,
-    unread && ownMend`${plural(unread, "check")} ${unread === 1 ? "was" : "were"} not measured in the trial on a real project, ${r.unreadAfter} of them run before and not read after the update and ${r.unreadBefore} not read before it and failed after. Mend: teach the core's workflow runner (scripts/workflow-run.mjs) each form the run after's FAIL lines name as one it cannot read, in a pull request of its own; where only the run before could not read it, take the run before the update again with the release's check.mjs from a clone of the core, run from the project's clone; and ${again}`,
-    lost && ownMend`${plural(lost, "check")} that ran before measured nothing after the update in the trial on a real project, ${r.stoppedAfter} stopped behind a failure and ${r.unrunAfterRan} not run on the trial's machine. Mend: find from the trial's run after the update what stopped it, mend that (in the core, in a pull request of its own, where the release brought it), and ${again}`,
+    failed &&
+      ownMend`${plural(failed, "check")} failed after the release in the trial on a real project, ${r.failedAfter} of them passing before it and ${r.failedAfterAlone} not run before. Mend: find the release's fault from the trial's run after the update, mend it in the core in a pull request of its own, and ${again}`,
+    unread &&
+      ownMend`${plural(unread, "check")} ${unread === 1 ? "was" : "were"} not measured in the trial on a real project, ${r.unreadAfter} of them run before and not read after the update and ${r.unreadBefore} not read before it and failed after. Mend: teach the core's workflow runner (scripts/workflow-run.mjs) each form the run after's FAIL lines name as one it cannot read, in a pull request of its own; where only the run before could not read it, take the run before the update again with the release's check.mjs from a clone of the core, run from the project's clone; and ${again}`,
+    lost &&
+      ownMend`${plural(lost, "check")} that ran before measured nothing after the update in the trial on a real project, ${r.stoppedAfter} stopped behind a failure and ${r.unrunAfterRan} not run on the trial's machine. Mend: find from the trial's run after the update what stopped it, mend that (in the core, in a pull request of its own, where the release brought it), and ${again}`,
     draftHeld(r, again),
   ].filter(Boolean);
   return { said: trialSaid(r), held: r.projects === 0 || !why.length ? null : why.join("; and ") };
@@ -128,19 +221,27 @@ export function trialAt(sha, git, from = sha) {
 // What the runs of check.mjs cannot measure (#1310): a step of GitHub's own service runs only on a real pull request, so
 // the drafts in the owner's own projects measure it (#1334), and in another owner's nothing does but the core's own tests,
 // which hold the dependency review's lists over the core's lock files.
-export const BLIND = "GitHub's own services (its dependency review, CodeQL) run only on a real pull request, so the runs of check.mjs measured none of them: the drafts of the sync measured them in the owner's own projects, and in another owner's only the core's own tests hold the dependency review's lists over the core's lock files, on every pull request of the core's.";
+export const BLIND =
+  "GitHub's own services (its dependency review, CodeQL) run only on a real pull request, so the runs of check.mjs measured none of them: the drafts of the sync measured them in the owner's own projects, and in another owner's only the core's own tests hold the dependency review's lists over the core's lock files, on every pull request of the core's.";
 
 // What a record in its form says.
-const trialSaid = r => (r.projects === 0
-  ? `No project that takes the core allowed a trial of this release (${TRIAL}, ${r.day}), so none ran.`
-  : `The trial on a real project ran on ${r.commit.slice(0, 7)} on ${r.day}, in ${plural(r.projects, "project")}: ${plural(r.passedBoth, "check")} passed before and after the update, ${r.fixedAfter} failed before and passed after, ${r.failedBoth} failed before and after (standing before the release), ${r.failedAfter} passed before and failed after (the release's), ${r.failedAfterAlone} ran after alone and failed (the release's too), ${r.stoppedAfter} ran before and stopped after it behind a failure, ${r.stoppedNeither} stopped after it that ran not before (holding nothing), ${r.unreadAfter} run before and not read after it and ${r.unreadBefore} not read before it and failed after (not measured), ${r.unreadNeither} read in neither run (not measured, holding nothing), ${r.ranAfterAlone} ran after alone and passed, ${r.ranBeforeAlone} ran before alone and passed, ${r.failedBeforeAlone} ran before alone and failed, ${r.unrunAfter} not run after on this machine, and ${r.unrunAfterRan} not run after it there though they ran before; ${r.baselineFromClone} of the baselines taken by the release's check.mjs from a clone of the core, the copy's holding none that writes verdicts. ${syncSaid(r)} ${draftSaid(r)} ${BLIND}`);
-
+const trialSaid = (r) =>
+  r.projects === 0
+    ? `No project that takes the core allowed a trial of this release (${TRIAL}, ${r.day}), so none ran.`
+    : `The trial on a real project ran on ${r.commit.slice(0, 7)} on ${r.day}, in ${plural(r.projects, "project")}: ${plural(r.passedBoth, "check")} passed before and after the update, ${r.fixedAfter} failed before and passed after, ${r.failedBoth} failed before and after (standing before the release), ${r.failedAfter} passed before and failed after (the release's), ${r.failedAfterAlone} ran after alone and failed (the release's too), ${r.stoppedAfter} ran before and stopped after it behind a failure, ${r.stoppedNeither} stopped after it that ran not before (holding nothing), ${r.unreadAfter} run before and not read after it and ${r.unreadBefore} not read before it and failed after (not measured), ${r.unreadNeither} read in neither run (not measured, holding nothing), ${r.ranAfterAlone} ran after alone and passed, ${r.ranBeforeAlone} ran before alone and passed, ${r.failedBeforeAlone} ran before alone and failed, ${r.unrunAfter} not run after on this machine, and ${r.unrunAfterRan} not run after it there though they ran before; ${r.baselineFromClone} of the baselines taken by the release's check.mjs from a clone of the core, the copy's holding none that writes verdicts. ${syncSaid(r)} ${draftSaid(r)} ${BLIND}`;
 
 // How many of the owner's own projects take the core, as scripts/state-report.mjs --projects lists them (a line each,
 // another owner's named as such), or null where it could not read them.
-export const stateReportArgs = (named = []) => ["--projects", ...named.flatMap(n => ["--repo", n])];
+export const stateReportArgs = (named = []) => [
+  "--projects",
+  ...named.flatMap((n) => ["--repo", n]),
+];
 function ownProjects(named = []) {
-  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "state-report.mjs"), ...stateReportArgs(named)], { encoding: "utf8" });
+  const r = spawnSync(
+    process.execPath,
+    [path.join(ROOT, "scripts", "state-report.mjs"), ...stateReportArgs(named)],
+    { encoding: "utf8" },
+  );
   if (r.status !== 0) return null;
   return ownCount(r.stdout);
 }
@@ -148,32 +249,65 @@ function ownProjects(named = []) {
 // Of what state-report.mjs --projects prints, how many lines name a project of the owner's: each project is a line
 // "- <how shownAs names it>: <its counts>.", another owner's named "a project of another owner"; its other lines (a
 // heading, "None found.", a note in brackets) name none. release-trial-test.mjs holds it to shownAs's words.
-export const ownCount = printed => printed.split("\n").filter(l => /^- (`[^`]+`|a private project of the owner's): /.test(l)).length;
-
+export const ownCount = (printed) =>
+  printed.split("\n").filter((l) => /^- (`[^`]+`|a private project of the owner's): /.test(l))
+    .length;
 
 // Why the arguments of --trial are refused, or null: a commit that is no full SHA, a file of no pair, or one kept in the
 // core's own repository.
 function argsRefused(sha, files, syncs, drafts) {
-  if (!/^[0-9a-f]{40}$/.test(sha ?? "") || files.length % 2) return `--trial needs the full SHA of the commit tried, then for each project tried the file check.mjs --verdicts wrote before the update and the one it wrote after, each pair followed by \`--sync\` and the file that holds what pure-sync.mjs --trial printed of its sync (${RUNS}); no file where no project allowed a trial`;
-  const inside = [...files, ...syncs.filter(Boolean), ...drafts.filter(d => d?.file).map(d => d.file)].find(f => !liesOutside(ROOT, f));
-  return inside ? `${inside} lies in the core's own repository, where a project's job names could be committed, or where a link on its way leads cannot be told: write the runs' verdicts to a scratch folder outside every repository, and give those files` : null;
+  if (!/^[0-9a-f]{40}$/.test(sha ?? "") || files.length % 2)
+    return `--trial needs the full SHA of the commit tried, then for each project tried the file check.mjs --verdicts wrote before the update and the one it wrote after, each pair followed by \`--sync\` and the file that holds what pure-sync.mjs --trial printed of its sync (${RUNS}); no file where no project allowed a trial`;
+  const inside = [
+    ...files,
+    ...syncs.filter(Boolean),
+    ...drafts.filter((d) => d?.file).map((d) => d.file),
+  ].find((f) => !liesOutside(ROOT, f));
+  return inside
+    ? `${inside} lies in the core's own repository, where a project's job names could be committed, or where a link on its way leads cannot be told: write the runs' verdicts to a scratch folder outside every repository, and give those files`
+    : null;
 }
 
 // Why the owner's own projects, as state-report.mjs --projects found them (`own`, null where it could not), refuse a
 // trial with no pair, or null where none takes the core.
-const noneRefused = own => (own === null ? ownMend`which of the owner's projects take the core could not be read (scripts/state-report.mjs --projects), and nothing read is not none found. Mend: run it where gh answers for the owner's account, then --trial again`
-  : own > 0 ? ownMend`${plural(own, "project")} of the owner's take the core, as scripts/state-report.mjs --projects finds them. Mend: try the release on one of them, and record its runs before and after` : null);
+const noneRefused = (own) =>
+  own === null
+    ? ownMend`which of the owner's projects take the core could not be read (scripts/state-report.mjs --projects), and nothing read is not none found. Mend: run it where gh answers for the owner's account, then --trial again`
+    : own > 0
+      ? ownMend`${plural(own, "project")} of the owner's take the core, as scripts/state-report.mjs --projects finds them. Mend: try the release on one of them, and record its runs before and after`
+      : null;
 
 // Each project's runs, [before, after], from the files given, or { why } one is none.
 function pairsOf(files) {
   const pairs = [];
   for (let i = 0; i < files.length; i += 2) {
-    const verdict = ([job, x]) => (job === RUN_FROM ? typeof x === "string" : ["passed", "failed", "stopped", "unrun", "unread"].includes(x));
+    const verdict = ([job, x]) =>
+      job === RUN_FROM
+        ? typeof x === "string"
+        : ["passed", "failed", "stopped", "unrun", "unread"].includes(x);
     // (a file given from outside every repository, read in its own folder, at most the 16 MB of verdicts the daily try writes)
-    const read = f => { try { const v = JSON.parse(ownText(f, { root: path.dirname(f), bound: 16 * MIB })); return v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(verdict) ? v : null; } catch { return null; } };
+    const read = (f) => {
+      try {
+        const v = JSON.parse(ownText(f, { root: path.dirname(f), bound: 16 * MIB }));
+        return v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(verdict)
+          ? v
+          : null;
+      } catch {
+        return null;
+      }
+    };
     const pair = [read(files[i]), read(files[i + 1])];
-    if (pair.includes(null)) return { why: `${pair[0] === null ? files[i] : files[i + 1]} is no run's verdicts: give the files check.mjs --verdicts wrote` };
-    if (Object.keys(pair[0]).some(j => j !== RUN_FROM) && !Object.keys(pair[1]).some(j => j !== RUN_FROM)) return { why: `${files[i + 1]} holds no job, where the run before the update held some: check.mjs ran nothing after it, so run it again and give what it writes` };
+    if (pair.includes(null))
+      return {
+        why: `${pair[0] === null ? files[i] : files[i + 1]} is no run's verdicts: give the files check.mjs --verdicts wrote`,
+      };
+    if (
+      Object.keys(pair[0]).some((j) => j !== RUN_FROM) &&
+      !Object.keys(pair[1]).some((j) => j !== RUN_FROM)
+    )
+      return {
+        why: `${files[i + 1]} holds no job, where the run before the update held some: check.mjs ran nothing after it, so run it again and give what it writes`,
+      };
     pairs.push(pair);
   }
   return { pairs };
@@ -182,9 +316,16 @@ function pairsOf(files) {
 // The --repo <owner>/<name> of the command line, as trial-brief.mjs and state-report.mjs take it (the repositories to read
 // the owner's projects from where gh lists none; #1598), and the rest, or { why } one names no repository.
 function reposIn(all) {
-  const named = all.filter((a, i) => all[i - 1] === "--repo"), given = all.filter((a, i) => a !== "--repo" && all[i - 1] !== "--repo");
+  const named = all.filter((a, i) => all[i - 1] === "--repo"),
+    given = all.filter((a, i) => a !== "--repo" && all[i - 1] !== "--repo");
   const bad = all.at(-1) === "--repo" || !named.every(aRepository);
-  return { named, given, why: bad ? ownMend`--repo takes an <owner>/<name> of a repository, each. Mend: give each repository as its owner and name, joined by a slash` : undefined };
+  return {
+    named,
+    given,
+    why: bad
+      ? ownMend`--repo takes an <owner>/<name> of a repository, each. Mend: give each repository as its owner and name, joined by a slash`
+      : undefined,
+  };
 }
 
 // --trial <sha> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...: writes the trial's record,
@@ -194,7 +335,11 @@ export function trial([sha, ...all], fail) {
   const { named, given, why: repoWhy } = reposIn(all);
   const { rest: args, drafts, why: draftWhy } = draftsIn(given);
   const { files, syncs } = syncsIn(args ?? []);
-  const refused = draftWhy ?? repoWhy ?? argsRefused(sha, files, syncs, drafts) ?? (files.length ? null : noneRefused(ownProjects(named)));
+  const refused =
+    draftWhy ??
+    repoWhy ??
+    argsRefused(sha, files, syncs, drafts) ??
+    (files.length ? null : noneRefused(ownProjects(named)));
   if (refused) return fail(refused);
   const { pairs, why: pairWhy } = pairsOf(files);
   if (pairWhy) return fail(pairWhy);
@@ -203,9 +348,17 @@ export function trial([sha, ...all], fail) {
   for (const line of unproved) console.log(line);
   const { readings, why: notRead } = draftReadingsOf(drafts, sha, pairs.length);
   if (notRead) return fail(notRead);
-  const own = pairs.length ? ownProjects(named) : 0, short = pairs.length ? draftsShort(own, readings) : null;
+  const own = pairs.length ? ownProjects(named) : 0,
+    short = pairs.length ? draftsShort(own, readings) : null;
   if (short) return fail(short);
-  const record = trialRecord(sha, new Date().toISOString().slice(0, 10), pairs, answers, readings, own);
+  const record = trialRecord(
+    sha,
+    new Date().toISOString().slice(0, 10),
+    pairs,
+    answers,
+    readings,
+    own,
+  );
   fs.writeFileSync(path.join(ROOT, TRIAL), `${JSON.stringify(record, null, 2)}\n`);
   console.log(`${TRIAL} written. ${trialSaid(record)}`);
 }

@@ -21,14 +21,25 @@ guardProcess();
 
 export const KEPT = ["reports", "words", "tests"];
 const git = (args, gitDir, input) =>
-  inBare(gitDir, args, { input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 26 });
+  inBare(gitDir, args, {
+    input,
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    maxBuffer: 1 << 26,
+  });
 
 export function copyTree(pin, gitDir) {
   let attributes = "";
-  try { attributes = git(["show", `${pin}:.gitattributes`], gitDir); } catch { /* (none at that pin) */ }
-  const lines = attributes.split("\n"), kept = KEPT.filter((name) => lines.includes(`/${name} export-ignore`));
+  try {
+    attributes = git(["show", `${pin}:.gitattributes`], gitDir);
+  } catch {
+    /* (none at that pin) */
+  }
+  const lines = attributes.split("\n"),
+    kept = KEPT.filter((name) => lines.includes(`/${name} export-ignore`));
   if (!kept.length) return git(["rev-parse", `${pin}^{tree}`], gitDir).trim();
-  const entries = git(["ls-tree", "-z", pin], gitDir).split("\0").filter((entry) => entry && !kept.includes(entry.slice(entry.indexOf("\t") + 1)));
+  const entries = git(["ls-tree", "-z", pin], gitDir)
+    .split("\0")
+    .filter((entry) => entry && !kept.includes(entry.slice(entry.indexOf("\t") + 1)));
   return git(["mktree", "-z"], gitDir, entries.map((entry) => `${entry}\0`).join("")).trim();
 }
 
@@ -36,13 +47,20 @@ export function copyTree(pin, gitDir) {
  *  each path quoted as git quotes it (so no name holding a line's end can pass for two entries), as core.yml lists
  *  them: two copies are the same where these are. `tree` names a tree in the repository whose git folder is `gitDir`. */
 export function entries(tree, gitDir) {
-  return git(["-c", "core.quotePath=true", "ls-tree", "-r", "--full-tree", tree], gitDir).split("\n").filter(Boolean).map((e) => e.replace(/^100755 blob /, "100644 blob ")).join("\n");
+  return git(["-c", "core.quotePath=true", "ls-tree", "-r", "--full-tree", tree], gitDir)
+    .split("\n")
+    .filter(Boolean)
+    .map((e) => e.replace(/^100755 blob /, "100644 blob "))
+    .join("\n");
 }
 
 /** The files a tree marks executable (mode 100755), one path each, as git quotes it, in git's order. `tree` names a
  *  tree in the repository whose git folder is `gitDir`. */
 export function executable(tree, gitDir) {
-  return git(["-c", "core.quotePath=true", "ls-tree", "-r", "--full-tree", tree], gitDir).split("\n").filter((e) => e.startsWith("100755 blob ")).map((e) => e.slice(e.indexOf("\t") + 1));
+  return git(["-c", "core.quotePath=true", "ls-tree", "-r", "--full-tree", tree], gitDir)
+    .split("\n")
+    .filter((e) => e.startsWith("100755 blob "))
+    .map((e) => e.slice(e.indexOf("\t") + 1));
 }
 
 /** Records in git's index, run from the project's root, the executable bit of each file of the copy at `dir` as the
@@ -53,21 +71,57 @@ export function executable(tree, gitDir) {
  *  git refuses, it says so and fails nothing: the copy is written all the same. The sync (sync.mjs) calls it. */
 export function recordModes(dir, pin, gitDir) {
   // (a plain file alone, with no link on its path below the copy's folder, so no bit is set or staged beyond the copy)
-  let root; try { root = fs.realpathSync.native(dir); } catch { /* (no copy: nothing to mark) */ }
-  const file = (f) => { try { return fs.lstatSync(f).isFile() && fs.realpathSync.native(f) === path.join(root, path.relative(dir, f)); } catch { return false; } };
-  const marked = git(["ls-tree", "-r", "-z", pin], gitDir).split("\0").filter((e) => e.startsWith("100755 blob ")).map((e) => `${dir}/${e.slice(e.indexOf("\t") + 1)}`).filter(file);
-  // (with core.fsmonitor off, as own-files.mjs reads the index: no command of the project's settings runs)
-  const run = (args) => gitExec([...SAFE, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
-  // (x wherever r, as git checks out a 100755 file; a file system that keeps no bit leaves it to the index)
-  const chmod = (f, on) => { try { const m = fs.lstatSync(f).mode & 0o777; fs.chmodSync(f, on ? m | ((m & 0o444) >> 2) : m & ~0o111); } catch { /* (no bit kept) */ } };
+  let root;
   try {
-    const stray = run(["ls-files", "-s", "-z", "--", dir]).split("\0").filter((e) => e.startsWith("100755 ")).map((e) => e.slice(e.indexOf("\t") + 1)).filter((f) => !marked.includes(f) && file(f));
+    root = fs.realpathSync.native(dir);
+  } catch {
+    /* (no copy: nothing to mark) */
+  }
+  const file = (f) => {
+    try {
+      return (
+        fs.lstatSync(f).isFile() &&
+        fs.realpathSync.native(f) === path.join(root, path.relative(dir, f))
+      );
+    } catch {
+      return false;
+    }
+  };
+  const marked = git(["ls-tree", "-r", "-z", pin], gitDir)
+    .split("\0")
+    .filter((e) => e.startsWith("100755 blob "))
+    .map((e) => `${dir}/${e.slice(e.indexOf("\t") + 1)}`)
+    .filter(file);
+  // (with core.fsmonitor off, as own-files.mjs reads the index: no command of the project's settings runs)
+  const run = (args) =>
+    gitExec([...SAFE, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 1 << 26,
+    });
+  // (x wherever r, as git checks out a 100755 file; a file system that keeps no bit leaves it to the index)
+  const chmod = (f, on) => {
+    try {
+      const m = fs.lstatSync(f).mode & 0o777;
+      fs.chmodSync(f, on ? m | ((m & 0o444) >> 2) : m & ~0o111);
+    } catch {
+      /* (no bit kept) */
+    }
+  };
+  try {
+    const stray = run(["ls-files", "-s", "-z", "--", dir])
+      .split("\0")
+      .filter((e) => e.startsWith("100755 "))
+      .map((e) => e.slice(e.indexOf("\t") + 1))
+      .filter((f) => !marked.includes(f) && file(f));
     for (const f of marked) chmod(f, true);
     for (const f of stray) chmod(f, false);
     if (marked.length) run(["update-index", "--add", "--chmod=+x", "--", ...marked]);
     if (stray.length) run(["update-index", "--chmod=-x", "--", ...stray]);
   } catch {
-    console.log(own`note the copy is written, but git did not record the executable bits the core marks (git refused the update of its index). Mend: run \`git update-index --add --chmod=+x -- ${marked.join(" ")}\` from the project's root.`);
+    console.log(
+      own`note the copy is written, but git did not record the executable bits the core marks (git refused the update of its index). Mend: run \`git update-index --add --chmod=+x -- ${marked.join(" ")}\` from the project's root.`,
+    );
   }
 }
 
@@ -76,7 +130,10 @@ export function recordModes(dir, pin, gitDir) {
  *  tree all the same) nor a file or a link. */
 export function coreIsFolder(rev, gitDir, at = "core") {
   try {
-    return git(["ls-tree", rev, "--", at], gitDir) === `040000 tree ${git(["rev-parse", "--verify", "-q", `${rev}:${at}`], gitDir).trim()}\t${at}\n`;
+    return (
+      git(["ls-tree", rev, "--", at], gitDir) ===
+      `040000 tree ${git(["rev-parse", "--verify", "-q", `${rev}:${at}`], gitDir).trim()}\t${at}\n`
+    );
   } catch {
     return false;
   }

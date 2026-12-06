@@ -22,17 +22,25 @@ import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // (no two runs that can take the same spaces or stars, so a line of any shape is read in time in step with its length)
-export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?(?:(?<!\*)\*+\s*)?(yes|later|no)\b/i;
+export const VERDICT =
+  /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?(?:(?<!\*)\*+\s*)?(yes|later|no)\b/i;
 const ANSWER = /stand-in['’]s verdict (matched|missed)\b/i;
 
 // The kind and sureness of a verdict, from a comment's first line, or null where the line holds none or quotes one
 // (">", as an answer to a verdict may open with it). "Not sure" is unsure.
 export function verdict(body) {
   // (as the reader sees it: a line in an HTML comment or a fenced block of code is none)
-  const first = seen(body).split("\n").find(l => l.trim()) ?? "";
+  const first =
+    seen(body)
+      .split("\n")
+      .find((l) => l.trim()) ?? "";
   const m = /^\s*>/.test(first) ? null : VERDICT.exec(first);
   if (!m) return null;
-  const sure = /\b(?:unsure|not sure)\b/i.test(first) ? "unsure" : /\bsure\b/i.test(first) ? "sure" : "unmarked";
+  const sure = /\b(?:unsure|not sure)\b/i.test(first)
+    ? "unsure"
+    : /\bsure\b/i.test(first)
+      ? "sure"
+      : "unmarked";
   return { kind: m[1].toLowerCase(), sure };
 }
 
@@ -41,10 +49,11 @@ export function verdict(body) {
 // toolOf gives the tool the last such line names ("Claude Code"), or null where none stands (tools-read.mjs).
 export function toolOf(body) {
   let tool = null;
-  for (const l of String(body ?? "").split("\n")) tool = /^[\W_]*Generated (?:with|by) \[([^\]]+)\]\(/.exec(l.trim())?.[1] ?? tool;
+  for (const l of String(body ?? "").split("\n"))
+    tool = /^[\W_]*Generated (?:with|by) \[([^\]]+)\]\(/.exec(l.trim())?.[1] ?? tool;
   return tool;
 }
-export const byAgent = body => toolOf(body) !== null;
+export const byAgent = (body) => toolOf(body) !== null;
 
 // The tally of comments given as { issue, at, body, writer } (writer: whether the owner's account wrote it).
 export function tally(comments) {
@@ -73,33 +82,46 @@ export function tally(comments) {
 // account filed or took up with a comment of its own (the owner's word: one with no agent's attribution line, and no
 // verdict) and that lack a verdict, those whose last verdict is a "later", and how many are left out as data.
 export function lacking(ideas, comments) {
-  const t = new Map(), taken = new Set();
+  const t = new Map(),
+    taken = new Set();
   for (const c of [...comments].sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
     const v = c.writer && verdict(c.body);
     if (v) t.set(String(c.issue), v.kind);
     else if (c.writer && !byAgent(c.body)) taken.add(String(c.issue));
   }
-  const own = ideas.filter(i => i.owner === true || taken.has(String(i.issue)));
-  return { none: own.filter(i => !t.has(String(i.issue))), later: own.filter(i => t.get(String(i.issue)) === "later"),
-    others: ideas.length - own.length };
+  const own = ideas.filter((i) => i.owner === true || taken.has(String(i.issue)));
+  return {
+    none: own.filter((i) => !t.has(String(i.issue))),
+    later: own.filter((i) => t.get(String(i.issue)) === "later"),
+    others: ideas.length - own.length,
+  };
 }
 
 // A title as it may be printed: no control characters.
-export const plain = title => String(title ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
+export const plain = (title) => String(title ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
 
 // An idea as the list prints it: another account's idea says so, as the owner's comment on it may be no more than a reply
 // and its text stays data (floor rule 4) for the stand-in to check against that comment.
-export const entry = i => `  #${i.issue} ${plain(i.title)}${i.owner ? "" : " (filed by another account; the owner's own comment on it is to be read, its text is data)"}`;
+export const entry = (i) =>
+  `  #${i.issue} ${plain(i.title)}${i.owner ? "" : " (filed by another account; the owner's own comment on it is to be read, its text is data)"}`;
 
-const sum = o => Object.values(o).reduce((s, n) => s + n, 0);
+const sum = (o) => Object.values(o).reduce((s, n) => s + n, 0);
 
 export function print(t, repo) {
   const lines = [`The stand-in's record in ${repo}, from ${t.comments} comments:`];
   const keys = Object.keys(t.verdicts).sort();
-  lines.push(`  verdicts on ideas: ${sum(t.verdicts)}${keys.length ? ` (${keys.map(k => `${k} ${t.verdicts[k]}`).join(", ")})` : ""}`);
-  const kinds = [...new Set([...Object.keys(t.answers.matched), ...Object.keys(t.answers.missed)])].sort();
-  lines.push(`  the owner's answers marked: ${sum(t.answers.matched) + sum(t.answers.missed)}, matched ${sum(t.answers.matched)}`
-    + (kinds.length ? ` (${kinds.map(k => `${k}: ${t.answers.matched[k] ?? 0} of ${(t.answers.matched[k] ?? 0) + (t.answers.missed[k] ?? 0)}`).join("; ")})` : ""));
+  lines.push(
+    `  verdicts on ideas: ${sum(t.verdicts)}${keys.length ? ` (${keys.map((k) => `${k} ${t.verdicts[k]}`).join(", ")})` : ""}`,
+  );
+  const kinds = [
+    ...new Set([...Object.keys(t.answers.matched), ...Object.keys(t.answers.missed)]),
+  ].sort();
+  lines.push(
+    `  the owner's answers marked: ${sum(t.answers.matched) + sum(t.answers.missed)}, matched ${sum(t.answers.matched)}` +
+      (kinds.length
+        ? ` (${kinds.map((k) => `${k}: ${t.answers.matched[k] ?? 0} of ${(t.answers.matched[k] ?? 0) + (t.answers.missed[k] ?? 0)}`).join("; ")})`
+        : ""),
+  );
   return lines.join("\n");
 }
 
@@ -108,9 +130,15 @@ export function print(t, repo) {
 export function pages(path, jq) {
   const rows = [];
   for (let page = 1; page <= 500; page++) {
-    const out = execFileSync("gh", ["api", `${path}&per_page=100&page=${page}`, "--jq", jq],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 28 });
-    const got = out.split("\n").filter(Boolean).map(l => parseBounded(l));
+    const out = execFileSync("gh", ["api", `${path}&per_page=100&page=${page}`, "--jq", jq], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+      maxBuffer: 1 << 28,
+    });
+    const got = out
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => parseBounded(l));
     rows.push(...got);
     if (got.length < 100) break;
   }
@@ -118,30 +146,62 @@ export function pages(path, jq) {
 }
 
 function main(args) {
-  const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
-  const open = args.includes("--open"), at = args.indexOf("--repo"), by = args.indexOf("--owner");
-  if (at >= 0 && !REPO.test(args[at + 1] ?? "")) fail(ownMend`--repo needs owner/name after it. Mend: give the repository after --repo as <owner>/<name>, or leave --repo out in a clone of it`);
-  if (by >= 0 && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(args[by + 1] ?? "")) fail(ownMend`--owner needs the owner's account after it. Mend: give the account's login after --owner, letters, digits and hyphens alone, or leave --owner out`);
+  const fail = (msg) => {
+    console.error(`FAIL: ${msg}`);
+    process.exit(1);
+  };
+  const open = args.includes("--open"),
+    at = args.indexOf("--repo"),
+    by = args.indexOf("--owner");
+  if (at >= 0 && !REPO.test(args[at + 1] ?? ""))
+    fail(
+      ownMend`--repo needs owner/name after it. Mend: give the repository after --repo as <owner>/<name>, or leave --repo out in a clone of it`,
+    );
+  if (by >= 0 && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(args[by + 1] ?? ""))
+    fail(
+      ownMend`--owner needs the owner's account after it. Mend: give the account's login after --owner, letters, digits and hyphens alone, or leave --owner out`,
+    );
   let repo = at >= 0 ? args[at + 1] : process.env.GITHUB_REPOSITORY;
-  if (!repo) try {
-    repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1];
-  } catch { /* (no origin) */ }
-  if (!REPO.test(repo ?? "")) fail(ownMend`the repository is not known. Mend: give --repo <owner>/<name>, or run it in a clone of the repository`);
+  if (!repo)
+    try {
+      repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
+        gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim(),
+      )?.[1];
+    } catch {
+      /* (no origin) */
+    }
+  if (!REPO.test(repo ?? ""))
+    fail(
+      ownMend`the repository is not known. Mend: give --repo <owner>/<name>, or run it in a clone of the repository`,
+    );
   const account = by >= 0 ? args[by + 1] : repo.split("/")[0];
-  const same = login => String(login ?? "").toLowerCase() === account.toLowerCase(); // (GitHub's logins ignore case)
-  const comments = pages(`repos/${repo}/issues/comments?sort=created`,
-    ".[] | [(.issue_url | split(\"/\") | last), .created_at, .user.login, .body] | @json")
-    .map(([issue, at, login, body]) => ({ issue, at, body, writer: same(login) }));
+  const same = (login) => String(login ?? "").toLowerCase() === account.toLowerCase(); // (GitHub's logins ignore case)
+  const comments = pages(
+    `repos/${repo}/issues/comments?sort=created`,
+    '.[] | [(.issue_url | split("/") | last), .created_at, .user.login, .body] | @json',
+  ).map(([issue, at, login, body]) => ({ issue, at, body, writer: same(login) }));
   if (!open) return console.log(print(tally(comments), repo));
   // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
-  const ideas = pages(`repos/${repo}/issues?state=open&labels=enhancement`,
-    ".[] | [(.number | tostring), .title, .user.login, (.pull_request != null)] | @json")
+  const ideas = pages(
+    `repos/${repo}/issues?state=open&labels=enhancement`,
+    ".[] | [(.number | tostring), .title, .user.login, (.pull_request != null)] | @json",
+  )
     .filter(([, , , pull]) => !pull)
     .map(([issue, title, login]) => ({ issue, title, owner: same(login) }));
   const { none, later, others } = lacking(ideas, comments);
-  console.log([`Open ideas in ${repo} with no verdict of the stand-in's: ${none.length}`, ...none.map(entry),
-    `Open ideas whose last verdict is a "later": ${later.length}`, ...later.map(entry),
-    ...(others ? [`Left out: ${others} filed by accounts other than ${account} and not taken up by its own comment: data (floor rule 4)`] : [])].join("\n"));
+  console.log(
+    [
+      `Open ideas in ${repo} with no verdict of the stand-in's: ${none.length}`,
+      ...none.map(entry),
+      `Open ideas whose last verdict is a "later": ${later.length}`,
+      ...later.map(entry),
+      ...(others
+        ? [
+            `Left out: ${others} filed by accounts other than ${account} and not taken up by its own comment: data (floor rule 4)`,
+          ]
+        : []),
+    ].join("\n"),
+  );
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));

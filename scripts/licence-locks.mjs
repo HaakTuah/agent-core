@@ -21,11 +21,23 @@ guardProcess();
 const EXACT = new RegExp(LOCKFILE.source, "u");
 
 // (a path of the config's "scan" holds a file where it is that file, or a folder ending in "/" above it, as the scan reads it)
-const under = (f, paths) => (paths ?? []).some((p) => p === "" || p === f || (p.endsWith("/") && f.startsWith(p)));
+const under = (f, paths) =>
+  (paths ?? []).some((p) => p === "" || p === f || (p.endsWith("/") && f.startsWith(p)));
 
 // (512 MiB of paths, some 5,000,000 files, near the longest text Node holds, so no project's list overruns it)
 const listed = (root, args) => {
-  try { return gitExec(args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean); } catch { return null; }
+  try {
+    return gitExec(args, {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 1 << 29,
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .split("\0")
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
 };
 
 /** The tracked files of the project at `root` (git ls-files): [] where it tracks none, null where git cannot list them. */
@@ -34,21 +46,34 @@ export const trackedIn = (root) => listed(root, ["ls-files", "-z"]);
 /** Whether a lock file stood unnamed at `base` (a commit, or null): a file of its tree (a folder at that path is none)
  *  that `then` (the base's config, normalised) did not name. Where the base's tree cannot be listed, none stood. */
 export function stoodAt(root, base, then) {
-  const files = new Set((base && listed(root, ["ls-tree", "-r", "-z", "--name-only", base, "--"])) ?? []);
+  const files = new Set(
+    (base && listed(root, ["ls-tree", "-r", "-z", "--name-only", base, "--"])) ?? [],
+  );
   const named = new Set(Array.isArray(then?.lockfiles) ? then.lockfiles : []);
   return (f) => files.has(f) && !named.has(f);
 }
 
 // (where no file can be listed: a pull request fails, since what it adds cannot be told; anything else is reported)
 function unlisted(base) {
-  const said = "the project's lock files of npm's could not be listed (git lists no tracked file at its root), so none the licence config does not name is said, and one it does not name is held by the dependency review alone";
-  return base ? { failures: [own`${said}. Mend: run the check in the project's git checkout, as the licence workflow does`], reports: [] } : { failures: [], reports: [own`${said}. Mend: run the check in the project's git checkout`] };
+  const said =
+    "the project's lock files of npm's could not be listed (git lists no tracked file at its root), so none the licence config does not name is said, and one it does not name is held by the dependency review alone";
+  return base
+    ? {
+        failures: [
+          own`${said}. Mend: run the check in the project's git checkout, as the licence workflow does`,
+        ],
+        reports: [],
+      }
+    : { failures: [], reports: [own`${said}. Mend: run the check in the project's git checkout`] };
 }
 
 /** Whether `f` is no lock file of npm's for this check: no such name, one `named` holds or, of npm's own case, its twin, one of the
  *  core's copy at `copy` (or null), or one the config's scan reads. */
 function leftOut(f, named, copy, config) {
-  const twin = posix.join(posix.dirname(f), posix.basename(f) === "npm-shrinkwrap.json" ? "package-lock.json" : "npm-shrinkwrap.json");
+  const twin = posix.join(
+    posix.dirname(f),
+    posix.basename(f) === "npm-shrinkwrap.json" ? "package-lock.json" : "npm-shrinkwrap.json",
+  );
   if (!LOCKFILE.test(f) || named.has(f) || (EXACT.test(f) && named.has(twin))) return true;
   if (copy !== null && f.startsWith(copy)) return true;
   return Boolean(config.scan) && LOCKFILE.test(f) && !under(f, config.scan.skip);
@@ -59,14 +84,21 @@ function leftOut(f, named, copy, config) {
  *  stood unnamed at the base: { failures, reports }. */
 export function unnamedLocks(root, tracked, config, base, stood) {
   if (tracked === null) return unlisted(base);
-  const failures = [], reports = [];
+  const failures = [],
+    reports = [];
   const named = new Set(config.lockfiles ?? []);
   const copy = copyAmong(tracked, root);
   for (const f of tracked) {
     if (leftOut(f, named, copy, config)) continue;
     const said = `${f} is a lock file of npm's that the licence config's "lockfiles" does not name, so this check reads none of its packages and the dependency review alone holds them, by name, to the tools' list`;
-    if (base && !stood(f)) failures.push(own`${said}. Mend: name ${f} in the config's "lockfiles", and its package.json in "ships" where its packages reach users`);
-    else reports.push(`${said}; it stood so ${base ? "at the pull request's base" : "with no base to read it against"}, so it passes: name it in the config's "lockfiles"`);
+    if (base && !stood(f))
+      failures.push(
+        own`${said}. Mend: name ${f} in the config's "lockfiles", and its package.json in "ships" where its packages reach users`,
+      );
+    else
+      reports.push(
+        `${said}; it stood so ${base ? "at the pull request's base" : "with no base to read it against"}, so it passes: name it in the config's "lockfiles"`,
+      );
   }
   return { failures, reports };
 }

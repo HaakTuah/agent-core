@@ -13,7 +13,8 @@ const SIZE_MAX = 64 * MIB;
 // The count of a file's bytes, given as a Buffer.
 export function counted(bytes) {
   let n = bytes.length;
-  for (let i = bytes.indexOf(13); i >= 0; i = bytes.indexOf(13, i + 1)) if (bytes[i + 1] === 10) n--;
+  for (let i = bytes.indexOf(13); i >= 0; i = bytes.indexOf(13, i + 1))
+    if (bytes[i + 1] === 10) n--;
   return n;
 }
 
@@ -22,9 +23,13 @@ export function counted(bytes) {
 // link may lead to, or a link that leads out of it) is never read (own-read.mjs): it throws, with its mend.
 export function sizeOf(file, root = ".") {
   let bytes;
-  try { bytes = readOwn(file, { root, bound: SIZE_MAX, bytes: true }); } catch (e) {
+  try {
+    bytes = readOwn(file, { root, bound: SIZE_MAX, bytes: true });
+  } catch (e) {
     if (e.code === "ENOENT") return 0;
-    throw new Error(own`FAIL: ${JSON.stringify(named(file, root))} is no regular file inside the folder it is counted in, within ${SIZE_MAX} bytes, and is not counted. Mend: put the file itself in its place, and run the check again`);
+    throw new Error(
+      own`FAIL: ${JSON.stringify(named(file, root))} is no regular file inside the folder it is counted in, within ${SIZE_MAX} bytes, and is not counted. Mend: put the file itself in its place, and run the check again`,
+    );
   }
   return counted(bytes);
 }

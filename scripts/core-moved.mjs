@@ -18,7 +18,16 @@ import { aRepository } from "./guards.mjs";
 import { CORE } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { readOwn } from "./own-read.mjs";
-import { fetchCore, followsOf, greenMain, hostSaid, newestRelease, ownerOf, past, staysAt } from "./releases.mjs";
+import {
+  fetchCore,
+  followsOf,
+  greenMain,
+  hostSaid,
+  newestRelease,
+  ownerOf,
+  past,
+  staysAt,
+} from "./releases.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -71,10 +80,15 @@ export const ISSUES = ".[] | select(.pull_request | not) | [.number, .user.login
 export function openIssue(lines) {
   for (const line of lines.split("\n")) {
     let issue;
-    try { issue = JSON.parse(line); } catch { continue; }
+    try {
+      issue = JSON.parse(line);
+    } catch {
+      continue;
+    }
     if (!Array.isArray(issue) || issue.length !== 3) continue;
     const [number, author, title] = issue;
-    if (Number.isSafeInteger(number) && number > 0 && author === BOT && title === TITLE) return String(number);
+    if (Number.isSafeInteger(number) && number > 0 && author === BOT && title === TITLE)
+      return String(number);
   }
   return null;
 }
@@ -85,25 +99,41 @@ function pinHere(manifest, fail) {
   const line = readCore(manifest);
   if (line.wrong) fail(line.wrong);
   if (line.form === "copied") return line.pin;
-  console.log(`the core here is the one the library at ${line.library} carries: the library's own repository says when the core has moved, and a sync there reaches this one with the library. Nothing to do.`);
+  console.log(
+    `the core here is the one the library at ${line.library} carries: the library's own repository says when the core has moved, and a sync there reaches this one with the library. Nothing to do.`,
+  );
   return null;
 }
 
 // Whose account holds the repository, asked of the host once, and only where the manifest has no row that says it.
 const host = hostSaid();
 
-const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
-const run = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+const fail = (msg) => {
+  console.error(`FAIL: ${msg}`);
+  process.exit(1);
+};
+const run = (cmd, args) =>
+  execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
 // The core's newest commit the project follows, as { newest, moved, release, stays }: its main, or its newest release.
 function newestOf(follows, pin, manifest) {
-  let newest, moved, release = "", stays = false;
+  let newest,
+    moved,
+    release = "",
+    stays = false;
   if (follows === "main") {
     // (main's newest commit whose checks all passed, which needs its history: fetched as the releases' is; #733)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "core-main-"));
     let green = null;
-    try { fetchCore(dir); green = greenMain(dir); moved = !!green.sha && green.sha !== pin && past(pin, green.sha, dir); }
-    catch { /* (said below, once the folder is gone) */ } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    try {
+      fetchCore(dir);
+      green = greenMain(dir);
+      moved = !!green.sha && green.sha !== pin && past(pin, green.sha, dir);
+    } catch {
+      /* (said below, once the folder is gone) */
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
     if (!green) fail("the core's main could not be fetched");
     console.log(green.said);
     newest = green.sha ?? pin;
@@ -111,8 +141,17 @@ function newestOf(follows, pin, manifest) {
   } else {
     // (which commit is past which takes the core's history: fetched into a folder of its own, removed again)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "core-releases-"));
-    let found, fetched = true;
-    try { fetchCore(dir); found = newestRelease(pin, dir); stays = !!found?.moved && staysAt(pin, manifest, dir); } catch { fetched = false; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    let found,
+      fetched = true;
+    try {
+      fetchCore(dir);
+      found = newestRelease(pin, dir);
+      stays = !!found?.moved && staysAt(pin, manifest, dir);
+    } catch {
+      fetched = false;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
     if (!fetched) fail("the core's main and releases could not be fetched");
     ({ sha: newest, moved, name: release } = found ?? { sha: pin, moved: false, name: "" });
     if (stays) moved = false; // (a release that changes nothing the project takes asks no sync: #242)
@@ -121,40 +160,89 @@ function newestOf(follows, pin, manifest) {
 }
 
 // What the project and the core stand at, in a line.
-const standing = (follows, pin, { newest, release, stays, unread }, what) => follows === "main"
-  ? unread ? `the project holds ${pin.slice(0, 7)}, and no commit of the core's main was read to pass: ${what}` : `the project holds ${pin.slice(0, 7)}, the core's main is at ${newest.slice(0, 7)}: ${what}`
-  : release
-    ? `the project holds ${pin.slice(0, 7)}, the core's newest release, ${release}, is at ${newest.slice(0, 7)}${stays ? " and changes nothing the project takes" : ""}: ${what}`
-    : `the project holds ${pin.slice(0, 7)}, and the core has cut no release yet: ${what}`;
+const standing = (follows, pin, { newest, release, stays, unread }, what) =>
+  follows === "main"
+    ? unread
+      ? `the project holds ${pin.slice(0, 7)}, and no commit of the core's main was read to pass: ${what}`
+      : `the project holds ${pin.slice(0, 7)}, the core's main is at ${newest.slice(0, 7)}: ${what}`
+    : release
+      ? `the project holds ${pin.slice(0, 7)}, the core's newest release, ${release}, is at ${newest.slice(0, 7)}${stays ? " and changes nothing the project takes" : ""}: ${what}`
+      : `the project holds ${pin.slice(0, 7)}, and the core has cut no release yet: ${what}`;
 
 // What the plan says to do to the open issue: close it, update it or open it.
 function settle(what, { pin, manifest, repo, open, found }) {
   if (what === "close") {
-    run("gh", ["issue", "close", open, "--repo", repo, "--comment", found.stays
-      ? "The core's newest release changes nothing this project takes: it stays at its pin until the next release."
-      : "The project holds the core's newest commit again."]);
+    run("gh", [
+      "issue",
+      "close",
+      open,
+      "--repo",
+      repo,
+      "--comment",
+      found.stays
+        ? "The core's newest release changes nothing this project takes: it stays at its pin until the next release."
+        : "The project holds the core's newest commit again.",
+    ]);
     return;
   }
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "core-moved-")), "body.md");
   fs.writeFileSync(file, body(pin, found.newest, found.release));
-  if (what === "update") { run("gh", ["issue", "edit", open, "--repo", repo, "--body-file", file]); return; }
-  const owner = ownerOf(manifest, host) ?? fail("core-manifest.md has no one *owner's account* row, and the host says no person holds the repository");
-  run("gh", ["issue", "create", "--repo", repo, "--title", TITLE, "--body-file", file, "--label", "enhancement", "--assignee", owner]);
+  if (what === "update") {
+    run("gh", ["issue", "edit", open, "--repo", repo, "--body-file", file]);
+    return;
+  }
+  const owner =
+    ownerOf(manifest, host) ??
+    fail(
+      "core-manifest.md has no one *owner's account* row, and the host says no person holds the repository",
+    );
+  run("gh", [
+    "issue",
+    "create",
+    "--repo",
+    repo,
+    "--title",
+    TITLE,
+    "--body-file",
+    file,
+    "--label",
+    "enhancement",
+    "--assignee",
+    owner,
+  ]);
 }
 
 function main(dry) {
   let manifest;
-  try { manifest = readOwn("core-manifest.md"); } catch { fail("run it from a project's root, beside core-manifest.md"); }
+  try {
+    manifest = readOwn("core-manifest.md");
+  } catch {
+    fail("run it from a project's root, beside core-manifest.md");
+  }
   const pin = pinHere(manifest, fail);
   if (!pin) return;
   const follows = followsOf(manifest, host);
-  if (!follows) fail("core-manifest.md does not say what the project follows: its *follows* row is `main` or `releases`, once, or left out where the owner's account is read: its one row, or the repository's own account where the host says a person holds it");
+  if (!follows)
+    fail(
+      "core-manifest.md does not say what the project follows: its *follows* row is `main` or `releases`, once, or left out where the owner's account is read: its one row, or the repository's own account where the host says a person holds it",
+    );
   const found = newestOf(follows, pin, manifest);
   const repo = process.env.GITHUB_REPOSITORY;
-  if (!dry && !aRepository(repo)) fail(own`GITHUB_REPOSITORY names no repository as <owner>/<name>. Mend: run the check in the workflow, where GitHub sets it, or with --dry`);
-  const open = dry ? null : openIssue(run("gh", ["api", "--paginate",
-    `repos/${repo}/issues?state=open&labels=enhancement&per_page=100`,
-    "--jq", ISSUES]));
+  if (!dry && !aRepository(repo))
+    fail(
+      own`GITHUB_REPOSITORY names no repository as <owner>/<name>. Mend: run the check in the workflow, where GitHub sets it, or with --dry`,
+    );
+  const open = dry
+    ? null
+    : openIssue(
+        run("gh", [
+          "api",
+          "--paginate",
+          `repos/${repo}/issues?state=open&labels=enhancement&per_page=100`,
+          "--jq",
+          ISSUES,
+        ]),
+      );
   // (where no commit of main was read to pass, an open issue is left as it stands: nothing says the project holds it)
   const what = found.unread ? "nothing" : plan(found.moved, open);
   console.log(standing(follows, pin, found, what));

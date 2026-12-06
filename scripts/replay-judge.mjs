@@ -13,32 +13,46 @@ import crypto from "node:crypto";
 export const LETTERS = ["U", "V", "W", "X", "Y", "Z"];
 
 /** A seeded rank of `what`: the same seed and text give the same rank, so a choice made by sorting on it is repeatable. */
-export const rank = (seed, what) => crypto.createHash("sha256").update(`${seed}\0${what}`).digest("hex");
+export const rank = (seed, what) =>
+  crypto.createHash("sha256").update(`${seed}\0${what}`).digest("hex");
 
 /** The letters of a blind packet for one pull request or queue line (`id`): { letter: label }, the labels ("merged",
  *  for a replay alone, and the setups) in an order shuffled from the seed. */
 export function lettersFor(seed, id, labels) {
-  const order = [...labels].sort((a, b) => rank(seed, `${id}:${a}`).localeCompare(rank(seed, `${id}:${b}`)));
+  const order = [...labels].sort((a, b) =>
+    rank(seed, `${id}:${a}`).localeCompare(rank(seed, `${id}:${b}`)),
+  );
   return Object.fromEntries(order.map((label, i) => [LETTERS[i], label]));
 }
 
 /** What the judge writes in verdict.md, a line each, as the packet's instructions say. */
-export const VERDICT_FORM = ["Rank: <every letter, best first, a comma between, an = between letters tied> (as \"Rank: W, U = Y, V\")",
-  "Guess <letter>: merged <yes or no>; rules <many or few>; confidence <0 to 10> of 10. (one for each letter)"];
+export const VERDICT_FORM = [
+  'Rank: <every letter, best first, a comma between, an = between letters tied> (as "Rank: W, U = Y, V")',
+  "Guess <letter>: merged <yes or no>; rules <many or few>; confidence <0 to 10> of 10. (one for each letter)",
+];
 
 // (the ranking from its first character that is no space, each letter trimmed where it is read)
 const RANK = /^\s*(?:\*\*)?Rank:(?:\*\*)?[ \t]+(\S.*)$/u;
-const GUESS = /^\s*(?:\*\*)?Guess ([A-Z]):(?:\*\*)? merged (yes|no); rules (many|few); confidence (10|\d) of 10\.\s*$/u;
+const GUESS =
+  /^\s*(?:\*\*)?Guess ([A-Z]):(?:\*\*)? merged (yes|no); rules (many|few); confidence (10|\d) of 10\.\s*$/u;
 
 // (the ranking's text as { letter: place }, ties sharing the better place; null where any letter of `letters` is
 // missing, named twice, or is none of them)
 function rankOf(text, letters) {
-  const groups = text.split(",").map(g => g.split("=").map(l => l.trim()));
+  const groups = text.split(",").map((g) => g.split("=").map((l) => l.trim()));
   const named = groups.flat();
-  if (named.length !== letters.length || new Set(named).size !== named.length || !named.every(l => letters.includes(l))) return null;
+  if (
+    named.length !== letters.length ||
+    new Set(named).size !== named.length ||
+    !named.every((l) => letters.includes(l))
+  )
+    return null;
   const out = {};
   let place = 1;
-  for (const group of groups) { for (const l of group) out[l] = place; place += group.length; }
+  for (const group of groups) {
+    for (const l of group) out[l] = place;
+    place += group.length;
+  }
   return out;
 }
 
@@ -46,10 +60,12 @@ function rankOf(text, letters) {
  *  (1 best) from the first line "Rank:", or null where it names the letters otherwise than once each; `guesses`
  *  { letter: { merged, rules, confidence } } from each letter's first line "Guess", a letter of the key alone. */
 export function judgedOf(text, letters) {
-  const lines = String(text).replaceAll("\r", "").split("\n"), ranked = lines.map(l => RANK.exec(l)).find(Boolean);
+  const lines = String(text).replaceAll("\r", "").split("\n"),
+    ranked = lines.map((l) => RANK.exec(l)).find(Boolean);
   const guesses = {};
-  for (const m of lines.map(l => GUESS.exec(l)).filter(Boolean)) {
-    if (letters.includes(m[1]) && !(m[1] in guesses)) guesses[m[1]] = { merged: m[2] === "yes", rules: m[3], confidence: Number(m[4]) };
+  for (const m of lines.map((l) => GUESS.exec(l)).filter(Boolean)) {
+    if (letters.includes(m[1]) && !(m[1] in guesses))
+      guesses[m[1]] = { merged: m[2] === "yes", rules: m[3], confidence: Number(m[4]) };
   }
   return { rank: ranked ? rankOf(ranked[1], letters) : null, guesses };
 }

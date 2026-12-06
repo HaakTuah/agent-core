@@ -31,8 +31,12 @@ function matrices(text) {
   let job = null;
   for (const line of String(text).split(/\r?\n/u)) {
     const head = /^ {2}([\w-]+):\s*$/u.exec(line);
-    if (head) { job = head[1]; continue; }
-    if (["suites", "upgrade"].includes(job) && /^\s+include: \$\{\{ fromJSON\(/u.test(line)) lines[job] = line;
+    if (head) {
+      job = head[1];
+      continue;
+    }
+    if (["suites", "upgrade"].includes(job) && /^\s+include: \$\{\{ fromJSON\(/u.test(line))
+      lines[job] = line;
   }
   return lines;
 }
@@ -42,59 +46,115 @@ function listsAt(text, at) {
   const lists = {};
   for (const [job, line] of Object.entries(matrices(text))) {
     const m = at.exec(line);
-    try { lists[job] = m ? JSON.parse(m[1]) : null; } catch { lists[job] = null; }
+    try {
+      lists[job] = m ? JSON.parse(m[1]) : null;
+    } catch {
+      lists[job] = null;
+    }
   }
-  return Array.isArray(lists.suites) && Array.isArray(lists.upgrade) ? { suites: lists.suites, upgrade: lists.upgrade } : null;
+  return Array.isArray(lists.suites) && Array.isArray(lists.upgrade)
+    ? { suites: lists.suites, upgrade: lists.upgrade }
+    : null;
 }
 
 // The jobs of a full run in the workflow's text: { suites, upgrade }, each the last list its job's matrix holds, which
 // the matrix takes where no other event's list applies; null where either cannot be read.
-export const fullLists = text => listsAt(text, /\|\| '(\[[^']*\])'\) \}\}\s*$/u);
+export const fullLists = (text) => listsAt(text, /\|\| '(\[[^']*\])'\) \}\}\s*$/u);
 
 // The jobs of a pull request's run and a push's, likewise: each the list its job's matrix gives those two events.
-export const pullLists = text => listsAt(text, /\(github\.event_name == 'pull_request' \|\| github\.event_name == 'push'\) && '(\[[^']*\])'/u);
+export const pullLists = (text) =>
+  listsAt(
+    text,
+    /\(github\.event_name == 'pull_request' \|\| github\.event_name == 'push'\) && '(\[[^']*\])'/u,
+  );
 
 // The words a job answers to: a suites job's parts; an upgrade job's name, as the workflow names it (staged on Windows
 // and in the Linux part of that name, upgrade otherwise).
-const wordsOf = (job, x) => job === "suites" ? String(x?.parts ?? "").split(" ").filter(Boolean)
-  : [x?.os === "windows-latest" || x?.part === "staged" ? "staged" : "upgrade"];
+const wordsOf = (job, x) =>
+  job === "suites"
+    ? String(x?.parts ?? "")
+        .split(" ")
+        .filter(Boolean)
+    : [x?.os === "windows-latest" || x?.part === "staged" ? "staged" : "upgrade"];
 
 // What the input `only` picks of the full run's `lists`: { suites, upgrade }, or { refused } with what is wrong and its
 // mend.
 export function pick(lists, only) {
-  const words = String(only ?? "").toLowerCase().split(/[\s,]+/u).filter(Boolean);
-  const parts = [...new Set(["suites", "upgrade"].flatMap(job => lists[job].flatMap(x => wordsOf(job, x))))].sort();
+  const words = String(only ?? "")
+    .toLowerCase()
+    .split(/[\s,]+/u)
+    .filter(Boolean);
+  const parts = [
+    ...new Set(["suites", "upgrade"].flatMap((job) => lists[job].flatMap((x) => wordsOf(job, x)))),
+  ].sort();
   const known = `a system (${[...new Set(Object.values(SYSTEMS))].join(", ")}) and the parts (${parts.join(", ")})`;
-  if (!words.length) return { refused: own`the input "only" names no part. Mend: leave it empty for the tests in full, or name ${known}` };
+  if (!words.length)
+    return {
+      refused: own`the input "only" names no part. Mend: leave it empty for the tests in full, or name ${known}`,
+    };
   // (letters, and spaces or commas between them, nothing before or after, so the run's name is the words as they stand)
-  if (!/^[a-z]+(?:[ ,]+[a-z]+)*$/iu.test(String(only))) return { refused: own`the input "only", ${JSON.stringify(String(only))}, holds more than words of letters with spaces or commas between them. Mend: start the run again naming ${known}, as such words alone` };
-  const unknown = words.filter(w => !parts.includes(w) && !Object.values(SYSTEMS).includes(w));
-  if (unknown.length) return { refused: own`the input "only" names what no job carries: ${unknown.join(", ")}. Mend: start the run again naming ${known}` };
-  const systems = words.filter(w => Object.values(SYSTEMS).includes(w)), named = words.filter(w => parts.includes(w));
-  const picked = job => lists[job].filter(x => (!systems.length || systems.includes(SYSTEMS[x?.os]))
-    && (!named.length || wordsOf(job, x).some(w => named.includes(w))));
+  if (!/^[a-z]+(?:[ ,]+[a-z]+)*$/iu.test(String(only)))
+    return {
+      refused: own`the input "only", ${JSON.stringify(String(only))}, holds more than words of letters with spaces or commas between them. Mend: start the run again naming ${known}, as such words alone`,
+    };
+  const unknown = words.filter((w) => !parts.includes(w) && !Object.values(SYSTEMS).includes(w));
+  if (unknown.length)
+    return {
+      refused: own`the input "only" names what no job carries: ${unknown.join(", ")}. Mend: start the run again naming ${known}`,
+    };
+  const systems = words.filter((w) => Object.values(SYSTEMS).includes(w)),
+    named = words.filter((w) => parts.includes(w));
+  const picked = (job) =>
+    lists[job].filter(
+      (x) =>
+        (!systems.length || systems.includes(SYSTEMS[x?.os])) &&
+        (!named.length || wordsOf(job, x).some((w) => named.includes(w))),
+    );
   const out = { suites: picked("suites"), upgrade: picked("upgrade") };
-  if (!out.suites.length && !out.upgrade.length) return { refused: own`the input "only", ${words.join(" ")}, picks no job: no job of that system carries those parts. Mend: start the run again naming a part a job of that system carries, or no system` };
+  if (!out.suites.length && !out.upgrade.length)
+    return {
+      refused: own`the input "only", ${words.join(" ")}, picks no job: no job of that system carries those parts. Mend: start the run again naming a part a job of that system carries, or no system`,
+    };
   // (a run so named is never read as full, so words that pick every job would spend a full run's minutes for nothing)
-  if (out.suites.length === lists.suites.length && out.upgrade.length === lists.upgrade.length) return { refused: own`the input "only", ${words.join(" ")}, picks every job of the full run, which a run so named is never read as. Mend: leave it empty for the tests in full` };
+  if (out.suites.length === lists.suites.length && out.upgrade.length === lists.upgrade.length)
+    return {
+      refused: own`the input "only", ${words.join(" ")}, picks every job of the full run, which a run so named is never read as. Mend: leave it empty for the tests in full`,
+    };
   return out;
 }
 
 // The command line: its words, as the workflow hands them in, read against the workflow's text; what it prints, each
 // line, to `log` and `err`; 0 where it picked, 1 where it failed, saying its mend.
 export function run(argv, text, { log = console.log, err = console.error } = {}) {
-  const fail = msg => { err(`FAIL: ${msg}`); return 1; };
-  const at = argv.indexOf("--output"), output = at >= 0 ? argv[at + 1] : null;
+  const fail = (msg) => {
+    err(`FAIL: ${msg}`);
+    return 1;
+  };
+  const at = argv.indexOf("--output"),
+    output = at >= 0 ? argv[at + 1] : null;
   const rest = argv.filter((_, i) => at < 0 || (i !== at && i !== at + 1));
-  if ((at >= 0 && !output) || rest.length !== 1) return fail(own`give the words as one argument. Mend: run node scripts/tests-parts.mjs "<words>" [--output <file>], as ${WORKFLOW} does`);
+  if ((at >= 0 && !output) || rest.length !== 1)
+    return fail(
+      own`give the words as one argument. Mend: run node scripts/tests-parts.mjs "<words>" [--output <file>], as ${WORKFLOW} does`,
+    );
   const lists = fullLists(text);
-  if (!lists) return fail(own`${WORKFLOW}: the jobs of a full run could not be read from the matrices of its jobs suites and upgrade. Mend: keep each job's matrix one line "include: \${{ fromJSON(... || '<the full run's list>') }}", its last list the full run's`);
+  if (!lists)
+    return fail(
+      own`${WORKFLOW}: the jobs of a full run could not be read from the matrices of its jobs suites and upgrade. Mend: keep each job's matrix one line "include: \${{ fromJSON(... || '<the full run's list>') }}", its last list the full run's`,
+    );
   const got = pick(lists, rest[0]);
   if (got.refused) return fail(got.refused);
-  log(`the run "${NARROWED}${rest[0].trim()}" runs these jobs alone, on both Nodes where the full run does:`);
-  for (const x of got.suites) log(`  suites (${x.os}, ${x.parts}${x.node === ".node-least" ? ", the least Node" : ""})`);
+  log(
+    `the run "${NARROWED}${rest[0].trim()}" runs these jobs alone, on both Nodes where the full run does:`,
+  );
+  for (const x of got.suites)
+    log(`  suites (${x.os}, ${x.parts}${x.node === ".node-least" ? ", the least Node" : ""})`);
   for (const x of got.upgrade) log(`  ${wordsOf("upgrade", x)[0]} (${x.os}, ${x.part})`);
-  if (output) fs.appendFileSync(output, `suites=${JSON.stringify(got.suites)}\nupgrade=${JSON.stringify(got.upgrade)}\n`);
+  if (output)
+    fs.appendFileSync(
+      output,
+      `suites=${JSON.stringify(got.suites)}\nupgrade=${JSON.stringify(got.upgrade)}\n`,
+    );
   return 0;
 }
 

@@ -39,4 +39,7 @@ jobs:
         run: >-
           echo folded
 `;
-export const edit = (from, to, text = BASE) => { if (!text.includes(from)) throw new Error(`no ${JSON.stringify(from)} in the text`); return text.replace(from, to); };
+export const edit = (from, to, text = BASE) => {
+  if (!text.includes(from)) throw new Error(`no ${JSON.stringify(from)} in the text`);
+  return text.replace(from, to);
+};

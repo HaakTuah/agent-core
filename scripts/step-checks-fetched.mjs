@@ -21,7 +21,8 @@ guardProcess();
 
 // The most findings a mend names, the rest counted, so that a project with many keeps a report a session reads whole.
 export const NAMED = 20;
-const listed = (all, each) => `${all.slice(0, NAMED).map(each).join("; ")}${all.length > NAMED ? `; and ${all.length - NAMED} more, which the check's run lists` : ""}`;
+const listed = (all, each) =>
+  `${all.slice(0, NAMED).map(each).join("; ")}${all.length > NAMED ? `; and ${all.length - NAMED} more, which the check's run lists` : ""}`;
 
 // zizmor's and actionlint's findings on the project's own workflows and actions (programs from `env`), or null where
 // they find none; a file a tool could not read is a finding too, as the check's run fails it. What another step reads
@@ -34,15 +35,28 @@ export function workflowFindings(p, env = process.env) {
   // for it never does: it is no tool the step needs to start, #590)
   const tools = { zizmor: env.ZIZMOR || "", actionlint: env.ACTIONLINT || "" };
   for (const [name, program] of Object.entries(tools)) {
-    const r = spawnSync(program, ["--version"], { encoding: "utf8", timeout: 30_000, windowsHide: true });
-    if (r.error || r.status !== 0) throw new Error(`${name} could not start (${r.error?.code ?? r.signal ?? `exit ${r.status}`})`);
+    const r = spawnSync(program, ["--version"], {
+      encoding: "utf8",
+      timeout: 30_000,
+      windowsHide: true,
+    });
+    if (r.error || r.status !== 0)
+      throw new Error(
+        `${name} could not start (${r.error?.code ?? r.signal ?? `exit ${r.status}`})`,
+      );
   }
-  const twiceIn = text => keysTwice(text).filter(k => k.key !== null);
-  yamlRead(p, text => !twiceIn(text).length);
-  const files = reads(p.files, copyAt(p)).filter(f => p.safe(f));
-  const twice = new Set(files.flatMap(f => twiceIn(p.read(f) ?? "").map(k => `${f}:${k.line}`)));
-  const found = toolsOn(p.root, files, { ...tools, shellcheck: env.SHELLCHECK || "" }).found.filter(f => !(f.rule === "syntax-check" && twice.has(`${f.file}:${f.line}`)));
-  return found.length ? listed(found, f => `\`${shown(f.file)}\`:${f.line} ${f.tool}'s ${shown(f.rule)}`) : null;
+  const twiceIn = (text) => keysTwice(text).filter((k) => k.key !== null);
+  yamlRead(p, (text) => !twiceIn(text).length);
+  const files = reads(p.files, copyAt(p)).filter((f) => p.safe(f));
+  const twice = new Set(
+    files.flatMap((f) => twiceIn(p.read(f) ?? "").map((k) => `${f}:${k.line}`)),
+  );
+  const found = toolsOn(p.root, files, { ...tools, shellcheck: env.SHELLCHECK || "" }).found.filter(
+    (f) => !(f.rule === "syntax-check" && twice.has(`${f.file}:${f.line}`)),
+  );
+  return found.length
+    ? listed(found, (f) => `\`${shown(f.file)}\`:${f.line} ${f.tool}'s ${shown(f.rule)}`)
+    : null;
 }
 
 // lychee's findings on the project's rule files (the program from `env`), as the pointer check reads them: a link to no
@@ -52,11 +66,35 @@ export function workflowFindings(p, env = process.env) {
 export function linkFindings(p, env = process.env) {
   // (links followed as the pointer check's reader follows them, so that a tool's folder that is a link is read where it
   // leads: rule-files.mjs, linksIn)
-  const read = Object.assign(f => p.read(f), linksIn(p.root)), under = dir => p.files.filter(f => dir === "." || f.startsWith(`${dir}/`));
-  const own = ruleFiles(read, under), rules = [...new Set([...own, ...toolFiles(read, under)])];
-  const folders = new Set(p.files.flatMap(f => f.split("/").slice(0, -1).map((_, i, s) => `${s.slice(0, i + 1).join("/")}/`)));
-  const files = rules.filter(f => p.files.includes(f) && p.safe(f) && lycheeReads(f) && readable(readOwn(path.join(p.root, f), { root: p.root, bytes: true, bound: READ_MOST })));
-  const r = linksOn({ program: env.LYCHEE, root: fs.realpathSync(p.root), files, tracked: new Set(p.files), folders, text: read });
+  const read = Object.assign((f) => p.read(f), linksIn(p.root)),
+    under = (dir) => p.files.filter((f) => dir === "." || f.startsWith(`${dir}/`));
+  const own = ruleFiles(read, under),
+    rules = [...new Set([...own, ...toolFiles(read, under)])];
+  const folders = new Set(
+    p.files.flatMap((f) =>
+      f
+        .split("/")
+        .slice(0, -1)
+        .map((_, i, s) => `${s.slice(0, i + 1).join("/")}/`),
+    ),
+  );
+  const files = rules.filter(
+    (f) =>
+      p.files.includes(f) &&
+      p.safe(f) &&
+      lycheeReads(f) &&
+      readable(readOwn(path.join(p.root, f), { root: p.root, bytes: true, bound: READ_MOST })),
+  );
+  const r = linksOn({
+    program: env.LYCHEE,
+    root: fs.realpathSync(p.root),
+    files,
+    tracked: new Set(p.files),
+    folders,
+    text: read,
+  });
   if (r.unread) throw new Error(`lychee could not run on the rule files: ${r.unread}`);
-  return r.found.length ? listed(r.found, f => `\`${shown(f.file)}\`:${f.line} to ${shown(f.to)}`) : null;
+  return r.found.length
+    ? listed(r.found, (f) => `\`${shown(f.file)}\`:${f.line} to ${shown(f.to)}`)
+    : null;
 }

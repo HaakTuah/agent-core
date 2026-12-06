@@ -7,9 +7,12 @@ import { at } from "../stage-helpers.mjs";
 export default {
   asked: true,
   // (a project with no list of what holds its own rules; the mend runs the command the step words, which writes it)
-  stage: dir => fs.rmSync(at(dir, "checks/holders.json"), { force: true }),
-  mend: dir => {
-    const r = spawnSync(process.execPath, ["core/scripts/holders.mjs", "--own", "--write"], { cwd: dir, encoding: "utf8" });
+  stage: (dir) => fs.rmSync(at(dir, "checks/holders.json"), { force: true }),
+  mend: (dir) => {
+    const r = spawnSync(process.execPath, ["core/scripts/holders.mjs", "--own", "--write"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
     if (r.status !== 0) throw new Error(`holders.mjs --own --write: ${r.stderr}`);
   },
 };

@@ -22,7 +22,17 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { above, baselineAt, baselineOf, counted, Failed, fail, isCoreAt, paid, writeInside } from "./lint.mjs";
+import {
+  above,
+  baselineAt,
+  baselineOf,
+  counted,
+  Failed,
+  fail,
+  isCoreAt,
+  paid,
+  writeInside,
+} from "./lint.mjs";
 import { guard } from "./mend.mjs";
 import { inProject, logged, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -35,31 +45,51 @@ guardProcess();
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
 const isCore = isCoreAt(import.meta.url);
-const NAMES = ["tool", "knip", "baseline"], LISTS = ["reads", "paths"];
+const NAMES = ["tool", "knip", "baseline"],
+  LISTS = ["reads", "paths"];
 // (the kinds of knip's report that name exports, each finding { name, line })
 const KINDS = ["exports", "nsExports"];
 
 /** The findings of knip's JSON report in the folders `paths` as { file: { kind: [{ name, line }] } }, each file's path with
  *  "/" between its parts, `skip` (the file that tells it read something) left out. */
 export function found(report, paths, skip = "") {
-  const by = {}, counts = file => paths.some(p => file === p || file.startsWith(`${p.replace(/(?<!\/)\/+$/u, "")}/`));
+  const by = {},
+    counts = (file) =>
+      paths.some((p) => file === p || file.startsWith(`${p.replace(/(?<!\/)\/+$/u, "")}/`));
   for (const issue of report.issues ?? []) {
     const file = String(issue.file).replace(/\\/gu, "/");
     if (file === skip || !counts(file)) continue;
-    for (const kind of KINDS) for (const e of Array.isArray(issue[kind]) ? issue[kind] : [])
-      ((by[file] ??= {})[kind] ??= []).push({ name: String(e.name), line: e.line ?? 0 });
+    for (const kind of KINDS)
+      for (const e of Array.isArray(issue[kind]) ? issue[kind] : [])
+        ((by[file] ??= {})[kind] ??= []).push({ name: String(e.name), line: e.line ?? 0 });
   }
   return by;
 }
 
 function configOf(root, file) {
   let c;
-  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(ownMend`${file} is no JSON config of the check. Mend: write it as .github/unused.json stands, with ${[...NAMES, ...LISTS].map(f => `"${f}"`).join(", ")}`); }
+  try {
+    c = parseBounded(readOwn(path.resolve(root, file), { root }));
+  } catch (e) {
+    if (e.code === "ENOTOWN") fail(e.message);
+    fail(
+      ownMend`${file} is no JSON config of the check. Mend: write it as .github/unused.json stands, with ${[...NAMES, ...LISTS].map((f) => `"${f}"`).join(", ")}`,
+    );
+  }
   // (a folder read is one below the project's root, never the root itself nor git's own, where knip would run git)
-  const folder = r => inProject(r) && ![".", ".git"].includes(path.posix.normalize(r.replace(/\\/gu, "/")).split("/")[0]);
-  const list = l => Array.isArray(l) && l.length > 0 && l.every(folder);
-  const ok = c && NAMES.every(f => typeof c[f] === "string" && inProject(c[f])) && LISTS.every(f => list(c[f])) && c.paths.every(p => c.reads.includes(p));
-  if (!ok) fail(ownMend`${file} does not name ${NAMES.join(", ")} each as a path inside the project, and ${LISTS.join(" and ")} as lists of folders below its root (not ".", not .git), each of paths among reads. Mend: write it as .github/unused.json stands`);
+  const folder = (r) =>
+    inProject(r) &&
+    ![".", ".git"].includes(path.posix.normalize(r.replace(/\\/gu, "/")).split("/")[0]);
+  const list = (l) => Array.isArray(l) && l.length > 0 && l.every(folder);
+  const ok =
+    c &&
+    NAMES.every((f) => typeof c[f] === "string" && inProject(c[f])) &&
+    LISTS.every((f) => list(c[f])) &&
+    c.paths.every((p) => c.reads.includes(p));
+  if (!ok)
+    fail(
+      ownMend`${file} does not name ${NAMES.join(", ")} each as a path inside the project, and ${LISTS.join(" and ")} as lists of folders below its root (not ".", not .git), each of paths among reads. Mend: write it as .github/unused.json stands`,
+    );
   return c;
 }
 
@@ -68,9 +98,17 @@ function configOf(root, file) {
 function copied(root, reads, into) {
   for (const r of reads) {
     const from = path.resolve(root, r);
-    if (fs.existsSync(from)) fs.cpSync(from, path.join(into, r), { recursive: true, filter: f => path.basename(f) !== "node_modules" && !fs.lstatSync(f).isSymbolicLink() });
+    if (fs.existsSync(from))
+      fs.cpSync(from, path.join(into, r), {
+        recursive: true,
+        filter: (f) => path.basename(f) !== "node_modules" && !fs.lstatSync(f).isSymbolicLink(),
+      });
   }
-  return reads.flatMap(r => fs.existsSync(path.join(into, r)) ? fs.readdirSync(path.join(into, r), { recursive: true }).filter(f => /\.[cm]?js$/u.test(f)) : []).length;
+  return reads.flatMap((r) =>
+    fs.existsSync(path.join(into, r))
+      ? fs.readdirSync(path.join(into, r), { recursive: true }).filter((f) => /\.[cm]?js$/u.test(f))
+      : [],
+  ).length;
 }
 
 /** The report of one run of knip over a copy of the config's folders, the file that tells it read something and the
@@ -84,54 +122,130 @@ export function run(root, c) {
     const told = `${c.paths[0].replace(/(?<!\/)\/+$/u, "")}/unused-read-${randomUUID().slice(0, 8)}.mjs`;
     fs.mkdirSync(path.dirname(path.join(tmp, told)), { recursive: true });
     fs.writeFileSync(path.join(tmp, told), "export const readByKnip = 1;\n");
-    fs.writeFileSync(path.join(tmp, "package.json"), '{ "name": "core-scripts", "private": true }\n');
-    const r = spawnSync(process.execPath, [bin, "-c", path.resolve(root, c.knip), "--no-progress", "--no-config-hints", "--reporter", "json", "--no-exit-code"], { cwd: tmp, encoding: "utf8", maxBuffer: 1 << 28 });
+    fs.writeFileSync(
+      path.join(tmp, "package.json"),
+      '{ "name": "core-scripts", "private": true }\n',
+    );
+    const r = spawnSync(
+      process.execPath,
+      [
+        bin,
+        "-c",
+        path.resolve(root, c.knip),
+        "--no-progress",
+        "--no-config-hints",
+        "--reporter",
+        "json",
+        "--no-exit-code",
+      ],
+      { cwd: tmp, encoding: "utf8", maxBuffer: 1 << 28 },
+    );
     let report = null;
-    try { report = parseBounded(r.stdout); } catch { /* (no report: said below) */ }
-    if (!report || !Array.isArray(report.issues)) return { none: `knip gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
-    if (!report.issues.some(i => String(i.file).replace(/\\/gu, "/") === told)) return { none: `knip read none of the files the config names (it did not report ${told}, which exports a name nothing imports)` };
+    try {
+      report = parseBounded(r.stdout);
+    } catch {
+      /* (no report: said below) */
+    }
+    if (!report || !Array.isArray(report.issues))
+      return {
+        none: `knip gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})`,
+      };
+    if (!report.issues.some((i) => String(i.file).replace(/\\/gu, "/") === told))
+      return {
+        none: `knip read none of the files the config names (it did not report ${told}, which exports a name nothing imports)`,
+      };
     return { report, told, files };
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
-const total = counts => Object.values(counts).reduce((s, k) => s + Object.values(k).reduce((a, n) => a + n, 0), 0);
+const total = (counts) =>
+  Object.values(counts).reduce((s, k) => s + Object.values(k).reduce((a, n) => a + n, 0), 0);
 
 /** The check, from the project's root `root`: its output lines, or a Failed. `from` is the branch a pull request merges
  *  into, whose baseline the project's may not exceed; `at` reads it. */
-export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore } = {}) {
+export function check(
+  root,
+  c,
+  { write = false, from = "", at = baselineAt, config = "the config", own = isCore } = {},
+) {
   const ran = run(root, c);
   if (ran.none) {
     // (in the core, whose jobs name what they install, a knip not there never passes; a copy holds none)
-    if (own) fail(ownMend`the check of code nothing uses read nothing: ${ran.none}. Mend: run ${installStep("unused")}, then this check again`);
-    return [`the check of code nothing uses did not run, and decides nothing: ${ran.none} (a copy of the core holds no knip; nothing locks a project)`];
+    if (own)
+      fail(
+        ownMend`the check of code nothing uses read nothing: ${ran.none}. Mend: run ${installStep("unused")}, then this check again`,
+      );
+    return [
+      `the check of code nothing uses did not run, and decides nothing: ${ran.none} (a copy of the core holds no knip; nothing locks a project)`,
+    ];
   }
-  const by = found(ran.report, c.paths, ran.told), now = counted(by), file = path.resolve(root, c.baseline);
+  const by = found(ran.report, c.paths, ran.told),
+    now = counted(by),
+    file = path.resolve(root, c.baseline);
   if (write) {
-    const then = baselineOf(root, file), worse = then ? above(now, then) : [];
-    if (worse.length) fail(ownMend`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those findings first (run without --write), since the baseline only shrinks`);
+    const then = baselineOf(root, file),
+      worse = then ? above(now, then) : [];
+    if (worse.length)
+      fail(
+        ownMend`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those findings first (run without --write), since the baseline only shrinks`,
+      );
     writeInside(root, file, c.baseline, now);
-    return [`${c.baseline} written: ${Object.values(now).reduce((s, k) => s + Object.keys(k).length, 0)} counts, ${total(now)} findings`];
+    return [
+      `${c.baseline} written: ${Object.values(now).reduce((s, k) => s + Object.keys(k).length, 0)} counts, ${total(now)} findings`,
+    ];
   }
   const then = baselineOf(root, file);
-  if (!then) fail(ownMend`${c.baseline} ${then === null ? "is not there" : "is no object of files to kinds to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/unused.mjs ${config} --write`);
+  if (!then)
+    fail(
+      ownMend`${c.baseline} ${then === null ? "is not there" : "is no object of files to kinds to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/unused.mjs ${config} --write`,
+    );
   const worse = above(now, then);
   if (worse.length) {
-    fail(ownMend`${worse.length} counts of exports nothing imports stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: take out each export no file imports (the code itself where nothing uses it, the word export where its own file does), or, where it is used in a way knip cannot follow, tell ${c.knip} so with its reason, in a pull request of its own; never raise ${c.baseline}`,
-      ...worse.flatMap(w => by[w.file][w.rule].map(f => `  ${w.file}:${f.line} ${w.rule}: ${f.name} is exported, and no file imports it`)));
+    fail(
+      ownMend`${worse.length} counts of exports nothing imports stand above the baseline: ${worse.map((w) => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: take out each export no file imports (the code itself where nothing uses it, the word export where its own file does), or, where it is used in a way knip cannot follow, tell ${c.knip} so with its reason, in a pull request of its own; never raise ${c.baseline}`,
+      ...worse.flatMap((w) =>
+        by[w.file][w.rule].map(
+          (f) => `  ${w.file}:${f.line} ${w.rule}: ${f.name} is exported, and no file imports it`,
+        ),
+      ),
+    );
   }
-  const base = from ? at(root, c, from) : null, raised = base ? above(then, base) : [];
-  if (raised.length) fail(ownMend`${c.baseline} holds more than ${from}'s: ${raised.map(w => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: take the baseline back as ${from} holds it (git checkout ${from} -- ${c.baseline}), then run node scripts/unused.mjs ${config} --write to lower it`);
+  const base = from ? at(root, c, from) : null,
+    raised = base ? above(then, base) : [];
+  if (raised.length)
+    fail(
+      ownMend`${c.baseline} holds more than ${from}'s: ${raised.map((w) => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: take the baseline back as ${from} holds it (git checkout ${from} -- ${c.baseline}), then run node scripts/unused.mjs ${config} --write to lower it`,
+    );
   const debt = paid(now, then);
-  return [`knip read ${ran.files} files: ${total(now)} exports nothing imports, none above the baseline`,
-    ...(debt ? [`the baseline stands ${debt} findings above what is left; node scripts/unused.mjs ${config} --write lowers it`] : [])];
+  return [
+    `knip read ${ran.files} files: ${total(now)} exports nothing imports, none above the baseline`,
+    ...(debt
+      ? [
+          `the baseline stands ${debt} findings above what is left; node scripts/unused.mjs ${config} --write lowers it`,
+        ]
+      : []),
+  ];
 }
 
 /** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of lines. */
 export function unused(argv, { root = process.cwd(), env = process.env, own = isCore } = {}) {
-  const write = argv.includes("--write"), file = argv.find(a => !a.startsWith("--"));
+  const write = argv.includes("--write"),
+    file = argv.find((a) => !a.startsWith("--"));
   try {
-    if (!file || !inProject(file)) fail(ownMend`no config named. Mend: run node scripts/unused.mjs .github/unused.json`);
-    return { code: 0, out: check(root, configOf(root, file), { write, from: env.UNUSED_BASE ?? "", config: file, own }), err: [] };
+    if (!file || !inProject(file))
+      fail(ownMend`no config named. Mend: run node scripts/unused.mjs .github/unused.json`);
+    return {
+      code: 0,
+      out: check(root, configOf(root, file), {
+        write,
+        from: env.UNUSED_BASE ?? "",
+        config: file,
+        own,
+      }),
+      err: [],
+    };
   } catch (e) {
     if (!(e instanceof Failed)) throw e;
     return { code: 1, out: [], err: [`FAIL: ${e.message}`, ...e.details] };

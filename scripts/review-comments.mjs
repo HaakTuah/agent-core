@@ -16,7 +16,7 @@ export const REVIEWED = /^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`/mu; // (th
 const BADGE = /!\[(P[0-3]) Badge\]/u;
 
 // (the first line that is not blank: a posted review's, which names its kind and the commit it read)
-export const firstLine = body => lines(body).find(l => l.trim()) ?? "";
+export const firstLine = (body) => lines(body).find((l) => l.trim()) ?? "";
 
 /** The line a nit's fix's note carries, which scripts/nit-fix.mjs prints and code-review-wait.mjs reads: [the line,
  * HEAD, the commit the findings were made on] (tasks/reviews.md, "A fix of a nit gets no new review"; #2048). */
@@ -35,12 +35,14 @@ export function postedKind(body) {
   return m[1] === "Code review" ? "code" : "security";
 }
 
-
 // The stance a posted code review declares on a line of its own (tasks/reviews.md, "A review's stance follows the kind
 // of change"; #397): "adversarial", "regular", or null where no line says one or two lines disagree.
 export function stanceOf(body) {
   const said = new Set();
-  for (const raw of lines(seen(body))) { const m = /^Stance: (adversarial|regular)\.(?:\s|$)/iu.exec(raw.replaceAll("**", "").trim()); if (m) said.add(m[1].toLowerCase()); }
+  for (const raw of lines(seen(body))) {
+    const m = /^Stance: (adversarial|regular)\.(?:\s|$)/iu.exec(raw.replaceAll("**", "").trim());
+    if (m) said.add(m[1].toLowerCase());
+  }
   return said.size === 1 ? [...said][0] : null;
 }
 
@@ -50,7 +52,11 @@ export function codexFind(comment) {
   if (!codexs(comment) || (comment.in_reply_to_id ?? null) !== null) return null;
   const badge = BADGE.exec(comment.body)?.[1];
   if (!badge) return null;
-  return { review: FINDING.test(comment.body) ? "security" : "code", badge, blocking: badge === "P0" || badge === "P1" };
+  return {
+    review: FINDING.test(comment.body) ? "security" : "code",
+    badge,
+    blocking: badge === "P0" || badge === "P1",
+  };
 }
 
 // What the five reviews, and the posted code review by stance, did on one pull request, from its comments (issue comments and inline ones, as GitHub's API
@@ -59,28 +65,70 @@ export function codexFind(comment) {
 export function perPull(issueComments, inline, owner) {
   const state = codexState(issueComments);
   const finds = [...inline, ...issueComments].map(codexFind).filter(Boolean); // (a find can be an issue comment too, as security-review.mjs reads them)
-  const codex = review => {
-    const mine = finds.filter(f => f.review === review);
+  const codex = (review) => {
+    const mine = finds.filter((f) => f.review === review);
     const said = state.state?.[review === "code" ? "code_review" : "security_review"];
-    const got = said?.status === "completed" || mine.length > 0 || (review === "code" && issueComments.some(c => codexs(c) && RECEIPT.test(c.body)));
-    const points = mine.filter(f => f.blocking).length;
+    const got =
+      said?.status === "completed" ||
+      mine.length > 0 ||
+      (review === "code" && issueComments.some((c) => codexs(c) && RECEIPT.test(c.body)));
+    const points = mine.filter((f) => f.blocking).length;
     // (the summary says there are finds, or cannot be read, and none of them was found: not read, never none)
-    const unread = state.unread === true || said?.has_any_findings === true && mine.length === 0;
-    return { got, blocked: !got ? null : points ? "yes" : unread ? "unread" : "no", points, other: mine.length - points, otherUnread: false };
+    const unread = state.unread === true || (said?.has_any_findings === true && mine.length === 0);
+    return {
+      got,
+      blocked: !got ? null : points ? "yes" : unread ? "unread" : "no",
+      points,
+      other: mine.length - points,
+      otherUnread: false,
+    };
   };
   const posted = (kind, stance) => {
-    const mine = issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && postedKind(c.body) === kind && (!stance || stanceOf(c.body) === stance));
-    const reads = mine.map(c => blockingOf(c.body)), others = mine.map(c => otherOf(c.body));
-    return { got: mine.length > 0, blocked: !mine.length ? null : reads.some(n => n > 0) ? "yes" : reads.every(n => n === 0) ? "no" : "unread",
-      points: reads.reduce((s, n) => s + (n ?? 0), 0), other: others.reduce((s, n) => s + (n ?? 0), 0), otherUnread: others.some(n => n === null) };
+    const mine = issueComments.filter(
+      (c) =>
+        String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() &&
+        postedKind(c.body) === kind &&
+        (!stance || stanceOf(c.body) === stance),
+    );
+    const reads = mine.map((c) => blockingOf(c.body)),
+      others = mine.map((c) => otherOf(c.body));
+    return {
+      got: mine.length > 0,
+      blocked: !mine.length
+        ? null
+        : reads.some((n) => n > 0)
+          ? "yes"
+          : reads.every((n) => n === 0)
+            ? "no"
+            : "unread",
+      points: reads.reduce((s, n) => s + (n ?? 0), 0),
+      other: others.reduce((s, n) => s + (n ?? 0), 0),
+      otherUnread: others.some((n) => n === null),
+    };
   };
-  return { codexCode: codex("code"), postedCode: posted("code"), postedAdversarial: posted("code", "adversarial"), postedRegular: posted("code", "regular"), codexSecurity: codex("security"), postedSecurity: posted("security"), postedDesign: posted("design") };
+  return {
+    codexCode: codex("code"),
+    postedCode: posted("code"),
+    postedAdversarial: posted("code", "adversarial"),
+    postedRegular: posted("code", "regular"),
+    codexSecurity: codex("security"),
+    postedSecurity: posted("security"),
+    postedDesign: posted("design"),
+  };
 }
 
 // The paths a posted review names, each in a code span of its own outside a quote or a fence, a line or a range after
 // it (`scripts/a.mjs:12`, `:12-20`) left out: what a check reads as the files its findings name, which keeps only those
 // the pull request changes, so that a span of code or a command names none.
-export const pathsIn = body => [...new Set(lines(seen(body)).filter(l => !/^\s*>/u.test(l)).flatMap(l => [...l.matchAll(/`([^`\s]{1,300})`/gu)].map(m => m[1].replace(/:\d+(?:-\d+)?$/u, ""))))];
+export const pathsIn = (body) => [
+  ...new Set(
+    lines(seen(body))
+      .filter((l) => !/^\s*>/u.test(l))
+      .flatMap((l) =>
+        [...l.matchAll(/`([^`\s]{1,300})`/gu)].map((m) => m[1].replace(/:\d+(?:-\d+)?$/u, "")),
+      ),
+  ),
+];
 
 // The paths a posted review's findings name (#1182): those in its numbered points (a line opening "1.", "**1." or
 // "**1.**", and the lines that go on from it to a blank one), read only where its lines declare a finding, so that one
@@ -90,12 +138,16 @@ export function findingPaths(body) {
   if (!(blockingOf(body) > 0 || otherOf(body) > 0)) return [];
   const kept = [];
   let inPoint = false;
-  for (const l of lines(seen(body))) { inPoint = l.trim() ? inPoint || POINT.test(l) : false; if (inPoint) kept.push(l); }
+  for (const l of lines(seen(body))) {
+    inPoint = l.trim() ? inPoint || POINT.test(l) : false;
+    if (inPoint) kept.push(l);
+  }
   return pathsIn(kept.join("\n"));
 }
 
 // The file an inline comment is on, as a list of it alone, or none.
-const fileOf = comment => typeof comment.path === "string" && comment.path ? [comment.path] : [];
+const fileOf = (comment) =>
+  typeof comment.path === "string" && comment.path ? [comment.path] : [];
 
 // What a pull request's reviews were asked or posted on, for its rounds (review-rounds.mjs): { sha, at, blocking }, sha
 // the commit the review names (a posted review's first line, the commit a receipt of Codex's names, the one a find of
@@ -107,19 +159,37 @@ const fileOf = comment => typeof comment.path === "string" && comment.path ? [co
 // Each posted review and each find of Codex's also gives `files`: the paths its findings name (findingPaths), or the
 // file an inline find is on (#1182).
 export function reviewEvents(issueComments, inline, owner) {
-  const mine = c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase();
+  const mine = (c) => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase();
   const out = [];
   for (const c of issueComments) {
     const kind = mine(c) ? postedKind(c.body) : null;
-    if (["security", "code", "design"].includes(kind)) out.push({ sha: named(firstLine(c.body))[0], at: c.at, blocking: blockingOf(c.body) > 0, answered: blockingOf(c.body) !== null, files: findingPaths(c.body) });
-    else if (mine(c) && lines(seen(c.body)).some(l => l.trim() === "@codex review")) out.push({ at: c.at, blocking: false, asked: true });
-    else if (codexs(c) && RECEIPT.test(c.body)) out.push({ sha: REVIEWED.exec(c.body)?.[1], at: c.at, blocking: false, answered: true });
+    if (["security", "code", "design"].includes(kind))
+      out.push({
+        sha: named(firstLine(c.body))[0],
+        at: c.at,
+        blocking: blockingOf(c.body) > 0,
+        answered: blockingOf(c.body) !== null,
+        files: findingPaths(c.body),
+      });
+    else if (mine(c) && lines(seen(c.body)).some((l) => l.trim() === "@codex review"))
+      out.push({ at: c.at, blocking: false, asked: true });
+    else if (codexs(c) && RECEIPT.test(c.body))
+      out.push({ sha: REVIEWED.exec(c.body)?.[1], at: c.at, blocking: false, answered: true });
   }
   const { state } = codexState(issueComments);
-  for (const review of [state?.code_review, state?.security_review]) if (review?.status === "completed" && review.commit_sha) out.push({ sha: review.commit_sha, blocking: false, answered: true });
+  for (const review of [state?.code_review, state?.security_review])
+    if (review?.status === "completed" && review.commit_sha)
+      out.push({ sha: review.commit_sha, blocking: false, answered: true });
   for (const c of [...inline, ...issueComments]) {
     const find = codexFind(c);
-    if (find) out.push({ sha: c.original_commit_id ?? c.commit_id, at: c.at, blocking: find.blocking, answered: true, files: fileOf(c) });
+    if (find)
+      out.push({
+        sha: c.original_commit_id ?? c.commit_id,
+        at: c.at,
+        blocking: find.blocking,
+        answered: true,
+        files: fileOf(c),
+      });
   }
   return out;
 }
@@ -130,14 +200,39 @@ export function reviewEvents(issueComments, inline, owner) {
 // a rule's own key) and a leading "core/" left out, its spaces made one, its case lowered and its control and format
 // characters taken out. A quoted line, and one in an HTML comment or a fence, names none: what a person reading it sees.
 const RULE = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Rule:(?:\*\*)?[ \t]+(\S.*)$/u;
-export const ruleOf = text => String(text).slice(0, 300).replace(/[\p{Cc}\p{Cf}`*"\u201c\u201d]/gu, "").replace(/\s+/gu, " ").trim()
-  .replace(/(?<![.:,;])[.:,;]+$/u, "").trim().replace(/^core\//u, "").toLowerCase();
-export const rulesIn = body => lines(seen(body)).map(l => RULE.exec(l)?.[1]).filter(Boolean).map(ruleOf).filter(Boolean);
+export const ruleOf = (text) =>
+  String(text)
+    .slice(0, 300)
+    .replace(/[\p{Cc}\p{Cf}`*"\u201c\u201d]/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(/(?<![.:,;])[.:,;]+$/u, "")
+    .trim()
+    .replace(/^core\//u, "")
+    .toLowerCase();
+export const rulesIn = (body) =>
+  lines(seen(body))
+    .map((l) => RULE.exec(l)?.[1])
+    .filter(Boolean)
+    .map(ruleOf)
+    .filter(Boolean);
 // (the comments whose findings are read: Codex's finds, and the reviews the owner's account posted)
-const findsOf = (issueComments, inline) => [...inline, ...issueComments].filter(c => codexFind(c));
-const postedBy = (issueComments, owner) => issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && ["security", "code", "design"].includes(postedKind(c.body)));
+const findsOf = (issueComments, inline) =>
+  [...inline, ...issueComments].filter((c) => codexFind(c));
+const postedBy = (issueComments, owner) =>
+  issueComments.filter(
+    (c) =>
+      String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() &&
+      ["security", "code", "design"].includes(postedKind(c.body)),
+  );
 export function rulesNamed(issueComments, inline, owner) {
-  return [...new Set([...findsOf(issueComments, inline), ...postedBy(issueComments, owner)].flatMap(c => rulesIn(c.body)))].sort();
+  return [
+    ...new Set(
+      [...findsOf(issueComments, inline), ...postedBy(issueComments, owner)].flatMap((c) =>
+        rulesIn(c.body),
+      ),
+    ),
+  ].sort();
 }
 
 // The job each finding names (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): on a line of its
@@ -148,15 +243,31 @@ export function rulesNamed(issueComments, inline, owner) {
 // the line "Job:" names none for it. A quoted line, and one in an HTML comment or a fence, is none.
 export const JOBS = ["asked", "unforeseen", "unchecked rule", "next check"];
 const JOB = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Job:(?:\*\*)?(.*)$/u;
-const jobOf = text => { const said = text.slice(0, 80).replace(/[`*"'\u2018\u2019\u201c\u201d]/gu, "").replace(/\s+/gu, " ").trim().toLowerCase();
-  return JOBS.find(j => said === j || said.startsWith(j) && !/^[\p{L}\p{N}_-]/u.test(said.slice(j.length))) ?? null; };
+const jobOf = (text) => {
+  const said = text
+    .slice(0, 80)
+    .replace(/[`*"'\u2018\u2019\u201c\u201d]/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLowerCase();
+  return (
+    JOBS.find(
+      (j) => said === j || (said.startsWith(j) && !/^[\p{L}\p{N}_-]/u.test(said.slice(j.length))),
+    ) ?? null
+  );
+};
 export function jobsIn(body) {
-  const out = []; let rules = [];
+  const out = [];
+  let rules = [];
   for (const l of lines(seen(body))) {
-    const rule = RULE.exec(l)?.[1], job = JOB.exec(l)?.[1];
-    if (rule) { if (ruleOf(rule)) rules.push(ruleOf(rule)); }
-    else if (job !== undefined) { out.push({ job: jobOf(job), rules }); rules = []; }
-    else if (l.trim()) rules = [];
+    const rule = RULE.exec(l)?.[1],
+      job = JOB.exec(l)?.[1];
+    if (rule) {
+      if (ruleOf(rule)) rules.push(ruleOf(rule));
+    } else if (job !== undefined) {
+      out.push({ job: jobOf(job), rules });
+      rules = [];
+    } else if (l.trim()) rules = [];
   }
   return out;
 }
@@ -167,11 +278,32 @@ export function jobsIn(body) {
 // the lines left out, those of a posted review whose counts are not both read and those past its count, never counted
 // under a job.
 export function jobsNamed(issueComments, inline, owner) {
-  const cap = c => codexFind(c) ? 1 : blockingOf(c.body) === null || otherOf(c.body) === null ? 0 : blockingOf(c.body) + otherOf(c.body);
-  const keep = (read, n) => { const named = read.filter(j => j.job).slice(0, n); return [...named, ...read.filter(j => !j.job).slice(0, n - named.length)]; };
-  const each = [...findsOf(issueComments, inline), ...postedBy(issueComments, owner)].map(c => [jobsIn(c.body).map(j => ({ ...j, from: codexFind(c) ? "codex" : "posted" })), cap(c)]);
-  return { jobs: each.flatMap(([read, n]) => keep(read, n)), unread: each.reduce((s, [read, n]) => s + Math.max(0, read.length - n), 0) };
+  const cap = (c) =>
+    codexFind(c)
+      ? 1
+      : blockingOf(c.body) === null || otherOf(c.body) === null
+        ? 0
+        : blockingOf(c.body) + otherOf(c.body);
+  const keep = (read, n) => {
+    const named = read.filter((j) => j.job).slice(0, n);
+    return [...named, ...read.filter((j) => !j.job).slice(0, n - named.length)];
+  };
+  const each = [...findsOf(issueComments, inline), ...postedBy(issueComments, owner)].map((c) => [
+    jobsIn(c.body).map((j) => ({ ...j, from: codexFind(c) ? "codex" : "posted" })),
+    cap(c),
+  ]);
+  return {
+    jobs: each.flatMap(([read, n]) => keep(read, n)),
+    unread: each.reduce((s, [read, n]) => s + Math.max(0, read.length - n), 0),
+  };
 }
 
 // The pull request a bug names as the one that brought it in ("Brought in by: #N" on a line of its own), or null.
-export const broughtBy = body => { const all = [...lines(seen(body)).join("\n").matchAll(/^Brought in by: #([1-9]\d{0,8})[ \t]*$/gmu)]; return all.length ? Number(all.at(-1)[1]) : null; };
+export const broughtBy = (body) => {
+  const all = [
+    ...lines(seen(body))
+      .join("\n")
+      .matchAll(/^Brought in by: #([1-9]\d{0,8})[ \t]*$/gmu),
+  ];
+  return all.length ? Number(all.at(-1)[1]) : null;
+};

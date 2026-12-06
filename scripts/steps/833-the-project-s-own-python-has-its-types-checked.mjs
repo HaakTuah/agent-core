@@ -10,7 +10,18 @@ import { PYTHON, PYTHON_DEFAULT } from "../types.mjs";
 import { typesStep } from "./832-the-project-s-own-code-has-its-types-checked.mjs";
 
 export const PYTHON_BASELINE = "checks/types-python-baseline.json";
-export const PYTHON_STEP = { code: PYTHON, config: PYTHON_DEFAULT, baseline: PYTHON_BASELINE, language: "python", bin: "pyright/index.js" };
+export const PYTHON_STEP = {
+  code: PYTHON,
+  config: PYTHON_DEFAULT,
+  baseline: PYTHON_BASELINE,
+  language: "python",
+  bin: "pyright/index.js",
+};
 const { check, write } = typesStep(PYTHON_STEP);
 
-export default { lead: "4 December 2026, the project's own Python has its types checked", cost: COST.config, check, write };
+export default {
+  lead: "4 December 2026, the project's own Python has its types checked",
+  cost: COST.config,
+  check,
+  write,
+};

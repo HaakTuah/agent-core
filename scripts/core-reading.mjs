@@ -25,15 +25,25 @@ import { saysMend } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
 
 export const RECORD = "checks/core-reading.json";
-const DAY = /^\d{4}-\d\d-\d\d$/u, MARK = /^[0-9a-f]{12}$/u;
-const markOf = r => fingerprint(`${r.key}\n${r.text}`);
+const DAY = /^\d{4}-\d\d-\d\d$/u,
+  MARK = /^[0-9a-f]{12}$/u;
+const markOf = (r) => fingerprint(`${r.key}\n${r.text}`);
 
 // The record's text read: { day, marks } where it is in its form, false where it is not, null where there is none.
 export function recordOf(text) {
   if (text === null || text === undefined) return null;
   let r;
-  try { r = JSON.parse(text); } catch { return false; }
-  const ok = r && typeof r === "object" && DAY.test(r.day) && Array.isArray(r.read) && r.read.every(m => MARK.test(m));
+  try {
+    r = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  const ok =
+    r &&
+    typeof r === "object" &&
+    DAY.test(r.day) &&
+    Array.isArray(r.read) &&
+    r.read.every((m) => MARK.test(m));
   return ok ? { day: r.day, marks: new Set(r.read) } : false;
 }
 
@@ -42,9 +52,19 @@ export function recordOf(text) {
 // { day, keys }, the rules no reading covered.
 export function due(manifest, text, root = ROOT) {
   const record = recordOf(text);
-  if (record === null) return { whole: true, why: `no reading of the project against the core is recorded (\`${RECORD}\`)` };
-  if (record === false) return { whole: true, why: `\`${RECORD}\` cannot be read as JSON with a "day" (YYYY-MM-DD) and a list "read" of marks` };
-  const keys = takenRules(rules(root), manifest).filter(r => !record.marks.has(markOf(r))).map(r => r.key);
+  if (record === null)
+    return {
+      whole: true,
+      why: `no reading of the project against the core is recorded (\`${RECORD}\`)`,
+    };
+  if (record === false)
+    return {
+      whole: true,
+      why: `\`${RECORD}\` cannot be read as JSON with a "day" (YYYY-MM-DD) and a list "read" of marks`,
+    };
+  const keys = takenRules(rules(root), manifest)
+    .filter((r) => !record.marks.has(markOf(r)))
+    .map((r) => r.key);
   return keys.length ? { day: record.day, keys } : null;
 }
 
@@ -52,8 +72,9 @@ export function due(manifest, text, root = ROOT) {
 export function said(d, copy = "core/") {
   if (!d) return null;
   const how = `a fresh auditor (\`${copy}roles/auditor.md\`) answers for each rule met, partly, not met or not applicable, with its evidence and what holds it in the project, and, for each of the project's own rules that says what one of them says or goes against it, each check of its own (a workflow, a script, a hook) that does the job of one of the core's, each page of its own that restates the core's text in other words, and each finding \`node ${copy}scripts/twice.mjs\` lists for the auditor, the same, stricter or narrower, different, contradicting or unsure; the session that took the task writes its answers as a report in the project's *audits*, named by its day, files each gap as a task taken at the dose, and records the reading with \`node ${copy}scripts/core-reading.mjs --recorded\`, in one pull request (\`${copy}tasks/cleaning.md\`, "A project is read against the core once, then for what each release changes"); then it runs \`node ${copy}scripts/twice.mjs --fix\`, which corrects what is exact, in a pull request of its own, and does what each answer of the second kind asks (\`${copy}tasks/cleaning.md\`, "The reading asks what a project holds twice")`;
-  if (d.whole) return `A whole reading of the project against the core is due: ${d.why}. Read it against every rule it takes, as \`node ${copy}scripts/core-reading.mjs --rules\` lists them: ${how}.`;
-  return `${d.keys.length === 1 ? "A rule" : `${d.keys.length} rules`} the project takes ${d.keys.length === 1 ? "was" : "were"} added or changed since the reading of ${d.day}, which no reading has covered: ${d.keys.map(k => `\`${k}\``).join("; ")}. Read the project against ${d.keys.length === 1 ? "it" : "them"}: ${how}.`;
+  if (d.whole)
+    return `A whole reading of the project against the core is due: ${d.why}. Read it against every rule it takes, as \`node ${copy}scripts/core-reading.mjs --rules\` lists them: ${how}.`;
+  return `${d.keys.length === 1 ? "A rule" : `${d.keys.length} rules`} the project takes ${d.keys.length === 1 ? "was" : "were"} added or changed since the reading of ${d.day}, which no reading has covered: ${d.keys.map((k) => `\`${k}\``).join("; ")}. Read the project against ${d.keys.length === 1 ? "it" : "them"}: ${how}.`;
 }
 
 // The reading recorded: every rule of the copy as it stands, marked, with the day.
@@ -71,35 +92,77 @@ function plain(file, cwd) {
   const parts = file.split("/");
   for (let i = 1; i <= parts.length; i++) {
     let found;
-    try { found = fs.lstatSync(path.join(cwd, ...parts.slice(0, i)), { throwIfNoEntry: false }); } catch { found = undefined; }
-    if (found?.isSymbolicLink()) throw new Error(own`${file} is reached through a link (${parts.slice(0, i).join("/")}), which is read and written through by nothing here. Mend: make it a plain file of the project's own, in a plain folder, or take the link out`);
-    if (i === parts.length && found && (!found.isFile() || found.size > READ_MOST)) throw new Error(own`${file} is not a plain file of at most ${READ_MOST >> 20} MB, which is all that is read or written here. Mend: take out what stands at ${file}, then run it again`);
+    try {
+      found = fs.lstatSync(path.join(cwd, ...parts.slice(0, i)), { throwIfNoEntry: false });
+    } catch {
+      found = undefined;
+    }
+    if (found?.isSymbolicLink())
+      throw new Error(
+        own`${file} is reached through a link (${parts.slice(0, i).join("/")}), which is read and written through by nothing here. Mend: make it a plain file of the project's own, in a plain folder, or take the link out`,
+      );
+    if (i === parts.length && found && (!found.isFile() || found.size > READ_MOST))
+      throw new Error(
+        own`${file} is not a plain file of at most ${READ_MOST >> 20} MB, which is all that is read or written here. Mend: take out what stands at ${file}, then run it again`,
+      );
   }
   return path.join(cwd, file);
 }
 
 // What the command prints, run in `cwd` with `args`; it writes the record with --recorded.
 export function main(args, cwd = process.cwd()) {
-  const read = f => { const at = plain(f, cwd); return fs.existsSync(at) ? readOwn(at, { root: cwd, bound: READ_MOST, linked: false }) : null; };
+  const read = (f) => {
+    const at = plain(f, cwd);
+    return fs.existsSync(at) ? readOwn(at, { root: cwd, bound: READ_MOST, linked: false }) : null;
+  };
   const manifest = read("core-manifest.md");
-  if (manifest === null) return "No core-manifest.md here: the core's own repository takes no copy, so it is read against nothing (#259 is its reading); run this from a project's root.";
+  if (manifest === null)
+    return "No core-manifest.md here: the core's own repository takes no copy, so it is read against nothing (#259 is its reading); run this from a project's root.";
   if (args[0] === "--recorded") {
     const at = plain(RECORD, cwd);
     fs.mkdirSync(path.dirname(at), { recursive: true });
     // opened with no link followed, so a link put in its place after the check is not written through either
-    const fd = fs.openSync(at, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW ?? 0));
-    try { fs.writeFileSync(fd, record(new Date().toISOString().slice(0, 10))); } finally { fs.closeSync(fd); }
+    const fd = fs.openSync(
+      at,
+      fs.constants.O_WRONLY |
+        fs.constants.O_CREAT |
+        fs.constants.O_TRUNC |
+        (fs.constants.O_NOFOLLOW ?? 0),
+    );
+    try {
+      fs.writeFileSync(fd, record(new Date().toISOString().slice(0, 10)));
+    } finally {
+      fs.closeSync(fd);
+    }
     return `${RECORD}: the reading of today is recorded, marking every rule of the copy.`;
   }
-  if (args[0] === "--rules") return takenRules(rules(), manifest).map(r => r.key).join("\n");
-  return said(due(manifest, read(RECORD)), copyOf(cwd)) ?? "No reading of the project against the core is due: every rule it takes is covered by one.";
+  if (args[0] === "--rules")
+    return takenRules(rules(), manifest)
+      .map((r) => r.key)
+      .join("\n");
+  return (
+    said(due(manifest, read(RECORD)), copyOf(cwd)) ??
+    "No reading of the project against the core is due: every rule it takes is covered by one."
+  );
 }
 
 if (started(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args[0] && !["--rules", "--recorded"].includes(args[0]))) { console.error(own`FAIL: the reading against the core does not know that. Mend: run it with no option, with --rules or with --recorded`); process.exitCode = 1; }
-  else try { console.log(main(args)); } catch (e) {
-    const message = e.message.split(process.cwd()).join("<the project>"); // no path of the machine's in a line a session may paste
-    console.error(saysMend(message) ? `FAIL: ${message}` : own`FAIL: what is due could not be read here (${message}). Mend: run it from the project's root, beside core-manifest.md`); process.exitCode = 1;
-  }
+  if (args.length > 1 || (args[0] && !["--rules", "--recorded"].includes(args[0]))) {
+    console.error(
+      own`FAIL: the reading against the core does not know that. Mend: run it with no option, with --rules or with --recorded`,
+    );
+    process.exitCode = 1;
+  } else
+    try {
+      console.log(main(args));
+    } catch (e) {
+      const message = e.message.split(process.cwd()).join("<the project>"); // no path of the machine's in a line a session may paste
+      console.error(
+        saysMend(message)
+          ? `FAIL: ${message}`
+          : own`FAIL: what is due could not be read here (${message}). Mend: run it from the project's root, beside core-manifest.md`,
+      );
+      process.exitCode = 1;
+    }
 }

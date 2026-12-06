@@ -22,8 +22,8 @@ export function nameTrie(entries) {
 /** Whether a character may stand next to a name that is a word: `before` the one a name may not follow, `after` the one
  *  that may not follow it, as the regular expressions' `[\w-]` (a name) and `[\w.]`, `\w` (a Python module's dotted name). */
 export const WORDS = {
-  name: { before: c => /[\w-]/u.test(c), after: c => /[\w-]/u.test(c) },
-  dotted: { before: c => /[\w.]/u.test(c), after: c => /\w/u.test(c) },
+  name: { before: (c) => /[\w-]/u.test(c), after: (c) => /[\w-]/u.test(c) },
+  dotted: { before: (c) => /[\w.]/u.test(c), after: (c) => /\w/u.test(c) },
 };
 
 /** The files whose name `trie` holds that `text` holds as a word: starting at its start or after a character that is no
@@ -39,7 +39,8 @@ export function mentioned(trie, text, words, pace = () => {}) {
     for (let i = at; i < text.length; i++) {
       node = node.next.get(text[i]);
       if (!node) break;
-      if (node.files && (i + 1 === text.length || !words.after(text[i + 1]))) for (const f of node.files) found.add(f);
+      if (node.files && (i + 1 === text.length || !words.after(text[i + 1])))
+        for (const f of node.files) found.add(f);
     }
   }
   return found;

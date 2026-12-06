@@ -33,15 +33,29 @@ export const FEATURE = "scripts/history-addresses.mjs";
 // The form of an account's no-reply address (case ignored) and the other addresses allowed, as the workflow's `form=` and
 // `allowed=` write them (grep -E and -F), read from the text of the core's workflow, the copy's beside this script; null
 // where that is not read or does not hold both.
-export const workflowText = () => { try { return coreText(WORKFLOW); } catch { return null; } };
+export const workflowText = () => {
+  try {
+    return coreText(WORKFLOW);
+  } catch {
+    return null;
+  }
+};
 export function rules(text = workflowText()) {
   if (text === null) return null;
-  const form = /^\s*form='([^'\n]+)'\s*$/mu.exec(text)?.[1], allowed = /^\s*allowed='([^']+)'\s*$/mu.exec(text)?.[1];
+  const form = /^\s*form='([^'\n]+)'\s*$/mu.exec(text)?.[1],
+    allowed = /^\s*allowed='([^']+)'\s*$/mu.exec(text)?.[1];
   if (!form || !allowed) return null;
   let re;
-  try { re = new RegExp(form, "i"); } catch { return null; }
-  const others = allowed.split("\n").map(a => a.trim().toLowerCase()).filter(Boolean);
-  return { noReply: address => re.test(address) || others.includes(address.toLowerCase()) };
+  try {
+    re = new RegExp(form, "i");
+  } catch {
+    return null;
+  }
+  const others = allowed
+    .split("\n")
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean);
+  return { noReply: (address) => re.test(address) || others.includes(address.toLowerCase()) };
 }
 
 // How many commits of `rev` carry, in their author line or committer line, an address that is no no-reply one by
@@ -49,7 +63,13 @@ export function rules(text = workflowText()) {
 // line is the profile address GitHub writes, which rule 11 excepts.
 export function count(rev = "HEAD", cwd = process.cwd(), { noReply } = rules() ?? {}) {
   if (!noReply) return 0;
-  const log = gitExec(["log", "--format=%ae%x09%ce%x09%cn", rev, "--"], { cwd, env: plainEnv(), encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+  const log = gitExec(["log", "--format=%ae%x09%ce%x09%cn", rev, "--"], {
+    cwd,
+    env: plainEnv(),
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let n = 0;
   for (const line of log.split("\n")) {
     if (!line) continue;
@@ -65,27 +85,57 @@ export function count(rev = "HEAD", cwd = process.cwd(), { noReply } = rules() ?
 export function isNew(since, fetched) {
   if (!since) return true;
   if (!fetched || !/^[0-9a-f]{40}$/u.test(since)) return null;
-  try { inBare(fetched, ["cat-file", "-e", `${since}:${FEATURE}`]); return false; } catch (e) { return /Not a valid object name|does not exist|exists on disk, but not in/u.test(String(e.stderr)) ? true : null; }
+  try {
+    inBare(fetched, ["cat-file", "-e", `${since}:${FEATURE}`]);
+    return false;
+  } catch (e) {
+    return /Not a valid object name|does not exist|exists on disk, but not in/u.test(
+      String(e.stderr),
+    )
+      ? true
+      : null;
+  }
 }
 
 // The ref of the project's main, as the sync reads it (origin's, else the local one), so that what a sync branch adds is not
 // counted as what already stands; null where neither holds a commit, as in a project with no main yet.
 export function landed(cwd = process.cwd()) {
   for (const ref of ["refs/remotes/origin/main", "refs/heads/main"]) {
-    try { gitExec(["rev-parse", "--verify", "-q", `${ref}^{commit}`], { cwd, stdio: "ignore" }); return ref; } catch { /* the next */ }
+    try {
+      gitExec(["rev-parse", "--verify", "-q", `${ref}^{commit}`], { cwd, stdio: "ignore" });
+      return ref;
+    } catch {
+      /* the next */
+    }
   }
   return null;
 }
 
 export function main(args) {
-  const at = flag => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
+  const at = (flag) => {
+    const i = args.indexOf(flag);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
   if (args.includes("--since") && isNew(at("--since"), at("--fetched")) !== true) return 0;
-  const main = landed(), found = rules();
-  let n, gap = null;
-  try { gap = main && found ? shallowGap(null, process.cwd()) : null; n = main && found && !gap ? count(main, process.cwd(), found) : 0; } catch { return 0; }
+  const main = landed(),
+    found = rules();
+  let n,
+    gap = null;
+  try {
+    gap = main && found ? shallowGap(null, process.cwd()) : null;
+    n = main && found && !gap ? count(main, process.cwd(), found) : 0;
+  } catch {
+    return 0;
+  }
   // (a shallow clone holds a part of the history, and a count from it would be told as the whole count, once: said not made)
-  if (gap) console.log(`The commits the default branch already holds under an address that is no no-reply one (floor rule 11) could not be counted: ${gap.replace(/ the command again$/u, " node core/scripts/history-addresses.mjs from the project's root")}.`);
-  if (n) console.log(`${n} ${n === 1 ? "commit" : "commits"} already on the default branch ${n === 1 ? "carries" : "carry"} an address in the author or committer line that is no no-reply one (floor rule 11): ${n === 1 ? "it is" : "they are"} left as ${n === 1 ? "it stands" : "they stand"}, since history is not rewritten, and the personal-terms check fails the new commits of a pull request only.`);
+  if (gap)
+    console.log(
+      `The commits the default branch already holds under an address that is no no-reply one (floor rule 11) could not be counted: ${gap.replace(/ the command again$/u, " node core/scripts/history-addresses.mjs from the project's root")}.`,
+    );
+  if (n)
+    console.log(
+      `${n} ${n === 1 ? "commit" : "commits"} already on the default branch ${n === 1 ? "carries" : "carry"} an address in the author or committer line that is no no-reply one (floor rule 11): ${n === 1 ? "it is" : "they are"} left as ${n === 1 ? "it stands" : "they stand"}, since history is not rewritten, and the personal-terms check fails the new commits of a pull request only.`,
+    );
   return 0;
 }
 

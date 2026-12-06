@@ -16,7 +16,7 @@ export const LARGEST = { javascript: 500_000, python: 500_000, csharp: 200_000 }
  *  that text the grammar recovers from slowly (C#'s `x;` repeated, past 50 s a megabyte; JavaScript's `/[`, past two
  *  minutes at 600 KB) leaves room in rule 5's 5 s for
  *  the walk after it. A file it cannot read within it has no functions told. */
-export const budgetOf = src => Math.min(1000 + src.length / 250, 2000);
+export const budgetOf = (src) => Math.min(1000 + src.length / 250, 2000);
 
 /** The most nodes a tree may hold for a reader to walk it, whatever the file's size: one past it has no functions told,
  *  as a file past LARGEST has. The memory a tree takes and the walks after the parse, which no budget stops, grow with
@@ -32,7 +32,10 @@ export const MOST_NODES = 250_000;
  *  a tree it is given with tree.delete(). */
 export function parseWithin(parse, language, text, budget) {
   const tree = parse(language, text, budget);
-  if (tree && tree.rootNode.descendantCount > MOST_NODES) { tree.delete(); return null; }
+  if (tree && tree.rootNode.descendantCount > MOST_NODES) {
+    tree.delete();
+    return null;
+  }
   return tree;
 }
 
@@ -45,18 +48,29 @@ export function parseWithin(parse, language, text, budget) {
  *  function it counts toward (null outside any) and the level of control blocks it stands at. (The parent is carried,
  *  not asked of the node: the parser finds it from the file's root, at a cost that grows with how deep it lies.) */
 const bodyRows = (node, body) => [body.startPosition.row, body.endPosition.row];
-export function walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf = bodyRows, outside = null }) {
-  const found = [], stack = [{ node: root, parent: null, fn: null, level: 0 }];
+export function walkFunctions(
+  root,
+  { functionBody, nameOf, branches, isControl, rowsOf = bodyRows, outside = null },
+) {
+  const found = [],
+    stack = [{ node: root, parent: null, fn: null, level: 0 }];
   while (stack.length) {
     const { node, parent, fn, level } = stack.pop();
     const body = functionBody(node);
     if (body) {
       const [first, last] = rowsOf(node, body);
-      const own = { name: nameOf(node, parent), line: first + 1, lines: last - first + 1, depth: 0, branches: 0 };
+      const own = {
+        name: nameOf(node, parent),
+        line: first + 1,
+        lines: last - first + 1,
+        depth: 0,
+        branches: 0,
+      };
       found.push([body.startIndex, own]);
       // (what stands outside its body, a parameter's default or a lambda passed to C#'s : base(...), counts where the
       // function itself stands, as the lexer read it)
-      for (const c of [...node.children].reverse()) push(stack, c.id === body.id ? null : c, node, fn, level);
+      for (const c of [...node.children].reverse())
+        push(stack, c.id === body.id ? null : c, node, fn, level);
       push(stack, body, node, own, 0);
       continue;
     }
@@ -72,4 +86,6 @@ export function walkFunctions(root, { functionBody, nameOf, branches, isControl,
   // (a lambda passed to C#'s : base(...) opens before its constructor's body)
   return found.sort((a, b) => a[0] - b[0]).map(([, fn]) => fn);
 }
-const push = (stack, node, parent, fn, level) => { if (node) stack.push({ node, parent, fn, level }); };
+const push = (stack, node, parent, fn, level) => {
+  if (node) stack.push({ node, parent, fn, level });
+};

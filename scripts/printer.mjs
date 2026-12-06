@@ -49,34 +49,59 @@ const OWN = /^::(?:error|warning|notice|add-mask)::/u;
  *  process's own (markOf), as a script that prints what a script of the core below it said passes it on. */
 export const asLogLine = (line, mark = markOf(), out = mark, field = () => {}) => {
   // (a line that is a check's own mend alone opens with the mark that opens its field, which stays for fields() below)
-  const rest = mark && line.startsWith(mark) && !line.startsWith(`${mark}Mend: `) ? line.slice(mark.length) : line;
+  const rest =
+    mark && line.startsWith(mark) && !line.startsWith(`${mark}Mend: `)
+      ? line.slice(mark.length)
+      : line;
   const own = rest === line ? undefined : OWN.exec(rest)?.[0];
-  const said = own === undefined ? rest : rest.slice(own.length), head = own === undefined ? "" : out + own;
-  const shown = text => text.split("\t").map(asText).join("\t"), taken = fields(said, mark);
+  const said = own === undefined ? rest : rest.slice(own.length),
+    head = own === undefined ? "" : out + own;
+  const shown = (text) => text.split("\t").map(asText).join("\t"),
+    taken = fields(said, mark);
   // (below another printer, each field passed on as it stands, between two of `out`, where it stands as one (asField),
   // and never rewritten; the words around it shown as text, a mark among them taken off, the program's and the one above's,
   // which the program was never handed, each marker in them quoted
   // where they hold more than one (holdsMarkers), so the printer above gives the field a single printer would: own-mend.mjs, marked)
   if (out) {
-    const many = holdsMarkers(taken.text), plain = text => [mark, out].filter(Boolean).reduce((t, m) => t.split(m).join(""), text);
-    const words = text => shown(many ? unmarked(plain(text)) : plain(text));
-    return head + taken.parts.map(p => words(p.before) + (asField(p.field) === null ? words(WORD + p.words) : `${out}${WORD}${words(p.words)}${out}${p.field}${out}`)).join("") + words(taken.rest);
+    const many = holdsMarkers(taken.text),
+      plain = (text) => [mark, out].filter(Boolean).reduce((t, m) => t.split(m).join(""), text);
+    const words = (text) => shown(many ? unmarked(plain(text)) : plain(text));
+    return (
+      head +
+      taken.parts
+        .map(
+          (p) =>
+            words(p.before) +
+            (asField(p.field) === null
+              ? words(WORD + p.words)
+              : `${out}${WORD}${words(p.words)}${out}${p.field}${out}`),
+        )
+        .join("") +
+      words(taken.rest)
+    );
   }
-  const text = defused(taken.text), mend = asField(taken.mends.at(-1));
+  const text = defused(taken.text),
+    mend = asField(taken.mends.at(-1));
   if (mend !== null) field(mend, text);
   return head + shown(text);
 };
 /** A program's whole output as the log is to read it, line by line (asLogLine), its line ends kept as "\n". */
-export const asLog = (text, mark = markOf(), out = mark) => String(text).split("\n").map(l => asLogLine(l.replace(/\r$/u, ""), mark, out)).join("\n");
+export const asLog = (text, mark = markOf(), out = mark) =>
+  String(text)
+    .split("\n")
+    .map((l) => asLogLine(l.replace(/\r$/u, ""), mark, out))
+    .join("\n");
 
 /** Where a check's own mend goes, apart from the line that shows it, at the printer that writes the log: on the host's
  *  runner (GITHUB_ACTIONS), a notice titled "Mend" that the check run's annotations hold, its line returned to be
  *  written after the failure's; and, where CORE_MENDS names a file, a line of JSON there, `{"line": <the line as
  *  shown>, "mend": <the mend>}`. */
-export const mendField = (env = process.env) => (mend, line) => {
-  if (env.CORE_MENDS) fs.appendFileSync(env.CORE_MENDS, `${JSON.stringify({ line, mend })}\n`);
-  return env.GITHUB_ACTIONS === "true" ? `::notice title=Mend::${logged(mend)}` : "";
-};
+export const mendField =
+  (env = process.env) =>
+  (mend, line) => {
+    if (env.CORE_MENDS) fs.appendFileSync(env.CORE_MENDS, `${JSON.stringify({ line, mend })}\n`);
+    return env.GITHUB_ACTIONS === "true" ? `::notice title=Mend::${logged(mend)}` : "";
+  };
 
 const PRINTER = fileURLToPath(import.meta.url);
 /** A program run through the printer from a script of the core, waited for: its output and errors on this process's
@@ -85,12 +110,28 @@ const PRINTER = fileURLToPath(import.meta.url);
  *  `outside`: the program runs code the core did not write (a restore, an install), so it is given no mark (--outside). */
 export function printedSync(cmd, args, { cwd, env, input = "ignore", outside = false } = {}) {
   // (the printer below handed this process's mark, which it passes the program's own openers and mends on behind)
-  const r = spawnSync(process.execPath, [PRINTER, "--report", ...(outside ? ["--outside"] : []), cmd, ...args], { cwd, env: withMark(env), stdio: [input, "inherit", "inherit", "pipe"], shell: false });
+  const r = spawnSync(
+    process.execPath,
+    [PRINTER, "--report", ...(outside ? ["--outside"] : []), cmd, ...args],
+    { cwd, env: withMark(env), stdio: [input, "inherit", "inherit", "pipe"], shell: false },
+  );
   const report = r.output?.[3]?.toString() ?? "";
   if (r.error || !report) return r;
   let said;
-  try { said = JSON.parse(report); } catch { return r; }
-  return { ...r, status: null, error: Object.assign(new Error(`spawnSync ${said.path} ${said.code}`), { code: said.code, path: said.path, syscall: `spawnSync ${said.path}` }) };
+  try {
+    said = JSON.parse(report);
+  } catch {
+    return r;
+  }
+  return {
+    ...r,
+    status: null,
+    error: Object.assign(new Error(`spawnSync ${said.path} ${said.code}`), {
+      code: said.code,
+      path: said.path,
+      syscall: `spawnSync ${said.path}`,
+    }),
+  };
 }
 
 // (each line of a stream written as it comes, the last one too where no line end follows it; the stream paused while
@@ -99,40 +140,65 @@ function lines(from, to, mark, out, mended) {
   let held = "";
   const field = mendField();
   // (a line as the log reads it, and after it, at the printer that writes the log, its mend's notice where there is one)
-  const count = shown => { mended.count++; mended.first ||= shown; };
-  const log = l => {
+  const count = (shown) => {
+    mended.count++;
+    mended.first ||= shown;
+  };
+  const log = (l) => {
     const text = l.replace(/\r$/u, "");
     let notice = "";
-    const line = asLogLine(text, mark, out, (mend, shown) => { notice = field(mend, shown); count(shown); });
+    const line = asLogLine(text, mark, out, (mend, shown) => {
+      notice = field(mend, shown);
+      count(shown);
+    });
     // (below another printer a mend is passed on, never shown here: counted as the line would show it, with no mark)
     if (out) asLogLine(text, mark, "", (mend, shown) => count(shown));
     return notice ? `${line}\n${notice}` : line;
   };
   from.setEncoding("utf8");
-  from.on("data", chunk => {
+  from.on("data", (chunk) => {
     const parts = (held + chunk).split("\n");
     held = parts.pop();
-    if (parts.length && !to.write(parts.map(l => `${log(l)}\n`).join(""))) { from.pause(); to.once("drain", () => from.resume()); }
+    if (parts.length && !to.write(parts.map((l) => `${log(l)}\n`).join(""))) {
+      from.pause();
+      to.once("drain", () => from.resume());
+    }
   });
-  from.on("end", () => { if (held) to.write(log(held)); });
+  from.on("end", () => {
+    if (held) to.write(log(held));
+  });
 }
 
 function main(argv) {
   const flags = new Set();
   while (["--report", "--outside", "--read-status"].includes(argv[0])) flags.add(argv.shift());
-  const report = flags.has("--report"), outside = flags.has("--outside"), readStatus = flags.has("--read-status");
+  const report = flags.has("--report"),
+    outside = flags.has("--outside"),
+    readStatus = flags.has("--read-status");
   const [cmd, ...args] = argv;
-  if (!cmd) { console.error(ownMend`FAIL the printer was given no program to run. Mend: node core/scripts/printer.mjs <program> [<argument>...]`); process.exit(2); }
+  if (!cmd) {
+    console.error(
+      ownMend`FAIL the printer was given no program to run. Mend: node core/scripts/printer.mjs <program> [<argument>...]`,
+    );
+    process.exit(2);
+  }
   lookOnlyOnPath();
   // (a stream that is a file is the program's own; fd 3, the report's, is never the program's)
-  const out = isFile(1) ? "inherit" : "pipe", err = isFile(2) ? "inherit" : "pipe";
+  const out = isFile(1) ? "inherit" : "pipe",
+    err = isFile(2) ? "inherit" : "pipe";
   // (a mark of its own for the program, never one it could be told; the one this printer was given, if any, for what it
   // passes on; for a program that runs code the core did not write, none at all, so every opener it writes is text)
-  const mark = outside ? "" : randomBytes(16).toString("hex"), given = markOf();
-  const child = spawn(cmd, args, { env: outside ? withoutMark() : { ...process.env, [MARK]: mark }, stdio: ["inherit", out, err, "ignore"], shell: false });
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
+  const mark = outside ? "" : randomBytes(16).toString("hex"),
+    given = markOf();
+  const child = spawn(cmd, args, {
+    env: outside ? withoutMark() : { ...process.env, [MARK]: mark },
+    stdio: ["inherit", out, err, "ignore"],
+    shell: false,
+  });
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+    process.on(signal, () => child.kill(signal));
   let unstarted = false;
-  child.on("error", e => {
+  child.on("error", (e) => {
     unstarted = true;
     if (report) fs.writeSync(3, JSON.stringify({ code: e.code, path: e.path ?? cmd }));
     else console.error(asLogLine(`${cmd} could not be started (${e.message}).`, ""));
@@ -143,17 +209,24 @@ function main(argv) {
   if (child.stderr) lines(child.stderr, process.stderr, mark, given, mended);
   child.on("close", (code, signal) => {
     if (unstarted) return; // (said above)
-    process.stdout.write("", () => process.stderr.write("", async () => {
-      if (signal) { process.removeAllListeners(signal); process.kill(process.pid, signal); }
-      // (the program's status first, so a reader of the errors that has gone, a broken pipe, changes it in no way)
-      process.exitCode = code ?? 1;
-      // (a check of the core's that failed gives the rule it holds after its output, on its errors where no file holds
-      // them, unless the step reads its status itself)
-      if (!code || outside || readStatus || isFile(2)) return;
-      process.stderr.on("error", e => { if (e.code !== "EPIPE") throw e; });
-      const rule = await ruleOf(cmd, args);
-      if (rule) process.stderr.write(`${rule}\n${asLogLine(failedAbove(mended), "")}\n`);
-    }));
+    process.stdout.write("", () =>
+      process.stderr.write("", async () => {
+        if (signal) {
+          process.removeAllListeners(signal);
+          process.kill(process.pid, signal);
+        }
+        // (the program's status first, so a reader of the errors that has gone, a broken pipe, changes it in no way)
+        process.exitCode = code ?? 1;
+        // (a check of the core's that failed gives the rule it holds after its output, on its errors where no file holds
+        // them, unless the step reads its status itself)
+        if (!code || outside || readStatus || isFile(2)) return;
+        process.stderr.on("error", (e) => {
+          if (e.code !== "EPIPE") throw e;
+        });
+        const rule = await ruleOf(cmd, args);
+        if (rule) process.stderr.write(`${rule}\n${asLogLine(failedAbove(mended), "")}\n`);
+      }),
+    );
   });
 }
 
@@ -168,7 +241,8 @@ function main(argv) {
  *  gives none, and the wrapper's own failure gives none either, since the status does not say which failed. A check
  *  that takes "--" of its own keeps its rules. The printer ends it with failedAbove. */
 export async function ruleOf(cmd, args, cwd = process.cwd()) {
-  const all = [cmd, ...args].map(String), script = all.find(a => /\.(?:mjs|cjs|js|sh)$/u.test(a));
+  const all = [cmd, ...args].map(String),
+    script = all.find((a) => /\.(?:mjs|cjs|js|sh)$/u.test(a));
   if (!script) return "";
   // (what follows "--" is the program the wrapper runs, `shape.mjs <config> --suite <name> -- <command>`, whose status
   // is the step's: its rule, never the wrapper's)
@@ -176,14 +250,25 @@ export async function ruleOf(cmd, args, cwd = process.cwd()) {
   if (at >= 0 && /(?:^|[\\/])shape\.mjs$/u.test(script) && all.slice(0, at).includes("--suite"))
     return at + 1 < all.length ? ruleOf(all[at + 1], all.slice(at + 2), cwd) : "";
   let text;
-  try { text = (await import("./rule.mjs")).fired(script, cwd); } catch (e) { text = `The rule this check holds could not be given (${e instanceof Error ? e.message : e}); rule.mjs beside the printer, run with --check and the check's path, gives it.`; }
-  return text && text.split("\n").map(l => asLogLine(l, "")).join("\n");
+  try {
+    text = (await import("./rule.mjs")).fired(script, cwd);
+  } catch (e) {
+    text = `The rule this check holds could not be given (${e instanceof Error ? e.message : e}); rule.mjs beside the printer, run with --check and the check's path, gives it.`;
+  }
+  return (
+    text &&
+    text
+      .split("\n")
+      .map((l) => asLogLine(l, ""))
+      .join("\n")
+  );
 }
 
 /** The line that ends what ruleOf gives, so a log read by its last lines still shows what failed: how many lines of
  *  the check's output said a mend, and the first of them, from `mended` ({ count, first }). */
-export const failedAbove = ({ count, first }) => count
-  ? `The check's failures stand above: ${count} ${count === 1 ? "line" : "lines"} said a mend, the first: ${first}`
-  : "The check's failures stand above.";
+export const failedAbove = ({ count, first }) =>
+  count
+    ? `The check's failures stand above: ${count} ${count === 1 ? "line" : "lines"} said a mend, the first: ${first}`
+    : "The check's failures stand above.";
 
 if (started(import.meta.url)) main(process.argv.slice(2));

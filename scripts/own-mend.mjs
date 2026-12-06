@@ -33,14 +33,20 @@ import fs from "node:fs";
 // than the code the job runs.
 export const MARK = "CORE_PRINTER_MARK";
 /** The form of the mark, and of the opener of a workflow command a line opens with behind it (guards.mjs, opener). */
-export const MARK_FORM = "[0-9a-f]{32}", OPENER_FORM = "::[a-z-]+::";
-const GIVEN = new RegExp(`^${MARK_FORM}$`, "u").test(process.env[MARK] ?? "") ? process.env[MARK] : "";
+export const MARK_FORM = "[0-9a-f]{32}",
+  OPENER_FORM = "::[a-z-]+::";
+const GIVEN = new RegExp(`^${MARK_FORM}$`, "u").test(process.env[MARK] ?? "")
+  ? process.env[MARK]
+  : "";
 delete process.env[MARK];
 /** The mark this process was given as it started; "" where none of the printer's form. */
 export const markOf = () => GIVEN;
 /** An environment for a program of the core's own that writes for this process's printer: `env` with this process's
  *  mark, where it was given one; else without any. */
-export const withMark = (env = process.env) => { const { [MARK]: _mark, ...rest } = env; return GIVEN ? { ...rest, [MARK]: GIVEN } : rest; };
+export const withMark = (env = process.env) => {
+  const { [MARK]: _mark, ...rest } = env;
+  return GIVEN ? { ...rest, [MARK]: GIVEN } : rest;
+};
 
 /** The marker a mend's words follow, in a failure's line and between the marks alike. */
 export const WORD = "Mend: ";
@@ -49,13 +55,23 @@ export const WORD = "Mend: ";
 // them quoted)
 const recorded = newIndex();
 // (a line's breaks in a value put into the text, each written as its escape, so only the check's own words break it)
-const unbroken = value => value.replace(/[\n\r\u0085\u2028\u2029]/gu, c => `\\u{${c.codePointAt(0).toString(16).toUpperCase()}}`);
+const unbroken = (value) =>
+  value.replace(
+    /[\n\r\u0085\u2028\u2029]/gu,
+    (c) => `\\u{${c.codePointAt(0).toString(16).toUpperCase()}}`,
+  );
 /** A value put into a mend, as the mend's field holds it: quoted as JSON writes a text, every character but printable
  *  ASCII written as JSON's escape of each of its UTF-16 units, so its only quote marks are the field's own and it reads
  *  as data, never as the check's own words, whatever it holds (a quote, a line's end, a quote mark or format character
  *  beyond ASCII); JSON.parse gives the value back. A mend a helper passes on as a value is quoted so whole, the
  *  check's words with it. */
-export const quotedValue = value => JSON.stringify(String(value)).replace(/[^\x20-\x7e]/gu, c => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""));
+export const quotedValue = (value) =>
+  JSON.stringify(String(value)).replace(/[^\x20-\x7e]/gu, (c) =>
+    Array.from(
+      { length: c.length },
+      (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`,
+    ).join(""),
+  );
 
 /** The tag a check writes a failure's text with: the text, as the template without the tag gives it but that each line
  *  break a value holds is written as its escape ("\u{A}"), so no value starts a line; its mend recorded where a literal
@@ -63,10 +79,16 @@ export const quotedValue = value => JSON.stringify(String(value)).replace(/[^\x2
  *  after it quoted (quotedValue), and with the text's last line, which a line must end with whole for the field to be
  *  its own. */
 export function own(strings, ...values) {
-  let text = "", at = -1, field = "";
+  let text = "",
+    at = -1,
+    field = "";
   strings.forEach((part, i) => {
-    const word = part.lastIndexOf(WORD), value = i < values.length ? String(values[i]) : null;
-    if (word >= 0) { at = text.length + word + WORD.length; field = part.slice(word + WORD.length); } else field += part;
+    const word = part.lastIndexOf(WORD),
+      value = i < values.length ? String(values[i]) : null;
+    if (word >= 0) {
+      at = text.length + word + WORD.length;
+      field = part.slice(word + WORD.length);
+    } else field += part;
     text += part + (value === null ? "" : unbroken(value));
     if (value !== null) field += quotedValue(value);
   });
@@ -84,16 +106,20 @@ export function own(strings, ...values) {
   return text;
 }
 // (an opener a line starts with, the mark before it or none; and the opener alone)
-const OPENED = new RegExp(`^(?:${MARK_FORM})?${OPENER_FORM}`, "u"), OPENER = new RegExp(`^${OPENER_FORM}`, "u");
+const OPENED = new RegExp(`^(?:${MARK_FORM})?${OPENER_FORM}`, "u"),
+  OPENER = new RegExp(`^${OPENER_FORM}`, "u");
 
 // (an index of entries, each a mend's words, the last line a text ends with whole for its field, and the field, found by
 // that line: `lines`, by the line's length and a hash of it read from its end (fromEnd), the lines of that key, each
 // with its words and fields; `lengths`, the lines' lengths; `longest`, the longest. A text is read once from its end,
 // up to the longest line, so a lookup costs that at most, however many entries share a mend's words)
-function newIndex() { return { lines: new Map(), lengths: new Set(), longest: 0 }; }
+function newIndex() {
+  return { lines: new Map(), lengths: new Set(), longest: 0 };
+}
 // (a polynomial hash of each end of `text` up to `most` characters, read from its last character, its base drawn each
 // run so that no text is made to share a line's hash; each passed to `each` with its length, until one returns a value)
-const PRIME = 2147483647, BASE = 65537 + randomInt(1 << 20);
+const PRIME = 2147483647,
+  BASE = 65537 + randomInt(1 << 20);
 function fromEnd(text, most, each) {
   for (let length = 1, hash = 0, pow = 1; length <= most; length++, pow = (pow * BASE) % PRIME) {
     hash = (hash + text.charCodeAt(text.length - length) * pow) % PRIME;
@@ -103,7 +129,10 @@ function fromEnd(text, most, each) {
   return undefined;
 }
 function keep(index, words, line, field) {
-  const key = fromEnd(line, line.length, (length, hash) => (length === line.length ? `${length} ${hash}` : undefined)) ?? "0 0";
+  const key =
+    fromEnd(line, line.length, (length, hash) =>
+      length === line.length ? `${length} ${hash}` : undefined,
+    ) ?? "0 0";
   if (!index.lines.has(key)) index.lines.set(key, new Map());
   const same = index.lines.get(key);
   if (!same.has(line)) same.set(line, new Map());
@@ -116,11 +145,16 @@ function keep(index, words, line, field) {
 function find(index, said) {
   let best = null;
   const better = (words, field) => {
-    if ((best === null || words.length > best.words.length) && said.startsWith(WORD, said.length - words.length - WORD.length)) best = { words, field };
+    if (
+      (best === null || words.length > best.words.length) &&
+      said.startsWith(WORD, said.length - words.length - WORD.length)
+    )
+      best = { words, field };
   };
   fromEnd(said, Math.min(said.length, index.longest), (length, hash) => {
     if (!index.lengths.has(length)) return;
-    for (const [line, mends] of index.lines.get(`${length} ${hash}`) ?? []) if (said.endsWith(line)) mends.forEach((field, words) => better(words, field));
+    for (const [line, mends] of index.lines.get(`${length} ${hash}`) ?? [])
+      if (said.endsWith(line)) mends.forEach((field, words) => better(words, field));
   });
   return best;
 }
@@ -128,7 +162,8 @@ function find(index, said) {
 // (the forms a caller may show a tagged text in, each a function of the text that shapes each character by itself or by
 // what follows it, so the form of a text ends with the form of its last line: guards.mjs registers its own, asText and
 // logged among them; each with its own index of the entries that form changes, in that form, kept as they are recorded)
-const shaped = new Map(), entries = [];
+const shaped = new Map(),
+  entries = [];
 /** Registers functions a caller shows a tagged text through (guards.mjs's asText, logged and their like), so a line
  *  shown so still ends with its last line whole, in that form. */
 export const shownThrough = (...shapes) => {
@@ -173,8 +208,11 @@ export function ownMendOf(text) {
  *  shows them (passed on as a value, its field quotes them whole); where it ends with none, the whole text and null.
  *  Never a split of the words at a "Mend: ", which a value they show may hold. */
 export function ownParts(text) {
-  const said = String(text ?? ""), mend = ownEnd(said)?.words ?? null;
-  return mend === null ? { what: said, mend } : { what: said.slice(0, said.length - mend.length - WORD.length).replace(/\.? ?$/u, ""), mend };
+  const said = String(text ?? ""),
+    mend = ownEnd(said)?.words ?? null;
+  return mend === null
+    ? { what: said, mend }
+    : { what: said.slice(0, said.length - mend.length - WORD.length).replace(/\.? ?$/u, ""), mend };
 }
 
 /** A line as this process writes it under the printer: where it ends with a mend the tag recorded, that mend's words
@@ -183,10 +221,15 @@ export function ownParts(text) {
 export function marked(line, mark = markOf()) {
   if (!mark) return line;
   // (the mark and the workflow command a line opens with, as opener() of guards.mjs writes them, stay before it)
-  const head = line.startsWith(mark) ? mark + (OPENER.exec(line.slice(mark.length))?.[0] ?? "") : "";
-  const end = line.endsWith("\r") ? "\r" : "", text = line.slice(head.length, line.length - end.length);
+  const head = line.startsWith(mark)
+    ? mark + (OPENER.exec(line.slice(mark.length))?.[0] ?? "")
+    : "";
+  const end = line.endsWith("\r") ? "\r" : "",
+    text = line.slice(head.length, line.length - end.length);
   const said = text.includes(mark) ? null : ownEnd(text);
-  return said === null ? line : `${head}${text.slice(0, text.length - said.words.length - WORD.length)}${mark}${WORD}${said.words}${mark}${said.field}${mark}${end}`;
+  return said === null
+    ? line
+    : `${head}${text.slice(0, text.length - said.words.length - WORD.length)}${mark}${WORD}${said.words}${mark}${said.field}${mark}${end}`;
 }
 
 /** Each mend's field a line holds as marked() writes it, in order, and the line with the marks and fields taken off,
@@ -194,12 +237,18 @@ export function marked(line, mark = markOf()) {
  *  what follows the last, for a printer below another that passes each field on as it stands (printer.mjs). */
 export function fields(line, mark) {
   if (!mark) return { mends: [], text: line, parts: [], rest: line };
-  const mends = [], parts = [], open = `${mark}${WORD}`;
-  let text = "", rest = line;
+  const mends = [],
+    parts = [],
+    open = `${mark}${WORD}`;
+  let text = "",
+    rest = line;
   for (let at = rest.indexOf(open); at >= 0; at = rest.indexOf(open)) {
-    const end = rest.indexOf(mark, at + open.length), close = end < 0 ? -1 : rest.indexOf(mark, end + mark.length);
+    const end = rest.indexOf(mark, at + open.length),
+      close = end < 0 ? -1 : rest.indexOf(mark, end + mark.length);
     if (close < 0) break;
-    const before = rest.slice(0, at), words = rest.slice(at + open.length, end), field = rest.slice(end + mark.length, close);
+    const before = rest.slice(0, at),
+      words = rest.slice(at + open.length, end),
+      field = rest.slice(end + mark.length, close);
     mends.push(field);
     parts.push({ before, words, field });
     text += before + WORD + words;
@@ -212,13 +261,27 @@ export function fields(line, mark) {
 // stream that is a file: the printer hands a file to its program as the program's own and reads nothing written there,
 // so no mark is taken off it, and the line goes as written.
 /** Whether the stream `fd` names is a regular file (a step's "> file", $GITHUB_ENV), which the printer never reads. */
-export const isFile = fd => { try { return fs.fstatSync(fd).isFile(); } catch { return false; } };
+export const isFile = (fd) => {
+  try {
+    return fs.fstatSync(fd).isFile();
+  } catch {
+    return false;
+  }
+};
 const mark = markOf();
 if (mark) {
   for (const stream of [process.stdout, process.stderr]) {
     if (isFile(stream.fd)) continue;
     const write = stream.write.bind(stream);
-    stream.write = (chunk, ...rest) => write(typeof chunk === "string" || Buffer.isBuffer(chunk)
-      ? String(chunk).split("\n").map(l => marked(l, mark)).join("\n") : chunk, ...rest);
+    stream.write = (chunk, ...rest) =>
+      write(
+        typeof chunk === "string" || Buffer.isBuffer(chunk)
+          ? String(chunk)
+              .split("\n")
+              .map((l) => marked(l, mark))
+              .join("\n")
+          : chunk,
+        ...rest,
+      );
   }
 }

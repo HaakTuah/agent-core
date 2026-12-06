@@ -39,7 +39,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { copyAt } from "./workflow-calls.mjs";
 import { fresh, kind } from "./fresh.mjs";
-import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, converged, dropped, keysMerged, lf, marked, stubOf, whole } from "./core-owned.mjs";
+import {
+  BLOCKS,
+  CORE_YML,
+  FOLDED,
+  SKILLS,
+  blockOf,
+  converged,
+  dropped,
+  keysMerged,
+  lf,
+  marked,
+  stubOf,
+  whole,
+} from "./core-owned.mjs";
 import { NAME, linked, named } from "./init.mjs";
 import { TEMPLATES } from "./kit-files.mjs";
 import { gone } from "./kit-skills.mjs";
@@ -64,19 +77,44 @@ const COPY = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*\/$/u;
 // first; none, an empty list.
 export function unformed(p, { o, pin, unread }) {
   const bad = unread ? [unread] : [];
-  if (!LOGIN.test(o.owner)) bad.push(own`the owner's account in core-manifest.md is no GitHub login. Mend: write the row *owner's account* with one login, letters, digits and hyphens`);
-  if (!named(o.name)) bad.push(own`the project's name, AGENTS.md's first heading, is not ${NAME}. Mend: write the name so in that heading`);
-  for (const [key, what] of [["packages", "the lock file of npm"], ["nuget", "NuGet's solution"]]) {
-    if (o[key] !== undefined && !FOLDER.test(o[key])) bad.push(own`the folder of ${what}, as the project's calls and files name it, is not a folder inside the project in plain letters, digits, ".", "_" and "-". Mend: move it to such a folder, or name it so in the call`);
+  if (!LOGIN.test(o.owner))
+    bad.push(
+      own`the owner's account in core-manifest.md is no GitHub login. Mend: write the row *owner's account* with one login, letters, digits and hyphens`,
+    );
+  if (!named(o.name))
+    bad.push(
+      own`the project's name, AGENTS.md's first heading, is not ${NAME}. Mend: write the name so in that heading`,
+    );
+  for (const [key, what] of [
+    ["packages", "the lock file of npm"],
+    ["nuget", "NuGet's solution"],
+  ]) {
+    if (o[key] !== undefined && !FOLDER.test(o[key]))
+      bad.push(
+        own`the folder of ${what}, as the project's calls and files name it, is not a folder inside the project in plain letters, digits, ".", "_" and "-". Mend: move it to such a folder, or name it so in the call`,
+      );
   }
-  if (!/^[0-9a-f]{40}$/u.test(pin)) bad.push(own`core-manifest.md's "Core:" line has no full commit SHA. Mend: write the line as the sync writes it`);
-  if (!COPY.test(copyAt(p))) bad.push(own`the copy's path in core-manifest.md's "Core:" line is not a folder in plain letters, digits, ".", "_" and "-". Mend: name it so`);
+  if (!/^[0-9a-f]{40}$/u.test(pin))
+    bad.push(
+      own`core-manifest.md's "Core:" line has no full commit SHA. Mend: write the line as the sync writes it`,
+    );
+  if (!COPY.test(copyAt(p)))
+    bad.push(
+      own`the copy's path in core-manifest.md's "Core:" line is not a folder in plain letters, digits, ".", "_" and "-". Mend: name it so`,
+    );
   return bad;
 }
 
 // Whether a path the kit writes lies outside the project (a row of the manifest that places it with ".." or from the
 // root): floor rule 13 and topic 5.
-const outside = to => { try { inside(to, "the path"); return false; } catch { return true; } };
+const outside = (to) => {
+  try {
+    inside(to, "the path");
+    return false;
+  } catch {
+    return true;
+  }
+};
 
 // What the process does to the project `p`: [{ to, text }] to write, [{ to }] to take out, [{ to, why }] left as the
 // project's. `kit` is what this kit writes for it ([path, text]), `older` the earlier kits', `exists` whether a path from
@@ -85,23 +123,64 @@ const outside = to => { try { inside(to, "the path"); return false; } catch { re
 // core.yml the project ends with runs (`FOLDED`) is taken out, where it carries the core's mark or is, mark and pins
 // aside, an earlier kit's text, so that check runs once (#1101, point 2): a private project's earlier kit wrote the
 // copies, description, signature and NuGet calls that the one job folds.
-export function plan(p, kit, older = [], { first = false, exists = f => fs.existsSync(path.join(p.root, f)), stubText = g => (g.startsWith(copyAt(p)) ? p.read(g) : null) } = {}) {
-  const write = [], left = [], stubs = new Map();
+export function plan(
+  p,
+  kit,
+  older = [],
+  {
+    first = false,
+    exists = (f) => fs.existsSync(path.join(p.root, f)),
+    stubText = (g) => (g.startsWith(copyAt(p)) ? p.read(g) : null),
+  } = {},
+) {
+  const write = [],
+    left = [],
+    stubs = new Map();
   for (const [to, want] of kit) {
-    if (p.differences.some(l => l.includes(`"${to}"`))) continue;
+    if (p.differences.some((l) => l.includes(`"${to}"`))) continue;
     if (!first && !whole(to) && !BLOCKS.includes(to)) continue;
-    if (outside(to)) { left.push({ to, why: "lies outside the project, where the manifest places it: never written" }); continue; }
+    if (outside(to)) {
+      left.push({
+        to,
+        why: "lies outside the project, where the manifest places it: never written",
+      });
+      continue;
+    }
     const link = linked(p.root, to);
-    if (link) { left.push({ to, why: `stands under the link ${link}, which the process never writes through` }); continue; }
+    if (link) {
+      left.push({
+        to,
+        why: `stands under the link ${link}, which the process never writes through`,
+      });
+      continue;
+    }
     let there = false;
-    try { there = !!fs.lstatSync(path.join(p.root, to)); } catch { /* (not there) */ }
+    try {
+      there = !!fs.lstatSync(path.join(p.root, to));
+    } catch {
+      /* (not there) */
+    }
     const now = there ? p.read(to, true) : null;
-    if (there && now === null) { left.push({ to, why: "is no regular file the process can read: left as it is" }); continue; }
-    const r = converged(to, now, want, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined), f => exists(path.posix.join(path.posix.dirname(to), f)), f => stubOf(stubText, path.posix.dirname(to), f, stubs));
+    if (there && now === null) {
+      left.push({ to, why: "is no regular file the process can read: left as it is" });
+      continue;
+    }
+    const r = converged(
+      to,
+      now,
+      want,
+      older.map((k) => k.find(([f]) => f === to)?.[1]).filter((t) => t !== undefined),
+      (f) => exists(path.posix.join(path.posix.dirname(to), f)),
+      (f) => stubOf(stubText, path.posix.dirname(to), f, stubs),
+    );
     if (r.text !== undefined) write.push({ to, text: r.text });
     if (r.left) left.push({ to, why: r.left });
   }
-  return { write, remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked)], left };
+  return {
+    write,
+    remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked)],
+    left,
+  };
 }
 
 // The workflows of the core's that the one job of core.yml now runs and the project holds as the core's, [{ to }]:
@@ -110,16 +189,35 @@ export function plan(p, kit, older = [], { first = false, exists = f => fs.exist
 // later kit no longer writes stays, and fresh.mjs names it.
 function dropping(p, kit, older, write, left) {
   const want = kit.find(([to]) => to === CORE_YML)?.[1];
-  const ends = want !== undefined && !left.some(l => l.to === CORE_YML) && !p.differences.some(l => l.includes(`"${CORE_YML}"`))
-    && (write.some(w => w.to === CORE_YML) || lf(p.read(CORE_YML, true) ?? "") === lf(want));
+  const ends =
+    want !== undefined &&
+    !left.some((l) => l.to === CORE_YML) &&
+    !p.differences.some((l) => l.includes(`"${CORE_YML}"`)) &&
+    (write.some((w) => w.to === CORE_YML) || lf(p.read(CORE_YML, true) ?? "") === lf(want));
   if (!ends) return [];
-  const kept = new Set(kit.map(([to]) => to)), remove = [];
-  for (const to of Object.keys(FOLDED).filter(f => !kept.has(f) && new RegExp(`^ {6}${FOLDED[f]}: `, "mu").test(want))) {
-    if (p.differences.some(l => l.includes(`"${to}"`)) || outside(to) || linked(p.root, to)) continue;
+  const kept = new Set(kit.map(([to]) => to)),
+    remove = [];
+  for (const to of Object.keys(FOLDED).filter(
+    (f) => !kept.has(f) && new RegExp(`^ {6}${FOLDED[f]}: `, "mu").test(want),
+  )) {
+    if (p.differences.some((l) => l.includes(`"${to}"`)) || outside(to) || linked(p.root, to))
+      continue;
     let file = false;
-    try { file = fs.lstatSync(path.join(p.root, to)).isFile(); } catch { /* (not there) */ }
+    try {
+      file = fs.lstatSync(path.join(p.root, to)).isFile();
+    } catch {
+      /* (not there) */
+    }
     const now = file ? p.read(to, true) : null;
-    if (now !== null && dropped(to, now, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined))) remove.push({ to });
+    if (
+      now !== null &&
+      dropped(
+        to,
+        now,
+        older.map((k) => k.find(([f]) => f === to)?.[1]).filter((t) => t !== undefined),
+      )
+    )
+      remove.push({ to });
   }
   return remove;
 }
@@ -128,7 +226,9 @@ function dropping(p, kit, older, write, left) {
 // the steps' to write, with what the project holds) and the earlier kits', each [path, text].
 export function kits(p, older, k = kind(p)) {
   const kit = fresh(p, path.join(HERE, TEMPLATES), { kitOnly: true, k });
-  const before = older ? fs.readdirSync(older).flatMap(d => asEarlier(p, path.join(older, d, TEMPLATES), k)) : [];
+  const before = older
+    ? fs.readdirSync(older).flatMap((d) => asEarlier(p, path.join(older, d, TEMPLATES), k))
+    : [];
   return { kit, before };
 }
 
@@ -137,7 +237,12 @@ export function kits(p, older, k = kind(p)) {
 // only once a pull request is ready), which this checkout's renderer would otherwise put in a form that kit never wrote.
 // Only what is written comes from the kit at the pin. `opts`: fresh.mjs's.
 export function asEarlier(p, templates, k, opts = {}) {
-  return [fresh(p, templates, { ...opts, k }), ...(k.o.private ? [fresh(p, templates, { ...opts, k: { ...k, o: { ...k.o, private: undefined } } })] : [])];
+  return [
+    fresh(p, templates, { ...opts, k }),
+    ...(k.o.private
+      ? [fresh(p, templates, { ...opts, k: { ...k, o: { ...k.o, private: undefined } } })]
+      : []),
+  ];
 }
 
 // The key-merge mode (#1095, point 5): each check's config that stands in the project at `root` (the copies check's, the
@@ -152,22 +257,51 @@ export const MERGED = "the kit's keys in the checks' configs (#1095, point 5)";
 // (a key whose absence its check fails is never added, at any depth: it asks a judgement, as the licence check's "ships"
 // and "scan"'s "served", what reaches users, do, and stays its step's to ask; read from each check's schema, the audit's
 // "entries" from licences.mjs, `auditEntries`, which no schema holds)
-const asksOf = which => which === "audit" ? { required: ["entries"], keys: {} } : requiredOf(which);
+const asksOf = (which) =>
+  which === "audit" ? { required: ["entries"], keys: {} } : requiredOf(which);
 export function merged(root, busy) {
-  const p = project(root), k = kind(p, {}), at = configs(p);
+  const p = project(root),
+    k = kind(p, {}),
+    at = configs(p);
   // (each path with the schema its config is held to, the NuGet check's being the licence check's; a path two configs of
   // different checks name, the audit's the licences file's own, say, is merged by neither: whose keys it asks cannot be told)
-  const named = [[at.copies, "copies"], [shapeAt(p.manifest), "shape"], [at.audit, "audit"], [at.licences, "licences"], [at.nuget, "licences"]].filter(([f]) => f);
-  const which = new Map(), out = [], wrote = [];
+  const named = [
+    [at.copies, "copies"],
+    [shapeAt(p.manifest), "shape"],
+    [at.audit, "audit"],
+    [at.licences, "licences"],
+    [at.nuget, "licences"],
+  ].filter(([f]) => f);
+  const which = new Map(),
+    out = [],
+    wrote = [];
   for (const [f, w] of named) which.set(f, which.has(f) && which.get(f) !== w ? null : w);
-  for (const [to, want] of fresh(p, undefined, { k }).filter(([f]) => which.has(f) && !p.differences.some(l => l.includes(`"${f}"`)))) {
+  for (const [to, want] of fresh(p, undefined, { k }).filter(
+    ([f]) => which.has(f) && !p.differences.some((l) => l.includes(`"${f}"`)),
+  )) {
     const now = p.read(to, true);
     if (now === null) continue;
-    if (!which.get(to)) { if (!out.some(o => o.why?.startsWith(`\`${to}\` is named`))) out.push({ lead: MERGED, why: `\`${to}\` is named as the config of two checks, so the kit's keys are not added: left as it is` }); continue; }
+    if (!which.get(to)) {
+      if (!out.some((o) => o.why?.startsWith(`\`${to}\` is named`)))
+        out.push({
+          lead: MERGED,
+          why: `\`${to}\` is named as the config of two checks, so the kit's keys are not added: left as it is`,
+        });
+      continue;
+    }
     const r = keysMerged(now, want, asksOf(which.get(to)));
-    if (r.left) { out.push({ lead: MERGED, why: `\`${to}\` ${r.left}` }); continue; }
+    if (r.left) {
+      out.push({ lead: MERGED, why: `\`${to}\` ${r.left}` });
+      continue;
+    }
     if (!r.text) continue;
-    try { writable(p, to, busy); } catch (e) { if (!(e instanceof Unwritten)) throw e; out.push({ lead: MERGED, why: plain(e.message, root), ...(e.file ? { busy: e.file } : {}) }); continue; }
+    try {
+      writable(p, to, busy);
+    } catch (e) {
+      if (!(e instanceof Unwritten)) throw e;
+      out.push({ lead: MERGED, why: plain(e.message, root), ...(e.file ? { busy: e.file } : {}) });
+      continue;
+    }
     fs.writeFileSync(path.join(root, to), r.text);
     wrote.push(to);
   }
@@ -175,22 +309,50 @@ export function merged(root, busy) {
 }
 
 function run(argv) {
-  const root = process.cwd(), p = project(root);
-  const at = argv.indexOf("--older"), older = at < 0 ? null : argv[at + 1];
+  const root = process.cwd(),
+    p = project(root);
+  const at = argv.indexOf("--older"),
+    older = at < 0 ? null : argv[at + 1];
   // (checks.mjs runs it as a check of the copies part, with the base in CONVERGE_BASE and no argument)
-  if (argv.includes("--check") || process.env.CONVERGE_BASE !== undefined) return check(p, argv.includes("--base") ? argv[argv.indexOf("--base") + 1] : process.env.CONVERGE_BASE);
-  const k = kind(p), bad = unformed(p, k);
+  if (argv.includes("--check") || process.env.CONVERGE_BASE !== undefined)
+    return check(
+      p,
+      argv.includes("--base") ? argv[argv.indexOf("--base") + 1] : process.env.CONVERGE_BASE,
+    );
+  const k = kind(p),
+    bad = unformed(p, k);
   // (the check's own mend ends each line, so the printer gives it as its field: own-mend.mjs)
-  if (bad.length) { for (const b of bad) console.error(`FAIL the process wrote nothing, since ${b}`); process.exitCode = 1; return; }
+  if (bad.length) {
+    for (const b of bad) console.error(`FAIL the process wrote nothing, since ${b}`);
+    process.exitCode = 1;
+    return;
+  }
   const { kit, before } = kits(p, older, k);
   const out = kit.map(([to]) => to).filter(outside);
-  if (out.length) { for (const to of out) console.error(own`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`); process.exitCode = 1; return; }
+  if (out.length) {
+    for (const to of out)
+      console.error(
+        own`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`,
+      );
+    process.exitCode = 1;
+    return;
+  }
   const { write, remove, left } = plan(p, kit, before, { first: argv.includes("--first") });
   const writing = argv.includes("--write");
   if (writing) applied(root, write, remove);
-  console.log(write.length ? `The core's files and parts ${writing ? "written" : "to write (--write writes them)"} (\`core/scripts/converge.mjs\`): ${write.map(w => w.to).join(", ")}.` : "The core's files and parts are as the core writes them (`core/scripts/converge.mjs`): nothing to write.");
-  if (remove.length) console.log(`The core's files its kit no longer writes, ${writing ? "taken out" : "to take out (--write takes them out)"}: ${remove.map(r => r.to).join(", ")}.`);
-  if (left.length) console.log(`Left as the project's, each a difference the manifest's "Differences" declares on the owner's word or a task the project's agents take:\n${left.map(l => `- ${l.to} ${l.why}`).join("\n")}`);
+  console.log(
+    write.length
+      ? `The core's files and parts ${writing ? "written" : "to write (--write writes them)"} (\`core/scripts/converge.mjs\`): ${write.map((w) => w.to).join(", ")}.`
+      : "The core's files and parts are as the core writes them (`core/scripts/converge.mjs`): nothing to write.",
+  );
+  if (remove.length)
+    console.log(
+      `The core's files its kit no longer writes, ${writing ? "taken out" : "to take out (--write takes them out)"}: ${remove.map((r) => r.to).join(", ")}.`,
+    );
+  if (left.length)
+    console.log(
+      `Left as the project's, each a difference the manifest's "Differences" declares on the owner's word or a task the project's agents take:\n${left.map((l) => `- ${l.to} ${l.why}`).join("\n")}`,
+    );
 }
 
 // What the plan writes and takes out, done in the project at `root`.
@@ -207,40 +369,81 @@ function applied(root, write, remove) {
 // copy writes it. What the pull request did not change is never read, so nothing that stood fails here
 // (core-changes/projects.md, "Nothing locks a project").
 function check(p, base) {
-  if (!base) { console.log("the core's files and parts are read on a pull request alone: nothing to read"); return; }
-  const changed = gitExec(["diff", "--name-only", "--no-renames", `${base}...HEAD`], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
-  const k = kind(p), bad = unformed(p, k);
-  if (bad.length) { console.log(`the core's files and parts could not be read against the kit: ${bad.join("; ")}`); return; }
+  if (!base) {
+    console.log("the core's files and parts are read on a pull request alone: nothing to read");
+    return;
+  }
+  const changed = gitExec(["diff", "--name-only", "--no-renames", `${base}...HEAD`], {
+    cwd: p.root,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  })
+    .split("\n")
+    .filter(Boolean);
+  const k = kind(p),
+    bad = unformed(p, k);
+  if (bad.length) {
+    console.log(`the core's files and parts could not be read against the kit: ${bad.join("; ")}`);
+    return;
+  }
   const { kit } = kits(p, null, k);
-  const read = kit.filter(([to]) => changed.includes(to) && !p.differences.some(l => l.includes(`"${to}"`))).map(([to, want]) => [to, judged(p, base, to, want)]);
+  const read = kit
+    .filter(([to]) => changed.includes(to) && !p.differences.some((l) => l.includes(`"${to}"`)))
+    .map(([to, want]) => [to, judged(p, base, to, want)]);
   const wrong = read.filter(([, j]) => j === "wrong").map(([to]) => to);
   // (each path as text alone, where the manifest places it; #1348)
-  for (const [to] of read.filter(([, j]) => j === "stale")) console.log(`${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} stood otherwise than the core writes it before this pull request, which ${BLOCKS.includes(to) ? "left that part as it was" : "did not bring it nearer"}: reported, not failed. Mend, in a task: run \`node ${copyAt(p)}scripts/converge.mjs --write\` and commit what it writes.`);
-  for (const to of wrong) console.log(own`FAIL ${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} is not as the core writes it for this project at its pin. Mend: run \`node ${copyAt(p)}scripts/converge.mjs --write\`, which writes it again, and commit it; or, to keep the change as the project's own, ${BLOCKS.includes(to) ? "write it outside the core's part" : `${SKILLS.test(to) ? "" : "take out its first line, the core's mark, and "}name the file in core-manifest.md's "Differences" on the owner's word`}.`);
+  for (const [to] of read.filter(([, j]) => j === "stale"))
+    console.log(
+      `${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} stood otherwise than the core writes it before this pull request, which ${BLOCKS.includes(to) ? "left that part as it was" : "did not bring it nearer"}: reported, not failed. Mend, in a task: run \`node ${copyAt(p)}scripts/converge.mjs --write\` and commit what it writes.`,
+    );
+  for (const to of wrong)
+    console.log(
+      own`FAIL ${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} is not as the core writes it for this project at its pin. Mend: run \`node ${copyAt(p)}scripts/converge.mjs --write\`, which writes it again, and commit it; or, to keep the change as the project's own, ${BLOCKS.includes(to) ? "write it outside the core's part" : `${SKILLS.test(to) ? "" : "take out its first line, the core's mark, and "}name the file in core-manifest.md's "Differences" on the owner's word`}.`,
+    );
   if (wrong.length) process.exitCode = 1;
-  else console.log("the core's files and parts the pull request changed are as the core writes them");
+  else
+    console.log("the core's files and parts the pull request changed are as the core writes them");
 }
 
 // Of one file the pull request changed, `to`, the kit writing `want`: null where it is no file or part the core
 // marks or is as the core writes it; "stale" where it stood otherwise on the base and the pull request left the part
 // as it was, or did not bring the file back (reported, never failed); else "wrong".
 function judged(p, base, to, want) {
-  const now = p.read(to, true), block = BLOCKS.includes(to), ours = t => block ? blockOf(t) !== null : SKILLS.test(to) || (marked(to) && /^# The core's file:/u.test(t));
+  const now = p.read(to, true),
+    block = BLOCKS.includes(to),
+    ours = (t) =>
+      block
+        ? blockOf(t) !== null
+        : SKILLS.test(to) || (marked(to) && /^# The core's file:/u.test(t));
   if (now === null || !ours(now)) return null;
   if (block ? lf(blockOf(now)) === blockOf(want) : lf(now) === lf(want)) return null;
-  const was = atBase(p, base, to), part = t => lf(blockOf(t) ?? "");
+  const was = atBase(p, base, to),
+    part = (t) => lf(blockOf(t) ?? "");
   if (was === null) return "wrong";
   return (block ? part(was) === part(now) : lf(was) !== lf(want) && ours(was)) ? "stale" : "wrong";
 }
 
 // The file `to` as the base holds it, or null where it holds none.
 function atBase(p, base, to) {
-  try { return gitExec(["show", `${base}:${to}`], { cwd: p.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; }
+  try {
+    return gitExec(["show", `${base}:${to}`], {
+      cwd: p.root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 1 << 26,
+    });
+  } catch {
+    return null;
+  }
 }
 
 if (started(import.meta.url)) {
-  try { run(process.argv.slice(2)); } catch (e) {
-    console.error(own`FAIL: the process could not read the project (${String(e.message).split("\n")[0].slice(0, 160)}). Mend: run it from the project's root, a git repository that holds core-manifest.md`);
+  try {
+    run(process.argv.slice(2));
+  } catch (e) {
+    console.error(
+      own`FAIL: the process could not read the project (${String(e.message).split("\n")[0].slice(0, 160)}). Mend: run it from the project's root, a git repository that holds core-manifest.md`,
+    );
     process.exitCode = 1;
   }
 }

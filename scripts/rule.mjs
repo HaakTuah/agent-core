@@ -27,16 +27,24 @@ import { own as ownMend } from "./own-mend.mjs";
 // check has, or a folder.
 const FILE_REF = "`[\\w.-]+(?:/[\\w.-]+)*(?:\\.(?:md|mjs|js|json|yml|yaml|sh|tmpl)|/)`(?:'s)?";
 // The other pointers: an issue (with its point), the archive's number, a rule, topic, point, part or step by number.
-const OTHER_REF = "#\\d+(?:'s)?|(?:the core's |core )?archive(?: item)? #?\\d+(?:\\.\\d+)?|(?:floor )?(?:rules?|topics?) \\d+|" +
+const OTHER_REF =
+  "#\\d+(?:'s)?|(?:the core's |core )?archive(?: item)? #?\\d+(?:\\.\\d+)?|(?:floor )?(?:rules?|topics?) \\d+|" +
   "points? \\d+(?:(?: to |, | and )\\d+)*|parts? [A-Z0-9]\\b|steps? \\d+|(?:the core's )?(?:README|AGENTS|SECURITY|CLAUDE)\\.md";
 const QUOTE = /"([^"]+)"|“([^“”]+)”/gu;
 // (a title or a rule's name as it is matched: its italics, its closing stop and its case left out)
-const key = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/(?<![.:,;])[.:,;]+$/u, "").toLowerCase();
+const key = (t) =>
+  t
+    .replace(/\*/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(/(?<![.:,;])[.:,;]+$/u, "")
+    .toLowerCase();
 
 /** The titles a quoted citation may name: each rule's lead and each heading of the files `texts` holds. */
 export function titlesOf(all, texts = []) {
-  const out = new Set(all.map(r => key(r.lead)));
-  for (const t of texts) for (const m of String(t).matchAll(/^#{1,6} +(\S.*)$/gmu)) out.add(key(m[1]));
+  const out = new Set(all.map((r) => key(r.lead)));
+  for (const t of texts)
+    for (const m of String(t).matchAll(/^#{1,6} +(\S.*)$/gmu)) out.add(key(m[1]));
   return out;
 }
 
@@ -46,22 +54,30 @@ export function citation(inner, titles) {
   const hasFile = new RegExp(FILE_REF, "u").test(inner);
   let rest = inner.replace(QUOTE, (q, a, b) => (hasFile || titles.has(key(a ?? b)) ? " " : q));
   rest = rest.replace(new RegExp(`(?:the core's |core )?(?:${FILE_REF}|${OTHER_REF})`, "gu"), " ");
-  return /[^\s]/u.test(inner) && !/[^\s,;]/u.test(rest.replace(/\band\b|\bthe core's\b|\bin\b/gu, " "));
+  return (
+    /[^\s]/u.test(inner) && !/[^\s,;]/u.test(rest.replace(/\band\b|\bthe core's\b|\bin\b/gu, " "))
+  );
 }
 
 /** A line with each bracket that holds only citations taken out, nested brackets read from the inside out, and the
  *  spaces and stops around what was taken mended. A bracket in a code span is left as it stands. */
 export function uncited(line, titles) {
   const spans = [];
-  let text = String(line).replace(/`[^`]*`/gu, s => { spans.push(s); return `\u0000${spans.length - 1}\u0000`; });
-  const back = s => s.replace(/\u0000(\d+)\u0000/gu, (_, i) => spans[Number(i)]);
+  let text = String(line).replace(/`[^`]*`/gu, (s) => {
+    spans.push(s);
+    return `\u0000${spans.length - 1}\u0000`;
+  });
+  const back = (s) => s.replace(/\u0000(\d+)\u0000/gu, (_, i) => spans[Number(i)]);
   for (let before = null; before !== text;) {
     before = text;
     text = text.replace(/ ?\(([^()]*)\)/gu, (whole, inner) => {
       if (citation(back(inner), titles)) return "";
       // (a bracket that says something keeps it, and loses each part set off by a semicolon that holds only an issue,
       // a point or a number, which names no file a reader would need)
-      const parts = inner.split("; "), kept = parts.filter(p => !(citation(back(p), titles) && !new RegExp(FILE_REF, "u").test(back(p))));
+      const parts = inner.split("; "),
+        kept = parts.filter(
+          (p) => !(citation(back(p), titles) && !new RegExp(FILE_REF, "u").test(back(p))),
+        );
       return `${whole.startsWith(" ") ? " " : ""}\u0001${kept.length ? kept.join("; ") : inner}\u0002`;
     });
   }
@@ -70,7 +86,16 @@ export function uncited(line, titles) {
 
 // (a line's spaces mended where something was taken out: none before a stop that ends a word's run, one between words,
 // its indent kept)
-const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + line.slice(indent.length).replace(/(?<! ) +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
+const tidy = (line) => {
+  const indent = /^\s*/u.exec(line)[0];
+  return (
+    indent +
+    line
+      .slice(indent.length)
+      .replace(/(?<! ) +([.,;:])(?=\s|$)/gu, "$1")
+      .replace(/ {2,}/gu, " ")
+  );
+};
 
 // ---- what holds it, left out ----
 
@@ -83,13 +108,18 @@ export function unheld(line) {
   let text = String(line);
   for (let m = HELD.exec(text); m; m = HELD.exec(text)) {
     const start = m.index + m[1].length;
-    let depth = 0, code = false, end = text.length;
+    let depth = 0,
+      code = false,
+      end = text.length;
     for (let i = start; i < text.length; i++) {
       const c = text[i];
       if (c === "`") code = !code;
       else if (!code && c === "(") depth++;
       else if (!code && c === ")") depth = Math.max(0, depth - 1);
-      else if (!code && !depth && c === "." && (i + 1 === text.length || /\s/u.test(text[i + 1]))) { end = i + 1; break; }
+      else if (!code && !depth && c === "." && (i + 1 === text.length || /\s/u.test(text[i + 1]))) {
+        end = i + 1;
+        break;
+      }
     }
     text = tidy(`${text.slice(0, start)}${text.slice(end)}`.replace(/\s+$/u, ""));
   }
@@ -101,10 +131,16 @@ export function unheld(line) {
 /** The slots the core's README names (its table under "Slots"), each with the default its mark gives, "left out, …",
  *  or null where a script reads it and the README gives none. */
 export function slotDefaults(readme) {
-  const part = String(readme ?? "").split(/^## Slots\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
+  const part =
+    String(readme ?? "")
+      .split(/^## Slots\s*$/mu)[1]
+      ?.split(/^## /mu)[0] ?? "";
   const out = new Map();
-  for (const row of part.split("\n").filter(l => /^\|\s*\*/u.test(l))) {
-    const cells = row.split("|").slice(1, -1).map(c => c.trim());
+  for (const row of part.split("\n").filter((l) => /^\|\s*\*/u.test(l))) {
+    const cells = row
+      .split("|")
+      .slice(1, -1)
+      .map((c) => c.trim());
     const left = /left out, (.+)$/u.exec(cells[2] ?? "");
     for (const m of cells[0].matchAll(/\*([^*]+)\*/gu)) out.set(m[1].trim(), left ? left[1] : null);
   }
@@ -113,11 +149,18 @@ export function slotDefaults(readme) {
 
 /** The slots a project's manifest fills: each row of its table under "Slots", its italic names and what is "Here". */
 export function manifestSlots(manifest) {
-  const part = String(manifest ?? "").split(/^## Slots\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
+  const part =
+    String(manifest ?? "")
+      .split(/^## Slots\s*$/mu)[1]
+      ?.split(/^## /mu)[0] ?? "";
   const out = new Map();
-  for (const row of part.split("\n").filter(l => /^\|\s*\*/u.test(l))) {
-    const cells = row.split("|").slice(1, -1).map(c => c.trim());
-    if (cells[1]) for (const m of cells[0].matchAll(/\*([^*]+)\*/gu)) out.set(m[1].trim(), cells[1]);
+  for (const row of part.split("\n").filter((l) => /^\|\s*\*/u.test(l))) {
+    const cells = row
+      .split("|")
+      .slice(1, -1)
+      .map((c) => c.trim());
+    if (cells[1])
+      for (const m of cells[0].matchAll(/\*([^*]+)\*/gu)) out.set(m[1].trim(), cells[1]);
   }
   return out;
 }
@@ -125,15 +168,23 @@ export function manifestSlots(manifest) {
 /** The slots the core fills for itself, in its AGENTS.md's paragraph "The slots here:": each part between semicolons
  *  outside a bracket that opens with slots in italics and a colon, and what follows it. */
 export function coreSlots(agents) {
-  const para = /(?:^|\n)The slots here: ([\s\S]*?)(?=\n\s*\n|(?![\s\S]))/u.exec(String(agents ?? ""))?.[1] ?? "";
-  const text = para.replace(/\s+/gu, " ").trim().replace(/\.$/u, ""), parts = [];
-  let depth = 0, from = 0, code = false;
+  const para =
+    /(?:^|\n)The slots here: ([\s\S]*?)(?=\n\s*\n|(?![\s\S]))/u.exec(String(agents ?? ""))?.[1] ??
+    "";
+  const text = para.replace(/\s+/gu, " ").trim().replace(/\.$/u, ""),
+    parts = [];
+  let depth = 0,
+    from = 0,
+    code = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === "`") code = !code;
     else if (!code && c === "(") depth++;
     else if (!code && c === ")") depth = Math.max(0, depth - 1);
-    else if (!code && !depth && c === ";") { parts.push(text.slice(from, i)); from = i + 1; }
+    else if (!code && !depth && c === ";") {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
   }
   parts.push(text.slice(from));
   const out = new Map();
@@ -146,19 +197,38 @@ export function coreSlots(agents) {
 
 /** The manifest's "Names": each line, with the word it gives (the text before its colon, an article left out). */
 export function namesOf(manifest) {
-  const part = String(manifest ?? "").split(/^## Names\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
-  return part.split("\n").map(l => l.replace(/^\s*[-*]\s+/u, "").trim()).filter(l => l.includes(":"))
-    .map(line => ({ word: line.split(":")[0].replace(/^(?:a|an|the)\s+/iu, "").trim(), line }))
-    .filter(n => n.word);
+  const part =
+    String(manifest ?? "")
+      .split(/^## Names\s*$/mu)[1]
+      ?.split(/^## /mu)[0] ?? "";
+  return part
+    .split("\n")
+    .map((l) => l.replace(/^\s*[-*]\s+/u, "").trim())
+    .filter((l) => l.includes(":"))
+    .map((line) => ({
+      word: line
+        .split(":")[0]
+        .replace(/^(?:a|an|the)\s+/iu, "")
+        .trim(),
+      line,
+    }))
+    .filter((n) => n.word);
 }
 
-const words = n => n.trim().split(/\s+/u).map(w => w.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("\\s+");
+const words = (n) =>
+  n
+    .trim()
+    .split(/\s+/u)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+    .join("\\s+");
 /** A line with each slot it names in italics written as its name and, in a bracket, what fills it. */
 export function filled(line, values) {
   let text = String(line);
   for (const [name, value] of values) {
     // (by a function, so that a "$" in a manifest's value is written as it stands, never read as a pattern's part)
-    text = text.replace(new RegExp(`(?<!\\*)\\*${words(name)}\\*(?!\\*)`, "gu"), () => (value ? `${name} (${value})` : name));
+    text = text.replace(new RegExp(`(?<!\\*)\\*${words(name)}\\*(?!\\*)`, "gu"), () =>
+      value ? `${name} (${value})` : name,
+    );
   }
   return text;
 }
@@ -176,30 +246,38 @@ export function joined(text) {
     else out[out.length - 1] += ` ${l.trim()}`;
   }
   const indent = /^\s*/u.exec(out[0] ?? "")[0].length;
-  return out.map((l, i) => (i ? l.slice(Math.min(indent, /^\s*/u.exec(l)[0].length)) : l.trim().replace(/^[-*]\s+/u, "")));
+  return out.map((l, i) =>
+    i ? l.slice(Math.min(indent, /^\s*/u.exec(l)[0].length)) : l.trim().replace(/^[-*]\s+/u, ""),
+  );
 }
 
 // (a rule its text names by a file of the core's and a quoted lead, or a rule of the floor by its number)
-const POINTER = /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^”]+)”)|\bfloor rule (\d+)\b/gu;
+const POINTER =
+  /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^”]+)”)|\bfloor rule (\d+)\b/gu;
 /** The rules among `all` that the text `text` of the rule `rule` names, in its running text or in a citation, in their
  *  order, each once and never the rule itself: by a file's path and a quoted lead, by a quoted lead of its own file or
  *  one rule alone has, or a rule of the floor by its number ("floor rule 8"; in the floor's own file, "rule 8"). A
  *  pointer to a file or a heading alone names none. */
 export function pointed(rule, text, all) {
   const out = [];
-  const add = r => { if (r && r.key !== rule.key && !out.includes(r)) out.push(r); };
-  const byNumber = n => all.find(r => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
+  const add = (r) => {
+    if (r && r.key !== rule.key && !out.includes(r)) out.push(r);
+  };
+  const byNumber = (n) =>
+    all.find((r) => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
   const rest = String(text).replace(POINTER, (_, file, a, b, n) => {
     if (n) add(byNumber(n));
-    else add(all.find(r => r.file === file && key(r.lead) === key(a ?? b)));
+    else add(all.find((r) => r.file === file && key(r.lead) === key(a ?? b)));
     return " ";
   });
   for (const m of rest.matchAll(QUOTE)) {
-    const asked = key(m[1] ?? m[2]), mine = all.find(r => r.file === rule.file && key(r.lead) === asked);
-    const anywhere = all.filter(r => key(r.lead) === asked);
+    const asked = key(m[1] ?? m[2]),
+      mine = all.find((r) => r.file === rule.file && key(r.lead) === asked);
+    const anywhere = all.filter((r) => key(r.lead) === asked);
     add(mine ?? (anywhere.length === 1 ? anywhere[0] : null));
   }
-  if (rule.file === "floor/security.md") for (const m of rest.matchAll(/\brules? (\d+)\b/gu)) add(byNumber(m[1]));
+  if (rule.file === "floor/security.md")
+    for (const m of rest.matchAll(/\brules? (\d+)\b/gu)) add(byNumber(m[1]));
   return out;
 }
 
@@ -209,51 +287,76 @@ const OWN_PATH = /`((?:floor|roles|tasks|tools|scripts|setup|archive|core-change
  *  (the rules of rules.mjs) is given, each rule its text names, in its running text or a citation, given whole after
  *  it, one level deep. */
 export function whole(rule, { titles, values = new Map(), names = [], copy = "", all = null }) {
-  const raw = joined(rule.text).map(unheld).filter(l => l.trim()), bare = raw.map(l => uncited(l, titles));
-  const give = l => {
+  const raw = joined(rule.text)
+      .map(unheld)
+      .filter((l) => l.trim()),
+    bare = raw.map((l) => uncited(l, titles));
+  const give = (l) => {
     let t = copy ? l.replace(OWN_PATH, (_, p) => `\`${copy}${p}\``) : l;
     // (a slot's value may name another slot, as the quick check's default does: filled again, three times at most, so
     // that a value naming its own slot ends)
-    for (let i = 0, before = null; i < 3 && before !== t; i++) { before = t; t = filled(t, values); }
+    for (let i = 0, before = null; i < 3 && before !== t; i++) {
+      before = t;
+      t = filled(t, values);
+    }
     return t;
   };
   const parts = [bare.map(give).join("\n")];
   for (const r of all ? pointed(rule, raw.join("\n"), all) : []) {
-    parts.push(`It names ${give(`\`${r.file}\``)}, "${r.lead}":\n${whole(r, { titles, values, copy })}`);
+    parts.push(
+      `It names ${give(`\`${r.file}\``)}, "${r.lead}":\n${whole(r, { titles, values, copy })}`,
+    );
   }
   const text = parts.join("\n\n");
-  const said = names.filter(n => new RegExp(`\\b${words(n.word)}s?\\b`, "iu").test(text)).map(n => `In this project, ${n.line.replace(/^./u, c => c.toLowerCase())}`);
+  const said = names
+    .filter((n) => new RegExp(`\\b${words(n.word)}s?\\b`, "iu").test(text))
+    .map((n) => `In this project, ${n.line.replace(/^./u, (c) => c.toLowerCase())}`);
   return [text, ...said].join("\n");
 }
 
 /** The rule `ask` names among `all`: its key, or a lead that one rule alone has; else { wrong } with the mend. */
 export function find(all, ask) {
   const asked = String(ask).replace(/^\.\//u, "").trim();
-  const exact = all.find(r => r.key === asked) ?? all.find(r => key(r.key) === key(asked));
+  const exact = all.find((r) => r.key === asked) ?? all.find((r) => key(r.key) === key(asked));
   if (exact) return exact;
-  const byLead = all.filter(r => key(r.lead) === key(asked));
+  const byLead = all.filter((r) => key(r.lead) === key(asked));
   if (byLead.length === 1) return byLead[0];
-  return { wrong: ownMend`${byLead.length ? `${byLead.length} rules have the lead` : "No rule of the floor, the modules or the core's own is named"} "${asked}". Mend: give the rule as scripts/holders/ names it, "<file>: <lead>", as \`node scripts/holders.mjs\` lists them` };
+  return {
+    wrong: ownMend`${byLead.length ? `${byLead.length} rules have the lead` : "No rule of the floor, the modules or the core's own is named"} "${asked}". Mend: give the rule as scripts/holders/ names it, "<file>: <lead>", as \`node scripts/holders.mjs\` lists them`,
+  };
 }
 
 /** The rules whose entries in `holdersOf` (rule key to its holder or holders, "check: <what>" with ", in part" where it
  *  holds some) name the check at `check` among the words of what holds them. */
 export function ofCheck(all, holdersOf, check) {
   const asked = String(check).replace(/^\.\//u, "");
-  return all.filter(r => [holdersOf[r.key] ?? []].flat().some(v =>
-    typeof v === "string" && /^check: /u.test(v) && v.slice("check: ".length).split(/[\s,;()`]+/u).includes(asked)));
+  return all.filter((r) =>
+    [holdersOf[r.key] ?? []].flat().some(
+      (v) =>
+        typeof v === "string" &&
+        /^check: /u.test(v) &&
+        v
+          .slice("check: ".length)
+          .split(/[\s,;()`]+/u)
+          .includes(asked),
+    ),
+  );
 }
 
 /** What the script needs, read once from `cwd` (the project's root, or the core's own) and the core at `root`. */
 export function context(cwd = process.cwd(), root = ROOT) {
   // (each a file of the core's own, read so that a link out of it is not followed; a rule file with its hidden part,
   // hidden.mjs, so that a rule or the slots a trial's setup moved there are read under their old file)
-  const read = p => ownText(p, { root });
+  const read = (p) => ownText(p, { root });
   const all = rules(root, { agents: true });
-  const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => withHidden(root, f)));
+  const titles = titlesOf(
+    all,
+    [...new Set(all.map((r) => r.file))].map((f) => withHidden(root, f)),
+  );
   const defaults = slotDefaults(read(path.join(root, "README.md")));
   const manifest = manifestText(path.join(cwd, MANIFEST));
-  const own = manifest === null ? coreSlots(withHidden(root, "AGENTS.md")) : manifestSlots(manifest);
+  const own =
+    manifest === null ? coreSlots(withHidden(root, "AGENTS.md")) : manifestSlots(manifest);
   // (a value is given as a rule is, its citations taken out)
   const values = new Map([...defaults].map(([n, v]) => [n, own.get(n) ?? v]));
   for (const [n, v] of own) if (!values.has(n)) values.set(n, v);
@@ -263,7 +366,8 @@ export function context(cwd = process.cwd(), root = ROOT) {
 }
 
 /** The rule that says what a session a check stopped does (tasks/tests.md; #692, point 12), as scripts/holders/ names it. */
-export const FIRED = "tasks/tests.md: A check that fires names its rule, and the session it stopped says whether it fired rightly";
+export const FIRED =
+  "tasks/tests.md: A check that fires names its rule, and the session it stopped says whether it fired rightly";
 
 /** What a check that failed gives after its failures (FIRED), as the printer writes it once the program it ran exits
  *  failed: each rule whose entry in scripts/holders/ names the script at `script` (a path from `cwd`, or a whole one) as
@@ -279,25 +383,48 @@ export function fired(script, cwd = process.cwd()) {
   if (ctx.copy && !rel.startsWith(ctx.copy)) return "";
   const found = ofCheck(ctx.all, named(ROOT).named, ctx.copy ? rel.slice(ctx.copy.length) : rel);
   if (!found.length) return "";
-  const one = found.length === 1, ask = find(ctx.all, FIRED);
-  return [`The check ${rel} holds ${one ? "the rule" : `the ${found.length} rules`} below, given whole: judge each failure above against what ${one ? "it is" : "they are"} for.`,
-    ...found.map(r => `\nFrom \`${ctx.copy}${r.file}\`:\n${whole(r, ctx)}`),
-    ...(ask.wrong ? [] : [`\nWhat the session ${rel} stopped does, from \`${ctx.copy}${ask.file}\`:\n${whole(ask, ctx)}`])].join("\n");
+  const one = found.length === 1,
+    ask = find(ctx.all, FIRED);
+  return [
+    `The check ${rel} holds ${one ? "the rule" : `the ${found.length} rules`} below, given whole: judge each failure above against what ${one ? "it is" : "they are"} for.`,
+    ...found.map((r) => `\nFrom \`${ctx.copy}${r.file}\`:\n${whole(r, ctx)}`),
+    ...(ask.wrong
+      ? []
+      : [
+          `\nWhat the session ${rel} stopped does, from \`${ctx.copy}${ask.file}\`:\n${whole(ask, ctx)}`,
+        ]),
+  ].join("\n");
 }
 
 /** What a run with the arguments `args` gives, from the folder `cwd`: { out, code }, what it prints and its exit code. */
 export function run(args, cwd = process.cwd()) {
   const at = args.indexOf("--check");
-  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: ownMend`FAIL: no ${MANIFEST} stands in the folder it runs from, which is not the core's own, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands, or from the core's own root` };
+  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT)
+    return {
+      code: 1,
+      out: ownMend`FAIL: no ${MANIFEST} stands in the folder it runs from, which is not the core's own, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands, or from the core's own root`,
+    };
   const ctx = context(cwd);
-  const strip = p => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
+  const strip = (p) => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
   if (at >= 0) {
-    if (!args[at + 1]) return { code: 1, out: ownMend`FAIL: --check names no check. Mend: give its path, as scripts/holders/ names it (\`node scripts/rule.mjs --check scripts/size.mjs\`)` };
+    if (!args[at + 1])
+      return {
+        code: 1,
+        out: ownMend`FAIL: --check names no check. Mend: give its path, as scripts/holders/ names it (\`node scripts/rule.mjs --check scripts/size.mjs\`)`,
+      };
     const found = ofCheck(ctx.all, named(ROOT).named, strip(args[at + 1]));
-    if (!found.length) return { code: 1, out: ownMend`FAIL: no rule's entry in scripts/holders/ names ${args[at + 1]} as its check. Mend: give the check's path as an entry names it, or the rule by "<file>: <lead>"` };
-    return { code: 0, out: found.map(r => whole(r, ctx)).join("\n\n") };
+    if (!found.length)
+      return {
+        code: 1,
+        out: ownMend`FAIL: no rule's entry in scripts/holders/ names ${args[at + 1]} as its check. Mend: give the check's path as an entry names it, or the rule by "<file>: <lead>"`,
+      };
+    return { code: 0, out: found.map((r) => whole(r, ctx)).join("\n\n") };
   }
-  if (args.length !== 1) return { code: 1, out: ownMend`FAIL: give one rule, "<file>: <lead>", or --check <path>. Mend: run \`node scripts/rule.mjs "roles/builder.md: A builder reports its merge when it happens"\`` };
+  if (args.length !== 1)
+    return {
+      code: 1,
+      out: ownMend`FAIL: give one rule, "<file>: <lead>", or --check <path>. Mend: run \`node scripts/rule.mjs "roles/builder.md: A builder reports its merge when it happens"\``,
+    };
   const r = find(ctx.all, strip(args[0]));
   return r.wrong ? { code: 1, out: `FAIL: ${r.wrong}` } : { code: 0, out: whole(r, ctx) };
 }

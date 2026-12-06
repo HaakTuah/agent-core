@@ -4,8 +4,16 @@ import { coreText } from "../own-read.mjs";
 import { read, write } from "../stage-helpers.mjs";
 
 export default {
-  stage: dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(Paths: .*?)( or archive\/)/m, "$1, archive/ or reports/")),
-  mend: dir => {
+  stage: (dir) =>
+    write(
+      dir,
+      "core-manifest.md",
+      read(dir, "core-manifest.md").replace(
+        /^(Paths: .*?)( or archive\/)/m,
+        "$1, archive/ or reports/",
+      ),
+    ),
+  mend: (dir) => {
     const want = /^Paths: .*$/m.exec(coreText("setup/template/core-manifest.md.tmpl"))[0];
     write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^Paths: .*$/m, want));
   },

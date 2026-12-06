@@ -7,7 +7,9 @@
 // `whole(its full name)`, is read, and where that gives none, or one that does not say whether it is a fork or, for a
 // fork, whose its parent and source are, null: not read, never read as own or not.
 export function ownWhole(account, r, whole) {
-  const is = x => typeof x?.owner?.login === "string" && x.owner.login.toLowerCase() === String(account).toLowerCase();
+  const is = (x) =>
+    typeof x?.owner?.login === "string" &&
+    x.owner.login.toLowerCase() === String(account).toLowerCase();
   if (!is(r)) return false;
   if (r.fork === false) return true;
   const full = r.parent || r.source ? r : whole(r.full_name);

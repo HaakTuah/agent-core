@@ -22,34 +22,92 @@ export const texts = {
   "tasks/reviews.md": "# R\n\nRead when a PR is reviewed: the kind `review`.\n",
   "tasks/screens.md": "# S\n\nRead when a screen changes: the kinds `screen` and `polish`.\n",
   "tasks/games.md": "# G\n\nRead before a polish task: the kind `polish`.\n",
-  "tasks/updates.md": "# U\n\nRead for an update: the kind `update`; the paths `.github/dependabot.yml` and `package*lock.json`.\n",
+  "tasks/updates.md":
+    "# U\n\nRead for an update: the kind `update`; the paths `.github/dependabot.yml` and `package*lock.json`.\n",
   "tools/claude.md": "# C\n\nRead by the tool `claude` at the start of every task.\n",
-  "tasks/others.md": "# O\n\nRead at the start of every task by a session of every tool but `claude`.\n",
+  "tasks/others.md":
+    "# O\n\nRead at the start of every task by a session of every tool but `claude`.\n",
   "tools/kiro.md": "# K\n\nRead by a session of the tool `kiro`, and by whoever hands it a task.\n",
-  "floor/topics/workflows.md": "# W\n\nRead before a workflow or a lock file changes: the kinds `workflow` and `update`; the paths `.github/workflows/` and `*lock.json`.\n",
+  "floor/topics/workflows.md":
+    "# W\n\nRead before a workflow or a lock file changes: the kinds `workflow` and `update`; the paths `.github/workflows/` and `*lock.json`.\n",
 };
-export const lib = gather(f => texts[f] ?? null, folder => Object.keys(texts).filter(f => f.startsWith(`${folder}/`) && !f.slice(folder.length + 1).includes("/")));
+export const lib = gather(
+  (f) => texts[f] ?? null,
+  (folder) =>
+    Object.keys(texts).filter(
+      (f) => f.startsWith(`${folder}/`) && !f.slice(folder.length + 1).includes("/"),
+    ),
+);
 /** A project's config that gives its own paths a kind. */
-export const own = ownPaths(JSON.stringify({ paths: { "src/screens/": "screen", "*.css": "polish", "x/": "Not A Kind", "y/": 5, "": "screen" }, other: { "z/": "screen" } }));
+export const own = ownPaths(
+  JSON.stringify({
+    paths: {
+      "src/screens/": "screen",
+      "*.css": "polish",
+      "x/": "Not A Kind",
+      "y/": 5,
+      "": "screen",
+    },
+    other: { "z/": "screen" },
+  }),
+);
 
 /** The script run from `cwd` with `args`, as `{ status, out }`; `script` is the file run (the core's own by default). */
 export const run = (cwd, ...args) => run.at(file, cwd, args);
-run.at = (script, cwd, args, env = process.env) => { const r = spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env: { ...env, GITHUB_REPOSITORY: "" } }); return { status: r.status, out: r.stdout + r.stderr }; };
+run.at = (script, cwd, args, env = process.env) => {
+  const r = spawnSync(process.execPath, [script, ...args], {
+    cwd,
+    encoding: "utf8",
+    env: { ...env, GITHUB_REPOSITORY: "" },
+  });
+  return { status: r.status, out: r.stdout + r.stderr };
+};
 
 /** A scratch project, made under `tmp`: a git repository of one commit that holds a copy of the core under core/ (the
  *  folders of `copy`), its manifest, a reading config that gives src/screens/ the kind screen, and the `files` given
  *  (path to text). Returns its folders, the environment git runs in, `git(...)` run in it and `at(...)`, the copy's
  *  reading.mjs run in it. */
-export function scratchProject(prefix, { copy = ["floor", "tasks", "roles", "scripts", ".packages", "core-changes"], files = {} } = {}) {
-  const tmp = scratchDir(prefix), project = path.join(tmp, "project");
-  const env = { ...withoutGitVars(), GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
-  const git = (...args) => execFileSync("git", args, { cwd: project, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  for (const part of copy) fs.cpSync(path.join(root, part), path.join(project, "core", part), { recursive: true });
-  fs.writeFileSync(path.join(project, "core-manifest.md"), "# Core manifest\n\nFloor: whole. Modules: `screens.md`, `updates.md`, `choices.md`, `helpers.md`, `reviews.md`, `tools.md`.\nNot taken: `game-design.md` (no game).\n");
+export function scratchProject(
+  prefix,
+  { copy = ["floor", "tasks", "roles", "scripts", ".packages", "core-changes"], files = {} } = {},
+) {
+  const tmp = scratchDir(prefix),
+    project = path.join(tmp, "project");
+  const env = {
+    ...withoutGitVars(),
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@example.invalid",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@example.invalid",
+    GIT_CONFIG_GLOBAL: path.join(tmp, "none"),
+    GIT_CONFIG_NOSYSTEM: "1",
+  };
+  const git = (...args) =>
+    execFileSync("git", args, {
+      cwd: project,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  for (const part of copy)
+    fs.cpSync(path.join(root, part), path.join(project, "core", part), { recursive: true });
+  fs.writeFileSync(
+    path.join(project, "core-manifest.md"),
+    "# Core manifest\n\nFloor: whole. Modules: `screens.md`, `updates.md`, `choices.md`, `helpers.md`, `reviews.md`, `tools.md`.\nNot taken: `game-design.md` (no game).\n",
+  );
   fs.mkdirSync(path.join(project, "checks"));
-  fs.writeFileSync(path.join(project, "checks", "reading.json"), `${JSON.stringify({ paths: { "src/screens/": "screen" } })}\n`);
-  for (const [name, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true }); fs.writeFileSync(path.join(project, name), text); }
-  git("init", "-q", "-b", "main"); git("add", "-A"); git("commit", "-q", "-m", "a project");
-  const at = (...args) => run.at(path.join(project, "core", "scripts", "reading.mjs"), project, args, env);
+  fs.writeFileSync(
+    path.join(project, "checks", "reading.json"),
+    `${JSON.stringify({ paths: { "src/screens/": "screen" } })}\n`,
+  );
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true });
+    fs.writeFileSync(path.join(project, name), text);
+  }
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("commit", "-q", "-m", "a project");
+  const at = (...args) =>
+    run.at(path.join(project, "core", "scripts", "reading.mjs"), project, args, env);
   return { tmp, project, env, git, at };
 }

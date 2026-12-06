@@ -24,7 +24,11 @@ export { look, signs } from "./choices-look.mjs";
 
 // The dose's reading the script reads the measures from, or why it could not.
 function measuresHere(rules) {
-  try { return reading(rules) ?? "the shape check has no config here"; } catch (e) { return `the shape check could not be read: ${String(e.message).split(". Mend: ")[0]}`; }
+  try {
+    return reading(rules) ?? "the shape check has no config here";
+  } catch (e) {
+    return `the shape check could not be read: ${String(e.message).split(". Mend: ")[0]}`;
+  }
 }
 
 // The script's run on the manifest's text (null: the core's own AGENTS.md, or the kit's file).
@@ -36,16 +40,29 @@ function run(manifest) {
     console.log(lines.join("\n"));
     if (failed) process.exitCode = 1;
   } else {
-    const named = !got.unread && got.text !== null && parse(got.text).records.some(rec => rec.conditions.length);
+    const named =
+      !got.unread &&
+      got.text !== null &&
+      parse(got.text).records.some((rec) => rec.conditions.length);
     console.log(report(got, new Date().toISOString(), named ? measuresHere(rules) : undefined));
-    if (got.unread) { console.error(own`FAIL: the choice records could not be read (${got.unread}). Mend: name a regular file inside the project as the *choice records* in the manifest's slots, or leave the row out for ${KIT}`); process.exitCode = 1; }
+    if (got.unread) {
+      console.error(
+        own`FAIL: the choice records could not be read (${got.unread}). Mend: name a regular file inside the project as the *choice records* in the manifest's slots, or leave the row out for ${KIT}`,
+      );
+      process.exitCode = 1;
+    }
   }
 }
 
 if (guard(import.meta.url)) {
   // (a manifest that stands but was not read is never read as naming no records, which would pass the check)
-  const { text, unread } = coreItself() ? { text: null, unread: null } : manifestRead("core-manifest.md"); // (the core's own repository reads AGENTS.md, #1842)
+  const { text, unread } = coreItself()
+    ? { text: null, unread: null }
+    : manifestRead("core-manifest.md"); // (the core's own repository reads AGENTS.md, #1842)
   const both = bothSignals();
   if (both) console.log(`note ${both}`);
-  if (unread) { console.error(`FAIL: ${unread}`); process.exitCode = 1; } else run(text);
+  if (unread) {
+    console.error(`FAIL: ${unread}`);
+    process.exitCode = 1;
+  } else run(text);
 }

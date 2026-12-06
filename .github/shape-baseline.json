@@ -178,18 +178,422 @@
     "not run: tests/git-guard-test.mjs -> not run:": "#2041: a work tree whose folder's name ends in a space cannot exist on Windows, which takes the space from a folder's name, so the case runs on every other system and says so where it cannot.",
     "process: tests/nit-fix-test.mjs -> node:child_process": "What it guards is git's own answers in a repository (#2048): the diff from the commit the findings were made on to HEAD, read in a scratch git repository with commits made for each case, and the script's exit code and what it prints, which the note on a pull request carries.",
     "not run: tests/tool-hooks-test.mjs -> not run:": "#2041: three cases need what only some systems give: a file name with a quotation mark (not on Windows), a link and a .. read two ways (not on Windows, which reads a .. by its name) and the project folder's short name (only where Windows gives one), so each says so where it cannot run.",
-    "not run: tests/trial-setups-test.mjs -> not run:": "#692, point 13, step 9: it proves each setup's tree from the trial's start commit, which only a full clone holds (a host's whole history), so in a shallow checkout, the suites' jobs among them, it says `not run:` and asserts the patches' paths alone."
+    "not run: tests/trial-setups-test.mjs -> not run:": "#692, point 13, step 9: it proves each setup's tree from the trial's start commit, which only a full clone holds (a host's whole history), so in a shallow checkout, the suites' jobs among them, it says `not run:` and asserts the patches' paths alone.",
+    "function: scripts/agent-tools-codex.mjs#readCodex": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/agent-tools-configured.mjs#configured": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/agent-tools-links.mjs#through": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/agent-tools-listing.mjs#listing": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/agent-tools-project.mjs#readProject": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/agent-tools.mjs#run": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/alerts.mjs#reading": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/attached.mjs#attached": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/before-ready.mjs#checks": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/before-ready.mjs#main": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/check.mjs#project": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/check.mjs#callers": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/check.mjs#runner": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/check.mjs#byCall": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/checks.mjs#nuget": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/choices-folder.mjs#folderFaults": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/code-review-wait.mjs#judge": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/comment-only-yaml.mjs#readYaml": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/copies-values.mjs#valuesAt": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/core-owned.mjs#partConverged": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/fixes.mjs#main": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/fresh.mjs#fresh": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/front-fence.mjs#fenced": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/git-objects.mjs#serve": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/held.mjs#lookAgain": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/hostile.mjs#prProject": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/init.mjs#writeKit": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/init.mjs#sayLeft": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/init.mjs#init": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/job-holds.mjs#isolation": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/lease.mjs#hostOf": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/licence-commands.mjs#atCommand": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/licence-commands.mjs#commands": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/look.mjs#findingsOf": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/lookup.mjs#run": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/manifest-reads.mjs#main": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/nit-fix.mjs#prove": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/nuget-gate-scratch.mjs#nugetScratch": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/nuget-gate-scratch.mjs#whole": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/nuget.mjs#nugetConfig": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/nuget.mjs#check": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/own-files.mjs#ownFiles": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/own-runs.mjs#steps": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/pure-sync.mjs#provedOwned": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/reach.mjs#closure": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/read-total.mjs#tree": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/replay-run.mjs#installIn": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/review-record.mjs#print": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/review-record.mjs#gather": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/rule-files.mjs#placeAt": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/security-review.mjs#judge": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/shape-survey.mjs#survey": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/shape-verdict.mjs#verdict": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/staged/adviser-orders.mjs#set": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/staged/later-commit.mjs#set": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/staged/old-content.mjs#set": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/staged/steps.mjs#set": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/staged/test-setup.mjs#takeSteps": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/state-report.mjs#body": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/step-checks-ready.mjs#suitesOnPins": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/steps-kit.mjs#kitIn": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/steps-kit.mjs#kit": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs#typesStep": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/stryker.mjs#main": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/test-first.mjs#firstRuns": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/tool-hooks.mjs#wordsOf": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/tools-offer.mjs#wrong": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/trial-brief.mjs#brief": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking.",
+    "function: scripts/workflow-run.mjs#runScript": "#1758: oxfmt 0.80.0's formatting alone, which changes no token the code runs, wrapped this function's lines past the mark of 60 or past what was listed; the owner agreed that the pull request of the formatter's changes re-measures the baseline once, a one-time exception to its only shrinking."
   },
   "listed": {
+    "function: scripts/agent-tools-codex.mjs#readCodex": {
+      "lines": 115,
+      "depth": 2,
+      "branches": 15
+    },
+    "function: scripts/agent-tools-configured.mjs#configured": {
+      "lines": 135,
+      "depth": 2,
+      "branches": 9
+    },
+    "function: scripts/agent-tools-links.mjs#through": {
+      "lines": 84,
+      "depth": 0,
+      "branches": 2
+    },
+    "function: scripts/agent-tools-listing.mjs#listing": {
+      "lines": 78,
+      "depth": 2,
+      "branches": 11
+    },
+    "function: scripts/agent-tools-project.mjs#readProject": {
+      "lines": 92,
+      "depth": 1,
+      "branches": 15
+    },
+    "function: scripts/agent-tools.mjs#run": {
+      "lines": 69,
+      "depth": 2,
+      "branches": 15
+    },
+    "function: scripts/alerts.mjs#reading": {
+      "lines": 62,
+      "depth": 3,
+      "branches": 11
+    },
+    "function: scripts/attached.mjs#attached": {
+      "lines": 66,
+      "depth": 3,
+      "branches": 7
+    },
+    "function: scripts/before-ready.mjs#checks": {
+      "lines": 63,
+      "depth": 2,
+      "branches": 8
+    },
+    "function: scripts/before-ready.mjs#main": {
+      "lines": 68,
+      "depth": 2,
+      "branches": 6
+    },
+    "function: scripts/check.mjs#byCall": {
+      "lines": 68,
+      "depth": 1,
+      "branches": 13
+    },
+    "function: scripts/check.mjs#callers": {
+      "lines": 64,
+      "depth": 1,
+      "branches": 14
+    },
+    "function: scripts/check.mjs#project": {
+      "lines": 76,
+      "depth": 2,
+      "branches": 15
+    },
+    "function: scripts/check.mjs#runner": {
+      "lines": 133,
+      "depth": 0,
+      "branches": 5
+    },
+    "function: scripts/checks.mjs#nuget": {
+      "lines": 150,
+      "depth": 1,
+      "branches": 10
+    },
+    "function: scripts/choices-folder.mjs#folderFaults": {
+      "lines": 69,
+      "depth": 3,
+      "branches": 14
+    },
+    "function: scripts/code-review-wait.mjs#judge": {
+      "lines": 75,
+      "depth": 0,
+      "branches": 8
+    },
+    "function: scripts/comment-only-yaml.mjs#readYaml": {
+      "lines": 69,
+      "depth": 0,
+      "branches": 7
+    },
+    "function: scripts/copies-values.mjs#valuesAt": {
+      "lines": 62,
+      "depth": 1,
+      "branches": 14
+    },
+    "function: scripts/core-owned.mjs#partConverged": {
+      "lines": 71,
+      "depth": 0,
+      "branches": 14
+    },
+    "function: scripts/fixes.mjs#main": {
+      "lines": 80,
+      "depth": 2,
+      "branches": 13
+    },
+    "function: scripts/fresh.mjs#fresh": {
+      "lines": 73,
+      "depth": 1,
+      "branches": 15
+    },
+    "function: scripts/front-fence.mjs#fenced": {
+      "lines": 64,
+      "depth": 1,
+      "branches": 15
+    },
+    "function: scripts/git-objects.mjs#serve": {
+      "lines": 91,
+      "depth": 0,
+      "branches": 0
+    },
+    "function: scripts/held.mjs#lookAgain": {
+      "lines": 63,
+      "depth": 2,
+      "branches": 4
+    },
+    "function: scripts/hostile.mjs#prProject": {
+      "lines": 105,
+      "depth": 0,
+      "branches": 0
+    },
+    "function: scripts/init.mjs#init": {
+      "lines": 70,
+      "depth": 1,
+      "branches": 11
+    },
+    "function: scripts/init.mjs#sayLeft": {
+      "lines": 64,
+      "depth": 0,
+      "branches": 10
+    },
+    "function: scripts/init.mjs#writeKit": {
+      "lines": 91,
+      "depth": 2,
+      "branches": 12
+    },
+    "function: scripts/job-holds.mjs#isolation": {
+      "lines": 66,
+      "depth": 0,
+      "branches": 11
+    },
+    "function: scripts/lease.mjs#hostOf": {
+      "lines": 61,
+      "depth": 0,
+      "branches": 3
+    },
     "function: scripts/licence-commands.mjs#atCommand": {
-      "lines": 43,
+      "lines": 65,
       "depth": 2,
       "branches": 51
     },
     "function: scripts/licence-commands.mjs#commands": {
-      "lines": 34,
+      "lines": 75,
       "depth": 1,
       "branches": 29
+    },
+    "function: scripts/look.mjs#findingsOf": {
+      "lines": 63,
+      "depth": 2,
+      "branches": 10
+    },
+    "function: scripts/lookup.mjs#run": {
+      "lines": 76,
+      "depth": 1,
+      "branches": 13
+    },
+    "function: scripts/manifest-reads.mjs#main": {
+      "lines": 61,
+      "depth": 3,
+      "branches": 13
+    },
+    "function: scripts/nit-fix.mjs#prove": {
+      "lines": 83,
+      "depth": 1,
+      "branches": 13
+    },
+    "function: scripts/nuget-gate-scratch.mjs#nugetScratch": {
+      "lines": 111,
+      "depth": 0,
+      "branches": 2
+    },
+    "function: scripts/nuget-gate-scratch.mjs#whole": {
+      "lines": 61,
+      "depth": 0,
+      "branches": 0
+    },
+    "function: scripts/nuget.mjs#check": {
+      "lines": 85,
+      "depth": 2,
+      "branches": 9
+    },
+    "function: scripts/nuget.mjs#nugetConfig": {
+      "lines": 64,
+      "depth": 0,
+      "branches": 15
+    },
+    "function: scripts/own-files.mjs#ownFiles": {
+      "lines": 77,
+      "depth": 2,
+      "branches": 10
+    },
+    "function: scripts/own-runs.mjs#steps": {
+      "lines": 93,
+      "depth": 2,
+      "branches": 10
+    },
+    "function: scripts/pure-sync.mjs#provedOwned": {
+      "lines": 143,
+      "depth": 2,
+      "branches": 12
+    },
+    "function: scripts/reach.mjs#closure": {
+      "lines": 66,
+      "depth": 0,
+      "branches": 3
+    },
+    "function: scripts/read-total.mjs#tree": {
+      "lines": 83,
+      "depth": 1,
+      "branches": 2
+    },
+    "function: scripts/replay-run.mjs#installIn": {
+      "lines": 70,
+      "depth": 1,
+      "branches": 7
+    },
+    "function: scripts/review-record.mjs#gather": {
+      "lines": 65,
+      "depth": 1,
+      "branches": 7
+    },
+    "function: scripts/review-record.mjs#print": {
+      "lines": 68,
+      "depth": 1,
+      "branches": 12
+    },
+    "function: scripts/rule-files.mjs#placeAt": {
+      "lines": 110,
+      "depth": 0,
+      "branches": 2
+    },
+    "function: scripts/security-review.mjs#judge": {
+      "lines": 69,
+      "depth": 0,
+      "branches": 15
+    },
+    "function: scripts/shape-survey.mjs#survey": {
+      "lines": 79,
+      "depth": 0,
+      "branches": 4
+    },
+    "function: scripts/shape-verdict.mjs#verdict": {
+      "lines": 67,
+      "depth": 0,
+      "branches": 11
+    },
+    "function: scripts/staged/adviser-orders.mjs#set": {
+      "lines": 80,
+      "depth": 0,
+      "branches": 0
+    },
+    "function: scripts/staged/later-commit.mjs#set": {
+      "lines": 83,
+      "depth": 0,
+      "branches": 0
+    },
+    "function: scripts/staged/old-content.mjs#set": {
+      "lines": 90,
+      "depth": 0,
+      "branches": 1
+    },
+    "function: scripts/staged/steps.mjs#set": {
+      "lines": 190,
+      "depth": 1,
+      "branches": 1
+    },
+    "function: scripts/staged/test-setup.mjs#takeSteps": {
+      "lines": 67,
+      "depth": 0,
+      "branches": 14
+    },
+    "function: scripts/state-report.mjs#body": {
+      "lines": 71,
+      "depth": 0,
+      "branches": 15
+    },
+    "function: scripts/step-checks-ready.mjs#suitesOnPins": {
+      "lines": 98,
+      "depth": 0,
+      "branches": 15
+    },
+    "function: scripts/steps-kit.mjs#kit": {
+      "lines": 136,
+      "depth": 1,
+      "branches": 9
+    },
+    "function: scripts/steps-kit.mjs#kitIn": {
+      "lines": 144,
+      "depth": 0,
+      "branches": 0
+    },
+    "function: scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs#typesStep": {
+      "lines": 61,
+      "depth": 0,
+      "branches": 0
+    },
+    "function: scripts/stryker.mjs#main": {
+      "lines": 62,
+      "depth": 1,
+      "branches": 11
+    },
+    "function: scripts/test-first.mjs#firstRuns": {
+      "lines": 70,
+      "depth": 3,
+      "branches": 13
+    },
+    "function: scripts/tool-hooks.mjs#wordsOf": {
+      "lines": 68,
+      "depth": 3,
+      "branches": 14
+    },
+    "function: scripts/tools-offer.mjs#wrong": {
+      "lines": 82,
+      "depth": 1,
+      "branches": 12
+    },
+    "function: scripts/trial-brief.mjs#brief": {
+      "lines": 82,
+      "depth": 0,
+      "branches": 0
+    },
+    "function: scripts/workflow-run.mjs#runScript": {
+      "lines": 62,
+      "depth": 0,
+      "branches": 15
     },
     "not run: tests/before-ready-run-test.mjs -> not run:": true,
     "not run: tests/code-scan-test.mjs -> not run:": true,

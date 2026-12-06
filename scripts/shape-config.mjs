@@ -12,38 +12,61 @@ import { CHANGE_MARKS } from "./shape-readers.mjs";
 import { own } from "./own-mend.mjs";
 
 export const KIT = "checks/shape.json";
-export const TEMPLATE = fileURLToPath(new URL("../setup/template/shape.json.tmpl", import.meta.url));
+export const TEMPLATE = fileURLToPath(
+  new URL("../setup/template/shape.json.tmpl", import.meta.url),
+);
 // First guesses, which use tunes (the report of 14 November 2026; #246, part G).
 export const MARKS = { lines: 60, depth: 4, branches: 15 };
 // The domains a project names its systems under, leaving out what it lacks; a name of its own is allowed beside them.
-export const DOMAINS = ["rules", "saved-data", "computer-players", "display", "input", "network", "storage", "platform", "packages", "tools", "tests"];
+export const DOMAINS = [
+  "rules",
+  "saved-data",
+  "computer-players",
+  "display",
+  "input",
+  "network",
+  "storage",
+  "platform",
+  "packages",
+  "tools",
+  "tests",
+];
 // What the rules never use: nothing outward.
 export const OUTWARD = ["display", "input", "network", "storage", "platform"];
 const SELECT_KEYS = ["proof", "whole", "none"];
 // The seconds from which a measurement runs as a job outside the session, where the config gives none (#321).
 export const LONG = 3600;
-export const BUILTIN = new Set(builtinModules.flatMap(m => [m, `node:${m}`]));
+export const BUILTIN = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 
 export class Refused extends Error {}
-export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
-export const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
-const strings = v => Array.isArray(v) && v.every(s => typeof s === "string" && s.length > 0);
+export const refuse = (what, mend) => {
+  throw new Refused(own`${what}. Mend: ${mend}`);
+};
+export const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const strings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string" && s.length > 0);
 export const optional = (v, test) => v === undefined || test(v);
-export const plainPath = s => typeof s === "string" && /^[\w@.-][\w@. -]*(\/[\w@.-][\w@. -]*)*\/?$/u.test(s) && !s.split("/").includes("..");
+export const plainPath = (s) =>
+  typeof s === "string" &&
+  /^[\w@.-][\w@. -]*(\/[\w@.-][\w@. -]*)*\/?$/u.test(s) &&
+  !s.split("/").includes("..");
 // Where a git pathspec points once its magic is taken off (":!", ":^", ":/", ":(top,glob)"): "outside" where it is
 // absolute, a drive's or a share's, or climbs above the project's root (git itself refuses such a pathspec, in words
 // that name no mend).
 const OUTSIDE = /^(?:\/|[A-Za-z]:)|^\.\.(?:\/|$)/u;
-const leavesProject = spec => OUTSIDE.test(path.posix.normalize(spec.replace(/^:(?:\([^)]*\)|[!^/]*:?)/u, "").replaceAll("\\", "/")));
+const leavesProject = (spec) =>
+  OUTSIDE.test(
+    path.posix.normalize(spec.replace(/^:(?:\([^)]*\)|[!^/]*:?)/u, "").replaceAll("\\", "/")),
+  );
 // A mark of a change the project adds ("changes"): plain text, found anywhere in a comment line's first 400 characters,
 // so that no mark a config holds can make the check slow (a pattern of its own could backtrack past any bound a count
 // of its quantifiers sets); at most 120 characters, no control character, at most 20 of them (the schema's, which a
 // config unchecked is held to here).
 // (its length in characters, as the schema counts them, never in UTF-16's halves, so that a mark the schema takes is kept;
 // counted only where its halves are few enough, since more than 240 cannot be 120 characters)
-const plainMark = s => s.length <= 240 && [...s].length <= 120 && !/[\p{Cc}]/u.test(s);
-const marked = v => strings(v) && v.length <= 20 && v.every(plainMark);
-const KIT_FORM = "write it as the starter kit does (core/setup/template/shape.json.tmpl): a JSON object with \"baseline\", the baseline's path, and \"code\", git pathspecs of the code to read";
+const plainMark = (s) => s.length <= 240 && [...s].length <= 120 && !/[\p{Cc}]/u.test(s);
+const marked = (v) => strings(v) && v.length <= 20 && v.every(plainMark);
+const KIT_FORM =
+  'write it as the starter kit does (core/setup/template/shape.json.tmpl): a JSON object with "baseline", the baseline\'s path, and "code", git pathspecs of the code to read';
 
 // ---- the config ----
 
@@ -55,41 +78,86 @@ const KIT_FORM = "write it as the starter kit does (core/setup/template/shape.js
 function readShape(c, at) {
   const faults = shapeFaults("shape", c, "core/", at);
   if (faults?.length) throw new Refused(faults[0]);
-  if (faults === null && !(typeof c.baseline === "string" && strings(c.code) && c.code.length)) refuse(`${at} names no "baseline" and "code" the check can read`, KIT_FORM);
-  if (!plainPath(c.baseline) || c.baseline.endsWith("/")) refuse(`${at} names no "baseline" that is a plain path inside the project`, "name the baseline's path in \"baseline\", as the starter kit writes it (checks/shape-baseline.json)");
+  if (faults === null && !(typeof c.baseline === "string" && strings(c.code) && c.code.length))
+    refuse(`${at} names no "baseline" and "code" the check can read`, KIT_FORM);
+  if (!plainPath(c.baseline) || c.baseline.endsWith("/"))
+    refuse(
+      `${at} names no "baseline" that is a plain path inside the project`,
+      'name the baseline\'s path in "baseline", as the starter kit writes it (checks/shape-baseline.json)',
+    );
   for (const key of ["code", "tests"]) {
     const out = formed(c[key], strings, []).find(leavesProject);
-    if (out !== undefined) refuse(`"${key}" in ${at} names the pathspec ${JSON.stringify(out)}, which leaves the project`, `name only paths inside the project in "${key}", as git pathspecs from its root (":!" leaves one out), as the starter kit writes them (core/setup/template/shape.json.tmpl)`);
+    if (out !== undefined)
+      refuse(
+        `"${key}" in ${at} names the pathspec ${JSON.stringify(out)}, which leaves the project`,
+        `name only paths inside the project in "${key}", as git pathspecs from its root (":!" leaves one out), as the starter kit writes them (core/setup/template/shape.json.tmpl)`,
+      );
   }
   const aliases = formed(c.aliases, isObject, {});
-  if (!Object.values(aliases).every(plainPath)) refuse(`"aliases" in ${at} is not in the form the check reads`, "give each prefix an import may start with (\"@/\") the path inside the project it stands for (\"src/\")");
+  if (!Object.values(aliases).every(plainPath))
+    refuse(
+      `"aliases" in ${at} is not in the form the check reads`,
+      'give each prefix an import may start with ("@/") the path inside the project it stands for ("src/")',
+    );
 }
 // (a key as given where it holds its form, else its default: what a config unchecked can hold)
 const formed = (v, test, fallback) => (v !== undefined && test(v) ? v : fallback);
-const aSecond = n => Number.isFinite(n) && n > 0;
+const aSecond = (n) => Number.isFinite(n) && n > 0;
 
 function readSystem(name, s, systems, at) {
   const here = `the system "${name}" in ${at}`;
-  if (!isObject(s) || !Array.isArray(s.paths) || !s.paths.length || !s.paths.every(plainPath)) refuse(`${here} names no "paths" inside the project`, "list its folders (each ending in /) or files there");
+  if (!isObject(s) || !Array.isArray(s.paths) || !s.paths.length || !s.paths.every(plainPath))
+    refuse(
+      `${here} names no "paths" inside the project`,
+      "list its folders (each ending in /) or files there",
+    );
   for (const k of ["uses", "wraps"]) s[k] = formed(s[k], strings, undefined);
-  const other = (s.uses ?? []).find(u => !(u in systems) || u === name);
-  if (other !== undefined) refuse(`${here} uses "${other}", which is no other system of the config`, "name a system the config holds, or take it out");
-  if (s.entrance !== undefined && !(plainPath(s.entrance) && s.paths.some(p => s.entrance.startsWith(p)))) refuse(`${here} names an "entrance" outside its own paths`, "name the one file of the system that the others import from");
+  const other = (s.uses ?? []).find((u) => !(u in systems) || u === name);
+  if (other !== undefined)
+    refuse(
+      `${here} uses "${other}", which is no other system of the config`,
+      "name a system the config holds, or take it out",
+    );
+  if (
+    s.entrance !== undefined &&
+    !(plainPath(s.entrance) && s.paths.some((p) => s.entrance.startsWith(p)))
+  )
+    refuse(
+      `${here} names an "entrance" outside its own paths`,
+      "name the one file of the system that the others import from",
+    );
 }
 
 // What holds between the systems: the rules use nothing outward, a package is wrapped once, and no circle is declared.
 function readTogether(systems, at) {
   const wrapped = new Map();
   for (const [name, s] of Object.entries(systems)) {
-    const out = s.domain === "rules" ? (s.uses ?? []).find(u => OUTWARD.includes(systems[u].domain)) : undefined;
-    if (out !== undefined) refuse(`the system "${name}" in ${at}, of the rules, declares that it uses "${out}", of the domain ${systems[out].domain}`, `take "${out}" out of its "uses": the rules use nothing outward (the display, input, the network, storage, a platform), and what they need of it is passed in; the imports that stand are listed in the baseline`);
+    const out =
+      s.domain === "rules"
+        ? (s.uses ?? []).find((u) => OUTWARD.includes(systems[u].domain))
+        : undefined;
+    if (out !== undefined)
+      refuse(
+        `the system "${name}" in ${at}, of the rules, declares that it uses "${out}", of the domain ${systems[out].domain}`,
+        `take "${out}" out of its "uses": the rules use nothing outward (the display, input, the network, storage, a platform), and what they need of it is passed in; the imports that stand are listed in the baseline`,
+      );
     for (const p of s.wraps ?? []) {
-      if (wrapped.has(p)) refuse(`the package ${p} is wrapped by two systems in ${at}, "${wrapped.get(p)}" and "${name}"`, "name it under the \"wraps\" of one system alone");
+      if (wrapped.has(p))
+        refuse(
+          `the package ${p} is wrapped by two systems in ${at}, "${wrapped.get(p)}" and "${name}"`,
+          'name it under the "wraps" of one system alone',
+        );
       wrapped.set(p, name);
     }
   }
-  const round = cycles(new Map(Object.entries(systems).map(([n, s]) => [n, new Set(s.uses ?? [])])))[0];
-  if (round) refuse(`the systems ${round.map(n => `"${n}"`).join(", ")} in ${at} declare that they use one another in a circle`, "take one direction out of their \"uses\": dependencies point one way, and the imports that stand the other way are listed in the baseline");
+  const round = cycles(
+    new Map(Object.entries(systems).map(([n, s]) => [n, new Set(s.uses ?? [])])),
+  )[0];
+  if (round)
+    refuse(
+      `the systems ${round.map((n) => `"${n}"`).join(", ")} in ${at} declare that they use one another in a circle`,
+      'take one direction out of their "uses": dependencies point one way, and the imports that stand the other way are listed in the baseline',
+    );
   return wrapped;
 }
 
@@ -102,13 +170,53 @@ export function unchecked() {
 // The config as the check reads it, every key filled; it throws a Refused, with its mend, for one it cannot hold to.
 export function parseConfig(text, at = KIT) {
   let c;
-  try { c = JSON.parse(text); } catch { refuse(`${at} could not be read as JSON`, KIT_FORM); }
+  try {
+    c = JSON.parse(text);
+  } catch {
+    refuse(`${at} could not be read as JSON`, KIT_FORM);
+  }
   if (!isObject(c)) refuse(`${at} is not a JSON object`, KIT_FORM);
   readShape(c, at);
   const systems = formed(c.systems, isObject, {});
   for (const [name, s] of Object.entries(systems)) readSystem(name, s, systems, at);
-  const list = k => formed(c[k], strings, []), select = Object.fromEntries(SELECT_KEYS.map(k => [k, formed(c.select?.[k], strings, [])]));
-  const marks = { ...MARKS, ...Object.fromEntries(Object.entries(formed(c.marks, isObject, {})).filter(([k, n]) => Object.hasOwn(MARKS, k) && Number.isInteger(n) && n > 0)) };
-  const suites = Object.fromEntries(Object.entries(formed(c.suites, isObject, {})).filter(([, v]) => aSecond(v) || (isObject(v) && Object.keys(v).length > 0 && Object.values(v).every(aSecond))));
-  return { baseline: c.baseline, code: c.code, tests: list("tests"), systems, platform: list("platform"), screens: list("screens"), clocks: list("clocks"), processes: list("processes"), changes: [...Object.entries(CHANGE_MARKS), ...formed(c.changes, marked, []).map(p => [JSON.stringify(p).replaceAll(": ", ":\\u0020"), { test: t => t.includes(p) }])], select, wait: formed(c.wait, aSecond, undefined), long: formed(c.long, aSecond, LONG), marks, aliases: formed(c.aliases, isObject, {}), suites, wrapped: readTogether(systems, at) };
+  const list = (k) => formed(c[k], strings, []),
+    select = Object.fromEntries(SELECT_KEYS.map((k) => [k, formed(c.select?.[k], strings, [])]));
+  const marks = {
+    ...MARKS,
+    ...Object.fromEntries(
+      Object.entries(formed(c.marks, isObject, {})).filter(
+        ([k, n]) => Object.hasOwn(MARKS, k) && Number.isInteger(n) && n > 0,
+      ),
+    ),
+  };
+  const suites = Object.fromEntries(
+    Object.entries(formed(c.suites, isObject, {})).filter(
+      ([, v]) =>
+        aSecond(v) || (isObject(v) && Object.keys(v).length > 0 && Object.values(v).every(aSecond)),
+    ),
+  );
+  return {
+    baseline: c.baseline,
+    code: c.code,
+    tests: list("tests"),
+    systems,
+    platform: list("platform"),
+    screens: list("screens"),
+    clocks: list("clocks"),
+    processes: list("processes"),
+    changes: [
+      ...Object.entries(CHANGE_MARKS),
+      ...formed(c.changes, marked, []).map((p) => [
+        JSON.stringify(p).replaceAll(": ", ":\\u0020"),
+        { test: (t) => t.includes(p) },
+      ]),
+    ],
+    select,
+    wait: formed(c.wait, aSecond, undefined),
+    long: formed(c.long, aSecond, LONG),
+    marks,
+    aliases: formed(c.aliases, isObject, {}),
+    suites,
+    wrapped: readTogether(systems, at),
+  };
 }

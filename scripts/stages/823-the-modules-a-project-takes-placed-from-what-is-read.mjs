@@ -10,9 +10,22 @@ export default {
   // (asked once a writer of the module lines took one by choice, as at the sync after the core gained one)
   asked: true,
   // (and reported once one of these, the writers of the module lines, wrote, where it took one by choice)
-  written: [s160, s470, s480, s500].map(s => s.lead),
+  written: [s160, s470, s480, s500].map((s) => s.lead),
   // (a module taken by choice and asked of the owner, in a paragraph of its own, as the steps that place the modules
   // write it; the mend is the owner's answer that it fits: the line taken out)
-  stage: dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(Floor: .*(?:\r?\n.+)*)/m, "$1\n\nModules to confirm: `planning.md`.")),
-  mend: dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/\r?\n\r?\nModules to confirm: [^\r\n]*/u, "")),
+  stage: (dir) =>
+    write(
+      dir,
+      "core-manifest.md",
+      read(dir, "core-manifest.md").replace(
+        /^(Floor: .*(?:\r?\n.+)*)/m,
+        "$1\n\nModules to confirm: `planning.md`.",
+      ),
+    ),
+  mend: (dir) =>
+    write(
+      dir,
+      "core-manifest.md",
+      read(dir, "core-manifest.md").replace(/\r?\n\r?\nModules to confirm: [^\r\n]*/u, ""),
+    ),
 };

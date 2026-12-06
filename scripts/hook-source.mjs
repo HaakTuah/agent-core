@@ -14,11 +14,13 @@
 // The starter kit's two forms of a hook's command, as setup/'s templates write them: its script fetched from main into
 // "$f" and run by bash or by node (RUN), perhaps with plain words after it, and nothing else, the second after one or more tests that a file is
 // there or is not; only the paths and those words change.
-const KIT_PATH = "[\\w.-]+(?:/[\\w.-]+)*", KIT_ARGS = "((?: [\\w.-]+)*)";
+const KIT_PATH = "[\\w.-]+(?:/[\\w.-]+)*",
+  KIT_ARGS = "((?: [\\w.-]+)*)";
 // (the path fetched from main, written one way alone: each name starting with a letter, a digit, "_" or "-", so no "."
 // or "..", which git reads from the folder it runs in, and no other spelling of the same file)
 const FETCHED = "[\\w-][\\w.-]*(?:/[\\w-][\\w.-]*)*";
-const kitFetch = (dir, library = "") => `f=\\$\\(git -C "${dir}" --no-replace-objects show refs/remotes/origin/main:(?<fetched>${FETCHED}) 2>/dev/null${library}\\)`;
+const kitFetch = (dir, library = "") =>
+  `f=\\$\\(git -C "${dir}" --no-replace-objects show refs/remotes/origin/main:(?<fetched>${FETCHED}) 2>/dev/null${library}\\)`;
 // What core-path.mjs's hookCommands writes for a copy at another path than core/: the start's first test that the floor
 // can be read there, which stops a session that cannot, and, where a library carries the core, the script read from the
 // library's commit that main pins when main's own tree holds the library as a commit alone (never the working tree's: a
@@ -33,10 +35,17 @@ const PIN_FALLBACK = ` \\|\\| \\{ s=\\$\\(git -C "\\$\\{CLAUDE_PROJECT_DIR:-\\.\
 // takes (32,767 characters, all its words together; tool-hooks.mjs), written to a file in a new folder of the hook's own
 // (mktemp -d, which only its user can open), run from there and the folder taken away when the hook ends, its input
 // left to the script; `env` is what is set before it.
-const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f")${KIT_ARGS}|d=\\$\\(mktemp -d\\) \\|\\| exit 1; trap "rm -rf -- \\\\"\\\\\\$d\\\\"" EXIT; printf %s "\\$f" > "\\$d/(?<run>[\\w-][\\w.-]*)"; ${env}node "\\$d/\\k<run>"${KIT_ARGS})`;
+const RUN = (env) =>
+  `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f")${KIT_ARGS}|d=\\$\\(mktemp -d\\) \\|\\| exit 1; trap "rm -rf -- \\\\"\\\\\\$d\\\\"" EXIT; printf %s "\\$f" > "\\$d/(?<run>[\\w-][\\w.-]*)"; ${env}node "\\$d/\\k<run>"${KIT_ARGS})`;
 const KIT_FORMS = [
-  new RegExp(`^bash -c '(?:${FLOOR_TEST})?${kitFetch("\\$\\{CLAUDE_PROJECT_DIR:-\\.\\}", `(?:${PIN_FALLBACK})?`)} \\|\\| (?:exit 0|\\{ echo "[^"'$\`\\\\]*"; exit 0; \\}); ${RUN("")}'$`, "u"),
-  new RegExp(`^bash -c 'r=\\$\\(git rev-parse --show-toplevel 2>/dev/null\\) \\|\\| exit 0; (?:\\[ (?:! )?-f "\\$r/${KIT_PATH}" \\] \\|\\| exit 0; )+${kitFetch("\\$r")} \\|\\| exit 0; ${RUN('CLAUDE_PROJECT_DIR="\\$r" ')}'$`, "u"),
+  new RegExp(
+    `^bash -c '(?:${FLOOR_TEST})?${kitFetch("\\$\\{CLAUDE_PROJECT_DIR:-\\.\\}", `(?:${PIN_FALLBACK})?`)} \\|\\| (?:exit 0|\\{ echo "[^"'$\`\\\\]*"; exit 0; \\}); ${RUN("")}'$`,
+    "u",
+  ),
+  new RegExp(
+    `^bash -c 'r=\\$\\(git rev-parse --show-toplevel 2>/dev/null\\) \\|\\| exit 0; (?:\\[ (?:! )?-f "\\$r/${KIT_PATH}" \\] \\|\\| exit 0; )+${kitFetch("\\$r")} \\|\\| exit 0; ${RUN('CLAUDE_PROJECT_DIR="\\$r" ')}'$`,
+    "u",
+  ),
 ];
 
 // What a command in one of the kit's forms matched, its named groups, or null where it is in neither, or reads, where the
@@ -45,13 +54,17 @@ const KIT_FORMS = [
 function matched(command) {
   for (const form of KIT_FORMS) {
     const found = form.exec(String(command));
-    if (found) return found.groups.library === undefined || found.groups.fetched === `${found.groups.library}/${found.groups.rest}` ? found.groups : null;
+    if (found)
+      return found.groups.library === undefined ||
+        found.groups.fetched === `${found.groups.library}/${found.groups.rest}`
+        ? found.groups
+        : null;
   }
   return null;
 }
 // The path a command in one of the kit's forms fetches from main, or null where the command is in neither.
-export const fetchedBy = command => matched(command)?.fetched ?? null;
-export const kitForm = command => fetchedBy(command) !== null;
+export const fetchedBy = (command) => matched(command)?.fetched ?? null;
+export const kitForm = (command) => fetchedBy(command) !== null;
 // Where the command in a kit's form reads the script from the library's commit main pins: { library, rest }, `rest` the
 // script's path in the library; null where it has no such fallback, or is in no form.
 export function libraryOf(command) {
@@ -67,5 +80,7 @@ export function libraryOf(command) {
 // long match. It does not show that what is fetched is what runs: a hook so read is only marked as it stands ("from":
 // "main", agent-tools-entries.mjs), and whether it runs main's copy stays a security judgement.
 const MAIN_MAX = 4096;
-const FROM_MAIN = /(?:^|[\n;&|({`'"])\s*(?:(?:then|do|else|exec)\s+)?(?:\w+=[^\s;&|]*\s+)*git\b[^;&|\n#]{0,512}?\sshow\s{1,16}["']?refs\/remotes\/origin\/main:(?!\.{1,2}\/)(?=([^\s;&|"'`)]+))\1(?!["']?\s*(?:1|&)?>)/u;
-export const fetchesMain = command => String(command).length <= MAIN_MAX && FROM_MAIN.test(String(command));
+const FROM_MAIN =
+  /(?:^|[\n;&|({`'"])\s*(?:(?:then|do|else|exec)\s+)?(?:\w+=[^\s;&|]*\s+)*git\b[^;&|\n#]{0,512}?\sshow\s{1,16}["']?refs\/remotes\/origin\/main:(?!\.{1,2}\/)(?=([^\s;&|"'`)]+))\1(?!["']?\s*(?:1|&)?>)/u;
+export const fetchesMain = (command) =>
+  String(command).length <= MAIN_MAX && FROM_MAIN.test(String(command));

@@ -4,13 +4,14 @@
 // places (#1413, point 6): the reading-size check notes it on a pull request that changes such a file and fails
 // nothing for it (reading-size.mjs), and the scheduled look keeps it as a task (look-split.mjs). Plain JavaScript.
 
-const num = v => Number.isInteger(v) && v > 0;
+const num = (v) => Number.isInteger(v) && v > 0;
 
 // A line's mark: a mark alone, as written before a line took a why, or { "mark", "why" }.
-export const markOf = line => num(line) ? line : line?.mark;
+export const markOf = (line) => (num(line) ? line : line?.mark);
 
 // The line to write under "past" for a file of `n` bytes.
-export const entryFor = n => `{ "mark": ${n}, "why": "<why no split lets anyone read less, or the split's issue>" }`;
+export const entryFor = (n) =>
+  `{ "mark": ${n}, "why": "<why no split lets anyone read less, or the split's issue>" }`;
 
 // What a session does with the question, the line to write following it.
 export const ASK = `ask in what ways it could be split so that someone reads less (core/tasks/cleaning.md, "Size asks"): split it along one, in a pull request of its own that proves its behaviour unchanged; or, where there is none, write its line under "past" as`;
@@ -21,7 +22,15 @@ export const ASK = `ask in what ways it could be split so that someone reads les
 export function unanswered(n, line, stood = true) {
   if (line === undefined) return `it has no line under "past"`;
   const mark = markOf(line);
-  if (num(line)) return n > mark ? `it has grown past its mark alone, ${mark}, under "past"` : stood ? null : `its line under "past" is a mark alone, with no why`;
-  if (!/\p{L}|#\d/u.test(String(line.why ?? "").trim())) return `its line under "past" gives no why`;
-  return n > mark * 1.25 ? `it has grown more than a quarter past its mark of ${mark} under "past"` : null;
+  if (num(line))
+    return n > mark
+      ? `it has grown past its mark alone, ${mark}, under "past"`
+      : stood
+        ? null
+        : `its line under "past" is a mark alone, with no why`;
+  if (!/\p{L}|#\d/u.test(String(line.why ?? "").trim()))
+    return `its line under "past" gives no why`;
+  return n > mark * 1.25
+    ? `it has grown more than a quarter past its mark of ${mark} under "past"`
+    : null;
 }

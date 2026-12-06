@@ -42,11 +42,17 @@ import { own } from "./own-mend.mjs";
  *  parser's thread (read, below). */
 export function pythonTree(src) {
   if (src.length > LARGEST.python) return null;
-  try { const r = inParser(import.meta.url, "read", src); return r && { ...r, toks: unpacked(r.toks) }; } catch (e) {
+  try {
+    const r = inParser(import.meta.url, "read", src);
+    return r && { ...r, toks: unpacked(r.toks) };
+  } catch (e) {
     if (e?.kind === "read") return null;
     // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: #719)
     const mended = / Mend: /u.test(e?.message ?? "");
-    if (e?.kind === "load") throw new Error(`The parser or Python's grammar could not be loaded: ${mended ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`);
+    if (e?.kind === "load")
+      throw new Error(
+        `The parser or Python's grammar could not be loaded: ${mended ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`,
+      );
     throw e;
   }
 }
@@ -56,10 +62,28 @@ export function read(parse, src) {
   const tree = parseWithin(parse, "python", src, budgetOf(src));
   if (!tree) return null;
   try {
-    const root = tree.rootNode, whole = !root.hasError || signsInFormats(root);
-    const comments = [], toks = packed(tokensOf(root, comments));
-    return { functions: whole ? walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf, outside: node => HOLDS.has(node.type) }) : null, imports: importsOf(root), toks, comments };
-  } finally { tree.delete(); }
+    const root = tree.rootNode,
+      whole = !root.hasError || signsInFormats(root);
+    const comments = [],
+      toks = packed(tokensOf(root, comments));
+    return {
+      functions: whole
+        ? walkFunctions(root, {
+            functionBody,
+            nameOf,
+            branches,
+            isControl,
+            rowsOf,
+            outside: (node) => HOLDS.has(node.type),
+          })
+        : null,
+      imports: importsOf(root),
+      toks,
+      comments,
+    };
+  } finally {
+    tree.delete();
+  }
 }
 
 // Whether every error the grammar met under `root` lies in an f-string's { } and is signs alone, nothing it had to take
@@ -73,20 +97,47 @@ function signsInFormats(root) {
   while (stack.length) {
     const [node, inFormat] = stack.pop();
     if (node.isMissing) return false;
-    if (node.isError) { if (!inFormat || WORD.test(node.text)) return false; continue; }
-    for (const c of node.children) if (c.hasError || c.isMissing) stack.push([c, inFormat || node.type === "interpolation"]);
+    if (node.isError) {
+      if (!inFormat || WORD.test(node.text)) return false;
+      continue;
+    }
+    for (const c of node.children)
+      if (c.hasError || c.isMissing) stack.push([c, inFormat || node.type === "interpolation"]);
   }
   return true;
 }
 
 // The statements and clauses whose block is a control block: each holds one block, its body.
-const CONTROL = new Set(["if_statement", "elif_clause", "else_clause", "for_statement", "while_statement", "try_statement", "except_clause", "finally_clause", "with_statement", "case_clause"]);
-const BRANCHING = new Set(["if_statement", "elif_clause", "for_statement", "while_statement", "except_clause", "case_clause", "boolean_operator", "for_in_clause", "if_clause", "conditional_expression"]);
+const CONTROL = new Set([
+  "if_statement",
+  "elif_clause",
+  "else_clause",
+  "for_statement",
+  "while_statement",
+  "try_statement",
+  "except_clause",
+  "finally_clause",
+  "with_statement",
+  "case_clause",
+]);
+const BRANCHING = new Set([
+  "if_statement",
+  "elif_clause",
+  "for_statement",
+  "while_statement",
+  "except_clause",
+  "case_clause",
+  "boolean_operator",
+  "for_in_clause",
+  "if_clause",
+  "conditional_expression",
+]);
 
-const functionBody = node => (node.type === "function_definition" ? node.childForFieldName("body") : null);
+const functionBody = (node) =>
+  node.type === "function_definition" ? node.childForFieldName("body") : null;
 const isControl = (node, parent) => node.type === "block" && !!parent && CONTROL.has(parent.type);
-const branches = node => (BRANCHING.has(node.type) ? 1 : 0);
-const nameOf = node => node.childForFieldName("name")?.text ?? "(anonymous)";
+const branches = (node) => (BRANCHING.has(node.type) ? 1 : 0);
+const nameOf = (node) => node.childForFieldName("name")?.text ?? "(anonymous)";
 // (from the def's line, async's where it has one, to the last row of code its body holds)
 const rowsOf = (node, body) => [node.startPosition.row, lastCode(body)];
 
@@ -94,7 +145,7 @@ const rowsOf = (node, body) => [node.startPosition.row, lastCode(body)];
 function lastCode(node) {
   let at = node;
   for (;;) {
-    const children = at.children.filter(c => c.type !== "comment");
+    const children = at.children.filter((c) => c.type !== "comment");
     if (!children.length) return at.endPosition.row;
     at = children.at(-1);
   }
@@ -104,50 +155,105 @@ function lastCode(node) {
 
 const IMPORTS = new Set(["import_statement", "import_from_statement", "future_import_statement"]);
 // (a node the grammar could not read, or one that holds such a node: an import read from it would be a guess)
-const broken = node => node.isError || node.isMissing || node.hasError;
+const broken = (node) => node.isError || node.isMissing || node.hasError;
 
 // What the file imports, in the order it stands: each import statement the grammar read whole, with whether a def holds
 // it (dynamic) and whether the block of `if TYPE_CHECKING:` does (types). The walk keeps a stack of its own, as the
 // functions' does, so that no nesting runs out of the call stack.
 // (only what can hold a statement is walked into: an expression holds none, and a file of one long expression is
 // read in the time its statements take)
-const HOLDS = new Set(["module", "block", "ERROR", "if_statement", "elif_clause", "else_clause", "for_statement", "while_statement", "try_statement", "except_clause", "finally_clause", "with_statement", "match_statement", "case_clause", "function_definition", "class_definition", "decorated_definition"]);
+const HOLDS = new Set([
+  "module",
+  "block",
+  "ERROR",
+  "if_statement",
+  "elif_clause",
+  "else_clause",
+  "for_statement",
+  "while_statement",
+  "try_statement",
+  "except_clause",
+  "finally_clause",
+  "with_statement",
+  "match_statement",
+  "case_clause",
+  "function_definition",
+  "class_definition",
+  "decorated_definition",
+]);
 function importsOf(root) {
-  const found = [], stack = [{ node: root, dynamic: false, types: false }];
+  const found = [],
+    stack = [{ node: root, dynamic: false, types: false }];
   while (stack.length) {
     const { node, dynamic, types } = stack.pop();
-    if (IMPORTS.has(node.type)) { if (!broken(node)) found.push(...statementImports(node).map(i => ({ ...i, dynamic, types }))); continue; }
+    if (IMPORTS.has(node.type)) {
+      if (!broken(node))
+        found.push(...statementImports(node).map((i) => ({ ...i, dynamic, types })));
+      continue;
+    }
     if (!HOLDS.has(node.type)) continue;
     const inDef = dynamic || node.type === "function_definition";
-    const checking = node.type === "if_statement" && isTypeChecking(node.childForFieldName("condition"));
+    const checking =
+      node.type === "if_statement" && isTypeChecking(node.childForFieldName("condition"));
     // (the children by the tree's cursor, a node made only of each that can hold or be an import: an ERROR may hold
     // millions of leaves)
-    const kept = [], c = node.walk();
+    const kept = [],
+      c = node.walk();
     try {
       for (let more = c.gotoFirstChild(); more; more = c.gotoNextSibling()) {
-        if (HOLDS.has(c.nodeType) || IMPORTS.has(c.nodeType)) kept.push({ node: c.currentNode, dynamic: inDef, types: types || (checking && c.currentFieldName === "consequence") });
+        if (HOLDS.has(c.nodeType) || IMPORTS.has(c.nodeType))
+          kept.push({
+            node: c.currentNode,
+            dynamic: inDef,
+            types: types || (checking && c.currentFieldName === "consequence"),
+          });
       }
-    } finally { c.delete(); }
+    } finally {
+      c.delete();
+    }
     for (let k = kept.length - 1; k >= 0; k--) stack.push(kept[k]);
   }
   return found;
 }
-const isTypeChecking = cond => !!cond && /^(typing\.)?TYPE_CHECKING$/u.test(cond.text.replace(/\s+/gu, ""));
+const isTypeChecking = (cond) =>
+  !!cond && /^(typing\.)?TYPE_CHECKING$/u.test(cond.text.replace(/\s+/gu, ""));
 // (a dotted name as Python reads it, the spaces and line breaks a bracket allows between its parts left out)
-const dottedText = node => node.namedChildren.filter(c => c.type === "identifier").map(c => c.text).join(".");
+const dottedText = (node) =>
+  node.namedChildren
+    .filter((c) => c.type === "identifier")
+    .map((c) => c.text)
+    .join(".");
 
 // The imports one statement makes: [{ level, module, names, line }].
 function statementImports(node) {
   const line = node.startPosition.row + 1;
   if (node.type === "import_statement") {
-    return node.childrenForFieldName("name").map(n => ({ level: 0, module: dottedText(n.type === "aliased_import" ? n.childForFieldName("name") : n), names: [], line }));
+    return node.childrenForFieldName("name").map((n) => ({
+      level: 0,
+      module: dottedText(n.type === "aliased_import" ? n.childForFieldName("name") : n),
+      names: [],
+      line,
+    }));
   }
   const from = node.childForFieldName("module_name");
-  const prefix = from?.type === "relative_import" ? from.namedChildren.find(c => c.type === "import_prefix") : null;
-  const named = from?.type === "relative_import" ? from.namedChildren.find(c => c.type === "dotted_name") : from;
-  const module = node.type === "future_import_statement" ? "__future__" : named ? dottedText(named) : "";
-  const names = node.namedChildren.some(c => c.type === "wildcard_import") ? ["*"]
-    : node.childrenForFieldName("name").map(n => dottedText(n.type === "aliased_import" ? n.childForFieldName("name") : n).split(".")[0]);
+  const prefix =
+    from?.type === "relative_import"
+      ? from.namedChildren.find((c) => c.type === "import_prefix")
+      : null;
+  const named =
+    from?.type === "relative_import"
+      ? from.namedChildren.find((c) => c.type === "dotted_name")
+      : from;
+  const module =
+    node.type === "future_import_statement" ? "__future__" : named ? dottedText(named) : "";
+  const names = node.namedChildren.some((c) => c.type === "wildcard_import")
+    ? ["*"]
+    : node
+        .childrenForFieldName("name")
+        .map(
+          (n) =>
+            dottedText(n.type === "aliased_import" ? n.childForFieldName("name") : n).split(".")[0],
+        );
   return [{ level: prefix ? prefix.text.replace(/\s+/gu, "").length : 0, module, names, line }];
 }
 
@@ -155,7 +261,12 @@ function statementImports(node) {
 
 // (the tokens sent from the parser's thread as three lists, which cost far less to copy than an object for each)
 // (and a string's `head`, the text it opens with, as pairs of its place and its text)
-const packed = toks => ({ t: toks.map(x => x.t[0]).join(""), v: toks.map(x => x.v), line: Int32Array.from(toks, x => x.line), heads: toks.flatMap((x, k) => x.head === undefined ? [] : [[k, x.head]]) });
+const packed = (toks) => ({
+  t: toks.map((x) => x.t[0]).join(""),
+  v: toks.map((x) => x.v),
+  line: Int32Array.from(toks, (x) => x.line),
+  heads: toks.flatMap((x, k) => (x.head === undefined ? [] : [[k, x.head]])),
+});
 const KINDS = { i: "id", n: "num", s: "str", p: "punct" };
 const unpacked = ({ t, v, line, heads = [] }) => {
   const out = v.map((value, k) => ({ t: KINDS[t[k]], v: value, line: line[k] }));
@@ -172,34 +283,49 @@ const NUMBERS = new Set(["integer", "float"]);
 const NOT_CODE = new Set(["{", "}", "type_conversion", "format_specifier"]);
 // The walk goes by the tree's cursor, which makes no node of each leaf it passes, and takes each string's nodes apart.
 function tokensOf(root, comments) {
-  const toks = [], c = root.walk();
+  const toks = [],
+    c = root.walk();
   try {
     for (;;) {
       const type = c.nodeType;
       if (type === "string") nodeTokens(c.currentNode, toks, comments);
-      else if (type === "comment") comments.push({ line: c.startPosition.row + 1, text: c.nodeText.slice(1, 1 + COMMENT_READ) });
+      else if (type === "comment")
+        comments.push({
+          line: c.startPosition.row + 1,
+          text: c.nodeText.slice(1, 1 + COMMENT_READ),
+        });
       else if (type !== "line_continuation") {
         if (c.gotoFirstChild()) continue;
         leaf(toks, type, c.nodeText, c.startPosition.row + 1);
       }
       while (!c.gotoNextSibling()) if (!c.gotoParent()) return toks;
     }
-  } finally { c.delete(); }
+  } finally {
+    c.delete();
+  }
 }
 // The tokens of a string and of the code in its { }, as tokensOf gives them.
 function nodeTokens(start, toks, comments) {
   const stack = [start];
   while (stack.length) {
-    const node = stack.pop(), line = node.startPosition.row + 1;
-    if (node.type === "comment") { comments.push({ line, text: node.text.slice(1, 1 + COMMENT_READ) }); continue; }
+    const node = stack.pop(),
+      line = node.startPosition.row + 1;
+    if (node.type === "comment") {
+      comments.push({ line, text: node.text.slice(1, 1 + COMMENT_READ) });
+      continue;
+    }
     if (node.type === "line_continuation") continue;
     if (node.type === "string") {
       toks.push({ t: "str", v: "", line, head: node.text.slice(0, HEAD) });
-      const holes = node.namedChildren.filter(c => c.type === "interpolation");
-      for (let k = holes.length - 1; k >= 0; k--) for (const c of codeOf(holes[k]).reverse()) stack.push(c);
+      const holes = node.namedChildren.filter((c) => c.type === "interpolation");
+      for (let k = holes.length - 1; k >= 0; k--)
+        for (const c of codeOf(holes[k]).reverse()) stack.push(c);
       continue;
     }
-    if (node.childCount === 0) { leaf(toks, node.type, node.text, line); continue; }
+    if (node.childCount === 0) {
+      leaf(toks, node.type, node.text, line);
+      continue;
+    }
     const children = node.children;
     for (let k = children.length - 1; k >= 0; k--) stack.push(children[k]);
   }
@@ -207,11 +333,15 @@ function nodeTokens(start, toks, comments) {
 // The code of an f-string's { }: its children but its braces, conversion and format; in one the grammar misread, a
 // format's fill of = taken for := (signsInFormats, above), the leaves before that :, as the format starts there.
 function codeOf(hole) {
-  if (!hole.hasError) return hole.children.filter(c => !NOT_CODE.has(c.type));
-  const leaves = [], stack = [...hole.children].reverse();
+  if (!hole.hasError) return hole.children.filter((c) => !NOT_CODE.has(c.type));
+  const leaves = [],
+    stack = [...hole.children].reverse();
   while (stack.length) {
     const n = stack.pop();
-    if (n.childCount) { for (let k = n.children.length - 1; k >= 0; k--) stack.push(n.children[k]); continue; }
+    if (n.childCount) {
+      for (let k = n.children.length - 1; k >= 0; k--) stack.push(n.children[k]);
+      continue;
+    }
     if (n.text.startsWith(":")) break;
     if (!NOT_CODE.has(n.type)) leaves.push(n);
   }
@@ -219,7 +349,10 @@ function codeOf(hole) {
 }
 // (a leaf of two words, as "not in" may be, gives two; a token the grammar took as missing holds no text, and gives none)
 function leaf(toks, type, text, line) {
-  if (NUMBERS.has(type)) { toks.push({ t: "num", v: text, line }); return; }
+  if (NUMBERS.has(type)) {
+    toks.push({ t: "num", v: text, line });
+    return;
+  }
   for (const v of text.split(/\s+/u).filter(Boolean)) {
     if (WORDLIKE.test(v)) toks.push({ t: "id", v, line });
     else if (v === ":=") toks.push({ t: "punct", v, line });

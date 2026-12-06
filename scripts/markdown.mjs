@@ -20,31 +20,42 @@ import { load } from "./packages.mjs";
 // The reader, once the package is loaded: where it is used, never on import (packages.mjs).
 export async function markdownReader() {
   const { Lexer } = await load("marked");
-  return text => read(text, Lexer);
+  return (text) => read(text, Lexer);
 }
 
-const breaks = s => (s.match(/\n/gu) || []).length;
+const breaks = (s) => (s.match(/\n/gu) || []).length;
 // (a token's lines, those empty at its end left out: no pattern that backtracks over a run of line ends)
-const rows = raw => { const lines = raw.split("\n"); while (lines.length && lines.at(-1) === "") lines.pop(); return lines; };
-const joined = lines => lines.map(l => ` ${l.trim()}`).join("");
+const rows = (raw) => {
+  const lines = raw.split("\n");
+  while (lines.length && lines.at(-1) === "") lines.pop();
+  return lines;
+};
+const joined = (lines) => lines.map((l) => ` ${l.trim()}`).join("");
 const item = /^\s*(?:[-*+]|\d+[.)])\s/u;
 // A line's nesting, from the run that leads it: a space is 1, a tab 4, a quote's ">" 2 and a list marker (a bullet or a
 // number with its "." or ")", then a space or tab) 2, so a list indented two spaces a level, a quote or markers written inline
 // reach MAX_NESTING at about 100 levels. The lexer's time and memory grow far faster than the file as nesting deepens
 // (1000 levels took 8.5 s, 2000 ran out of memory, which no `try` catches; #1032), so a file is refused here.
 export const MAX_NESTING = 200;
-const nesting = line => {
-  let w = 0, i = 0;
+const nesting = (line) => {
+  let w = 0,
+    i = 0;
   while (i < line.length) {
     const c = line[i];
-    if (c === " ") w += 1; else if (c === "\t") w += 4; else if (c === ">") w += 2;
+    if (c === " ") w += 1;
+    else if (c === "\t") w += 4;
+    else if (c === ">") w += 2;
     else {
       let j = i;
       if ("-*+".includes(c)) j = i + 1;
-      else if (c >= "0" && c <= "9") { while (line[j] >= "0" && line[j] <= "9") j++; if (j < line.length && (line[j] === "." || line[j] === ")")) j++; else break; }
-      else break;
+      else if (c >= "0" && c <= "9") {
+        while (line[j] >= "0" && line[j] <= "9") j++;
+        if (j < line.length && (line[j] === "." || line[j] === ")")) j++;
+        else break;
+      } else break;
       if (line[j] !== " " && line[j] !== "\t") break;
-      w += 2; i = j;
+      w += 2;
+      i = j;
     }
     i++;
   }
@@ -54,9 +65,13 @@ const nesting = line => {
 function read(text, Lexer) {
   // (lines end as the lexer ends them: at a line feed, a carriage return, or both)
   let src = String(text).replace(/\r\n?/gu, "\n");
-  const deep = src.split("\n").findIndex(l => l.trim() && nesting(l) > MAX_NESTING);
-  if (deep >= 0) throw new Error(`line ${deep + 1} nests lists or quotes deeper than the reader follows (about ${MAX_NESTING / 2} levels)`);
-  const out = { heads: [], bolds: [], blocks: [], codes: [], tables: [] }, front = /^---\n(?:.*\n)*?---(?:\n|$)/u.exec(src);
+  const deep = src.split("\n").findIndex((l) => l.trim() && nesting(l) > MAX_NESTING);
+  if (deep >= 0)
+    throw new Error(
+      `line ${deep + 1} nests lists or quotes deeper than the reader follows (about ${MAX_NESTING / 2} levels)`,
+    );
+  const out = { heads: [], bolds: [], blocks: [], codes: [], tables: [] },
+    front = /^---\n(?:.*\n)*?---(?:\n|$)/u.exec(src);
   let line = 0;
   if (front) {
     const inner = front[0].slice(4, front[0].lastIndexOf("---"));
@@ -72,7 +87,8 @@ function read(text, Lexer) {
 function walk(out, tokens, line) {
   for (const t of tokens) {
     if (t.type === "heading") {
-      const lines = rows(t.raw), setext = lines.length > 1;
+      const lines = rows(t.raw),
+        setext = lines.length > 1;
       out.heads.push({ level: t.depth, i: line, text: t.text });
       out.blocks.push({ i: line, text: setext ? joined(lines.slice(0, -1)).trim() : lines[0] });
       bolds(out, t, line);
@@ -80,7 +96,9 @@ function walk(out, tokens, line) {
       out.tables.push({ i: line, n: rows(t.raw).length });
       rows(t.raw).forEach((l, k) => out.blocks.push({ i: line + k, text: l }));
       // (its bold lead-ins by row: the header's line, then each row's after the line under it)
-      [t.header, ...t.rows].forEach((cells, k) => cells.forEach(c => bolds(out, c, line + (k ? k + 1 : 0))));
+      [t.header, ...t.rows].forEach((cells, k) =>
+        cells.forEach((c) => bolds(out, c, line + (k ? k + 1 : 0))),
+      );
     } else if (t.type === "paragraph" || t.type === "text") {
       out.blocks.push({ i: line, text: joined(rows(t.raw)) });
       bolds(out, t, line);
@@ -113,8 +131,14 @@ function items(out, list, line) {
 function plainLines(out, raw, line) {
   let cur = null;
   rows(raw).forEach((l, k) => {
-    if (!l.trim()) { cur = null; return; }
-    if (!cur || item.test(l)) { cur = { i: line + k, text: "" }; out.blocks.push(cur); }
+    if (!l.trim()) {
+      cur = null;
+      return;
+    }
+    if (!cur || item.test(l)) {
+      cur = { i: line + k, text: "" };
+      out.blocks.push(cur);
+    }
     cur.text += ` ${l.trim()}`;
     for (const b of l.matchAll(/\*\*([^*]+?)\*\*/gu)) out.bolds.push({ i: line + k, text: b[1] });
   });
@@ -124,11 +148,16 @@ function plainLines(out, raw, line) {
 function bolds(out, block, line) {
   const whole = block.raw ?? block.text ?? ""; // (a table's cell holds its text alone, on its row's one line)
   let from = 0;
-  const go = tokens => {
+  const go = (tokens) => {
     for (const x of tokens ?? []) {
-      if (x.type !== "strong") { go(x.tokens); continue; }
-      const k = whole.indexOf(x.raw, from), at = k < 0 ? from : k;
-      if (x.raw.startsWith("**")) out.bolds.push({ i: line + breaks(whole.slice(0, at)), text: x.text });
+      if (x.type !== "strong") {
+        go(x.tokens);
+        continue;
+      }
+      const k = whole.indexOf(x.raw, from),
+        at = k < 0 ? from : k;
+      if (x.raw.startsWith("**"))
+        out.bolds.push({ i: line + breaks(whole.slice(0, at)), text: x.text });
       else go(x.tokens);
       from = at + x.raw.length;
     }

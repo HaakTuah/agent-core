@@ -3,4 +3,8 @@
 import { COST } from "../step-checks.mjs";
 import { keysOnce } from "../step-checks-workflow-text.mjs";
 
-export default { lead: "16 November 2026, no workflow gives a key twice", cost: COST.workflow, check: keysOnce };
+export default {
+  lead: "16 November 2026, no workflow gives a key twice",
+  cost: COST.workflow,
+  check: keysOnce,
+};

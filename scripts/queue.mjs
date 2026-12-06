@@ -40,40 +40,63 @@ guardProcess();
 
 export const FILE = "QUEUE.md";
 export const LARGEST = 1 << 20; // (bytes: a progress file past it is refused, never read; SECURITY.md, rule 5)
-const ROW = /^\|([^|]*)\|/u, ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?#(\d{1,9})\b/u;
+const ROW = /^\|([^|]*)\|/u,
+  ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?#(\d{1,9})\b/u;
 // The numbers what a line waits on names, a range "#a to #b" (at most a hundred wide) named whole, a number another
 // repository's name leads (`owner/name#n`) skipped.
-const numbers = text => [...String(text).matchAll(/(?<![\w/-])#(\d{1,9})\b(?:\s+to\s+#(\d{1,9})\b)?/gu)].flatMap(m => {
-  const [from, to] = [Number(m[1]), m[2] === undefined ? null : Number(m[2])];
-  return to !== null && to > from && to - from <= 100 ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : to === null ? [from] : [from, to];
-});
+const numbers = (text) =>
+  [...String(text).matchAll(/(?<![\w/-])#(\d{1,9})\b(?:\s+to\s+#(\d{1,9})\b)?/gu)].flatMap((m) => {
+    const [from, to] = [Number(m[1]), m[2] === undefined ? null : Number(m[2])];
+    return to !== null && to > from && to - from <= 100
+      ? Array.from({ length: to - from + 1 }, (_, i) => from + i)
+      : to === null
+        ? [from]
+        : [from, to];
+  });
 // The issues a line names first, read so that none is missed, since one read too many keeps a line a little longer
 // and one missed loses it: { issues, kept }. Every "#n" counts, and a range in any of its spellings ("#a to #b",
 // "#a-#b", "#a–b", "#a..#b", "#a through #b", ...) at most a hundred wide is read whole; one wider, or backwards,
 // keeps the line, as does a row's first cell holding anything but issues, the words that join them and their points,
 // steps, cases or parts; a bare number joined to an issue ("#12, 13 and 14", "#12/13") is read as one.
-const RANGE = /#(\d{1,9})\b\s*(?:-|\u2010|\u2011|\u2012|\u2212|~|\u2013|\u2014|\.{2,3}|\u2026|\bup\s+to\b|\bto\b|\bthrough\b|\bthru\b|\btill\b|\buntil\b)\s*#?(\d{1,9})\b/giu;
+const RANGE =
+  /#(\d{1,9})\b\s*(?:-|\u2010|\u2011|\u2012|\u2212|~|\u2013|\u2014|\.{2,3}|\u2026|\bup\s+to\b|\bto\b|\bthrough\b|\bthru\b|\btill\b|\buntil\b)\s*#?(\d{1,9})\b/giu;
 function named(text, strict) {
   const issues = [];
   let kept = false;
   const rest = String(text).replace(RANGE, (_, a, b) => {
     const [from, to] = [Number(a), Number(b)];
-    if (to >= from && to - from <= 100) issues.push(...Array.from({ length: to - from + 1 }, (_, i) => from + i));
-    else { kept = true; issues.push(from, to); }
+    if (to >= from && to - from <= 100)
+      issues.push(...Array.from({ length: to - from + 1 }, (_, i) => from + i));
+    else {
+      kept = true;
+      issues.push(from, to);
+    }
     return " ";
   });
-  for (const m of rest.matchAll(/#(\d{1,9})\b((?:\s*(?:[,&+/]|\band\b)\s*\d{1,9}\b)*)/gu)) { issues.push(Number(m[1])); for (const n of m[2].matchAll(/\d{1,9}/gu)) issues.push(Number(n[0])); }
-  const left = rest.replace(/#\d{1,9}\b/gu, " ").replace(/\b(?:points?|steps?|cases?|parts?)\b[^#]*/giu, " ").replace(/\b(?:and|or)\b|[,;&+/]/giu, " ").trim();
+  for (const m of rest.matchAll(/#(\d{1,9})\b((?:\s*(?:[,&+/]|\band\b)\s*\d{1,9}\b)*)/gu)) {
+    issues.push(Number(m[1]));
+    for (const n of m[2].matchAll(/\d{1,9}/gu)) issues.push(Number(n[0]));
+  }
+  const left = rest
+    .replace(/#\d{1,9}\b/gu, " ")
+    .replace(/\b(?:points?|steps?|cases?|parts?)\b[^#]*/giu, " ")
+    .replace(/\b(?:and|or)\b|[,;&+/]/giu, " ")
+    .trim();
   return { issues: [...new Set(issues)], kept: kept || (strict && left !== "") };
 }
 // What a line waits on beyond the issues it names: its words with each reference ("#n", "#n's points 1 to 3") and the
 // words that join them taken out; a line whose words keep anything else (a hold, the owner's word) still waits.
-const beyond = words => String(words).replace(/#\d{1,9}(?:'s\s+points?\s+[\d\s,]+(?:(?:to|and)\s+\d+)?)?/gu, " ").replace(/\b(?:and|after|then|or)\b|[,;.]/giu, " ").trim();
+const beyond = (words) =>
+  String(words)
+    .replace(/#\d{1,9}(?:'s\s+points?\s+[\d\s,]+(?:(?:to|and)\s+\d+)?)?/gu, " ")
+    .replace(/\b(?:and|after|then|or)\b|[,;.]/giu, " ")
+    .trim();
 
 // What a line waits on, read in its two forms: { waits, after }, `after` the numbers each clause (up to a ";") names
 // after the word "after", `waits` the rest.
 function waitsOf(words) {
-  const waits = [], after = [];
+  const waits = [],
+    after = [];
   for (const clause of String(words).split(";")) {
     const at = clause.search(/\bafter\b/iu);
     for (const n of numbers(at < 0 ? clause : clause.slice(0, at))) waits.push(n);
@@ -88,16 +111,40 @@ function waitsOf(words) {
 // `waits` the numbers what it waits on names (a row's last cell, or what an item names after "waits on") whose code it
 // needs, `after` those it only merges after (waitsOf), `words` that text; `owner` whether a row's second cell holds it for the owner ("the owner", AGENTS.md, "The queue").
 export function linesOf(text) {
-  const raw = String(text ?? "").split("\n"), all = raw.map(l => l.replace(/\r$/u, ""));
-  return all.map((plain, at) => {
-    const row = ROW.exec(plain), item = row ? null : ITEM.exec(plain);
-    const { span, wraps } = item ? wrapped(all, at, item[1].replace(/\t/gu, "    ").length) : { span: 1, wraps: 1 }, whole = all.slice(at, at + wraps).join(" ");
-    const head = row ? (/^\s*#\d/u.test(row[1]) ? named(row[1], true) : null) : item ? named(whole.replace(/\bwaits\s+on\b[^]*$/iu, ""), false) : null;
-    if (!head?.issues.length) return null;
-    const cells = row ? plain.split("|").slice(1, -1) : [];
-    const words = (row ? cells.at(-1) ?? "" : /\bwaits\s+on\b([^]*)$/iu.exec(whole)?.[1] ?? "").trim();
-    return { at, span, text: raw[at], issues: head.issues, kept: head.kept, ...waitsOf(words), words, owner: row !== null && /^\s*the owner\b/iu.test(cells[1] ?? "") };
-  }).filter(Boolean);
+  const raw = String(text ?? "").split("\n"),
+    all = raw.map((l) => l.replace(/\r$/u, ""));
+  return all
+    .map((plain, at) => {
+      const row = ROW.exec(plain),
+        item = row ? null : ITEM.exec(plain);
+      const { span, wraps } = item
+          ? wrapped(all, at, item[1].replace(/\t/gu, "    ").length)
+          : { span: 1, wraps: 1 },
+        whole = all.slice(at, at + wraps).join(" ");
+      const head = row
+        ? /^\s*#\d/u.test(row[1])
+          ? named(row[1], true)
+          : null
+        : item
+          ? named(whole.replace(/\bwaits\s+on\b[^]*$/iu, ""), false)
+          : null;
+      if (!head?.issues.length) return null;
+      const cells = row ? plain.split("|").slice(1, -1) : [];
+      const words = (
+        row ? (cells.at(-1) ?? "") : (/\bwaits\s+on\b([^]*)$/iu.exec(whole)?.[1] ?? "")
+      ).trim();
+      return {
+        at,
+        span,
+        text: raw[at],
+        issues: head.issues,
+        kept: head.kept,
+        ...waitsOf(words),
+        words,
+        owner: row !== null && /^\s*the owner\b/iu.test(cells[1] ?? ""),
+      };
+    })
+    .filter(Boolean);
 }
 // What an item at `at` spans: { span, wraps }, `span` itself and each line after it indented past its bullet (its
 // wrapped text, and the lines under it that name no issue, which leave with it; one that names an issue anywhere, a
@@ -105,10 +152,17 @@ export function linesOf(text) {
 // before the first line that is a bullet of its own.
 const BULLET = /^\s*(?:[-*+]|\d{1,9}[.)])\s/u;
 function wrapped(all, at, indent) {
-  let span = 1, wraps = 1;
+  let span = 1,
+    wraps = 1;
   for (; at + span < all.length; span++) {
     const line = all[at + span].replace(/\t/gu, "    ");
-    if (!new RegExp(`^ {${indent + 1},}\\S`, "u").test(line) || ROW.test(line.trim()) || ITEM.test(line) || /^\s*(?:#{1,6}\s|```|~~~)/u.test(line)) break;
+    if (
+      !new RegExp(`^ {${indent + 1},}\\S`, "u").test(line) ||
+      ROW.test(line.trim()) ||
+      ITEM.test(line) ||
+      /^\s*(?:#{1,6}\s|```|~~~)/u.test(line)
+    )
+      break;
     if (wraps === span && !BULLET.test(line)) wraps++;
     else if (/#\d/u.test(line)) break;
   }
@@ -122,64 +176,132 @@ function wrapped(all, at, indent) {
 // waits on empty, or naming, outside its "after", only what has closed, and nothing else, such as a hold), `next` the
 // first of them, or null.
 export function read(text, closed) {
-  const lines = linesOf(text), done = l => !l.kept && l.issues.every(closed);
-  const gone = lines.filter(done), open = lines.filter(l => !done(l)), stale = open.filter(l => l.kept && l.issues.every(closed));
-  const free = open.filter(l => !l.owner && !stale.includes(l) && l.waits.every(closed) && beyond(l.words) === "");
+  const lines = linesOf(text),
+    done = (l) => !l.kept && l.issues.every(closed);
+  const gone = lines.filter(done),
+    open = lines.filter((l) => !done(l)),
+    stale = open.filter((l) => l.kept && l.issues.every(closed));
+  const free = open.filter(
+    (l) => !l.owner && !stale.includes(l) && l.waits.every(closed) && beyond(l.words) === "",
+  );
   return { open, gone, stale, free, next: free[0] ?? null };
 }
 
 // The text with each line all of whose issues have closed taken out, and nothing else changed.
 export function cleared(text, closed) {
-  const out = new Set(read(text, closed).gone.flatMap(l => Array.from({ length: l.span }, (_, i) => l.at + i)));
-  return String(text).split("\n").filter((_, at) => !out.has(at)).join("\n");
+  const out = new Set(
+    read(text, closed).gone.flatMap((l) => Array.from({ length: l.span }, (_, i) => l.at + i)),
+  );
+  return String(text)
+    .split("\n")
+    .filter((_, at) => !out.has(at))
+    .join("\n");
 }
 
 // Which numbers name an open issue or pull request, read from GitHub's list of the open ones (a page at a time,
 // through `gh`): a number => whether it has closed, every number not open counted closed, so that a line naming one
 // that does not exist goes, never stays. Each row is checked against its form; a page that is not a list, or a row
 // that is no open item with a whole number, throws, as does gh failing: the reading never guesses.
-export function statesOf(repo, gh = route => {
-  const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: 1 << 26 });
-  if (r.status !== 0) throw new Error(`gh could not read ${route.split("?")[0]}: ${String(r.stderr ?? r.error).trim().slice(0, 200)}`);
-  return r.stdout;
-}) {
+export function statesOf(
+  repo,
+  gh = (route) => {
+    const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: 1 << 26 });
+    if (r.status !== 0)
+      throw new Error(
+        `gh could not read ${route.split("?")[0]}: ${String(r.stderr ?? r.error)
+          .trim()
+          .slice(0, 200)}`,
+      );
+    return r.stdout;
+  },
+) {
   const open = new Set();
   for (let page = 1; ; page++) {
     let rows;
-    try { rows = parseBounded(gh(`repos/${repo}/issues?state=open&per_page=100&page=${page}`)); } catch (e) { throw new Error(e instanceof SyntaxError ? "GitHub's list of open issues is no JSON" : e.message); }
+    try {
+      rows = parseBounded(gh(`repos/${repo}/issues?state=open&per_page=100&page=${page}`));
+    } catch (e) {
+      throw new Error(
+        e instanceof SyntaxError ? "GitHub's list of open issues is no JSON" : e.message,
+      );
+    }
     if (!Array.isArray(rows)) throw new Error("GitHub's list of open issues is no list");
     for (const row of rows) {
-      if (row === null || typeof row !== "object" || !Number.isSafeInteger(row.number) || row.number < 1 || row.state !== "open") throw new Error("GitHub's list of open issues holds a row that is no open issue with its number");
+      if (
+        row === null ||
+        typeof row !== "object" ||
+        !Number.isSafeInteger(row.number) ||
+        row.number < 1 ||
+        row.state !== "open"
+      )
+        throw new Error(
+          "GitHub's list of open issues holds a row that is no open issue with its number",
+        );
       open.add(row.number);
     }
     if (rows.length < 100) break;
     if (page >= 100) throw new Error("GitHub's list of open issues runs past 100 pages");
   }
-  return n => !open.has(n);
+  return (n) => !open.has(n);
 }
 
 // Whether one issue or pull request has closed, read alone, so that --clear takes out no line whose issue the list
 // read a page at a time missed as it moved between pages: true where it is closed, deleted or does not exist; throws where
 // GitHub's answer is neither.
-export function closedAt(repo, n, gh = route => spawnSync("gh", ["api", route], { encoding: "utf8" })) {
+export function closedAt(
+  repo,
+  n,
+  gh = (route) => spawnSync("gh", ["api", route], { encoding: "utf8" }),
+) {
   const r = gh(`repos/${repo}/issues/${n}`);
   let body = null;
-  try { body = JSON.parse(r.stdout); } catch { /* (checked below) */ }
-  if (r.status !== 0 && ["Not Found", "This issue was deleted"].includes(body?.message)) return true;
-  if (r.status !== 0 || body === null || body.number !== n || !["open", "closed"].includes(body.state)) throw new Error(`GitHub's answer for #${n} is no issue with its state`);
+  try {
+    body = JSON.parse(r.stdout);
+  } catch {
+    /* (checked below) */
+  }
+  if (r.status !== 0 && ["Not Found", "This issue was deleted"].includes(body?.message))
+    return true;
+  if (
+    r.status !== 0 ||
+    body === null ||
+    body.number !== n ||
+    !["open", "closed"].includes(body.state)
+  )
+    throw new Error(`GitHub's answer for #${n} is no issue with its state`);
   return body.state === "closed";
 }
 
 // What the command reads, or why it cannot: { text, closed } or { fail }, the failure with its mend.
 function readIn(flag, at, FILE) {
-  if (flag !== undefined && !["--clear", "--check"].includes(flag)) return { fail: own`FAIL: ${flag} is no option of this script. Mend: run node scripts/queue.mjs, with --clear or --check, or with nothing` };
+  if (flag !== undefined && !["--clear", "--check"].includes(flag))
+    return {
+      fail: own`FAIL: ${flag} is no option of this script. Mend: run node scripts/queue.mjs, with --clear or --check, or with nothing`,
+    };
   const text = at.read();
-  if (text === null) return { fail: own`FAIL: ${FILE} is not here. Mend: run it from the repository's root, where the progress file its manifest names stands (in the core, QUEUE.md)` };
-  if (Buffer.byteLength(text) > LARGEST) return { fail: own`FAIL: ${FILE} is ${Buffer.byteLength(text)} bytes, past the ${LARGEST} the reader takes. Mend: take out the lines of finished work and any notes, which belong in the pull requests' descriptions` };
+  if (text === null)
+    return {
+      fail: own`FAIL: ${FILE} is not here. Mend: run it from the repository's root, where the progress file its manifest names stands (in the core, QUEUE.md)`,
+    };
+  if (Buffer.byteLength(text) > LARGEST)
+    return {
+      fail: own`FAIL: ${FILE} is ${Buffer.byteLength(text)} bytes, past the ${LARGEST} the reader takes. Mend: take out the lines of finished work and any notes, which belong in the pull requests' descriptions`,
+    };
   let closed;
-  try { closed = at.closed(); } catch (e) { return flag === "--check" ? { text, unread: e.message } : { fail: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN` }; }
+  try {
+    closed = at.closed();
+  } catch (e) {
+    return flag === "--check"
+      ? { text, unread: e.message }
+      : {
+          fail: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN`,
+        };
+  }
   const all = read(text, closed);
-  if (all.gone.length && !all.open.length) return { fail: own`FAIL: GitHub's list of open issues names none of the ${all.gone.length} lines of ${FILE}, which may be the list of another repository. Mend: run it again from the repository's root, GITHUB_REPOSITORY set to its owner/name; where every line's issue has truly closed, take them out by hand` };
+  if (all.gone.length && !all.open.length)
+    return {
+      fail: own`FAIL: GitHub's list of open issues names none of the ${all.gone.length} lines of ${FILE}, which may be the list of another repository. Mend: run it again from the repository's root, GITHUB_REPOSITORY set to its owner/name; where every line's issue has truly closed, take them out by hand`,
+    };
   return { text, closed, all };
 }
 
@@ -188,38 +310,80 @@ function readIn(flag, at, FILE) {
 // write(text), closed() a reader of whether a number has closed, which throws where GitHub cannot answer, and
 // confirm(n), where given, which --clear asks of each number before it takes a line out }.
 export function command(flag, at) {
-  const FILE = at.file ?? "QUEUE.md", got = readIn(flag, at, FILE);
+  const FILE = at.file ?? "QUEUE.md",
+    got = readIn(flag, at, FILE);
   if (got.fail) return { status: 1, out: got.fail };
   if (flag === "--check") return checking(FILE, got, at);
   const { open, gone, free } = got.all;
   if (flag === "--clear") return clearing(FILE, got, at);
-  const ahead = l => l.after.filter(n => !got.closed(n)), startable = free.map(l => `${l.issues.map(n => `#${n}`).join(" and ")}${ahead(l).length ? ` (merges after ${ahead(l).map(n => `#${n}`).join(", ")})` : ""}`);
-  const last = [`${open.length} open lines${gone.length ? `, ${gone.length} of closed issues skipped (${namesOf(gone)}), which the next pull request that changes the queue takes out` : ""}`, free.length ? `free to start, ${free.length}: ${startable.join("; ")}` : "free to start: none that a session takes waits on no open line whose code it needs"];
-  return { status: 0, out: [...open.map(l => l.text), ...last].join("\n") };
+  const ahead = (l) => l.after.filter((n) => !got.closed(n)),
+    startable = free.map(
+      (l) =>
+        `${l.issues.map((n) => `#${n}`).join(" and ")}${
+          ahead(l).length
+            ? ` (merges after ${ahead(l)
+                .map((n) => `#${n}`)
+                .join(", ")})`
+            : ""
+        }`,
+    );
+  const last = [
+    `${open.length} open lines${gone.length ? `, ${gone.length} of closed issues skipped (${namesOf(gone)}), which the next pull request that changes the queue takes out` : ""}`,
+    free.length
+      ? `free to start, ${free.length}: ${startable.join("; ")}`
+      : "free to start: none that a session takes waits on no open line whose code it needs",
+  ];
+  return { status: 0, out: [...open.map((l) => l.text), ...last].join("\n") };
 }
-const namesOf = lines => lines.map(l => l.issues.map(n => `#${n}`).join(" and ")).join(", ");
+const namesOf = (lines) => lines.map((l) => l.issues.map((n) => `#${n}`).join(" and ")).join(", ");
 
 // --clear: each line whose issues have all closed, each read alone where `at.confirm` is given, taken out; nothing
 // written where one cannot be read, and what it says it took out what it did.
 function clearing(FILE, got, at) {
-  const sure = new Map(), closed = n => got.closed(n) && (!at.confirm || (sure.has(n) ? sure.get(n) : sure.set(n, at.confirm(n)).get(n)));
+  const sure = new Map(),
+    closed = (n) =>
+      got.closed(n) &&
+      (!at.confirm || (sure.has(n) ? sure.get(n) : sure.set(n, at.confirm(n)).get(n)));
   let done, text;
-  try { done = read(got.text, closed).gone; text = cleared(got.text, closed); } catch (e) { return { status: 1, out: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN; where an issue's line stays, take it out by hand` }; }
+  try {
+    done = read(got.text, closed).gone;
+    text = cleared(got.text, closed);
+  } catch (e) {
+    return {
+      status: 1,
+      out: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN; where an issue's line stays, take it out by hand`,
+    };
+  }
   at.write(text);
-  return { status: 0, out: done.length ? `${FILE}: took out the lines of ${namesOf(done)}, closed` : `${FILE}: no line of a closed issue` };
+  return {
+    status: 0,
+    out: done.length
+      ? `${FILE}: took out the lines of ${namesOf(done)}, closed`
+      : `${FILE}: no line of a closed issue`,
+  };
 }
 
 // --check: fails where a line of a closed issue stands, one --clear takes out, or one kept that only a hand does.
 function checking(FILE, got, at) {
-  const out = at.project ? [] : formFails(FILE, got.text), clear = `run node ${at.project || ""}scripts/queue.mjs --clear`;
-  if (got.unread !== undefined) out.push(`note the issues the queue names could not be read (${got.unread}), so no line of a closed issue was looked for; it fails nothing for it (#459)`);
+  const out = at.project ? [] : formFails(FILE, got.text),
+    clear = `run node ${at.project || ""}scripts/queue.mjs --clear`;
+  if (got.unread !== undefined)
+    out.push(
+      `note the issues the queue names could not be read (${got.unread}), so no line of a closed issue was looked for; it fails nothing for it (#459)`,
+    );
   else {
     const { gone, stale } = got.all;
-    if (gone.length) out.push(own`FAIL: ${FILE} holds the line of ${gone.length === 1 ? "an issue" : "issues"} closed: ${namesOf(gone)}, and this pull request changes the queue. Mend: ${clear} and commit ${FILE}`);
-    if (stale.length) out.push(own`FAIL: ${FILE} holds a line whose issues read have all closed, though the reader cannot read them whole: ${stale.map(l => l.text.trim()).join("; ")}. Mend: take the line out of ${FILE} by hand, or name its issues as "#n", "#a to #b" or "#n, points ..." and ${clear}`);
+    if (gone.length)
+      out.push(
+        own`FAIL: ${FILE} holds the line of ${gone.length === 1 ? "an issue" : "issues"} closed: ${namesOf(gone)}, and this pull request changes the queue. Mend: ${clear} and commit ${FILE}`,
+      );
+    if (stale.length)
+      out.push(
+        own`FAIL: ${FILE} holds a line whose issues read have all closed, though the reader cannot read them whole: ${stale.map((l) => l.text.trim()).join("; ")}. Mend: take the line out of ${FILE} by hand, or name its issues as "#n", "#a to #b" or "#n, points ..." and ${clear}`,
+      );
     if (!out.length) out.push(`ok   ${FILE} holds no line of a closed issue`);
   }
-  return { status: out.some(l => l.startsWith("FAIL")) ? 1 : 0, out: out.join("\n") };
+  return { status: out.some((l) => l.startsWith("FAIL")) ? 1 : 0, out: out.join("\n") };
 }
 
 // The progress file where the command runs: a project's, as its manifest names it; the core's own where none stands.
@@ -229,25 +393,55 @@ function checking(FILE, got, at) {
 const TOOLS = /^\.git(?:\/|$)|(?:^|\/)\.(?:codex|kiro|agents?)(?:\/|$)/iu;
 export const fileAt = (manifest, rules = [], outside = "core/") => {
   if (manifest === null) return FILE;
-  const at = progressOf(manifest), plain = path.posix.normalize(String(at).replace(/\\/gu, "/"));
-  return inProject(at) && /\.md$/iu.test(plain) && !ruleByName(plain) && !TOOLS.test(folded(plain)) && !folded(plain).startsWith(folded(outside)) && !rules.some(r => folded(r) === folded(plain)) ? plain : null;
+  const at = progressOf(manifest),
+    plain = path.posix.normalize(String(at).replace(/\\/gu, "/"));
+  return inProject(at) &&
+    /\.md$/iu.test(plain) &&
+    !ruleByName(plain) &&
+    !TOOLS.test(folded(plain)) &&
+    !folded(plain).startsWith(folded(outside)) &&
+    !rules.some((r) => folded(r) === folded(plain))
+    ? plain
+    : null;
 };
 // Whether any part of a path inside the project is a link, which --clear's write would follow, to a protected file
 // inside the project as readily as to one outside it.
-const linked = file => file.split("/").some((_, i, parts) => { try { return fs.lstatSync(parts.slice(0, i + 1).join("/")).isSymbolicLink(); } catch { return false; } });
+const linked = (file) =>
+  file.split("/").some((_, i, parts) => {
+    try {
+      return fs.lstatSync(parts.slice(0, i + 1).join("/")).isSymbolicLink();
+    } catch {
+      return false;
+    }
+  });
 // The rule files the project's SECURITY.md adds, and its tools' own; none where it names none.
-const ownRules = () => { try { return ruleFiles(undefined, undefined, { tools: true }); } catch { return []; } };
+const ownRules = () => {
+  try {
+    return ruleFiles(undefined, undefined, { tools: true });
+  } catch {
+    return [];
+  }
+};
 // The path of the project's copy of the core this runs from (core/, or the folder the manifest's `Core:` line names,
 // as core-path.mjs reads it), or "" where it runs from the core itself: this file must lie at <that path>scripts/, and
 // the core's own scripts/ is no folder a `Core:` line can name.
-const inCopy = () => { const core = copyOf(); return path.relative(process.cwd(), fileURLToPath(import.meta.url)).replace(/\\/gu, "/") === `${core}scripts/queue.mjs` ? core : ""; };
+const inCopy = () => {
+  const core = copyOf();
+  return path.relative(process.cwd(), fileURLToPath(import.meta.url)).replace(/\\/gu, "/") ===
+    `${core}scripts/queue.mjs`
+    ? core
+    : "";
+};
 
 // Why the progress file where the command runs cannot be read, with its mend, or null.
 export function unplaced(copy, file) {
   const out = file !== null && linked(file);
-  if (!copy && out) return own`FAIL: ${FILE} is reached through a link. Mend: make ${FILE} a plain file at the repository's root, the queue's lines in it`;
-  if (file === null || out) return own`FAIL: the progress file core-manifest.md names is no plain Markdown file inside the project (outside .git, the core's copy and any library that carries it, no protected file, reached through no link). Mend: name the progress file in the manifest's row *progress file* as a path such as docs/PROGRESS.md`;
-  if (fs.existsSync(file) && fs.statSync(file).size > LARGEST) return own`FAIL: ${file} is ${fs.statSync(file).size} bytes, past the ${LARGEST} the reader takes. Mend: take out the lines of finished work and any notes, which belong in the pull requests' descriptions`;
+  if (!copy && out)
+    return own`FAIL: ${FILE} is reached through a link. Mend: make ${FILE} a plain file at the repository's root, the queue's lines in it`;
+  if (file === null || out)
+    return own`FAIL: the progress file core-manifest.md names is no plain Markdown file inside the project (outside .git, the core's copy and any library that carries it, no protected file, reached through no link). Mend: name the progress file in the manifest's row *progress file* as a path such as docs/PROGRESS.md`;
+  if (fs.existsSync(file) && fs.statSync(file).size > LARGEST)
+    return own`FAIL: ${file} is ${fs.statSync(file).size} bytes, past the ${LARGEST} the reader takes. Mend: take out the lines of finished work and any notes, which belong in the pull requests' descriptions`;
   return null;
 }
 
@@ -257,18 +451,36 @@ export function unplaced(copy, file) {
 export function placed(copy = inCopy()) {
   const manifest = !copy ? null : manifestText("core-manifest.md");
   // (never inside the copy, nor inside the library that carries it, whose files are its own repository's)
-  const file = copy ? fileAt(manifest ?? "", ownRules(), readCore(manifest ?? "").library ?? copy) : FILE, fail = unplaced(copy, file);
+  const file = copy
+      ? fileAt(manifest ?? "", ownRules(), readCore(manifest ?? "").library ?? copy)
+      : FILE,
+    fail = unplaced(copy, file);
   if (fail) return { fail };
   const origin = gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout;
-  const repo = aRepository(process.env.GITHUB_REPOSITORY) ? process.env.GITHUB_REPOSITORY : repoOf(origin) ?? (copy ? null : CORE);
-  if (repo === null) return { fail: own`FAIL: which repository on GitHub this is cannot be told: its origin is no address on github.com. Mend: set GITHUB_REPOSITORY to its owner/name, and run it again` };
+  const repo = aRepository(process.env.GITHUB_REPOSITORY)
+    ? process.env.GITHUB_REPOSITORY
+    : (repoOf(origin) ?? (copy ? null : CORE));
+  if (repo === null)
+    return {
+      fail: own`FAIL: which repository on GitHub this is cannot be told: its origin is no address on github.com. Mend: set GITHUB_REPOSITORY to its owner/name, and run it again`,
+    };
   return { copy, file, repo };
 }
 
 function main([flag]) {
   const at = placed();
-  if (at.fail) { console.error(at.fail); return 1; }
-  const { status, out } = command(flag, { file: at.file, project: at.copy, read: () => ownText(at.file, { bound: LARGEST }), write: text => fs.writeFileSync(at.file, text), closed: () => statesOf(at.repo), confirm: n => closedAt(at.repo, n) });
+  if (at.fail) {
+    console.error(at.fail);
+    return 1;
+  }
+  const { status, out } = command(flag, {
+    file: at.file,
+    project: at.copy,
+    read: () => ownText(at.file, { bound: LARGEST }),
+    write: (text) => fs.writeFileSync(at.file, text),
+    closed: () => statesOf(at.repo),
+    confirm: (n) => closedAt(at.repo, n),
+  });
   (status ? console.error : console.log)(out);
   return status;
 }

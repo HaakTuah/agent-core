@@ -17,27 +17,53 @@ const SHA = /^[0-9a-f]{40}$/u;
  *  7", "its note's row"), so that line is built alone and read apart from the issue's other lines: one line of at most
  *  160 characters, no control character, line or paragraph separator, character of format (a mark that turns a
  *  text's direction, a tag) or one ignored by default (a variation selector, a filler), no space at either end, not opening with "-" (an option), holding a letter or a digit. */
-export const partFit = p => typeof p === "string" && p.length <= 160 && /[A-Za-z0-9]/u.test(p)
-  && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u.test(p) && p === p.trim() && !p.startsWith("-");
+export const partFit = (p) =>
+  typeof p === "string" &&
+  p.length <= 160 &&
+  /[A-Za-z0-9]/u.test(p) &&
+  !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u.test(p) &&
+  p === p.trim() &&
+  !p.startsWith("-");
 // (a part as it stands in an id, a branch and a folder: its words, lower case, a hyphen for the rest, cut at 40, and
 // the first 8 of its SHA-256, so two parts never share one: "items-1-to-3-5-to-7-0c1f2a9e")
-const slug = part => `${part.toLowerCase().replace(/[^a-z0-9]+/gu, "-").slice(0, 40).replace(/^-|-$/gu, "") || "part"}-${sha256(part).slice(0, 8)}`;
+const slug = (part) =>
+  `${
+    part
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gu, "-")
+      .slice(0, 40)
+      .replace(/^-|-$/gu, "") || "part"
+  }-${sha256(part).slice(0, 8)}`;
 /** The SHA-256 of a text, as a record names its brief by. */
-export const sha256 = text => crypto.createHash("sha256").update(text).digest("hex");
+export const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
 const SHA256 = /^[0-9a-f]{64}$/u;
 
 /** replay.json: what the reading of a replay or a queue line's build needs; `start` the copy's start, its setup's list
  *  of changes committed on the base (replay-start.mjs's applySetup), the base itself where it changes nothing. */
-export const recordOf = r => ({ pr: r.pr ?? null, line: r.line ?? null, part: r.part ?? null, brief: r.brief ?? null, issue: r.issue, kind: r.kind ?? null, base: r.base, start: r.start ?? r.base,
-  merged: r.merged ?? null, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null, made: r.made });
+export const recordOf = (r) => ({
+  pr: r.pr ?? null,
+  line: r.line ?? null,
+  part: r.part ?? null,
+  brief: r.brief ?? null,
+  issue: r.issue,
+  kind: r.kind ?? null,
+  base: r.base,
+  start: r.start ?? r.base,
+  merged: r.merged ?? null,
+  setup: r.setup,
+  tool: r.tool,
+  model: r.model,
+  effort: r.effort ?? null,
+  made: r.made,
+});
 
 /** What names a record's build in its folder, its blind packet and its key: the pull request's number for a replay,
  *  "line-<issue>" for a queue line, with its part after it where it takes one ("line-1758-step-2-<8 of its hash>"). */
-export const idOf = r => r.pr !== null ? String(r.pr) : `line-${lineOf(r)}`;
+export const idOf = (r) => (r.pr !== null ? String(r.pr) : `line-${lineOf(r)}`);
 /** The branch a build is made on in its copy. */
-export const branchOf = r => r.pr !== null ? `replay/${r.pr}` : `line/${lineOf(r)}`;
+export const branchOf = (r) => (r.pr !== null ? `replay/${r.pr}` : `line/${lineOf(r)}`);
 // (a queue line's issue, and its part where it takes one)
-const lineOf = r => `${r.line}${r.part ? `-${slug(r.part)}` : ""}`;
+const lineOf = (r) => `${r.line}${r.part ? `-${slug(r.part)}` : ""}`;
 /** An id as idOf gives it. */
 export const ID = /^(?:[1-9]\d{0,8}|line-[1-9]\d{0,8}(?:-[a-z0-9]{1,40}){0,41})$/u;
 
@@ -53,18 +79,38 @@ export function recordFrom(raw) {
   const kind = kindOf(r);
   if (!kind || !builtBy(r) || !marked(r)) return null;
   const replay = kind === "replay";
-  return { pr: replay ? r.pr : null, line: replay ? null : r.line, part: replay ? null : r.part ?? null, brief: r.brief ?? null, base: r.base, start: r.start ?? r.base,
-    merged: replay ? r.merged : null, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null };
+  return {
+    pr: replay ? r.pr : null,
+    line: replay ? null : r.line,
+    part: replay ? null : (r.part ?? null),
+    brief: r.brief ?? null,
+    base: r.base,
+    start: r.start ?? r.base,
+    merged: replay ? r.merged : null,
+    setup: r.setup,
+    tool: r.tool,
+    model: r.model,
+    effort: r.effort ?? null,
+  };
 }
 // (its start a whole commit name or none, and its brief a SHA-256 or none)
-const marked = r => (none(r.start) || is(SHA, r.start)) && (none(r.brief) || is(SHA256, r.brief));
-const number = n => Number.isSafeInteger(n) && NUMBER.test(String(n));
-const none = v => v === null || v === undefined;
+const marked = (r) => (none(r.start) || is(SHA, r.start)) && (none(r.brief) || is(SHA256, r.brief));
+const number = (n) => Number.isSafeInteger(n) && NUMBER.test(String(n));
+const none = (v) => v === null || v === undefined;
 // (a record's kind: "replay", "line", or null where it is neither whole)
-const kindOf = r => number(r.pr) && is(SHA, r.merged) && none(r.line) && none(r.part) ? "replay"
-  : number(r.line) && none(r.pr) && none(r.merged) && (none(r.part) || partFit(r.part)) ? "line" : null;
+const kindOf = (r) =>
+  number(r.pr) && is(SHA, r.merged) && none(r.line) && none(r.part)
+    ? "replay"
+    : number(r.line) && none(r.pr) && none(r.merged) && (none(r.part) || partFit(r.part))
+      ? "line"
+      : null;
 // (its base, setup, tool, model and effort each of its shape)
-const builtBy = r => is(SHA, r.base) && is(SETUPS, r.setup) && is(WORD, r.tool) && is(WORD, r.model) && (none(r.effort) || is(WORD, r.effort));
+const builtBy = (r) =>
+  is(SHA, r.base) &&
+  is(SETUPS, r.setup) &&
+  is(WORD, r.tool) &&
+  is(WORD, r.model) &&
+  (none(r.effort) || is(WORD, r.effort));
 
 const LETTER = /^[U-Z]$/u;
 
@@ -73,7 +119,9 @@ const LETTER = /^[U-Z]$/u;
 export function keyFrom(raw) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const entries = Object.entries(raw);
-  const fine = entries.length > 0 && entries.every(([l, label]) => LETTER.test(l) && (label === "merged" || is(SETUPS, label)))
-    && new Set(entries.map(([, label]) => label)).size === entries.length;
+  const fine =
+    entries.length > 0 &&
+    entries.every(([l, label]) => LETTER.test(l) && (label === "merged" || is(SETUPS, label))) &&
+    new Set(entries.map(([, label]) => label)).size === entries.length;
   return fine ? Object.fromEntries(entries) : null;
 }

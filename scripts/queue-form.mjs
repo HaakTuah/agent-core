@@ -9,17 +9,25 @@ import { own } from "./own-mend.mjs";
 // note, which the file never holds). A cell is split at each "|", as queue.mjs's reader splits it, so a "|" inside a
 // cell makes a cell more and is read as out of form; each pattern reads a line in one pass, whatever it holds
 // (SECURITY.md, rule 5).
-const cellsOf = row => row.trim().replace(/^\|/u, "").replace(/\|$/u, "").split("|");
+const cellsOf = (row) => row.trim().replace(/^\|/u, "").replace(/\|$/u, "").split("|");
 export function unformed(text) {
-  const all = String(text ?? "").split("\n").map(l => l.replace(/\r$/u, "")), out = [];
+  const all = String(text ?? "")
+      .split("\n")
+      .map((l) => l.replace(/\r$/u, "")),
+    out = [];
   for (let at = 0; at < all.length; at++) {
     if (!/^\s*\|/u.test(all[at]) || (at > 0 && /^\s*\|/u.test(all[at - 1]))) continue;
     // (rows under no header and its line of dashes are no table, each read for its issue alone)
-    const table = /^\s*\|/u.test(all[at + 1] ?? "") && cellsOf(all[at + 1]).every(c => /^:?-+:?$/u.test(c.trim())), width = table ? cellsOf(all[at]).length : Infinity;
+    const table =
+        /^\s*\|/u.test(all[at + 1] ?? "") &&
+        cellsOf(all[at + 1]).every((c) => /^:?-+:?$/u.test(c.trim())),
+      width = table ? cellsOf(all[at]).length : Infinity;
     for (at += table ? 2 : 0; at < all.length && /^\s*\|/u.test(all[at]); at++) {
-      const cells = cellsOf(all[at]), row = all[at].trim();
+      const cells = cellsOf(all[at]),
+        row = all[at].trim();
       if (!/^\s*#\d/u.test(cells[0])) out.push({ text: row, why: "names no issue first" });
-      else if (cells.length > width) out.push({ text: row, why: `holds ${cells.length} cells, its table's header ${width}` });
+      else if (cells.length > width)
+        out.push({ text: row, why: `holds ${cells.length} cells, its table's header ${width}` });
     }
   }
   return out;
@@ -27,11 +35,23 @@ export function unformed(text) {
 
 // Each such row's failure, with its mend: the first SHOWN rows, each cut to CUT characters with its control characters
 // written out (\u0007), then a count of the rest, so a hostile queue prints a few lines whatever it holds.
-export const SHOWN = 20, CUT = 120;
-const shown = text => [...text.slice(0, CUT)].map(c => /[\p{Cc}\p{Cf}]/u.test(c) ? `\\u${c.codePointAt(0).toString(16).padStart(4, "0")}` : c).join("") + (text.length > CUT ? " ..." : "");
+export const SHOWN = 20,
+  CUT = 120;
+const shown = (text) =>
+  [...text.slice(0, CUT)]
+    .map((c) =>
+      /[\p{Cc}\p{Cf}]/u.test(c) ? `\\u${c.codePointAt(0).toString(16).padStart(4, "0")}` : c,
+    )
+    .join("") + (text.length > CUT ? " ..." : "");
 export function formFails(FILE, text) {
-  const rows = unformed(text), mend = own`Mend: give each line of ${FILE} its issue first as "#n" and its three cells, issue, who builds it and what it waits on, with no "|" inside a cell, and put any note in the description of the line's pull request (AGENTS.md, "The file holds no note")`;
-  const out = rows.slice(0, SHOWN).map(r => `FAIL: ${FILE} holds a row that ${r.why}: ${shown(r.text)}. ${mend}`);
-  if (rows.length > SHOWN) out.push(`FAIL: ${FILE} holds ${rows.length - SHOWN} more rows out of their form, not shown. ${mend}`);
+  const rows = unformed(text),
+    mend = own`Mend: give each line of ${FILE} its issue first as "#n" and its three cells, issue, who builds it and what it waits on, with no "|" inside a cell, and put any note in the description of the line's pull request (AGENTS.md, "The file holds no note")`;
+  const out = rows
+    .slice(0, SHOWN)
+    .map((r) => `FAIL: ${FILE} holds a row that ${r.why}: ${shown(r.text)}. ${mend}`);
+  if (rows.length > SHOWN)
+    out.push(
+      `FAIL: ${FILE} holds ${rows.length - SHOWN} more rows out of their form, not shown. ${mend}`,
+    );
   return out;
 }

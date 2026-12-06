@@ -18,10 +18,20 @@ export default {
   // (whether the core at a commit, read by `git` with its arguments, lacked a module the core has now: a sync of that
   // commit's release leaves this step to a session)
   grew: (sha, git) => {
-    const had = git(["ls-tree", "--name-only", sha, ...MODULES.map(d => `${d}/`)]).split("\n").map(f => path.basename(f));
-    return moduleNames(HOME).some(n => !had.includes(n));
+    const had = git(["ls-tree", "--name-only", sha, ...MODULES.map((d) => `${d}/`)])
+      .split("\n")
+      .map((f) => path.basename(f));
+    return moduleNames(HOME).some((n) => !had.includes(n));
   },
-  stage: dir => write(dir, "core-manifest.md", notTakenWithout(read(dir, "core-manifest.md"), "game-design.md")),
+  stage: (dir) =>
+    write(
+      dir,
+      "core-manifest.md",
+      notTakenWithout(read(dir, "core-manifest.md"), "game-design.md"),
+    ),
   // (and the modules its writer took by choice, which step 820 asks of the owner, confirmed as that step's mend words it)
-  mend: dir => { step.write(project(dir), new Set()); confirm.mend(dir); },
+  mend: (dir) => {
+    step.write(project(dir), new Set());
+    confirm.mend(dir);
+  },
 };

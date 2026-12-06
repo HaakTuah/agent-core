@@ -29,10 +29,23 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
  *  the detail under a failure; `done(what)` prints how many failed, or the count of assertions on `what`, and sets the
  *  exit code. */
 export function tally() {
-  let failed = 0, count = 0;
+  let failed = 0,
+    count = 0;
   return {
-    ok: (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 800).replace(/\n/g, "\n     ")}`}`); } },
-    done: what => { console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on ${what}`); process.exitCode = failed ? 1 : 0; },
+    ok: (cond, what, detail = "") => {
+      count++;
+      if (cond) console.log(`ok   ${what}`);
+      else {
+        failed++;
+        console.error(
+          `FAIL ${what}${detail && `\n     ${String(detail).slice(0, 800).replace(/\n/g, "\n     ")}`}`,
+        );
+      }
+    },
+    done: (what) => {
+      console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on ${what}`);
+      process.exitCode = failed ? 1 : 0;
+    },
   };
 }
 
@@ -41,7 +54,14 @@ export const OWNER = ".scratch-owner";
 const owner = () => `${os.hostname()}:${process.pid}`;
 
 // (only "no such process" is gone: one that may not be signalled, EPERM, or a pid of no valid form, counts as alive)
-const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== "ESRCH"; } };
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code !== "ESRCH";
+  }
+};
 
 let swept = false;
 const made = new Set();
@@ -53,9 +73,15 @@ const made = new Set();
 function sweep() {
   if (swept) return;
   swept = true;
-  const base = os.tmpdir(), me = process.getuid?.(), host = os.hostname();
+  const base = os.tmpdir(),
+    me = process.getuid?.(),
+    host = os.hostname();
   let names = [];
-  try { names = fs.readdirSync(base); } catch { /* (nothing to read) */ }
+  try {
+    names = fs.readdirSync(base);
+  } catch {
+    /* (nothing to read) */
+  }
   for (const name of names) {
     const dir = path.join(base, name);
     try {
@@ -64,10 +90,13 @@ function sweep() {
       const mark = path.join(dir, OWNER);
       if (me !== undefined && fs.lstatSync(mark).uid !== me) continue;
       // (the mark itself, no link, of at most 300 bytes)
-      const [, from, pid] = /^(.*):(\d+)$/.exec(ownText(mark, { root: dir, bound: 300, linked: false }) ?? "") ?? [];
+      const [, from, pid] =
+        /^(.*):(\d+)$/.exec(ownText(mark, { root: dir, bound: 300, linked: false }) ?? "") ?? [];
       if (from !== host || !(Number(pid) > 0) || alive(Number(pid))) continue;
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    } catch { /* (not one of ours, already gone, or held a moment longer: left to the next start) */ }
+    } catch {
+      /* (not one of ours, already gone, or held a moment longer: left to the next start) */
+    }
   }
 }
 
@@ -79,10 +108,17 @@ export function scratchDir(prefix) {
   fs.writeFileSync(path.join(tmp, OWNER), owner());
   made.add(tmp);
   // (one listener for all of a process's folders: a test that makes one for each of its cases would pass Node's limit of ten)
-  if (made.size === 1) process.on("exit", () => {
-    // (a program a test started may hold a file a moment longer, on Windows: tried again, and never the test's failure)
-    for (const dir of made) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* (left to the system's own cleaning) */ } }
-  });
+  if (made.size === 1)
+    process.on("exit", () => {
+      // (a program a test started may hold a file a moment longer, on Windows: tried again, and never the test's failure)
+      for (const dir of made) {
+        try {
+          fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        } catch {
+          /* (left to the system's own cleaning) */
+        }
+      }
+    });
   return tmp;
 }
 
@@ -91,7 +127,9 @@ export function scratchDir(prefix) {
  *  system does. Null on Windows, which reads a `..` by its spelling; else the file it leads to. */
 export function linkedAway(dir, at) {
   if (process.platform === "win32") return null;
-  const away = scratchDir("linked-away-"), name = path.basename(at), from = path.dirname(path.join(dir, at));
+  const away = scratchDir("linked-away-"),
+    name = path.basename(at),
+    from = path.dirname(path.join(dir, at));
   fs.mkdirSync(path.join(away, "deep"));
   fs.writeFileSync(path.join(away, name), "away\n");
   fs.mkdirSync(from, { recursive: true });
@@ -105,11 +143,15 @@ export function linkedAway(dir, at) {
  *  import needs no list changed. */
 export function loadedBy(file) {
   const seen = new Set();
-  const walk = f => {
+  const walk = (f) => {
     if (seen.has(f)) return;
     seen.add(f);
-    const code = coreText(`scripts/${f}`).split("\n").filter(l => !/^\s*(\/\/|\/?\*)/u.test(l)).join("\n");
-    for (const m of code.matchAll(/(?:\bfrom|\bimport(?:\s*\()?)\s*"\.\/([\w.-]+\.mjs)"/gu)) walk(m[1]);
+    const code = coreText(`scripts/${f}`)
+      .split("\n")
+      .filter((l) => !/^\s*(\/\/|\/?\*)/u.test(l))
+      .join("\n");
+    for (const m of code.matchAll(/(?:\bfrom|\bimport(?:\s*\()?)\s*"\.\/([\w.-]+\.mjs)"/gu))
+      walk(m[1]);
   };
   walk(file);
   return [...seen];
@@ -118,7 +160,12 @@ export function loadedBy(file) {
 /** What the module code `code` prints, run in a process of its own from `cwd`, stopped past `seconds`; null where it
  *  failed or was stopped. For a test of a call that may never end. */
 export function inTime(code, { cwd, seconds = 30 } = {}) {
-  const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { cwd, encoding: "utf8", timeout: seconds * 1000, killSignal: "SIGKILL" });
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], {
+    cwd,
+    encoding: "utf8",
+    timeout: seconds * 1000,
+    killSignal: "SIGKILL",
+  });
   return r.error || r.status !== 0 ? null : r.stdout;
 }
 
@@ -143,8 +190,19 @@ export function projectOf({ own = false } = {}) {
 // test process, named by CORE_HOST_ANSWERS in its environment and so in every run's. `dir` given, its answer is set.
 let answers = null;
 export function hostSays(dir, isPrivate) {
-  if (!answers) { answers = path.join(scratchDir("host-answers-"), "answers.json"); fs.writeFileSync(answers, "{}"); process.env.CORE_HOST_ANSWERS = answers; }
-  if (dir) fs.writeFileSync(answers, JSON.stringify({ ...parseBounded(readOwn(answers, { root: path.dirname(answers) })), [dir]: { private: !!isPrivate } }));
+  if (!answers) {
+    answers = path.join(scratchDir("host-answers-"), "answers.json");
+    fs.writeFileSync(answers, "{}");
+    process.env.CORE_HOST_ANSWERS = answers;
+  }
+  if (dir)
+    fs.writeFileSync(
+      answers,
+      JSON.stringify({
+        ...parseBounded(readOwn(answers, { root: path.dirname(answers) })),
+        [dir]: { private: !!isPrivate },
+      }),
+    );
   return answers;
 }
 
@@ -154,7 +212,12 @@ export function hostSays(dir, isPrivate) {
 const ADDRESS = `0+t@${["users", "noreply", "github", "com"].join(".")}`;
 
 /** A copy of `env` without the variables that point git at another repository, so a call sees only what a test sets itself. */
-export const withoutGitVars = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
+export const withoutGitVars = (env = process.env) =>
+  Object.fromEntries(
+    Object.entries(env).filter(
+      ([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name),
+    ),
+  );
 
 // `prefix` names the temporary folder. It gives: `tmp`, that folder; `env`, the environment of every call; `git(dir,
 // ...args)` and `run(dir, ...args)`, git and Node run in a folder (run: the script and its arguments, giving its exit
@@ -166,19 +229,48 @@ export function scratch(prefix) {
   hostSays();
   const tmp = scratchDir(prefix);
   const env = withoutGitVars();
-  Object.assign(env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: ADDRESS, GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" });
-  const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  const run = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
+  Object.assign(env, {
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: ADDRESS,
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: ADDRESS,
+    GIT_CONFIG_GLOBAL: path.join(tmp, "none"),
+    GIT_CONFIG_NOSYSTEM: "1",
+  });
+  const git = (dir, ...args) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  const run = (dir, ...args) => {
+    const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" });
+    return { status: r.status, out: r.stdout + r.stderr };
+  };
   const core = path.join(tmp, "the-core");
-  fs.cpSync(root, core, { recursive: true, filter: src => path.basename(src) !== ".git" && path.basename(src) !== "node_modules" });
+  fs.cpSync(root, core, {
+    recursive: true,
+    filter: (src) => path.basename(src) !== ".git" && path.basename(src) !== "node_modules",
+  });
   git(core, "init", "-q", "-b", "main");
   git(core, "add", "-A");
   git(core, "commit", "-q", "-m", "the core as it stands");
   const pin = git(core, "rev-parse", "HEAD");
   const script = path.join(core, "scripts", "init.mjs");
-  const fresh = name => { const dir = path.join(tmp, name); fs.mkdirSync(dir); git(dir, "init", "-q", "-b", "main"); hostSays(dir, false); return dir; };
+  const fresh = (name) => {
+    const dir = path.join(tmp, name);
+    fs.mkdirSync(dir);
+    git(dir, "init", "-q", "-b", "main");
+    hostSays(dir, false);
+    return dir;
+  };
   // (with --no-verdict: the copy's verdict, attached.mjs, is read where a test asks it, not after every kit's run)
-  const project = (name, ...args) => { const dir = fresh(name); hostSays(dir, args.includes("--private")); return { dir, ...run(dir, script, ...args, "--no-verdict") }; };
+  const project = (name, ...args) => {
+    const dir = fresh(name);
+    hostSays(dir, args.includes("--private"));
+    return { dir, ...run(dir, script, ...args, "--no-verdict") };
+  };
   return { tmp, env, git, run, core, pin, script, fresh, project };
 }
 
@@ -189,7 +281,11 @@ export function scratch(prefix) {
  *  elsewhere none, and the installs ask the registry. `env` is what npm is run with to find the cache; by default this process's. */
 export function npmCacheCopy(tmp, env = process.env) {
   if (!process.env.CORE_OFFLINE) return null; // (the copy is made only where the network is cut off, scripts/offline.sh: elsewhere a cache may be gigabytes, and the registry answers)
-  const r = spawnSync("npm", ["config", "get", "cache"], { env, encoding: "utf8", shell: process.platform === "win32" });
+  const r = spawnSync("npm", ["config", "get", "cache"], {
+    env,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  });
   const dir = r.status === 0 ? r.stdout.trim() : "";
   if (!dir || !fs.existsSync(dir)) return null;
   const copy = path.join(tmp, "npm-cache");
@@ -204,26 +300,42 @@ export function npmCacheCopy(tmp, env = process.env) {
  *  as it did. The settings are the wrapper's, set where npm starts, so npm-once.mjs, which the licence scan passes
  *  over, passes on the environment it was given as before (#772). */
 export function npmWithCache(tmp, env = process.env) {
-  const windows = process.platform === "win32", program = `npm${windows ? ".cmd" : ""}`;
+  const windows = process.platform === "win32",
+    program = `npm${windows ? ".cmd" : ""}`;
   const real = machineNpm(env);
   const cache = real && npmCacheCopy(tmp, env);
   if (!cache) return undefined;
-  const dir = path.join(tmp, "npm-cached"), wrapper = path.join(dir, program);
+  const dir = path.join(tmp, "npm-cached"),
+    wrapper = path.join(dir, program);
   fs.mkdirSync(dir);
-  if (windows) fs.writeFileSync(wrapper, `@set "npm_config_cache=${cache}"\r\n@set "npm_config_prefer_offline=true"\r\n@set "npm_config_fetch_retries=0"\r\n@call "${real}" %*\r\n`);
-  else fs.writeFileSync(wrapper, `#!/bin/sh\nnpm_config_cache=${shWord(cache)} npm_config_prefer_offline=true npm_config_fetch_retries=0 exec ${shWord(real)} "$@"\n`, { mode: 0o755 });
+  if (windows)
+    fs.writeFileSync(
+      wrapper,
+      `@set "npm_config_cache=${cache}"\r\n@set "npm_config_prefer_offline=true"\r\n@set "npm_config_fetch_retries=0"\r\n@call "${real}" %*\r\n`,
+    );
+  else
+    fs.writeFileSync(
+      wrapper,
+      `#!/bin/sh\nnpm_config_cache=${shWord(cache)} npm_config_prefer_offline=true npm_config_fetch_retries=0 exec ${shWord(real)} "$@"\n`,
+      { mode: 0o755 },
+    );
   return wrapper;
 }
 
 /** This machine's npm: the first on the PATH of `env`, by an absolute entry alone, so no folder a test starts in is
  *  searched; undefined where none is there. */
 export function machineNpm(env = process.env) {
-  const program = `npm${process.platform === "win32" ? ".cmd" : ""}`, key = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
-  return (env[key] ?? "").split(path.delimiter).filter(d => path.isAbsolute(d)).map(d => path.join(d, program)).find(f => fs.existsSync(f));
+  const program = `npm${process.platform === "win32" ? ".cmd" : ""}`,
+    key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  return (env[key] ?? "")
+    .split(path.delimiter)
+    .filter((d) => path.isAbsolute(d))
+    .map((d) => path.join(d, program))
+    .find((f) => fs.existsSync(f));
 }
 
 /** `text` as one word of a POSIX shell script, in single quotes, so nothing in it expands. */
-export const shWord = text => `'${text.replace(/'/g, "'\\''")}'`;
+export const shWord = (text) => `'${text.replace(/'/g, "'\\''")}'`;
 
 /** The lines of a stand-in for curl (a shell script on a scratch PATH) that serve Betterleaks' release from a folder: where
  *  the fetched address is one of that project's releases on github.com and CORE_ARCHIVES names a folder holding a file
@@ -240,7 +352,8 @@ case "$url" in https://github.com/betterleaks/betterleaks/releases/download/v*/*
  *  personal-terms check to fail with, naming the step; else null. A test that serves the archive from the folder asks it, so
  *  a download that failed does not show as the check's own failure to fetch it (#772). */
 export function archivesMissing() {
-  if (!process.env.CORE_OFFLINE || process.platform !== "linux" || process.arch !== "x64") return null;
+  if (!process.env.CORE_OFFLINE || process.platform !== "linux" || process.arch !== "x64")
+    return null;
   const dir = process.env.CORE_ARCHIVES;
   if (dir && fs.existsSync(dir) && fs.readdirSync(dir).length > 0) return null;
   return ownMend`Betterleaks' archive was not fetched for this run. Mend: run \`bash scripts/test-downloads.sh archives\` where the network is up and name the folder it prints in CORE_ARCHIVES (the tests workflow's step \"Betterleaks' release, its archive fetched at the check's pin for the tests of the personal-terms check\" does)`;
@@ -254,11 +367,34 @@ const slash = (p) => p.replace(/\\/g, "/");
 export function scratchEnv(theCore, tmp, { findsBare = false } = {}) {
   hostSays();
   const url = `https://github.com/${CORE}`;
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_|GITHUB_|RUNNER_|ACTIONS_|CI$|CLAUDE_|GH_|NPM_|NUGET_|DOTNET_CLI_HOME$)|^npm_|TOKEN|SECRET|PASSWORD|CREDENTIAL/i.test(name)));
-  Object.assign(env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: ADDRESS,
-    GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "file",
-    GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: `url.${slash(theCore)}.insteadOf`, GIT_CONFIG_VALUE_0: url, GIT_CONFIG_KEY_1: `url.${slash(theCore)}.insteadOf`, GIT_CONFIG_VALUE_1: `${url}.git` });
-  if (!findsBare) Object.assign(env, { GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_2: "safe.bareRepository", GIT_CONFIG_VALUE_2: "explicit" });
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) =>
+        !/^(GIT_|GITHUB_|RUNNER_|ACTIONS_|CI$|CLAUDE_|GH_|NPM_|NUGET_|DOTNET_CLI_HOME$)|^npm_|TOKEN|SECRET|PASSWORD|CREDENTIAL/i.test(
+          name,
+        ),
+    ),
+  );
+  Object.assign(env, {
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: ADDRESS,
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: ADDRESS,
+    GIT_CONFIG_GLOBAL: path.join(tmp, "none"),
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_ALLOW_PROTOCOL: "file",
+    GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_KEY_0: `url.${slash(theCore)}.insteadOf`,
+    GIT_CONFIG_VALUE_0: url,
+    GIT_CONFIG_KEY_1: `url.${slash(theCore)}.insteadOf`,
+    GIT_CONFIG_VALUE_1: `${url}.git`,
+  });
+  if (!findsBare)
+    Object.assign(env, {
+      GIT_CONFIG_COUNT: "3",
+      GIT_CONFIG_KEY_2: "safe.bareRepository",
+      GIT_CONFIG_VALUE_2: "explicit",
+    });
   return env;
 }
 
@@ -266,11 +402,16 @@ export function scratchEnv(theCore, tmp, { findsBare = false } = {}) {
  *  cloned from its address on GitHub (which the rewrite alone can reach) at the ref the step names, into its path. */
 export function checkoutStandIn(env, tmp) {
   return (w, ws) => {
-    if (String(w["persist-credentials"]) !== "false") throw new Error("a checkout that keeps the token (persist-credentials not false)");
+    if (String(w["persist-credentials"]) !== "false")
+      throw new Error("a checkout that keeps the token (persist-credentials not false)");
     if (!w.repository) return;
-    if (String(w["fetch-depth"]) !== "0") throw new Error(`the checkout of ${w.repository} without its whole history (fetch-depth not 0)`);
+    if (String(w["fetch-depth"]) !== "0")
+      throw new Error(
+        `the checkout of ${w.repository} without its whole history (fetch-depth not 0)`,
+      );
     const to = path.join(ws, w.path);
-    const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const git = (cwd, ...args) =>
+      execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     git(tmp, "clone", "-q", "--no-checkout", `https://github.com/${w.repository}`, to);
     git(to, "checkout", "-q", "--detach", w.ref);
   };
@@ -284,7 +425,9 @@ export function checkoutStandIn(env, tmp) {
  *  workflow in, with the paths of the two files. (On Windows, where Node starts no stub with no extension, a `gh.exe`
  *  beside it, Node's own program by another name, which a file preloaded by NODE_OPTIONS makes the stand-in.) */
 export function ghStandIn(env, tmp, origin) {
-  const stubs = path.join(tmp, "bin"), ghData = path.join(tmp, "gh-data.json"), ghLog = path.join(tmp, "gh-log");
+  const stubs = path.join(tmp, "bin"),
+    ghData = path.join(tmp, "gh-data.json"),
+    ghLog = path.join(tmp, "gh-log");
   fs.mkdirSync(stubs);
   const answer = `const fs = require("fs");
 const data = JSON.parse(fs.readFileSync(process.env.GH_DATA, "utf8"));
@@ -295,16 +438,41 @@ if (!found) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
 console.log(JSON.stringify(a.includes("--slurp") ? [found[1]] : found[1]));
 process.exit(0);
 `;
-  fs.writeFileSync(path.join(stubs, "gh"), `#!/usr/bin/env node\nconst a = process.argv.slice(2);\n${answer}`, { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(stubs, "gh"),
+    `#!/usr/bin/env node\nconst a = process.argv.slice(2);\n${answer}`,
+    { mode: 0o755 },
+  );
   let windows = {};
   if (process.platform === "win32") {
     const preload = path.join(stubs, "gh-stand-in.cjs");
-    fs.writeFileSync(preload, `if (require("path").basename(process.execPath).toLowerCase() === "gh.exe") {\nconst [, script, ...rest] = process.argv, a = [require("path").basename(script), ...rest];\n${answer}}\n`);
-    try { fs.linkSync(process.execPath, path.join(stubs, "gh.exe")); } catch { fs.copyFileSync(process.execPath, path.join(stubs, "gh.exe")); }
-    windows = { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --require "${preload.replace(/\\/g, "/")}"`.trim() };
+    fs.writeFileSync(
+      preload,
+      `if (require("path").basename(process.execPath).toLowerCase() === "gh.exe") {\nconst [, script, ...rest] = process.argv, a = [require("path").basename(script), ...rest];\n${answer}}\n`,
+    );
+    try {
+      fs.linkSync(process.execPath, path.join(stubs, "gh.exe"));
+    } catch {
+      fs.copyFileSync(process.execPath, path.join(stubs, "gh.exe"));
+    }
+    windows = {
+      NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --require "${preload.replace(/\\/g, "/")}"`.trim(),
+    };
   }
-  const PATHKEY = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
+  const PATHKEY = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
   const n = Number(env.GIT_CONFIG_COUNT);
-  return { ghData, ghLog, env: { ...env, ...windows, [PATHKEY]: `${stubs}${path.delimiter}${env[PATHKEY]}`, GH_DATA: ghData, GH_LOG: ghLog,
-    GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: `url.${slash(origin)}.insteadOf`, [`GIT_CONFIG_VALUE_${n}`]: "https://github.com/someone/project.git" } };
+  return {
+    ghData,
+    ghLog,
+    env: {
+      ...env,
+      ...windows,
+      [PATHKEY]: `${stubs}${path.delimiter}${env[PATHKEY]}`,
+      GH_DATA: ghData,
+      GH_LOG: ghLog,
+      GIT_CONFIG_COUNT: String(n + 1),
+      [`GIT_CONFIG_KEY_${n}`]: `url.${slash(origin)}.insteadOf`,
+      [`GIT_CONFIG_VALUE_${n}`]: "https://github.com/someone/project.git",
+    },
+  };
 }

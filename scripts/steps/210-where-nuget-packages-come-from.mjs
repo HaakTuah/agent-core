@@ -2,4 +2,8 @@
 // of their names.
 import { COST } from "../step-checks.mjs";
 
-export default { lead: "13 November 2026, where NuGet packages come from", cost: COST.check, held: "the NuGet check" };
+export default {
+  lead: "13 November 2026, where NuGet packages come from",
+  cost: COST.check,
+  held: "the NuGet check",
+};

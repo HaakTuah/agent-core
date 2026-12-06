@@ -13,15 +13,33 @@ import { parseBounded } from "./guards.mjs";
 // check off with the owner's reason (shape.mjs, offBy), which asks nothing of either.
 function shapeHeld(p) {
   if (offBy(p.manifest)) return { off: true };
-  const at = shapeAt(p.manifest), text = p.read(at);
+  const at = shapeAt(p.manifest),
+    text = p.read(at);
   const first = `write its first baseline with \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs all; fi\` and then \`node core/scripts/shape.mjs ${at} --first\` (the parser's packages, which the readers of JavaScript, TypeScript, C# and Python need, are installed only where named: #719), commit both, and name both in \`SECURITY.md\` under rule 3, among the checks on the work`;
-  if (text === null) return { none: true, mend: `Write \`${at}\` as the starter kit does (\`core/setup/template/shape.json.tmpl\`), with the project's own code under "code" and its test files under "tests", as git pathspecs; then ${first}. Until then the shape check holds the project to the starter kit's config, with each pull request's base as its baseline.` };
+  if (text === null)
+    return {
+      none: true,
+      mend: `Write \`${at}\` as the starter kit does (\`core/setup/template/shape.json.tmpl\`), with the project's own code under "code" and its test files under "tests", as git pathspecs; then ${first}. Until then the shape check holds the project to the starter kit's config, with each pull request's base as its baseline.`,
+    };
   let config;
-  try { config = parseConfig(text, at); } catch (e) { return { mend: `Mend \`${at}\`, which the shape check cannot read (${plain(String(e.message).split(". Mend: ")[0], p.root)}), as \`node core/scripts/shape.mjs\` says; then ${first}.` }; }
+  try {
+    config = parseConfig(text, at);
+  } catch (e) {
+    return {
+      mend: `Mend \`${at}\`, which the shape check cannot read (${plain(String(e.message).split(". Mend: ")[0], p.root)}), as \`node core/scripts/shape.mjs\` says; then ${first}.`,
+    };
+  }
   const baseline = p.read(config.baseline);
-  if (baseline === null) return { mend: `The shape check's config stands at \`${at}\` and its baseline does not: ${first}.` };
+  if (baseline === null)
+    return {
+      mend: `The shape check's config stands at \`${at}\` and its baseline does not: ${first}.`,
+    };
   let reads = [];
-  try { reads = parseBaseline(baseline, config.baseline, "").reads; } catch { /* (read as naming no reader: its mend writes it again) */ }
+  try {
+    reads = parseBaseline(baseline, config.baseline, "").reads;
+  } catch {
+    /* (read as naming no reader: its mend writes it again) */
+  }
   return { at, config, reads };
 }
 
@@ -30,8 +48,10 @@ const LATER_READERS = ["csharp-tree", "javascript-tree", "python-tree"];
 
 // Whether a baseline names `readers`, else the mend that writes it again.
 const readersNamed = (held, readers) => {
-  const missing = readers.filter(r => !held.reads.includes(r)).map(r => READERS[r]);
-  return missing.length ? `The shape check's baseline \`${held.config.baseline}\` was written before the check read ${missing.join(", ")}: run \`node core/scripts/shape.mjs ${held.at} --write\`, which lists what stands there and names every reader, and commit the baseline in a pull request of its own. Until then what the pull request's base held there is reported, never failed.` : null;
+  const missing = readers.filter((r) => !held.reads.includes(r)).map((r) => READERS[r]);
+  return missing.length
+    ? `The shape check's baseline \`${held.config.baseline}\` was written before the check read ${missing.join(", ")}: run \`node core/scripts/shape.mjs ${held.at} --write\`, which lists what stands there and names every reader, and commit the baseline in a pull request of its own. Until then what the pull request's base held there is reported, never failed.`
+    : null;
 };
 
 // Whether the shape check's own list is written (core-changes/projects.md, "Nothing locks a project": no old breach goes unlisted):
@@ -41,7 +61,13 @@ const readersNamed = (held, readers) => {
 export function shapeWritten(p) {
   const held = shapeHeld(p);
   if (held.off) return null;
-  return held.mend ?? readersNamed(held, Object.keys(READERS).filter(r => !LATER_READERS.includes(r)));
+  return (
+    held.mend ??
+    readersNamed(
+      held,
+      Object.keys(READERS).filter((r) => !LATER_READERS.includes(r)),
+    )
+  );
 }
 
 // Whether the shape check's baseline names `reader`, one of its readers on the parser, so that it lists what that reader
@@ -53,10 +79,15 @@ export function shapeReadsParsed(p, reader) {
   if (held.off) return null;
   if (!held.mend) return readersNamed(held, [reader]);
   if (!held.none) return null;
-  const config = parseBounded(coreText("setup/template/shape.json.tmpl")), baseline = p.read(config.baseline);
+  const config = parseBounded(coreText("setup/template/shape.json.tmpl")),
+    baseline = p.read(config.baseline);
   if (baseline === null) return null;
   let reads = [];
-  try { reads = parseBaseline(baseline, config.baseline, "").reads; } catch { /* (read as naming no reader) */ }
+  try {
+    reads = parseBaseline(baseline, config.baseline, "").reads;
+  } catch {
+    /* (read as naming no reader) */
+  }
   return readersNamed({ at: shapeAt(p.manifest), config, reads }, [reader]);
 }
 
@@ -64,5 +95,10 @@ export function shapeReadsParsed(p, reader) {
 // its own scans of paths named, which the core cannot read (#1289); none where the config cannot be read again, which
 // the step's check then says.
 export function shapeLeft(p) {
-  try { const at = shapeAt(p.manifest); return scanMend(parseConfig(p.read(at), at).baseline); } catch { return null; }
+  try {
+    const at = shapeAt(p.manifest);
+    return scanMend(parseConfig(p.read(at), at).baseline);
+  } catch {
+    return null;
+  }
 }

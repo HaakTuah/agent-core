@@ -17,7 +17,8 @@ import { own } from "./own-mend.mjs";
 // reviewer reviews before it posts: a review is what the line stands for, never the line alone. "⏎" is never typed:
 // each line stands on its own, with no quotes, as the count of reviews reads it)
 export const NEW_LINE = "⏎";
-export const form = kind => [`${kind} review: <whole SHA>`, "Blocking findings: N.", "Other findings: M."].join(NEW_LINE);
+export const form = (kind) =>
+  [`${kind} review: <whole SHA>`, "Blocking findings: N.", "Other findings: M."].join(NEW_LINE);
 const FORM = form("Security");
 const POSTS = "opens: "; // (the review line opens the comment, before any opener line: review-writers.mjs reads a body that begins with it)
 export const CHECKS = `reviewer reviews, ${POSTS}${FORM}`;
@@ -26,8 +27,15 @@ export function mendsFor(read) {
   const app = read.unread === true || (read.review !== null && typeof read.review === "object");
   // (one begun gets about 30 minutes, one not begun about 5: point 3)
   const begun = RUNNING.includes(read.review?.status);
-  return app ? { post: CHECKS, none: `wait ${begun ? "30 min for Codex's" : "5 min"}; then the fallback reviewer reviews, posts one` }
-    : { post: `your reviewer reviews, ${POSTS}${FORM}`, none: "your security reviewer reviews; with Codex's app, the fallback reviewer after 5 min" };
+  return app
+    ? {
+        post: CHECKS,
+        none: `wait ${begun ? "30 min for Codex's" : "5 min"}; then the fallback reviewer reviews, posts one`,
+      }
+    : {
+        post: `your reviewer reviews, ${POSTS}${FORM}`,
+        none: "your security reviewer reviews; with Codex's app, the fallback reviewer after 5 min",
+      };
 }
 export const CONTEXT = "security-review";
 
@@ -47,11 +55,21 @@ export const CODE_WAITS = own`code-review waits. Mend: do what the code-review s
 const POINTS = own`Mend: do what the code-review status's own mend says`;
 export function withCode(verdict, code, pure = false) {
   if (verdict === undefined || code === undefined || !verdict.done || pure) return verdict;
-  const read = code !== null && typeof code === "object" && code.sha === verdict.sha && typeof code.done === "boolean" && typeof code.why === "string";
+  const read =
+    code !== null &&
+    typeof code === "object" &&
+    code.sha === verdict.sha &&
+    typeof code.done === "boolean" &&
+    typeof code.why === "string";
   if (read && code.done) return verdict;
   if (!read) return { ...verdict, done: false, why: CODE_UNREAD };
-  const whole = `code-review waits: ${code.why}`, short = `code-review waits: ${code.why.split(/\. Mend: /u)[0]}. ${POINTS}`;
-  return { ...verdict, done: false, why: [whole, short].find((why) => why.length <= 110) ?? CODE_WAITS };
+  const whole = `code-review waits: ${code.why}`,
+    short = `code-review waits: ${code.why.split(/\. Mend: /u)[0]}. ${POINTS}`;
+  return {
+    ...verdict,
+    done: false,
+    why: [whole, short].find((why) => why.length <= 110) ?? CODE_WAITS,
+  };
 }
 
 // the commit status GitHub is given: while advisory always a pass, saying what the check would have done (context: the
@@ -60,6 +78,17 @@ export function status(verdict, advisory, url, context = CONTEXT) {
   const state = verdict.done || advisory ? "success" : "pending";
   // (where Codex's summary cannot be read, the status says so too, where the owner sees it; GitHub takes 140 characters,
   // and a prefix of about the same length either way leaves each mend room whole, advisory or not: #403)
-  const description = `${advisory ? "Advisory: " : verdict.done ? "" : "Waiting: "}${verdict.why}${verdict.warning ? "; summary unreadable" : ""}`.slice(0, 140);
-  return { state, description, context, ...(typeof url === "string" && /^https:\/\/[\w./-]{1,200}$/u.test(url) ? { target_url: url } : {}) };
+  const description =
+    `${advisory ? "Advisory: " : verdict.done ? "" : "Waiting: "}${verdict.why}${verdict.warning ? "; summary unreadable" : ""}`.slice(
+      0,
+      140,
+    );
+  return {
+    state,
+    description,
+    context,
+    ...(typeof url === "string" && /^https:\/\/[\w./-]{1,200}$/u.test(url)
+      ? { target_url: url }
+      : {}),
+  };
 }

@@ -21,7 +21,8 @@ function watch(file, args, options, status, stdout, stderr) {
   const script = scriptOf(file, args);
   if (!script) return;
   const from = options?.cwd ?? process.cwd();
-  for (const fault of faultsOf(status, `${stdout ?? ""}\n${stderr ?? ""}`, from)) said.push(`${script}: ${fault}`);
+  for (const fault of faultsOf(status, `${stdout ?? ""}\n${stderr ?? ""}`, from))
+    said.push(`${script}: ${fault}`);
 }
 
 export function spawnSync(file, args, options) {
@@ -40,10 +41,15 @@ export function execFileSync(file, args, options) {
 }
 
 // The faults the runs so far gave, each a line: what the hook below prints.
-export function runFaults() { return [...said]; }
+export function runFaults() {
+  return [...said];
+}
 
 process.on("exit", () => {
   if (!said.length) return;
-  for (const s of said) console.log(own`FAIL a run of ${s}. Mend: have the script print, on each way it fails, a line that opens "FAIL", says what is wrong and where, then the marker, "Mend" with a colon and a space after it, and what a session does, naming each script to run by its path from the folder it runs in (scripts/mend.mjs)`);
+  for (const s of said)
+    console.log(
+      own`FAIL a run of ${s}. Mend: have the script print, on each way it fails, a line that opens "FAIL", says what is wrong and where, then the marker, "Mend" with a colon and a space after it, and what a session does, naming each script to run by its path from the folder it runs in (scripts/mend.mjs)`,
+    );
   process.exitCode = 1;
 });

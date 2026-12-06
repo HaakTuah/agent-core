@@ -22,7 +22,7 @@
       "scripts/check.mjs": [
         "git(tmp, \"clone\", \"-q\", \"--bare\", \"--no-hardlinks\", p.root, bare);",
         "git(tmp, \"clone\", \"-q\", \"--no-checkout\", pathToFileURL(bare).href, ws);",
-        "try { git(tmp, \"clone\", \"-q\", \"--bare\", `https://github.com/${CORE}`, coreClone); }",
+        "git(tmp, \"clone\", \"-q\", \"--bare\", `https://github.com/${CORE}`, coreClone);",
         "git(tmp, \"clone\", \"-q\", \"--no-checkout\", pathToFileURL(bare).href, ws);"
       ],
       "scripts/scratch-core.mjs": ["git(tmp, \"clone\", \"-q\", \"--no-checkout\", `https://github.com/${w.repository}`, to);"]

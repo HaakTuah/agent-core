@@ -15,17 +15,32 @@ export const HARDENED = 2;
 const FIRED_WRONGLY = /^Fired wrongly: (.*)$/gmu; // trimmed after, so no two repeats meet
 
 // The steps a bug's text says fired wrongly, each once.
-export const wronglyIn = body => [...new Set([...String(body ?? "").matchAll(FIRED_WRONGLY)].map(m => m[1].trim()).filter(Boolean))];
+export const wronglyIn = (body) => [
+  ...new Set(
+    [...String(body ?? "").matchAll(FIRED_WRONGLY)].map((m) => m[1].trim()).filter(Boolean),
+  ),
+];
 
 // The bugs that say a check fired wrongly, from `issues` (GitHub's, labelled `bug`): those the owner's account filed
 // from `from` to `to`, counted by step: { step: count }, only the steps of `known` (the core's own), so that no name a
 // bug's text gives reaches the record.
 export function wronglyOf(issues, { from, to, owner, known }) {
-  const out = {}, a = Date.parse(from), b = Date.parse(to), own = String(owner ?? "").toLowerCase();
+  const out = {},
+    a = Date.parse(from),
+    b = Date.parse(to),
+    own = String(owner ?? "").toLowerCase();
   for (const i of issues) {
     const at = Date.parse(i.created_at);
-    if (i.pull_request || i.state_reason === "not_planned" || !own || String(i.user?.login ?? "").toLowerCase() !== own || !(at >= a && at < b)) continue;
-    for (const step of wronglyIn(i.body).filter(x => known.has(x))) out[step] = (out[step] ?? 0) + 1;
+    if (
+      i.pull_request ||
+      i.state_reason === "not_planned" ||
+      !own ||
+      String(i.user?.login ?? "").toLowerCase() !== own ||
+      !(at >= a && at < b)
+    )
+      continue;
+    for (const step of wronglyIn(i.body).filter((x) => known.has(x)))
+      out[step] = (out[step] ?? 0) + 1;
   }
   return out;
 }
@@ -36,26 +51,50 @@ export function wronglyOf(issues, { from, to, owner, known }) {
 // a step that names no script (`npm test`) has none.
 export function filesOf(step, steps) {
   const [w, name] = [step.slice(0, step.indexOf("#")), step.slice(step.indexOf("#") + 1)];
-  const run = String((steps[w] ?? []).find(x => x.name === name)?.run ?? "").replace(/\$(?:\w+|\{\{[^{}$]*\}\}|\{[^{}$\s]*\})\//gu, "");
-  return [...new Set((run.match(/(?<![\w./-])(?:\.\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|ts|py|sh|ps1|rb)\b/gu) ?? []).map(f => f.replace(/^\.\//u, "")))];
+  const run = String((steps[w] ?? []).find((x) => x.name === name)?.run ?? "").replace(
+    /\$(?:\w+|\{\{[^{}$]*\}\}|\{[^{}$\s]*\})\//gu,
+    "",
+  );
+  return [
+    ...new Set(
+      (
+        run.match(
+          /(?<![\w./-])(?:\.\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|ts|py|sh|ps1|rb)\b/gu,
+        ) ?? []
+      ).map((f) => f.replace(/^\.\//u, "")),
+    ),
+  ];
 }
 
 // The lines of a workflow's `text` each of its `steps` (in order, as parsed) spans, [first, last] from 1, or null where
 // its name is not found: from its list item's `-` to its last line before the next one at that indent or less, the
 // blank and comment lines after it left to none.
 export function stepLines(text, steps) {
-  const lines = String(text).split("\n"), indent = l => l.length - l.trimStart().length, idle = l => !l.trim() || l.trim().startsWith("#");
-  const keyAt = d => /^\s*-\s+/u.exec(lines[d])[0].length, named = new Map(), open = [];
-  const unquote = v => { // a plain, '…' or "…" scalar, a comment after it dropped
-    const t = v.trim(), d = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/u.exec(t), q = /^'((?:[^']|'')*)'\s*(?:#.*)?$/u.exec(t);
-    return d ? d[1].replace(/\\(.)/gu, "$1") : q ? q[1].replace(/''/gu, "'") : t.replace(/\s#[^]*$/u, "").trim();
+  const lines = String(text).split("\n"),
+    indent = (l) => l.length - l.trimStart().length,
+    idle = (l) => !l.trim() || l.trim().startsWith("#");
+  const keyAt = (d) => /^\s*-\s+/u.exec(lines[d])[0].length,
+    named = new Map(),
+    open = [];
+  const unquote = (v) => {
+    // a plain, '…' or "…" scalar, a comment after it dropped
+    const t = v.trim(),
+      d = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/u.exec(t),
+      q = /^'((?:[^']|'')*)'\s*(?:#.*)?$/u.exec(t);
+    return d
+      ? d[1].replace(/\\(.)/gu, "$1")
+      : q
+        ? q[1].replace(/''/gu, "'")
+        : t.replace(/\s#[^]*$/u, "").trim();
   };
-  for (let i = 0; i < lines.length; i++) { // each `name:` with the list item that holds it, in one pass
+  for (let i = 0; i < lines.length; i++) {
+    // each `name:` with the list item that holds it, in one pass
     if (idle(lines[i])) continue;
     while (open.length && indent(lines[open.at(-1)]) >= indent(lines[i])) open.pop();
     if (/^\s*-\s/u.test(lines[i])) open.push(i);
     const m = /^\s*(?:-\s+)?name:(.*)$/u.exec(lines[i]);
-    if (!m || !open.length || (open.at(-1) !== i && indent(lines[i]) !== keyAt(open.at(-1)))) continue; // a key of the item itself
+    if (!m || !open.length || (open.at(-1) !== i && indent(lines[i]) !== keyAt(open.at(-1))))
+      continue; // a key of the item itself
     if (!named.has(unquote(m[1]))) named.set(unquote(m[1]), []);
     named.get(unquote(m[1])).push([i, open.at(-1)]);
   }
@@ -82,49 +121,91 @@ export function stepLines(text, steps) {
 // head, so the two can drift), from `inline` (the pull requests' inline comments, as GitHub
 // gives them) made from `from` to `to`: { step: count }.
 export function weakOf(inline, { from, to, steps, known }) {
-  const a = Date.parse(from), b = Date.parse(to), on = new Map();
+  const a = Date.parse(from),
+    b = Date.parse(to),
+    on = new Map();
   for (const c of inline) {
-    const at = Date.parse(c.created_at), pr = /\/(\d+)$/u.exec(String(c.pull_request_url ?? ""))?.[1];
+    const at = Date.parse(c.created_at),
+      pr = /\/(\d+)$/u.exec(String(c.pull_request_url ?? ""))?.[1];
     if (!pr || !(at >= a && at < b) || codexFind(c)?.review !== "security") continue;
-    const line = Number(c.line ?? c.original_line), held = (steps[c.path] ?? []).find(x => x.lines && line >= x.lines[0] && line <= x.lines[1]);
+    const line = Number(c.line ?? c.original_line),
+      held = (steps[c.path] ?? []).find((x) => x.lines && line >= x.lines[0] && line <= x.lines[1]);
     const key = held ? `${c.path}#${held.name}` : c.path;
     if (!on.has(key)) on.set(key, new Set());
     on.get(key).add(pr);
   }
   const out = {};
   for (const step of known) {
-    const prs = new Set([step, ...filesOf(step, steps)].flatMap(f => [...(on.get(f) ?? [])]));
+    const prs = new Set([step, ...filesOf(step, steps)].flatMap((f) => [...(on.get(f) ?? [])]));
     if (prs.size) out[step] = prs.size;
   }
   return out;
 }
 
-const median = xs => { const s = [...xs].sort((x, y) => x - y); return s.length ? Math.round(s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
+const median = (xs) => {
+  const s = [...xs].sort((x, y) => x - y);
+  return s.length
+    ? Math.round(s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2)
+    : null;
+};
 
 // Each step's counts, from what the runs gave (`fired`, `ran`: pruning-read.mjs's runsRead), `wrongly` and `weak`:
 // { step: { fired, stopped, wrongly, rounds, seconds, weak } }, `stopped` the pull requests it failed on, a step none of them names left out.
 export function costs({ fired = {}, ran = {}, wrongly = {}, weak = {} }) {
   const out = {};
-  for (const step of [...new Set([...Object.keys(fired), ...Object.keys(ran), ...Object.keys(wrongly), ...Object.keys(weak)])].sort()) {
-    out[step] = { fired: fired[step] ?? 0, stopped: ran[step]?.prs?.length ?? 0, wrongly: wrongly[step] ?? 0, rounds: ran[step]?.heads.length ?? 0, seconds: median(ran[step]?.seconds ?? []), weak: weak[step] ?? 0 };
+  for (const step of [
+    ...new Set([
+      ...Object.keys(fired),
+      ...Object.keys(ran),
+      ...Object.keys(wrongly),
+      ...Object.keys(weak),
+    ]),
+  ].sort()) {
+    out[step] = {
+      fired: fired[step] ?? 0,
+      stopped: ran[step]?.prs?.length ?? 0,
+      wrongly: wrongly[step] ?? 0,
+      rounds: ran[step]?.heads.length ?? 0,
+      seconds: median(ran[step]?.seconds ?? []),
+      weak: weak[step] ?? 0,
+    };
   }
   return out;
 }
 
 // The list's lines for the checks, from the prunings `p` (oldest first, the newest last).
 export function costLines(p) {
-  const now = p.at(-1)?.checks, before = p.at(-2)?.checks ?? {};
-  if (!now) return ["- Checks: no pruning has counted their cost yet; the next `--record` does (`scripts/check-cost.mjs`)."];
-  const all = Object.values(now), listed = [];
+  const now = p.at(-1)?.checks,
+    before = p.at(-2)?.checks ?? {};
+  if (!now)
+    return [
+      "- Checks: no pruning has counted their cost yet; the next `--record` does (`scripts/check-cost.mjs`).",
+    ];
+  const all = Object.values(now),
+    listed = [];
   for (const [step, c] of Object.entries(now)) {
-    const signs = [], weak = c.weak + (before[step]?.weak ?? 0);
-    if (c.wrongly > 0 && c.wrongly > (c.stopped ?? c.fired) - c.wrongly) signs.push(`it fired wrongly on ${c.wrongly} of the ${c.stopped ?? c.fired} pull requests it stopped, more often than rightly: it is mended or goes, as a rule would`);
-    if (weak >= HARDENED) signs.push(`security reviews found it weak on ${weak} pull requests over its last two prunings: it is weighed against a maintained tool or the host's own feature that does its work`);
-    if (signs.length) listed.push(`- Check ${step}: ${signs.join("; ")}. Fired ${c.fired} on ${c.stopped ?? "?"} pull requests, wrongly ${c.wrongly}, rounds ${c.rounds}, ${c.seconds ?? "unread"} s a run where a step failed, weak on ${c.weak}.`);
+    const signs = [],
+      weak = c.weak + (before[step]?.weak ?? 0);
+    if (c.wrongly > 0 && c.wrongly > (c.stopped ?? c.fired) - c.wrongly)
+      signs.push(
+        `it fired wrongly on ${c.wrongly} of the ${c.stopped ?? c.fired} pull requests it stopped, more often than rightly: it is mended or goes, as a rule would`,
+      );
+    if (weak >= HARDENED)
+      signs.push(
+        `security reviews found it weak on ${weak} pull requests over its last two prunings: it is weighed against a maintained tool or the host's own feature that does its work`,
+      );
+    if (signs.length)
+      listed.push(
+        `- Check ${step}: ${signs.join("; ")}. Fired ${c.fired} on ${c.stopped ?? "?"} pull requests, wrongly ${c.wrongly}, rounds ${c.rounds}, ${c.seconds ?? "unread"} s a run where a step failed, weak on ${c.weak}.`,
+      );
   }
-  const sum = k => all.reduce((n, c) => n + c[k], 0);
+  const sum = (k) => all.reduce((n, c) => n + c[k], 0);
   return [
     `- Checks counted: ${all.length} steps, fired ${sum("fired")} times, wrongly ${sum("wrongly")}, over ${sum("rounds")} rounds; security finds on ${sum("weak")} (\`scripts/check-cost.mjs\`).`,
-    ...(listed.length ? listed : ["- No check listed: none fired wrongly more often than rightly or kept needing hardening."]),
+    ...(listed.length
+      ? listed
+      : [
+          "- No check listed: none fired wrongly more often than rightly or kept needing hardening.",
+        ]),
   ];
 }

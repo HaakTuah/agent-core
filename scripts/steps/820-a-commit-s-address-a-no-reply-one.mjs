@@ -2,4 +2,8 @@
 // of their names.
 import { COST } from "../step-checks.mjs";
 
-export default { lead: "23 November 2026, a commit's address a no-reply one", cost: COST.check, held: "the personal-terms check" };
+export default {
+  lead: "23 November 2026, a commit's address a no-reply one",
+  cost: COST.check,
+  held: "the personal-terms check",
+};

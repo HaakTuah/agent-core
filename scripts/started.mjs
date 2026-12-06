@@ -11,5 +11,9 @@ import { pathToFileURL } from "node:url";
 export function started(url) {
   if (!process.argv[1]) return false;
   if (pathToFileURL(process.argv[1]).href === url) return true;
-  try { return pathToFileURL(fs.realpathSync(process.argv[1])).href === url; } catch { return false; }
+  try {
+    return pathToFileURL(fs.realpathSync(process.argv[1])).href === url;
+  } catch {
+    return false;
+  }
 }

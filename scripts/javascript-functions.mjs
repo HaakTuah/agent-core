@@ -29,18 +29,23 @@ import { own as ownMend } from "./own-mend.mjs";
 // The grammar each file is read with, by its extension: TypeScript's own (where <T>x is a cast), TypeScript with JSX,
 // and JavaScript, whose grammar reads JSX wherever it stands.
 const GRAMMAR = { ".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx" };
-export const grammarOf = file => GRAMMAR[path.posix.extname(file)] ?? "javascript";
+export const grammarOf = (file) => GRAMMAR[path.posix.extname(file)] ?? "javascript";
 
 /** The functions of `src`, the text of `file`: [{ name, line, lines, depth, branches }], in the order their bodies
  *  open; null where they cannot be told. Read in the parser's thread (read, below). */
 export function javascriptFunctions(file, src) {
   if (src.length > LARGEST.javascript) return null;
-  try { return inParser(import.meta.url, "read", grammarOf(file), src); } catch (e) {
+  try {
+    return inParser(import.meta.url, "read", grammarOf(file), src);
+  } catch (e) {
     if (e?.kind === "read") return null;
     // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: #719; tested apart
     // from the message, since the mutation tool's lexer misreads a regular expression inside a template literal)
     const mended = / Mend: /u.test(e?.message ?? "");
-    if (e?.kind === "load") throw new Error(`The parser or JavaScript's grammars could not be loaded: ${mended ? e.message : ownMend`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`);
+    if (e?.kind === "load")
+      throw new Error(
+        `The parser or JavaScript's grammars could not be loaded: ${mended ? e.message : ownMend`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`,
+      );
     throw e;
   }
 }
@@ -49,7 +54,13 @@ export function javascriptFunctions(file, src) {
 export function read(parse, grammar, src) {
   const tree = parseWithin(parse, grammar, src, budgetOf(src));
   if (!tree) return null;
-  try { return tree.rootNode.hasError && !wordsAlone(tree.rootNode) ? null : walkFunctions(tree.rootNode, { functionBody, nameOf, branches, isControl }); } finally { tree.delete(); }
+  try {
+    return tree.rootNode.hasError && !wordsAlone(tree.rootNode)
+      ? null
+      : walkFunctions(tree.rootNode, { functionBody, nameOf, branches, isControl });
+  } finally {
+    tree.delete();
+  }
 }
 
 // Whether every error the grammar met under `root` is a word it does not know, nothing else: no sign in it and nothing
@@ -62,26 +73,58 @@ function wordsAlone(root) {
   while (stack.length) {
     const node = stack.pop();
     if (node.isMissing) return false;
-    if (node.isError) { if (!leavesOf(node).every(leaf => WORD.test(leaf.text))) return false; continue; }
+    if (node.isError) {
+      if (!leavesOf(node).every((leaf) => WORD.test(leaf.text))) return false;
+      continue;
+    }
     for (const c of node.children) if (c.hasError) stack.push(c);
   }
   return true;
 }
 function leavesOf(node) {
-  const out = [], stack = [node];
-  while (stack.length) { const n = stack.pop(); if (n.childCount) stack.push(...n.children); else out.push(n); }
+  const out = [],
+    stack = [node];
+  while (stack.length) {
+    const n = stack.pop();
+    if (n.childCount) stack.push(...n.children);
+    else out.push(n);
+  }
   return out;
 }
 
 // The statements whose block is a control block, and the field it stands in (null: the block among its children).
 const CONTROL = {
-  if_statement: "consequence", else_clause: null, for_statement: "body", for_in_statement: "body", while_statement: "body",
-  do_statement: "body", with_statement: "body", try_statement: "body", catch_clause: "body", finally_clause: "body",
+  if_statement: "consequence",
+  else_clause: null,
+  for_statement: "body",
+  for_in_statement: "body",
+  while_statement: "body",
+  do_statement: "body",
+  with_statement: "body",
+  try_statement: "body",
+  catch_clause: "body",
+  finally_clause: "body",
 };
-const FUNCTIONS = new Set(["function_declaration", "generator_function_declaration", "function_expression", "generator_function", "arrow_function", "method_definition"]);
-const BRANCHING = new Set(["if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement", "catch_clause", "switch_case", "ternary_expression"]);
-const OPERATORS = new Set(["&&", "||", "??"]), ASSIGNED = new Set(["&&=", "||=", "??="]);
-
+const FUNCTIONS = new Set([
+  "function_declaration",
+  "generator_function_declaration",
+  "function_expression",
+  "generator_function",
+  "arrow_function",
+  "method_definition",
+]);
+const BRANCHING = new Set([
+  "if_statement",
+  "for_statement",
+  "for_in_statement",
+  "while_statement",
+  "do_statement",
+  "catch_clause",
+  "switch_case",
+  "ternary_expression",
+]);
+const OPERATORS = new Set(["&&", "||", "??"]),
+  ASSIGNED = new Set(["&&=", "||=", "??="]);
 
 // The body in braces of a node that is a function, else null.
 function functionBody(node) {
@@ -93,7 +136,8 @@ function functionBody(node) {
 // Whether a node is a control block: a block in a control statement's place for one, or a switch statement's braces.
 function isControl(node, parent) {
   if (node.type === "switch_body") return true;
-  if (node.type !== "statement_block" || !parent || !Object.hasOwn(CONTROL, parent.type)) return false;
+  if (node.type !== "statement_block" || !parent || !Object.hasOwn(CONTROL, parent.type))
+    return false;
   const field = CONTROL[parent.type];
   return field === null || parent.childForFieldName(field)?.id === node.id;
 }
@@ -101,8 +145,10 @@ function isControl(node, parent) {
 // How many branches a node is.
 function branches(node) {
   if (BRANCHING.has(node.type)) return 1;
-  if (node.type === "binary_expression") return OPERATORS.has(node.childForFieldName("operator")?.type) ? 1 : 0;
-  if (node.type === "augmented_assignment_expression") return ASSIGNED.has(node.childForFieldName("operator")?.type) ? 1 : 0;
+  if (node.type === "binary_expression")
+    return OPERATORS.has(node.childForFieldName("operator")?.type) ? 1 : 0;
+  if (node.type === "augmented_assignment_expression")
+    return ASSIGNED.has(node.childForFieldName("operator")?.type) ? 1 : 0;
   return 0;
 }
 
@@ -133,14 +179,23 @@ function givenName(node, parent) {
   if (!parent || !Object.hasOwn(GIVEN, parent.type)) return null;
   const [value, ...names] = GIVEN[parent.type];
   if (parent.childForFieldName(value)?.id !== node.id) return null;
-  const named = names.map(f => parent.childForFieldName(f)).find(Boolean) ?? null;
+  const named = names.map((f) => parent.childForFieldName(f)).find(Boolean) ?? null;
   return named?.type === "member_expression" ? named.childForFieldName("property") : named;
 }
 
 // The name a node gives: a word as written (a private one with its #), a string's text; "(anonymous)" for anything
 // else (a computed key, a pattern, an element of an array).
 function keyName(node) {
-  if (["identifier", "property_identifier", "private_property_identifier", "shorthand_property_identifier_pattern", "type_identifier"].includes(node.type)) return node.text;
+  if (
+    [
+      "identifier",
+      "property_identifier",
+      "private_property_identifier",
+      "shorthand_property_identifier_pattern",
+      "type_identifier",
+    ].includes(node.type)
+  )
+    return node.text;
   if (node.type === "string") return node.text.slice(1, -1);
   return "(anonymous)";
 }

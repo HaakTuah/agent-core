@@ -43,25 +43,43 @@ import { own } from "./own-mend.mjs";
 import { andHidden } from "./hidden.mjs";
 
 class Refused extends Error {}
-const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
+const refuse = (what, mend) => {
+  throw new Refused(own`${what}. Mend: ${mend}`);
+};
 const PLAIN = /^[\w@+.,=-][\w@+./,=-]*$/u;
 
 const pick = ({ reach, scripts, unsure }) => ({ reach, scripts, unsure });
 // The conftest.py files git holds that the config's pathspecs leave out: pytest runs them all the same.
-const unreadConftests = texts => git(["ls-files", "-z", "--", ":(glob)**/conftest.py"]).split("\0").filter(f => f && !(f in texts));
+const unreadConftests = (texts) =>
+  git(["ls-files", "-z", "--", ":(glob)**/conftest.py"])
+    .split("\0")
+    .filter((f) => f && !(f in texts));
 
 // A file's text at the base, or null where it was not there.
 function textAt(base, file) {
-  try { return git(["show", `${base}:${file}`]); } catch { return null; }
+  try {
+    return git(["show", `${base}:${file}`]);
+  } catch {
+    return null;
+  }
 }
 
 // The paths a pull request changes against its base, renames as a path gone and a path added.
-const changedSince = base => git(["diff", "-z", "--name-only", "--no-renames", base, "HEAD"]).split("\0").filter(Boolean);
+const changedSince = (base) =>
+  git(["diff", "-z", "--name-only", "--no-renames", base, "HEAD"]).split("\0").filter(Boolean);
 
 function readFailed(file) {
   if (!file) return [];
-  const text = fs.existsSync(file) ? readOwn(file, { root: path.dirname(file) }) : refuse(`there is no file at ${file}`, "name with --failed a file of the tests that failed last time, one path a line, or leave --failed out");
-  return text.split(/\r?\n/u).map(l => l.trim()).filter(Boolean);
+  const text = fs.existsSync(file)
+    ? readOwn(file, { root: path.dirname(file) })
+    : refuse(
+        `there is no file at ${file}`,
+        "name with --failed a file of the tests that failed last time, one path a line, or leave --failed out",
+      );
+  return text
+    .split(/\r?\n/u)
+    .map((l) => l.trim())
+    .filter(Boolean);
 }
 
 function said(s, total) {
@@ -76,13 +94,36 @@ function said(s, total) {
 function options(rest, self) {
   const opts = {};
   for (let i = 0; i < rest.length; i += 2) {
-    if (!["--failed", "--env", "--passed", "--first"].includes(rest[i]) || rest[i + 1] === undefined) refuse(`the selection does not know ${rest.slice(i).join(" ")}`, `run node ${self} [<config>] [--failed <file>] [--env <NAME>] [--passed <check>] [--first on|off]`);
+    if (
+      !["--failed", "--env", "--passed", "--first"].includes(rest[i]) ||
+      rest[i + 1] === undefined
+    )
+      refuse(
+        `the selection does not know ${rest.slice(i).join(" ")}`,
+        `run node ${self} [<config>] [--failed <file>] [--env <NAME>] [--passed <check>] [--first on|off]`,
+      );
     opts[rest[i]] = rest[i + 1];
   }
-  if (opts["--env"] !== undefined && !/^[A-Z_][A-Z0-9_]*$/u.test(opts["--env"])) refuse(`--env ${JSON.stringify(opts["--env"]).slice(0, 40)} is no name of a variable`, "name it in capitals, digits and _, as RUN");
-  if (opts["--env"] !== undefined && !process.env.GITHUB_ENV) refuse("--env was given and GITHUB_ENV names no file", "run it as a step of a workflow, or leave --env out");
-  if (opts["--first"] !== undefined && !["on", "off"].includes(opts["--first"])) refuse(`--first ${JSON.stringify(opts["--first"]).slice(0, 40)} is neither on nor off`, "give --first on, or --first off where another job runs the tests on the base");
-  if (opts["--passed"] !== undefined && !/^[\w .()/-]{1,100}$/u.test(opts["--passed"])) refuse(`--passed ${JSON.stringify(opts["--passed"]).slice(0, 40)} is no name of a check`, "name the check that gates the tests on a pull request, as its job is named, such as tests");
+  if (opts["--env"] !== undefined && !/^[A-Z_][A-Z0-9_]*$/u.test(opts["--env"]))
+    refuse(
+      `--env ${JSON.stringify(opts["--env"]).slice(0, 40)} is no name of a variable`,
+      "name it in capitals, digits and _, as RUN",
+    );
+  if (opts["--env"] !== undefined && !process.env.GITHUB_ENV)
+    refuse(
+      "--env was given and GITHUB_ENV names no file",
+      "run it as a step of a workflow, or leave --env out",
+    );
+  if (opts["--first"] !== undefined && !["on", "off"].includes(opts["--first"]))
+    refuse(
+      `--first ${JSON.stringify(opts["--first"]).slice(0, 40)} is neither on nor off`,
+      "give --first on, or --first off where another job runs the tests on the base",
+    );
+  if (opts["--passed"] !== undefined && !/^[\w .()/-]{1,100}$/u.test(opts["--passed"]))
+    refuse(
+      `--passed ${JSON.stringify(opts["--passed"]).slice(0, 40)} is no name of a check`,
+      "name the check that gates the tests on a pull request, as its job is named, such as tests",
+    );
   return opts;
 }
 
@@ -90,8 +131,17 @@ function options(rest, self) {
 function baseOf() {
   const base = process.env.SELECT_BASE || "";
   let known = REVISION.test(base);
-  if (base && known) try { git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]); } catch { known = false; }
-  if (base && !known) refuse(`SELECT_BASE (${JSON.stringify(base).slice(0, 80)}) is no commit here`, "set it to the pull request's base, such as origin/main fetched first, or HEAD^1 of the merge a pull request's run checks out with two commits of history");
+  if (base && known)
+    try {
+      git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]);
+    } catch {
+      known = false;
+    }
+  if (base && !known)
+    refuse(
+      `SELECT_BASE (${JSON.stringify(base).slice(0, 80)}) is no commit here`,
+      "set it to the pull request's base, such as origin/main fetched first, or HEAD^1 of the merge a pull request's run checks out with two commits of history",
+    );
   return base;
 }
 
@@ -101,27 +151,69 @@ function configOf(at) {
   try {
     const text = ownText(notLinked(at), { linked: false });
     return text === null ? null : parseConfig(text, at);
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 // Whether anything stands at `file`, a link of either kind included, which the rules file's reader then reads as none.
-const standsAt = file => { try { fs.lstatSync(file); return true; } catch { return false; } };
+const standsAt = (file) => {
+  try {
+    fs.lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // What the change from `from` selects, or the whole suite where the files it changes, or the project's files all
 // together, are too many or too slow to read within the time rule 5 of SECURITY.md allows (hurry.mjs; #881, #962).
 function selectedFrom(from, { now, config, failed }) {
-  const changed = changedSince(from), watch = hurry({ files: new Set(changed) });
-  try { return selection({ changed, texts: now.texts, tests: now.tests, ...pick(survey(now.texts, config, now.tests, watch)), unread: unreadConftests(now.texts), failed, config, watch, before: f => textAt(from, f), copy: copyFolder(), pinned: pinMovesOnly(from, changed) }); }
-  catch (e) { if (e instanceof Late) return { all: true, why: e.message, tests: [...now.tests].sort() }; throw e; }
+  const changed = changedSince(from),
+    watch = hurry({ files: new Set(changed) });
+  try {
+    return selection({
+      changed,
+      texts: now.texts,
+      tests: now.tests,
+      ...pick(survey(now.texts, config, now.tests, watch)),
+      unread: unreadConftests(now.texts),
+      failed,
+      config,
+      watch,
+      before: (f) => textAt(from, f),
+      copy: copyFolder(),
+      pinned: pinMovesOnly(from, changed),
+    });
+  } catch (e) {
+    if (e instanceof Late) return { all: true, why: e.message, tests: [...now.tests].sort() };
+    throw e;
+  }
 }
 
 // What a run takes, { all, why, tests }: the whole suite where the config cannot be read or no base is told, what the
 // change from the base selects, or, on a push given --passed (`passed`), nothing where the merged tree passed whole.
 async function chosen({ config, at, base, passed, select, unread }) {
-  if (passed !== undefined && base) refuse("--passed was given with SELECT_BASE: a pull request's run is never skipped", "give --passed only on a push to the default branch, with SELECT_BASE empty");
-  if (unread) return { all: true, why: `${unread} stands but was not read, so where the shape check's config is cannot be told` };
-  if (!config) return { all: true, why: `the shape check's config (${at}) cannot be read, so what each test reaches cannot be told` };
+  if (passed !== undefined && base)
+    refuse(
+      "--passed was given with SELECT_BASE: a pull request's run is never skipped",
+      "give --passed only on a push to the default branch, with SELECT_BASE empty",
+    );
+  if (unread)
+    return {
+      all: true,
+      why: `${unread} stands but was not read, so where the shape check's config is cannot be told`,
+    };
+  if (!config)
+    return {
+      all: true,
+      why: `the shape check's config (${at}) cannot be read, so what each test reaches cannot be told`,
+    };
   if (base) return select(base);
-  if (passed === undefined) return { all: true, why: "no base is told (SELECT_BASE), as on main, on a schedule and before a release" };
+  if (passed === undefined)
+    return {
+      all: true,
+      why: "no base is told (SELECT_BASE), as on main, on a schedule and before a release",
+    };
   const s = await passedWhole({ check: passed, selects: () => select("HEAD^1") });
   return s.none ? { ...s, all: false, tests: [] } : s;
 }
@@ -129,31 +221,56 @@ async function chosen({ config, at, base, passed, select, unread }) {
 // The rules file's text where no config is named, "" where none stands, and `unread`, its name, where one stands but was
 // not read (the whole suite then runs: chosen).
 function rulesRead(named) {
-  const rules = named ? null : (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
+  const rules = named
+    ? null
+    : (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
   const read = rules ? manifestRead(rules, { linked: false }) : { text: "", unread: null };
   // (the core's AGENTS.md with its part in the hidden place, hidden.mjs)
-  return { text: (rules === "AGENTS.md" ? andHidden(".", rules, read.text) : read.text) ?? "", unread: read.unread ? rules : null };
+  return {
+    text: (rules === "AGENTS.md" ? andHidden(".", rules, read.text) : read.text) ?? "",
+    unread: read.unread ? rules : null,
+  };
 }
 
 async function main(argv) {
   const self = path.relative(process.cwd(), fileURLToPath(import.meta.url)).replace(/\\/gu, "/");
-  const named = argv[0] && !argv[0].startsWith("--") ? argv[0] : null, opts = options(named ? argv.slice(1) : argv, self);
+  const named = argv[0] && !argv[0].startsWith("--") ? argv[0] : null,
+    opts = options(named ? argv.slice(1) : argv, self);
   // (the core's own repository reads its slots from AGENTS.md, whatever manifest stands at its root: core-path.mjs)
   // (a regular file of at most a mebibyte, read by the manifest's reader, which here refuses a link where the manifest's
   // other readers follow one: a link that stands there, leading anywhere or nowhere, is read as no rules file, and no
   // other is looked for, and the whole suite runs; SECURITY.md, rule 5)
   const read = rulesRead(named);
-  const at = named ?? where(read.text), base = baseOf(), config = configOf(at);
-  const now = config ? standing(config) : null, failed = readFailed(opts["--failed"]);
-  const s = await chosen({ config, at, base, passed: opts["--passed"], select: from => selectedFrom(from, { now, config, failed }), unread: read.unread });
+  const at = named ?? where(read.text),
+    base = baseOf(),
+    config = configOf(at);
+  const now = config ? standing(config) : null,
+    failed = readFailed(opts["--failed"]);
+  const s = await chosen({
+    config,
+    at,
+    base,
+    passed: opts["--passed"],
+    select: (from) => selectedFrom(from, { now, config, failed }),
+    unread: read.unread,
+  });
   // (a name the variable cannot hold as one word, a space or a line's end in it, runs the whole suite: no file's name
   // sets another variable for later steps)
-  if (!s.all && s.tests.some(t => !PLAIN.test(t))) Object.assign(s, { all: true, why: "a test's file name holds what a list of names cannot (a space or a line's end)" });
+  if (!s.all && s.tests.some((t) => !PLAIN.test(t)))
+    Object.assign(s, {
+      all: true,
+      why: "a test's file name holds what a list of names cannot (a space or a line's end)",
+    });
   const lines = said(s, now ? now.tests.size : "all its");
   console.log(lines.map(asText).join("\n"));
-  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
   // (nothing selected is "none", as everything is "all": a runner given an empty list would run every test)
-  if (opts["--env"]) fs.appendFileSync(process.env.GITHUB_ENV, `${opts["--env"]}=${s.all ? "all" : s.none ? "none" : ` ${s.tests.join(" ")} `}\n`);
+  if (opts["--env"])
+    fs.appendFileSync(
+      process.env.GITHUB_ENV,
+      `${opts["--env"]}=${s.all ? "all" : s.none ? "none" : ` ${s.tests.join(" ")} `}\n`,
+    );
   if (base && opts["--first"] !== "off") await firstRun(base);
   return 0;
 }
@@ -163,12 +280,22 @@ async function main(argv) {
 async function firstRun(base) {
   const { firstRuns, report } = await import("./test-first.mjs");
   let lines;
-  try { lines = await firstRuns(".", base); }
-  catch (e) { lines = [`note the tests this pull request adds or changes were not run on its base: ${String(e?.message ?? e).slice(0, 300)}`]; }
+  try {
+    lines = await firstRuns(".", base);
+  } catch (e) {
+    lines = [
+      `note the tests this pull request adds or changes were not run on its base: ${String(e?.message ?? e).slice(0, 300)}`,
+    ];
+  }
   report(lines);
 }
 
 if (guard(import.meta.url)) {
-  try { process.exitCode = await main(process.argv.slice(2)); }
-  catch (e) { if (!(e instanceof Refused)) throw e; console.error(`FAIL: ${loggedAlone(e.message)}`); process.exitCode = 1; }
+  try {
+    process.exitCode = await main(process.argv.slice(2));
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    console.error(`FAIL: ${loggedAlone(e.message)}`);
+    process.exitCode = 1;
+  }
 }

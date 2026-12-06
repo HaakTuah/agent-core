@@ -3,4 +3,8 @@
 import { COST } from "../step-checks.mjs";
 import { lookedUp } from "../step-checks-host.mjs";
 
-export default { lead: "17 November 2026, held packages looked up again", cost: COST.read, host: lookedUp };
+export default {
+  lead: "17 November 2026, held packages looked up again",
+  cost: COST.read,
+  host: lookedUp,
+};

@@ -13,20 +13,69 @@ import { CONFIG, NO_FETCH, RUN, whole } from "./licence-npm.mjs";
 // flock /tmp/lock npm, npx cross-env A=1 npm); those that run a string as a command line (eval "npm ...", sh -c,
 // concurrently "npm run a" "npm run b", nodemon --exec "..."); and the words after which a command starts.
 const RUNNERS = new Set([
-  "sudo", "doas", "su", "runuser", "pkexec", "env", "cross-env", "cross-env-shell", "env-cmd", "dotenv", "time",
-  "nohup", "nice", "ionice", "timeout", "xargs", "parallel", "stdbuf", "unbuffer", "chronic", "flock", "watch",
-  "setsid", "taskset", "chrt", "strace", "ltrace", "valgrind", "systemd-run", "caffeinate", "script", "xvfb-run",
-  "faketime", "fakeroot", "chroot", "unshare", "nsenter", "firejail", "bwrap", "proxychains", "torsocks",
-  "dbus-run-session", "concurrently", "nodemon", "eval", "exec", "command", "builtin", "npx",
+  "sudo",
+  "doas",
+  "su",
+  "runuser",
+  "pkexec",
+  "env",
+  "cross-env",
+  "cross-env-shell",
+  "env-cmd",
+  "dotenv",
+  "time",
+  "nohup",
+  "nice",
+  "ionice",
+  "timeout",
+  "xargs",
+  "parallel",
+  "stdbuf",
+  "unbuffer",
+  "chronic",
+  "flock",
+  "watch",
+  "setsid",
+  "taskset",
+  "chrt",
+  "strace",
+  "ltrace",
+  "valgrind",
+  "systemd-run",
+  "caffeinate",
+  "script",
+  "xvfb-run",
+  "faketime",
+  "fakeroot",
+  "chroot",
+  "unshare",
+  "nsenter",
+  "firejail",
+  "bwrap",
+  "proxychains",
+  "torsocks",
+  "dbus-run-session",
+  "concurrently",
+  "nodemon",
+  "eval",
+  "exec",
+  "command",
+  "builtin",
+  "npx",
 ]);
-const STRING_RUNNERS = /^(?:-c|--command|--exec|run:|eval|concurrently|watch|cross-env-shell|parallel|su)$/u;
+const STRING_RUNNERS =
+  /^(?:-c|--command|--exec|run:|eval|concurrently|watch|cross-env-shell|parallel|su)$/u;
 const KEYWORDS = new Set(["if", "elif", "while", "until", "then", "do", "else"]);
 const SPACE = new Set([" ", "\t", "\r", "\v", "\f"]);
 
 /** Whether the word at `words[k]` runs another program: a runner (by any path), npm exec, or a variable ($SUDO). */
 function runnerAt(words, k) {
   const name = words[k].replace(/^.*[\/\\]/u, "");
-  return RUNNERS.has(name) || (name === "npm" && RUN.has(words[k + 1])) || /^\$(\w+|\{\w+\})$/u.test(name);
+  return (
+    RUNNERS.has(name) ||
+    (name === "npm" && RUN.has(words[k + 1])) ||
+    /^\$(\w+|\{\w+\})$/u.test(name)
+  );
 }
 
 /**
@@ -48,7 +97,9 @@ function opensCommand(text, k, lineStart) {
   const reach = { left: 4096 };
   while (reach.left > 0) {
     if (lineStart(k) || "({[=:,".includes(text[k - 1])) return true;
-    const before = "'\"`".includes(text[k - 1]) ? quotedBefore(text, k, reach) : wordBefore(text, k, lineStart, reach);
+    const before = "'\"`".includes(text[k - 1])
+      ? quotedBefore(text, k, reach)
+      : wordBefore(text, k, lineStart, reach);
     if ("opens" in before) return before.opens;
     k = before.from;
     while (!lineStart(k) && SPACE.has(text[k - 1]) && reach.left-- > 0) k--;
@@ -61,7 +112,8 @@ function opensCommand(text, k, lineStart) {
 function quotedBefore(text, k, reach) {
   const q = text[k - 1];
   let start = k - 1;
-  while (start > 0 && text[start - 1] !== q && text[start - 1] !== "\n" && reach.left-- > 0) start--;
+  while (start > 0 && text[start - 1] !== q && text[start - 1] !== "\n" && reach.left-- > 0)
+    start--;
   if (reach.left <= 0) return { opens: true }; // (read no further: it counts)
   return start === 0 || text[start - 1] !== q ? { opens: false } : { from: start - 1 };
 }
@@ -87,11 +139,16 @@ function wordBefore(text, k, lineStart, reach) {
 function atCommand(text, at) {
   const lineStart = (k) => k === 0 || text[k - 1] === "\n";
   const words = [];
-  let end = at, walked = 0;
+  let end = at,
+    walked = 0;
   // (past what it reads: a command if a runner stands among the words read, or each could be a runner's option or
   // value)
-  const cut = () => words.some((w, k) => runnerAt(words, k)) || words.every((w, k) => k === 0 || /^\w+=|^-/u.test(w) || /^-/u.test(words[k - 1]));
-  if (end && "/\\".includes(text[end - 1])) while (end && !lineStart(end) && /[\w.~${}\/\\-]/u.test(text[end - 1]) && walked++ < 4096) end--;
+  const cut = () =>
+    words.some((w, k) => runnerAt(words, k)) ||
+    words.every((w, k) => k === 0 || /^\w+=|^-/u.test(w) || /^-/u.test(words[k - 1]));
+  if (end && "/\\".includes(text[end - 1]))
+    while (end && !lineStart(end) && /[\w.~${}\/\\-]/u.test(text[end - 1]) && walked++ < 4096)
+      end--;
   for (;;) {
     if (words.length > 64 || walked > 4096) return cut();
     while (!lineStart(end) && SPACE.has(text[end - 1])) end--;
@@ -110,20 +167,37 @@ function atCommand(text, at) {
       if (open < 0 || text[open] !== c) return false;
       // (the word the quoted part ends, with what stands before it: PAD="x y" npm, "$SUDO" npm)
       let start = open;
-      while (!lineStart(start) && !SPACE.has(text[start - 1]) && walked++ < 4096
-        && !(";&|()[]!,'\"`".includes(text[start - 1]) || (text[start - 1] === "{" && text[start - 2] !== "$"))) start--;
+      while (
+        !lineStart(start) &&
+        !SPACE.has(text[start - 1]) &&
+        walked++ < 4096 &&
+        !(
+          ";&|()[]!,'\"`".includes(text[start - 1]) ||
+          (text[start - 1] === "{" && text[start - 2] !== "$")
+        )
+      )
+        start--;
       words.unshift(text.slice(start, end).replace(/['"`]/gu, ""));
       end = start;
       continue;
     }
     let start = end;
-    while (!lineStart(start) && !SPACE.has(text[start - 1]) && walked++ < 4096
-      && !(";&|()[]!,'\"`".includes(text[start - 1]) || (text[start - 1] === "{" && text[start - 2] !== "$"))) start--;
+    while (
+      !lineStart(start) &&
+      !SPACE.has(text[start - 1]) &&
+      walked++ < 4096 &&
+      !(
+        ";&|()[]!,'\"`".includes(text[start - 1]) ||
+        (text[start - 1] === "{" && text[start - 2] !== "$")
+      )
+    )
+      start--;
     const w = text.slice(start, end);
     end = start;
     let k = start;
     while (!lineStart(k) && SPACE.has(text[k - 1])) k--;
-    if (w === "=" || w === "run:" || KEYWORDS.has(w) || (w === "-" && lineStart(k))) return prefixes(words);
+    if (w === "=" || w === "run:" || KEYWORDS.has(w) || (w === "-" && lineStart(k)))
+      return prefixes(words);
     words.unshift(w);
   }
 }
@@ -133,14 +207,23 @@ function atCommand(text, at) {
  * blank line or one indented no deeper, joined with spaces (as YAML folds them).
  */
 function folded(text) {
-  const lines = text.split(/\r?\n/u), out = [];
+  const lines = text.split(/\r?\n/u),
+    out = [];
   for (let i = 0; i < lines.length; i++) {
     const m = /^(\s*(?:-\s+)?)[\w'"$.-]+\s*:\s*>[-+]?\d?\s*$/u.exec(lines[i]);
-    if (!m) { out.push(lines[i]); continue; }
+    if (!m) {
+      out.push(lines[i]);
+      continue;
+    }
     // (blank lines inside the block, before a line still deeper, break it into the lines YAML folds it to)
-    const key = m[1].length, start = i, block = [""];
+    const key = m[1].length,
+      start = i,
+      block = [""];
     for (let j = i + 1; j < lines.length; j++) {
-      if (!lines[j].trim()) { if (block.at(-1)) block.push(""); continue; }
+      if (!lines[j].trim()) {
+        if (block.at(-1)) block.push("");
+        continue;
+      }
       if (lines[j].search(/\S/u) <= key) break;
       block[block.length - 1] += ` ${lines[j].trim()}`;
       i = j;
@@ -153,7 +236,10 @@ function folded(text) {
 /** The strings of an array written only of string literals ("[", literals and commas, "]"), or null: read by hand. */
 function literalArray(src) {
   if (src[0] !== "[") return null;
-  const out = [], space = () => { while (/\s/u.test(src[i] ?? "")) i++; };
+  const out = [],
+    space = () => {
+      while (/\s/u.test(src[i] ?? "")) i++;
+    };
   let i = 1;
   for (;;) {
     space();
@@ -181,30 +267,71 @@ export function commands(text, code = false, literal = false) {
   // (a command runs to the next ; | && || or & that is no redirection; a redirection is read past in fetched())
   for (const m of joined.matchAll(/\b(?=(npx|npm)(\.cmd)?\b(?!['"`]\s*,))/giu)) {
     // (what stands just before it on its line, at most 64 characters: a "\0" marks a line that starts further back)
-    const cut = joined.slice(Math.max(0, m.index - 64), m.index), nl = cut.lastIndexOf("\n");
+    const cut = joined.slice(Math.max(0, m.index - 64), m.index),
+      nl = cut.lastIndexOf("\n");
     const before = nl >= 0 || m.index <= 64 ? cut.slice(nl + 1) : `\0${cut}`;
     // (a shell's check that it is there, as a statement of its own, never one whose answer is kept: $(command -v npx))
-    if (!code && /(?:^|[;&|!]|\b(?:if|elif|while|until|then|do|else))\s*(?:command\s+-v|which|type|hash)\s+$/u.test(before)) continue;
+    if (
+      !code &&
+      /(?:^|[;&|!]|\b(?:if|elif|while|until|then|do|else))\s*(?:command\s+-v|which|type|hash)\s+$/u.test(
+        before,
+      )
+    )
+      continue;
     // (where it stands as a command, it is read at most 16384 characters on, and one longer, with no end, cannot be
     // read, so it fails as such; elsewhere, as in a message, 1024 characters on are read, for a fetch it names)
-    const at = atCommand(joined, m.index), size = at ? 16384 : 1024;
-    const rest = joined.slice(m.index, m.index + size), command = (literal ? /^[^\n]*/u : /^(?:[^\n;|&]|&(?=>)|(?<=[<>])&)*/u).exec(rest)[0];
+    const at = atCommand(joined, m.index),
+      size = at ? 16384 : 1024;
+    const rest = joined.slice(m.index, m.index + size),
+      command = (literal ? /^[^\n]*/u : /^(?:[^\n;|&]|&(?=>)|(?<=[<>])&)*/u).exec(rest)[0];
     const whole = command.length < rest.length || m.index + rest.length === joined.length;
     // (the quote that opens a string it stands in goes with it, so its quotes are read in pairs: '...') // note)
-    const prev = joined[m.index - 1] ?? "", opener = prev && "'\"`".includes(prev) ? prev : "";
-    out.push(Object.assign(new String(whole || !at ? opener + command : `${m[1].toLowerCase()} install a-command-too-long-to-read`), { atCommand: at }));
+    const prev = joined[m.index - 1] ?? "",
+      opener = prev && "'\"`".includes(prev) ? prev : "";
+    out.push(
+      Object.assign(
+        new String(
+          whole || !at
+            ? opener + command
+            : `${m[1].toLowerCase()} install a-command-too-long-to-read`,
+        ),
+        { atCommand: at },
+      ),
+    );
   }
   // (an array of literal strings is read as its words; any other arguments, a variable or a spread, cannot be)
   // (in code, a string that is only npx or npm, not called with its arguments right there, is a program held in a
   // variable, which cannot be followed; in a workflow or a config, "npm" names npm, as an ecosystem or a cache)
   // (in a shell script, a variable set to only npx or npm, "$NPX -y x", is a program held in a variable too)
-  if (!code) for (const m of joined.matchAll(/^[^\S\n\r\u2028\u2029]*(?:(?:export|local|readonly|declare|typeset)(?:\s+-\w+)*\s+)?\w+=["']?(?:\S*\/)?(npx|npm)(?:\.cmd)?["']?\s*$/gimu)) out.push(`${m[1].toLowerCase()} ${m[1].toLowerCase() === "npm" ? "install " : ""}a-program-held-in-a-variable`);
-  if (code) for (const m of joined.matchAll(/['"`](?:[^'"`\s]*[/\\])?(npx|npm)(?:\.cmd)?['"`](?!\s*,)/giu)) out.push(`${m[1]} ${m[1] === "npm" ? "install " : ""}a-program-held-in-a-variable`);
-  for (const m of joined.matchAll(/['"`](?:[^'"`\s]*[/\\])?(npx|npm)(?:\.cmd)?['"`]\s*,\s*(\[[^\]]*\]?|[^\s)]*)/giu)) {
+  if (!code)
+    for (const m of joined.matchAll(
+      /^[^\S\n\r\u2028\u2029]*(?:(?:export|local|readonly|declare|typeset)(?:\s+-\w+)*\s+)?\w+=["']?(?:\S*\/)?(npx|npm)(?:\.cmd)?["']?\s*$/gimu,
+    ))
+      out.push(
+        `${m[1].toLowerCase()} ${m[1].toLowerCase() === "npm" ? "install " : ""}a-program-held-in-a-variable`,
+      );
+  if (code)
+    for (const m of joined.matchAll(/['"`](?:[^'"`\s]*[/\\])?(npx|npm)(?:\.cmd)?['"`](?!\s*,)/giu))
+      out.push(`${m[1]} ${m[1] === "npm" ? "install " : ""}a-program-held-in-a-variable`);
+  for (const m of joined.matchAll(
+    /['"`](?:[^'"`\s]*[/\\])?(npx|npm)(?:\.cmd)?['"`]\s*,\s*(\[[^\]]*\]?|[^\s)]*)/giu,
+  )) {
     const literal = literalArray(m[2]);
-    const first = /^\[\s*(?:'([^']*)'|"([^"]*)"|`([^`$]*)`)/u.exec(m[2]), command = first && (first[1] ?? first[2] ?? first[3]);
-    if (literal) out.push(Object.assign(new String([m[1], ...literal.map(whole)].join(" ")), { literal: true }));
-    else if (!(m[1] === "npm" && NO_FETCH.has(command) && !CONFIG.has(command) && !/^(audit|cache|diff|publish)$/u.test(command))) out.push(`${m[1]} ${m[1] === "npm" ? "install " : ""}its-arguments-not-written-out`); // (npm view with a variable: no fetch)
+    const first = /^\[\s*(?:'([^']*)'|"([^"]*)"|`([^`$]*)`)/u.exec(m[2]),
+      command = first && (first[1] ?? first[2] ?? first[3]);
+    if (literal)
+      out.push(
+        Object.assign(new String([m[1], ...literal.map(whole)].join(" ")), { literal: true }),
+      );
+    else if (
+      !(
+        m[1] === "npm" &&
+        NO_FETCH.has(command) &&
+        !CONFIG.has(command) &&
+        !/^(audit|cache|diff|publish)$/u.test(command)
+      )
+    )
+      out.push(`${m[1]} ${m[1] === "npm" ? "install " : ""}its-arguments-not-written-out`); // (npm view with a variable: no fetch)
   }
   return out;
 }
@@ -217,14 +344,21 @@ export function commands(text, code = false, literal = false) {
  * meets its arguments.
  */
 const COMMAND = /command|cmd|script|exec|args|^run$/iu;
-const PROSE = /^(\$?comment|about|description|summary|how|used|why|notes?|help|message|text|title|label|keywords|author|contributors|maintainers|homepage|repository|bugs|funding|licen[cs]e|url)$/iu;
+const PROSE =
+  /^(\$?comment|about|description|summary|how|used|why|notes?|help|message|text|title|label|keywords|author|contributors|maintainers|homepage|repository|bugs|funding|licen[cs]e|url)$/iu;
 // (each list joined a value at a time, never spread into one call, which a long list would overflow; the caller bounds
 // how deep a value nests, as the scan does with tooDeep, in guards.mjs)
-const add = (to, list) => { for (const x of list) to.push(x); };
-const strings = (v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
+const add = (to, list) => {
+  for (const x of list) to.push(x);
+};
+const strings = (v) =>
+  typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
 export function commandLines(v) {
   if (!v || typeof v !== "object") return typeof v === "string" ? [v] : [];
-  const programs = [], args = [], out = [], keyed = !Array.isArray(v);
+  const programs = [],
+    args = [],
+    out = [],
+    keyed = !Array.isArray(v);
   for (const [k, x] of Object.entries(v)) {
     if (keyed && PROSE.test(k)) continue;
     const command = keyed && COMMAND.test(k);
@@ -240,10 +374,17 @@ export function commandLines(v) {
 // each with any arguments beside them)
 function withArguments(programs, args, out) {
   // (a line built from an argument list is literal: no shell reads it, so "#" or ">" there is an argument)
-  const line = (words) => (args.length ? Object.assign(new String(words.join(" ")), { literal: true }) : words.join(" "));
+  const line = (words) =>
+    args.length ? Object.assign(new String(words.join(" ")), { literal: true }) : words.join(" ");
   // (an argument holding spaces is kept whole for the list's program, and also read as a command line of its own,
   // since a list may hand a shell one: ["bash", "-c", "npx -y x"])
-  const listed = args.map(whole), lines = args.filter((a) => /\s/u.test(a));
+  const listed = args.map(whole),
+    lines = args.filter((a) => /\s/u.test(a));
   if (programs.length === 1) return [line([programs[0], ...listed]), ...lines, ...out];
-  return [...programs.map((p) => line([p, ...listed])), ...(args.length ? [line(listed)] : []), ...lines, ...out];
+  return [
+    ...programs.map((p) => line([p, ...listed])),
+    ...(args.length ? [line(listed)] : []),
+    ...lines,
+    ...out,
+  ];
 }

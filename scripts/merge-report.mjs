@@ -50,19 +50,25 @@ export const COMMIT_COMMAND = COMMAND.replace(`-e "$f"'`, `-e "$f" commit'`);
 // LINE characters, whose parse alone could pass BUDGET many times over, or a line or the hook's input nested deeper
 // than DEEPEST objects and lists, is read as no JSON, as the core's scripts/guards.mjs holds every JSON the core reads
 // (written again here, since the hook runs as text and loads none of the core's files).
-export const MAX = 64 * 1024 * 1024, BUDGET = 3000, LONGEST = 10000, LINE = 4 * 1024 * 1024, DEEPEST = 200;
+export const MAX = 64 * 1024 * 1024,
+  BUDGET = 3000,
+  LONGEST = 10000,
+  LINE = 4 * 1024 * 1024,
+  DEEPEST = 200;
 // (only objects and lists are kept on its stack, a list's items read in place, so a long flat list costs one pass)
-const tooDeep = value => {
+const tooDeep = (value) => {
   const stack = value && typeof value === "object" ? [[value, 0]] : [];
   while (stack.length) {
     const [v, d] = stack.pop();
     if (d >= DEEPEST) return true;
-    for (const x of Array.isArray(v) ? v : Object.values(v)) if (x && typeof x === "object") stack.push([x, d + 1]);
+    for (const x of Array.isArray(v) ? v : Object.values(v))
+      if (x && typeof x === "object") stack.push([x, d + 1]);
   }
   return false;
 };
 
-export const WHY = `This session's record shows its pull request put on auto-merge and no check-in set since: ` +
+export const WHY =
+  `This session's record shows its pull request put on auto-merge and no check-in set since: ` +
   `the session that started you hears of the merge only at its next wake (the core's roles/builder.md, ` +
   `"A builder reports its merge when it happens"). Mend: subscribe to the pull request's activity where you can, ` +
   `else set a check-in about 10 minutes out (send_later) and set it again at each check-in until the pull request ` +
@@ -71,7 +77,8 @@ export const WHY = `This session's record shows its pull request put on auto-mer
 
 // Why a commit or push is refused once; its first sentence, which the record's refused result holds, is how the same
 // command made again is known.
-export const EDITS = `This session's record shows its pull request put on auto-merge, its head cleared: turning auto-merge ` +
+export const EDITS =
+  `This session's record shows its pull request put on auto-merge, its head cleared: turning auto-merge ` +
   `off, a commit or a push now asks a round of reviews of finished work (the core's tasks/reviews.md, point 5, ` +
   `"Cleared reviews end the edits"). Only these go on: a nit's fix that point 3 lets go unreviewed, an update from ` +
   `main, the mend of a check that failed after, or the fix of a blocking finding made on the head after it cleared, ` +
@@ -83,8 +90,16 @@ export const EDITS = `This session's record shows its pull request put on auto-m
   `answer a finding that does not block with a line saying why. Asked once.`;
 const MARK = EDITS.slice(0, EDITS.indexOf(":"));
 
-const short = name => (typeof name === "string" ? name.split("__").pop() : "");
-const words = content => (typeof content === "string" ? content : Array.isArray(content) ? content.filter(b => b?.type === "text").map(b => String(b.text ?? "")).join("\n") : "");
+const short = (name) => (typeof name === "string" ? name.split("__").pop() : "");
+const words = (content) =>
+  typeof content === "string"
+    ? content
+    : Array.isArray(content)
+      ? content
+          .filter((b) => b?.type === "text")
+          .map((b) => String(b.text ?? ""))
+          .join("\n")
+      : "";
 
 // What one command of a shell's line does to auto-merge: "on", "off", "merge", or null. gh's own (`gh pr merge
 // --auto`, `--disable-auto`, or a merge with neither), and the REST calls a cloud session makes through its proxy
@@ -93,70 +108,114 @@ const words = content => (typeof content === "string" ? content : Array.isArray(
 // open opens nothing, since a heredoc's body or a comment may hold one and the commands after it still run. A backslash
 // outside quotes takes the character after it, so an escaped quote is never where a quote starts, and a quote left open
 // is read once, not again from each escaped quote inside it, which read a long line once for each (#2086).
-const unquoted = command => command.replace(/\\[^]|"(?:\\[^]|[^"\\])*"|'[^']*'/gu, q => (q[0] === "\\" ? q : q[0] + "_".repeat(q.length - 2) + q[0]));
+const unquoted = (command) =>
+  command.replace(/\\[^]|"(?:\\[^]|[^"\\])*"|'[^']*'/gu, (q) =>
+    q[0] === "\\" ? q : q[0] + "_".repeat(q.length - 2) + q[0],
+  );
 // Of the first line of a command that holds `gh api` with a path `pulls/<n>/` after it, the last such path's end,
 // "auto_merge" or "merge", or undefined: `gh api` found once on each line, then each path after it, so no start reads
 // on to the line's end, as a pattern of both tried from each `gh api` did (#2086).
-const apiPath = command => {
+const apiPath = (command) => {
   for (const line of command.split(/[\n\r\u2028\u2029]/u)) {
     const api = /\bgh\s+api\b/u.exec(line);
-    const last = api ? [...line.slice(api.index + api[0].length).matchAll(/\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/gu)].pop() : null;
+    const last = api
+      ? [
+          ...line
+            .slice(api.index + api[0].length)
+            .matchAll(/\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/gu),
+        ].pop()
+      : null;
     if (last) return last[1];
   }
   return undefined;
 };
 function one(command) {
   // gh must be the command itself (after any `VAR=value`), not the argument of another program.
-  if (/^\s*(?:\w+=\S*\s+)*gh\s+pr\s+merge\b/u.test(unquoted(command))) return /--auto\b/u.test(unquoted(command)) ? "on" : /--disable-auto\b/u.test(unquoted(command)) ? "off" : "merge";
+  if (/^\s*(?:\w+=\S*\s+)*gh\s+pr\s+merge\b/u.test(unquoted(command)))
+    return /--auto\b/u.test(unquoted(command))
+      ? "on"
+      : /--disable-auto\b/u.test(unquoted(command))
+        ? "off"
+        : "merge";
   const at = apiPath(command);
-  const method = /(?:^|\s)(?:-X\s*|--method[=\s]\s*)["']?([A-Za-z]+)/u.exec(command)?.[1]?.toUpperCase();
+  const method = /(?:^|\s)(?:-X\s*|--method[=\s]\s*)["']?([A-Za-z]+)/u
+    .exec(command)?.[1]
+    ?.toUpperCase();
   if (!at) return null;
   if (at === "merge") return method === "PUT" ? "merge" : null;
   return method === "PUT" ? "on" : method === "DELETE" ? "off" : null;
 }
 // The command of a shell's line that does anything to auto-merge, its commands read in order (split at ;, &&, || and
 // |, and at each line's end): the last, or null.
-const piecesOf = command => {
-  const masked = unquoted(command), pieces = [];
+const piecesOf = (command) => {
+  const masked = unquoted(command),
+    pieces = [];
   let from = 0;
-  for (const m of masked.matchAll(/&&|\|\||[;|\n]/gu)) { pieces.push(command.slice(from, m.index)); from = m.index + m[0].length; }
+  for (const m of masked.matchAll(/&&|\|\||[;|\n]/gu)) {
+    pieces.push(command.slice(from, m.index));
+    from = m.index + m[0].length;
+  }
   pieces.push(command.slice(from));
   return pieces;
 };
-const acting = command => typeof command !== "string" || command.length > LONGEST ? null : piecesOf(command).filter(one).pop() ?? null;
-const shell = command => { const c = acting(command); return c && one(c); };
+const acting = (command) =>
+  typeof command !== "string" || command.length > LONGEST
+    ? null
+    : (piecesOf(command).filter(one).pop() ?? null);
+const shell = (command) => {
+  const c = acting(command);
+  return c && one(c);
+};
 // Whether a shell's line commits or pushes: one of its commands is a plain git call (after any `VAR=value`; one inside
 // brackets, or behind `env` or `command`, is not read), its options before the subcommand skipped (`-C` and `-c` with
 // the word after them), running `commit` or `push`; text inside quotes is none. Read word by word, never by a pattern
 // that can backtrack on a long line.
-const subcommand = piece => {
+const subcommand = (piece) => {
   const words = unquoted(piece).split(/\s+/u).filter(Boolean);
   let i = 0;
   while (i < words.length && /^\w+=/u.test(words[i])) i++;
   if (words[i++] !== "git") return null;
-  while (i < words.length && words[i].startsWith("-")) i += words[i] === "-C" || words[i] === "-c" ? 2 : 1;
+  while (i < words.length && words[i].startsWith("-"))
+    i += words[i] === "-C" || words[i] === "-c" ? 2 : 1;
   return words[i] ?? null;
 };
-export const commits = command => typeof command === "string" && command.length <= LONGEST && piecesOf(command).some(p => ["commit", "push"].includes(subcommand(p)));
+export const commits = (command) =>
+  typeof command === "string" &&
+  command.length <= LONGEST &&
+  piecesOf(command).some((p) => ["commit", "push"].includes(subcommand(p)));
 
 // What a call does, by its tool's name and input: "on", "off", "merge", "checkin", "subscribe", "unsubscribe", or null.
 export function kind(name, input) {
   switch (short(name)) {
-    case "enable_pr_auto_merge": return "on";
-    case "disable_pr_auto_merge": return "off";
-    case "merge_pull_request": return "merge";
-    case "send_later": return "checkin";
-    case "subscribe_pr_activity": return "subscribe";
-    case "unsubscribe_pr_activity": return "unsubscribe";
-    case "Bash": return shell(input?.command);
-    default: return null;
+    case "enable_pr_auto_merge":
+      return "on";
+    case "disable_pr_auto_merge":
+      return "off";
+    case "merge_pull_request":
+      return "merge";
+    case "send_later":
+      return "checkin";
+    case "subscribe_pr_activity":
+      return "subscribe";
+    case "unsubscribe_pr_activity":
+      return "unsubscribe";
+    case "Bash":
+      return shell(input?.command);
+    default:
+      return null;
   }
 }
 
 // The number of the pull request a call names, or null where it names none that can be read: the tool's `pullNumber`,
 // or in a shell the acting command's `pulls/<n>/` or `gh pr merge <n>`.
 export function pullOf(name, input) {
-  const n = short(name) === "Bash" ? /\/pulls\/(\d+)\/|\bgh\s+pr\s+merge\s+#?(\d+)\b/u.exec(acting(input?.command) ?? "")?.slice(1).find(Boolean) : input?.pullNumber;
+  const n =
+    short(name) === "Bash"
+      ? /\/pulls\/(\d+)\/|\bgh\s+pr\s+merge\s+#?(\d+)\b/u
+          .exec(acting(input?.command) ?? "")
+          ?.slice(1)
+          .find(Boolean)
+      : input?.pullNumber;
   return /^\d+$/u.test(String(n ?? "")) && Number.isSafeInteger(Number(n)) ? Number(n) : null;
 }
 
@@ -164,7 +223,12 @@ export function pullOf(name, input) {
 // EDITS's mark, read here once, so read()'s steps cost one look a call however many calls share a result.
 function block(b, { calls, failed, results }) {
   if (b?.type === "tool_use") {
-    calls.push({ id: b.id, kind: kind(b.name, b.input), pr: pullOf(b.name, b.input), command: short(b.name) === "Bash" ? b.input?.command : undefined });
+    calls.push({
+      id: b.id,
+      kind: kind(b.name, b.input),
+      pr: pullOf(b.name, b.input),
+      command: short(b.name) === "Bash" ? b.input?.command : undefined,
+    });
   } else if (b?.type === "tool_result") {
     if (b.is_error === true) failed.add(b.tool_use_id);
     results.set(b.tool_use_id, words(b.content).includes(MARK));
@@ -175,7 +239,11 @@ function block(b, { calls, failed, results }) {
 function entryOf(line) {
   let e;
   if (line.length > LINE) return null;
-  try { e = JSON.parse(line); } catch { return null; }
+  try {
+    e = JSON.parse(line);
+  } catch {
+    return null;
+  }
   return e && typeof e === "object" && e.isSidechain !== true && !tooDeep(e) ? e : null;
 }
 // The record's text (JSON lines) read: { brief, calls, steps }, the brief the first message's words (null where
@@ -185,18 +253,38 @@ function entryOf(line) {
 // it is asked before each line and each block of a message. What it runs past that is one line's parse and walk,
 // then the passes over the calls gathered (here, in refusal() and in clearedOf()), each one step a call.
 export function read(record, clock = Date.now) {
-  const calls = [], failed = new Set(), results = new Map(), until = clock() + BUDGET, late = () => clock() > until;
+  const calls = [],
+    failed = new Set(),
+    results = new Map(),
+    until = clock() + BUDGET,
+    late = () => clock() > until;
   let brief = null;
   for (const line of String(record).split("\n")) {
     if (late()) return null;
-    const e = entryOf(line), content = e?.message?.content;
-    if (e?.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
+    const e = entryOf(line),
+      content = e?.message?.content;
+    if (e?.type === "user" && brief === null && !e.isMeta && words(content).trim())
+      brief = words(content);
     if (!Array.isArray(content)) continue;
-    for (const b of content) { if (late()) return null; block(b, { calls, failed, results }); }
+    for (const b of content) {
+      if (late()) return null;
+      block(b, { calls, failed, results });
+    }
   }
-  const steps = calls.filter(c => c.command !== undefined ? results.has(c.id) : c.kind)
-    .map(c => ({ kind: c.kind, pr: c.pr, failed: failed.has(c.id), command: c.command, refused: c.command !== undefined && results.get(c.id) }));
-  return { brief, calls: steps.filter(s => s.kind && !s.failed).map(({ kind: k, pr }) => ({ kind: k, pr })), steps };
+  const steps = calls
+    .filter((c) => (c.command !== undefined ? results.has(c.id) : c.kind))
+    .map((c) => ({
+      kind: c.kind,
+      pr: c.pr,
+      failed: failed.has(c.id),
+      command: c.command,
+      refused: c.command !== undefined && results.get(c.id),
+    }));
+  return {
+    brief,
+    calls: steps.filter((s) => s.kind && !s.failed).map(({ kind: k, pr }) => ({ kind: k, pr })),
+    steps,
+  };
 }
 
 // Of the calls (read()'s), whether auto-merge stands on at their end: { on, pr }, `on` the index of the call that
@@ -204,10 +292,13 @@ export function read(record, clock = Date.now) {
 // pull request where both name one, else to any.
 const same = (a, b) => a === null || b === null || a === b;
 function autoMerge(calls) {
-  let on = -1, pr = null;
+  let on = -1,
+    pr = null;
   calls.forEach((c, i) => {
-    if (c.kind === "on") { on = i; pr = c.pr; }
-    else if ((c.kind === "off" || c.kind === "merge") && same(c.pr, pr)) on = -1;
+    if (c.kind === "on") {
+      on = i;
+      pr = c.pr;
+    } else if ((c.kind === "off" || c.kind === "merge") && same(c.pr, pr)) on = -1;
   });
   return { on, pr };
 }
@@ -217,22 +308,33 @@ function autoMerge(calls) {
 export function refusal(record, clock = Date.now) {
   const { brief, calls } = read(record, clock) ?? {};
   if (!brief || !/\borchestrator\b/iu.test(brief)) return null;
-  const { on, pr } = autoMerge(calls), subscribed = new Map();
-  calls.forEach(c => { if (c.kind === "subscribe" || c.kind === "unsubscribe") subscribed.set(c.pr, c.kind === "subscribe"); });
+  const { on, pr } = autoMerge(calls),
+    subscribed = new Map();
+  calls.forEach((c) => {
+    if (c.kind === "subscribe" || c.kind === "unsubscribe")
+      subscribed.set(c.pr, c.kind === "subscribe");
+  });
   const woken = [...subscribed].some(([n, yes]) => yes && same(n, pr));
-  return on < 0 || woken || calls.slice(on + 1).some(c => c.kind === "checkin") ? null : WHY;
+  return on < 0 || woken || calls.slice(on + 1).some((c) => c.kind === "checkin") ? null : WHY;
 }
 
 // Whether a shell's line is one the cleared head asks about: it commits, pushes or turns auto-merge off, or is longer
 // than LONGEST, so not read, and may do either: asked once like the rest, never let through unread.
-const edits = command => (typeof command === "string" && command.length > LONGEST) || commits(command) || shell(command) === "off";
+const edits = (command) =>
+  (typeof command === "string" && command.length > LONGEST) ||
+  commits(command) ||
+  shell(command) === "off";
 // Of the steps (read()'s), the pull request whose head stands cleared at their end: { cleared, pr }. Auto-merge turned
 // on clears it; a merge of that pull request, or a shell command made again at once after it was refused so, ends it.
 function clearedOf(steps) {
-  let cleared = false, pr = null, last = null;
+  let cleared = false,
+    pr = null,
+    last = null;
   for (const s of steps) {
-    if (s.kind === "on" && !s.failed) { cleared = true; pr = s.pr; }
-    else if (s.kind === "merge" && !s.failed && same(s.pr, pr)) cleared = false;
+    if (s.kind === "on" && !s.failed) {
+      cleared = true;
+      pr = s.pr;
+    } else if (s.kind === "merge" && !s.failed && same(s.pr, pr)) cleared = false;
     if (s.command === undefined) continue;
     if (!s.refused && last?.refused && last.command === s.command) cleared = false;
     last = s;
@@ -253,28 +355,55 @@ export function editRefusal(record, command, clock = Date.now) {
 // Why the turn may not end, given Claude Code's JSON for the hook (as text), or null where it may; with `mode`
 // "commit", why the shell command it gives may not run (editRefusal), never in a helper (`agent_id`), and the record
 // read only where the command is one it asks about.
-export function verdict(text, read = file => fs.readFileSync(file, "utf8"), mode = "") {
+export function verdict(text, read = (file) => fs.readFileSync(file, "utf8"), mode = "") {
   try {
     const input = JSON.parse(text);
-    if (tooDeep(input) || input?.stop_hook_active === true || typeof input?.transcript_path !== "string") return null;
+    if (
+      tooDeep(input) ||
+      input?.stop_hook_active === true ||
+      typeof input?.transcript_path !== "string"
+    )
+      return null;
     if (mode === "commit" && (input.agent_id || !edits(input.tool_input?.command))) return null;
     const s = fs.statSync(input.transcript_path);
     if (!s.isFile() || s.size > MAX) return null;
     const record = read(input.transcript_path);
     return mode === "commit" ? editRefusal(record, input.tool_input?.command) : refusal(record);
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 // Run as a program (also when node is given this text itself, with no file: the hook runs main's copy that way, its
 // arguments then from the first, where node gave the text no name of a file).
 const evaluated = /\/\[eval\d*\]$/u.test(import.meta.url);
-const direct = () => { try { return evaluated || !process.argv[1] || [process.argv[1], fs.realpathSync(process.argv[1])].some(p => import.meta.url === pathToFileURL(p).href); } catch { return false; } };
+const direct = () => {
+  try {
+    return (
+      evaluated ||
+      !process.argv[1] ||
+      [process.argv[1], fs.realpathSync(process.argv[1])].some(
+        (p) => import.meta.url === pathToFileURL(p).href,
+      )
+    );
+  } catch {
+    return false;
+  }
+};
 if (direct()) {
   const args = process.argv.slice(evaluated ? 1 : 2);
-  if (args[0] === "--command") console.log(JSON.stringify(args[1] === "commit" ? COMMIT_COMMAND : COMMAND));
+  if (args[0] === "--command")
+    console.log(JSON.stringify(args[1] === "commit" ? COMMIT_COMMAND : COMMAND));
   else {
     let why = null;
-    try { why = verdict(fs.readFileSync(0, "utf8"), undefined, args[0]); } catch { /* no input to read: it goes on */ }
-    if (why) { console.error(why); process.exitCode = 2; }
+    try {
+      why = verdict(fs.readFileSync(0, "utf8"), undefined, args[0]);
+    } catch {
+      /* no input to read: it goes on */
+    }
+    if (why) {
+      console.error(why);
+      process.exitCode = 2;
+    }
   }
 }

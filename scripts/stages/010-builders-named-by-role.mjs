@@ -3,6 +3,19 @@
 import { read, write, SLOTS } from "../stage-helpers.mjs";
 
 export default {
-  stage: dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(SLOTS, "$1| *Codex's checks* | the project's own tests |\n")),
-  mend: dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^\| \*Codex's checks\* \|.*\r?\n/m, "")),
+  stage: (dir) =>
+    write(
+      dir,
+      "core-manifest.md",
+      read(dir, "core-manifest.md").replace(
+        SLOTS,
+        "$1| *Codex's checks* | the project's own tests |\n",
+      ),
+    ),
+  mend: (dir) =>
+    write(
+      dir,
+      "core-manifest.md",
+      read(dir, "core-manifest.md").replace(/^\| \*Codex's checks\* \|.*\r?\n/m, ""),
+    ),
 };

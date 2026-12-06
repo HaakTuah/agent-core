@@ -20,7 +20,9 @@ const SHOWN = new Set(["interface", "policy"]);
 export function readSkills(state, read, skills, files) {
   for (const folder of SKILL_FOLDERS) {
     for (const name of skills(folder)) {
-      const file = `${folder}/${name}/SKILL.md`, key = skillKey(folder, name), text = read(file);
+      const file = `${folder}/${name}/SKILL.md`,
+        key = skillKey(folder, name),
+        text = read(file);
       state.tools.set(key, file);
       state.add(key, key);
       readFrontmatter(state, file, text);
@@ -28,28 +30,55 @@ export function readSkills(state, read, skills, files) {
     }
     for (const name of files(folder)) {
       const dir = `${folder}/${name}`;
-      for (const a of named(files, dir, "agents")) for (const y of named(files, `${dir}/${a}`, "openai.yaml", "openai.yml")) readOpenai(state, `${dir}/${a}/${y}`, read(`${dir}/${a}/${y}`));
-      for (const p of named(files, dir, ".claude-plugin")) addHook(state, `${dir}/${p}`, { tool: "", event: `${dir} plug-in`, matcher: "", hook: held(read, files, dir), runs: true, text: "the agents, hooks and tool servers its folder loads", commands: [NO_KIT], setting: true });
+      for (const a of named(files, dir, "agents"))
+        for (const y of named(files, `${dir}/${a}`, "openai.yaml", "openai.yml"))
+          readOpenai(state, `${dir}/${a}/${y}`, read(`${dir}/${a}/${y}`));
+      for (const p of named(files, dir, ".claude-plugin"))
+        addHook(state, `${dir}/${p}`, {
+          tool: "",
+          event: `${dir} plug-in`,
+          matcher: "",
+          hook: held(read, files, dir),
+          runs: true,
+          text: "the agents, hooks and tool servers its folder loads",
+          commands: [NO_KIT],
+          setting: true,
+        });
     }
   }
 }
 // The names in the folder `dir` that are one of `wants` in any case.
-const named = (files, dir, ...wants) => files(dir).filter(n => wants.includes(fold(n))).sort();
+const named = (files, dir, ...wants) =>
+  files(dir)
+    .filter((n) => wants.includes(fold(n)))
+    .sort();
 // A Codex skill's agents/openai.yaml, held whole where it may name what the skill runs or fetches.
 function readOpenai(state, file, text) {
   if (text === null) return;
   const { plain, keys } = topKeys(text);
-  if (!plain || keys.some(k => !SHOWN.has(k))) addHook(state, file, { tool: "", event: `${file} dependencies`, matcher: "", hook: text, runs: true, text: "the tools it asks for", commands: [NO_KIT], setting: true });
+  if (!plain || keys.some((k) => !SHOWN.has(k)))
+    addHook(state, file, {
+      tool: "",
+      event: `${file} dependencies`,
+      matcher: "",
+      hook: text,
+      runs: true,
+      text: "the tools it asks for",
+      commands: [NO_KIT],
+      setting: true,
+    });
 }
 // All a folder holds, at any depth, each file by its path and text and each other entry by its path, so one added, changed
 // or taken out is seen however deep it stands: walked with a list of its own, not by calling itself, so no depth stops it.
 // It ends: neither a commit's listing nor the working tree, whose links names() never enters, holds a folder in itself.
 function held(read, files, dir) {
-  const out = [], todo = [dir];
+  const out = [],
+    todo = [dir];
   while (todo.length) {
     const at = todo.pop();
     for (const n of files(at)) {
-      const p = `${at}/${n}`, text = read(p);
+      const p = `${at}/${n}`,
+        text = read(p);
       out.push([p, text]);
       if (text === null) todo.push(p);
     }

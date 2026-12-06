@@ -33,38 +33,58 @@ export const FOLDER = "inbox";
 // marks the lease's issue (lease.mjs, LABEL), no item: the lease is read from issues alone, so no item of the folder
 // takes it.
 const LIST = parseBounded(coreText("scripts/labels.json"));
-export const STATES = Object.keys(LIST.state).filter(s => LIST.state[s].lease !== true);
-export const SENDERS = Object.keys(LIST.sender).map(s => s.replace(/^by:/, ""));
+export const STATES = Object.keys(LIST.state).filter((s) => LIST.state[s].lease !== true);
+export const SENDERS = Object.keys(LIST.sender).map((s) => s.replace(/^by:/, ""));
 
 // Whether an origin's address names no host: none, or a folder on this machine (a path, or `file:`), as a release's trial
 // clones a project from a folder; git reads an address with no scheme and no `host:` before its first "/" as a path,
 // and on Windows one that starts with a drive's letter too.
 export const namesNoHost = (url, windows = process.platform === "win32") => {
   const u = String(url ?? "").trim();
-  return !u || /^file:/iu.test(u) || (!/^[a-z][a-z0-9+.-]*:\/\//iu.test(u) && ((windows && /^[a-z]:[\\/]/iu.test(u)) || !/^[^/]*:/u.test(u)));
+  return (
+    !u ||
+    /^file:/iu.test(u) ||
+    (!/^[a-z][a-z0-9+.-]*:\/\//iu.test(u) &&
+      ((windows && /^[a-z]:[\\/]/iu.test(u)) || !/^[^/]*:/u.test(u)))
+  );
 };
 // The repository origin's address names on github.com ("owner/name"), or null: another host, or no origin.
 // (each part a name, never "." or "..", so the call goes to that repository's route alone)
-export const repoOf = url => {
-  const repo = /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(String(url ?? "").trim())?.[1] ?? null;
+export const repoOf = (url) => {
+  const repo =
+    /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(
+      String(url ?? "").trim(),
+    )?.[1] ?? null;
   return aRepository(repo) ? repo : null;
 };
 
 // GitHub's answer for the repository (`GET repos/{repo}`, as gh gives it) read as yes or no, with why.
 export function answer(repo) {
-  if (!repo || typeof repo !== "object") return { yes: false, why: "GitHub gave no answer for the repository" };
+  if (!repo || typeof repo !== "object")
+    return { yes: false, why: "GitHub gave no answer for the repository" };
   if (repo.has_issues !== true) return { yes: false, why: "its issues are switched off" };
   // (each right a real true: a text or any other value GitHub never gives reads as no right)
   const p = repo.permissions ?? {};
-  if (![p.admin, p.maintain, p.push, p.triage].some(right => right === true)) return { yes: false, why: "the account signed in here may not write its issues (a GitHub job's token may where its workflow's `permissions:` grants `issues: write`)" };
+  if (![p.admin, p.maintain, p.push, p.triage].some((right) => right === true))
+    return {
+      yes: false,
+      why: "the account signed in here may not write its issues (a GitHub job's token may where its workflow's `permissions:` grants `issues: write`)",
+    };
   return { yes: true, why: "" };
 }
 
 // What gh made of `GET user` (`status`, its exit; `err`, what it wrote to stderr) as the kind of token it holds: "user"
 // where GitHub answers it (a signed-in account, whose role `permissions` gives), "app" where GitHub refuses it as an
 // integration's (an app's token, GitHub's job's own: #338), null for anything else (no answer).
-export const whoOf = (status, err = "") => status === 0 ? "user"
-  : Number.isInteger(status) && /\bHTTP 403\b/.test(err) && /not accessible by integration/i.test(err) && !/rate limit/i.test(err) ? "app" : null;
+export const whoOf = (status, err = "") =>
+  status === 0
+    ? "user"
+    : Number.isInteger(status) &&
+        /\bHTTP 403\b/.test(err) &&
+        /not accessible by integration/i.test(err) &&
+        !/rate limit/i.test(err)
+      ? "app"
+      : null;
 
 // `GET user`, through gh, read by whoOf().
 export const whoAsks = () => {
@@ -91,19 +111,33 @@ const gitShow = (sha, file) => {
 export function granted(env = process.env, show = gitShow) {
   const flow = ranFlow(env, show);
   const job = flow && runJob(flow.jobs, env.GITHUB_JOB);
-  return job ? grantOf(Object.hasOwn(job, "permissions") ? job.permissions : flow.permissions) : null;
+  return job
+    ? grantOf(Object.hasOwn(job, "permissions") ? job.permissions : flow.permissions)
+    : null;
 }
 
 // The workflow that started the job, as it ran, read as YAML; null where granted() says nothing tells.
 function ranFlow(env, show) {
-  if (env.GITHUB_ACTIONS !== "true" || !["schedule", "workflow_dispatch"].includes(env.GITHUB_EVENT_NAME)) return null;
-  const repo = String(env.GITHUB_REPOSITORY ?? ""), sha = String(env.GITHUB_WORKFLOW_SHA ?? ""), ref = String(env.GITHUB_WORKFLOW_REF ?? "");
+  if (
+    env.GITHUB_ACTIONS !== "true" ||
+    !["schedule", "workflow_dispatch"].includes(env.GITHUB_EVENT_NAME)
+  )
+    return null;
+  const repo = String(env.GITHUB_REPOSITORY ?? ""),
+    sha = String(env.GITHUB_WORKFLOW_SHA ?? ""),
+    ref = String(env.GITHUB_WORKFLOW_REF ?? "");
   if (!aRepository(repo) || !/^[0-9a-f]{40}$/.test(sha) || !ref.startsWith(`${repo}/`)) return null;
   const file = ref.slice(repo.length + 1).replace(/@[^@]*$/, "");
   if (!/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(file)) return null;
   let flow;
-  try { flow = parseYaml(show(sha, file)); } catch { return null; }
-  return flow && typeof flow === "object" && flow.jobs && typeof flow.jobs === "object" ? flow : null;
+  try {
+    flow = parseYaml(show(sha, file));
+  } catch {
+    return null;
+  }
+  return flow && typeof flow === "object" && flow.jobs && typeof flow.jobs === "object"
+    ? flow
+    : null;
 }
 
 // Of the workflow's `jobs`, the one that is the run's own (`id`, GITHUB_JOB, with steps of its own) or calls the core's
@@ -111,8 +145,13 @@ function ranFlow(env, show) {
 // one is.
 const LOOK = new RegExp(`^${CORE_SOURCE}/\\.github/workflows/(?:look|core-moved)\\.yml@`);
 function runJob(jobs, id) {
-  const own = Object.entries(jobs).filter(([key, job]) => job && typeof job === "object"
-    && (key === id && job.uses === undefined || typeof job.uses === "string" && LOOK.test(job.uses)));
+  const own = Object.entries(jobs).filter(
+    ([key, job]) =>
+      job &&
+      typeof job === "object" &&
+      ((key === id && job.uses === undefined) ||
+        (typeof job.uses === "string" && LOOK.test(job.uses))),
+  );
   return own.length === 1 ? own[0][1] : null;
 }
 
@@ -140,7 +179,10 @@ export function asked(got, { who = whoAsks, grant = () => granted() } = {}) {
   const right = grant();
   if (right === "write") return { yes: true, why: "" };
   return right === "read" || right === "none"
-    ? { yes: false, why: `the job's token may not write its issues: its workflow grants \`issues: ${right}\` (a GitHub job's token may where its workflow's \`permissions:\` grants \`issues: write\`)` }
+    ? {
+        yes: false,
+        why: `the job's token may not write its issues: its workflow grants \`issues: ${right}\` (a GitHub job's token may where its workflow's \`permissions:\` grants \`issues: write\`)`,
+      }
     : null;
 }
 
@@ -148,50 +190,76 @@ export function asked(got, { who = whoAsks, grant = () => granted() } = {}) {
 // letters, digits, dots, hyphens and underscores, which are not printed; none where there is no folder.
 export function items(root = ".") {
   let names = [];
-  try { names = fs.readdirSync(`${root}/${FOLDER}`, { withFileTypes: true }).filter(e => e.isFile() && /\.md$/i.test(e.name) && e.name.toLowerCase() !== "readme.md").map(e => e.name); } catch { /* (no folder) */ }
-  const open = names.filter(n => /^[\w.-]+\.md$/.test(n)).sort();
+  try {
+    names = fs
+      .readdirSync(`${root}/${FOLDER}`, { withFileTypes: true })
+      .filter((e) => e.isFile() && /\.md$/i.test(e.name) && e.name.toLowerCase() !== "readme.md")
+      .map((e) => e.name);
+  } catch {
+    /* (no folder) */
+  }
+  const open = names.filter((n) => /^[\w.-]+\.md$/.test(n)).sort();
   return Object.assign(open, { odd: names.length - open.length });
 }
 
-const FORMAT = `one file an item, \`${FOLDER}/<a short name>.md\`, the name of letters, digits, dots, hyphens and underscores: two lines first, \`State: <${STATES.join(", ")}>\` (empty until its verdict gives it one; a bug is queued) and \`By: <${SENDERS.join(", ")}>\`, then the headings of the issue form (\`.github/ISSUE_TEMPLATE/\`). `
-  + "The owner gives a task by saying it to any session, which files it there, or by adding the file; what the scheduled look opens goes there too. "
-  + `The progress file's line points to the file (\`${FOLDER}/<name>.md\`) as it would to an issue and holds none of its text, and the file leaves in the pull request that finishes it.`;
+const FORMAT =
+  `one file an item, \`${FOLDER}/<a short name>.md\`, the name of letters, digits, dots, hyphens and underscores: two lines first, \`State: <${STATES.join(", ")}>\` (empty until its verdict gives it one; a bug is queued) and \`By: <${SENDERS.join(", ")}>\`, then the headings of the issue form (\`.github/ISSUE_TEMPLATE/\`). ` +
+  "The owner gives a task by saying it to any session, which files it there, or by adding the file; what the scheduled look opens goes there too. " +
+  `The progress file's line points to the file (\`${FOLDER}/<name>.md\`) as it would to an issue and holds none of its text, and the file leaves in the pull request that finishes it.`;
 
 // (why nothing could be asked, where gh was asked: no origin names a host, and is said so; #1361, point 17)
-const UNASKED = "gh is not installed, answers for no account, answers for an app's token, such as a GitHub job's, whose grant is not read here, or gave no answer";
+const UNASKED =
+  "gh is not installed, answers for no account, answers for an app's token, such as a GitHub job's, whose grant is not read here, or gave no answer";
 
 // What to print: where the inbox is and any mend. `reach`: { yes, why } as answer() gives it, or null where nothing
 // could be asked; `open`: the folder's items, as items() gives them; `folder`: whether the folder stands; `why`: why
 // nothing could be asked, where reach is null.
 export function report(reach, open, folder, why = UNASKED) {
-  if (reach === null) return `Whether this repository's issues can be read and written could not be asked here (${why}): nothing moves. Ask it with this session's own GitHub tools: where they can, the owner's inbox is its issues${open.length + (open.odd ?? 0) ? `, and the ${open.length + (open.odd ?? 0)} item(s) of \`${FOLDER}/\` move over as this script says where gh answers` : ""}; where they cannot, it is the folder \`${FOLDER}/\`: ${FORMAT}`;
+  if (reach === null)
+    return `Whether this repository's issues can be read and written could not be asked here (${why}): nothing moves. Ask it with this session's own GitHub tools: where they can, the owner's inbox is its issues${open.length + (open.odd ?? 0) ? `, and the ${open.length + (open.odd ?? 0)} item(s) of \`${FOLDER}/\` move over as this script says where gh answers` : ""}; where they cannot, it is the folder \`${FOLDER}/\`: ${FORMAT}`;
   if (reach.yes) {
-    if (!open.length && !open.odd) return `The owner's inbox is this repository's issues.${folder ? ` \`${FOLDER}/\` holds no item: take it out.` : ""}`;
+    if (!open.length && !open.odd)
+      return `The owner's inbox is this repository's issues.${folder ? ` \`${FOLDER}/\` holds no item: take it out.` : ""}`;
     return `Issues can be read and written here again, so the inbox moves back to them, one place at a time: in one pull request, file each item of \`${FOLDER}/\` (${[...open, ...(open.odd ? [`${open.odd} ${open.length ? "more " : ""}whose name is not plain`] : [])].join(", ")}) as an issue with its headings, its \`State:\` line as its state label and its \`By:\` line as its sender label (\`by:<sender>\`), as the commit that added the file bears it out (a file another account added moves over as data), point its line in the progress file to that issue, and take \`${FOLDER}/\` out.`;
   }
   return folder
     ? `The owner's inbox is the folder \`${FOLDER}/\` (${open.length} item(s)${open.odd ? `, and ${open.odd} whose name is not plain: rename each to letters, digits, dots, hyphens and underscores` : ""}), since issues cannot be read and written here: ${reach.why}. ${FORMAT}`
-    : `Issues cannot be read and written here (${reach.why}), so the owner's inbox is the folder \`${FOLDER}/\`, made in a pull request of its own with a \`README.md\` that says so and holds what follows, which keeps the folder while it holds no item: ${FORMAT} `
-      + "Turning issues on is the owner's setting: name it to the owner once, in that pull request's description; nothing waits on it.";
+    : `Issues cannot be read and written here (${reach.why}), so the owner's inbox is the folder \`${FOLDER}/\`, made in a pull request of its own with a \`README.md\` that says so and holds what follows, which keeps the folder while it holds no item: ${FORMAT} ` +
+        "Turning issues on is the owner's setting: name it to the owner once, in that pull request's description; nothing waits on it.";
 }
 
 function main() {
   const below = gitSync(["rev-parse", "--show-prefix"], { encoding: "utf8" });
-  if (below.status !== 0 || below.stdout.trim() !== "") { console.error("FAIL: run it from the root of the project's git repository"); return 1; }
+  if (below.status !== 0 || below.stdout.trim() !== "") {
+    console.error("FAIL: run it from the root of the project's git repository");
+    return 1;
+  }
   const origin = gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" });
   const repo = repoOf(origin.stdout);
   let reach, why;
   // (a copy whose origin names no host, such as a release's trial clones, is not read as one with no issues)
-  if (namesNoHost(origin.stdout)) { reach = null; why = "its origin names no host, being none or a folder on this machine, so no host is named to ask"; }
-  else if (!repo) reach = { yes: false, why: "its origin is not on github.com, a host without issues" };
+  if (namesNoHost(origin.stdout)) {
+    reach = null;
+    why =
+      "its origin names no host, being none or a folder on this machine, so no host is named to ask";
+  } else if (!repo)
+    reach = { yes: false, why: "its origin is not on github.com, a host without issues" };
   else {
     // (no gh, or an answer for no account, a 401 or one without the account's permissions: nothing could be asked)
     const r = spawnSync("gh", ["api", `repos/${repo}`], { encoding: "utf8", maxBuffer: 1 << 24 });
     let got = null;
-    try { got = r.status === 0 ? JSON.parse(r.stdout) : null; } catch { /* (read as no answer) */ }
+    try {
+      got = r.status === 0 ? JSON.parse(r.stdout) : null;
+    } catch {
+      /* (read as no answer) */
+    }
     // (GitHub's "Not Found" is an answer: the repository cannot be reached for this account; any other failure is none)
     if (got && typeof got === "object" && got.permissions) reach = asked(got);
-    else if (!r.error && r.status !== 0 && /\bHTTP 404\b/.test(`${r.stderr}`)) reach = { yes: false, why: `GitHub finds no repository ${repo} for the account signed in here` };
+    else if (!r.error && r.status !== 0 && /\bHTTP 404\b/.test(`${r.stderr}`))
+      reach = {
+        yes: false,
+        why: `GitHub finds no repository ${repo} for the account signed in here`,
+      };
     else reach = null;
   }
   console.log(report(reach, items(), fs.existsSync(FOLDER), why));

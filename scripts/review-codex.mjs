@@ -6,15 +6,21 @@
 export const CODEX = "chatgpt-codex-connector[bot]";
 // the first two lines of the summary Codex's app keeps: the second is its state, as JSON (GitHub's API gives its braces
 // as they are; one written as &#123; or &#125;, as a delivery may show it, is read as one too)
-const SUMMARY = /^<!-- codex-pull-request-review-summary -->\r?\n<!-- codex-review-state:v1 ([^\r\n]{1,4000}) -->\r?\n/u;
+const SUMMARY =
+  /^<!-- codex-pull-request-review-summary -->\r?\n<!-- codex-review-state:v1 ([^\r\n]{1,4000}) -->\r?\n/u;
 export const FINDING = /^<!-- codex-security-review-finding:v1 -->/u; // how a finding of Codex's security review opens
 // the words Codex's app writes for a review under way; any other (completed, none, or one not known) is none running,
 // so that a form nobody documents can never hold a pull request for good (scripts/code-review-wait.mjs reads them too)
 export const RUNNING = ["running", "queued", "pending", "in_progress"];
 
-export const flat = (pages) => (Array.isArray(pages) ? pages.flat() : []).filter((entry) => entry !== null && typeof entry === "object");
-export const codexs = (comment) => comment.user?.login === CODEX && comment.user.type === "Bot" && typeof comment.body === "string";
-export const newest = (times) => times.reduce((latest, at) => (at > latest ? at : latest), -Infinity); // -Infinity: none
+export const flat = (pages) =>
+  (Array.isArray(pages) ? pages.flat() : []).filter(
+    (entry) => entry !== null && typeof entry === "object",
+  );
+export const codexs = (comment) =>
+  comment.user?.login === CODEX && comment.user.type === "Bot" && typeof comment.body === "string";
+export const newest = (times) =>
+  times.reduce((latest, at) => (at > latest ? at : latest), -Infinity); // -Infinity: none
 
 // what the summary Codex's app keeps says of its reviews: { state, at, body }, the whole state, when the summary last
 // changed (GitHub's updated_at, as given) and its text, or {} where there is no summary, and { unread: true } where a
@@ -27,26 +33,38 @@ export function codexState(comments) {
     if (!codexs(comment) || !OPENS.test(comment.body)) continue;
     const text = SUMMARY.exec(comment.body)?.[1];
     let state;
-    try { state = text === undefined ? undefined : JSON.parse(text.replaceAll("&#123;", "{").replaceAll("&#125;", "}")); } catch { state = undefined; }
-    if (state === null || typeof state !== "object" || !("security_review" in state)) return { unread: true };
+    try {
+      state =
+        text === undefined
+          ? undefined
+          : JSON.parse(text.replaceAll("&#123;", "{").replaceAll("&#125;", "}"));
+    } catch {
+      state = undefined;
+    }
+    if (state === null || typeof state !== "object" || !("security_review" in state))
+      return { unread: true };
     return { state, at: comment.updated_at, body: comment.body };
   }
   return {};
 }
 // the row of the summary's table for its security review, while it runs: "🔄 **Running** since" the time it began
-const SINCE = /^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="([0-9T:.Z-]{1,40})">/mu;
+const SINCE =
+  /^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="([0-9T:.Z-]{1,40})">/mu;
 // of its security review: { review, began }, review undefined where there is none it can read, or { unread: true };
 // began is when the review began as a number (NaN where no time can be read): its row's time, where that is no later
 // than the summary's last change, or else that change; changed is that last change (NaN where it cannot be read)
 export function codex(comments) {
   const read = codexState(comments);
   if (!read.state) return read;
-  const changed = Date.parse(read.at), since = Date.parse(SINCE.exec(read.body)?.[1]);
+  const changed = Date.parse(read.at),
+    since = Date.parse(SINCE.exec(read.body)?.[1]);
   return { review: read.state.security_review, began: since <= changed ? since : changed, changed };
 }
 // what the check says where Codex's summary is there but cannot be read: a warning beside the status, which waits or
 // passes as it would with no summary at all
-export const UNREAD = "Codex's summary is on the pull request, but its state cannot be read: its form may have changed, and scripts/security-review.mjs must learn it";
+export const UNREAD =
+  "Codex's summary is on the pull request, but its state cannot be read: its form may have changed, and scripts/security-review.mjs must learn it";
 // whether a completed review says no finding is open: only false, or null, which Codex gives where it found nothing;
 // true, or a value of any other type, is read as one open
-export const noneOpen = (review) => review.has_unresolved_findings === false || review.has_unresolved_findings === null;
+export const noneOpen = (review) =>
+  review.has_unresolved_findings === false || review.has_unresolved_findings === null;

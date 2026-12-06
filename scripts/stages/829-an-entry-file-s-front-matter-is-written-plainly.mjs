@@ -6,6 +6,6 @@ const KIRO = ".kiro/steering/core.md";
 
 export default {
   // (the steering file saved with a byte-order mark, as an editor on Windows may; the mend saves it without one)
-  stage: dir => write(dir, KIRO, `\uFEFF${read(dir, KIRO)}`),
-  mend: dir => write(dir, KIRO, read(dir, KIRO).replace(/^\uFEFF/u, "")),
+  stage: (dir) => write(dir, KIRO, `\uFEFF${read(dir, KIRO)}`),
+  mend: (dir) => write(dir, KIRO, read(dir, KIRO).replace(/^\uFEFF/u, "")),
 };

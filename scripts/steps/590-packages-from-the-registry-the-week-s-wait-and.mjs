@@ -3,4 +3,8 @@
 import { COST } from "../step-checks.mjs";
 import { packagesHeld } from "../step-checks-packages.mjs";
 
-export default { lead: "17 November 2026, packages from the registry, the week's wait and pinned downloads", cost: COST.check, check: packagesHeld };
+export default {
+  lead: "17 November 2026, packages from the registry, the week's wait and pinned downloads",
+  cost: COST.check,
+  check: packagesHeld,
+};

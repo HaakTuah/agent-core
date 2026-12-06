@@ -36,7 +36,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DAY, grid, mergedPulls, repoOf, rulesFor } from "./core-cost.mjs";
-import { JOBS, broughtBy, jobsNamed, perPull, reviewEvents, ruleOf, rulesNamed } from "./review-comments.mjs";
+import {
+  JOBS,
+  broughtBy,
+  jobsNamed,
+  perPull,
+  reviewEvents,
+  ruleOf,
+  rulesNamed,
+} from "./review-comments.mjs";
 import { checksLines, checksRead, runsReader } from "./review-checks.mjs";
 import { roundsLines, roundsOf, wanted } from "./review-rounds.mjs";
 import { started } from "./started.mjs";
@@ -51,12 +59,31 @@ import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // (how a comment is read as a review stands in review-comments.mjs; the names stay importable from here)
-export { blockingOf, broughtBy, codexFind, firstLine, jobsIn, jobsNamed, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
+export {
+  blockingOf,
+  broughtBy,
+  codexFind,
+  firstLine,
+  jobsIn,
+  jobsNamed,
+  otherOf,
+  perPull,
+  postedKind,
+  reviewEvents,
+  ruleOf,
+  rulesIn,
+  rulesNamed,
+  scoreOf,
+  stanceOf,
+} from "./review-comments.mjs";
 
 export const REVIEWS = [
-  ["codexCode", "Codex's code review"], ["postedCode", "Code review posted (the next reviewer's or the revision's)"],
-  ["postedAdversarial", "of those, its stance adversarial"], ["postedRegular", "of those, its stance regular"],
-  ["codexSecurity", "Codex's security review"], ["postedSecurity", "Security review posted (the second)"],
+  ["codexCode", "Codex's code review"],
+  ["postedCode", "Code review posted (the next reviewer's or the revision's)"],
+  ["postedAdversarial", "of those, its stance adversarial"],
+  ["postedRegular", "of those, its stance regular"],
+  ["codexSecurity", "Codex's security review"],
+  ["postedSecurity", "Security review posted (the second)"],
   ["postedDesign", "Design check posted"],
 ];
 export const KINDS = ["own", "upkeep", "sync", "update"];
@@ -65,18 +92,25 @@ export const KINDS = ["own", "upkeep", "sync", "update"];
 // answer), blocking and other, or null where a review that ran was not read for them, an unknown never counted as none:
 // what builder-trial.mjs and the count by job (jobLines) read.
 const BY_STANCE = ["postedAdversarial", "postedRegular"];
-export const FIVE = REVIEWS.map(([key]) => key).filter(key => !BY_STANCE.includes(key));
-export const findingsOf = reviews => FIVE.some(key => reviews[key].blocked === "unread" || reviews[key].otherUnread) ? null
-  : FIVE.reduce((s, key) => s + reviews[key].points + reviews[key].other, 0);
+export const FIVE = REVIEWS.map(([key]) => key).filter((key) => !BY_STANCE.includes(key));
+export const findingsOf = (reviews) =>
+  FIVE.some((key) => reviews[key].blocked === "unread" || reviews[key].otherUnread)
+    ? null
+    : FIVE.reduce((s, key) => s + reviews[key].points + reviews[key].other, 0);
 
 // The rules the findings of two pull requests or more name, from `pulls` as { number, when, rules } (rulesNamed's
 // answer), each as { rule, pulls }, the most named first: those alone that a pull request merged on or after `since`
 // (a day, YYYY-MM-DD) named, where one is given, so that a month's report lists only what came up again in it.
 export function foundTwice(pulls, since = null) {
-  const by = new Map(), from = since ? Date.parse(`${since}T00:00:00Z`) : null;
-  for (const p of pulls) for (const rule of new Set(p.rules ?? [])) by.set(rule, [...(by.get(rule) ?? []), p]);
-  return [...by].filter(([, ps]) => ps.length > 1 && (from === null || ps.some(p => Date.parse(p.when) >= from)))
-    .map(([rule, ps]) => ({ rule, pulls: ps.map(p => p.number).sort((a, b) => a - b) }))
+  const by = new Map(),
+    from = since ? Date.parse(`${since}T00:00:00Z`) : null;
+  for (const p of pulls)
+    for (const rule of new Set(p.rules ?? [])) by.set(rule, [...(by.get(rule) ?? []), p]);
+  return [...by]
+    .filter(
+      ([, ps]) => ps.length > 1 && (from === null || ps.some((p) => Date.parse(p.when) >= from)),
+    )
+    .map(([rule, ps]) => ({ rule, pulls: ps.map((p) => p.number).sort((a, b) => a - b) }))
     .sort((a, b) => b.pulls.length - a.pulls.length || a.rule.localeCompare(b.rule));
 }
 
@@ -86,36 +120,57 @@ export function foundTwice(pulls, since = null) {
 // them, each with its part in the hidden place there (hidden.mjs; rules.mjs, rulesWithHidden); null where they cannot be read.
 export function standing(core = ROOT, project = process.cwd()) {
   try {
-    const itself = coreItself(project), hiddenOf = f => (itself ? regular(project, `${HIDDEN}/${f}`) : null);
-    const read = (f, text) => rulesWithHidden(f, typeof text === "string" ? text : null, hiddenOf(f));
-    const own = ["AGENTS.md", "SECURITY.md"].filter(f => fs.existsSync(path.join(project, f)))
-      .flatMap(f => read(f, readOwn(path.join(project, f), { root: project })))
-      .concat((itself ? filesWithHidden : realFiles)(project, HERE, new Set()).flatMap(f => read(`${HERE}/${f}`, regular(project, `${HERE}/${f}`) ?? "")));
-    return new Set([...rules(core), ...own].map(r => ruleOf(r.key)));
-  } catch { return null; }
+    const itself = coreItself(project),
+      hiddenOf = (f) => (itself ? regular(project, `${HIDDEN}/${f}`) : null);
+    const read = (f, text) =>
+      rulesWithHidden(f, typeof text === "string" ? text : null, hiddenOf(f));
+    const own = ["AGENTS.md", "SECURITY.md"]
+      .filter((f) => fs.existsSync(path.join(project, f)))
+      .flatMap((f) => read(f, readOwn(path.join(project, f), { root: project })))
+      .concat(
+        (itself ? filesWithHidden : realFiles)(project, HERE, new Set()).flatMap((f) =>
+          read(`${HERE}/${f}`, regular(project, `${HERE}/${f}`) ?? ""),
+        ),
+      );
+    return new Set([...rules(core), ...own].map((r) => ruleOf(r.key)));
+  } catch {
+    return null;
+  }
 }
 
 // The counts by review and by kind of pull request, from `pulls` as { number, kind, reviews } (perPull's answer).
 export function tally(pulls) {
   const t = {};
   for (const [key] of REVIEWS) {
-    t[key] = Object.fromEntries(KINDS.map(k => [k, { merged: 0, got: 0, blocked: 0, unread: 0, points: 0, other: 0, otherUnread: 0 }]));
+    t[key] = Object.fromEntries(
+      KINDS.map((k) => [
+        k,
+        { merged: 0, got: 0, blocked: 0, unread: 0, points: 0, other: 0, otherUnread: 0 },
+      ]),
+    );
     for (const p of pulls) {
-      const row = t[key][p.kind], r = p.reviews[key];
+      const row = t[key][p.kind],
+        r = p.reviews[key];
       row.merged++;
       if (!r.got) continue;
       row.got++;
       if (r.blocked === "yes") row.blocked++;
       if (r.blocked === "unread") row.unread++;
       if (r.otherUnread) row.otherUnread++;
-      row.points += r.points; row.other += r.other;
+      row.points += r.points;
+      row.other += r.other;
     }
   }
   return t;
 }
 
 // The pull requests whose second security review blocked where Codex's read no blocking point (it ran, and was read).
-export const secondFound = pulls => pulls.filter(p => p.reviews.codexSecurity.blocked === "no" && p.reviews.postedSecurity.blocked === "yes").map(p => p.number);
+export const secondFound = (pulls) =>
+  pulls
+    .filter(
+      (p) => p.reviews.codexSecurity.blocked === "no" && p.reviews.postedSecurity.blocked === "yes",
+    )
+    .map((p) => p.number);
 
 // The bugs, given as { number, at, login, body } with the owner's comments on any issue as { issue, at, login, body }:
 // how many the owner's account filed, which of them are tied to a merged pull request (the newest "Brought in by" of the
@@ -124,17 +179,43 @@ export const secondFound = pulls => pulls.filter(p => p.reviews.codexSecurity.bl
 // (`unlined`) and how many name no pull request read that merged before (`unmatched`), and how many other accounts filed;
 // `byPull`, the bugs tied to each pull request, by its number.
 export function bugs(list, comments, merged, owner) {
-  const same = login => String(login ?? "").toLowerCase() === owner.toLowerCase();
-  const out = { filed: 0, tied: 0, byKind: Object.fromEntries(KINDS.map(k => [k, 0])), byPull: new Map(), unlined: 0, unmatched: 0, others: 0 };
+  const same = (login) => String(login ?? "").toLowerCase() === owner.toLowerCase();
+  const out = {
+    filed: 0,
+    tied: 0,
+    byKind: Object.fromEntries(KINDS.map((k) => [k, 0])),
+    byPull: new Map(),
+    unlined: 0,
+    unmatched: 0,
+    others: 0,
+  };
   for (const b of list) {
-    if (!same(b.login)) { out.others++; continue; }
+    if (!same(b.login)) {
+      out.others++;
+      continue;
+    }
     out.filed++;
-    const named = [{ at: b.at, n: broughtBy(b.body) }, ...comments.filter(c => String(c.issue) === String(b.number) && same(c.login)).map(c => ({ at: c.at, n: broughtBy(c.body) }))]
-      .filter(x => x.n !== null).sort((a, c) => String(a.at).localeCompare(String(c.at))).at(-1);
-    if (!named) { out.unlined++; continue; }
+    const named = [
+      { at: b.at, n: broughtBy(b.body) },
+      ...comments
+        .filter((c) => String(c.issue) === String(b.number) && same(c.login))
+        .map((c) => ({ at: c.at, n: broughtBy(c.body) })),
+    ]
+      .filter((x) => x.n !== null)
+      .sort((a, c) => String(a.at).localeCompare(String(c.at)))
+      .at(-1);
+    if (!named) {
+      out.unlined++;
+      continue;
+    }
     const pull = merged.get(named.n);
-    if (!pull || !(Date.parse(pull.when) < Date.parse(b.at))) { out.unmatched++; continue; }
-    out.tied++; out.byKind[pull.kind]++; out.byPull.set(named.n, (out.byPull.get(named.n) ?? 0) + 1);
+    if (!pull || !(Date.parse(pull.when) < Date.parse(b.at))) {
+      out.unmatched++;
+      continue;
+    }
+    out.tied++;
+    out.byKind[pull.kind]++;
+    out.byPull.set(named.n, (out.byPull.get(named.n) ?? 0) + 1);
   }
   return out;
 }
@@ -142,13 +223,22 @@ export function bugs(list, comments, merged, owner) {
 // The part on what was found twice: each rule that stands which two pull requests' findings name, and apart those that
 // are no rule that stands (known as print takes it).
 function twiceLines(pulls, since, twice, known) {
-  const naming = pulls.filter(p => p.rules?.length).length;
-  const stands = twice.filter(f => known?.has(f.rule)), not = twice.filter(f => !known?.has(f.rule));
-  const listed = found => found.map(f => `- ${f.rule}: ${f.pulls.map(n => `#${n}`).join(", ")}`);
-  return [`Found twice, a rule that stands which the findings of two pull requests or more name${since ? `, one of them merged from ${since}` : ""}: ${stands.length}${stands.length ? "" : " (none)"}`,
+  const naming = pulls.filter((p) => p.rules?.length).length;
+  const stands = twice.filter((f) => known?.has(f.rule)),
+    not = twice.filter((f) => !known?.has(f.rule));
+  const listed = (found) =>
+    found.map((f) => `- ${f.rule}: ${f.pulls.map((n) => `#${n}`).join(", ")}`);
+  return [
+    `Found twice, a rule that stands which the findings of two pull requests or more name${since ? `, one of them merged from ${since}` : ""}: ${stands.length}${stands.length ? "" : " (none)"}`,
     ...listed(stands),
-    ...(not.length ? [`Named twice but no rule that stands${known ? "" : " (the rules could not be read)"}, so no issue is filed for it: ${not.length}`, ...listed(not)] : []),
-    `A finding names its rule on a line \"Rule: <file>: <bold lead>\" (the core's tasks/reviews.md, point 8); one without it names none. Of the ${pulls.length} pull requests read, ${naming} have a finding that names one.`];
+    ...(not.length
+      ? [
+          `Named twice but no rule that stands${known ? "" : " (the rules could not be read)"}, so no issue is filed for it: ${not.length}`,
+          ...listed(not),
+        ]
+      : []),
+    `A finding names its rule on a line \"Rule: <file>: <bold lead>\" (the core's tasks/reviews.md, point 8); one without it names none. Of the ${pulls.length} pull requests read, ${naming} have a finding that names one.`,
+  ];
 }
 
 // The part on the reviewers' four jobs (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): the
@@ -159,43 +249,125 @@ function twiceLines(pulls, since, twice, known) {
 // (`known` as print takes it): a posted review's, which that session files as an idea, and
 // Codex's, for which no issue is filed; where the rules could not be read, all of them on one line, nothing filed.
 function jobLines(pulls, known) {
-  const had = pulls.filter(p => p.jobs), read = had.filter(p => findingsOf(p.reviews) !== null), all = read.flatMap(p => p.jobs.jobs);
-  const left = had.reduce((s, p) => s + p.jobs.unread + (read.includes(p) ? 0 : p.jobs.jobs.length), 0), none = all.filter(j => !j.job).length;
-  const next = had.flatMap(p => p.jobs.jobs.filter(j => j.job === "next check").map(j => ({ number: p.number, from: j.from, rules: j.rules.filter(r => known?.has(r)) })));
-  const once = list => [...new Map(list.map(n => [n.number, n])).values()], many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const had = pulls.filter((p) => p.jobs),
+    read = had.filter((p) => findingsOf(p.reviews) !== null),
+    all = read.flatMap((p) => p.jobs.jobs);
+  const left = had.reduce(
+      (s, p) => s + p.jobs.unread + (read.includes(p) ? 0 : p.jobs.jobs.length),
+      0,
+    ),
+    none = all.filter((j) => !j.job).length;
+  const next = had.flatMap((p) =>
+    p.jobs.jobs
+      .filter((j) => j.job === "next check")
+      .map((j) => ({
+        number: p.number,
+        from: j.from,
+        rules: j.rules.filter((r) => known?.has(r)),
+      })),
+  );
+  const once = (list) => [...new Map(list.map((n) => [n.number, n])).values()],
+    many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
   const rulesOf = new Map();
-  for (const n of next) rulesOf.set(n.number, [...new Set([...(rulesOf.get(n.number) ?? []), ...n.rules])]);
-  const stands = [...rulesOf].filter(([, rules]) => rules.length).map(([number, rules]) => ({ number, rules }));
-  const idea = known ? once(next.filter(n => !n.rules.length && n.from === "posted")) : [], not = known ? once(next.filter(n => !n.rules.length && n.from !== "posted")) : [];
-  return [`By job, the findings whose line "Job:" names one: ${JOBS.map(j => `${j} ${all.filter(x => x.job === j).length}`).join(", ")}; ${all.length - none} of the ${read.reduce((s, p) => s + findingsOf(p.reviews), 0)} findings the reviews declare${none ? `, and ${many(none, "line")} "Job:" naming none of the four` : ""}${left ? ` (${many(left, "line")} "Job:" left out, of a review whose counts were not read or past its count)` : ""}. One with no such line is counted under no job, never guessed.`,
+  for (const n of next)
+    rulesOf.set(n.number, [...new Set([...(rulesOf.get(n.number) ?? []), ...n.rules])]);
+  const stands = [...rulesOf]
+    .filter(([, rules]) => rules.length)
+    .map(([number, rules]) => ({ number, rules }));
+  const idea = known ? once(next.filter((n) => !n.rules.length && n.from === "posted")) : [],
+    not = known ? once(next.filter((n) => !n.rules.length && n.from !== "posted")) : [];
+  return [
+    `By job, the findings whose line "Job:" names one: ${JOBS.map((j) => `${j} ${all.filter((x) => x.job === j).length}`).join(", ")}; ${all.length - none} of the ${read.reduce((s, p) => s + findingsOf(p.reviews), 0)} findings the reviews declare${none ? `, and ${many(none, "line")} "Job:" naming none of the four` : ""}${left ? ` (${many(left, "line")} "Job:" left out, of a review whose counts were not read or past its count)` : ""}. One with no such line is counted under no job, never guessed.`,
     `Named a missing check on a rule that stands (tasks/reviews.md, point 8): ${stands.length}${stands.length ? "" : " (none)"}`,
-    ...stands.map(n => `- #${n.number}: ${n.rules.join("; ")}`),
-    ...(idea.length ? [`Named a missing check but no rule that stands, by a posted review, so filed as an idea: ${idea.map(n => `#${n.number}`).join(", ")}`] : []),
-    ...(not.length ? [`Named a missing check but no rule that stands, by Codex, so no issue is filed for it: ${not.map(n => `#${n.number}`).join(", ")}`] : []),
-    ...(!known && next.length ? [`Named a missing check, but the rules could not be read, so nothing is filed for it until they are: ${once(next).map(n => `#${n.number}`).join(", ")}`] : [])];
+    ...stands.map((n) => `- #${n.number}: ${n.rules.join("; ")}`),
+    ...(idea.length
+      ? [
+          `Named a missing check but no rule that stands, by a posted review, so filed as an idea: ${idea.map((n) => `#${n.number}`).join(", ")}`,
+        ]
+      : []),
+    ...(not.length
+      ? [
+          `Named a missing check but no rule that stands, by Codex, so no issue is filed for it: ${not.map((n) => `#${n.number}`).join(", ")}`,
+        ]
+      : []),
+    ...(!known && next.length
+      ? [
+          `Named a missing check, but the rules could not be read, so nothing is filed for it until they are: ${once(
+            next,
+          )
+            .map((n) => `#${n.number}`)
+            .join(", ")}`,
+        ]
+      : []),
+  ];
 }
 
 // `known`: the rules that stand, as ruleOf keys them (standing, below), or null where they were not read; a rule found
 // twice that is none of them is listed apart, for no issue is filed for it.
 export function print(repo, since, pulls, t, bug, twice = [], known = null) {
-  const count = k => pulls.filter(p => p.kind === k).length;
-  const out = [`The reviews in ${repo}, ${since ? `from ${since}` : "from the first merge read"}: ${pulls.length} merged pull requests (${KINDS.map(k => `${k} ${count(k)}`).join(", ")})`];
-  out.push("A point blocks where it is P0 or P1 (Codex) or declared in the form read (a posted review); a posted review in any other wording is \"not read\", never none, and so for its other points.");
+  const count = (k) => pulls.filter((p) => p.kind === k).length;
+  const out = [
+    `The reviews in ${repo}, ${since ? `from ${since}` : "from the first merge read"}: ${pulls.length} merged pull requests (${KINDS.map((k) => `${k} ${count(k)}`).join(", ")})`,
+  ];
+  out.push(
+    'A point blocks where it is P0 or P1 (Codex) or declared in the form read (a posted review); a posted review in any other wording is "not read", never none, and so for its other points.',
+  );
   for (const [key, name] of REVIEWS) {
-    const rows = KINDS.map(k => [k, t[key][k]]);
+    const rows = KINDS.map((k) => [k, t[key][k]]);
     const got = rows.reduce((s, [, r]) => s + r.got, 0);
     out.push("", got ? name : `${name}: on no pull request read`);
     if (!got) continue;
     const codex = key.startsWith("codex");
-    out.push(grid([["", "merged", "got it", "blocked", "not read", "blocking points", "other points", ...(codex ? [] : ["other not read"])],
-      ...rows.map(([k, r]) => [k, ...(r.merged ? [r.merged, r.got, r.blocked, r.unread, r.points, r.other, ...(codex ? [] : [r.otherUnread])].map(String) : Array(codex ? 6 : 7).fill("-"))])]));
+    out.push(
+      grid([
+        [
+          "",
+          "merged",
+          "got it",
+          "blocked",
+          "not read",
+          "blocking points",
+          "other points",
+          ...(codex ? [] : ["other not read"]),
+        ],
+        ...rows.map(([k, r]) => [
+          k,
+          ...(r.merged
+            ? [
+                r.merged,
+                r.got,
+                r.blocked,
+                r.unread,
+                r.points,
+                r.other,
+                ...(codex ? [] : [r.otherUnread]),
+              ].map(String)
+            : Array(codex ? 6 : 7).fill("-")),
+        ]),
+      ]),
+    );
   }
   const second = secondFound(pulls);
-  out.push("", `Second security review blocked where Codex's read no blocking point: ${second.length}${second.length ? ` (${second.map(n => `#${n}`).join(", ")})` : ""}`);
-  out.push(`Bugs filed by the owner's account: ${bug.filed}; tied to a pull request that merged before: ${bug.tied}${bug.tied ? ` (${KINDS.filter(k => bug.byKind[k]).map(k => `${k} ${bug.byKind[k]}`).join(", ")})` : ""}; not read: ${bug.unlined + bug.unmatched}`
-    + (bug.unmatched ? ` (no line ${bug.unlined}, a line naming no pull request read that merged before it ${bug.unmatched})` : "")
-    + (bug.others ? `; filed by other accounts, left out: ${bug.others}` : ""));
-  out.push("A bug is tied by a line \"Brought in by: #N\", alone on its line, in its body or in a comment of the owner's account; one without it is not read, never none.");
+  out.push(
+    "",
+    `Second security review blocked where Codex's read no blocking point: ${second.length}${second.length ? ` (${second.map((n) => `#${n}`).join(", ")})` : ""}`,
+  );
+  out.push(
+    `Bugs filed by the owner's account: ${bug.filed}; tied to a pull request that merged before: ${bug.tied}${
+      bug.tied
+        ? ` (${KINDS.filter((k) => bug.byKind[k])
+            .map((k) => `${k} ${bug.byKind[k]}`)
+            .join(", ")})`
+        : ""
+    }; not read: ${bug.unlined + bug.unmatched}` +
+      (bug.unmatched
+        ? ` (no line ${bug.unlined}, a line naming no pull request read that merged before it ${bug.unmatched})`
+        : "") +
+      (bug.others ? `; filed by other accounts, left out: ${bug.others}` : ""),
+  );
+  out.push(
+    'A bug is tied by a line "Brought in by: #N", alone on its line, in its body or in a comment of the owner\'s account; one without it is not read, never none.',
+  );
   out.push("", ...twiceLines(pulls, since, twice, known));
   out.push("", ...jobLines(pulls, known));
   return out.join("\n");
@@ -206,43 +378,116 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null) {
 // perPull and its kin, and `commitsOf` its commits (null where they cannot be read). `fail` is called with what went wrong.
 export function gather(since, by, fail) {
   let rules;
-  try { process.chdir(gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim()); rules = rulesFor(repoOf()); } catch (e) { fail(`run it in a project that takes the core: ${e.message.split("\n")[0]}`); }
+  try {
+    process.chdir(gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim());
+    rules = rulesFor(repoOf());
+  } catch (e) {
+    fail(`run it in a project that takes the core: ${e.message.split("\n")[0]}`);
+  }
   let repo, all;
-  try { ({ repo, merged: all } = mergedPulls(rules)); } catch (e) { fail(e.message); }
+  try {
+    ({ repo, merged: all } = mergedPulls(rules));
+  } catch (e) {
+    fail(e.message);
+  }
   if (!repo) fail("the repository is not known (GITHUB_REPOSITORY, or origin's address)");
   // (every merge is read for what was found twice, the first time often before --since; the counts read those from it)
-  const merged = since ? all.filter(m => Date.parse(m.when) >= Date.parse(`${since}T00:00:00Z`)) : all;
-  if (!merged.length) fail("no merged pull request found on the default branch's first-parent line");
+  const merged = since
+    ? all.filter((m) => Date.parse(m.when) >= Date.parse(`${since}T00:00:00Z`))
+    : all;
+  if (!merged.length)
+    fail("no merged pull request found on the default branch's first-parent line");
   const owner = by ?? repo.split("/")[0];
-  const issueComments = pages(`repos/${repo}/issues/comments?sort=created&direction=asc`,
-    ".[] | {issue: (.issue_url | split(\"/\") | last | tonumber), created_at, at: .created_at, updated_at, login: .user.login, user: {login: .user.login, type: .user.type}, body} | @json");
-  const inline = pages(`repos/${repo}/pulls/comments?sort=created&direction=asc`,
-    ".[] | {pull: (.pull_request_url | split(\"/\") | last | tonumber), in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json");
-  const labelled = pages(`repos/${repo}/issues?state=all&labels=bug`,
-    ".[] | {number, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
-  const issues = labelled.filter(b => !since || b.at >= `${since}T00:00:00Z`);
-  const of = m => [issueComments.filter(c => c.issue === m.number), inline.filter(c => c.pull === m.number), owner];
-  const commitsOf = n => { try { return pages(`repos/${repo}/pulls/${n}/commits?`, ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json"); } catch { return null; } };
+  const issueComments = pages(
+    `repos/${repo}/issues/comments?sort=created&direction=asc`,
+    '.[] | {issue: (.issue_url | split("/") | last | tonumber), created_at, at: .created_at, updated_at, login: .user.login, user: {login: .user.login, type: .user.type}, body} | @json',
+  );
+  const inline = pages(
+    `repos/${repo}/pulls/comments?sort=created&direction=asc`,
+    '.[] | {pull: (.pull_request_url | split("/") | last | tonumber), in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json',
+  );
+  const labelled = pages(
+    `repos/${repo}/issues?state=all&labels=bug`,
+    ".[] | {number, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json",
+  ).filter((b) => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
+  const issues = labelled.filter((b) => !since || b.at >= `${since}T00:00:00Z`);
+  const of = (m) => [
+    issueComments.filter((c) => c.issue === m.number),
+    inline.filter((c) => c.pull === m.number),
+    owner,
+  ];
+  const commitsOf = (n) => {
+    try {
+      return pages(
+        `repos/${repo}/pulls/${n}/commits?`,
+        ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json",
+      );
+    } catch {
+      return null;
+    }
+  };
   const runsOf = runsReader(repo, pages);
-  return { repo, all, merged, owner, issueComments, inline, issues, labelled, of, commitsOf, runsOf };
+  return {
+    repo,
+    all,
+    merged,
+    owner,
+    issueComments,
+    inline,
+    issues,
+    labelled,
+    of,
+    commitsOf,
+    runsOf,
+  };
 }
 
 function main(args) {
-  const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
-  const value = name => { const i = args.indexOf(name); return i < 0 ? null : args[i + 1]; };
-  const since = value("--since"), by = value("--owner");
+  const fail = (msg) => {
+    console.error(`FAIL: ${msg}`);
+    process.exit(1);
+  };
+  const value = (name) => {
+    const i = args.indexOf(name);
+    return i < 0 ? null : args[i + 1];
+  };
+  const since = value("--since"),
+    by = value("--owner");
   if (args.includes("--since") && !DAY.test(since ?? "")) fail("--since takes a day, YYYY-MM-DD");
-  if (args.includes("--owner") && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(by ?? "")) fail("--owner needs the owner's account after it");
-  const { repo, all, merged, owner, issueComments, issues, of, commitsOf, runsOf } = gather(since, by, fail);
-  const named = new Map(all.map(m => [m.number, rulesNamed(...of(m))]));
-  const pulls = merged.map(m => ({ number: m.number, kind: m.kind, reviews: perPull(...of(m)), rules: named.get(m.number), jobs: jobsNamed(...of(m)) }));
+  if (args.includes("--owner") && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(by ?? ""))
+    fail("--owner needs the owner's account after it");
+  const { repo, all, merged, owner, issueComments, issues, of, commitsOf, runsOf } = gather(
+    since,
+    by,
+    fail,
+  );
+  const named = new Map(all.map((m) => [m.number, rulesNamed(...of(m))]));
+  const pulls = merged.map((m) => ({
+    number: m.number,
+    kind: m.kind,
+    reviews: perPull(...of(m)),
+    rules: named.get(m.number),
+    jobs: jobsNamed(...of(m)),
+  }));
   const t = tally(pulls);
-  const bug = bugs(issues, issueComments, new Map(merged.map(m => [m.number, m])), owner);
-  const twice = foundTwice(all.map(m => ({ number: m.number, when: m.when, rules: named.get(m.number) })), since);
+  const bug = bugs(issues, issueComments, new Map(merged.map((m) => [m.number, m])), owner);
+  const twice = foundTwice(
+    all.map((m) => ({ number: m.number, when: m.when, rules: named.get(m.number) })),
+    since,
+  );
   console.log(print(repo, since, pulls, t, bug, twice, standing()));
   const want = wanted(merged, all, since);
-  const commits = new Map(all.filter(m => want.has(m.number)).map(m => [m.number, commitsOf(m.number)]));
-  const rounds = new Map(all.filter(m => want.has(m.number)).map(m => [m.number, commits.get(m.number) && roundsOf(reviewEvents(...of(m)), commits.get(m.number))]));
+  const commits = new Map(
+    all.filter((m) => want.has(m.number)).map((m) => [m.number, commitsOf(m.number)]),
+  );
+  const rounds = new Map(
+    all
+      .filter((m) => want.has(m.number))
+      .map((m) => [
+        m.number,
+        commits.get(m.number) && roundsOf(reviewEvents(...of(m)), commits.get(m.number)),
+      ]),
+  );
   console.log(`\n${roundsLines(merged, all, since, rounds)}`);
   console.log(checksLines(checksRead(merged, commits, runsOf), KINDS));
 }

@@ -15,11 +15,34 @@ import { staleFinding } from "./look-checks.mjs";
 // first, each write refused said: { host (null where it was not read), refused }. `gh` and `ask` are labels.mjs's and
 // host.mjs's ways to GitHub, or a test's stand-ins.
 export function hostOf(ctx, reach, { gh = ghApi, ask, root = process.cwd() } = {}) {
-  const { repo, manifest, job, dry, at, say } = ctx, refused = [];
-  if (job && !dry && reach.yes) { try { makeLabels(repo, gh, say); } catch (e) { refused.push(refusal("The labels of the core's list", e, "issues: write")); } }
-  refused.forEach(r => say(r));
+  const { repo, manifest, job, dry, at, say } = ctx,
+    refused = [];
+  if (job && !dry && reach.yes) {
+    try {
+      makeLabels(repo, gh, say);
+    } catch (e) {
+      refused.push(refusal("The labels of the core's list", e, "issues: write"));
+    }
+  }
+  refused.forEach((r) => say(r));
   if (manifest === null) return { host: null, refused };
-  try { return { host: readHost(project(root), repo, { ...(ask ? { ask } : {}), reach, record: { body: recordBody({ ...ctx, hostRead: at }) }, at, looking: true }), refused }; } catch (e) { say(`The host was not read here (${e?.name ?? "an error"} in core/scripts/host.mjs), so the steps read on it are left out of this run.`); return { host: null, refused }; }
+  try {
+    return {
+      host: readHost(project(root), repo, {
+        ...(ask ? { ask } : {}),
+        reach,
+        record: { body: recordBody({ ...ctx, hostRead: at }) },
+        at,
+        looking: true,
+      }),
+      refused,
+    };
+  } catch (e) {
+    say(
+      `The host was not read here (${e?.name ?? "an error"} in core/scripts/host.mjs), so the steps read on it are left out of this run.`,
+    );
+    return { host: null, refused };
+  }
 }
 
 // What the look finds, kind by kind, each { title, what, unread }; and `stepsLeft`, the count of a release's steps not
@@ -56,17 +79,22 @@ export function recordRead(ctx, record) {
 // itself writes no setting. Both on, or a private repository, where they may be billed, closes it. GitHub shows them
 // to the repository's admins alone, so where its answer holds no state, as a job's token reads it, the issue stays as
 // it stands, said: never a guess either way, and never a broader or stored token reached for (floor rules 1 and 18).
-const SCANS = [["secret_scanning", "Secret scanning"], ["secret_scanning_push_protection", "Secret scanning's push protection"]];
-const SCANS_AT = repo => `https://github.com/${repo}/settings/security_analysis`;
+const SCANS = [
+  ["secret_scanning", "Secret scanning"],
+  ["secret_scanning_push_protection", "Secret scanning's push protection"],
+];
+const SCANS_AT = (repo) => `https://github.com/${repo}/settings/security_analysis`;
 const RULE = `(\`scripts/look.mjs\`; floor/topics/weaknesses.md, "Secret scanning with push protection is switched on")`;
 export function scanningOf(ctx, ask = ghAsk) {
   const { repo, manifest } = ctx;
   if (manifest !== null) return [];
-  const unread = why => [{ title: TITLES.scanning, what: null, unread: why }];
+  const unread = (why) => [{ title: TITLES.scanning, what: null, unread: why }];
   const answer = repo ? ask(`repos/${repo}`) : { why: "no repository is named here" };
-  if (typeof answer?.body?.private !== "boolean") return unread(answer?.why ?? "GitHub gave no answer for the repository here");
+  if (typeof answer?.body?.private !== "boolean")
+    return unread(answer?.why ?? "GitHub gave no answer for the repository here");
   const admin = answer.body.permissions?.admin === true;
-  if (answer.body.private) return [{ title: TITLES.scanning, what: null, unread: null, owner: !admin }];
+  if (answer.body.private)
+    return [{ title: TITLES.scanning, what: null, unread: null, owner: !admin }];
   const states = SCANS.map(([key, name]) => [name, scanOf({ repo: answer }, key)]);
   const lost = states.find(([, s]) => s.given === null);
   if (lost) return unread(lost[1].said.replace(/^not read: /u, ""));
@@ -74,5 +102,12 @@ export function scanningOf(ctx, ask = ghAsk) {
   const opening = admin
     ? `Off in this public repository, where GitHub gives it free ${RULE}: the sign-in that read it may change the repository's settings, so a session switches each on at ${SCANS_AT(repo)} and reads it back. Nothing waits on it.`
     : `Off in this public repository, where GitHub gives it free ${RULE}: the owner switches each on at ${SCANS_AT(repo)}, since the sign-in that read it may not. Nothing waits on it.`;
-  return [{ title: TITLES.scanning, what: off.length ? [opening, "", ...off.map(name => `- ${name}: off.`)].join("\n") : null, unread: null, owner: !admin }];
+  return [
+    {
+      title: TITLES.scanning,
+      what: off.length ? [opening, "", ...off.map((name) => `- ${name}: off.`)].join("\n") : null,
+      unread: null,
+      owner: !admin,
+    },
+  ];
 }

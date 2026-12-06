@@ -37,7 +37,8 @@ export const TESTS = "tests";
 export const TEST = /^[\w.-]+-test\.mjs$/u;
 // (the part whose tests reach the network: the workflow names each of its steps, never the map)
 export const NETWORK = "network";
-const RUN = /(?:^|[\s;&|(])node\s+(?:-[^\s;&|(]+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;
+const RUN =
+  /(?:^|[\s;&|(])node\s+(?:-[^\s;&|(]+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;
 
 // The tests the workflow's text runs itself, by a line that is no comment, as `node [<option> …] tests/<file>`,
 // wherever on the line (a run line, a loop, a command another script starts after `--`): the set of their paths.
@@ -54,32 +55,73 @@ export function runIn(text) {
 // null where unread.
 export function partsCarried(text) {
   const lists = pullLists(text);
-  return lists ? new Set(lists.suites.flatMap(x => String(x.parts ?? "").split(" ").filter(Boolean))) : null;
+  return lists
+    ? new Set(
+        lists.suites.flatMap((x) =>
+          String(x.parts ?? "")
+            .split(" ")
+            .filter(Boolean),
+        ),
+      )
+    : null;
 }
 
 // The map's text read: { default, linux, parts }, or { refused } with what is wrong and its mend.
 export function readMap(text) {
   let map;
-  try { map = parseBounded(text); } catch (e) { return { refused: ownMend`${MAP} is no JSON (${e.message}). Mend: write it as an object of "default", "linux" and "parts", as it stands on main` }; }
+  try {
+    map = parseBounded(text);
+  } catch (e) {
+    return {
+      refused: ownMend`${MAP} is no JSON (${e.message}). Mend: write it as an object of "default", "linux" and "parts", as it stands on main`,
+    };
+  }
   const word = /^[a-z]+$/u;
-  if (!map || typeof map !== "object" || Array.isArray(map) || Object.keys(map).sort().join() !== "default,linux,parts"
-    || typeof map.default !== "string" || !word.test(map.default) || !Array.isArray(map.linux) || !map.linux.every(f => typeof f === "string")
-    || !map.parts || typeof map.parts !== "object" || Array.isArray(map.parts) || !Object.values(map.parts).every(p => typeof p === "string" && word.test(p)))
-    return { refused: ownMend`${MAP} is not an object of "default", a part's name, "linux", a list of files, and "parts", each file to a part's name. Mend: write it so, as it stands on main` };
+  if (
+    !map ||
+    typeof map !== "object" ||
+    Array.isArray(map) ||
+    Object.keys(map).sort().join() !== "default,linux,parts" ||
+    typeof map.default !== "string" ||
+    !word.test(map.default) ||
+    !Array.isArray(map.linux) ||
+    !map.linux.every((f) => typeof f === "string") ||
+    !map.parts ||
+    typeof map.parts !== "object" ||
+    Array.isArray(map.parts) ||
+    !Object.values(map.parts).every((p) => typeof p === "string" && word.test(p))
+  )
+    return {
+      refused: ownMend`${MAP} is not an object of "default", a part's name, "linux", a list of files, and "parts", each file to a part's name. Mend: write it so, as it stands on main`,
+    };
   return { default: map.default, linux: new Set(map.linux), parts: map.parts };
 }
 
 // What is wrong with the map against the files of tests/ (`files`, their names) and the parts a pull request's jobs
 // carry (`carried`): each a line that says its mend.
 export function problems(map, files, carried) {
-  const there = new Set(files.filter(f => TEST.test(f)).map(f => `${TESTS}/${f}`)), out = [];
-  const known = p => carried.has(p) && p !== NETWORK;
-  if (!known(map.default)) out.push(ownMend`${MAP}: its "default", ${map.default}, is ${map.default === NETWORK ? "the part whose tests reach the network, which the workflow names one by one" : "no part a job of a pull request's run carries"}. Mend: name a part a job of ${WORKFLOW}'s suites carries on a pull request, but network`);
+  const there = new Set(files.filter((f) => TEST.test(f)).map((f) => `${TESTS}/${f}`)),
+    out = [];
+  const known = (p) => carried.has(p) && p !== NETWORK;
+  if (!known(map.default))
+    out.push(
+      ownMend`${MAP}: its "default", ${map.default}, is ${map.default === NETWORK ? "the part whose tests reach the network, which the workflow names one by one" : "no part a job of a pull request's run carries"}. Mend: name a part a job of ${WORKFLOW}'s suites carries on a pull request, but network`,
+    );
   for (const [f, p] of Object.entries(map.parts)) {
-    if (!there.has(f)) out.push(ownMend`${MAP}: ${f} is no test of ${TESTS}/. Mend: take its line out, or name the file as it stands now`);
-    if (!known(p)) out.push(ownMend`${MAP}: ${f} is given the part ${p}, ${p === NETWORK ? "whose tests reach the network and are each named in the workflow" : "which no job of a pull request's run carries"}. Mend: give it a part a job of ${WORKFLOW}'s suites carries on a pull request, but network${p === NETWORK ? ", or give it a step of its own in that part" : ""}`);
+    if (!there.has(f))
+      out.push(
+        ownMend`${MAP}: ${f} is no test of ${TESTS}/. Mend: take its line out, or name the file as it stands now`,
+      );
+    if (!known(p))
+      out.push(
+        ownMend`${MAP}: ${f} is given the part ${p}, ${p === NETWORK ? "whose tests reach the network and are each named in the workflow" : "which no job of a pull request's run carries"}. Mend: give it a part a job of ${WORKFLOW}'s suites carries on a pull request, but network${p === NETWORK ? ", or give it a step of its own in that part" : ""}`,
+      );
   }
-  for (const f of map.linux) if (!(f in map.parts)) out.push(ownMend`${MAP}: ${f}, under "linux", has no part under "parts". Mend: give it its part there, or take it out of "linux"`);
+  for (const f of map.linux)
+    if (!(f in map.parts))
+      out.push(
+        ownMend`${MAP}: ${f}, under "linux", has no part under "parts". Mend: give it its part there, or take it out of "linux"`,
+      );
   return out;
 }
 
@@ -87,12 +129,20 @@ export function problems(map, files, carried) {
 // workflow does not run itself (`own`), whose part, the map's or its default, is one of `parts`, on Linux alone those of
 // "linux", and those `run` (RUN) names.
 export function plan({ map, files, own, parts, platform = process.platform, run }) {
-  const there = files.filter(f => TEST.test(f)).map(f => `${TESTS}/${f}`);
-  const order = [...Object.keys(map.parts).filter(f => there.includes(f)), ...there.filter(f => !(f in map.parts) && !own.has(f)).sort()];
+  const there = files.filter((f) => TEST.test(f)).map((f) => `${TESTS}/${f}`);
+  const order = [
+    ...Object.keys(map.parts).filter((f) => there.includes(f)),
+    ...there.filter((f) => !(f in map.parts) && !own.has(f)).sort(),
+  ];
   const words = new Set(String(parts).split(/\s+/u).filter(Boolean));
-  const chosen = f => run === undefined || run === "" || run === "all" || (run !== "none" && run.includes(` ${f} `));
-  return order.map(file => ({ file, part: map.parts[file] ?? map.default }))
-    .filter(t => words.has(t.part) && (platform === "linux" || !map.linux.has(t.file)) && chosen(t.file));
+  const chosen = (f) =>
+    run === undefined || run === "" || run === "all" || (run !== "none" && run.includes(` ${f} `));
+  return order
+    .map((file) => ({ file, part: map.parts[file] ?? map.default }))
+    .filter(
+      (t) =>
+        words.has(t.part) && (platform === "linux" || !map.linux.has(t.file)) && chosen(t.file),
+    );
 }
 
 // The whole of it, read where `root` stands: { tests } or { refused }, refused too where the map gives the part network,
@@ -104,16 +154,24 @@ export function read(root, parts, env = process.env) {
     files = fs.readdirSync(path.join(root, TESTS));
     mapText = readOwn(path.join(root, MAP), { root });
   } catch (e) {
-    return { refused: ownMend`${WORKFLOW}, the folder ${TESTS}/ or ${MAP} could not be read (${e.message}). Mend: run it from a clone of the core, where all three stand` };
+    return {
+      refused: ownMend`${WORKFLOW}, the folder ${TESTS}/ or ${MAP} could not be read (${e.message}). Mend: run it from a clone of the core, where all three stand`,
+    };
   }
   const map = readMap(mapText);
   if (map.refused) return map;
-  const given = [...(map.default === NETWORK ? ['its "default"'] : []), ...Object.keys(map.parts).filter(f => map.parts[f] === NETWORK)];
-  if (given.length) return { refused: ownMend`${MAP} gives the part ${NETWORK} to ${given.join(", ")}, whose tests reach the network and are each named in ${WORKFLOW}, so it runs none. Mend: give each a part a job of ${WORKFLOW}'s suites carries on a pull request, or a step of its own in the part ${NETWORK}` };
+  const given = [
+    ...(map.default === NETWORK ? ['its "default"'] : []),
+    ...Object.keys(map.parts).filter((f) => map.parts[f] === NETWORK),
+  ];
+  if (given.length)
+    return {
+      refused: ownMend`${MAP} gives the part ${NETWORK} to ${given.join(", ")}, whose tests reach the network and are each named in ${WORKFLOW}, so it runs none. Mend: give each a part a job of ${WORKFLOW}'s suites carries on a pull request, or a step of its own in the part ${NETWORK}`,
+    };
   return { tests: plan({ map, files, own: runIn(text), parts, run: env.RUN }) };
 }
 
-const say = line => console.log(asText(line));
+const say = (line) => console.log(asText(line));
 
 // One test file run with Node, from the repository's root: its output passed on as it comes, each line read for one that
 // opens "not run:", the line a test prints where it cannot find what it needs (tasks/tests.md, "A test that did not run
@@ -121,32 +179,59 @@ const say = line => console.log(asText(line));
 // shape check lists each test that holds a string opening so (shape-survey.mjs).
 export const NOT_RUN = "not run:";
 function runOne(file, root) {
-  return new Promise(done => {
-    let notRun = 0, error = null;
-    const child = spawn(process.execPath, [file], { cwd: root, stdio: ["inherit", "pipe", "pipe"], env: withoutMark() });
+  return new Promise((done) => {
+    let notRun = 0,
+      error = null;
+    const child = spawn(process.execPath, [file], {
+      cwd: root,
+      stdio: ["inherit", "pipe", "pipe"],
+      env: withoutMark(),
+    });
     const lines = [child.stdout, child.stderr].map((from, k) => {
-      const to = k ? process.stderr : process.stdout, at = { head: "" };
+      const to = k ? process.stderr : process.stdout,
+        at = { head: "" };
       from.setEncoding("utf8");
-      from.on("data", text => {
+      from.on("data", (text) => {
         to.write(text);
         const parts = (at.head + text).split("\n");
         at.head = parts.pop().slice(0, NOT_RUN.length); // (only a line's opening is read, so no long line is kept)
-        notRun += parts.filter(l => l.startsWith(NOT_RUN)).length;
+        notRun += parts.filter((l) => l.startsWith(NOT_RUN)).length;
       });
       return at;
     });
-    child.on("error", e => { error = e; });
-    child.on("close", (status, signal) => done({ status: error ? null : status, signal, error, notRun: notRun + lines.filter(l => l.head.startsWith(NOT_RUN)).length }));
+    child.on("error", (e) => {
+      error = e;
+    });
+    child.on("close", (status, signal) =>
+      done({
+        status: error ? null : status,
+        signal,
+        error,
+        notRun: notRun + lines.filter((l) => l.head.startsWith(NOT_RUN)).length,
+      }),
+    );
   });
 }
 
 async function main(argv) {
-  const list = argv.includes("--list"), rest = argv.filter(a => a !== "--list");
-  if (rest.length !== 1 || !rest[0].trim()) { console.error(ownMend`FAIL: give the job's parts as one argument. Mend: run node scripts/tests-run.mjs "<parts>" [--list], as ${WORKFLOW} does with the job's parts`); return 1; }
+  const list = argv.includes("--list"),
+    rest = argv.filter((a) => a !== "--list");
+  if (rest.length !== 1 || !rest[0].trim()) {
+    console.error(
+      ownMend`FAIL: give the job's parts as one argument. Mend: run node scripts/tests-run.mjs "<parts>" [--list], as ${WORKFLOW} does with the job's parts`,
+    );
+    return 1;
+  }
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const got = read(root, rest[0]);
-  if (got.refused) { console.error(`FAIL: ${got.refused}`); return 1; }
-  if (list) { for (const t of got.tests) say(t.file); return 0; }
+  if (got.refused) {
+    console.error(`FAIL: ${got.refused}`);
+    return 1;
+  }
+  if (list) {
+    for (const t of got.tests) say(t.file);
+    return 0;
+  }
   const failed = [];
   let notWhole = 0;
   for (const { file, part } of got.tests) {
@@ -154,13 +239,29 @@ async function main(argv) {
     const start = Date.now();
     const r = await runOne(file, root);
     const seconds = ((Date.now() - start) / 1000).toFixed(1);
-    if (r.status !== 0) { failed.push(file); say(`---- ${file} failed in ${seconds} s (${r.error ? r.error.message : r.signal ? `ended by ${r.signal}` : `exit ${r.status}`})`); }
-    else if (r.notRun) { notWhole++; say(`---- ${file} ran in ${seconds} s, but not whole: ${r.notRun} line${r.notRun === 1 ? "" : "s"} "${NOT_RUN}"`); }
-    else say(`---- ${file} passed in ${seconds} s`);
+    if (r.status !== 0) {
+      failed.push(file);
+      say(
+        `---- ${file} failed in ${seconds} s (${r.error ? r.error.message : r.signal ? `ended by ${r.signal}` : `exit ${r.status}`})`,
+      );
+    } else if (r.notRun) {
+      notWhole++;
+      say(
+        `---- ${file} ran in ${seconds} s, but not whole: ${r.notRun} line${r.notRun === 1 ? "" : "s"} "${NOT_RUN}"`,
+      );
+    } else say(`---- ${file} passed in ${seconds} s`);
   }
-  say(`ran ${got.tests.length} test${got.tests.length === 1 ? "" : "s"} of the parts ${rest[0].trim()}: ${got.tests.length - failed.length - notWhole} passed, ${failed.length} failed, ${notWhole} not run whole`);
-  for (const f of failed) console.error(`${opener("error")}${asText(ownMend`FAIL: ${f} failed, its own lines above. Mend: read its FAIL lines under "---- ${f}", each with its mend, fix that, and run it alone with node ${f}`)}`);
+  say(
+    `ran ${got.tests.length} test${got.tests.length === 1 ? "" : "s"} of the parts ${rest[0].trim()}: ${got.tests.length - failed.length - notWhole} passed, ${failed.length} failed, ${notWhole} not run whole`,
+  );
+  for (const f of failed)
+    console.error(
+      `${opener("error")}${asText(ownMend`FAIL: ${f} failed, its own lines above. Mend: read its FAIL lines under "---- ${f}", each with its mend, fix that, and run it alone with node ${f}`)}`,
+    );
   return failed.length ? 1 : 0;
 }
 
-if (guard(import.meta.url)) main(process.argv.slice(2)).then(code => { process.exitCode = code; });
+if (guard(import.meta.url))
+  main(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });

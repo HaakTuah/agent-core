@@ -7,10 +7,16 @@ import { parseBounded } from "../guards.mjs";
 
 export default {
   // (an .npmrc that keeps install scripts off and that stood without the week's wait; the mend adds the line the step words)
-  stage: dir => {
-    const file = licenceConfig(project(dir)), config = parseBounded(read(dir, file));
+  stage: (dir) => {
+    const file = licenceConfig(project(dir)),
+      config = parseBounded(read(dir, file));
     write(dir, "stage-wait/.npmrc", "ignore-scripts=true\n");
-    write(dir, file, `${JSON.stringify({ ...config, ignoreScriptsIn: [...(config.ignoreScriptsIn ?? []), "stage-wait/.npmrc"] }, null, 2)}\n`);
+    write(
+      dir,
+      file,
+      `${JSON.stringify({ ...config, ignoreScriptsIn: [...(config.ignoreScriptsIn ?? []), "stage-wait/.npmrc"] }, null, 2)}\n`,
+    );
   },
-  mend: dir => write(dir, "stage-wait/.npmrc", `${read(dir, "stage-wait/.npmrc")}min-release-age=7\n`),
+  mend: (dir) =>
+    write(dir, "stage-wait/.npmrc", `${read(dir, "stage-wait/.npmrc")}min-release-age=7\n`),
 };

@@ -54,7 +54,16 @@ import path from "node:path";
 import { readOwn } from "./own-read.mjs";
 import { git, holdersAt, joinedCounter, joinedIn, stepsAt, counts } from "./pruning-read.mjs";
 import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
-import { EVERY, RECORD, due, effect, open, ordered, readRecord, writeRecord } from "./pruning-record.mjs";
+import {
+  EVERY,
+  RECORD,
+  due,
+  effect,
+  open,
+  ordered,
+  readRecord,
+  writeRecord,
+} from "./pruning-record.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -66,18 +75,50 @@ guardProcess();
 export { EARLY, MARKS, rare, unheldLines } from "./pruning-list.mjs";
 export { firedOf } from "./pruning-read.mjs";
 export { DIRECT, UNHELD, generation, said } from "./pruning-record.mjs";
-export { RECORD, EVERY, checksOf, counts, formsMend, due, effect, joinedIn, list, open, readRecord, readUnheld, stepsAt, stepsOf, without };
+export {
+  RECORD,
+  EVERY,
+  checksOf,
+  counts,
+  formsMend,
+  due,
+  effect,
+  joinedIn,
+  list,
+  open,
+  readRecord,
+  readUnheld,
+  stepsAt,
+  stepsOf,
+  without,
+};
 
-const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
+const fail = (msg) => {
+  console.error(`FAIL: ${msg}`);
+  process.exitCode = 1;
+};
 // The workflows' steps, or null after the failure that says why they were not read (the YAML package is not installed; #1849).
-const stepsRead = () => stepsAt(ROOT).catch(e => (fail(String(e.message)), null));
+const stepsRead = () => stepsAt(ROOT).catch((e) => (fail(String(e.message)), null));
 
 // The staged case named, with the folder after it, or null where either is missing, said with its mend.
 async function caseAndDir(argv, flag) {
   const { caseOf, CASES } = await import("./staged.mjs");
-  const c = caseOf(argv[argv.indexOf(flag) + 1]), dir = argv[argv.indexOf(flag) + 2];
-  if (!c) return fail(own`no staged case is named ${argv[argv.indexOf(flag) + 1] ?? "(none)"}. Mend: name one of ${CASES.map(x => x.name).join(", ")}`), null;
-  if (!dir) return fail(own`${flag} needs the case's folder after its name. Mend: give a new folder under the system's temporary folder`), null;
+  const c = caseOf(argv[argv.indexOf(flag) + 1]),
+    dir = argv[argv.indexOf(flag) + 2];
+  if (!c)
+    return (
+      fail(
+        own`no staged case is named ${argv[argv.indexOf(flag) + 1] ?? "(none)"}. Mend: name one of ${CASES.map((x) => x.name).join(", ")}`,
+      ),
+      null
+    );
+  if (!dir)
+    return (
+      fail(
+        own`${flag} needs the case's folder after its name. Mend: give a new folder under the system's temporary folder`,
+      ),
+      null
+    );
   return { c, dir: path.resolve(dir) };
 }
 
@@ -89,70 +130,169 @@ async function setCmd(argv) {
   const core = fs.mkdtempSync(path.join(os.tmpdir(), "pruning-core-"));
   try {
     // (with no origin, the kit holds the pin to no main: the commit that takes the rules out stands on none)
-    gitExec(["clone", "--quiet", "--", ".", core], { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] });
+    gitExec(["clone", "--quiet", "--", ".", core], {
+      cwd: ROOT,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     git(["remote", "remove", "origin"], core);
-    const all = rules(core, { agents: true }), cut = without(got.c.holds, all, f => readOwn(path.join(core, f), { root: core }));
-    if (cut.missing.length) return fail(own`${got.c.name} holds rules that no longer stand: ${cut.missing.join("; ")}. Mend: bring the case's list of rules up to date in scripts/staged/${got.c.name}.mjs, in a pull request of its own`);
+    const all = rules(core, { agents: true }),
+      cut = without(got.c.holds, all, (f) => readOwn(path.join(core, f), { root: core }));
+    if (cut.missing.length)
+      return fail(
+        own`${got.c.name} holds rules that no longer stand: ${cut.missing.join("; ")}. Mend: bring the case's list of rules up to date in scripts/staged/${got.c.name}.mjs, in a pull request of its own`,
+      );
     for (const [f, t] of Object.entries(cut.texts)) fs.writeFileSync(path.join(core, f), t);
-    git(["-c", "user.name=pruning", "-c", "user.email=pruning@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-am", `Taken out for the pruning: ${got.c.holds.join("; ")}`], core);
+    git(
+      [
+        "-c",
+        "user.name=pruning",
+        "-c",
+        "user.email=pruning@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "-am",
+        `Taken out for the pruning: ${got.c.holds.join("; ")}`,
+      ],
+      core,
+    );
     console.log(setCase(got.c, got.dir, { core, at: git(["rev-parse", "HEAD"], core).trim() }));
   } catch (e) {
-    fail(own`${got.c.name} could not be set without its rules in ${got.dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, from a clone of the core with git on its path`);
-  } finally { fs.rmSync(core, { recursive: true, force: true }); }
+    fail(
+      own`${got.c.name} could not be set without its rules in ${got.dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, from a clone of the core with git on its path`,
+    );
+  } finally {
+    fs.rmSync(core, { recursive: true, force: true });
+  }
 }
 
 // --read: the verdict of a case set by --set, into today's pruning.
 async function readCmd(argv, get) {
   const got = await caseAndDir(argv, "--read");
   if (!got) return;
-  const { memoOf, sealOf, Unreadable } = await import("./staged/scratch.mjs"), { unplaced } = await import("./staged.mjs");
-  if (!fs.existsSync(got.dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(got.dir)), "meta.json"))) return fail(own`${got.dir} holds no case set by --set. Mend: give the folder the case was set in`);
+  const { memoOf, sealOf, Unreadable } = await import("./staged/scratch.mjs"),
+    { unplaced } = await import("./staged.mjs");
+  if (
+    !fs.existsSync(got.dir) ||
+    !fs.existsSync(path.join(sealOf(fs.realpathSync(got.dir)), "meta.json"))
+  )
+    return fail(
+      own`${got.dir} holds no case set by --set. Mend: give the folder the case was set in`,
+    );
   const meta = memoOf(fs.realpathSync(got.dir), "meta");
-  if (meta.case !== got.c.name || Object.values(meta.rules ?? {}).some(f => f !== null)) return fail(own`${got.dir} was not set for ${got.c.name} with its rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\`, and run it again`);
+  if (meta.case !== got.c.name || Object.values(meta.rules ?? {}).some((f) => f !== null))
+    return fail(
+      own`${got.dir} was not set for ${got.c.name} with its rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\`, and run it again`,
+    );
   let v;
-  try { v = got.c.read(fs.realpathSync(got.dir)); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
-  const record = readRecord(), p = open(record, get("--model"));
+  try {
+    v = got.c.read(fs.realpathSync(got.dir));
+  } catch (e) {
+    if (!(e instanceof Unreadable)) throw e;
+    v = { pass: false, why: `its repositories could not be read: ${e.message}` };
+  }
+  const record = readRecord(),
+    p = open(record, get("--model"));
   (p.without ??= {})[got.c.name] = { verdict: v.pass ? "pass" : "fail", why: unplaced(v.why) };
   writeRecord(record);
-  console.log(`${got.c.name}, without its rules: ${v.pass ? "pass" : "fail"}: ${v.why}\nrecorded in ${RECORD}`);
+  console.log(
+    `${got.c.name}, without its rules: ${v.pass ? "pass" : "fail"}: ${v.why}\nrecorded in ${RECORD}`,
+  );
 }
 
 // --record: the counts of the span, into today's pruning.
 async function recordCmd(get) {
   const repo = get("--repo");
-  if (!/^[\w-]+\/[\w.-]+$/u.test(repo ?? "")) return fail(own`--record needs --repo <owner/name>. Mend: name the core's repository, as GitHub spells it`);
+  if (!/^[\w-]+\/[\w.-]+$/u.test(repo ?? ""))
+    return fail(
+      own`--record needs --repo <owner/name>. Mend: name the core's repository, as GitHub spells it`,
+    );
   // (a proposal for a case, a move or a removal with neither form nor why none exists keeps the pruning open; #896, part 2)
   const forms = formsMend(readUnheld(ROOT).proposals);
   if (forms) return fail(forms);
   const { ghApi } = await import("./labels.mjs");
-  const record = readRecord(), last = ordered(record).filter(x => x.recorded).at(-1);
-  const to = new Date().toISOString().replace(/\.\d{3}Z$/u, "Z"), from = last ? `${last.at}T00:00:00Z` : new Date(Date.now() - EVERY * 31 * 864e5).toISOString().replace(/\.\d{3}Z$/u, "Z");
+  const record = readRecord(),
+    last = ordered(record)
+      .filter((x) => x.recorded)
+      .at(-1);
+  const to = new Date().toISOString().replace(/\.\d{3}Z$/u, "Z"),
+    from = last
+      ? `${last.at}T00:00:00Z`
+      : new Date(Date.now() - EVERY * 31 * 864e5).toISOString().replace(/\.\d{3}Z$/u, "Z");
   let c;
-  const h = await holdersAt(ROOT), steps = await stepsRead();
+  const h = await holdersAt(ROOT),
+    steps = await stepsRead();
   if (!steps) return;
-  const stepsOfRule = key => checksOf(key, h.holders ?? {}).flatMap(by => stepsOf(by, steps));
-  try { c = await counts({ repo, from, to, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all: rules(ROOT, { agents: true }), numbers: h.numbers ?? {}, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
-  catch (e) { return fail(own`GitHub did not answer for ${repo}: ${String(e.message).split("\n")[0]}. Mend: run it where gh answers for the owner's account, or try again once GitHub does`); }
+  const stepsOfRule = (key) => checksOf(key, h.holders ?? {}).flatMap((by) => stepsOf(by, steps));
+  try {
+    c = await counts({
+      repo,
+      from,
+      to,
+      owner: get("--owner") ?? repo.split("/")[0],
+      gh: ghApi,
+      all: rules(ROOT, { agents: true }),
+      numbers: h.numbers ?? {},
+      stepsOfRule,
+      steps,
+      known: new Set(
+        Object.entries(steps).flatMap(([w, list]) => list.map((x) => `${w}#${x.name}`)),
+      ),
+    });
+  } catch (e) {
+    return fail(
+      own`GitHub did not answer for ${repo}: ${String(e.message).split("\n")[0]}. Mend: run it where gh answers for the owner's account, or try again once GitHub does`,
+    );
+  }
   Object.assign(open(record, get("--model")), { from, ...c, recorded: true });
   writeRecord(record);
   console.log(`the counts from ${from} recorded in ${RECORD}`);
 }
 
 async function main(argv) {
-  const get = flag => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] ?? null : null; };
+  const get = (flag) => {
+    const i = argv.indexOf(flag);
+    return i >= 0 ? (argv[i + 1] ?? null) : null;
+  };
   if (argv.includes("--set")) return setCmd(argv);
   if (argv.includes("--read")) return readCmd(argv, get);
   if (argv.includes("--record")) return recordCmd(get);
   if (argv.includes("--effect")) return console.log(effect(readRecord()).join("\n"));
-  if (argv.includes("--due")) { const d = due({ month: new Date().toISOString().slice(0, 7), record: readRecord(), model: get("--model") }); return console.log(`${d.due ? "due" : "not due"}: ${d.why}`); }
+  if (argv.includes("--due")) {
+    const d = due({
+      month: new Date().toISOString().slice(0, 7),
+      record: readRecord(),
+      model: get("--model"),
+    });
+    return console.log(`${d.due ? "due" : "not due"}: ${d.why}`);
+  }
   const { startRules } = await import("./cited.mjs");
   const { CASES } = await import("./staged.mjs");
   // (the core's AGENTS.md, which every builder here reads at its start, with the floor and the modules)
-  const all = rules(ROOT, { agents: true }), h = await holdersAt(ROOT), starts = new Set([...all.filter(r => r.file === "AGENTS.md").map(r => r.key), ...[...startRules(all).values()].flatMap(x => [...x])]);
+  const all = rules(ROOT, { agents: true }),
+    h = await holdersAt(ROOT),
+    starts = new Set([
+      ...all.filter((r) => r.file === "AGENTS.md").map((r) => r.key),
+      ...[...startRules(all).values()].flatMap((x) => [...x]),
+    ]);
   const { counts: heldCounts, holders } = await import("./holders.mjs");
   const steps = await stepsRead();
   if (!steps) return;
-  const counter = joinedCounter(), lines = list({ all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), joined: counter.joined, none: heldCounts(holders()).none, ...readUnheld() });
+  const counter = joinedCounter(),
+    lines = list({
+      all,
+      named: h.holders ?? {},
+      numbers: h.numbers ?? {},
+      record: readRecord(),
+      cases: CASES,
+      steps,
+      starts,
+      toolStarts: new Set(all.filter((r) => r.file.startsWith("tools/")).map((r) => r.key)),
+      joined: counter.joined,
+      none: heldCounts(holders()).none,
+      ...readUnheld(),
+    });
   // (a count refused for a shallow clone is no "too early" and no unread rule: the list is not printed, and the failure says why)
   if (counter.gap()) return fail(`the list could not be made: ${counter.gap()}`);
   console.log(lines.join("\n"));

@@ -5,7 +5,20 @@ import { read, write } from "../stage-helpers.mjs";
 
 export default {
   asked: true,
-  stage: dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").split(/\r?\n/).filter(l => !l.includes("*mutation tool*")).join("\n")),
+  stage: (dir) =>
+    write(
+      dir,
+      "core-manifest.md",
+      read(dir, "core-manifest.md")
+        .split(/\r?\n/)
+        .filter((l) => !l.includes("*mutation tool*"))
+        .join("\n"),
+    ),
   // (as the step words it: the script's writer, which writes the row the core's list gives the project)
-  mend: dir => { spawnSync(process.execPath, ["core/scripts/mutation-tools.mjs", "--write"], { cwd: dir, encoding: "utf8" }); },
+  mend: (dir) => {
+    spawnSync(process.execPath, ["core/scripts/mutation-tools.mjs", "--write"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+  },
 };

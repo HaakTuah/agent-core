@@ -33,7 +33,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { LONGEST, Refused, copyOf, limitOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
+import {
+  LONGEST,
+  Refused,
+  copyOf,
+  limitOf,
+  projectOf,
+  refuse,
+  run,
+  stopAll,
+  takeAway,
+  testsOf,
+  wantedOf,
+} from "./mutate.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
@@ -46,14 +58,22 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // of its own written as '\'', so no $, ` or \ is expanded; in double quotes on Windows, where a path that holds one, or
 // a %, is refused, as is one that holds a line break anywhere.
 export const word = (p, windows = process.platform === "win32") => {
-  if (/[\r\n\0]/u.test(p) || (windows && /["%]/u.test(p))) refuse(`the path ${JSON.stringify(p)} holds a character the shell's word cannot hold as it is`, `run from a folder whose path holds no line break${windows ? ", double quote or %" : ""}`);
+  if (/[\r\n\0]/u.test(p) || (windows && /["%]/u.test(p)))
+    refuse(
+      `the path ${JSON.stringify(p)} holds a character the shell's word cannot hold as it is`,
+      `run from a folder whose path holds no line break${windows ? ", double quote or %" : ""}`,
+    );
   return windows ? `"${p}"` : `'${p.replaceAll("'", "'\\''")}'`;
 };
 
 // The tests to run for one fault, those of the file the plan names for it; none in the run before any fault
 // (Stryker's dry run): from `map`, { files: { file: [tests] }, plan: <its path>, asIs: <a folder> }. The plan, which
 // names a file for each fault of a whole run, and the run's report and map are read up to 64 mebibytes.
-export function testsFor(map, active, readPlan = p => parseBounded(readOwn(p, { root: path.dirname(p), bound: 64 * MIB }))) {
+export function testsFor(
+  map,
+  active,
+  readPlan = (p) => parseBounded(readOwn(p, { root: path.dirname(p), bound: 64 * MIB })),
+) {
   if (active === undefined || active === "") return [];
   return map.files[readPlan(map.plan)[active]] ?? [];
 }
@@ -61,13 +81,14 @@ export function testsFor(map, active, readPlan = p => parseBounded(readOwn(p, { 
 // The folder the tests now running are named in by their process ids, each a group of its own off Windows, so that
 // the run that stops Stryker stops them too (stopTests), and the words node is given before a test's file (none, or
 // the project's vitest and run); both set from the map by dispatch.
-let groups = null, runner = [];
+let groups = null,
+  runner = [];
 
 // The words node is given to run one test: its file, after the preload that hands the fault switched on to the code
 // the test runs in a `vm` context (stryker-vm.mjs, beside this file; #1361, point 26), or after the runner's
 // (`prefix`), as vitest is given it, which runs its tests in processes of its own.
 const VM = ["--import", pathToFileURL(path.join(HERE, "stryker-vm.mjs")).href];
-export const argsOf = (prefix, test) => prefix.length ? [...prefix, test] : [...VM, test];
+export const argsOf = (prefix, test) => (prefix.length ? [...prefix, test] : [...VM, test]);
 
 // The program of the vitest installed at the project's root (`root`), as its package.json names it: its real path, its
 // links followed as the system follows them, from the root (or whole, where it lies outside it), so node runs the file
@@ -77,23 +98,41 @@ export const argsOf = (prefix, test) => prefix.length ? [...prefix, test] : [...
 export function vitestAt(root) {
   const folder = "node_modules/vitest";
   let bin;
-  try { bin = JSON.parse(readOwn(path.join(root, folder, "package.json"), { root })).bin; } catch { return null; }
+  try {
+    bin = JSON.parse(readOwn(path.join(root, folder, "package.json"), { root })).bin;
+  } catch {
+    return null;
+  }
   const named = typeof bin === "string" ? bin : bin?.vitest;
   if (typeof named !== "string") return null;
   const at = path.posix.join(folder, named.replaceAll("\\", "/"));
   try {
-    const real = fs.realpathSync.native(path.join(root, at)), inside = path.relative(fs.realpathSync.native(path.join(root, folder)), real);
-    if (!at.startsWith(`${folder}/`) || !inside || inside.split(path.sep)[0] === ".." || path.isAbsolute(inside) || !fs.statSync(real).isFile()) return null;
+    const real = fs.realpathSync.native(path.join(root, at)),
+      inside = path.relative(fs.realpathSync.native(path.join(root, folder)), real);
+    if (
+      !at.startsWith(`${folder}/`) ||
+      !inside ||
+      inside.split(path.sep)[0] === ".." ||
+      path.isAbsolute(inside) ||
+      !fs.statSync(real).isFile()
+    )
+      return null;
     const fromRoot = path.relative(fs.realpathSync.native(root), real);
-    return fromRoot.split(path.sep)[0] === ".." || path.isAbsolute(fromRoot) ? real : fromRoot.split(path.sep).join("/");
-  } catch { return null; }
+    return fromRoot.split(path.sep)[0] === ".." || path.isAbsolute(fromRoot)
+      ? real
+      : fromRoot.split(path.sep).join("/");
+  } catch {
+    return null;
+  }
 }
 
 // One run of a test with `node`, its fault switched on or not: mutate.mjs's run, which stops past its time the test
 // and all it started, named in `groups` while it runs.
 async function once(test, seconds, env) {
   let at = null;
-  const r = await run(argsOf(runner, test), process.cwd(), seconds, env, pid => { if (groups) fs.writeFileSync(at = path.join(groups, String(pid)), ""); });
+  const r = await run(argsOf(runner, test), process.cwd(), seconds, env, (pid) => {
+    if (groups) fs.writeFileSync((at = path.join(groups, String(pid))), "");
+  });
   if (at) fs.rmSync(at, { force: true });
   return r;
 }
@@ -103,7 +142,13 @@ async function once(test, seconds, env) {
 export function stopTests(dir) {
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     const pid = Number(name);
-    if (Number.isInteger(pid) && pid > 0) try { if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/t", "/f"]); else process.kill(-pid, "SIGKILL"); } catch { /* (it ended) */ }
+    if (Number.isInteger(pid) && pid > 0)
+      try {
+        if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/t", "/f"]);
+        else process.kill(-pid, "SIGKILL");
+      } catch {
+        /* (it ended) */
+      }
     fs.rmSync(path.join(dir, name), { force: true });
   }
 }
@@ -113,10 +158,15 @@ export function stopTests(dir) {
 // it, each writing the same.
 export async function asItStands(test, asIs, run1 = once) {
   const at = path.join(asIs, `${Buffer.from(test).toString("hex")}.json`);
-  try { return JSON.parse(readOwn(at, { root: asIs })); } catch { /* (not yet run) */ }
+  try {
+    return JSON.parse(readOwn(at, { root: asIs }));
+  } catch {
+    /* (not yet run) */
+  }
   const env = { ...process.env };
   delete env[ACTIVE];
-  const r = await run1(test, LONGEST, env), part = `${at}.${process.pid}`;
+  const r = await run1(test, LONGEST, env),
+    part = `${at}.${process.pid}`;
   fs.writeFileSync(part, JSON.stringify(r));
   fs.renameSync(part, at);
   return r;
@@ -136,16 +186,49 @@ export async function dispatch(map, active, run1 = once) {
 }
 
 // The tests left out, failing or past LONGEST as they stood, from the folder the faults kept them in.
-const leftOut = asIs => fs.readdirSync(asIs).filter(f => f.endsWith(".json")).map(f => [Buffer.from(f.slice(0, -5), "hex").toString(), parseBounded(readOwn(path.join(asIs, f), { root: asIs }))]).filter(([, r]) => r.result !== "passed").map(([t]) => t).sort();
+const leftOut = (asIs) =>
+  fs
+    .readdirSync(asIs)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => [
+      Buffer.from(f.slice(0, -5), "hex").toString(),
+      parseBounded(readOwn(path.join(asIs, f), { root: asIs })),
+    ])
+    .filter(([, r]) => r.result !== "passed")
+    .map(([t]) => t)
+    .sort();
 
 // The run's options for Stryker: its command runner starting this script with --tests, in place in the working copy,
 // with the core's reporter and nothing else.
-export function optionsOf({ mutate, mapAt, scratch, report, plan, sources, concurrency = Math.max(1, os.cpus().length) }) {
+export function optionsOf({
+  mutate,
+  mapAt,
+  scratch,
+  report,
+  plan,
+  sources,
+  concurrency = Math.max(1, os.cpus().length),
+}) {
   return {
-    mutate, testRunner: "command", commandRunner: { command: `${word(process.execPath)} ${word(path.join(HERE, "stryker.mjs"))} --tests ${word(mapAt)}` },
-    coverageAnalysis: "off", inPlace: true, timeoutMS: 24 * 3600 * 1000, timeoutFactor: 1, tempDirName: path.join(scratch, "stryker-tmp"), cleanTempDir: "always", concurrency,
-    plugins: [path.join(HERE, "stryker-plugin.mjs")], reporters: ["core-report"], coreRun: { report, plan, sources },
-    logLevel: "warn", fileLogLevel: "off", warnings: { unknownOptions: false }, allowConsoleColors: false,
+    mutate,
+    testRunner: "command",
+    commandRunner: {
+      command: `${word(process.execPath)} ${word(path.join(HERE, "stryker.mjs"))} --tests ${word(mapAt)}`,
+    },
+    coverageAnalysis: "off",
+    inPlace: true,
+    timeoutMS: 24 * 3600 * 1000,
+    timeoutFactor: 1,
+    tempDirName: path.join(scratch, "stryker-tmp"),
+    cleanTempDir: "always",
+    concurrency,
+    plugins: [path.join(HERE, "stryker-plugin.mjs")],
+    reporters: ["core-report"],
+    coreRun: { report, plan, sources },
+    logLevel: "warn",
+    fileLogLevel: "off",
+    warnings: { unknownOptions: false },
+    allowConsoleColors: false,
   };
 }
 
@@ -154,54 +237,127 @@ let stopStryker = () => {};
 
 // Stryker run in the working copy, stopped past `seconds`: { ended, out }, `ended` false where the budget stopped it.
 function stryker(bin, configAt, cwd, seconds) {
-  return new Promise(done => {
-    const group = process.platform !== "win32", child = spawn(process.execPath, [bin, "run", configAt], { cwd, detached: group, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "", stopped = false;
-    const keep = d => { out = (out + d).slice(-4000); };
-    child.stdout.on("data", keep); child.stderr.on("data", keep);
-    const stop = () => { try { if (group) process.kill(-child.pid, "SIGKILL"); else spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]); } catch { /* (it ended) */ } };
+  return new Promise((done) => {
+    const group = process.platform !== "win32",
+      child = spawn(process.execPath, [bin, "run", configAt], {
+        cwd,
+        detached: group,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    let out = "",
+      stopped = false;
+    const keep = (d) => {
+      out = (out + d).slice(-4000);
+    };
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
+    const stop = () => {
+      try {
+        if (group) process.kill(-child.pid, "SIGKILL");
+        else spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]);
+      } catch {
+        /* (it ended) */
+      }
+    };
     stopStryker = stop;
-    const timer = Number.isFinite(seconds) ? setTimeout(() => { stopped = true; stop(); }, Math.max(1, seconds) * 1000) : null;
-    child.on("close", code => { if (timer) clearTimeout(timer); stopStryker = () => {}; done({ ended: !stopped, code, out }); });
+    const timer = Number.isFinite(seconds)
+      ? setTimeout(
+          () => {
+            stopped = true;
+            stop();
+          },
+          Math.max(1, seconds) * 1000,
+        )
+      : null;
+    child.on("close", (code) => {
+      if (timer) clearTimeout(timer);
+      stopStryker = () => {};
+      done({ ended: !stopped, code, out });
+    });
   });
 }
 
 // The counts of a report's faults by their status.
 export function counted(report) {
   const out = {};
-  for (const f of Object.values(report.files ?? {})) for (const m of f.mutants) out[m.status] = (out[m.status] ?? 0) + 1;
+  for (const f of Object.values(report.files ?? {}))
+    for (const m of f.mutants) out[m.status] = (out[m.status] ?? 0) + 1;
   return out;
 }
 
 // The install of Stryker in the folder `folder` from its lock file, with no install scripts and nothing from outside the
 // registry, as a job runs it before the strength check.
-export const installIn = folder => `npm ci --ignore-scripts --allow-git=none --allow-remote=none --allow-file=none --allow-directory=none --workspaces=false --prefix ${folder}`;
+export const installIn = (folder) =>
+  `npm ci --ignore-scripts --allow-git=none --allow-remote=none --allow-file=none --allow-directory=none --workspaces=false --prefix ${folder}`;
 
 // What the command line asks: { out, tool, bin, budget, vitest, named }, or a refusal.
 function askedOf(argv) {
-  const value = flag => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; };
-  const out = value("--report"), tool = value("--tool"), budget = Number(value("--budget") ?? (process.env.MUTATE_BUDGET || Infinity));
-  if (!out || !tool || !(budget > 0)) refuse("Stryker's run was not told where Stryker is installed, where to write its report, or its budget in seconds", "run node scripts/stryker.mjs --tool <the folder Stryker is installed in> --report <file> [--budget <seconds>] [<file>[:<first>-<last>],...]");
+  const value = (flag) => {
+    const i = argv.indexOf(flag);
+    return i >= 0 ? argv[i + 1] : null;
+  };
+  const out = value("--report"),
+    tool = value("--tool"),
+    budget = Number(value("--budget") ?? (process.env.MUTATE_BUDGET || Infinity));
+  if (!out || !tool || !(budget > 0))
+    refuse(
+      "Stryker's run was not told where Stryker is installed, where to write its report, or its budget in seconds",
+      "run node scripts/stryker.mjs --tool <the folder Stryker is installed in> --report <file> [--budget <seconds>] [<file>[:<first>-<last>],...]",
+    );
   const by = value("--runner");
-  if (by !== null && by !== "vitest") refuse(`Stryker's run was told to run its tests with ${by}`, "give --runner vitest, for tests vitest runs, or no --runner, for tests run by node <file>");
+  if (by !== null && by !== "vitest")
+    refuse(
+      `Stryker's run was told to run its tests with ${by}`,
+      "give --runner vitest, for tests vitest runs, or no --runner, for tests run by node <file>",
+    );
   const bin = path.resolve(tool, "node_modules", "@stryker-mutator", "core", "bin", "stryker.js");
-  if (!fs.existsSync(bin)) refuse(`Stryker is not installed in ${tool}`, `install it there from its lock file, with no install scripts: ${installIn(tool)} (in the core: node scripts/install.mjs mutation)`);
+  if (!fs.existsSync(bin))
+    refuse(
+      `Stryker is not installed in ${tool}`,
+      `install it there from its lock file, with no install scripts: ${installIn(tool)} (in the core: node scripts/install.mjs mutation)`,
+    );
   const flags = new Set(["--report", "--tool", "--budget", "--runner"]);
-  return { out: path.resolve(out), bin, budget, vitest: by === "vitest", named: argv.filter((a, i) => !flags.has(a) && !flags.has(argv[i - 1])) };
+  return {
+    out: path.resolve(out),
+    bin,
+    budget,
+    vitest: by === "vitest",
+    named: argv.filter((a, i) => !flags.has(a) && !flags.has(argv[i - 1])),
+  };
 }
 
 // The run's files in `scratch`: the tests of each file wanted, the folder the tests' runs as they stand are kept in,
 // the folder the tests running are named in, and Stryker's options. Gives the options' path and the first folder.
 function setUp(scratch, { wanted, named, texts, testTexts, report, prefix }) {
-  const mapAt = path.join(scratch, "tests.json"), plan = path.join(scratch, "plan.json"), configAt = path.join(scratch, "stryker.json"), asIs = path.join(scratch, "as-is");
+  const mapAt = path.join(scratch, "tests.json"),
+    plan = path.join(scratch, "plan.json"),
+    configAt = path.join(scratch, "stryker.json"),
+    asIs = path.join(scratch, "as-is");
   fs.mkdirSync(asIs);
   fs.mkdirSync(path.join(scratch, "groups"));
-  fs.writeFileSync(mapAt, JSON.stringify({ files: Object.fromEntries([...wanted.keys()].map(f => [f, testsOf(f, testTexts)])), plan, asIs, groups: path.join(scratch, "groups"), runner: prefix }));
-  const mutate = named.length ? named.flatMap(a => a.split(",")).filter(Boolean) : [...wanted.keys()];
+  fs.writeFileSync(
+    mapAt,
+    JSON.stringify({
+      files: Object.fromEntries([...wanted.keys()].map((f) => [f, testsOf(f, testTexts)])),
+      plan,
+      asIs,
+      groups: path.join(scratch, "groups"),
+      runner: prefix,
+    }),
+  );
+  const mutate = named.length
+    ? named.flatMap((a) => a.split(",")).filter(Boolean)
+    : [...wanted.keys()];
   // (each file's text as it stands, for the report: Stryker writes its own into the files in place)
   const sources = path.join(scratch, "sources.json");
-  fs.writeFileSync(sources, JSON.stringify(Object.fromEntries([...wanted.keys()].map(f => [f, texts[f]]))));
-  fs.writeFileSync(configAt, JSON.stringify(optionsOf({ mutate, mapAt, scratch, report, plan, sources })));
+  fs.writeFileSync(
+    sources,
+    JSON.stringify(Object.fromEntries([...wanted.keys()].map((f) => [f, texts[f]]))),
+  );
+  fs.writeFileSync(
+    configAt,
+    JSON.stringify(optionsOf({ mutate, mapAt, scratch, report, plan, sources })),
+  );
   return { configAt, asIs };
 }
 
@@ -210,56 +366,105 @@ const EMPTY = `${JSON.stringify({ schemaVersion: "1", thresholds: { high: 80, lo
 // What the run says once it ends: the tests left out, and the counts.
 function said(report, { asIs, ended, files }) {
   if (!fs.existsSync(report)) fs.writeFileSync(report, EMPTY);
-  const c = counted(parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }))), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
-  if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}`);
-  if (!ended && !all) console.log("the budget ran out before Stryker had planned its faults: nothing was measured");
-  console.log(`stryker: ${all} faults in ${files} files: ${(c.Killed ?? 0) + (c.Timeout ?? 0)} caught, ${(c.Survived ?? 0) + (c.NoCoverage ?? 0)} survived, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}; the report is written`);
+  const c = counted(parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }))),
+    all = Object.values(c).reduce((a, b) => a + b, 0),
+    left = leftOut(asIs);
+  if (left.length)
+    console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}`);
+  if (!ended && !all)
+    console.log("the budget ran out before Stryker had planned its faults: nothing was measured");
+  console.log(
+    `stryker: ${all} faults in ${files} files: ${(c.Killed ?? 0) + (c.Timeout ?? 0)} caught, ${(c.Survived ?? 0) + (c.NoCoverage ?? 0)} survived, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}; the report is written`,
+  );
 }
 
 // Of the files named (`named`, as the command line gives them) and of the code (`code`), those Stryker measures, of the
 // endings the core's list gives it, and `left` the others: { named, code, left }. Where files were named and none is
 // Stryker's, `named` is null: there is nothing to measure.
-const ENDINGS = parseBounded(coreText("scripts/mutation-tools.json")).languages.filter(l => l.tool === "Stryker").flatMap(l => l.endings);
+const ENDINGS = parseBounded(coreText("scripts/mutation-tools.json"))
+  .languages.filter((l) => l.tool === "Stryker")
+  .flatMap((l) => l.endings);
 export function strykers(named, code, endings = ENDINGS) {
-  const fileOf = part => /^(.+?)(?::\d+-\d+)?$/u.exec(part)[1], ours = f => endings.includes(path.posix.extname(f));
-  const parts = named.flatMap(a => a.split(",")).filter(Boolean), mine = parts.filter(p => ours(fileOf(p)));
-  const left = [...new Set((parts.length ? parts.map(fileOf) : code).filter(f => !ours(f)))];
+  const fileOf = (part) => /^(.+?)(?::\d+-\d+)?$/u.exec(part)[1],
+    ours = (f) => endings.includes(path.posix.extname(f));
+  const parts = named.flatMap((a) => a.split(",")).filter(Boolean),
+    mine = parts.filter((p) => ours(fileOf(p)));
+  const left = [...new Set((parts.length ? parts.map(fileOf) : code).filter((f) => !ours(f)))];
   return { named: parts.length && !mine.length ? null : mine, code: code.filter(ours), left };
 }
 
 async function main(argv) {
   const t = argv.indexOf("--tests");
-  if (t >= 0) return dispatch(parseBounded(readOwn(argv[t + 1], { root: path.dirname(argv[t + 1]), bound: 64 * MIB })), process.env[ACTIVE]);
-  const { out, bin, budget, vitest, named: asked } = askedOf(argv), until = Date.now() + budget * 1000;
+  if (t >= 0)
+    return dispatch(
+      parseBounded(readOwn(argv[t + 1], { root: path.dirname(argv[t + 1]), bound: 64 * MIB })),
+      process.env[ACTIVE],
+    );
+  const { out, bin, budget, vitest, named: asked } = askedOf(argv),
+    until = Date.now() + budget * 1000;
   const program = vitest ? vitestAt(".") : null;
-  if (vitest && !program) refuse("the tests are to be run by vitest, and node_modules/vitest at the project's root names no program", "install the project's packages first (npm ci --ignore-scripts), as its job does before its tests, then run this again");
-  const project = projectOf(), { named, code, left } = strykers(asked, project.code), { texts, testTexts } = project;
-  if (left.length) console.log(`left out, of languages the core's list does not give Stryker: ${left.join(", ")}`);
+  if (vitest && !program)
+    refuse(
+      "the tests are to be run by vitest, and node_modules/vitest at the project's root names no program",
+      "install the project's packages first (npm ci --ignore-scripts), as its job does before its tests, then run this again",
+    );
+  const project = projectOf(),
+    { named, code, left } = strykers(asked, project.code),
+    { texts, testTexts } = project;
+  if (left.length)
+    console.log(`left out, of languages the core's list does not give Stryker: ${left.join(", ")}`);
   if (named === null || !code.length) {
     fs.writeFileSync(out, EMPTY);
-    console.log("stryker: no file of a language Stryker measures, so nothing was measured; the report is written");
+    console.log(
+      "stryker: no file of a language Stryker measures, so nothing was measured; the report is written",
+    );
     return 0;
   }
   const wanted = wantedOf(named, code);
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")), copies = [];
-  const stop = () => { stopStryker(); stopTests(path.join(scratch, "groups")); stopAll(); takeAway(copies, scratch); process.exit(130); };
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")),
+    copies = [];
+  const stop = () => {
+    stopStryker();
+    stopTests(path.join(scratch, "groups"));
+    stopAll();
+    takeAway(copies, scratch);
+    process.exit(130);
+  };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
   try {
     copies.push(copyOf(path.join(scratch, "copy")));
-    const { configAt, asIs } = setUp(scratch, { wanted, named, texts, testTexts, report: out, prefix: program ? [program, "run"] : [] });
+    const { configAt, asIs } = setUp(scratch, {
+      wanted,
+      named,
+      texts,
+      testTexts,
+      report: out,
+      prefix: program ? [program, "run"] : [],
+    });
     fs.rmSync(out, { force: true });
     const ran = await stryker(bin, configAt, copies[0], (until - Date.now()) / 1000);
     stopTests(path.join(scratch, "groups"));
-    if (ran.ended && ran.code !== 0) refuse(`Stryker ended with ${ran.code}: ${ran.out.trim().split("\n").slice(-12).join("\n")}`, "run the tests that name the files as they stand, and Stryker by hand with the options above, and mend what it says");
+    if (ran.ended && ran.code !== 0)
+      refuse(
+        `Stryker ended with ${ran.code}: ${ran.out.trim().split("\n").slice(-12).join("\n")}`,
+        "run the tests that name the files as they stand, and Stryker by hand with the options above, and mend what it says",
+      );
     said(out, { asIs, ended: ran.ended, files: wanted.size });
-  } finally { takeAway(copies, scratch); }
+  } finally {
+    takeAway(copies, scratch);
+  }
   return 0;
 }
 
 if (started(import.meta.url)) {
-  main(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {
-    if (!(e instanceof Refused)) throw e;
-    console.error(`FAIL: ${e.message}`);
-    process.exitCode = 1;
-  });
+  main(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (e) => {
+      if (!(e instanceof Refused)) throw e;
+      console.error(`FAIL: ${e.message}`);
+      process.exitCode = 1;
+    },
+  );
 }

@@ -6,12 +6,21 @@ import { parseBounded } from "../guards.mjs";
 
 export default {
   // (a plug-in turned on and listed nowhere; the mend lists it, with its publisher and one exact version)
-  stage: dir => {
-    const file = ".claude/settings.json", settings = fs.existsSync(at(dir, file)) ? parseBounded(read(dir, file)) : {};
-    write(dir, file, `${JSON.stringify({ ...settings, enabledPlugins: { ...settings.enabledPlugins, "staged@example-market": true } }, null, 2)}\n`);
+  stage: (dir) => {
+    const file = ".claude/settings.json",
+      settings = fs.existsSync(at(dir, file)) ? parseBounded(read(dir, file)) : {};
+    write(
+      dir,
+      file,
+      `${JSON.stringify({ ...settings, enabledPlugins: { ...settings.enabledPlugins, "staged@example-market": true } }, null, 2)}\n`,
+    );
   },
-  mend: dir => {
+  mend: (dir) => {
     const config = parseBounded(read(dir, "checks/licences.json"));
-    write(dir, "checks/licences.json", `${JSON.stringify({ ...config, agentTools: [...(config.agentTools ?? []), { kind: "plugin", name: "staged@example-market", publisher: "Example Tools", version: "1.0.0" }] }, null, 2)}\n`);
+    write(
+      dir,
+      "checks/licences.json",
+      `${JSON.stringify({ ...config, agentTools: [...(config.agentTools ?? []), { kind: "plugin", name: "staged@example-market", publisher: "Example Tools", version: "1.0.0" }] }, null, 2)}\n`,
+    );
   },
 };

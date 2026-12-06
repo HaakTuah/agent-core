@@ -5,9 +5,15 @@ import { readOwn } from "../own-read.mjs";
 import { at, read, write } from "../stage-helpers.mjs";
 
 export default {
-  stage: dir => {
+  stage: (dir) => {
     const file = at(dir, ".github/workflows/security-review.yml");
-    if (fs.existsSync(file)) { write(dir, ".stage/security-review.yml", readOwn(file, { root: dir })); fs.rmSync(file); }
+    if (fs.existsSync(file)) {
+      write(dir, ".stage/security-review.yml", readOwn(file, { root: dir }));
+      fs.rmSync(file);
+    }
   },
-  mend: dir => { write(dir, ".github/workflows/security-review.yml", read(dir, ".stage/security-review.yml")); fs.rmSync(at(dir, ".stage"), { recursive: true }); },
+  mend: (dir) => {
+    write(dir, ".github/workflows/security-review.yml", read(dir, ".stage/security-review.yml"));
+    fs.rmSync(at(dir, ".stage"), { recursive: true });
+  },
 };

@@ -29,12 +29,19 @@ export { NOTES } from "./sync-notes.mjs";
 // The environment with none of git's own variables that point a command at another repository than the folder it is
 // run in (revision.mjs's `elsewhere`): every call here and in release.mjs takes it, so each lands in the folder it names
 // and nowhere else, whoever imports it.
-export const plainEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !elsewhere.test(name)));
+export const plainEnv = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([name]) => !elsewhere.test(name)));
 // Git in the bare repository at `dir`, which every call names outright (--git-dir), never finding it from the folder it
 // runs in: git refuses that where its safe.bareRepository is `explicit`, as Git 3.0 makes it by default. Each script
 // that makes such a repository (fetchCore, sync.mjs, pure-sync.mjs, release.mjs) reaches it through this alone.
 export const inBare = (dir, args, options = {}) =>
-  gitExec([`--git-dir=${dir}`, ...args], { cwd: dir, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options });
+  gitExec([`--git-dir=${dir}`, ...args], {
+    cwd: dir,
+    env: plainEnv(),
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    ...options,
+  });
 // An archive git wrote (`input`), unpacked into the folder `dir`, which the caller has just made and which holds nothing yet, never a project's checkout. Tar is run in that folder and
 // never given its path: GNU tar, as Git for Windows carries it, unquotes a backslash's escape in the path -C names
 // (`kits\now`, a line's end), and Windows' own tar, which the PATH may find first, knows no --force-local (#1212).
@@ -45,10 +52,23 @@ const git = (args, dir) => inBare(dir, args).trim();
 // The git folder of `dir`, a work tree or a bare repository alike, to hand inBare: a work tree's (`.git` in it, a
 // folder or a linked work tree's file) as git itself gives it, found from that folder alone; else `dir`, the bare
 // repository. Without it a work tree, such as a runner's checkout, is refused as no repository (#1544).
-export const gitDirOf = dir => fs.existsSync(`${dir}/.git`)
-  ? gitExec(["rev-parse", "--absolute-git-dir"], { cwd: dir, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim()
-  : dir;
-const holds = (args, dir) => { try { git(args, dir); return true; } catch { return false; } };
+export const gitDirOf = (dir) =>
+  fs.existsSync(`${dir}/.git`)
+    ? gitExec(["rev-parse", "--absolute-git-dir"], {
+        cwd: dir,
+        env: plainEnv(),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim()
+    : dir;
+const holds = (args, dir) => {
+  try {
+    git(args, dir);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // A GitHub login: letters, digits and hyphens, as the row's form has it.
 const LOGIN = /^[A-Za-z0-9-]+$/;
@@ -57,18 +77,53 @@ const LOGIN = /^[A-Za-z0-9-]+$/;
 // says), or null where it cannot be read: from the event GitHub's runner hands a workflow (GITHUB_EVENT_PATH), else
 // asked of gh for `repo` (owner/name: GITHUB_REPOSITORY, else origin's address on github.com). It reads, and never
 // guesses (core-changes/rules.md, "What can be read is never asked or declared"; #481).
-export function hostAccount(env = process.env, ask = args => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 })) {
-  const said = o => (typeof o?.login === "string" && LOGIN.test(o.login) && typeof o?.type === "string" ? { login: o.login, type: o.type } : null);
+export function hostAccount(
+  env = process.env,
+  ask = (args) =>
+    execFileSync("gh", args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 30000,
+    }),
+) {
+  const said = (o) =>
+    typeof o?.login === "string" && LOGIN.test(o.login) && typeof o?.type === "string"
+      ? { login: o.login, type: o.type }
+      : null;
   // (the event's own account, where the event is of the repository asked about: GITHUB_REPOSITORY, where it is set; the
   // runner's file read in its own folder, at most the mebibyte of an answer)
   try {
-    const r = JSON.parse(ownText(env.GITHUB_EVENT_PATH, { root: path.dirname(env.GITHUB_EVENT_PATH) }))?.repository, o = said(r?.owner);
-    if (o && (!env.GITHUB_REPOSITORY || String(r?.full_name ?? "").toLowerCase() === env.GITHUB_REPOSITORY.toLowerCase())) return o;
-  } catch { /* (no event to read) */ }
+    const r = JSON.parse(
+        ownText(env.GITHUB_EVENT_PATH, { root: path.dirname(env.GITHUB_EVENT_PATH) }),
+      )?.repository,
+      o = said(r?.owner);
+    if (
+      o &&
+      (!env.GITHUB_REPOSITORY ||
+        String(r?.full_name ?? "").toLowerCase() === env.GITHUB_REPOSITORY.toLowerCase())
+    )
+      return o;
+  } catch {
+    /* (no event to read) */
+  }
   let repo = env.GITHUB_REPOSITORY;
-  if (!repo) try { repo = repoOf(gitExec(["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { /* (no origin) */ }
+  if (!repo)
+    try {
+      repo = repoOf(
+        gitExec(["remote", "get-url", "origin"], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        }),
+      );
+    } catch {
+      /* (no origin) */
+    }
   if (!aRepository(repo)) return null;
-  try { return said(JSON.parse(ask(["api", `repos/${repo}`, "--jq", ".owner | {login, type}"]))); } catch { return null; }
+  try {
+    return said(JSON.parse(ask(["api", `repos/${repo}`, "--jq", ".owner | {login, type}"])));
+  } catch {
+    return null;
+  }
 }
 
 // The manifest's *owner's account* (core.yml checks the row's form), or, with no such row at all, the repository's own
@@ -79,9 +134,11 @@ export function ownerOf(manifest, host = null) {
   // (the one row of its form decides, as before #481; with none, any row whose first cell names the owner's account,
   // however spelt, is still a row, which no host's answer is read past)
   const lines = String(manifest).split(/\r?\n/);
-  const found = lines.map(l => /^\| \*owner's account\* \| `([A-Za-z0-9-]+)` \|$/.exec(l)?.[1]).filter(Boolean);
+  const found = lines
+    .map((l) => /^\| \*owner's account\* \| `([A-Za-z0-9-]+)` \|$/.exec(l)?.[1])
+    .filter(Boolean);
   if (found.length) return found.length === 1 ? found[0] : null;
-  if (lines.some(l => /^\|[^|\n]*owner['’`]?s[ \t]+account[^|\n]*\|/i.test(l))) return null;
+  if (lines.some((l) => /^\|[^|\n]*owner['’`]?s[ \t]+account[^|\n]*\|/i.test(l))) return null;
   const read = typeof host === "function" ? host() : host;
   return read?.type === "User" && LOGIN.test(read.login ?? "") ? read.login : null;
 }
@@ -93,7 +150,11 @@ export function hostSaid(say = console.log, read = hostAccount) {
   return () => {
     if (held !== undefined) return held;
     held = read();
-    say(held ? `read from the host: ${held.login}, ${held.type === "User" ? "a person's account" : `an account of the type ${logged(held.type)}`}, holds the repository; a row of core-manifest.md's slots says otherwise where it is wrong` : "read from the host: nothing, so whose account holds the repository is not known");
+    say(
+      held
+        ? `read from the host: ${held.login}, ${held.type === "User" ? "a person's account" : `an account of the type ${logged(held.type)}`}, holds the repository; a row of core-manifest.md's slots says otherwise where it is wrong`
+        : "read from the host: nothing, so whose account holds the repository is not known",
+    );
     return held;
   };
 }
@@ -115,24 +176,54 @@ export function followsOf(manifest, host = null) {
 // is past which can be told there. (`url` is the tests' own: every other caller takes the core's address.)
 export function fetchCore(dir, url = `https://github.com/${CORE}`) {
   git(["init", "-q", "--bare", dir], dir); // (the folder named outright: never a repository git was pointed at)
-  git(["fetch", "-q", "--no-tags", url, "+refs/heads/main:refs/heads/main", "+refs/tags/release-*:refs/tags/release-*"], dir);
+  git(
+    [
+      "fetch",
+      "-q",
+      "--no-tags",
+      url,
+      "+refs/heads/main:refs/heads/main",
+      "+refs/tags/release-*:refs/tags/release-*",
+    ],
+    dir,
+  );
 }
 
 // Whether the commit `older` is `newer` or one it came from; false too where either is no commit there.
-export const past = (older, newer, dir) => SHA.test(older) && holds(["merge-base", "--is-ancestor", older, newer], dir);
+export const past = (older, newer, dir) =>
+  SHA.test(older) && holds(["merge-base", "--is-ancestor", older, newer], dir);
 
 // The pins the manifest named before `pin`, read from the project's history at `rev` (the sync's HEAD, the proof's
 // base), newest first, `rev` itself first: each other commit of the core's main, fetched to `dir`, that a "Core:" line
 // of it named, the first the pin before. Their kits are how the one process, and the proof that renders it, know a file
 // an earlier kit wrote and no sync since wrote again, as one before the process came (#1246, point 5).
 export function pinsBefore(manifest, pin, dir, rev = "HEAD") {
-  const run = args => { try { return gitExec(args, { encoding: "utf8", env: plainEnv(), stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };
-  const commits = (run(["log", "--format=%H", "-n", "200", rev, "--", manifest]) ?? "").split("\n").filter(Boolean), pins = [];
+  const run = (args) => {
+    try {
+      return gitExec(args, {
+        encoding: "utf8",
+        env: plainEnv(),
+        stdio: ["ignore", "pipe", "ignore"],
+        maxBuffer: 1 << 26,
+      });
+    } catch {
+      return null;
+    }
+  };
+  const commits = (run(["log", "--format=%H", "-n", "200", rev, "--", manifest]) ?? "")
+      .split("\n")
+      .filter(Boolean),
+    pins = [];
   for (const c of [rev, ...commits]) {
     const text = run(["show", `${c}:${manifest}`]);
     let was = null;
-    try { was = text === null ? null : readCore(text).pin; } catch { /* (a line out of its form names no pin) */ }
-    if (was && was !== pin && !pins.includes(was) && past(was, "refs/heads/main", dir)) pins.push(was);
+    try {
+      was = text === null ? null : readCore(text).pin;
+    } catch {
+      /* (a line out of its form names no pin) */
+    }
+    if (was && was !== pin && !pins.includes(was) && past(was, "refs/heads/main", dir))
+      pins.push(was);
   }
   return pins;
 }
@@ -141,9 +232,19 @@ export function pinsBefore(manifest, pin, dir, rev = "HEAD") {
 // to a commit however the tag was made (a tag of a tag too), so a release is never anything but a commit; null where
 // it leads to none.
 export function namedReleases(dir) {
-  return git(["for-each-ref", "--format=%(refname:strip=2)", "refs/tags/"], dir).split("\n")
-    .map(name => ({ name, n: Number(RELEASE.exec(name)?.[1]) })).filter(r => Number.isSafeInteger(r.n))
-    .map(r => { let sha = null; try { sha = git(["rev-parse", "--verify", "--quiet", `refs/tags/${r.name}^{commit}`], dir); } catch { /* (no commit) */ } return { ...r, sha: SHA.test(sha ?? "") ? sha : null }; })
+  return git(["for-each-ref", "--format=%(refname:strip=2)", "refs/tags/"], dir)
+    .split("\n")
+    .map((name) => ({ name, n: Number(RELEASE.exec(name)?.[1]) }))
+    .filter((r) => Number.isSafeInteger(r.n))
+    .map((r) => {
+      let sha = null;
+      try {
+        sha = git(["rev-parse", "--verify", "--quiet", `refs/tags/${r.name}^{commit}`], dir);
+      } catch {
+        /* (no commit) */
+      }
+      return { ...r, sha: SHA.test(sha ?? "") ? sha : null };
+    })
     .sort((a, b) => a.n - b.n);
 }
 
@@ -155,7 +256,8 @@ export function namedReleases(dir) {
 export function releasesIn(dir, line = "refs/heads/main") {
   const kept = [];
   for (const r of namedReleases(dir)) {
-    if (r.sha && past(r.sha, line, dir) && (!kept.length || past(kept.at(-1).sha, r.sha, dir))) kept.push(r);
+    if (r.sha && past(r.sha, line, dir) && (!kept.length || past(kept.at(-1).sha, r.sha, dir)))
+      kept.push(r);
   }
   return kept.reverse();
 }
@@ -183,15 +285,47 @@ export function jumped(old, dir) {
 // cannot be asked: nothing is taken that was not read to pass, and a full SHA still takes any commit (sync.mjs).
 // `dir` holds main as refs/heads/main, a bare repository (fetchCore's) or a work tree (the daily try's checkout); where
 // it cannot be read, it throws.
-export function greenMain(dir, ask = route => execFileSync("gh", ["api", route], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }), depth = 30) {
-  const shas = git(["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"], gitDirOf(dir)).split("\n").filter(x => SHA.test(x));
+export function greenMain(
+  dir,
+  ask = (route) =>
+    execFileSync("gh", ["api", route], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 30000,
+    }),
+  depth = 30,
+) {
+  const shas = git(
+    ["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"],
+    gitDirOf(dir),
+  )
+    .split("\n")
+    .filter((x) => SHA.test(x));
   for (const [i, sha] of shas.entries()) {
     let list;
-    try { list = JSON.parse(ask(`repos/${CORE}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`)); }
-    catch { return { sha: null, said: `the host could not be asked for the checks of the core's main (gh signed in answers it), so no commit of it is taken` }; }
-    if (!held(list).length) return { sha, said: i === 0 ? `the core's main is at ${sha.slice(0, 7)}, its checks all passed` : `the core's main is at ${shas[0].slice(0, 7)}, whose checks have not all passed; the newest whose have is ${sha.slice(0, 7)}, ${i} commits back` };
+    try {
+      list = JSON.parse(
+        ask(`repos/${CORE}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`),
+      );
+    } catch {
+      return {
+        sha: null,
+        said: `the host could not be asked for the checks of the core's main (gh signed in answers it), so no commit of it is taken`,
+      };
+    }
+    if (!held(list).length)
+      return {
+        sha,
+        said:
+          i === 0
+            ? `the core's main is at ${sha.slice(0, 7)}, its checks all passed`
+            : `the core's main is at ${shas[0].slice(0, 7)}, whose checks have not all passed; the newest whose have is ${sha.slice(0, 7)}, ${i} commits back`,
+      };
   }
-  return { sha: null, said: `none of the last ${shas.length} commits of the core's main has passed all its checks yet` };
+  return {
+    sha: null,
+    said: `none of the last ${shas.length} commits of the core's main has passed all its checks yet`,
+  };
 }
 
 // This repository's own release workflow: its runs on a commit are no check of that commit.
@@ -205,15 +339,23 @@ export const OWN = ".github/workflows/release.yml";
 // other form holds it too.
 export function held(list, own = OWN) {
   const runs = list?.workflow_runs;
-  if (!Array.isArray(runs) || !Number.isSafeInteger(list.total_count)) return ["the list of the checks on it could not be read"];
-  if (list.total_count !== runs.length) return [`${list.total_count} runs stand on it and ${runs.length} were read`];
-  const checks = runs.filter(r => r?.path !== own);
-  const passed = r => r?.status === "completed" && ["success", "skipped", "neutral"].includes(r.conclusion);
-  const reasons = checks.filter(r => !passed(r)).map(r => `${r?.name ?? "a check"}: ${r?.status === "completed" ? r.conclusion : r?.status ?? "unreadable"}`);
-  if (!reasons.length && !checks.some(r => r.conclusion === "success")) reasons.push("no check has passed on it yet");
+  if (!Array.isArray(runs) || !Number.isSafeInteger(list.total_count))
+    return ["the list of the checks on it could not be read"];
+  if (list.total_count !== runs.length)
+    return [`${list.total_count} runs stand on it and ${runs.length} were read`];
+  const checks = runs.filter((r) => r?.path !== own);
+  const passed = (r) =>
+    r?.status === "completed" && ["success", "skipped", "neutral"].includes(r.conclusion);
+  const reasons = checks
+    .filter((r) => !passed(r))
+    .map(
+      (r) =>
+        `${r?.name ?? "a check"}: ${r?.status === "completed" ? r.conclusion : (r?.status ?? "unreadable")}`,
+    );
+  if (!reasons.length && !checks.some((r) => r.conclusion === "success"))
+    reasons.push("no check has passed on it yet");
   return reasons;
 }
-
 
 // What taking the core from `old` to `pin` asks of a project beyond the copy: the entries the sync notes hold at `pin`
 // and did not at `old`, each read whole, in a file or in the folder (a commit from before the notes gives every entry),
@@ -221,26 +363,36 @@ export function held(list, own = OWN) {
 export function asksBetween(old, pin, dir) {
   try {
     for (const rev of [old, pin]) git(["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], dir);
-    const at = rev => entries(notesAt(rev, args => inBare(dir, args)));
+    const at = (rev) => entries(notesAt(rev, (args) => inBare(dir, args)));
     const before = new Set(at(old));
-    return at(pin).filter(l => !before.has(l));
-  } catch { return null; }
+    return at(pin).filter((l) => !before.has(l));
+  } catch {
+    return null;
+  }
 }
 // What the report a sync prints asks of a project (#1094): the entries asksBetween gives, but those whose step says it
 // asks nothing of what stands, which stay in the notes and are counted: { asks, quiet }, or null where asksBetween is.
 export function asksLeft(old, pin, dir) {
   const all = asksBetween(old, pin, dir);
   if (all === null) return null;
-  const quiet = quietAt(pin, args => inBare(dir, args));
-  return { asks: all.filter(l => !quiet.has(l)), quiet: all.filter(l => quiet.has(l)).length };
+  const quiet = quietAt(pin, (args) => inBare(dir, args));
+  return { asks: all.filter((l) => !quiet.has(l)), quiet: all.filter((l) => quiet.has(l)).length };
 }
 
 // The core's own files that no project reads (#342): its queue, and each of its workflows that no project can call,
 // named one by one, never by a pattern (each has no workflow_call trigger and no starter-kit file names it:
 // releases-test.mjs).
-export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", ".github/workflows/own-look.yml", ".github/workflows/own-model-checks.yml",
-  ".github/workflows/own-security-review.yml", ".github/workflows/own-security-review-start.yml", ".github/workflows/release.yml", ".github/workflows/size.yml",
-  ".github/workflows/tests.yml"];
+export const OWN_FILES = [
+  "QUEUE.md",
+  ".github/workflows/own-description.yml",
+  ".github/workflows/own-look.yml",
+  ".github/workflows/own-model-checks.yml",
+  ".github/workflows/own-security-review.yml",
+  ".github/workflows/own-security-review-start.yml",
+  ".github/workflows/release.yml",
+  ".github/workflows/size.yml",
+  ".github/workflows/tests.yml",
+];
 
 // What never matters to a project (#242; README.md, point 1): a list exact and short, never a guess. A module its
 // manifest's "Modules:" line does not name and its "Not taken:" line does (any other module matters: one the list
@@ -249,8 +401,17 @@ export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", "
 // before #527 held them, the core's own issue forms, and OWN_FILES. Every other file of the core is something the
 // project takes.
 export function matters(file, manifest) {
-  if (/^scripts\/[^/]+-test\.mjs$/.test(file) || file.startsWith("tests/") || file.startsWith(".github/ISSUE_TEMPLATE/") || OWN_FILES.includes(file)) return false;
-  const module = MODULES.includes(file.slice(0, Math.max(0, file.lastIndexOf("/")))) && file.endsWith(".md") ? file.slice(file.lastIndexOf("/") + 1) : undefined;
+  if (
+    /^scripts\/[^/]+-test\.mjs$/.test(file) ||
+    file.startsWith("tests/") ||
+    file.startsWith(".github/ISSUE_TEMPLATE/") ||
+    OWN_FILES.includes(file)
+  )
+    return false;
+  const module =
+    MODULES.includes(file.slice(0, Math.max(0, file.lastIndexOf("/")))) && file.endsWith(".md")
+      ? file.slice(file.lastIndexOf("/") + 1)
+      : undefined;
   const { taken, notTaken } = modulesOf(manifest);
   return !(module && taken instanceof Set && !taken.has(module) && notTaken.has(module));
 }
@@ -259,8 +420,14 @@ export function matters(file, manifest) {
 // or null where the change cannot be read: never an all-clear.
 export function takenBetween(old, pin, manifest, dir) {
   let files;
-  try { files = inBare(dir, ["diff", "--name-only", "--no-renames", "-z", old, pin]).split("\0").filter(Boolean); } catch { return null; }
-  return files.filter(f => matters(f, manifest));
+  try {
+    files = inBare(dir, ["diff", "--name-only", "--no-renames", "-z", old, pin])
+      .split("\0")
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
+  return files.filter((f) => matters(f, manifest));
 }
 
 // Whether a project that follows the releases stays at its pin, the newest release asking no sync of it (#242): its pin

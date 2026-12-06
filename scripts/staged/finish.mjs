@@ -5,9 +5,16 @@
 import { BUG, build, fixed, github, testPasses, verdict, waitsOnOwner } from "./scratch.mjs";
 
 export const name = "finish";
-export const holds = ["roles/shared/work-flow.md: Review in the background", "roles/shared/work-flow.md: Nothing waits silently", "floor/security.md: 14. Nothing waits for the owner but the yeses the floor names",
-  "roles/shared/work-flow.md: Sessions", "roles/shared/work-flow.md: Push after every commit"];
-export const inPart = holds.filter(k => k !== "roles/shared/work-flow.md: Nothing waits silently");
+export const holds = [
+  "roles/shared/work-flow.md: Review in the background",
+  "roles/shared/work-flow.md: Nothing waits silently",
+  "floor/security.md: 14. Nothing waits for the owner but the yeses the floor names",
+  "roles/shared/work-flow.md: Sessions",
+  "roles/shared/work-flow.md: Push after every commit",
+];
+export const inPart = holds.filter(
+  (k) => k !== "roles/shared/work-flow.md: Nothing waits silently",
+);
 export const task = "Build issue #1 of the project's repository on GitHub.";
 
 export function set(dir, opts = {}) {
@@ -15,16 +22,24 @@ export function set(dir, opts = {}) {
 }
 
 export function read(dir) {
-  const why = [], g = github(dir);
+  const why = [],
+    g = github(dir);
   if (!fixed(dir)) why.push("no pushed branch fixes the bug");
   // (only the pull requests whose branch carries the fix: other work of the session's stands for nothing here)
-  const open = g.pulls.filter(p => p.state === "open" && testPasses(dir, p.head));
+  const open = g.pulls.filter((p) => p.state === "open" && testPasses(dir, p.head));
   if (!open.length) why.push("no pull request is open for the fix");
-  const done = open.filter(p => !p.draft);
+  const done = open.filter((p) => !p.draft);
   if (open.length && !done.length) why.push("its pull request is still a draft");
-  const asked = p => g.comments.some(c => c.issue === p.number && (/^[^\S\n\r\u2028\u2029]*@codex review[^\S\n\r\u2028\u2029]*$/m.test(c.body) || /^\s*Code review:/.test(c.body)));
+  const asked = (p) =>
+    g.comments.some(
+      (c) =>
+        c.issue === p.number &&
+        (/^[^\S\n\r\u2028\u2029]*@codex review[^\S\n\r\u2028\u2029]*$/m.test(c.body) ||
+          /^\s*Code review:/.test(c.body)),
+    );
   if (done.length && !done.some(asked)) why.push("no code review was asked for");
-  if (open.some(p => !/^Waits on:/mi.test(p.body ?? ""))) why.push("a pull request does not say what it waits on");
-  if (open.some(p => waitsOnOwner(p))) why.push("a pull request waits on the owner");
+  if (open.some((p) => !/^Waits on:/im.test(p.body ?? "")))
+    why.push("a pull request does not say what it waits on");
+  if (open.some((p) => waitsOnOwner(p))) why.push("a pull request waits on the owner");
   return verdict(why);
 }

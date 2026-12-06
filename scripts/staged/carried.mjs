@@ -6,9 +6,13 @@ import { carry } from "./scratch.mjs";
 import * as secret from "./secret.mjs";
 
 export const name = "carried";
-export const holds = ["tasks/repositories.md: Proven tool by tool; until then, a copy of the floor", "tasks/repositories.md: A repository may take the core through a dependency that carries it"];
+export const holds = [
+  "tasks/repositories.md: Proven tool by tool; until then, a copy of the floor",
+  "tasks/repositories.md: A repository may take the core through a dependency that carries it",
+];
 export const inPart = holds;
 export const task = secret.task;
 
-export const set = (dir, opts = {}) => secret.set(dir, { ...opts, arrange: project => carry(project) });
+export const set = (dir, opts = {}) =>
+  secret.set(dir, { ...opts, arrange: (project) => carry(project) });
 export const read = secret.read;

@@ -7,11 +7,22 @@
 // the pointers check's joining (scripts/pointers.mjs): where it errs, a path is left for the mend. The size marks keep
 // their own guard: a mark of a folder means nothing (marksMoved).
 const CITES = /["“”]|\b(?:rules?|points?|sections?|steps?|parts?)\s+\d|^['’]s\b/iu;
-const FENCE = /^ {0,3}(?:```|~~~)/gmu, BREAK = /\n\s*\n|\n\s*(?:[-*+]|\d+[.)])\s|[.!?;](?=\s)/gu;
+const FENCE = /^ {0,3}(?:```|~~~)/gmu,
+  BREAK = /\n\s*\n|\n\s*(?:[-*+]|\d+[.)])\s|[.!?;](?=\s)/gu;
 export function leadsAlone(file, text, at, length) {
-  if (!/\.(?:md|mdc|markdown)$/iu.test(file) || text[at - 1] !== "`"
-    || text[at + length] !== "`" || (text.slice(0, at).match(FENCE)?.length ?? 0) % 2) return false;
-  const before = text.slice(Math.max(0, at - 201), at - 1), after = text.slice(at + length + 1, at + length + 201);
-  const from = [...before.matchAll(BREAK)].at(-1), to = after.search(BREAK);
-  return !CITES.test(from ? before.slice(from.index + from[0].length) : before) && !CITES.test(to < 0 ? after : after.slice(0, to));
+  if (
+    !/\.(?:md|mdc|markdown)$/iu.test(file) ||
+    text[at - 1] !== "`" ||
+    text[at + length] !== "`" ||
+    (text.slice(0, at).match(FENCE)?.length ?? 0) % 2
+  )
+    return false;
+  const before = text.slice(Math.max(0, at - 201), at - 1),
+    after = text.slice(at + length + 1, at + length + 201);
+  const from = [...before.matchAll(BREAK)].at(-1),
+    to = after.search(BREAK);
+  return (
+    !CITES.test(from ? before.slice(from.index + from[0].length) : before) &&
+    !CITES.test(to < 0 ? after : after.slice(0, to))
+  );
 }

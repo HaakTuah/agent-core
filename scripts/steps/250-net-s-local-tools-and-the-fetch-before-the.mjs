@@ -2,4 +2,8 @@
 // of their names.
 import { COST } from "../step-checks.mjs";
 
-export default { lead: "13 November 2026, .NET's local tools and the fetch before the restore", cost: COST.check, held: "the NuGet check" };
+export default {
+  lead: "13 November 2026, .NET's local tools and the fetch before the restore",
+  cost: COST.check,
+  held: "the NuGet check",
+};

@@ -8,7 +8,17 @@ import { at, write, SUITE } from "../stage-helpers.mjs";
 // the other stages and mends write)
 export default {
   last: true,
-  stage: dir => write(dir, ".github/workflows/suites-staged.yml", SUITE),
-  after: dir => fs.rmSync(at(dir, ".github/workflows/suites-staged.yml"), { force: true }),
-  mend: dir => write(dir, ".github/workflows/suites-staged.yml", SUITE.replace("      - 'core-manifest.md'\n", `      - 'core-manifest.md'\n${callers(project(dir)).map(f => `      - '${f}'\n`).join("")}`)),
+  stage: (dir) => write(dir, ".github/workflows/suites-staged.yml", SUITE),
+  after: (dir) => fs.rmSync(at(dir, ".github/workflows/suites-staged.yml"), { force: true }),
+  mend: (dir) =>
+    write(
+      dir,
+      ".github/workflows/suites-staged.yml",
+      SUITE.replace(
+        "      - 'core-manifest.md'\n",
+        `      - 'core-manifest.md'\n${callers(project(dir))
+          .map((f) => `      - '${f}'\n`)
+          .join("")}`,
+      ),
+    ),
 };

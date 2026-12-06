@@ -38,18 +38,38 @@ export function toolFilesListed(p) {
 // The project's state as the two checks read it: its copies config and a digest of the state, the cache's key.
 export function toolFilesState(p) {
   const config = copiesConfig(p);
-  if (!p.safe(config)) throw new Unread(`the copies check's config \`${shown(config)}\` is no regular file of the project's own of at most ${READ_MOST} bytes`);
-  const git = args => gitExec(args, { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 });
+  if (!p.safe(config))
+    throw new Unread(
+      `the copies check's config \`${shown(config)}\` is no regular file of the project's own of at most ${READ_MOST} bytes`,
+    );
+  const git = (args) => gitExec(args, { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 });
   let baseline = null;
-  try { baseline = JSON.parse(p.read(config) ?? "")?.baseline; } catch { /* (its own run says what of the config it cannot read) */ }
-  const entries = git(["ls-files", "-s", "-z"]).split("\0").filter(Boolean), at = e => e.slice(e.indexOf("\t") + 1);
+  try {
+    baseline = JSON.parse(p.read(config) ?? "")?.baseline;
+  } catch {
+    /* (its own run says what of the config it cannot read) */
+  }
+  const entries = git(["ls-files", "-s", "-z"]).split("\0").filter(Boolean),
+    at = (e) => e.slice(e.indexOf("\t") + 1);
   const read = filesRead(p, config, entries.map(at), git);
   // (a plain file the checks do not read counts by its name and mode alone; a link, a submodule, and a file they may read, by what it holds)
-  const state = crypto.createHash("sha256").update(entries.map(e => !read || read.has(at(e)) || !/^100(644|755) /.test(e) ? e : `${e.slice(0, 6)}\t${at(e)}`).join("\0"));
-  const linked = new Set(entries.filter(e => e.startsWith("160000 ")).map(at)); // (a submodule's own changes, as the key held them before)
-  const changed = git(["ls-files", "-m", "-z"]).split("\0").filter(f => f && (!read || read.has(f) || linked.has(f)));
-  for (const f of [...changed, config, typeof baseline === "string" ? baseline : null]) if (f) state.update(`\0${f}\0${p.read(f) ?? ""}`);
-  for (const f of entries.filter(e => e.startsWith("120000 ")).map(at)) state.update(`\0${f}\0${leadsTo(p, f)}`);
+  const state = crypto
+    .createHash("sha256")
+    .update(
+      entries
+        .map((e) =>
+          !read || read.has(at(e)) || !/^100(644|755) /.test(e) ? e : `${e.slice(0, 6)}\t${at(e)}`,
+        )
+        .join("\0"),
+    );
+  const linked = new Set(entries.filter((e) => e.startsWith("160000 ")).map(at)); // (a submodule's own changes, as the key held them before)
+  const changed = git(["ls-files", "-m", "-z"])
+    .split("\0")
+    .filter((f) => f && (!read || read.has(f) || linked.has(f)));
+  for (const f of [...changed, config, typeof baseline === "string" ? baseline : null])
+    if (f) state.update(`\0${f}\0${p.read(f) ?? ""}`);
+  for (const f of entries.filter((e) => e.startsWith("120000 ")).map(at))
+    state.update(`\0${f}\0${leadsTo(p, f)}`);
   return { config, key: `${p.root}\0${state.digest("hex")}` };
 }
 
@@ -67,23 +87,52 @@ function leadsTo(p, f) {
 // through core-path.mjs, the manifest; both run the copy of the core's own scripts, and git reads .gitattributes and .gitmodules.
 function filesRead(p, config, tracked, git) {
   try {
-    const parsed = JSON.parse(p.read(config) ?? ""), names = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x) : []);
+    const parsed = JSON.parse(p.read(config) ?? ""),
+      names = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x) : []);
     // (each list as copies.mjs lists it, by itself: a ":!" leaves out only what its own list read)
-    const ls = specs => (specs.length ? git(["ls-files", "-z", "--", ...specs]).split("\0") : []);
+    const ls = (specs) => (specs.length ? git(["ls-files", "-z", "--", ...specs]).split("\0") : []);
     // (carrying where a path leads and the links on its way, as the checks' readers do, so that a tool's folder that is a
     // link is listed where it leads: rule-files.mjs, linksIn)
-    const rules = ruleFiles(Object.assign(f => p.read(f), linksIn(p.root)), dir => tracked.filter(f => (f === dir || f.startsWith(`${dir}/`)) && !leadsOut(p.root, path.join(p.root, f))), { tools: true });
-    const tools = tracked.filter(f => TOOL_FILES.includes(f) || FOLDERS.some(dir => f === dir || f.startsWith(`${dir}/`)));
-    const named = new Set([config, parsed.baseline, ...rules, ...tools, ...ls(names(parsed.code)), ...ls([...names(parsed.prose), ...(parsed.proseFromSecurity === true ? rules : [])])]);
+    const rules = ruleFiles(
+      Object.assign((f) => p.read(f), linksIn(p.root)),
+      (dir) =>
+        tracked.filter(
+          (f) => (f === dir || f.startsWith(`${dir}/`)) && !leadsOut(p.root, path.join(p.root, f)),
+        ),
+      { tools: true },
+    );
+    const tools = tracked.filter(
+      (f) => TOOL_FILES.includes(f) || FOLDERS.some((dir) => f === dir || f.startsWith(`${dir}/`)),
+    );
+    const named = new Set([
+      config,
+      parsed.baseline,
+      ...rules,
+      ...tools,
+      ...ls(names(parsed.code)),
+      ...ls([...names(parsed.prose), ...(parsed.proseFromSecurity === true ? rules : [])]),
+    ]);
     const at = copyAt(p);
-    return new Set(tracked.filter(f => named.has(f) || f.startsWith(at) || /\.md$/iu.test(f) || /(^|\/)(core-manifest\.md|\.gitattributes|\.gitmodules)$/u.test(f)));
-  } catch { return null; }
+    return new Set(
+      tracked.filter(
+        (f) =>
+          named.has(f) ||
+          f.startsWith(at) ||
+          /\.md$/iu.test(f) ||
+          /(^|\/)(core-manifest\.md|\.gitattributes|\.gitmodules)$/u.test(f),
+      ),
+    );
+  } catch {
+    return null;
+  }
 }
 
 // (the copy's scripts run only where copy-runs.mjs lets them, each given ten minutes)
 export function toolFilesRead(p, config) {
   // (each script looked for before either runs, so a copy that lacks one says so, never that the copy is not the core's)
-  for (const script of ["copies.mjs", "pointers.mjs"]) if (!fs.existsSync(path.join(p.root, copyAt(p), "scripts", script))) throw new Unread(`no copy of ${script} to run`);
+  for (const script of ["copies.mjs", "pointers.mjs"])
+    if (!fs.existsSync(path.join(p.root, copyAt(p), "scripts", script)))
+      throw new Unread(`no copy of ${script} to run`);
   const run = (script, args, env) => {
     const r = runCopy(p.root, copyAt(p), script, args, env);
     if (r.refused) throw new Unread(r.refused);
@@ -91,12 +140,35 @@ export function toolFilesRead(p, config) {
   };
   // (a run that never reached its verdict read nothing: reported as not read, never as done)
   const copies = run("copies.mjs", [config], { COPIES_BASE: "" });
-  if (copies.error || !(/^ok {3}no new copies/m.test(copies.out) || /^FAIL: (a new copy|.* lists \d+ windows that are gone)/m.test(copies.err))) throw new Unread(`the copies check did not run to its verdict on ${shown(config)}`);
+  if (
+    copies.error ||
+    !(
+      /^ok {3}no new copies/m.test(copies.out) ||
+      /^FAIL: (a new copy|.* lists \d+ windows that are gone)/m.test(copies.err)
+    )
+  )
+    throw new Unread(`the copies check did not run to its verdict on ${shown(config)}`);
   const pointers = run("pointers.mjs", [], { POINTERS_BASE: "" });
-  if (pointers.error || !(/^ok {3}\d+ pointers/m.test(pointers.out) || /^FAIL: a broken pointer: /m.test(pointers.err))) throw new Unread("the pointer check did not run to its verdict");
+  if (
+    pointers.error ||
+    !(/^ok {3}\d+ pointers/m.test(pointers.out) || /^FAIL: a broken pointer: /m.test(pointers.err))
+  )
+    throw new Unread("the pointer check did not run to its verdict");
   const asks = [];
-  if (/^note an old copy in an agent tool's file, not yet in the baseline: /m.test(copies.out)) asks.push(`run \`node core/scripts/copies.mjs ${shown(config)} --tools\`, which lists in the copies check's baseline each copy an agent tool's files held before the check read them, and commit the baseline`);
-  const broken = [...pointers.out.matchAll(/^note a broken pointer in an agent tool's file: (.*?) \(with no base to read against/gm)].map(m => shown(m[1]));
-  if (broken.length) asks.push(`point each pointer in an agent tool's file that leads nowhere at the file, heading or numbered point that holds what it means, or take it out where that is gone: ${broken.join("; ")}`);
-  return asks.length ? `In a pull request of its own, ${asks.join("; and, in another, ")}. Until then what the pull request's base held there is noted, never failed.` : null;
+  if (/^note an old copy in an agent tool's file, not yet in the baseline: /m.test(copies.out))
+    asks.push(
+      `run \`node core/scripts/copies.mjs ${shown(config)} --tools\`, which lists in the copies check's baseline each copy an agent tool's files held before the check read them, and commit the baseline`,
+    );
+  const broken = [
+    ...pointers.out.matchAll(
+      /^note a broken pointer in an agent tool's file: (.*?) \(with no base to read against/gm,
+    ),
+  ].map((m) => shown(m[1]));
+  if (broken.length)
+    asks.push(
+      `point each pointer in an agent tool's file that leads nowhere at the file, heading or numbered point that holds what it means, or take it out where that is gone: ${broken.join("; ")}`,
+    );
+  return asks.length
+    ? `In a pull request of its own, ${asks.join("; and, in another, ")}. Until then what the pull request's base held there is noted, never failed.`
+    : null;
 }

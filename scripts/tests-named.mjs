@@ -21,17 +21,25 @@ import { MAP, TEST as RUNS, TESTS, partsCarried, problems, readMap, runIn } from
 import { own } from "./own-mend.mjs";
 
 const TEST = /-test\.mjs$/u;
-const RUNNER = /(?:^|[\s;&|(])node\s+(?:-[^\s;&|(]+\s+)*["']?scripts\/tests-run\.mjs(?=$|["'\s;&|)])/u;
+const RUNNER =
+  /(?:^|[\s;&|(])node\s+(?:-[^\s;&|(]+\s+)*["']?scripts\/tests-run\.mjs(?=$|["'\s;&|)])/u;
 
 // Whether a line of the workflow's text that is no comment runs scripts/tests-run.mjs.
-export const runsRunner = text => String(text).split(/\r?\n/u).some(line => !/^\s*#/u.test(line) && RUNNER.test(line));
+export const runsRunner = (text) =>
+  String(text)
+    .split(/\r?\n/u)
+    .some((line) => !/^\s*#/u.test(line) && RUNNER.test(line));
 
 // The tests of `files` (the names in tests/) that the workflow's text runs nowhere, by a line of its own or, where
 // `runner`, through tests-run.mjs, which runs only a name of letters, digits, "_", "." and "-": as "tests/<file>", in
 // order.
 export function unnamed(text, files, runner = runsRunner(text)) {
   const run = runIn(text);
-  return files.filter(f => TEST.test(f) && !(runner && RUNS.test(f))).map(f => `${TESTS}/${f}`).filter(f => !run.has(f)).sort();
+  return files
+    .filter((f) => TEST.test(f) && !(runner && RUNS.test(f)))
+    .map((f) => `${TESTS}/${f}`)
+    .filter((f) => !run.has(f))
+    .sort();
 }
 
 // What the check prints and exits with, read where `root` stands: { status, out, err }.
@@ -41,20 +49,48 @@ export function report(root = path.resolve(path.dirname(fileURLToPath(import.met
     text = readOwn(path.join(root, WORKFLOW), { root });
     files = fs.readdirSync(path.join(root, TESTS));
   } catch (e) {
-    return { status: 1, out: [], err: [own`FAIL: ${WORKFLOW} or the folder ${TESTS}/ could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
+    return {
+      status: 1,
+      out: [],
+      err: [
+        own`FAIL: ${WORKFLOW} or the folder ${TESTS}/ could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`,
+      ],
+    };
   }
-  const runner = runsRunner(text), err = [];
+  const runner = runsRunner(text),
+    err = [];
   if (runner) {
     let mapText = null;
-    try { mapText = readOwn(path.join(root, MAP), { root }); } catch (e) { err.push(own`FAIL: ${WORKFLOW} runs scripts/tests-run.mjs, but ${MAP} could not be read (${e.message}). Mend: write it as it stands on main`); }
-    const map = mapText === null ? null : readMap(mapText), carried = partsCarried(text);
+    try {
+      mapText = readOwn(path.join(root, MAP), { root });
+    } catch (e) {
+      err.push(
+        own`FAIL: ${WORKFLOW} runs scripts/tests-run.mjs, but ${MAP} could not be read (${e.message}). Mend: write it as it stands on main`,
+      );
+    }
+    const map = mapText === null ? null : readMap(mapText),
+      carried = partsCarried(text);
     if (map?.refused) err.push(`FAIL: ${map.refused}`);
-    else if (map && !carried) err.push(own`FAIL: ${WORKFLOW}: the parts its suites carry on a pull request could not be read from the matrix of its job suites. Mend: keep its matrix one line "include: \${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '<their list>' || ...) }}", as main's is`);
-    else if (map) err.push(...problems(map, files, carried).map(p => `FAIL: ${p}`));
+    else if (map && !carried)
+      err.push(
+        own`FAIL: ${WORKFLOW}: the parts its suites carry on a pull request could not be read from the matrix of its job suites. Mend: keep its matrix one line "include: \${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '<their list>' || ...) }}", as main's is`,
+      );
+    else if (map) err.push(...problems(map, files, carried).map((p) => `FAIL: ${p}`));
   }
-  err.push(...unnamed(text, files, runner).map(f => own`FAIL: ${f} is run by no line of ${WORKFLOW}, so its cases hold nothing in CI. Mend: ${runner ? `rename it with letters, digits, "_", "." and "-" alone, the names scripts/tests-run.mjs runs` : `run node scripts/tests-run.mjs with the job's parts in a step of the job suites there, as main's does, which runs each test no line names in its part of ${MAP}`}`));
+  err.push(
+    ...unnamed(text, files, runner).map(
+      (f) =>
+        own`FAIL: ${f} is run by no line of ${WORKFLOW}, so its cases hold nothing in CI. Mend: ${runner ? `rename it with letters, digits, "_", "." and "-" alone, the names scripts/tests-run.mjs runs` : `run node scripts/tests-run.mjs with the job's parts in a step of the job suites there, as main's does, which runs each test no line names in its part of ${MAP}`}`,
+    ),
+  );
   if (err.length) return { status: 1, out: [], err };
-  return { status: 0, out: [`each of the ${files.filter(f => TEST.test(f)).length} tests of ${TESTS}/ is run by ${WORKFLOW}, by a line of its own or in its part of ${MAP}`], err: [] };
+  return {
+    status: 0,
+    out: [
+      `each of the ${files.filter((f) => TEST.test(f)).length} tests of ${TESTS}/ is run by ${WORKFLOW}, by a line of its own or in its part of ${MAP}`,
+    ],
+    err: [],
+  };
 }
 
 function main() {

@@ -2,4 +2,9 @@
 // of their names.
 import { COST } from "../step-checks.mjs";
 
-export default { lead: "13 November 2026, MS-PL waits for the owner's yes", cost: COST.owner, owner: true, unread: "whether an issue for the owner is open is GitHub's, not a file's" };
+export default {
+  lead: "13 November 2026, MS-PL waits for the owner's yes",
+  cost: COST.owner,
+  owner: true,
+  unread: "whether an issue for the owner is open is GitHub's, not a file's",
+};

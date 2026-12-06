@@ -45,17 +45,22 @@ export const COMMAND = `bash -c 'f=$(git -C "\${CLAUDE_PROJECT_DIR:-.}" --no-rep
 // folder that is there but cannot be read counts as defining it, since the hook cannot tell.
 export function defines(project, type) {
   if (typeof type !== "string") return false;
-  try { return fs.readdirSync(path.join(project, ".claude", "agents")).includes(`${type}.md`); }
-  catch (error) { return error?.code !== "ENOENT"; }
+  try {
+    return fs.readdirSync(path.join(project, ".claude", "agents")).includes(`${type}.md`);
+  } catch (error) {
+    return error?.code !== "ENOENT";
+  }
 }
 
 // Whether the type is a plug-in's own: its name holds a colon, which Claude Code allows in no other type's name (read
 // as Claude Code reads a name, so a colon written in another width counts too).
-const plugged = type => typeof type === "string" && type.normalize("NFKC").includes(":");
+const plugged = (type) => typeof type === "string" && type.normalize("NFKC").includes(":");
 
-const whyMax = `This helper's call asks for the effort max: never max, and above high only for escalation ` +
+const whyMax =
+  `This helper's call asks for the effort max: never max, and above high only for escalation ` +
   `(the core's tools/claude.md, "Pass both model and effort"). Ask for less.`;
-const whyLacking = lacks => `This helper's call names no ${lacks.join(" and no ")}: pass both, by the table in ` +
+const whyLacking = (lacks) =>
+  `This helper's call names no ${lacks.join(" and no ")}: pass both, by the table in ` +
   `the core's tools/claude.md ("Pass both model and effort"). Where the tool takes no such field here, or the ` +
   `helper's type sets its own, the call made again with the same prompt goes on.`;
 
@@ -65,16 +70,27 @@ const whyLacking = lacks => `This helper's call names no ${lacks.join(" and no "
 // judged before any step that can.
 export function refusal(text, own = () => false, first = () => true) {
   try {
-    const input = JSON.parse(text), call = input?.tool_input;
-    if (!["Agent", "Task"].includes(input?.tool_name) || typeof call !== "object" || !call || Array.isArray(call)) {
+    const input = JSON.parse(text),
+      call = input?.tool_input;
+    if (
+      !["Agent", "Task"].includes(input?.tool_name) ||
+      typeof call !== "object" ||
+      !call ||
+      Array.isArray(call)
+    ) {
       return null;
     }
     if (call.subagent_type === "fork") return null;
-    if (typeof call.effort === "string" && call.effort.trim().toLowerCase() === "max") return whyMax;
-    const lacks = ["model", "effort"].filter(key => typeof call[key] !== "string" || call[key].trim() === "");
+    if (typeof call.effort === "string" && call.effort.trim().toLowerCase() === "max")
+      return whyMax;
+    const lacks = ["model", "effort"].filter(
+      (key) => typeof call[key] !== "string" || call[key].trim() === "",
+    );
     if (!lacks.length || plugged(call.subagent_type) || own(call.subagent_type)) return null;
     return first(input) ? whyLacking(lacks) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 // Whether this is the call's first try in its session, as far as the hook can keep count: true only where its mark is
@@ -82,12 +98,26 @@ export function refusal(text, own = () => false, first = () => true) {
 // is the call made again), or where no mark can be named or made, since nothing could then let the call through again.
 // The name holds only a hash; whatever stands there is removed, never followed or opened, and a mark is only made new.
 export function firstTry(input, dir = os.tmpdir()) {
-  const session = input?.session_id, prompt = input?.tool_input?.prompt;
+  const session = input?.session_id,
+    prompt = input?.tool_input?.prompt;
   if (typeof session !== "string" || typeof prompt !== "string") return false;
-  const hash = createHash("sha256").update(JSON.stringify([session, prompt])).digest("hex").slice(0, 32);
+  const hash = createHash("sha256")
+    .update(JSON.stringify([session, prompt]))
+    .digest("hex")
+    .slice(0, 32);
   const mark = path.join(dir, `helper-call-${hash}`);
-  try { fs.unlinkSync(mark); return false; } catch (error) { if (error?.code !== "ENOENT") return false; }
-  try { fs.writeFileSync(mark, "", { flag: "wx" }); return true; } catch { return false; }
+  try {
+    fs.unlinkSync(mark);
+    return false;
+  } catch (error) {
+    if (error?.code !== "ENOENT") return false;
+  }
+  try {
+    fs.writeFileSync(mark, "", { flag: "wx" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // The most of the hook's input read: HOOK_BYTES bytes, the core's shared reader's bound on a standard input
@@ -100,22 +130,43 @@ export function inputText(fd = 0) {
   const buffer = Buffer.allocUnsafe(HOOK_BYTES + 1);
   let got = 0;
   // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
-  try { for (let n; got < buffer.length && (n = fs.readSync(fd, buffer, got, buffer.length - got, null)) > 0;) got += n; }
-  catch (e) { if (e?.code !== "EOF") return null; }
+  try {
+    for (
+      let n;
+      got < buffer.length && (n = fs.readSync(fd, buffer, got, buffer.length - got, null)) > 0;
+    )
+      got += n;
+  } catch (e) {
+    if (e?.code !== "EOF") return null;
+  }
   return got > HOOK_BYTES ? null : buffer.toString("utf8", 0, got);
 }
 
 // Run as a program (also when node is given this text itself, with no file: the hook runs main's copy that way). The
 // exit code is set rather than exited with, so the reason reaches stderr whole.
 // Asked here as started.mjs asks, since this text imports nothing beside it.
-const direct = () => { try { return !process.argv[1] || [process.argv[1], fs.realpathSync(process.argv[1])].some(p => import.meta.url === pathToFileURL(p).href); } catch { return false; } };
+const direct = () => {
+  try {
+    return (
+      !process.argv[1] ||
+      [process.argv[1], fs.realpathSync(process.argv[1])].some(
+        (p) => import.meta.url === pathToFileURL(p).href,
+      )
+    );
+  } catch {
+    return false;
+  }
+};
 if (direct()) {
   if (process.argv[2] === "--command") console.log(JSON.stringify(COMMAND));
   else {
     let why = null;
-    const own = type => defines(process.env.CLAUDE_PROJECT_DIR || process.cwd(), type);
+    const own = (type) => defines(process.env.CLAUDE_PROJECT_DIR || process.cwd(), type);
     const text = inputText();
     if (text !== null) why = refusal(text, own, firstTry); // (no input to read, or one past HOOK_BYTES: the call goes on)
-    if (why) { console.error(why); process.exitCode = 2; }
+    if (why) {
+      console.error(why);
+      process.exitCode = 2;
+    }
   }
 }

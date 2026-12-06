@@ -3,4 +3,8 @@
 import { COST } from "../step-checks.mjs";
 import { privateReview } from "../step-checks-host.mjs";
 
-export default { lead: "13 November 2026, the security-review check in a private repository", cost: COST.workflow, host: privateReview };
+export default {
+  lead: "13 November 2026, the security-review check in a private repository",
+  cost: COST.workflow,
+  host: privateReview,
+};

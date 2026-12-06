@@ -20,20 +20,33 @@ import { own } from "./own-mend.mjs";
 export function parseYaml(text, { strict = false } = {}) {
   // (where the package is not installed it throws, never stops the process, so a reader that asks, as the steps do,
   // reports the file as not read and goes on)
-  if (!installed("yaml")) throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
-  if (String(text).length > LONGEST) throw new Error(own`the file is longer than ${LONGEST} characters, past what this reader reads, so it is not given to the YAML package. Mend: cut the file to under ${LONGEST} characters, what it repeats moved to a file of its own`);
+  if (!installed("yaml"))
+    throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
+  if (String(text).length > LONGEST)
+    throw new Error(
+      own`the file is longer than ${LONGEST} characters, past what this reader reads, so it is not given to the YAML package. Mend: cut the file to under ${LONGEST} characters, what it repeats moved to a file of its own`,
+    );
   const { parse, parseDocument, isMap } = loadSync("yaml"); // (loaded where it is used: no import of this file needs it)
   // (an error throws, for the caller to say; a warning prints nothing, since it would print the workflow's own line)
   const options = { schema: "core", uniqueKeys: true, logLevel: "error" };
   try {
     if (!strict) return parse(text, options) ?? {};
-    const doc = parseDocument(text, options), fault = doc.errors[0] ?? doc.warnings[0];
+    const doc = parseDocument(text, options),
+      fault = doc.errors[0] ?? doc.warnings[0];
     if (fault) throw fault;
     keysText(doc, isMap);
     return doc.toJS(options) ?? {};
   } catch (e) {
-    const code = typeof e?.code === "string" && /^[A-Z_]+$/u.test(e.code) ? e.code : null, at = e?.linePos?.[0] ?? e?.pos?.[0];
-    throw Object.assign(parseFault(code ? code.toLowerCase().replaceAll("_", " ") : "not valid YAML", text, at ?? null), { code, linePos: e?.linePos });
+    const code = typeof e?.code === "string" && /^[A-Z_]+$/u.test(e.code) ? e.code : null,
+      at = e?.linePos?.[0] ?? e?.pos?.[0];
+    throw Object.assign(
+      parseFault(
+        code ? code.toLowerCase().replaceAll("_", " ") : "not valid YAML",
+        text,
+        at ?? null,
+      ),
+      { code, linePos: e?.linePos },
+    );
   }
 }
 
@@ -44,19 +57,34 @@ export function parseYaml(text, { strict = false } = {}) {
  *  say), or a plain value starts as a date, kind "1.1", with no token. Read by the package's lexer, so a mark inside a quoted value is none. A text longer
  *  than LONGEST is never given to the package, and so throws, as does one where the package is not installed. */
 export function yamlMark(text) {
-  if (!installed("yaml")) throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
-  if (String(text).length > LONGEST) throw new Error(`the text is longer than ${LONGEST} characters, past what this reader reads`);
+  if (!installed("yaml"))
+    throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
+  if (String(text).length > LONGEST)
+    throw new Error(`the text is longer than ${LONGEST} characters, past what this reader reads`);
   const { Lexer, CST, parse } = loadSync("yaml");
   for (const token of new Lexer().lex(String(text))) {
     const kind = CST.tokenType(token);
     if (["tag", "anchor", "alias"].includes(kind)) return { kind, token };
-    if (token.includes("\t") && !/^(?:single|double)-quoted-scalar$/u.test(kind)) return { kind: "tab", token };
+    if (token.includes("\t") && !/^(?:single|double)-quoted-scalar$/u.test(kind))
+      return { kind: "tab", token };
     if (token === "=" || token === "<<") return { kind: "value", token };
     // (a plain value that starts as a date, which some readers of YAML 1.1 take for one and refuse where it is none)
-    if (kind === null && /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}/u.test(token)) return { kind: "1.1", token: null };
+    if (kind === null && /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}/u.test(token))
+      return { kind: "1.1", token: null };
   }
   // (each read whole, as plain values; one that throws reads otherwise too)
-  const read = version => { try { return JSON.stringify(parse(String(text), { ...(version === "1.1" ? { version } : { schema: "core" }), logLevel: "error" })); } catch { return null; } };
+  const read = (version) => {
+    try {
+      return JSON.stringify(
+        parse(String(text), {
+          ...(version === "1.1" ? { version } : { schema: "core" }),
+          logLevel: "error",
+        }),
+      );
+    } catch {
+      return null;
+    }
+  };
   return read("1.1") === read("core") ? null : { kind: "1.1", token: null };
 }
 
@@ -65,6 +93,7 @@ export function yamlMark(text) {
 // one.
 function keysText(doc, isMap) {
   // (the package gives each key a node, even one left out, which is a scalar with no value)
-  const odd = isMap(doc.contents) && doc.contents.items.find(p => typeof p.key.value !== "string");
+  const odd =
+    isMap(doc.contents) && doc.contents.items.find((p) => typeof p.key.value !== "string");
   if (odd) throw { code: "KEY_NOT_TEXT", pos: odd.key.range };
 }

@@ -28,26 +28,83 @@ import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 // Each agent tool's entry file, as the starter kit writes it (tasks/tools.md, "One door in").
-export const ENTRY_FILES = Object.freeze({ claude: "CLAUDE.md", kiro: ".kiro/steering/core.md", antigravity: ".agents/rules/core.md" });
+export const ENTRY_FILES = Object.freeze({
+  claude: "CLAUDE.md",
+  kiro: ".kiro/steering/core.md",
+  antigravity: ".agents/rules/core.md",
+});
 // The folders a tool takes its instructions from (floor rule 3; tools/kiro.md and antigravity.md): every file in them.
-export const FOLDERS = Object.freeze([".kiro/steering", ".kiro/agents", ".agents/rules", ".agent/rules"]);
+export const FOLDERS = Object.freeze([
+  ".kiro/steering",
+  ".kiro/agents",
+  ".agents/rules",
+  ".agent/rules",
+]);
 // (a file of the work tree is read only where, every link on its way followed, it lies inside the project and is a
 // file: one that leads out, or to a folder, reads as not there)
-const inside = f => !leadsOut(process.cwd(), f);
-const tracked = dir => { try { return gitExec(["ls-files", "-z", "--", `:(literal)${dir}`], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(f => f && inside(f)); } catch { return []; } };
+const inside = (f) => !leadsOut(process.cwd(), f);
+const tracked = (dir) => {
+  try {
+    return gitExec(["ls-files", "-z", "--", `:(literal)${dir}`], {
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .split("\0")
+      .filter((f) => f && inside(f));
+  } catch {
+    return [];
+  }
+};
 // (the work tree's links, as followLinks reads them, from the folder it is run from)
-export const isLinkHere = p => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
-export const linkTextHere = p => { try { return fs.readlinkSync(p); } catch { return null; } };
-export const isFolderHere = p => { try { return fs.lstatSync(p).isDirectory(); } catch { return false; } };
+export const isLinkHere = (p) => {
+  try {
+    return fs.lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+export const linkTextHere = (p) => {
+  try {
+    return fs.readlinkSync(p);
+  } catch {
+    return null;
+  }
+};
+export const isFolderHere = (p) => {
+  try {
+    return fs.lstatSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
 // Where a path of the work tree under `root` leads and the links on its way, as followLinks reads them, for a reader
 // of a project's files that is not run from its root: { where, links }, as readHere carries them.
 export const linksIn = (root = ".") => {
-  const at = p => (root === "." ? p : path.join(root, p)), walk = (f, passed) => followLinks(f, p => isLinkHere(at(p)), p => linkTextHere(at(p)), p => isFolderHere(at(p)), passed);
-  return { where: f => walk(f), links: f => { const passed = []; walk(f, passed); return passed; } };
+  const at = (p) => (root === "." ? p : path.join(root, p)),
+    walk = (f, passed) =>
+      followLinks(
+        f,
+        (p) => isLinkHere(at(p)),
+        (p) => linkTextHere(at(p)),
+        (p) => isFolderHere(at(p)),
+        passed,
+      );
+  return {
+    where: (f) => walk(f),
+    links: (f) => {
+      const passed = [];
+      walk(f, passed);
+      return passed;
+    },
+  };
 };
 // (a file of up to 64 MiB is read, so that a file past a reader's own smaller bound is still listed and that reader names
 // it: pointers.mjs, at a mebibyte)
-export const readHere = Object.assign(f => ownText(f, { root: process.cwd(), bound: 64 * MIB }), linksIn("."));
+export const readHere = Object.assign(
+  (f) => ownText(f, { root: process.cwd(), bound: 64 * MIB }),
+  linksIn("."),
+);
 export const FLOOR = Object.freeze(["AGENTS.md", "CLAUDE.md", "SECURITY.md", "core-manifest.md"]);
 export const TOOL_FILES = Object.freeze(["GEMINI.md", ...Object.values(ENTRY_FILES)]);
 // A reader of the files of a commit's tree, as the work tree's reader reads them, for a check that holds a pull request
@@ -56,10 +113,18 @@ export const TOOL_FILES = Object.freeze(["GEMINI.md", ...Object.values(ENTRY_FIL
 // from the project's root. `place`, where given, is placeAt(commit)'s, so that the tree is listed once; `bound`, where
 // given, the most bytes a file it reads may hold, a larger one read as none.
 export function readAt(commit, place = placeAt(commit), { bound } = {}) {
-  return Object.assign(f => { const at = place(f); return at === null || (bound !== undefined && !(place.size(at) <= bound)) ? null : place.show(at); }, { where: place.follow, links: place.links });
+  return Object.assign(
+    (f) => {
+      const at = place(f);
+      return at === null || (bound !== undefined && !(place.size(at) <= bound))
+        ? null
+        : place.show(at);
+    },
+    { where: place.follow, links: place.links },
+  );
 }
 // (a link's text that leads out of any tree: none read, or one written from a root)
-const outward = to => to === null || /^([\\/]|[A-Za-z]:)/u.test(to);
+const outward = (to) => to === null || /^([\\/]|[A-Za-z]:)/u.test(to);
 // Where a path leads, from the root, read part by part as Linux and macOS read it: each part that `isLink` says is a
 // link has its text (`text`, null where none is read) put in its place, read from the link's own folder, a `..` steps
 // back from the folder reached, and a part with more after it must be a folder (`isFolder`), while it leads inside the
@@ -77,9 +142,16 @@ export function followLinks(f, isLink, text, isFolder, passed = null) {
     const p = todo.shift();
     if (cur.length && !isFolder(cur.join("/"))) return null;
     if (p === "" || p === ".") continue;
-    if (p === "..") { if (!cur.length) return null; cur.pop(); continue; }
+    if (p === "..") {
+      if (!cur.length) return null;
+      cur.pop();
+      continue;
+    }
     const next = [...cur, p].join("/");
-    if (!isLink(next)) { cur.push(p); continue; }
+    if (!isLink(next)) {
+      cur.push(p);
+      continue;
+    }
     passed?.push(next);
     const to = ++hops > 40 ? null : text(next);
     if (outward(to)) return null;
@@ -91,11 +163,23 @@ export function followLinks(f, isLink, text, isFolder, passed = null) {
 // folders above it and the paths inside it read as folders: the path as written, a link its walk passes, or where it ends lies in one, or one lies under where it
 // ends; behind a submodule no check here can see what a tool reads.
 export function inSubmodule(f, isLink, text, isFolder, gitlinks) {
-  const subs = new Set(gitlinks), under = p => p.split("/").some((_, i, a) => subs.has(a.slice(0, i + 1).join("/"))), passed = [];
+  const subs = new Set(gitlinks),
+    under = (p) => p.split("/").some((_, i, a) => subs.has(a.slice(0, i + 1).join("/"))),
+    passed = [];
   if (!subs.size) return false;
   // (a submodule, each folder above one and each path inside one, read as a folder though no checkout holds it)
-  const at = followLinks(f, isLink, text, p => under(p) || [...subs].some(g => g.startsWith(`${p}/`)) || isFolder(p), passed);
-  return under(path.posix.normalize(f)) || passed.some(under) || (at !== null && (at === "" || under(at) || [...subs].some(g => g.startsWith(`${at}/`))));
+  const at = followLinks(
+    f,
+    isLink,
+    text,
+    (p) => under(p) || [...subs].some((g) => g.startsWith(`${p}/`)) || isFolder(p),
+    passed,
+  );
+  return (
+    under(path.posix.normalize(f)) ||
+    passed.some(under) ||
+    (at !== null && (at === "" || under(at) || [...subs].some((g) => g.startsWith(`${at}/`))))
+  );
 }
 // Where readAt(commit) reads a path from: the path, from the root, of the file it leads to, every link on its way
 // followed as readAt follows it, or null where readAt reads nothing there; `follow` gives where any path leads, a
@@ -105,48 +189,103 @@ export function inSubmodule(f, isLink, text, isFolder, gitlinks) {
 // one that leads to nothing in the tree, and what it does not read (a folder, a submodule) included.
 // `run`, where given, runs git with its arguments and gives what it prints, throwing where it fails: for a tree another
 // repository than the one it is run from holds.
-export function placeAt(commit, run = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })) {
+export function placeAt(
+  commit,
+  run = (args) =>
+    gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }),
+) {
   let modes = null;
   const sizes = new Map();
-  const mode = f => {
+  const mode = (f) => {
     if (!modes) {
       modes = new Map();
-      try { for (const e of run(["ls-tree", "-r", "-l", "-z", commit]).split("\0")) { const m = /^(\d+) \S+ \S+ +(\S+)\t([\s\S]+)$/u.exec(e); if (m) { modes.set(m[3], m[1]); sizes.set(m[3], Number(m[2])); } } } catch { /* (no such commit: nothing there) */ }
+      try {
+        for (const e of run(["ls-tree", "-r", "-l", "-z", commit]).split("\0")) {
+          const m = /^(\d+) \S+ \S+ +(\S+)\t([\s\S]+)$/u.exec(e);
+          if (m) {
+            modes.set(m[3], m[1]);
+            sizes.set(m[3], Number(m[2]));
+          }
+        }
+      } catch {
+        /* (no such commit: nothing there) */
+      }
     }
     return modes.get(f);
   };
-  const show = at => { try { return run(["show", `${commit}:${at}`]); } catch { return null; } };
-  const size = at => (mode(at) === undefined ? undefined : sizes.get(at));
+  const show = (at) => {
+    try {
+      return run(["show", `${commit}:${at}`]);
+    } catch {
+      return null;
+    }
+  };
+  const size = (at) => (mode(at) === undefined ? undefined : sizes.get(at));
   let folders = null;
-  const isFolder = at => {
-    if (!folders) { mode(""); folders = new Set([...modes.keys()].flatMap(k => k.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/")))); }
+  const isFolder = (at) => {
+    if (!folders) {
+      mode("");
+      folders = new Set(
+        [...modes.keys()].flatMap((k) =>
+          k
+            .split("/")
+            .slice(0, -1)
+            .map((_, i, a) => a.slice(0, i + 1).join("/")),
+        ),
+      );
+    }
     return folders.has(at);
   };
   // (a link's text, read only where it is at most 4096 bytes, as a system's paths are; a longer one is none)
-  const linkText = at => (size(at) <= 4096 ? show(at) : null);
-  const follow = (f, passed) => followLinks(f, p => mode(p) === "120000", linkText, isFolder, passed);
-  const links = f => { const passed = []; follow(f, passed); return passed; };
-  const gitlinks = () => { mode(""); return [...modes].filter(([, m]) => m === "160000").map(([k]) => k); };
-  const submodule = f => inSubmodule(f, p => mode(p) === "120000", linkText, isFolder, gitlinks());
-  const place = f => { const at = follow(f); return at !== null && /^100/u.test(mode(at) ?? "") ? at : null; };
+  const linkText = (at) => (size(at) <= 4096 ? show(at) : null);
+  const follow = (f, passed) =>
+    followLinks(f, (p) => mode(p) === "120000", linkText, isFolder, passed);
+  const links = (f) => {
+    const passed = [];
+    follow(f, passed);
+    return passed;
+  };
+  const gitlinks = () => {
+    mode("");
+    return [...modes].filter(([, m]) => m === "160000").map(([k]) => k);
+  };
+  const submodule = (f) =>
+    inSubmodule(f, (p) => mode(p) === "120000", linkText, isFolder, gitlinks());
+  const place = (f) => {
+    const at = follow(f);
+    return at !== null && /^100/u.test(mode(at) ?? "") ? at : null;
+  };
   // (whether the tree holds anything at a path, read part by part as followLinks reads a path: each link's text put in its
   // place and read from the link's own folder; a part a link's text brings that the tree lacks makes it a link that
   // leads nowhere, held, while a part of the path's own that the tree lacks, past every link, holds nothing; a link
   // that leads out of the tree, one past 4096 bytes, a submodule on the way and more than 40 links are held)
-  const held = f => {
+  const held = (f) => {
     // (the path as written folded first, a `..` in it read by its spelling: a caller names a path as git names a file,
     // with none; only a `..` that a link's text brings is read from the folder the link reached, below)
-    const todo = path.posix.normalize(f).split("/").map(p => ({ p, linked: false }));
+    const todo = path.posix
+      .normalize(f)
+      .split("/")
+      .map((p) => ({ p, linked: false }));
     for (let cur = "", hops = 0; todo.length;) {
       const { p, linked } = todo.shift();
       if (p === "" || p === ".") continue;
       if (mode(cur) === "160000") return true;
-      if (p === "..") { if (!isFolder(cur)) return true; cur = cur.includes("/") ? cur.slice(0, cur.lastIndexOf("/")) : ""; continue; }
-      const next = cur ? `${cur}/${p}` : p, m = mode(next);
+      if (p === "..") {
+        if (!isFolder(cur)) return true;
+        cur = cur.includes("/") ? cur.slice(0, cur.lastIndexOf("/")) : "";
+        continue;
+      }
+      const next = cur ? `${cur}/${p}` : p,
+        m = mode(next);
       if (m === "120000") {
         const to = ++hops > 40 ? null : linkText(next);
         if (outward(to)) return true;
-        todo.unshift(...to.replace(/\\/gu, "/").split("/").map(q => ({ p: q, linked: true })));
+        todo.unshift(
+          ...to
+            .replace(/\\/gu, "/")
+            .split("/")
+            .map((q) => ({ p: q, linked: true })),
+        );
         continue;
       }
       if (m === undefined && !isFolder(next)) return linked;
@@ -154,7 +293,15 @@ export function placeAt(commit, run = args => gitExec(args, { encoding: "utf8", 
     }
     return true;
   };
-  return Object.assign(place, { follow: f => follow(f), links, gitlinks, submodule, show, size, held });
+  return Object.assign(place, {
+    follow: (f) => follow(f),
+    links,
+    gitlinks,
+    submodule,
+    show,
+    size,
+    held,
+  });
 }
 // The files an agent tool takes its instructions from, as `read` and `list` find them: those of TOOL_FILES, then those
 // git tracks under FOLDERS, each that `read` reads (so a link that leads out of the project is none, at a commit too).
@@ -164,22 +311,34 @@ export function placeAt(commit, run = args => gitExec(args, { encoding: "utf8", 
 // a folder that leads to the project's root holds every file the tree holds, its lister asked for "."; a folder in a
 // submodule is listed as none, since no check here can read it (entry-files.mjs fails it), while an entry file there
 // is listed where `read` reads it. `list` is given a path to read literally, never as a pattern.
-const chained = read => f => [f, ...(read.links ?? (() => []))(f), (read.where ?? (g => g))(f)];
+const chained = (read) => (f) => [
+  f,
+  ...(read.links ?? (() => []))(f),
+  (read.where ?? ((g) => g))(f),
+];
 export const toolFiles = (read = readHere, list = tracked) => {
-  const listed = toolFolders(read).flatMap(at => list(at === "" ? "." : at).filter(f => at === "" || f === at || f.startsWith(`${at}/`)));
-  return [...new Set(TOOL_FILES.concat(listed).flatMap(chained(read)))].filter(f => f && read(f) !== null);
+  const listed = toolFolders(read).flatMap((at) =>
+    list(at === "" ? "." : at).filter((f) => at === "" || f === at || f.startsWith(`${at}/`)),
+  );
+  return [...new Set(TOOL_FILES.concat(listed).flatMap(chained(read)))].filter(
+    (f) => f && read(f) !== null,
+  );
 };
 // Each link on the way to a tool's folder or file, or to a floor file, as `read` names them (none where it carries no
 // `links`), those that lead to a folder among them, which no list of files holds: a pull request that points one
 // elsewhere changes what a tool reads.
-export const wayLinks = (read = readHere) => [...new Set([...FOLDERS, ...TOOL_FILES, ...FLOOR].flatMap(f => (read.links ?? (() => []))(f)))];
+export const wayLinks = (read = readHere) => [
+  ...new Set([...FOLDERS, ...TOOL_FILES, ...FLOOR].flatMap((f) => (read.links ?? (() => []))(f))),
+];
 // The folders of FOLDERS where `read` says they lead ("" the project's root), each where none leads out; and whether a
 // path lies in one of them, so that a file a pull request adds there is a tool's file before any list holds it.
-export const toolFolders = (read = readHere) => [...new Set(FOLDERS.map(read.where ?? (f => f)).filter(at => at !== null))];
+export const toolFolders = (read = readHere) => [
+  ...new Set(FOLDERS.map(read.where ?? ((f) => f)).filter((at) => at !== null)),
+];
 // (each folded, since a host that reads names so puts a file there in the folder)
 export const inToolFolder = (name, folders) => {
   const at = folded(name);
-  return folders.some(f => f === "" || at === folded(f) || at.startsWith(`${folded(f)}/`));
+  return folders.some((f) => f === "" || at === folded(f) || at.startsWith(`${folded(f)}/`));
 };
 // A path as the loosest host may read it, so that two paths one of them reads as one compare equal: its compatibility
 // form (NFKC: macOS reads a name's composed and decomposed forms as one, and the compatibility form folds wider still),
@@ -187,26 +346,55 @@ export const inToolFolder = (name, folders) => {
 // drops them), and its case folded lower, upper, then lower, as Windows' file systems compare names (ı and ſ meet i and
 // s there, where a pattern's own folding misses ı and toLowerCase misses both; the first lower step makes ẞ meet ß). It
 // folds wider than any one host, which only reads more paths as rule files.
-export const folded = name => String(name).normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "")
-  .split("/").map(part => part.replace(/(?<![. ])[. ]+$/u, "")).join("/").toLowerCase().toUpperCase().toLowerCase();
+export const folded = (name) =>
+  String(name)
+    .normalize("NFKC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .split("/")
+    .map((part) => part.replace(/(?<![. ])[. ]+$/u, ""))
+    .join("/")
+    .toLowerCase()
+    .toUpperCase()
+    .toLowerCase();
 // A rule file or protected folder by its name alone (floor rule 3): what a tool takes its instructions from, wherever
 // it lies, the threat model, the manifest, the copy of the core, and the folders of what runs by itself, each agent
 // tool's own as runs-by-itself.mjs names them (AGENT_FOLDERS), and a name Windows can read as one of those by its
 // short name (SHORT_NAME).
-export const RULES = new RegExp(String.raw`(?:^|\/)(?:AGENTS|CLAUDE|SECURITY|GEMINI|REVIEW)(?:\.[\w-]+)?\.md$|threat-model|^core-manifest\.md$|^core\/|(?:^|\/)\.(?:github|claude|${AGENT_FOLDERS.source})\/|${SHORT_NAME.source}`, "iu");
+export const RULES = new RegExp(
+  String.raw`(?:^|\/)(?:AGENTS|CLAUDE|SECURITY|GEMINI|REVIEW)(?:\.[\w-]+)?\.md$|threat-model|^core-manifest\.md$|^core\/|(?:^|\/)\.(?:github|claude|${AGENT_FOLDERS.source})\/|${SHORT_NAME.source}`,
+  "iu",
+);
 // Whether a path a pull request names is a rule file by its name, as written or as the loosest host reads it (folded).
-export const ruleByName = name => RULES.test(name) || RULES.test(folded(name));
+export const ruleByName = (name) => RULES.test(name) || RULES.test(folded(name));
 
 // SECURITY.md's mark before its list of the project's own rule files, which runs to the first ";" after it (read with
 // indexOf, since a pattern tried from each mark reads on to the end of a text with none)
 const RULE_MARK = "**the rule files:**";
 export function ruleFiles(read = readHere, list = tracked, { tools = false } = {}) {
   const security = read("SECURITY.md");
-  if (security === null) throw new Error(ownMend`the project has no SECURITY.md yet, where the checks read its rule files. Mend: write it from the starter kit\'s template (core/setup/template/SECURITY.md.tmpl), its rule 3 with the line "**the rule files:** ...;"`);
-  const at = security.indexOf(RULE_MARK), end = at < 0 ? -1 : security.indexOf(";", at + RULE_MARK.length);
-  if (end < 0) throw new Error(ownMend`SECURITY.md, rule 3, has no "the rule files:" line, where the checks read the project\'s own. Mend: add to rule 3 the line "**the rule files:** \`<each file>\`, ...;" as the starter kit\'s template (core/setup/template/SECURITY.md.tmpl) writes it`);
+  if (security === null)
+    throw new Error(
+      ownMend`the project has no SECURITY.md yet, where the checks read its rule files. Mend: write it from the starter kit\'s template (core/setup/template/SECURITY.md.tmpl), its rule 3 with the line "**the rule files:** ...;"`,
+    );
+  const at = security.indexOf(RULE_MARK),
+    end = at < 0 ? -1 : security.indexOf(";", at + RULE_MARK.length);
+  if (end < 0)
+    throw new Error(
+      ownMend`SECURITY.md, rule 3, has no "the rule files:" line, where the checks read the project\'s own. Mend: add to rule 3 the line "**the rule files:** \`<each file>\`, ...;" as the starter kit\'s template (core/setup/template/SECURITY.md.tmpl) writes it`,
+    );
   // (with the tools' files, a floor file that is a link is listed with the file it leads to and the links between, as a
   // tool's file is)
-  const own = tools ? toolFiles(read, list).concat(FLOOR.flatMap(chained(read))).filter(f => f && read(f) !== null) : [];
-  return [...new Set(FLOOR.filter(f => read(f) !== null).concat(own, [...security.slice(at + RULE_MARK.length, end).matchAll(/`([^`]+)`/g)].map(m => m[1])))];
+  const own = tools
+    ? toolFiles(read, list)
+        .concat(FLOOR.flatMap(chained(read)))
+        .filter((f) => f && read(f) !== null)
+    : [];
+  return [
+    ...new Set(
+      FLOOR.filter((f) => read(f) !== null).concat(
+        own,
+        [...security.slice(at + RULE_MARK.length, end).matchAll(/`([^`]+)`/g)].map((m) => m[1]),
+      ),
+    ),
+  ];
 }

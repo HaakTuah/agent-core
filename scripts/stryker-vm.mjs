@@ -24,16 +24,30 @@ export function handed(object, active = process.env[ACTIVE]) {
   // node:vm itself takes it: the fault is not handed, and the test runs as it would with none)
   try {
     if (Object.hasOwn(into, NAMESPACE) || !Object.isExtensible(into)) return object;
-    Object.defineProperty(into, NAMESPACE, { value: { activeMutant: active }, writable: true, configurable: true, enumerable: false });
-  } catch { return object; }
+    Object.defineProperty(into, NAMESPACE, {
+      value: { activeMutant: active },
+      writable: true,
+      configurable: true,
+      enumerable: false,
+    });
+  } catch {
+    return object;
+  }
   return into;
 }
 
 // (only where it is loaded as the preload stryker.mjs names, never where a script imports it for its name)
 if (process.env[ACTIVE] && process.execArgv.includes(import.meta.url)) {
-  const { createContext, runInNewContext } = vm, script = vm.Script.prototype.runInNewContext;
-  vm.createContext = function (object, ...rest) { return createContext.call(this, handed(object), ...rest); };
-  vm.runInNewContext = function (code, object, ...rest) { return runInNewContext.call(this, code, handed(object), ...rest); };
-  vm.Script.prototype.runInNewContext = function (object, ...rest) { return script.call(this, handed(object), ...rest); };
+  const { createContext, runInNewContext } = vm,
+    script = vm.Script.prototype.runInNewContext;
+  vm.createContext = function (object, ...rest) {
+    return createContext.call(this, handed(object), ...rest);
+  };
+  vm.runInNewContext = function (code, object, ...rest) {
+    return runInNewContext.call(this, code, handed(object), ...rest);
+  };
+  vm.Script.prototype.runInNewContext = function (object, ...rest) {
+    return script.call(this, handed(object), ...rest);
+  };
   syncBuiltinESMExports();
 }

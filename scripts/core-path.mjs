@@ -25,38 +25,56 @@ import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
-export const MANIFEST = "core-manifest.md", DEFAULT = "core/";
+export const MANIFEST = "core-manifest.md",
+  DEFAULT = "core/";
 // (a folder of the repository, from its root: plain names joined by "/", ending in "/"; none is "." or "..", nor .git,
 // nor node_modules, where an install writes and no checkout holds the files)
 const SEGMENT = "[A-Za-z0-9_][A-Za-z0-9._-]*";
 const PATH = `(?:${SEGMENT}/)+`;
 // (each path ends where the line has a space or ends, so a segment that is no plain name, as "..", fails the line
 // rather than leaving a shorter path read; core.yml, the workflows' first step and the hooks read it so too)
-const COPIED = `copied whole under (${PATH})(?= |$)`, CARRIED = `carried by (${PATH}) under (${PATH})(?= |$)`;
+const COPIED = `copied whole under (${PATH})(?= |$)`,
+  CARRIED = `carried by (${PATH}) under (${PATH})(?= |$)`;
 const FORMS = `"Core: ${CORE} at <full commit SHA>, copied whole under <path>/" or "Core: ${CORE}, carried by <library>/ under <path>/"`;
-const plain = p => !p.split("/").some(s => s === ".git" || s === "node_modules" || /^\.+$/u.test(s));
+const plain = (p) =>
+  !p.split("/").some((s) => s === ".git" || s === "node_modules" || /^\.+$/u.test(s));
 
 /** The manifest's `Core:` line read: { form: "copied", pin, path } or { form: "carried", library, path }, or
  *  { wrong } with its mend where there is no one such line. `address` is the core's, as core-address.mjs names it. */
 export function readCore(text, address = CORE) {
   const source = address === CORE ? CORE_SOURCE : address.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
-  const lines = String(text ?? "").split(/\r?\n/u).filter(l => /^Core: /u.test(l));
+  const lines = String(text ?? "")
+    .split(/\r?\n/u)
+    .filter((l) => /^Core: /u.test(l));
   const mend = ownMend`Mend: write one line ${FORMS.replaceAll(CORE, address)}, as the sync writes it (core/ is the usual path)`;
-  if (lines.length !== 1) return { wrong: `${MANIFEST} has ${lines.length ? "more than one" : "no"} "Core:" line. ${mend}` };
+  if (lines.length !== 1)
+    return {
+      wrong: `${MANIFEST} has ${lines.length ? "more than one" : "no"} "Core:" line. ${mend}`,
+    };
   const copied = new RegExp(`^Core: ${source} at ([0-9a-f]{40}), ${COPIED}`, "u").exec(lines[0]);
   if (copied && plain(copied[2])) return { form: "copied", pin: copied[1], path: copied[2] };
   const carried = new RegExp(`^Core: ${source}, ${CARRIED}`, "u").exec(lines[0]);
-  if (carried && plain(carried[2]) && carried[2].startsWith(carried[1]) && carried[2] !== carried[1])
+  if (
+    carried &&
+    plain(carried[2]) &&
+    carried[2].startsWith(carried[1]) &&
+    carried[2] !== carried[1]
+  )
     return { form: "carried", library: carried[1], path: carried[2] };
-  if (carried) return { wrong: ownMend`${MANIFEST}: the core is carried by ${carried[1]} but its path, ${carried[2]}, is no folder inside it. Mend: name the folder of the library that holds the core, as the library's own manifest names it (${carried[1]}core/ where it keeps the usual path)` };
-  return { wrong: `${MANIFEST}: its "Core:" line is in neither form, or names a path with ".", "..", .git or node_modules in it. ${mend}` };
+  if (carried)
+    return {
+      wrong: ownMend`${MANIFEST}: the core is carried by ${carried[1]} but its path, ${carried[2]}, is no folder inside it. Mend: name the folder of the library that holds the core, as the library's own manifest names it (${carried[1]}core/ where it keeps the usual path)`,
+    };
+  return {
+    wrong: `${MANIFEST}: its "Core:" line is in neither form, or names a path with ".", "..", .git or node_modules in it. ${mend}`,
+  };
 }
 
 /** The path of the core from the root `root`: "" in the core's own repository (no manifest), the manifest's where its
  *  line reads, and the default where it does not (the checks that read the line say what is wrong with it). */
 export function corePath(root = ".") {
   const text = manifestText(path.join(root, MANIFEST));
-  return text === null ? "" : readCore(text).path ?? DEFAULT;
+  return text === null ? "" : (readCore(text).path ?? DEFAULT);
 }
 
 /** The manifest's text at `file`, or null where nothing stands there. One that is no regular file, a link to a device
@@ -75,8 +93,15 @@ export function manifestRead(file, { linked = true } = {}) {
   const text = ownText(file, { root: path.dirname(file), linked });
   if (text !== null) return { text, unread: null };
   // (none read: null where nothing stands there, else empty, a link that leads nowhere among what stands)
-  try { fs.lstatSync(file); } catch { return { text: null, unread: null }; }
-  return { text: "", unread: ownMend`${path.basename(file)} stands but is no regular file of the project's own of at most a mebibyte (a link that leads nowhere or out of the project, a device, a folder, a pipe, a file too large), or could not be read, so its slots cannot be read. Mend: make it the project's own manifest, a regular file, as the starter kit writes it` };
+  try {
+    fs.lstatSync(file);
+  } catch {
+    return { text: null, unread: null };
+  }
+  return {
+    text: "",
+    unread: ownMend`${path.basename(file)} stands but is no regular file of the project's own of at most a mebibyte (a link that leads nowhere or out of the project, a device, a folder, a pipe, a file too large), or could not be read, so its slots cannot be read. Mend: make it the project's own manifest, a regular file, as the starter kit writes it`,
+  };
 }
 
 /** A text of the starter kit's or of the sync notes' as the project holds it, whose copy of the core stands at `copy`
@@ -86,8 +111,10 @@ export function manifestRead(file, { linked = true } = {}) {
 export const atCopy = (text, copy) => {
   if (copy === "core/") return text;
   // (a core/ that is part of the copy's own path, wherever in it, is left, so that a second pass changes nothing)
-  const inside = [...copy.matchAll(/core\//gu)].map(m => m.index);
-  return text.replace(/(?<![\w-])core\//gu, (hit, at) => inside.some(i => at - i >= 0 && text.startsWith(copy, at - i)) ? hit : copy);
+  const inside = [...copy.matchAll(/core\//gu)].map((m) => m.index);
+  return text.replace(/(?<![\w-])core\//gu, (hit, at) =>
+    inside.some((i) => at - i >= 0 && text.startsWith(copy, at - i)) ? hit : copy,
+  );
 };
 /** A mend as the project reads it: the core's own words in it (a step's wording, the notes' file names) name the copy as
  *  core/, and the project's own paths, which the mend names too, are left as they are. A core/ is the copy's where it
@@ -96,16 +123,23 @@ export const atCopy = (text, copy) => {
  *  (scripts/, floor/, README.md...) or nothing does, and that the project does not hold a file or folder of its own at
  *  (`own`): its core/notes.md and its core/AGENTS.md are its own (#628). A second pass changes nothing. */
 // (and modules/, which the core's files left and the entries of the notes still name)
-const TOP = new Set([...fs.readdirSync(new URL("..", import.meta.url)).filter(n => n !== ".git"), "modules"]);
+const TOP = new Set([
+  ...fs.readdirSync(new URL("..", import.meta.url)).filter((n) => n !== ".git"),
+  "modules",
+]);
 // `own(path)` says whether the project holds a file or folder of its own at a path (steps.mjs: its files outside the copy),
 // which is then its own whatever its name: a project that keeps the copy elsewhere often has its own core/ folder.
-export const mendAt = (text, copy, own = () => false) => copy === "core/" ? text
-  : text.replace(/(?<![\w./-])core\/([\w.-]*)([\w./-]*)/gu, (hit, name, rest) => {
-    const at = `core/${name}${rest}`.replace(/(?<!\.)\.+$/u, "").replace(/\/$/u, "");
-    return (!name || TOP.has(name.replace(/(?<!\.)\.+$/u, ""))) && !(at !== "core" && own(at)) ? copy + hit.slice("core/".length) : hit;
-  });
+export const mendAt = (text, copy, own = () => false) =>
+  copy === "core/"
+    ? text
+    : text.replace(/(?<![\w./-])core\/([\w.-]*)([\w./-]*)/gu, (hit, name, rest) => {
+        const at = `core/${name}${rest}`.replace(/(?<!\.)\.+$/u, "").replace(/\/$/u, "");
+        return (!name || TOP.has(name.replace(/(?<!\.)\.+$/u, ""))) && !(at !== "core" && own(at))
+          ? copy + hit.slice("core/".length)
+          : hit;
+      });
 /** The copy's path as the pattern of a regular expression. */
-export const inCopy = copy => copy.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
+export const inCopy = (copy) => copy.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
 
 /** The core's copy as a path prefix, for a check to leave out of a project's own files: the manifest's path at `root`, or
  *  core/ where there is none to read (the core's own root, which holds no folder of that name). Read once for each root
@@ -130,8 +164,16 @@ export const copyAmong = (tracked, root = ".") =>
  *  project's own, never less. */
 export function trackedOf(root = ".") {
   try {
-    return gitExec(["--no-optional-locks", ...SAFE, "ls-files", "-z", "--", MANIFEST, OWN], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
-  } catch { return [MANIFEST, OWN].filter(f => fs.existsSync(path.join(root, f))); }
+    return gitExec(["--no-optional-locks", ...SAFE, "ls-files", "-z", "--", MANIFEST, OWN], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .split("\0")
+      .filter(Boolean);
+  } catch {
+    return [MANIFEST, OWN].filter((f) => fs.existsSync(path.join(root, f)));
+  }
 }
 /** The copy's folder, or null, at the checkout `root`, for the scripts that read what runs with power or gate a merge
  *  (from the default branch's checkout) and for the suites' selection (from a pull request's own): copyAmong on what
@@ -142,13 +184,16 @@ export const copyHeld = (root = ".") => copyAmong(trackedOf(root), root);
 export const coreItself = (root = ".") => trackedOf(root).includes(OWN);
 /** The same for a check that leaves a copy out of a project's own files even where no manifest names it: null in the
  *  core's own repository, which leaves nothing out; else copyOf(root), core/ where no manifest names a path. */
-export const copyAside = (root = ".") => coreItself(root) ? null : copyOf(root);
+export const copyAside = (root = ".") => (coreItself(root) ? null : copyOf(root));
 /** Whether the file `file` (a tracked path from the root) lies in the copy copyAside or copyHeld gave, `copy`: never where
  *  that is null, the core's own repository, which leaves nothing out (#1475; one test for the five checks that left a copy aside). */
 export const underCopy = (file, copy) => Boolean(copy) && file.startsWith(copy);
 /** The file a script reads the repository's rows and slots from: AGENTS.md in the core's own repository, whatever manifest
  *  stands at its root, else the manifest where there is one, else AGENTS.md; undefined where none stands (#1475). */
-export const rulesFile = (root = ".") => (coreItself(root) ? ["AGENTS.md"] : [MANIFEST, "AGENTS.md"]).find(f => fs.existsSync(path.join(root, f)));
+export const rulesFile = (root = ".") =>
+  (coreItself(root) ? ["AGENTS.md"] : [MANIFEST, "AGENTS.md"]).find((f) =>
+    fs.existsSync(path.join(root, f)),
+  );
 
 /** The folder of the floor's own copy the manifest names on its line "Floor copy: <folder>/", which a repository whose
  *  core a library carries keeps until every agent tool has passed the staged cases carried and no-floor; null where it
@@ -165,11 +210,20 @@ export function floorCopy(root = ".") {
  *  or { wrong } with its mend. `read(file)` gives a file's text from the root, or null. */
 export function carriedAt(core, read) {
   const own = read(`${core.library}${MANIFEST}`);
-  if (own === null) return { wrong: ownMend`${core.library}${MANIFEST} cannot be read here, so neither the pin nor the path of the core the library carries can be. Mend: have the library's files in the checkout (its folder committed, or its submodule checked out: git submodule update --init ${core.library.slice(0, -1)})` };
+  if (own === null)
+    return {
+      wrong: ownMend`${core.library}${MANIFEST} cannot be read here, so neither the pin nor the path of the core the library carries can be. Mend: have the library's files in the checkout (its folder committed, or its submodule checked out: git submodule update --init ${core.library.slice(0, -1)})`,
+    };
   const lib = readCore(own);
   if (lib.wrong) return { wrong: `${core.library}${lib.wrong}` };
-  if (lib.form !== "copied") return { wrong: ownMend`${core.library}${MANIFEST} names no copy of its own: a library carries the core it copies, at its pin. Mend: carry the core from the library that holds the copy` };
-  if (`${core.library}${lib.path}` !== core.path) return { wrong: ownMend`${MANIFEST} names the carried core under ${core.path}, and the library's manifest under ${core.library}${lib.path}. Mend: name ${core.library}${lib.path} in the "Core:" line` };
+  if (lib.form !== "copied")
+    return {
+      wrong: ownMend`${core.library}${MANIFEST} names no copy of its own: a library carries the core it copies, at its pin. Mend: carry the core from the library that holds the copy`,
+    };
+  if (`${core.library}${lib.path}` !== core.path)
+    return {
+      wrong: ownMend`${MANIFEST} names the carried core under ${core.path}, and the library's manifest under ${core.library}${lib.path}. Mend: name ${core.library}${lib.path} in the "Core:" line`,
+    };
   return { pin: lib.pin, path: core.path };
 }
 
@@ -178,8 +232,20 @@ export function carriedAt(core, read) {
  *  so, the project's own, so that no check reads the library's files in the project's place; and the path from that
  *  root to `from`, as git spells it, with its last "/" ("" at the root). Both "" where `from` is in no work tree. */
 export function projectAt(from) {
-  const ask = args => { try { return gitExec(["rev-parse", ...args], { cwd: from, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
-  const top = ask(["--show-toplevel"]), prefix = ask(["--show-prefix"]), above = top ? ask(["--show-superproject-working-tree"]) : "";
+  const ask = (args) => {
+    try {
+      return gitExec(["rev-parse", ...args], {
+        cwd: from,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    } catch {
+      return "";
+    }
+  };
+  const top = ask(["--show-toplevel"]),
+    prefix = ask(["--show-prefix"]),
+    above = top ? ask(["--show-superproject-working-tree"]) : "";
   if (!above) return { root: top, prefix };
   const text = manifestText(path.join(above, MANIFEST));
   if (text === null) return { root: top, prefix };
@@ -200,10 +266,11 @@ export function projectAt(from) {
  *  session that cannot read its floor does nothing else"), since there no script of the core's can run to say so. */
 export function hookCommands(core) {
   const dir = '"${CLAUDE_PROJECT_DIR:-.}"';
-  const read = script => {
+  const read = (script) => {
     const own = `git -C ${dir} --no-replace-objects show refs/remotes/origin/main:${core.path}scripts/${script} 2>/dev/null`;
     if (core.form !== "carried") return own;
-    const lib = core.library.slice(0, -1), rest = core.path.slice(core.library.length);
+    const lib = core.library.slice(0, -1),
+      rest = core.path.slice(core.library.length);
     return `${own} || { s=$(git -C ${dir} --no-replace-objects rev-parse refs/remotes/origin/main:${lib} 2>/dev/null) && m=$(git -C ${dir} rev-parse --git-path modules/${lib} 2>/dev/null) && git -C ${dir} --git-dir="$m" --no-replace-objects show "$s:${rest}scripts/${script}" 2>/dev/null; }`;
   };
   const stop = ownMend`echo "STOP: the floor cannot be read at ${core.path}floor/security.md, where core-manifest.md says the core stands. Do nothing else in this session until it is mended. Mend: bring the files of the core into the checkout (git submodule update --init, where a submodule carries them), or, where that cannot be done here, say so to the owner and stop."`;
@@ -217,7 +284,12 @@ export function hookCommands(core) {
     "report-commit": `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f" commit'`,
     // (tool-hooks.mjs, past the command line Windows takes, written to a folder of the hook's own and run from there:
     // hook-source.mjs, RUN)
-    ...Object.fromEntries(["edit", "commit", "stop"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || exit 0; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; node "$d/tool-hooks.mjs" ${w}'`])),
+    ...Object.fromEntries(
+      ["edit", "commit", "stop"].map((w) => [
+        `tool-${w}`,
+        `bash -c 'f=$(${read("tool-hooks.mjs")}) || exit 0; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; node "$d/tool-hooks.mjs" ${w}'`,
+      ]),
+    ),
   };
 }
 
@@ -226,8 +298,13 @@ export function hookCommands(core) {
  *  path is core/, where `core` is null, or where the text has no such hook (an older kit's keeps its own). */
 export function hooksAt(text, core) {
   if (!core || core.path === "core/") return text;
-  const settings = parseBounded(text), commands = hookCommands(core);
-  for (const [event, command] of [["SessionStart", commands.start], ["PreToolUse", commands.helper], ["Stop", commands.stop]]) {
+  const settings = parseBounded(text),
+    commands = hookCommands(core);
+  for (const [event, command] of [
+    ["SessionStart", commands.start],
+    ["PreToolUse", commands.helper],
+    ["Stop", commands.stop],
+  ]) {
     const hook = settings.hooks?.[event]?.[0]?.hooks?.[0];
     if (hook) hook.command = command;
   }
@@ -239,7 +316,11 @@ export function hooksAt(text, core) {
   if (reportCommit) reportCommit.command = commands["report-commit"];
   // (the hooks of tool-hooks.mjs: before an edit and a commit, each in an entry of its own after the helper's, and at a
   // stop after the merge-report one; an older kit's settings hold none, and keep their own)
-  for (const [hook, command] of [[settings.hooks?.PreToolUse?.[1]?.hooks?.[0], commands["tool-edit"]], [settings.hooks?.PreToolUse?.[2]?.hooks?.[0], commands["tool-commit"]], [settings.hooks?.Stop?.[0]?.hooks?.[2], commands["tool-stop"]]])
+  for (const [hook, command] of [
+    [settings.hooks?.PreToolUse?.[1]?.hooks?.[0], commands["tool-edit"]],
+    [settings.hooks?.PreToolUse?.[2]?.hooks?.[0], commands["tool-commit"]],
+    [settings.hooks?.Stop?.[0]?.hooks?.[2], commands["tool-stop"]],
+  ])
     if (hook) hook.command = command;
   return `${JSON.stringify(settings, null, 2)}\n`;
 }
@@ -247,7 +328,10 @@ export function hooksAt(text, core) {
 if (started(import.meta.url)) {
   const text = manifestText(MANIFEST); // (null: the core's own root)
   const core = text === null ? { path: "" } : readCore(text);
-  if (core.wrong) { console.error(`FAIL: ${core.wrong}`); process.exit(1); }
+  if (core.wrong) {
+    console.error(`FAIL: ${core.wrong}`);
+    process.exit(1);
+  }
   if (process.argv.includes("--hooks")) console.log(JSON.stringify(hookCommands(core), null, 2));
   else console.log(core.path || "(the core's own root)");
 }

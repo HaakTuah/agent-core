@@ -9,12 +9,18 @@ export const WRITERS = ["OWNER", "MEMBER", "COLLABORATOR"]; // GitHub's own word
 export const POSTED = /^(?:\*\*)?Security review:/u;
 // whether a comment stands as it was first posted: GitHub's two times for it the same, never edited since (a reaction
 // changes neither)
-export const asPosted = (comment) => typeof comment.created_at === "string" && comment.updated_at === comment.created_at;
+export const asPosted = (comment) =>
+  typeof comment.created_at === "string" && comment.updated_at === comment.created_at;
 // the posted reviews that count (all), whether one that would count was edited since it was posted (edited), and
 // those that would count, edited or not (theirs), whose newest's blocking count the status reads
 export function postedBy(pull, list, bound, reviewers, rights) {
   const whose = counted(pull, reviewers, writersOf(rights));
-  const writers = list.filter((comment) => typeof comment.body === "string" && POSTED.test(comment.body) && WRITERS.includes(comment.author_association));
+  const writers = list.filter(
+    (comment) =>
+      typeof comment.body === "string" &&
+      POSTED.test(comment.body) &&
+      WRITERS.includes(comment.author_association),
+  );
   // (a review counts only from an account counted, on every pull request; of one whose head does not hold this check
   // as the default branch does, which stood before it came, an edited one counts too: core-changes/projects.md, "Nothing locks a
   // project")
@@ -28,17 +34,40 @@ export function postedBy(pull, list, bound, reviewers, rights) {
 // nobody else's, a member's or a collaborator's who may only read or triage neither, nor an app's. One login may post
 // the builder's work and its review alike: that this tells no one apart stays with the reviews (#187)
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/u;
-export const reviewersOf = (text) => (typeof text === "string" ? text.split(/[\s,]+/u) : []).filter((name) => LOGIN.test(name));
+export const reviewersOf = (text) =>
+  (typeof text === "string" ? text.split(/[\s,]+/u) : []).filter((name) => LOGIN.test(name));
 export function counted(pull, reviewers, writers) {
-  const names = new Set([pull.base?.repo?.owner?.login, ...(Array.isArray(reviewers) ? reviewers : [])].filter((name) => typeof name === "string" && LOGIN.test(name)).map((name) => name.toLowerCase()));
-  return (user) => typeof user?.login === "string" && (names.has(user.login.toLowerCase()) || (user.type === "User" && writers.has(user.login.toLowerCase())));
+  const names = new Set(
+    [pull.base?.repo?.owner?.login, ...(Array.isArray(reviewers) ? reviewers : [])]
+      .filter((name) => typeof name === "string" && LOGIN.test(name))
+      .map((name) => name.toLowerCase()),
+  );
+  return (user) =>
+    typeof user?.login === "string" &&
+    (names.has(user.login.toLowerCase()) ||
+      (user.type === "User" && writers.has(user.login.toLowerCase())));
 }
 // the logins, in lower case, of the people the host lets write, from GitHub's answers on rights
 // (repos/<owner>/<repo>/collaborators/<login>/permission), read strictly: a person's account (of type User, no app's),
 // its role write, maintain or admin, and its permission the one GitHub gives that role (write, write, admin), and where
 // the answer says whether it may push, true; anything else, a custom role among them, is read as no right to write
 const ROLES = { write: "write", maintain: "write", admin: "admin" };
-const writes = (answer) => answer !== null && typeof answer === "object" && typeof answer.role_name === "string" && Object.hasOwn(ROLES, answer.role_name) && answer.permission === ROLES[answer.role_name]
-  && answer.user !== null && typeof answer.user === "object" && answer.user.type === "User" && typeof answer.user.login === "string" && LOGIN.test(answer.user.login) && !answer.user.login.endsWith("[bot]")
-  && (answer.user.permissions === undefined || answer.user.permissions?.push === true);
-export const writersOf = (rights) => new Set(flat(rights).filter(writes).map((answer) => answer.user.login.toLowerCase()));
+const writes = (answer) =>
+  answer !== null &&
+  typeof answer === "object" &&
+  typeof answer.role_name === "string" &&
+  Object.hasOwn(ROLES, answer.role_name) &&
+  answer.permission === ROLES[answer.role_name] &&
+  answer.user !== null &&
+  typeof answer.user === "object" &&
+  answer.user.type === "User" &&
+  typeof answer.user.login === "string" &&
+  LOGIN.test(answer.user.login) &&
+  !answer.user.login.endsWith("[bot]") &&
+  (answer.user.permissions === undefined || answer.user.permissions?.push === true);
+export const writersOf = (rights) =>
+  new Set(
+    flat(rights)
+      .filter(writes)
+      .map((answer) => answer.user.login.toLowerCase()),
+  );

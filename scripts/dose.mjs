@@ -23,7 +23,15 @@
 //                                          task runs it in the pull request that holds the audit's report
 import fs from "node:fs";
 import path from "node:path";
-import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
+import {
+  fileOf,
+  notLinked,
+  parseBaseline,
+  parseConfig,
+  standing,
+  survey,
+  where,
+} from "./shape.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
@@ -38,14 +46,27 @@ import { own, ownParts } from "./own-mend.mjs";
 guardProcess();
 
 export const STATES = ["in debt", "paying down", "in standard"];
-export const DEBT = 0.05, STANDARD = 0.005, DAYS = 30, BATCH = 0.1, MOVED = 0.25;
-export const SHARE = { "in debt": "most of the work", "paying down": "a quarter of the work", "in standard": "none beyond what the check holds" };
-export const TITLES = { cleaning: "Cleaning due: how the code is put together", audit: "An audit of how the code is put together is due" };
+export const DEBT = 0.05,
+  STANDARD = 0.005,
+  DAYS = 30,
+  BATCH = 0.1,
+  MOVED = 0.25;
+export const SHARE = {
+  "in debt": "most of the work",
+  "paying down": "a quarter of the work",
+  "in standard": "none beyond what the check holds",
+};
+export const TITLES = {
+  cleaning: "Cleaning due: how the code is put together",
+  audit: "An audit of how the code is put together is due",
+};
 const FIRST = 10; // how many files the list of what to clean first names
 const HISTORY = 500; // how many of the newest commits the count of changes reads
 
 // The state a project's rules name for it (the manifest's *dose* row, or a line of the core's AGENTS.md), or null.
-export const named = rules => STATES.find(s => new RegExp(`^.*\\*dose\\*.*\`${s}\`.*$`, "mu").test(String(rules ?? ""))) ?? null;
+export const named = (rules) =>
+  STATES.find((s) => new RegExp(`^.*\\*dose\\*.*\`${s}\`.*$`, "mu").test(String(rules ?? ""))) ??
+  null;
 
 // The state: the one named, else read from the share of what the check reads that the baseline lists.
 export function stateOf({ listed, read }, name = null) {
@@ -55,11 +76,16 @@ export function stateOf({ listed, read }, name = null) {
   return share > STANDARD ? "paying down" : "in standard";
 }
 
-const aDay = v => typeof v === "string" && /^\d{4}-\d\d-\d\d$/u.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`));
-const aCount = v => Number.isInteger(v) && v >= 0;
+const aDay = (v) =>
+  typeof v === "string" &&
+  /^\d{4}-\d\d-\d\d$/u.test(v) &&
+  Number.isFinite(Date.parse(`${v}T00:00:00Z`));
+const aCount = (v) => Number.isInteger(v) && v >= 0;
 // The last audit a baseline records, or null where it records none the script can read.
-export const auditOf = audited => (audited && aDay(audited.day) && aCount(audited.listed) && aCount(audited.read) ? audited : null);
-const daysSince = (day, at) => Math.floor((Date.parse(at) - Date.parse(`${day}T00:00:00Z`)) / 86400000);
+export const auditOf = (audited) =>
+  audited && aDay(audited.day) && aCount(audited.listed) && aCount(audited.read) ? audited : null;
+const daysSince = (day, at) =>
+  Math.floor((Date.parse(at) - Date.parse(`${day}T00:00:00Z`)) / 86400000);
 
 // Whether an audit by a reader is due: { why, owner } or null. `owner` where the project is in debt, the audit comes
 // due by its days, and the baseline is no smaller than at the last.
@@ -67,13 +93,27 @@ export function auditDue({ state, audited, listed, read, at }) {
   const last = auditOf(audited);
   if (state === "in standard") {
     const moved = last ? Math.abs(read - last.read) / Math.max(last.read, 1) : 0;
-    return moved >= MOVED ? { why: `much of the code has changed since the audit of ${last.day}: the check read ${last.read} functions and imports then, and reads ${read} now`, owner: false } : null;
+    return moved >= MOVED
+      ? {
+          why: `much of the code has changed since the audit of ${last.day}: the check read ${last.read} functions and imports then, and reads ${read} now`,
+          owner: false,
+        }
+      : null;
   }
   if (!last) return { why: "the baseline records no audit yet", owner: false };
   const days = daysSince(last.day, at);
-  if (days >= DAYS) return { why: `the audit of ${last.day} is ${days} days old`, owner: state === "in debt" && listed >= last.listed };
+  if (days >= DAYS)
+    return {
+      why: `the audit of ${last.day} is ${days} days old`,
+      owner: state === "in debt" && listed >= last.listed,
+    };
   const batch = state === "in debt" && listed <= last.listed * (1 - BATCH);
-  return batch ? { why: `a cleaning batch is done: the baseline lists ${listed}, a tenth or more under the ${last.listed} of the audit of ${last.day}`, owner: false } : null;
+  return batch
+    ? {
+        why: `a cleaning batch is done: the baseline lists ${listed}, a tenth or more under the ${last.listed} of the audit of ${last.day}`,
+        owner: false,
+      }
+    : null;
 }
 
 // The file an entry of the baseline lies in, as the shape check reads it, which knows every kind of its entries.
@@ -83,31 +123,82 @@ export { fileOf };
 // times how often the history changed it (once more, so that a file never changed still has its place after those).
 export function worstFirst(ids, changes) {
   const entries = new Map();
-  for (const id of ids) { const file = fileOf(id); entries.set(file, (entries.get(file) ?? 0) + 1); }
-  return [...entries].map(([file, n]) => ({ file, entries: n, changes: changes.get(file) ?? 0 }))
-    .sort((a, b) => b.entries * (b.changes + 1) - a.entries * (a.changes + 1) || a.file.localeCompare(b.file));
+  for (const id of ids) {
+    const file = fileOf(id);
+    entries.set(file, (entries.get(file) ?? 0) + 1);
+  }
+  return [...entries]
+    .map(([file, n]) => ({ file, entries: n, changes: changes.get(file) ?? 0 }))
+    .sort(
+      (a, b) =>
+        b.entries * (b.changes + 1) - a.entries * (a.changes + 1) || a.file.localeCompare(b.file),
+    );
 }
 
-const git = (args, root) => gitExec([...SAFE, ...args], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
-const tolerant = (read, otherwise) => { try { return read(); } catch { return otherwise; } };
+const git = (args, root) =>
+  gitExec([...SAFE, ...args], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+const tolerant = (read, otherwise) => {
+  try {
+    return read();
+  } catch {
+    return otherwise;
+  }
+};
 
 // How often each file changed in the newest commits git holds here (a merge is none), and how many it read.
 function changesOf(config, root) {
-  const log = tolerant(() => git(["log", "--no-merges", "-n", String(HISTORY), "--format=%x00%cI", "--name-only", "--", ...config.code], root), null);
+  const log = tolerant(
+    () =>
+      git(
+        [
+          "log",
+          "--no-merges",
+          "-n",
+          String(HISTORY),
+          "--format=%x00%cI",
+          "--name-only",
+          "--",
+          ...config.code,
+        ],
+        root,
+      ),
+    null,
+  );
   if (log === null) return { changes: new Map(), commits: 0, gap: null };
-  const commits = log.split("\0").slice(1), changes = new Map();
-  for (const c of commits) for (const f of new Set(c.split("\n").slice(1).map(s => s.trim()).filter(Boolean))) changes.set(f, (changes.get(f) ?? 0) + 1);
+  const commits = log.split("\0").slice(1),
+    changes = new Map();
+  for (const c of commits)
+    for (const f of new Set(
+      c
+        .split("\n")
+        .slice(1)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ))
+      changes.set(f, (changes.get(f) ?? 0) + 1);
   // (a shallow clone's oldest commit lists every file it holds as changed, and a count from it would pass a part for the
   // whole: the span read is the newest HISTORY commits, so the clone must hold them, or all the history where fewer came)
   const oldest = commits.length >= HISTORY ? dayOf(commits.at(-1).split("\n")[0]) : null;
-  return { changes, commits: commits.length, gap: tolerant(() => shallowGap(oldest, root, `the oldest of the ${HISTORY} commits read (${oldest})`), null) };
+  return {
+    changes,
+    commits: commits.length,
+    gap: tolerant(
+      () => shallowGap(oldest, root, `the oldest of the ${HISTORY} commits read (${oldest})`),
+      null,
+    ),
+  };
 }
 
 // The debt a baseline's text lists: how many entries, and the sum of their numbers; null where it cannot be read.
 function debtOf(text) {
   const listed = tolerant(() => parseBounded(text).listed, null);
   if (!listed || typeof listed !== "object") return null;
-  const numbers = Object.values(listed).flatMap(n => (n === true ? [] : Object.values(n)));
+  const numbers = Object.values(listed).flatMap((n) => (n === true ? [] : Object.values(n)));
   return { entries: Object.keys(listed).length, sum: numbers.reduce((a, b) => a + b, 0) };
 }
 
@@ -116,14 +207,31 @@ function debtOf(text) {
 // with smaller numbers. One that only records an audit, or moves an entry, lowered nothing.
 function shareGot(config, at, root) {
   const since = new Date(Date.parse(at) - DAYS * 86400000).toISOString();
-  const gap = tolerant(() => shallowGap(dayOf(since), root, `the last ${DAYS} days (from ${dayOf(since)})`), null);
+  const gap = tolerant(
+    () => shallowGap(dayOf(since), root, `the last ${DAYS} days (from ${dayOf(since)})`),
+    null,
+  );
   if (gap) return { all: null, cleaning: null, gap };
-  const commits = paths => tolerant(() => git(["log", "--first-parent", `--since=${since}`, "--format=%H", "--", ...paths], root).split("\n").filter(Boolean), null);
-  const all = commits(["."]), touched = commits([config.baseline]);
+  const commits = (paths) =>
+    tolerant(
+      () =>
+        git(["log", "--first-parent", `--since=${since}`, "--format=%H", "--", ...paths], root)
+          .split("\n")
+          .filter(Boolean),
+      null,
+    );
+  const all = commits(["."]),
+    touched = commits([config.baseline]);
   if (!all || !touched) return { all: null, cleaning: null, gap: null };
-  const lowered = commit => {
-    const [now, was] = [commit, `${commit}^`].map(c => debtOf(tolerant(() => git(["show", `${c}:${config.baseline}`], root), "")));
-    return !!now && !!was && (now.entries < was.entries || (now.entries === was.entries && now.sum < was.sum));
+  const lowered = (commit) => {
+    const [now, was] = [commit, `${commit}^`].map((c) =>
+      debtOf(tolerant(() => git(["show", `${c}:${config.baseline}`], root), "")),
+    );
+    return (
+      !!now &&
+      !!was &&
+      (now.entries < was.entries || (now.entries === was.entries && now.sum < was.sum))
+    );
   };
   return { all: all.length, cleaning: touched.filter(lowered).length, gap: null };
 }
@@ -139,72 +247,135 @@ export function reading(rules, root = ".") {
   const at = where(rules);
   if (!fs.existsSync(notLinked(at, root))) return null;
   const config = parseConfig(readOwn(path.join(root, at), { root }), at);
-  const baseline = parseBaseline(readOwn(notLinked(config.baseline, root), { root, bound: BASELINE_MAX }), config.baseline, "run the shape check, which says how");
-  const now = standing(config, root), found = survey(now.texts, config, now.tests);
+  const baseline = parseBaseline(
+    readOwn(notLinked(config.baseline, root), { root, bound: BASELINE_MAX }),
+    config.baseline,
+    "run the shape check, which says how",
+  );
+  const now = standing(config, root),
+    found = survey(now.texts, config, now.tests);
   const counts = { listed: baseline.listed.size, read: found.read.functions + found.read.imports };
-  return { at, config, baseline, found, ...counts, state: stateOf(counts, named(rules)), named: named(rules) };
+  return {
+    at,
+    config,
+    baseline,
+    found,
+    ...counts,
+    state: stateOf(counts, named(rules)),
+    named: named(rules),
+  };
 }
 
-const percent = (n, of) => `${of > 0 ? Math.round(1000 * n / of) / 10 : 0}%`;
-const stateLine = r => `The codebase is **${r.state}**${r.named ? " (named so in the project's rules)" : ""}: \`${r.config.baseline}\` lists ${r.listed} old breaches of how the code is put together, of ${r.read} functions and imports the shape check reads (${percent(r.listed, r.read)}).`;
+const percent = (n, of) => `${of > 0 ? Math.round((1000 * n) / of) / 10 : 0}%`;
+const stateLine = (r) =>
+  `The codebase is **${r.state}**${r.named ? " (named so in the project's rules)" : ""}: \`${r.config.baseline}\` lists ${r.listed} old breaches of how the code is put together, of ${r.read} functions and imports the shape check reads (${percent(r.listed, r.read)}).`;
 
 // Whether the state asks for a cleaning task: the one reading of history it makes is made only then.
-export const cleaningWanted = r => r.state !== "in standard" && r.listed !== 0;
+export const cleaningWanted = (r) => r.state !== "in standard" && r.listed !== 0;
 
 // The cleaning task's text, or null where the state asks for none.
 export function cleaningBody(r, { changes, commits }, got, home) {
   if (!cleaningWanted(r)) return null;
   const first = worstFirst([...r.baseline.listed.keys()], changes).slice(0, FIRST);
-  const share = got.all === null ? "could not be read from git here" : `${got.cleaning} of the ${got.all} changes that reached this branch in the last ${DAYS} days lowered the baseline`;
-  return [stateLine(r), "",
-    `**The cleaning lane's share while it is so:** ${SHARE[r.state]}. What it got: ${share}. No check holds the share: it is shown, and the orchestrator hands out lanes by it.`, "",
+  const share =
+    got.all === null
+      ? "could not be read from git here"
+      : `${got.cleaning} of the ${got.all} changes that reached this branch in the last ${DAYS} days lowered the baseline`;
+  return [
+    stateLine(r),
+    "",
+    `**The cleaning lane's share while it is so:** ${SHARE[r.state]}. What it got: ${share}. No check holds the share: it is shown, and the orchestrator hands out lanes by it.`,
+    "",
     `**Clean first** (where change meets tangle: what the baseline lists of a file, times its changes in the newest ${commits} commits git holds here), after the files the queue's next entries will touch:`,
-    ...first.map(f => `- \`${f.file.replace(/`/gu, "'")}\`: ${f.entries} listed, changed ${f.changes} times`), "",
-    `**How** (\`${home}tasks/cleaning.md\`): each a small pull request of its own that proves behaviour unchanged by the tests, takes its entries out of the baseline (\`node ${home}scripts/shape.mjs --write\`) and changes nothing a user sees; where the tests cannot prove it, they come first. A fault the tests' strength baseline lists is cleaning too: a test that catches it, and the entry taken out with \`node ${home}scripts/strength.mjs --lower <its file>\`. \`node ${home}scripts/dose.mjs\` gives this list as it stands.`].join("\n");
+    ...first.map(
+      (f) => `- \`${f.file.replace(/`/gu, "'")}\`: ${f.entries} listed, changed ${f.changes} times`,
+    ),
+    "",
+    `**How** (\`${home}tasks/cleaning.md\`): each a small pull request of its own that proves behaviour unchanged by the tests, takes its entries out of the baseline (\`node ${home}scripts/shape.mjs --write\`) and changes nothing a user sees; where the tests cannot prove it, they come first. A fault the tests' strength baseline lists is cleaning too: a test that catches it, and the entry taken out with \`node ${home}scripts/strength.mjs --lower <its file>\`. \`node ${home}scripts/dose.mjs\` gives this list as it stands.`,
+  ].join("\n");
 }
 
 // The audit task's text, or null where none is due.
 export function auditBody(r, at, home) {
   const due = auditDue({ ...r, audited: r.baseline.audited, at });
   if (!due) return null;
-  return { owner: due.owner, body: [`An audit by a reader is due: ${due.why}.`, "", stateLine(r), "",
-    ...(due.owner ? [`**For the owner to see:** the project is in debt and its baseline is no smaller than at the last audit (${auditOf(r.baseline.audited).listed} then). Nothing fails and no work waits: the share the cleaning lane gets is the owner's to change.`, ""] : []),
-    `**How** (\`${home}tasks/cleaning.md\`, "The audit's reader"): a fresh auditor (\`${home}roles/auditor.md\`), which built none of what it reads, answers the fixed questions, each with its evidence and on the one scale, from \`node ${home}scripts/code-shape.mjs\` and the code itself, and changes nothing${home ? "" : ", and in the core's own repository is also given what \`node scripts/read-total.mjs --candidates\` prints, the files several kinds of task open, most read first, to say of each whether a part of it is all most of its readers need (#469)"}; the session that takes this task writes its answers as a report beside the last one's and records the audit with \`node ${home}scripts/dose.mjs --audited\`, in one pull request. Where the project names a *mutation tool*, the same pull request holds the tests' whole run, outside the suite: \`node ${home}scripts/strength.mjs --whole\` writes their strength baseline, whose number the reader reads beside the last one's. The report holds the table of \`node ${home}scripts/test-record.mjs\` (each test's time, failures and what it alone catches), and the reader decides on each test it proposes (\`${home}tasks/tests.md\`). Once the report is written, a second fresh session that wrote no part of it reads it whole for what it missed, its finds go into the report with a line that opens "Challenged" and gives the day (\`${home}tasks/cleaning.md\`, "An inventory or an audit is challenged once for what it missed").`].join("\n") };
+  return {
+    owner: due.owner,
+    body: [
+      `An audit by a reader is due: ${due.why}.`,
+      "",
+      stateLine(r),
+      "",
+      ...(due.owner
+        ? [
+            `**For the owner to see:** the project is in debt and its baseline is no smaller than at the last audit (${auditOf(r.baseline.audited).listed} then). Nothing fails and no work waits: the share the cleaning lane gets is the owner's to change.`,
+            "",
+          ]
+        : []),
+      `**How** (\`${home}tasks/cleaning.md\`, "The audit's reader"): a fresh auditor (\`${home}roles/auditor.md\`), which built none of what it reads, answers the fixed questions, each with its evidence and on the one scale, from \`node ${home}scripts/code-shape.mjs\` and the code itself, and changes nothing${home ? "" : ", and in the core's own repository is also given what \`node scripts/read-total.mjs --candidates\` prints, the files several kinds of task open, most read first, to say of each whether a part of it is all most of its readers need (#469)"}; the session that takes this task writes its answers as a report beside the last one's and records the audit with \`node ${home}scripts/dose.mjs --audited\`, in one pull request. Where the project names a *mutation tool*, the same pull request holds the tests' whole run, outside the suite: \`node ${home}scripts/strength.mjs --whole\` writes their strength baseline, whose number the reader reads beside the last one's. The report holds the table of \`node ${home}scripts/test-record.mjs\` (each test's time, failures and what it alone catches), and the reader decides on each test it proposes (\`${home}tasks/tests.md\`). Once the report is written, a second fresh session that wrote no part of it reads it whole for what it missed, its finds go into the report with a line that opens "Challenged" and gives the day (\`${home}tasks/cleaning.md\`, "An inventory or an audit is challenged once for what it missed").`,
+    ].join("\n"),
+  };
 }
 
 // The rules a project's dose is read from, and where its copy of the core lies: its manifest, else the core's own
 // AGENTS.md with its part in the hidden place (hidden.mjs).
 export function rulesOf(manifest, root) {
   if (manifest !== null && manifest !== undefined) return { rules: manifest, home: "core/" };
-  return { rules: andHidden(root, "AGENTS.md", manifestText(path.join(root, "AGENTS.md")), f => manifestText(path.join(root, f))) ?? "", home: "" };
+  return {
+    rules:
+      andHidden(root, "AGENTS.md", manifestText(path.join(root, "AGENTS.md")), (f) =>
+        manifestText(path.join(root, f)),
+      ) ?? "",
+    home: "",
+  };
 }
 
 // The scheduled look's readers (look.mjs, DUE): each the issue it keeps, its body null where nothing is due, so the
 // look closes one it keeps; `unread` where the project could not be read, so it leaves the issue as it stands.
-const reader = (title, body) => ({ manifest, at, root = "." }) => {
-  const { rules, home } = rulesOf(manifest, root);
-  let r;
-  try { r = reading(rules, root); } catch (e) { return { title, body: null, unread: String(e.message).split(". Mend: ")[0] }; }
-  return { title, ...(r ? body(r, at, home, root) : { body: null }) };
-};
+const reader =
+  (title, body) =>
+  ({ manifest, at, root = "." }) => {
+    const { rules, home } = rulesOf(manifest, root);
+    let r;
+    try {
+      r = reading(rules, root);
+    } catch (e) {
+      return { title, body: null, unread: String(e.message).split(". Mend: ")[0] };
+    }
+    return { title, ...(r ? body(r, at, home, root) : { body: null }) };
+  };
 // The cleaning's reading of history, or its gap: where the clone is shallow and cannot hold what the count reads, the
 // task is left as it stands, unread, with the mend (#1422), never counted from a part.
 function historyOf(r, at, root) {
-  if (!cleaningWanted(r)) return { changes: { changes: new Map(), commits: 0 }, got: { all: null, cleaning: null }, gap: null };
-  const changes = changesOf(r.config, root), got = shareGot(r.config, at, root);
+  if (!cleaningWanted(r))
+    return {
+      changes: { changes: new Map(), commits: 0 },
+      got: { all: null, cleaning: null },
+      gap: null,
+    };
+  const changes = changesOf(r.config, root),
+    got = shareGot(r.config, at, root);
   return { changes, got, gap: changes.gap ?? got.gap ?? null };
 }
 export const cleaningDue = reader(TITLES.cleaning, (r, at, home, root) => {
   const h = historyOf(r, at, root);
-  return h.gap ? { body: null, unread: h.gap.split(". Mend: ")[0] } : { body: cleaningBody(r, h.changes, h.got, home) };
+  return h.gap
+    ? { body: null, unread: h.gap.split(". Mend: ")[0] }
+    : { body: cleaningBody(r, h.changes, h.got, home) };
 });
-export const auditIsDue = reader(TITLES.audit, (r, at, home) => auditBody(r, at, home) ?? { body: null });
+export const auditIsDue = reader(
+  TITLES.audit,
+  (r, at, home) => auditBody(r, at, home) ?? { body: null },
+);
 
 // The audit recorded in the baseline: its day and the counts it stood at.
 function audited(r, at) {
   const raw = parseBounded(readOwn(r.config.baseline, { bound: BASELINE_MAX }));
   const { audited: _was, ...rest } = raw;
-  fs.writeFileSync(r.config.baseline, `${JSON.stringify({ audited: { day: at.slice(0, 10), listed: r.listed, read: r.read }, ...rest }, null, 2)}\n`);
+  fs.writeFileSync(
+    r.config.baseline,
+    `${JSON.stringify({ audited: { day: at.slice(0, 10), listed: r.listed, read: r.read }, ...rest }, null, 2)}\n`,
+  );
   return `${r.config.baseline}: the audit of ${at.slice(0, 10)} is recorded, at ${r.listed} listed of ${r.read} read.`;
 }
 
@@ -214,25 +385,44 @@ function main(args) {
   if (both) console.error(`note ${both}`);
   // (a manifest that stands but was not read is never read as none, which would read the starter kit's config, and
   // record an audit in its baseline, in the project's place)
-  const { text, unread } = coreItself() ? { text: null, unread: null } : manifestRead("core-manifest.md"); // (the core's own repository reads AGENTS.md, #1842)
+  const { text, unread } = coreItself()
+    ? { text: null, unread: null }
+    : manifestRead("core-manifest.md"); // (the core's own repository reads AGENTS.md, #1842)
   if (unread) throw new Error(unread);
   const { rules, home } = rulesOf(text, ".");
   const r = reading(rules);
-  if (!r) return `No config of the shape check at \`${where(rules)}\` yet, so no dose is read (${home}setup/sync-notes/, "how code is put together").`;
+  if (!r)
+    return `No config of the shape check at \`${where(rules)}\` yet, so no dose is read (${home}setup/sync-notes/, "how code is put together").`;
   if (args[0] === "--audited") return audited(r, at);
-  const audit = auditBody(r, at, home), h = historyOf(r, at, ".");
+  const audit = auditBody(r, at, home),
+    h = historyOf(r, at, ".");
   if (h.gap) throw new Error(h.gap);
-  return [cleaningBody(r, h.changes, h.got, home) ?? `${stateLine(r)}\n\nNo cleaning beyond what the shape check holds.`, "", audit ? audit.body : "No audit by a reader is due."].join("\n");
+  return [
+    cleaningBody(r, h.changes, h.got, home) ??
+      `${stateLine(r)}\n\nNo cleaning beyond what the shape check holds.`,
+    "",
+    audit ? audit.body : "No audit by a reader is due.",
+  ].join("\n");
 }
 
 if (started(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args[0] && args[0] !== "--audited")) { console.error(own`FAIL: the dose does not know that. Mend: run it with no option, or with --audited`); process.exitCode = 1; }
-  else try { console.log(main(args)); } catch (e) {
-    // (a cause's own mend, the tag's, is passed on last, so the printer gives it as the line's field: own-mend.mjs)
-    const { what, mend } = ownParts(String(e.message).replace(/^FAIL: /u, ""));
-    console.error(mend !== null ? own`FAIL: the dose could not be read here (${what}). Mend: ${mend}`
-      : `FAIL: the dose could not be read here (${what})${saysMend(what) ? "" : own`. Mend: run it from the project's root, a git repository, once the shape check passes there`}`);
+  if (args.length > 1 || (args[0] && args[0] !== "--audited")) {
+    console.error(
+      own`FAIL: the dose does not know that. Mend: run it with no option, or with --audited`,
+    );
     process.exitCode = 1;
-  }
+  } else
+    try {
+      console.log(main(args));
+    } catch (e) {
+      // (a cause's own mend, the tag's, is passed on last, so the printer gives it as the line's field: own-mend.mjs)
+      const { what, mend } = ownParts(String(e.message).replace(/^FAIL: /u, ""));
+      console.error(
+        mend !== null
+          ? own`FAIL: the dose could not be read here (${what}). Mend: ${mend}`
+          : `FAIL: the dose could not be read here (${what})${saysMend(what) ? "" : own`. Mend: run it from the project's root, a git repository, once the shape check passes there`}`,
+      );
+      process.exitCode = 1;
+    }
 }

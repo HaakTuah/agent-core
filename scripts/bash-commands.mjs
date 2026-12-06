@@ -22,10 +22,15 @@ export function bashCommands(run) {
   // (each text read once: a step that stands thousands of times, or an action called as often, costs one reading)
   if (!READ.has(text)) {
     let found;
-    try { found = inParser(import.meta.url, "read", text); } catch (e) {
+    try {
+      found = inParser(import.meta.url, "read", text);
+    } catch (e) {
       // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step)
       const mended = / Mend: /u.test(e?.message ?? "");
-      if (e?.kind === "load") throw new Error(`The parser or the grammar of bash could not be loaded: ${mended ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`);
+      if (e?.kind === "load")
+        throw new Error(
+          `The parser or the grammar of bash could not be loaded: ${mended ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`,
+        );
       throw e;
     }
     if (READ.size >= READ_MOST) READ.clear();
@@ -37,7 +42,8 @@ export function bashCommands(run) {
 }
 const TOO_SLOW = own`the grammar could not read this step's commands within its time, which no plain step takes. Mend: write the step's commands in plain bash, a glob's own words in quotes`;
 
-const READ = new Map(), READ_MOST = 10000;
+const READ = new Map(),
+  READ_MOST = 10000;
 
 // GitHub fills each of its expressions before the shell runs, quoted or not: each is read as a word's letters that no
 // text holds, of the same length, so that the grammar reads it as part of the word it stands in, then given back.
@@ -52,30 +58,41 @@ const MARKED = /GH(?:EXPR|GLOB)\d+Z/u;
 // Such a step is not read at all, never read in parts, since a line read alone misreads a quote or a continued line
 // that runs over it). A test of a reader on a loaded machine gives a longer time in CORE_BASH_PARSE_MS, read when the
 // parser's thread starts, so that a text it reads within its time elsewhere is not lost to a busy runner (#1163)
-const WHOLE = Number(process.env.CORE_BASH_PARSE_MS) > 0 ? Number(process.env.CORE_BASH_PARSE_MS) : 500;
+const WHOLE =
+  Number(process.env.CORE_BASH_PARSE_MS) > 0 ? Number(process.env.CORE_BASH_PARSE_MS) : 500;
 
 /** The commands of `run`, read with the parser's `parse` (in its thread: bashCommands, above); null where the grammar
  *  cannot read it within its time. */
 export function read(parse, run) {
-  const filled = [], until = performance.now() + WHOLE;
-  const text = run.replace(EXPRESSION, m => { const k = mark("EXPR", filled.length, m.length); filled.push([k, m]); return k; });
-  const back = s => filled.reduceRight((acc, [k, m]) => acc.split(k).join(m), s);
+  const filled = [],
+    until = performance.now() + WHOLE;
+  const text = run.replace(EXPRESSION, (m) => {
+    const k = mark("EXPR", filled.length, m.length);
+    filled.push([k, m]);
+    return k;
+  });
+  const back = (s) => filled.reduceRight((acc, [k, m]) => acc.split(k).join(m), s);
   const whole = readable(parse, text, filled, until);
   if (whole === null) return null;
   // (the time is one object every reading shares, so that one past it, or a "!" in any, marks the whole step)
   const ctx = { back, out: [], time: { until, late: false, negated: false } };
   commandsIn(parse, whole, 0, ctx);
   if (ctx.time.late) return null;
-  const found = ctx.out.sort((a, b) => a.at - b.at).map(c => c.words).filter(w => w.length);
+  const found = ctx.out
+    .sort((a, b) => a.at - b.at)
+    .map((c) => c.words)
+    .filter((w) => w.length);
   // (a "!" anywhere in the step leads each of its commands: it turns a command's status over, a pipeline's and a group's
   // too, which the grammar binds otherwise than bash, so a reader that took a command under it for a plain run would
   // take a check that cannot fail for one that runs; every command led so is no run, and the step is said not read.
   // Codex's security review of 76119ae, and the fallback reviewer's checks after it)
-  if (ctx.time.negated) for (const words of found) if (words[0]?.text !== "!") words.unshift({ text: "!", dynamic: false });
+  if (ctx.time.negated)
+    for (const words of found)
+      if (words[0]?.text !== "!") words.unshift({ text: "!", dynamic: false });
   return found;
 }
 // (what is left of the time until `until`, at least a millisecond, so that a parse past it stops at once)
-const left = until => Math.max(1, until - performance.now());
+const left = (until) => Math.max(1, until - performance.now());
 
 // `text` with each extended glob stood in for, taken into `filled`, or null where the grammar cannot read it before
 // `until`.
@@ -85,11 +102,21 @@ function readable(parse, text, filled, until) {
     if (!tree) return null;
     const globs = [];
     try {
-      const seek = n => { if (n.type === "subshell" && n.startIndex > 0 && "?*+@!".includes(text[n.startIndex - 1])) globs.push([n.startIndex, n.endIndex]); else for (const c of n.namedChildren) seek(c); };
+      const seek = (n) => {
+        if (n.type === "subshell" && n.startIndex > 0 && "?*+@!".includes(text[n.startIndex - 1]))
+          globs.push([n.startIndex, n.endIndex]);
+        else for (const c of n.namedChildren) seek(c);
+      };
       seek(tree.rootNode);
-    } finally { tree.delete(); }
+    } finally {
+      tree.delete();
+    }
     if (!globs.length) return text;
-    for (const [a, b] of globs.reverse()) { const k = mark("GLOB", filled.length, b - a); filled.push([k, text.slice(a, b)]); text = text.slice(0, a) + k + text.slice(b); }
+    for (const [a, b] of globs.reverse()) {
+      const k = mark("GLOB", filled.length, b - a);
+      filled.push([k, text.slice(a, b)]);
+      text = text.slice(0, a) + k + text.slice(b);
+    }
   }
   return text;
 }
@@ -102,23 +129,50 @@ const GLOB_PASSES = 4;
 // commands, each alone, as the reader before this one read them, so that no run is missed.
 function commandsIn(parse, text, offset, ctx) {
   const tree = parse("bash", text, left(ctx.time.until));
-  if (!tree) { ctx.time.late = true; return; }
+  if (!tree) {
+    ctx.time.late = true;
+    return;
+  }
   try {
-    const lines = text.split("\n"), starts = [];
+    const lines = text.split("\n"),
+      starts = [];
     for (let k = 0, at = 0; k < lines.length; at += lines[k].length + 1, k++) starts.push(at);
-    const rowOf = at => { let low = 0, high = starts.length - 1; while (low < high) { const mid = (low + high + 1) >> 1; if (starts[mid] <= at - offset) low = mid; else high = mid - 1; } return low; };
-    const data = dataRows(tree.rootNode, lines), found = [], local = { ...ctx, out: found, offset, parse, data };
+    const rowOf = (at) => {
+      let low = 0,
+        high = starts.length - 1;
+      while (low < high) {
+        const mid = (low + high + 1) >> 1;
+        if (starts[mid] <= at - offset) low = mid;
+        else high = mid - 1;
+      }
+      return low;
+    };
+    const data = dataRows(tree.rootNode, lines),
+      found = [],
+      local = { ...ctx, out: found, offset, parse, data };
     walk(tree.rootNode, local);
-    if (tree.rootNode.hasError && text.includes("\n")) { // (a line alone is read once: what it gives is all)
-      const errors = [], seek = n => { if (n.type === "ERROR" || n.isMissing) errors.push([n.startPosition.row, n.endPosition.row]); else if (n.hasError) for (const c of n.children) seek(c); };
+    if (tree.rootNode.hasError && text.includes("\n")) {
+      // (a line alone is read once: what it gives is all)
+      const errors = [],
+        seek = (n) => {
+          if (n.type === "ERROR" || n.isMissing)
+            errors.push([n.startPosition.row, n.endPosition.row]);
+          else if (n.hasError) for (const c of n.children) seek(c);
+        };
       seek(tree.rootNode);
-      const covered = new Set(found.map(c => rowOf(c.at)));
-      const rows = new Set(errors.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, k) => a + k)));
-      for (const r of rows) if (!covered.has(r) && !data.has(r) && lines[r]?.trim()) commandsIn(parse, lines[r], offset + starts[r], { ...ctx, out: found });
+      const covered = new Set(found.map((c) => rowOf(c.at)));
+      const rows = new Set(
+        errors.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, k) => a + k)),
+      );
+      for (const r of rows)
+        if (!covered.has(r) && !data.has(r) && lines[r]?.trim())
+          commandsIn(parse, lines[r], offset + starts[r], { ...ctx, out: found });
     }
-    if (data.size) found.splice(0, found.length, ...found.filter(c => !data.has(rowOf(c.at))));
+    if (data.size) found.splice(0, found.length, ...found.filter((c) => !data.has(rowOf(c.at))));
     ctx.out.push(...found);
-  } finally { tree.delete(); }
+  } finally {
+    tree.delete();
+  }
 }
 
 // The nodes that are a command, and those whose words are read as written.
@@ -129,9 +183,14 @@ function walk(node, ctx) {
   if (node.type === "heredoc_body") return unended(node, ctx);
   const body = node.type === "redirected_statement" ? node.childForFieldName("body") : null;
   if (body?.type === "command") return redirected(node, body, ctx);
-  if (STRUCTURE.has(node.type)) ctx.out.push({ at: ctx.offset + node.startIndex, words: [{ text: keywordOf(node), dynamic: false }] });
+  if (STRUCTURE.has(node.type))
+    ctx.out.push({
+      at: ctx.offset + node.startIndex,
+      words: [{ text: keywordOf(node), dynamic: false }],
+    });
   if (node.type === "command") commandWords(node, ctx);
-  else if (AS_WRITTEN.has(node.type)) ctx.out.push({ at: ctx.offset + node.startIndex, words: writtenWords(node, ctx.back) });
+  else if (AS_WRITTEN.has(node.type))
+    ctx.out.push({ at: ctx.offset + node.startIndex, words: writtenWords(node, ctx.back) });
   else assignments(node, ctx);
   for (const child of node.namedChildren) walk(child, ctx);
 }
@@ -139,15 +198,29 @@ function walk(node, ctx) {
 // the reader before this one read its keywords: a command inside one may run once, many times or never (a function
 // only defined, a loop over nothing), so a reader that asks whether a step is one command run once is told it is not
 // (Codex's review of d32e5f0).
-const STRUCTURE = new Set(["function_definition", "for_statement", "c_style_for_statement", "while_statement", "if_statement", "case_statement", "compound_statement"]);
-const keywordOf = node => (node.type === "function_definition" ? "function" : node.type === "compound_statement" ? "{" : node.children[0]?.text ?? node.type);
+const STRUCTURE = new Set([
+  "function_definition",
+  "for_statement",
+  "c_style_for_statement",
+  "while_statement",
+  "if_statement",
+  "case_statement",
+  "compound_statement",
+]);
+const keywordOf = (node) =>
+  node.type === "function_definition"
+    ? "function"
+    : node.type === "compound_statement"
+      ? "{"
+      : (node.children[0]?.text ?? node.type);
 // A here-document with no line that ends it: its lines read as commands, each alone, so that one inside another's is
 // read once, never again with each that holds it; but not a line held as data (`dataRows`).
 function unended(node, ctx) {
-  if (node.parent?.children.some(c => c.type === "heredoc_end")) return;
+  if (node.parent?.children.some((c) => c.type === "heredoc_end")) return;
   let at = node.startIndex;
   node.text.split("\n").forEach((line, k) => {
-    if (line.trim() && !ctx.data.has(node.startPosition.row + k)) commandsIn(ctx.parse, line, ctx.offset + at, ctx);
+    if (line.trim() && !ctx.data.has(node.startPosition.row + k))
+      commandsIn(ctx.parse, line, ctx.offset + at, ctx);
     at += line.length + 1;
   });
 }
@@ -157,19 +230,29 @@ function unended(node, ctx) {
 // one on a line, as an error "<" and a redirection from a file. With no such line, none: its lines are read as
 // commands, so that no run is missed.
 function dataRows(root, lines) {
-  const data = new Set(), opens = root.descendantsOfType("heredoc_start");
+  const data = new Set(),
+    opens = root.descendantsOfType("heredoc_start");
   for (const from of root.descendantsOfType("file_redirect")) {
     const before = from.previousSibling;
-    if (before?.type === "ERROR" && before.text === "<" && before.endIndex === from.startIndex) opens.push(from.namedChildren.at(-1) ?? from);
+    if (before?.type === "ERROR" && before.text === "<" && before.endIndex === from.startIndex)
+      opens.push(from.namedChildren.at(-1) ?? from);
   }
   if (!opens.length) return data;
   // (a delimiter's line with tabs before it ends only a "<<-", as bash reads it; the grammar ends a "<<" there too)
   const rowsOf = [new Map(), new Map()];
-  lines.forEach((line, k) => [line, line.replace(/^\t+/u, "")].forEach((key, t) => { if (!rowsOf[t].has(key)) rowsOf[t].set(key, []); rowsOf[t].get(key).push(k); }));
+  lines.forEach((line, k) =>
+    [line, line.replace(/^\t+/u, "")].forEach((key, t) => {
+      if (!rowsOf[t].has(key)) rowsOf[t].set(key, []);
+      rowsOf[t].get(key).push(k);
+    }),
+  );
   for (const open of opens) {
     const tabbed = open.previousSibling?.type === "<<-" || open.text.startsWith("-");
     const word = open.text.replace(/^-/u, "").match(/^(?:"[^"]*"|'[^']*'|\\.|[^\s;&|<>()])+/u)?.[0];
-    const row = open.startPosition.row, end = word ? rowsOf[tabbed ? 1 : 0].get(word.replace(/["'\\]/gu, ""))?.find(r => r > row) : undefined;
+    const row = open.startPosition.row,
+      end = word
+        ? rowsOf[tabbed ? 1 : 0].get(word.replace(/["'\\]/gu, ""))?.find((r) => r > row)
+        : undefined;
     if (end !== undefined) for (let r = row + 1; r <= end; r++) data.add(r);
   }
   return data;
@@ -183,19 +266,48 @@ function redirected(node, body, ctx) {
 }
 // Assignments alone on a line are a command of their words, as the reader before this one read them.
 function assignments(node, ctx) {
-  if ((node.type !== "variable_assignment" && node.type !== "variable_assignments") || !STATEMENTS.has(node.parent?.type)) return;
-  const list = node.type === "variable_assignment" ? [node] : node.namedChildren.filter(c => c.type === "variable_assignment");
-  for (const line of byLine(list)) ctx.out.push({ at: ctx.offset + line[0].startIndex, words: line.map(c => wordOf(c, ctx.back)) });
+  if (
+    (node.type !== "variable_assignment" && node.type !== "variable_assignments") ||
+    !STATEMENTS.has(node.parent?.type)
+  )
+    return;
+  const list =
+    node.type === "variable_assignment"
+      ? [node]
+      : node.namedChildren.filter((c) => c.type === "variable_assignment");
+  for (const line of byLine(list))
+    ctx.out.push({
+      at: ctx.offset + line[0].startIndex,
+      words: line.map((c) => wordOf(c, ctx.back)),
+    });
 }
 // Assignments in runs on one line each: the grammar joins those of two lines (below).
 function byLine(list) {
   const lines = [];
-  for (const c of list) { if (lines.length && lines.at(-1).at(-1).endPosition.row === c.startPosition.row) lines.at(-1).push(c); else lines.push([c]); }
+  for (const c of list) {
+    if (lines.length && lines.at(-1).at(-1).endPosition.row === c.startPosition.row)
+      lines.at(-1).push(c);
+    else lines.push([c]);
+  }
   return lines;
 }
 // (where a statement stands: assignments there are no command's prefix)
-const STATEMENTS = new Set(["program", "list", "pipeline", "subshell", "compound_statement", "if_statement", "elif_clause", "else_clause",
-  "do_group", "case_item", "command_substitution", "process_substitution", "redirected_statement", "negated_command"]);
+const STATEMENTS = new Set([
+  "program",
+  "list",
+  "pipeline",
+  "subshell",
+  "compound_statement",
+  "if_statement",
+  "elif_clause",
+  "else_clause",
+  "do_group",
+  "case_item",
+  "command_substitution",
+  "process_substitution",
+  "redirected_statement",
+  "negated_command",
+]);
 
 // A command's words: each assignment before it, its name and its arguments, a comment, a redirection and its file left
 // out. Where the command stands in a redirection (`redirected`), the words the grammar gives its redirections after
@@ -205,36 +317,67 @@ const STATEMENTS = new Set(["program", "list", "pipeline", "subshell", "compound
 // command on the next, where bash reads them as two.
 function commandWords(node, ctx, redirected = null) {
   const { back, out, offset } = ctx;
-  const redirects = redirected ? redirected.namedChildren.filter(c => c.type === "file_redirect") : [];
-  const against = new Set(redirects.map(r => r.startIndex));
-  const kids = node.namedChildren.filter(c => !["comment", "file_redirect", "heredoc_redirect", "herestring_redirect"].includes(c.type))
-    .filter(c => !(against.has(c.endIndex) && /^\{\w+\}$/u.test(c.text)));
-  const name = kids.find(c => c.type === "command_name");
-  const before = name ? kids.filter(c => c.type === "variable_assignment" && c.endIndex <= name.startIndex) : [];
+  const redirects = redirected
+    ? redirected.namedChildren.filter((c) => c.type === "file_redirect")
+    : [];
+  const against = new Set(redirects.map((r) => r.startIndex));
+  const kids = node.namedChildren
+    .filter(
+      (c) =>
+        !["comment", "file_redirect", "heredoc_redirect", "herestring_redirect"].includes(c.type),
+    )
+    .filter((c) => !(against.has(c.endIndex) && /^\{\w+\}$/u.test(c.text)));
+  const name = kids.find((c) => c.type === "command_name");
+  const before = name
+    ? kids.filter((c) => c.type === "variable_assignment" && c.endIndex <= name.startIndex)
+    : [];
   const apart = before.length && before.at(-1).endPosition.row < name.startPosition.row;
-  if (apart) for (const line of byLine(before)) out.push({ at: offset + line[0].startIndex, words: line.map(c => wordOf(c, back)) });
+  if (apart)
+    for (const line of byLine(before))
+      out.push({ at: offset + line[0].startIndex, words: line.map((c) => wordOf(c, back)) });
   const words = [];
   for (const child of kids) {
     if (apart && before.includes(child)) continue;
-    words.push(wordOf(child.type === "command_name" ? child.namedChildren[0] ?? child : child, back));
+    words.push(
+      wordOf(child.type === "command_name" ? (child.namedChildren[0] ?? child) : child, back),
+    );
   }
-  for (const r of redirects) for (const d of r.childrenForFieldName("destination").slice(1)) words.push(wordOf(d, back));
+  for (const r of redirects)
+    for (const d of r.childrenForFieldName("destination").slice(1)) words.push(wordOf(d, back));
   out.push({ at: offset + (apart ? name.startIndex : node.startIndex), words });
 }
 
 // A test's or a declaration's words, each leaf or word as written, its brackets and its keyword among them.
 function writtenWords(node, back) {
   const words = [];
-  const each = n => {
+  const each = (n) => {
     if (n.type === "file_redirect" || n.type === "heredoc_redirect" || n.type === "comment") return;
-    if (WORDS.has(n.type) || n.childCount === 0) { if (n.text.trim()) words.push(wordOf(n, back)); return; }
+    if (WORDS.has(n.type) || n.childCount === 0) {
+      if (n.text.trim()) words.push(wordOf(n, back));
+      return;
+    }
     for (const c of n.children) each(c);
   };
   for (const c of node.children) each(c);
   return words;
 }
-const WORDS = new Set(["word", "string", "raw_string", "ansi_c_string", "concatenation", "simple_expansion", "expansion", "command_substitution",
-  "process_substitution", "arithmetic_expansion", "number", "variable_assignment", "extglob_pattern", "brace_expression", "translated_string"]);
+const WORDS = new Set([
+  "word",
+  "string",
+  "raw_string",
+  "ansi_c_string",
+  "concatenation",
+  "simple_expansion",
+  "expansion",
+  "command_substitution",
+  "process_substitution",
+  "arithmetic_expansion",
+  "number",
+  "variable_assignment",
+  "extglob_pattern",
+  "brace_expression",
+  "translated_string",
+]);
 
 // A word as { text, dynamic }: its quotes taken off, as the shell reads it, and whether it is filled when it runs.
 function wordOf(node, back) {
@@ -244,23 +387,53 @@ function wordOf(node, back) {
   word.dynamic ||= MARKED.test(textOf(node)) || /%\w+%/u.test(word.text);
   return word;
 }
-const textOf = node => node.text;
-const FILLED = new Set(["simple_expansion", "expansion", "command_substitution", "process_substitution", "arithmetic_expansion", "brace_expression", "extglob_pattern", "ansi_c_string"]);
+const textOf = (node) => node.text;
+const FILLED = new Set([
+  "simple_expansion",
+  "expansion",
+  "command_substitution",
+  "process_substitution",
+  "arithmetic_expansion",
+  "brace_expression",
+  "extglob_pattern",
+  "ansi_c_string",
+]);
 function part(node, word) {
   const t = node.type;
-  if (FILLED.has(t)) { word.text += node.text; word.dynamic = true; return; }
-  if (t === "raw_string") { word.text += node.text.slice(1, -1); return; }
-  if (t === "string" || t === "translated_string") { doubleQuoted(node, word); return; }
-  if (t === "concatenation" || t === "variable_assignment") { for (const c of node.children) part(c, word); return; }
-  if (t === "word" || t === "number" || node.childCount === 0) { unquoted(node.text, word); return; }
+  if (FILLED.has(t)) {
+    word.text += node.text;
+    word.dynamic = true;
+    return;
+  }
+  if (t === "raw_string") {
+    word.text += node.text.slice(1, -1);
+    return;
+  }
+  if (t === "string" || t === "translated_string") {
+    doubleQuoted(node, word);
+    return;
+  }
+  if (t === "concatenation" || t === "variable_assignment") {
+    for (const c of node.children) part(c, word);
+    return;
+  }
+  if (t === "word" || t === "number" || node.childCount === 0) {
+    unquoted(node.text, word);
+    return;
+  }
   for (const c of node.children) part(c, word);
 }
 // A double-quoted string's letters: its escapes taken off, what it fills read as filled when it runs.
 function doubleQuoted(node, word) {
   for (const [k, c] of node.children.entries()) {
     if (c.type === '"' || (c.type === "$" && k === 0)) continue; // (the quotes, and the $ of $"…")
-    if (c.type === "$") { word.text += "$"; word.dynamic = true; continue; }
-    if (c.type === "string_content") word.text += c.text.replace(/\\(["\\$`])/gu, "$1").replace(/\\\n/gu, "");
+    if (c.type === "$") {
+      word.text += "$";
+      word.dynamic = true;
+      continue;
+    }
+    if (c.type === "string_content")
+      word.text += c.text.replace(/\\(["\\$`])/gu, "$1").replace(/\\\n/gu, "");
     else part(c, word);
   }
 }
@@ -271,7 +444,12 @@ function unquoted(text, word) {
     const c = text[i];
     if (c === "\\") {
       const next = text[i + 1] ?? "";
-      word.text += /[\w.-]/u.test(next) && /[\w.-]/u.test(text[i - 1] ?? "") ? `\\${next}` : next === "\n" ? "" : next;
+      word.text +=
+        /[\w.-]/u.test(next) && /[\w.-]/u.test(text[i - 1] ?? "")
+          ? `\\${next}`
+          : next === "\n"
+            ? ""
+            : next;
       i++;
     } else {
       word.text += c;

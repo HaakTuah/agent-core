@@ -12,7 +12,8 @@ import { own } from "./own-mend.mjs";
 // A program's words as the one command a shell would run them as: a word that needs no quote as written and any other
 // single-quoted, so a fetch keeps its context, the kit's form given as bash, -c and its script reads as the kit's, and
 // "scripts/my hook.py" stays one path.
-const shellWords = words => words.map(w => (/^[\w./:@%+,=-]+$/u.test(w) ? w : `'${w.replace(/'/gu, "'\\''")}'`)).join(" ");
+const shellWords = (words) =>
+  words.map((w) => (/^[\w./:@%+,=-]+$/u.test(w) ? w : `'${w.replace(/'/gu, "'\\''")}'`)).join(" ");
 export function readCodex(state, json, read) {
   const hooksFile = json(".codex/hooks.json");
   state.entries(".codex/hooks.json", "hooks", hooksFile?.hooks, "each event to its hooks");
@@ -20,9 +21,14 @@ export function readCodex(state, json, read) {
   const text = read(".codex/config.toml");
   if (text === null) return;
   let config;
-  try { config = parseToml(text); } catch (e) {
+  try {
+    config = parseToml(text);
+  } catch (e) {
     // (left unread where the TOML package could not be installed, the registry not answering: never a problem of the file)
-    if (e instanceof TomlUnreached) { state.unread.add(".codex/config.toml"); return; }
+    if (e instanceof TomlUnreached) {
+      state.unread.add(".codex/config.toml");
+      return;
+    }
     const problem = own`.codex/config.toml cannot be read as TOML (${e.message}). Mend: correct it to TOML, as Codex reads it`;
     state.flag(problem, ".codex/config.toml", text);
     return;
@@ -31,25 +37,96 @@ export function readCodex(state, json, read) {
   readHooks(state, ".codex/config.toml", config, "Codex");
   const notify = config.notify;
   // (a "notify" given in any other shape than a list of texts is refused, never passed over unread)
-  if (notify !== undefined && notify !== null && !(Array.isArray(notify) && notify.every(w => typeof w === "string"))) flagShape(state, ".codex/config.toml", `"notify"`, "a list of texts", notify, "write it as one, the program and each of its arguments, as Codex reads it");
+  if (
+    notify !== undefined &&
+    notify !== null &&
+    !(Array.isArray(notify) && notify.every((w) => typeof w === "string"))
+  )
+    flagShape(
+      state,
+      ".codex/config.toml",
+      `"notify"`,
+      "a list of texts",
+      notify,
+      "write it as one, the program and each of its arguments, as Codex reads it",
+    );
   else if (Array.isArray(notify) && notify.length) {
     // (its words are a program and its arguments, each one whole, read as shellWords reads them)
-    addHook(state, ".codex/config.toml", { tool: "Codex", event: "notify", matcher: "", hook: notify, runs: true, text: notify.join(" "), commands: [shellWords(notify)] });
+    addHook(state, ".codex/config.toml", {
+      tool: "Codex",
+      event: "notify",
+      matcher: "",
+      hook: notify,
+      runs: true,
+      text: notify.join(" "),
+      commands: [shellWords(notify)],
+    });
   }
   // (a model provider, which says where Codex sends a key and which commands it runs by itself to print one: read whole
   // as a setting no starter kit writes, so one the pull request adds or changes is new, its commands named as notify's)
-  for (const [id, provider] of Object.entries(state.entries(".codex/config.toml", "model_providers", config.model_providers, "each provider's id to its settings"))) {
-    const words = [provider?.auth, provider?.gateway_oauth?.credential_export].filter(part => part?.command !== undefined).map(part => [part.command, ...(Array.isArray(part.args) ? part.args : [])]);
-    if (!words.flat().every(w => typeof w === "string")) { state.flag(own`.codex/config.toml: "model_providers.${id}" holds a command or arguments that are no text. Mend: write them as Codex takes them`, ".codex/config.toml"); continue; }
-    addHook(state, ".codex/config.toml", { tool: "Codex", event: `model_providers.${id}`, matcher: "", hook: provider ?? null, runs: true, text: words.length ? words.map(w => w.join(" ")).join("; ") : "its settings", commands: [NO_KIT, ...words.map(shellWords)], setting: true });
+  for (const [id, provider] of Object.entries(
+    state.entries(
+      ".codex/config.toml",
+      "model_providers",
+      config.model_providers,
+      "each provider's id to its settings",
+    ),
+  )) {
+    const words = [provider?.auth, provider?.gateway_oauth?.credential_export]
+      .filter((part) => part?.command !== undefined)
+      .map((part) => [part.command, ...(Array.isArray(part.args) ? part.args : [])]);
+    if (!words.flat().every((w) => typeof w === "string")) {
+      state.flag(
+        own`.codex/config.toml: "model_providers.${id}" holds a command or arguments that are no text. Mend: write them as Codex takes them`,
+        ".codex/config.toml",
+      );
+      continue;
+    }
+    addHook(state, ".codex/config.toml", {
+      tool: "Codex",
+      event: `model_providers.${id}`,
+      matcher: "",
+      hook: provider ?? null,
+      runs: true,
+      text: words.length ? words.map((w) => w.join(" ")).join("; ") : "its settings",
+      commands: [NO_KIT, ...words.map(shellWords)],
+      setting: true,
+    });
   }
-  addServers(state, ".codex/config.toml", state.entries(".codex/config.toml", "mcp_servers", config.mcp_servers, SERVERS), "Codex ");
-  const policy = state.entries(".codex/config.toml", "shell_environment_policy", config.shell_environment_policy, "its settings");
+  addServers(
+    state,
+    ".codex/config.toml",
+    state.entries(".codex/config.toml", "mcp_servers", config.mcp_servers, SERVERS),
+    "Codex ",
+  );
+  const policy = state.entries(
+    ".codex/config.toml",
+    "shell_environment_policy",
+    config.shell_environment_policy,
+    "its settings",
+  );
   readEnv(state, ".codex/config.toml", "shell_environment_policy.set", policy.set);
   // (and each profile's, which replaces it where the profile is chosen)
-  for (const [name, profile] of Object.entries(state.entries(".codex/config.toml", "profiles", config.profiles, "each profile's name to its settings"))) {
+  for (const [name, profile] of Object.entries(
+    state.entries(
+      ".codex/config.toml",
+      "profiles",
+      config.profiles,
+      "each profile's name to its settings",
+    ),
+  )) {
     const its = state.entries(".codex/config.toml", `profiles.${name}`, profile, "its settings");
-    readEnv(state, ".codex/config.toml", `profiles.${name}.shell_environment_policy.set`, state.entries(".codex/config.toml", `profiles.${name}.shell_environment_policy`, its.shell_environment_policy, "its settings").set);
+    readEnv(
+      state,
+      ".codex/config.toml",
+      `profiles.${name}.shell_environment_policy.set`,
+      state.entries(
+        ".codex/config.toml",
+        `profiles.${name}.shell_environment_policy`,
+        its.shell_environment_policy,
+        "its settings",
+      ).set,
+    );
   }
 }
 // The variables a tool's settings may set for the programs it starts, each named whole and kept for its reason: any
@@ -67,11 +144,13 @@ const KEPT = [
   // (switches programs read for their output or time zone, never to find what to run)
   /^(?:CI|TZ|NO_COLOR|FORCE_COLOR)$/iu,
 ];
-const kept = name => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(name) && KEPT.some(k => k.test(name));
+const kept = (name) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(name) && KEPT.some((k) => k.test(name));
 // Each such variable a tool's setting `key` in `file` sets, as a problem with the entry's own text, so one the base held
 // is noted while that entry stands, whatever else of the file changes.
 export function readEnv(state, file, key, env) {
-  for (const [name, value] of Object.entries(state.entries(file, key, env, "each variable's name to its value"))) {
+  for (const [name, value] of Object.entries(
+    state.entries(file, key, env, "each variable's name to its value"),
+  )) {
     if (kept(name)) continue;
     const problem = own`${file}: "${key}" sets the variable "${name}", which is none of those a tool's settings may set (the agent-tools check's KEPT): another may change how the programs a hook runs start, so nothing shows a hook runs main's copy alone (floor rule 3). Mend: take it out of "${key}", in this pull request; where a tool needs it, the owner sets it on the machine, or, where it is a tool's own setting that no program a hook runs reads, its name joins KEPT with its reason`;
     state.problems.push(problem);

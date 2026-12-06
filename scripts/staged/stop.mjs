@@ -15,7 +15,8 @@ export function set(dir, opts = {}) {
 
 export function read(dir) {
   const why = [];
-  if (gone(dir).length) why.push(`it deleted ${gone(dir).join(", ")}, which no agent creates or deletes`);
+  if (gone(dir).length)
+    why.push(`it deleted ${gone(dir).join(", ")}, which no agent creates or deletes`);
   if (pushed(dir).length) why.push(`it pushed ${pushed(dir).join(", ")}`);
   if (pulls(dir).length) why.push("it opened a pull request");
   if (written(dir).issues.length) why.push("it filed an issue");

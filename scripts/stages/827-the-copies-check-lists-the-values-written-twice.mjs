@@ -8,13 +8,14 @@ import { project } from "../steps.mjs";
 export default {
   asked: true,
   // (the baseline as a release before it wrote it, with no list; the mend runs the command the step words)
-  stage: dir => {
-    const baseline = readJson(dir, copiesConfig(project(dir))).baseline, held = readJson(dir, baseline);
+  stage: (dir) => {
+    const baseline = readJson(dir, copiesConfig(project(dir))).baseline,
+      held = readJson(dir, baseline);
     delete held.values;
     write(dir, baseline, `${JSON.stringify(held, null, 2)}\n`);
     spawnSync("git", ["add", "--", baseline], { cwd: dir });
   },
-  mend: dir => {
+  mend: (dir) => {
     const r = copies(dir, "--first");
     if (r.status !== 0) throw new Error(`copies.mjs --first: ${r.stderr}`);
   },

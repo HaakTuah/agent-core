@@ -15,13 +15,24 @@ import path from "node:path";
  *  Windows cost seconds a job. It gives the environment with the stand-in first on its PATH. `real` names the npm it
  *  runs, for npm-once-test.mjs's probe of it; by default the first on the PATH. */
 export function npmOnce(env, tmp, { real: given } = {}) {
-  const windows = process.platform === "win32", name = windows ? "npm.cmd" : "npm";
-  const PATHKEY = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
-  const real = given ?? env[PATHKEY].split(path.delimiter).filter(d => path.isAbsolute(d)).map(d => path.join(d, name)).find(f => fs.existsSync(f));
+  const windows = process.platform === "win32",
+    name = windows ? "npm.cmd" : "npm";
+  const PATHKEY = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  const real =
+    given ??
+    env[PATHKEY]
+      .split(path.delimiter)
+      .filter((d) => path.isAbsolute(d))
+      .map((d) => path.join(d, name))
+      .find((f) => fs.existsSync(f));
   if (!real) throw new Error(`${name} is on no folder of the PATH`);
-  const bin = path.join(tmp, "npm-once"), store = path.join(tmp, "npm-once-installs"), script = path.join(bin, "npm-once.cjs");
+  const bin = path.join(tmp, "npm-once"),
+    store = path.join(tmp, "npm-once-installs"),
+    script = path.join(bin, "npm-once.cjs");
   fs.mkdirSync(bin);
-  fs.writeFileSync(script, `const { spawnSync } = require("child_process"), crypto = require("crypto"), fs = require("fs"), path = require("path");
+  fs.writeFileSync(
+    script,
+    `const { spawnSync } = require("child_process"), crypto = require("crypto"), fs = require("fs"), path = require("path");
 const args = process.argv.slice(2), real = cwd => spawnSync(${JSON.stringify(windows ? `"${real}"` : real)}, args, { cwd, stdio: "inherit", shell: ${windows} });
 if (args[0] !== "ci") process.exit(real(process.cwd()).status ?? 1);
 const files = ["package.json", "package-lock.json", ".npmrc"].filter(f => fs.existsSync(f));
@@ -34,8 +45,15 @@ if (!fs.existsSync(path.join(once, "node_modules"))) {
 }
 fs.rmSync("node_modules", { recursive: true, force: true });
 fs.symlinkSync(path.join(once, "node_modules"), "node_modules", "junction");
-`);
-  if (windows) fs.writeFileSync(path.join(bin, "npm.cmd"), `@"${process.execPath}" "${script}" %*\r\n`);
-  else fs.writeFileSync(path.join(bin, "npm"), `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`, { mode: 0o755 });
+`,
+  );
+  if (windows)
+    fs.writeFileSync(path.join(bin, "npm.cmd"), `@"${process.execPath}" "${script}" %*\r\n`);
+  else
+    fs.writeFileSync(
+      path.join(bin, "npm"),
+      `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`,
+      { mode: 0o755 },
+    );
   return { ...env, [PATHKEY]: `${bin}${path.delimiter}${env[PATHKEY]}` };
 }

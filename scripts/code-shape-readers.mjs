@@ -40,7 +40,8 @@ function requireCall(toks, k) {
 // An import( call, an import of a module for its effects alone, or an import with a clause.
 function importStatement(toks, k) {
   const next = toks[k + 1];
-  if (isP(next, "(")) return toks[k + 2]?.t === "str" ? { spec: toks[k + 2].v, kind: "dynamic", names: [] } : null;
+  if (isP(next, "("))
+    return toks[k + 2]?.t === "str" ? { spec: toks[k + 2].v, kind: "dynamic", names: [] } : null;
   if (next?.t === "str") return { spec: next.v, kind: "import", names: [] };
   if (isP(next, ".")) return null;
   return clauseEntry(toks, k, "import");
@@ -48,7 +49,9 @@ function importStatement(toks, k) {
 
 function exportClause(toks, k) {
   const next = toks[k + 1];
-  return isP(next, "{") || isP(next, "*") || isId(next, "type") ? clauseEntry(toks, k, "export") : null;
+  return isP(next, "{") || isP(next, "*") || isId(next, "type")
+    ? clauseEntry(toks, k, "export")
+    : null;
 }
 
 // The import or export whose clause starts after the word at k; null where its clause names no module.
@@ -66,8 +69,15 @@ function typesOnly(toks, k) {
   for (let j = k + 1; j < toks.length && !isP(toks[j], "}"); j++) {
     if (isP(toks[j], ",") || isId(toks[j], "as") || isId(toks[j - 1], "as")) continue;
     // (`type as x` takes a value named type; `type x` a type)
-    if (!isId(toks[j], "type") || isP(toks[j + 1], ",") || isP(toks[j + 1], "}") || (isId(toks[j + 1], "as") && !isId(toks[j + 2], "as"))) return false;
-    names++; j++;
+    if (
+      !isId(toks[j], "type") ||
+      isP(toks[j + 1], ",") ||
+      isP(toks[j + 1], "}") ||
+      (isId(toks[j + 1], "as") && !isId(toks[j + 2], "as"))
+    )
+      return false;
+    names++;
+    j++;
   }
   return names > 0;
 }
@@ -80,7 +90,8 @@ function fromClause(toks, k) {
   for (let j = k; j < toks.length && j < k + 400; j++) {
     const tok = toks[j];
     if (clauseEnds(toks, j)) return null;
-    if (isId(tok, "from") && !clause.braces && toks[j + 1]?.t === "str") return { spec: toks[j + 1].v, names: clause.names };
+    if (isId(tok, "from") && !clause.braces && toks[j + 1]?.t === "str")
+      return { spec: toks[j + 1].v, names: clause.names };
     takeInClause(toks, j, k, clause);
   }
   return null;
@@ -114,15 +125,23 @@ function nameInBraces(toks, j) {
 // "default" for the id that starts a clause started at k (not `type`), or follows a , that no braces or `type` precede.
 function nameBeforeBraces(toks, j, k) {
   const first = j === k && toks[j].v !== "type";
-  return first || (isP(toks[j - 1], ",") && !isP(toks[j - 2], "}") && !isId(toks[j - 2], "type")) ? "default" : null;
+  return first || (isP(toks[j - 1], ",") && !isP(toks[j - 2], "}") && !isId(toks[j - 2], "type"))
+    ? "default"
+    : null;
 }
 
 // Whether a file is a module: it imports, exports or requires (module.exports too); one that does none of these, a
 // dynamic import aside, shares its top level with every other such file a page loads.
 export function isModule(toks) {
-  return toks.some((tok, k) => tok.t === "id" && notMember(toks, k)
-    && (tok.v === "export" || (tok.v === "import" && !isP(toks[k + 1], "(")) || (tok.v === "require" && isP(toks[k + 1], "("))
-      || (tok.v === "module" && isP(toks[k + 1], ".") && isId(toks[k + 2], "exports"))));
+  return toks.some(
+    (tok, k) =>
+      tok.t === "id" &&
+      notMember(toks, k) &&
+      (tok.v === "export" ||
+        (tok.v === "import" && !isP(toks[k + 1], "(")) ||
+        (tok.v === "require" && isP(toks[k + 1], "(")) ||
+        (tok.v === "module" && isP(toks[k + 1], ".") && isId(toks[k + 2], "exports"))),
+  );
 }
 
 // The names a file's top level declares: function, class, var, let and const, the first of each list.
@@ -144,15 +163,27 @@ export function globals(toks) {
 // The name the declaration at k gives, null where none starts there (a function or class as an expression has none).
 function declaredAt(toks, k) {
   const tok = toks[k];
-  if (tok.t !== "id" || !["function", "class", "var", "let", "const"].includes(tok.v) || !notMember(toks, k)) return null;
+  if (
+    tok.t !== "id" ||
+    !["function", "class", "var", "let", "const"].includes(tok.v) ||
+    !notMember(toks, k)
+  )
+    return null;
   const next = isP(toks[k + 1], "*") ? toks[k + 2] : toks[k + 1];
   return next?.t === "id" && !isExpression(toks, k) ? next.v : null;
 }
 
 function isExpression(toks, k) {
-  const tok = toks[k], before = toks[k - 1];
+  const tok = toks[k],
+    before = toks[k - 1];
   if (tok.v !== "function" && tok.v !== "class") return false;
-  return before && !isP(before, ";") && !isP(before, "}") && !isId(before, "export") && !isId(before, "async");
+  return (
+    before &&
+    !isP(before, ";") &&
+    !isP(before, "}") &&
+    !isId(before, "export") &&
+    !isId(before, "async")
+  );
 }
 
 // A tree of dotted names, each by its parts; `lyingUnder` gives the names of it that a dotted name is or lies under,
@@ -161,7 +192,10 @@ export function nameTree(names) {
   const root = new Map();
   for (const name of names) {
     let node = root;
-    for (const part of name.split(".")) { if (!node.has(part)) node.set(part, new Map()); node = node.get(part); }
+    for (const part of name.split(".")) {
+      if (!node.has(part)) node.set(part, new Map());
+      node = node.get(part);
+    }
     node.name = name;
   }
   return root;
@@ -169,57 +203,95 @@ export function nameTree(names) {
 export function lyingUnder(tree, name) {
   const out = [];
   let node = tree;
-  for (const part of name.split(".")) { node = node.get(part); if (!node) break; if (node.name !== undefined) out.push(node.name); }
+  for (const part of name.split(".")) {
+    node = node.get(part);
+    if (!node) break;
+    if (node.name !== undefined) out.push(node.name);
+  }
   return out;
 }
 export function holdsUnder(tree, name) {
   let node = tree;
-  for (const part of name.split(".")) { node = node.get(part); if (!node) return false; }
+  for (const part of name.split(".")) {
+    node = node.get(part);
+    if (!node) return false;
+  }
   return node.size > 0;
 }
 
 // Adds a value to the list a map holds under a key, the list made where there is none yet.
-export const append = (map, key, value) => { const list = map.get(key); if (list) list.push(value); else map.set(key, [value]); };
+export const append = (map, key, value) => {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+};
 
 // Where an import leads in the repository: the file it names, with its extension or index added as Node and the
 // bundlers add them, or the file of a package the repository holds itself; null for a package from outside.
 export function resolve(from, spec, files, packages) {
-  const tryFile = p => {
+  const tryFile = (p) => {
     p = path.posix.normalize(p);
-    const tries = [p, ...CODE.map(e => p + e), ...CODE.map(e => `${p}/index${e}`)];
-    if (/\.(m|c)?js$/.test(p)) tries.push(...[".ts", ".tsx", ".mts", ".cts"].map(e => p.replace(/\.(m|c)?js$/, e)));
-    return tries.find(t => files.has(t)) ?? null;
+    const tries = [p, ...CODE.map((e) => p + e), ...CODE.map((e) => `${p}/index${e}`)];
+    if (/\.(m|c)?js$/.test(p))
+      tries.push(...[".ts", ".tsx", ".mts", ".cts"].map((e) => p.replace(/\.(m|c)?js$/, e)));
+    return tries.find((t) => files.has(t)) ?? null;
   };
-  if (spec.startsWith("./") || spec.startsWith("../") || spec === "." || spec === "..") return tryFile(path.posix.join(path.posix.dirname(from), spec));
+  if (spec.startsWith("./") || spec.startsWith("../") || spec === "." || spec === "..")
+    return tryFile(path.posix.join(path.posix.dirname(from), spec));
   const name = packageName(spec);
   const pkg = packages.get(name);
   if (!pkg) return null;
   const rest = spec.slice(name.length);
-  return rest ? tryFile(path.posix.join(pkg.dir, rest)) : tryFile(path.posix.join(pkg.dir, pkg.main ?? "index"));
+  return rest
+    ? tryFile(path.posix.join(pkg.dir, rest))
+    : tryFile(path.posix.join(pkg.dir, pkg.main ?? "index"));
 }
 
 // The cycles of a graph (a Map of node to a Set of nodes): its strongly connected parts of more than one node, and each
 // node that leads to itself, each part's nodes sorted.
 export function cycles(graph) {
   let index = 0;
-  const idx = new Map(), low = new Map(), on = new Set(), stack = [], parts = [];
-  const visit = start => { // Tarjan's, kept iterative so a long chain of imports does not overflow the stack
+  const idx = new Map(),
+    low = new Map(),
+    on = new Set(),
+    stack = [],
+    parts = [];
+  const visit = (start) => {
+    // Tarjan's, kept iterative so a long chain of imports does not overflow the stack
     const work = [[start, [...(graph.get(start) ?? [])], 0]];
-    idx.set(start, index); low.set(start, index); index++; stack.push(start); on.add(start);
+    idx.set(start, index);
+    low.set(start, index);
+    index++;
+    stack.push(start);
+    on.add(start);
     while (work.length) {
-      const frame = work[work.length - 1], [v, next] = frame;
+      const frame = work[work.length - 1],
+        [v, next] = frame;
       if (frame[2] < next.length) {
         const w = next[frame[2]++];
-        if (!idx.has(w)) { idx.set(w, index); low.set(w, index); index++; stack.push(w); on.add(w); work.push([w, [...(graph.get(w) ?? [])], 0]); }
-        else if (on.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
+        if (!idx.has(w)) {
+          idx.set(w, index);
+          low.set(w, index);
+          index++;
+          stack.push(w);
+          on.add(w);
+          work.push([w, [...(graph.get(w) ?? [])], 0]);
+        } else if (on.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
         continue;
       }
       work.pop();
-      if (work.length) { const u = work[work.length - 1][0]; low.set(u, Math.min(low.get(u), low.get(v))); }
+      if (work.length) {
+        const u = work[work.length - 1][0];
+        low.set(u, Math.min(low.get(u), low.get(v)));
+      }
       if (low.get(v) === idx.get(v)) {
         const part = [];
         let w;
-        do { w = stack.pop(); on.delete(w); part.push(w); } while (w !== v);
+        do {
+          w = stack.pop();
+          on.delete(w);
+          part.push(w);
+        } while (w !== v);
         if (part.length > 1 || graph.get(v)?.has(v)) parts.push(part.sort());
       }
     }
@@ -229,4 +301,5 @@ export function cycles(graph) {
 }
 
 // A package's name in an import's spec: its first part, or its first two where it is scoped.
-export const packageName = spec => spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
+export const packageName = (spec) =>
+  spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];

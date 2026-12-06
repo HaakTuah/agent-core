@@ -20,24 +20,48 @@ export function copyChange(f, { add, wholes, copy, copyTests }) {
 // copy's scripts is one whose imports the readers cannot follow, which reaches every file (wholes); a test that neither
 // names the copy nor imports from it cannot run it.
 export function copyReaching(texts, reaches, copy) {
-  const esc = t => t.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&"), folder = copy.replace(/\/$/u, "");
-  const naming = new RegExp(`(?:^|[^\\w.-])(?:${esc(folder).replace(/\//gu, "[\\\\/]+")}|${esc(folder.split("/").pop())})(?:[\\\\/]|["'\`])`, "u");
-  const names = new Set(Object.keys(texts).filter(t => naming.test(texts[t])));
-  return [...reaches].filter(([, files]) => [...files].some(x => names.has(x))).map(([t]) => t);
+  const esc = (t) => t.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&"),
+    folder = copy.replace(/\/$/u, "");
+  const naming = new RegExp(
+    `(?:^|[^\\w.-])(?:${esc(folder).replace(/\//gu, "[\\\\/]+")}|${esc(folder.split("/").pop())})(?:[\\\\/]|["'\`])`,
+    "u",
+  );
+  const names = new Set(Object.keys(texts).filter((t) => naming.test(texts[t])));
+  return [...reaches].filter(([, files]) => [...files].some((x) => names.has(x))).map(([t]) => t);
 }
 
 // Each workflow the change touches in which only the pins of calls to the core's workflows moved, as a sync moves
 // them: a workflow is no code, and its pins no test reads (#1093, point 2). `core.yml` checks those pins.
-const PIN = new RegExp(`(${CORE.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}/\\.github/workflows/[\\w.-]+\\.ya?ml)@[^\\s'"#]+`, "giu");
-const unpinned = text => text.replace(PIN, "$1@");
+const PIN = new RegExp(
+  `(${CORE.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}/\\.github/workflows/[\\w.-]+\\.ya?ml)@[^\\s'"#]+`,
+  "giu",
+);
+const unpinned = (text) => text.replace(PIN, "$1@");
 export function pinMovesOnly(base, changed) {
-  const at = (rev, f) => { try { return git(["show", `${rev}:${f}`]); } catch { return null; } };
-  return new Set(changed.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(f)).filter(f => {
-    const was = at(base, f), now = at("HEAD", f);
-    return was !== null && now !== null && was !== now && unpinned(was) === unpinned(now);
-  }));
+  const at = (rev, f) => {
+    try {
+      return git(["show", `${rev}:${f}`]);
+    } catch {
+      return null;
+    }
+  };
+  return new Set(
+    changed
+      .filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(f))
+      .filter((f) => {
+        const was = at(base, f),
+          now = at("HEAD", f);
+        return was !== null && now !== null && was !== now && unpinned(was) === unpinned(now);
+      }),
+  );
 }
 
 // The path of the project's copy of the core, or null in the core's own repository, where its files are the code,
 // whatever manifest stands at its root (core-path.mjs's copyHeld).
-export const copyFolder = () => { try { return copyHeld("."); } catch { return null; } };
+export const copyFolder = () => {
+  try {
+    return copyHeld(".");
+  } catch {
+    return null;
+  }
+};

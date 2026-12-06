@@ -23,15 +23,21 @@ export const LONGEST = 256 * 1024;
 // A text's tokens with each list or mapping nested past DEEPEST, a document counted as one, made an empty value, read
 // without recursion so that a text nested past any stack is read; the offsets of those made so, which hold no key.
 export function pruned(tokens) {
-  const nests = new Set(["document", "block-map", "block-seq", "flow-collection"]), cut = new Set(), todo = [[tokens, 0]];
+  const nests = new Set(["document", "block-map", "block-seq", "flow-collection"]),
+    cut = new Set(),
+    todo = [[tokens, 0]];
   while (todo.length) {
     const [holder, depth] = todo.pop();
-    for (const part of Array.isArray(holder) ? holder.keys() : ["start", "key", "sep", "value", "items", "end"]) {
+    for (const part of Array.isArray(holder)
+      ? holder.keys()
+      : ["start", "key", "sep", "value", "items", "end"]) {
       const token = holder[part];
       if (!token || typeof token !== "object") continue;
       const own = nests.has(token.type) ? depth + 1 : depth;
-      if (own > DEEPEST) { holder[part] = { type: "scalar", offset: token.offset, indent: token.indent, source: "" }; cut.add(token.offset); }
-      else todo.push([token, own]);
+      if (own > DEEPEST) {
+        holder[part] = { type: "scalar", offset: token.offset, indent: token.indent, source: "" };
+        cut.add(token.offset);
+      } else todo.push([token, own]);
     }
   }
   return cut;
@@ -42,8 +48,11 @@ export function uncommented(line) {
   let quote = "";
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (quote) { if (c === quote && quote === "'" && line[i + 1] === "'") i++; else if (c === quote) quote = ""; else if (c === "\\" && quote === '"') i++; }
-    else if (c === "#" && (i === 0 || /\s/u.test(line[i - 1]))) return line.slice(0, i).trimEnd();
+    if (quote) {
+      if (c === quote && quote === "'" && line[i + 1] === "'") i++;
+      else if (c === quote) quote = "";
+      else if (c === "\\" && quote === '"') i++;
+    } else if (c === "#" && (i === 0 || /\s/u.test(line[i - 1]))) return line.slice(0, i).trimEnd();
     else if ((c === '"' || c === "'") && (i === 0 || /[\s:[{,-]/u.test(line[i - 1]))) quote = c;
   }
   return line.trimEnd();
@@ -58,31 +67,54 @@ export function twice(text) {
   if (String(text).length > LONGEST) return [{ line: 1, key: null, first: null, size: true }];
   // (the package, loaded here alone: a script that imports this file for `uncommented` needs nothing installed)
   const { Composer, LineCounter, Parser, isScalar, visit } = loadSync("yaml");
-  const found = [], lines = new LineCounter(), cut = new Set();
+  const found = [],
+    lines = new LineCounter(),
+    cut = new Set();
   const composer = new Composer({ schema: "failsafe", uniqueKeys: false });
-  const read = doc => visit(doc, { Map(_, map) {
-    const seen = new Map();
-    for (const { key } of map.items) {
-      if (!isScalar(key) || !key.range || cut.has(key.range[0])) continue;
-      const name = String(key.value), at = key.range[0];
-      if (seen.has(name)) found.push({ at, line: lines.linePos(at).line, key: name, first: lines.linePos(seen.get(name)).line });
-      else seen.set(name, at);
-    }
-  } });
+  const read = (doc) =>
+    visit(doc, {
+      Map(_, map) {
+        const seen = new Map();
+        for (const { key } of map.items) {
+          if (!isScalar(key) || !key.range || cut.has(key.range[0])) continue;
+          const name = String(key.value),
+            at = key.range[0];
+          if (seen.has(name))
+            found.push({
+              at,
+              line: lines.linePos(at).line,
+              key: name,
+              first: lines.linePos(seen.get(name)).line,
+            });
+          else seen.set(name, at);
+        }
+      },
+    });
   let whole = true;
   try {
     // (each of the parser's tokens pruned and composed as it comes, so one document's tokens are held at a time)
-    for (const token of new Parser(lines.addNewLine).parse(String(text).replace(/^\ufeff/u, "").replace(/\r\n?/gu, "\n"))) {
+    for (const token of new Parser(lines.addNewLine).parse(
+      String(text)
+        .replace(/^\ufeff/u, "")
+        .replace(/\r\n?/gu, "\n"),
+    )) {
       const one = [token];
       for (const offset of pruned(one)) cut.add(offset);
       for (const doc of composer.next(one[0])) read(doc);
     }
     for (const doc of composer.end()) read(doc);
-  } catch { whole = false; } // (a text that runs the package's parser out of its stack: what was read before stands)
-  const out = found.sort((a, b) => a.at - b.at).map(({ line, key, first }) => ({ line, key, first }));
+  } catch {
+    whole = false;
+  } // (a text that runs the package's parser out of its stack: what was read before stands)
+  const out = found
+    .sort((a, b) => a.at - b.at)
+    .map(({ line, key, first }) => ({ line, key, first }));
   if (whole && !cut.size) return out;
   // (the line of the first part cut, where one was; where the parser gave out alone, no line is known, and 1 is named)
   let first = Infinity;
   for (const offset of cut) if (offset < first) first = offset;
-  return [...out, { line: Number.isFinite(first) ? lines.linePos(first).line : 1, key: null, first: null }];
+  return [
+    ...out,
+    { line: Number.isFinite(first) ? lines.linePos(first).line : 1, key: null, first: null },
+  ];
 }

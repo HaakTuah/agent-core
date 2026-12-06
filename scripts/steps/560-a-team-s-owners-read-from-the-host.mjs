@@ -3,4 +3,8 @@
 import { COST } from "../step-checks.mjs";
 import { reviewers } from "../step-checks-host.mjs";
 
-export default { lead: "17 November 2026, a team's owners read from the host", cost: COST.workflow, host: reviewers };
+export default {
+  lead: "17 November 2026, a team's owners read from the host",
+  cost: COST.workflow,
+  host: reviewers,
+};

@@ -19,14 +19,27 @@ import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const FOLDERS = ["floor", "floor/topics", "roles", "roles/shared", "tasks", "tools", "setup/rules"];
+export const FOLDERS = [
+  "floor",
+  "floor/topics",
+  "roles",
+  "roles/shared",
+  "tasks",
+  "tools",
+  "setup/rules",
+];
 
 // A line that opens a rule: its depth (the spaces before its marker, or -1 for a paragraph) and its lead.
 const OPENS = /^( *)(?:(?:[-*]|\d+\.) +)?\*\*(.+?)\*\*/u;
 const ITEM = /^( *)(?:[-*]|\d+\.) /u;
 
 // The lead as a rule is named by it: the bold text, its closing stop, colon or comma left out.
-export const leadOf = bold => bold.replace(/\s+/gu, " ").trim().replace(/(?<![.:,;])[.:,;]+$/u, "").trim();
+export const leadOf = (bold) =>
+  bold
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(/(?<![.:,;])[.:,;]+$/u, "")
+    .trim();
 
 export const ruleKey = (file, lead) => `${file}: ${lead}`;
 
@@ -49,27 +62,40 @@ export function rulesOf(file, text) {
       const l = lines[end];
       if (/^#/u.test(l)) break;
       // (a paragraph's rule runs to the next paragraph that opens one; an item's, to the next line not indented under it)
-      if (depth < 0) { if (/^\*\*/u.test(l)) break; continue; }
-      const next = l.trim() ? l : lines.slice(end + 1).find(x => x.trim());
+      if (depth < 0) {
+        if (/^\*\*/u.test(l)) break;
+        continue;
+      }
+      const next = l.trim() ? l : lines.slice(end + 1).find((x) => x.trim());
       if (next === undefined || /^ */u.exec(next)[0].length <= depth) break;
     }
     const lead = leadOf(m[2]);
-    out.push({ file, lead, key: ruleKey(file, lead), text: lines.slice(i, end).join("\n").trimEnd() });
+    out.push({
+      file,
+      lead,
+      key: ruleKey(file, lead),
+      text: lines.slice(i, end).join("\n").trimEnd(),
+    });
   }
   return out;
 }
 
 // Whether a rule's file is the core's own: its AGENTS.md, or a file of HERE, where most of that file's rules stand by
 // theme (#1202).
-export const ownFile = file => file === "AGENTS.md" || String(file).startsWith(`${HERE}/`);
-const linesOf = text => String(text).replace(/\r\n/gu, "\n").split("\n");
+export const ownFile = (file) => file === "AGENTS.md" || String(file).startsWith(`${HERE}/`);
+const linesOf = (text) => String(text).replace(/\r\n/gu, "\n").split("\n");
 // The rules of the hidden part's lines `from` that a line UNDER stands right above, each { lead, line, text: its lines },
 // by line, and the part's other lines (`rest`).
 function marked(file, from) {
-  const back = [], rest = [];
+  const back = [],
+    rest = [];
   for (let i = 0; i < from.length; i++) {
-    const m = UNDER.exec(from[i]), [r] = m ? rulesOf(file, from.slice(i + 1).join("\n")) : [];
-    if (!r || r.text.split("\n")[0] !== from[i + 1]) { rest.push(from[i]); continue; }
+    const m = UNDER.exec(from[i]),
+      [r] = m ? rulesOf(file, from.slice(i + 1).join("\n")) : [];
+    if (!r || r.text.split("\n")[0] !== from[i + 1]) {
+      rest.push(from[i]);
+      continue;
+    }
     const n = r.text.split("\n").length;
     back.push({ lead: m[1], line: Number(m[2]), text: from.slice(i + 1, i + 1 + n) });
     i += n;
@@ -79,8 +105,10 @@ function marked(file, from) {
 // Where the marked rule `b` goes back in `lines`: its line in the rule it names; -1 where that rule stands nowhere, or
 // its line lies outside that rule's text.
 function placeOf(file, lines, b) {
-  const p = rulesOf(file, lines.join("\n")).find(r => r.lead === b.lead);
-  const at = p ? lines.findIndex((_, i) => lines.slice(i, i + p.text.split("\n").length).join("\n") === p.text) : -1;
+  const p = rulesOf(file, lines.join("\n")).find((r) => r.lead === b.lead);
+  const at = p
+    ? lines.findIndex((_, i) => lines.slice(i, i + p.text.split("\n").length).join("\n") === p.text)
+    : -1;
   if (at < 0) return -1;
   // (the parent's lines as they stand: its text and the blank lines after it, which a last item moved out leaves behind)
   let end = at + p.text.split("\n").length;
@@ -93,18 +121,28 @@ function placeOf(file, lines, b) {
 // those lines, and the rest read apart, after the own text's rules; a rule whose named rule stands nowhere in the own
 // text, the rule it was moved out of hidden too, is read apart with that rest.
 export function rulesWithHidden(file, own, hidden) {
-  if (own === null || hidden === null) return [own, hidden].filter(t => t !== null).flatMap(t => rulesOf(file, t));
-  const lines = linesOf(own), { back: left, rest } = marked(file, linesOf(hidden));
+  if (own === null || hidden === null)
+    return [own, hidden].filter((t) => t !== null).flatMap((t) => rulesOf(file, t));
+  const lines = linesOf(own),
+    { back: left, rest } = marked(file, linesOf(hidden));
   // (one placed may be the rule another names, so each pass places what it can, until a pass places nothing)
   for (let placed = true; left.length && placed;) {
     placed = false;
     for (let i = 0; i < left.length;) {
       const at = placeOf(file, lines, left[i]);
-      if (at < 0) { i++; continue; }
-      lines.splice(at, 0, ...left[i].text); left.splice(i, 1); placed = true;
+      if (at < 0) {
+        i++;
+        continue;
+      }
+      lines.splice(at, 0, ...left[i].text);
+      left.splice(i, 1);
+      placed = true;
     }
   }
-  return [...rulesOf(file, lines.join("\n")), ...rulesOf(file, [...rest, ...left.flatMap(b => b.text)].join("\n"))];
+  return [
+    ...rulesOf(file, lines.join("\n")),
+    ...rulesOf(file, [...rest, ...left.flatMap((b) => b.text)].join("\n")),
+  ];
 }
 
 // Every rule of the floor and the modules under `root` (the core's own, by default); with `agents`, the core's own
@@ -113,9 +151,11 @@ export function rulesWithHidden(file, own, hidden) {
 export function rules(root = ROOT, { agents = false } = {}) {
   const out = [];
   // (only real folders and files are read, a link at any depth read as nothing, as reading.mjs reads them; #848)
-  const read = file => out.push(...rulesWithHidden(file, regular(root, file), regular(root, `${HIDDEN}/${file}`)));
+  const read = (file) =>
+    out.push(...rulesWithHidden(file, regular(root, file), regular(root, `${HIDDEN}/${file}`)));
   if (agents) read("AGENTS.md");
-  for (const folder of agents ? [HERE, ...FOLDERS] : FOLDERS) for (const f of filesWithHidden(root, folder)) read(`${folder}/${f}`);
+  for (const folder of agents ? [HERE, ...FOLDERS] : FOLDERS)
+    for (const f of filesWithHidden(root, folder)) read(`${folder}/${f}`);
   return out;
 }
 
@@ -123,7 +163,7 @@ export function rules(root = ROOT, { agents = false } = {}) {
 // leave out (reading.mjs, leftOut).
 export function takenRules(all, manifest) {
   const out = leftOut(manifest);
-  return all.filter(r => r.file.startsWith("floor/") || !out.has(path.posix.basename(r.file)));
+  return all.filter((r) => r.file.startsWith("floor/") || !out.has(path.posix.basename(r.file)));
 }
 
 // The same rules as they stand in a commit of the git repository at `root`, read from git and never from its working
@@ -132,25 +172,56 @@ export function takenRules(all, manifest) {
 // from one commit read it once, and a name that moves (a branch, HEAD) is a new id and is read again (#812). `git`
 // runs git in `root` and gives what it printed; a test hands in its own.
 const AT = new Map();
-const gitAt = root => (...a) => gitExec(["-C", root, ...a], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
+const gitAt =
+  (root) =>
+  (...a) =>
+    gitExec(["-C", root, ...a], {
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
 export function rulesAt(root, commit, { agents = false, git = gitAt(root) } = {}) {
   const id = git("rev-parse", "--verify", "--end-of-options", `${commit}^{commit}`).trim();
   const key = JSON.stringify([path.resolve(root), id, agents]);
   if (!AT.has(key)) AT.set(key, rulesAtRead(git, id, agents));
-  return AT.get(key).map(r => ({ ...r }));
+  return AT.get(key).map((r) => ({ ...r }));
 }
 function rulesAtRead(git, commit, agents) {
   // (each path of the commit's tree and of the hidden place's, the latter read as the path it stands for, as rules()
   // reads them: a file's own rules, then its hidden part's)
   const roots = [...(agents ? ["AGENTS.md", HERE] : []), ...FOLDERS];
-  const tree = new Set(git("ls-tree", "-r", "--name-only", "--end-of-options", commit, "--", ...roots, ...roots.map(f => `${HIDDEN}/${f}`)).split("\n").filter(Boolean));
-  const of = folders => [...new Set([...tree].map(f => mirrored(f))
-    .filter(f => folders.includes(path.posix.dirname(f)) && f.endsWith(".md")))].sort();
+  const tree = new Set(
+    git(
+      "ls-tree",
+      "-r",
+      "--name-only",
+      "--end-of-options",
+      commit,
+      "--",
+      ...roots,
+      ...roots.map((f) => `${HIDDEN}/${f}`),
+    )
+      .split("\n")
+      .filter(Boolean),
+  );
+  const of = (folders) =>
+    [
+      ...new Set(
+        [...tree]
+          .map((f) => mirrored(f))
+          .filter((f) => folders.includes(path.posix.dirname(f)) && f.endsWith(".md")),
+      ),
+    ].sort();
   const files = [...(agents ? ["AGENTS.md", ...of([HERE])] : []), ...of(FOLDERS)];
-  const at = p => (tree.has(p) ? git("show", `${commit}:${p}`) : null);
-  return files.flatMap(f => rulesWithHidden(f, at(f), at(`${HIDDEN}/${f}`)));
+  const at = (p) => (tree.has(p) ? git("show", `${commit}:${p}`) : null);
+  return files.flatMap((f) => rulesWithHidden(f, at(f), at(`${HIDDEN}/${f}`)));
 }
 
 // A short fingerprint of a rule's text, which changes when any word of it does: what a staged case's run records, so
 // that a change to a rule it holds makes the case due again.
-export const fingerprint = text => crypto.createHash("sha256").update(String(text).replace(/\s+/gu, " ").trim()).digest("hex").slice(0, 12);
+export const fingerprint = (text) =>
+  crypto
+    .createHash("sha256")
+    .update(String(text).replace(/\s+/gu, " ").trim())
+    .digest("hex")
+    .slice(0, 12);

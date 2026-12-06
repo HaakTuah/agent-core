@@ -78,20 +78,25 @@ export const QUEUE = { file: "QUEUE.md", mark: 6 * 1024 };
 // answer. A whole number of KB, spelled exactly so.
 export const AGENTS = { file: "AGENTS.md", mark: 18 * 1024 };
 // A role's cap, its line in CAPS with AGENTS.md's share where its start counts that file.
-const capOf = (role, agents = true) => CAPS[role] === undefined ? undefined : CAPS[role] + (agents ? AGENTS.mark : 0);
+const capOf = (role, agents = true) =>
+  CAPS[role] === undefined ? undefined : CAPS[role] + (agents ? AGENTS.mark : 0);
 // What a cap is called in a failure: a role's, or AGENTS.md's share of every role's.
-const nameOf = role => (role === AGENTS.file ? `${AGENTS.file}'s share of every role's start` : `the role ${role}`);
+const nameOf = (role) =>
+  role === AGENTS.file ? `${AGENTS.file}'s share of every role's start` : `the role ${role}`;
 const WRITERS = ["OWNER", "MEMBER", "COLLABORATOR"]; // GitHub's own word for who wrote a comment, not the comment's
 const ANSWER = /^(?:\*\*)?Leanness check:/u;
 
 // The files a role reads at its start, in the core at `dir`, by their paths there: what the reading script gives for
 // the role, each module a tool's session reads at its start, and AGENTS.md where it stands there. Null where the role
 // has no file.
-export const counted = (role, dir = ".") => startIn(library(dir, ""), role, fs.existsSync(`${dir}/${AGENTS.file}`));
+export const counted = (role, dir = ".") =>
+  startIn(library(dir, ""), role, fs.existsSync(`${dir}/${AGENTS.file}`));
 function startIn(lib, role, agents = false) {
   const got = reading(lib, { role });
   if (got.error) return null;
-  const parts = Object.entries(lib.modules).filter(([, w]) => w?.start && (w.tools.length || w.others.length)).map(([f]) => f);
+  const parts = Object.entries(lib.modules)
+    .filter(([, w]) => w?.start && (w.tools.length || w.others.length))
+    .map(([f]) => f);
   return [...new Set([...got.start, ...parts, ...(agents ? [AGENTS.file] : [])])];
 }
 
@@ -100,29 +105,80 @@ function startIn(lib, role, agents = false) {
 // the caller fails.
 export function sizesAt(revision) {
   if (!BASE_FORM.test(String(revision ?? ""))) return null;
-  const show = f => { try { return gitExec([...SAFE, "show", `${revision}:${f}`], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };
-  try { gitExec([...SAFE, "rev-parse", "--verify", "--quiet", `${revision}^{commit}`], { stdio: "ignore" }); } catch { return null; }
-  const list = folder => { try { return gitExec([...SAFE, "ls-tree", "--name-only", `${revision}:${folder}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`); } catch { return []; } };
-  const lib = gather(f => show(f)?.toString("utf8") ?? null, list), size = f => { const b = show(f); return b === null ? 0 : bytesOf(b); };
-  const sizes = { [QUEUE.file]: size(QUEUE.file) }, agents = show(AGENTS.file) !== null;
-  for (const role of Object.values(lib.roles).map(r => r.name)) sizes[role] = (startIn(lib, role, agents) ?? []).reduce((sum, f) => sum + size(f), 0);
+  const show = (f) => {
+    try {
+      return gitExec([...SAFE, "show", `${revision}:${f}`], {
+        stdio: ["ignore", "pipe", "ignore"],
+        maxBuffer: 1 << 26,
+      });
+    } catch {
+      return null;
+    }
+  };
+  try {
+    gitExec([...SAFE, "rev-parse", "--verify", "--quiet", `${revision}^{commit}`], {
+      stdio: "ignore",
+    });
+  } catch {
+    return null;
+  }
+  const list = (folder) => {
+    try {
+      return gitExec([...SAFE, "ls-tree", "--name-only", `${revision}:${folder}`], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+        .split("\n")
+        .filter((f) => f.endsWith(".md"))
+        .sort()
+        .map((f) => `${folder}/${f}`);
+    } catch {
+      return [];
+    }
+  };
+  const lib = gather((f) => show(f)?.toString("utf8") ?? null, list),
+    size = (f) => {
+      const b = show(f);
+      return b === null ? 0 : bytesOf(b);
+    };
+  const sizes = { [QUEUE.file]: size(QUEUE.file) },
+    agents = show(AGENTS.file) !== null;
+  for (const role of Object.values(lib.roles).map((r) => r.name))
+    sizes[role] = (startIn(lib, role, agents) ?? []).reduce((sum, f) => sum + size(f), 0);
   return sizes;
 }
 // The caps the revision `revision` set, { role or QUEUE.file: bytes }, read from its text of this file (capsOf, and
 // the queue's mark as QUEUE spells it), each role's with AGENTS.md's share where that revision set one and holds the
 // file, as startOf counts it; {} where it cannot be read, so no cap reads as lowered.
-const QUEUE_MARK = /^export const QUEUE = \{ file: "QUEUE\.md", mark: ([1-9][0-9]{0,5}) \* 1024 \};\r?$/m;
+const QUEUE_MARK =
+  /^export const QUEUE = \{ file: "QUEUE\.md", mark: ([1-9][0-9]{0,5}) \* 1024 \};\r?$/m;
 export function capsAt(revision) {
   if (!BASE_FORM.test(String(revision ?? ""))) return {};
   let text;
-  try { text = gitExec([...SAFE, "show", `${revision}:scripts/size.mjs`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return {}; }
+  try {
+    text = gitExec([...SAFE, "show", `${revision}:scripts/size.mjs`], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return {};
+  }
   let held = true;
-  try { gitExec([...SAFE, "cat-file", "-e", `${revision}:${AGENTS.file}`], { stdio: "ignore" }); } catch { held = false; }
-  const mark = QUEUE_MARK.exec(text), { [AGENTS.file]: set = 0, ...caps } = capsOf(text) ?? {}, share = held ? set : 0;
-  return { ...Object.fromEntries(Object.entries(caps).map(([role, cap]) => [role, cap + share])), ...(mark ? { [QUEUE.file]: Number(mark[1]) * 1024 } : {}) };
+  try {
+    gitExec([...SAFE, "cat-file", "-e", `${revision}:${AGENTS.file}`], { stdio: "ignore" });
+  } catch {
+    held = false;
+  }
+  const mark = QUEUE_MARK.exec(text),
+    { [AGENTS.file]: set = 0, ...caps } = capsOf(text) ?? {},
+    share = held ? set : 0;
+  return {
+    ...Object.fromEntries(Object.entries(caps).map(([role, cap]) => [role, cap + share])),
+    ...(mark ? { [QUEUE.file]: Number(mark[1]) * 1024 } : {}),
+  };
 }
 // The roles the core has a file for, at `dir`.
-export const rolesAt = (dir = ".") => Object.values(library(dir, "").roles).map(r => r.name);
+export const rolesAt = (dir = ".") => Object.values(library(dir, "").roles).map((r) => r.name);
 
 // The caps a version of this file sets, in bytes, read from its text, { role: bytes }: the one block that sets CAPS,
 // a line a role, each a whole number of KB, spelled exactly as above; or, of a version from before each role had its
@@ -130,17 +186,24 @@ export const rolesAt = (dir = ".") => Object.values(library(dir, "").roles).map(
 // Null where there is no one such block or line, or both: a caller that gets null fails, and never guesses.
 const ONE = /^(?:export )?const CAP = ([1-9][0-9]{0,5}) \* 1024;\r?$/m;
 // (AGENTS.md's share, where the version sets one, under its file's name: one line, spelled as AGENTS spells it)
-const SHARE = /^export const AGENTS = \{ file: "AGENTS\.md", mark: ([1-9][0-9]{0,5}) \* 1024 \};\r?$/gm;
+const SHARE =
+  /^export const AGENTS = \{ file: "AGENTS\.md", mark: ([1-9][0-9]{0,5}) \* 1024 \};\r?$/gm;
 export function capsOf(text) {
   if (typeof text !== "string") return null;
-  const blocks = [...text.matchAll(/^export const CAPS = \{\r?\n((?:  (?:[a-z][a-z0-9-]*|"[a-z][a-z0-9-]*"): [1-9][0-9]{0,5} \* 1024,\r?\n)+)\};\r?$/gm)];
+  const blocks = [
+    ...text.matchAll(
+      /^export const CAPS = \{\r?\n((?:  (?:[a-z][a-z0-9-]*|"[a-z][a-z0-9-]*"): [1-9][0-9]{0,5} \* 1024,\r?\n)+)\};\r?$/gm,
+    ),
+  ];
   const one = [...text.matchAll(/^(?:export )?const CAP = ([1-9][0-9]{0,5}) \* 1024;\r?$/gm)];
   if (blocks.length + one.length !== 1) return null;
   if (one.length) return { builder: Number(one[0][1]) * 1024 };
   const share = [...text.matchAll(SHARE)];
   if (share.length > 1) return null;
   const caps = share.length ? { [AGENTS.file]: Number(share[0][1]) * 1024 } : {};
-  for (const m of blocks[0][1].matchAll(/^  "?([a-z][a-z0-9-]*)"?: ([1-9][0-9]{0,5}) \* 1024,\r?$/gm)) {
+  for (const m of blocks[0][1].matchAll(
+    /^  "?([a-z][a-z0-9-]*)"?: ([1-9][0-9]{0,5}) \* 1024,\r?$/gm,
+  )) {
     if (m[1] in caps) return null;
     caps[m[1]] = Number(m[2]) * 1024;
   }
@@ -151,12 +214,20 @@ export function capsOf(text) {
 // check's answer: a comment that opens with it, from the owner, a member or a collaborator, by GitHub's own word, whose
 // account `whose` counts (a function of a comment's user, as whoseOf gives it; none, where it is not given).
 export function answered(comments, whose = () => false) {
-  return (Array.isArray(comments) ? comments.flat() : []).some(c => c !== null && typeof c === "object"
-    && WRITERS.includes(c.author_association) && typeof c.body === "string" && ANSWER.test(c.body) && whose(c.user) === true);
+  return (Array.isArray(comments) ? comments.flat() : []).some(
+    (c) =>
+      c !== null &&
+      typeof c === "object" &&
+      WRITERS.includes(c.author_association) &&
+      typeof c.body === "string" &&
+      ANSWER.test(c.body) &&
+      whose(c.user) === true,
+  );
 }
 // Whose answer counts: the repository's owner (`owner`, a login) and the people the host's answers on rights
 // (`rights`, as review-writers.mjs's writersOf reads them) let write.
-export const whoseOf = (owner, rights) => countedBy({ base: { repo: { owner: { login: owner } } } }, [], writersOf(rights));
+export const whoseOf = (owner, rights) =>
+  countedBy({ base: { repo: { owner: { login: owner } } } }, [], writersOf(rights));
 
 // What is wrong with a pull request's raise of a cap, as one line; null where nothing is: no cap is raised, or one is
 // raised one step and the raise has its answer. `base` and `head` are this file's text at the pull request's base and
@@ -167,19 +238,32 @@ export const whoseOf = (owner, rights) => countedBy({ base: { repo: { owner: { l
 // it a raise that needs its answer, so that a role's file given another name takes no room its old name had not.
 // AGENTS.md's share is held so too, its first mark against the smallest role's cap (#1202).
 export function raised(base, head, comments, running = capsOf(head), whose = () => false) {
-  const from = capsOf(base), to = capsOf(head);
-  const same = (a, b) => a !== null && b !== null && JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-  if (!same(to, running)) return own`scripts/size.mjs: its block that sets CAPS is not the one block the check reads, or does not set the caps the script runs with. Mend: write it as export const CAPS = {, then a line a role as   <role>: <KB> * 1024, and }; with nothing else that sets CAPS or CAP`;
-  if (from === null) return own`the base's scripts/size.mjs has no block that sets CAPS, nor the one line that set CAP, as the check reads them, so whether this pull request raises a cap cannot be told. Mend: bring the branch up to date with main, whose scripts/size.mjs sets them so, and run the check again`;
+  const from = capsOf(base),
+    to = capsOf(head);
+  const same = (a, b) =>
+    a !== null &&
+    b !== null &&
+    JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+  if (!same(to, running))
+    return own`scripts/size.mjs: its block that sets CAPS is not the one block the check reads, or does not set the caps the script runs with. Mend: write it as export const CAPS = {, then a line a role as   <role>: <KB> * 1024, and }; with nothing else that sets CAPS or CAP`;
+  if (from === null)
+    return own`the base's scripts/size.mjs has no block that sets CAPS, nor the one line that set CAP, as the check reads them, so whether this pull request raises a cap cannot be told. Mend: bring the branch up to date with main, whose scripts/size.mjs sets them so, and run the check again`;
   for (const [role, cap] of Object.entries(to)) {
-    const was = from[role], least = Math.min(...Object.entries(from).filter(([r]) => r !== AGENTS.file).map(([, c]) => c));
+    const was = from[role],
+      least = Math.min(
+        ...Object.entries(from)
+          .filter(([r]) => r !== AGENTS.file)
+          .map(([, c]) => c),
+      );
     if (was === undefined) {
       if (ONE.test(base) || cap <= least || answered(comments, whose)) continue;
       return own`scripts/size.mjs: ${nameOf(role)}, new here, takes a first cap of ${cap} bytes, above the smallest the base holds (${least}), and the pull request has no comment that opens "Leanness check:" from the owner or a person the host lets write. Mend: have a fresh session read what the role reads at its start for room, post its answer from such an account in a comment that opens "Leanness check:", and run this check again; or set its cap at ${least / 1024} * 1024 or under`;
     }
     if (cap <= was) continue;
-    if (cap - was !== 1024) return own`scripts/size.mjs: the cap of ${nameOf(role)} rises from ${was} to ${cap} bytes, more than one step. Mend: set it to ${was / 1024 + 1} * 1024, one step of a whole KB, or leave it and say the rules in fewer words`;
-    if (!answered(comments, whose)) return own`scripts/size.mjs: the cap of ${nameOf(role)} rises from ${was} to ${cap} bytes, and the pull request has no comment that opens "Leanness check:" from the owner or a person the host lets write. Mend: have a fresh session read all the rules for room, post its answer from such an account in a comment that opens "Leanness check:", and run this check again; or leave the cap and say the rules in fewer words`;
+    if (cap - was !== 1024)
+      return own`scripts/size.mjs: the cap of ${nameOf(role)} rises from ${was} to ${cap} bytes, more than one step. Mend: set it to ${was / 1024 + 1} * 1024, one step of a whole KB, or leave it and say the rules in fewer words`;
+    if (!answered(comments, whose))
+      return own`scripts/size.mjs: the cap of ${nameOf(role)} rises from ${was} to ${cap} bytes, and the pull request has no comment that opens "Leanness check:" from the owner or a person the host lets write. Mend: have a fresh session read all the rules for room, post its answer from such an account in a comment that opens "Leanness check:", and run this check again; or leave the cap and say the rules in fewer words`;
   }
   return null;
 }
@@ -187,43 +271,89 @@ export function raised(base, head, comments, running = capsOf(head), whose = () 
 // (a file the workflow names, read in its own folder: the comments and the rights, answers of the host's, to its 64 MB)
 const given = (file, bound = MIB) => readOwn(file, { root: path.dirname(file), bound });
 function raise(baseFile, commentsFile, rightsFile, headFile) {
-  let base = null, comments = null, rights = [], head = null;
-  try { base = given(baseFile); comments = JSON.parse(given(commentsFile, 64 * MIB)); } catch { /* (said below) */ }
+  let base = null,
+    comments = null,
+    rights = [],
+    head = null;
+  try {
+    base = given(baseFile);
+    comments = JSON.parse(given(commentsFile, 64 * MIB));
+  } catch {
+    /* (said below) */
+  }
   // (rights that cannot be read let no one write: the owner's answer still counts)
-  try { if (rightsFile) rights = JSON.parse(given(rightsFile, 64 * MIB)); } catch { rights = []; }
-  try { head = headFile === undefined ? coreText("scripts/size.mjs") : given(headFile); } catch { /* (said below) */ }
-  if (comments === null || head === null) { console.error(own`FAIL: the base's size.mjs, the pull request's comments or the head's size.mjs could not be read. Mend: name them, readable: node ${named(import.meta.url)} --raise <base> <comments, as JSON> [<rights> [<head>]]`); return 1; }
+  try {
+    if (rightsFile) rights = JSON.parse(given(rightsFile, 64 * MIB));
+  } catch {
+    rights = [];
+  }
+  try {
+    head = headFile === undefined ? coreText("scripts/size.mjs") : given(headFile);
+  } catch {
+    /* (said below) */
+  }
+  if (comments === null || head === null) {
+    console.error(
+      own`FAIL: the base's size.mjs, the pull request's comments or the head's size.mjs could not be read. Mend: name them, readable: node ${named(import.meta.url)} --raise <base> <comments, as JSON> [<rights> [<head>]]`,
+    );
+    return 1;
+  }
   const running = headFile === undefined ? { ...CAPS, [AGENTS.file]: AGENTS.mark } : capsOf(head);
   const wrong = raised(base, head, comments, running, whoseOf(process.env.OWNER, rights));
-  if (wrong) { console.error(asText(`FAIL: ${wrong}`)); return 1; }
-  const from = capsOf(base), up = Object.keys(running).filter(r => from[r] !== undefined && from[r] < running[r]);
-  console.log(up.length ? `ok   the cap of ${up.join(", ")} rises one step, and the pull request holds a leanness check's answer` : "ok   no role's cap is raised");
+  if (wrong) {
+    console.error(asText(`FAIL: ${wrong}`));
+    return 1;
+  }
+  const from = capsOf(base),
+    up = Object.keys(running).filter((r) => from[r] !== undefined && from[r] < running[r]);
+  console.log(
+    up.length
+      ? `ok   the cap of ${up.join(", ")} rises one step, and the pull request holds a leanness check's answer`
+      : "ok   no role's cap is raised",
+  );
   return 0;
 }
 // One role's start against its cap: { total, wrong }, wrong the failure with its mend where the start cannot be counted.
 function startOf(role, roles) {
-  const files = roles.includes(role) ? counted(role) : null, cap = capOf(role, files?.includes(AGENTS.file));
-  if (files === null) return { wrong: own`scripts/size.mjs gives the role ${role} a cap, and roles/ holds no file for it. Mend: take its line out of CAPS, or put its file back` };
-  if (cap === undefined) return { wrong: own`the role ${role} has no cap. Mend: give it a line in CAPS of scripts/size.mjs, the whole KB next above what it reads at its start, and say so in the pull request` };
-  const missing = files.filter(f => !fs.existsSync(f));
-  if (missing.length) return { wrong: own`what the role ${role} reads at its start cannot be counted: ${missing.join(", ")}. Mend: put back the file moved or taken out, or name it as it now stands in roles/${role}.md` };
+  const files = roles.includes(role) ? counted(role) : null,
+    cap = capOf(role, files?.includes(AGENTS.file));
+  if (files === null)
+    return {
+      wrong: own`scripts/size.mjs gives the role ${role} a cap, and roles/ holds no file for it. Mend: take its line out of CAPS, or put its file back`,
+    };
+  if (cap === undefined)
+    return {
+      wrong: own`the role ${role} has no cap. Mend: give it a line in CAPS of scripts/size.mjs, the whole KB next above what it reads at its start, and say so in the pull request`,
+    };
+  const missing = files.filter((f) => !fs.existsSync(f));
+  if (missing.length)
+    return {
+      wrong: own`what the role ${role} reads at its start cannot be counted: ${missing.join(", ")}. Mend: put back the file moved or taken out, or name it as it now stands in roles/${role}.md`,
+    };
   // (each counted only as a regular file of the checkout's own, no link on its way: reading.mjs)
-  const odd = files.filter(f => real(".", f) !== "file");
+  const odd = files.filter((f) => real(".", f) !== "file");
   if (odd.length) return { wrong: notFile(odd, `what the role ${role} reads at its start`) };
   const total = files.reduce((sum, f) => sum + sizeOf(f), 0);
-  console.log(asText(`what the role ${role} reads at its start (${files.join(", ")}): ${total} bytes of ${cap}${files.includes(AGENTS.file) ? ` (${CAPS[role]} its own, ${AGENTS.mark} ${AGENTS.file}'s share)` : ""}`));
+  console.log(
+    asText(
+      `what the role ${role} reads at its start (${files.join(", ")}): ${total} bytes of ${cap}${files.includes(AGENTS.file) ? ` (${CAPS[role]} its own, ${AGENTS.mark} ${AGENTS.file}'s share)` : ""}`,
+    ),
+  );
   return { total, cap };
 }
 
 // The failure for files that stand as no regular file of the checkout's own (a link, a device, a folder), which are not
 // counted.
-const notFile = (files, what) => own`${what} cannot be counted: ${files.join(", ")} ${files.length === 1 ? "is" : "are"} no regular file of the checkout's own. Mend: put the file itself in its place, and run the check again`;
+const notFile = (files, what) =>
+  own`${what} cannot be counted: ${files.join(", ")} ${files.length === 1 ? "is" : "are"} no regular file of the checkout's own. Mend: put the file itself in its place, and run the check again`;
 
 const TRIM = {
   // (on one line, so the failure, written as text alone, still ends with the mend the tag recorded: own-mend.mjs)
-  role: "say the rules this pull request changes in fewer words and trim what is said twice; raise the role's cap by one KB only once a fresh session "
-    + "has read all the rules for room and found too little, its answer posted in a comment that opens \"Leanness check:\".",
-  queue: "take out each finished line, and any note, which belongs in the description of its line's pull request: the file holds what is next and nothing done.",
+  role:
+    "say the rules this pull request changes in fewer words and trim what is said twice; raise the role's cap by one KB only once a fresh session " +
+    'has read all the rules for room and found too little, its answer posted in a comment that opens "Leanness check:".',
+  queue:
+    "take out each finished line, and any note, which belongs in the description of its line's pull request: the file holds what is next and nothing done.",
 };
 
 // What is past its cap, each { what, total, cap, kind }: kind "role" or "queue". `wrong` gathers what cannot be counted.
@@ -232,13 +362,23 @@ function measured(roles, wrong) {
   for (const role of [...new Set([...roles, ...Object.keys(CAPS)])]) {
     const got = startOf(role, roles);
     if (got.wrong) wrong.push(got.wrong);
-    else out.push({ what: role, total: got.total, cap: got.cap, kind: "role", said: `what the role ${role} reads at its start` });
+    else
+      out.push({
+        what: role,
+        total: got.total,
+        cap: got.cap,
+        kind: "role",
+        said: `what the role ${role} reads at its start`,
+      });
   }
-  if (real(".", QUEUE.file) !== "file") { wrong.push(notFile([QUEUE.file], "the queue")); return out.filter(m => m.total > m.cap); }
+  if (real(".", QUEUE.file) !== "file") {
+    wrong.push(notFile([QUEUE.file], "the queue"));
+    return out.filter((m) => m.total > m.cap);
+  }
   const queue = sizeOf(QUEUE.file);
   console.log(`the queue (${QUEUE.file}): ${queue} bytes of its mark, ${QUEUE.mark}`);
   out.push({ what: QUEUE.file, total: queue, cap: QUEUE.mark, kind: "queue", said: QUEUE.file });
-  return out.filter(m => m.total > m.cap);
+  return out.filter((m) => m.total > m.cap);
 }
 
 // What a pull request or the default branch makes of each start or the queue past its cap: { fail, task }. Against
@@ -246,12 +386,24 @@ function measured(roles, wrong) {
 // cap fails, and so does one past a cap this change lowered; one past it at the base already that the change neither
 // grows nor lowers the cap of, and any where no base is told, is a task (#750, point 6).
 export function judged(over, base = null, caps = {}) {
-  const fail = [], task = [];
+  const fail = [],
+    task = [];
   for (const m of over) {
-    const was = base?.[m.what] ?? 0, by = m.total - m.cap, had = caps[m.what];
-    if (base && had !== undefined && m.cap < had) fail.push(own`${m.said} is ${by} bytes over its ${m.kind === "queue" ? "mark" : "cap"}, which this change lowers from ${had / 1024} KB to ${m.cap / 1024} KB. Mend: set it back to ${had / 1024} * 1024, the base's ${m.kind === "queue" ? "mark" : "cap"}, in scripts/size.mjs, or trim what stands to fit under the lower one in the same pull request`);
-    else if (base && m.total > was) fail.push(own`${m.said} is ${by} bytes over its cap${was > m.cap ? `, ${m.total - was} of them this change's own` : ""}. Mend: ${TRIM[m.kind]}`);
-    else task.push(`${m.said} is ${by} bytes over its cap${base ? ", as it stood before this change, which does not grow it" : ""}`);
+    const was = base?.[m.what] ?? 0,
+      by = m.total - m.cap,
+      had = caps[m.what];
+    if (base && had !== undefined && m.cap < had)
+      fail.push(
+        own`${m.said} is ${by} bytes over its ${m.kind === "queue" ? "mark" : "cap"}, which this change lowers from ${had / 1024} KB to ${m.cap / 1024} KB. Mend: set it back to ${had / 1024} * 1024, the base's ${m.kind === "queue" ? "mark" : "cap"}, in scripts/size.mjs, or trim what stands to fit under the lower one in the same pull request`,
+      );
+    else if (base && m.total > was)
+      fail.push(
+        own`${m.said} is ${by} bytes over its cap${was > m.cap ? `, ${m.total - was} of them this change's own` : ""}. Mend: ${TRIM[m.kind]}`,
+      );
+    else
+      task.push(
+        `${m.said} is ${by} bytes over its cap${base ? ", as it stood before this change, which does not grow it" : ""}`,
+      );
   }
   return { fail, task };
 }
@@ -262,25 +414,56 @@ export function judged(over, base = null, caps = {}) {
 export const DUE_TITLE = "What a role reads at its start passes its cap";
 export function due({ manifest }) {
   if (manifest !== null || !fs.existsSync("roles") || !fs.existsSync(QUEUE.file)) return null;
-  const log = console.log, wrong = [];
+  const log = console.log,
+    wrong = [];
   console.log = () => {};
   let over;
-  try { over = measured(rolesAt(), wrong); } finally { console.log = log; }
+  try {
+    over = measured(rolesAt(), wrong);
+  } finally {
+    console.log = log;
+  }
   const { task } = judged(over);
   if (!task.length) return { title: DUE_TITLE, body: null };
-  return { title: DUE_TITLE, body: [`Pull requests that each fitted merged together and took the default branch past a cap (\`node scripts/size.mjs\`; core-changes/rules.md, "The size caps keep the rules lean and decide nothing else"). A task to trim, which fails no pull request: say the rules in fewer words and trim what is said twice, the role's cap raised one KB only as that rule says.`, "", ...task.map(t => `- ${t}.`)].join("\n") };
+  return {
+    title: DUE_TITLE,
+    body: [
+      `Pull requests that each fitted merged together and took the default branch past a cap (\`node scripts/size.mjs\`; core-changes/rules.md, "The size caps keep the rules lean and decide nothing else"). A task to trim, which fails no pull request: say the rules in fewer words and trim what is said twice, the role's cap raised one KB only as that rule says.`,
+      "",
+      ...task.map((t) => `- ${t}.`),
+    ].join("\n"),
+  };
 }
 
 function main([flag, baseFile, commentsFile, rightsFile, headFile]) {
   if (flag === "--raise") return raise(baseFile, commentsFile, rightsFile, headFile);
   const roles = rolesAt();
-  if (!roles.length || !fs.existsSync(QUEUE.file)) { console.error(own`FAIL: what each role reads at its start cannot be counted: ${roles.length ? QUEUE.file : "roles/"} is not here. Mend: run it from the core's root, where roles/ and ${QUEUE.file} stand, or put back what was moved or taken out`); return 1; }
-  if (flag !== undefined && flag !== "--base") { console.error(own`FAIL: ${flag} is no option of this check. Mend: run node scripts/size.mjs, with --base <the pull request's base> on a pull request, or --raise <base> <comments> [<rights> [<head>]]`); return 1; }
+  if (!roles.length || !fs.existsSync(QUEUE.file)) {
+    console.error(
+      own`FAIL: what each role reads at its start cannot be counted: ${roles.length ? QUEUE.file : "roles/"} is not here. Mend: run it from the core's root, where roles/ and ${QUEUE.file} stand, or put back what was moved or taken out`,
+    );
+    return 1;
+  }
+  if (flag !== undefined && flag !== "--base") {
+    console.error(
+      own`FAIL: ${flag} is no option of this check. Mend: run node scripts/size.mjs, with --base <the pull request's base> on a pull request, or --raise <base> <comments> [<rights> [<head>]]`,
+    );
+    return 1;
+  }
   const base = flag === "--base" ? sizesAt(baseFile) : null;
-  if (flag === "--base" && base === null) { console.error(own`FAIL: git cannot read the base ${baseFile ?? "(none named)"}. Mend: name a revision git holds here (the workflow fetches the merge commit's parents: HEAD^1)`); return 1; }
-  const wrong = [], { fail, task } = judged(measured(roles, wrong), base, base ? capsAt(baseFile) : {});
+  if (flag === "--base" && base === null) {
+    console.error(
+      own`FAIL: git cannot read the base ${baseFile ?? "(none named)"}. Mend: name a revision git holds here (the workflow fetches the merge commit's parents: HEAD^1)`,
+    );
+    return 1;
+  }
+  const wrong = [],
+    { fail, task } = judged(measured(roles, wrong), base, base ? capsAt(baseFile) : {});
   // (each role's and file's name in a line as text alone, a pull request's to choose; #1348)
-  for (const t of task) console.log(`${opener("warning")}${logged(t)}, which fails nothing: a task to trim, which the scheduled look keeps as the issue "${DUE_TITLE}"`);
+  for (const t of task)
+    console.log(
+      `${opener("warning")}${logged(t)}, which fails nothing: a task to trim, which the scheduled look keeps as the issue "${DUE_TITLE}"`,
+    );
   for (const w of [...wrong, ...fail]) console.error(asText(`FAIL: ${w}`));
   return wrong.length || fail.length ? 1 : 0;
 }

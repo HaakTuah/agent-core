@@ -23,7 +23,14 @@ export const NULL_DEVICE = "/dev/null";
 // fsmonitor is off and its hooks are looked for where there are none; and a command that would go on into a
 // submodule, which may not be filled yet, stays in the repository (a fetch and a push are also told so on the
 // command line: git-entry.mjs).
-export const SAFE = Object.freeze(["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${NULL_DEVICE}`, "-c", "submodule.recurse=false"]);
+export const SAFE = Object.freeze([
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  `core.hooksPath=${NULL_DEVICE}`,
+  "-c",
+  "submodule.recurse=false",
+]);
 
 // An environment for git, and for a script that runs git, in a repository whose own settings are not the caller's to
 // trust (a folder may come whole from someone else): `env` with each "-c key=value" of `settings` at the end of
@@ -34,12 +41,22 @@ export const SAFE = Object.freeze(["-c", "core.fsmonitor=false", "-c", `core.hoo
 // once, in that one place, so a setting git adds to rather than replaces (a header) reaches git once. A count out of
 // its form, which git would refuse, is left out with its keys and values.
 export function guardedEnv(env = process.env, settings = SAFE) {
-  if (settings.length % 2 || settings.some((a, i) => (i % 2 === 0 ? a !== "-c" : !/^[^=\s]+=/u.test(a)))) throw new Error(own`guardedEnv takes \"-c key=value\" pairs alone, which it gives git through its environment. Mend: give it such pairs, or give git the rest as its own arguments`);
+  if (
+    settings.length % 2 ||
+    settings.some((a, i) => (i % 2 === 0 ? a !== "-c" : !/^[^=\s]+=/u.test(a)))
+  )
+    throw new Error(
+      own`guardedEnv takes \"-c key=value\" pairs alone, which it gives git through its environment. Mend: give it such pairs, or give git the rest as its own arguments`,
+    );
   const out = { ...env };
   if (out.GIT_CONFIG_COUNT !== undefined && !/^(0|[1-9][0-9]{0,5})$/u.test(out.GIT_CONFIG_COUNT)) {
-    for (const name of Object.keys(out)) if (/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/u.test(name)) delete out[name];
+    for (const name of Object.keys(out))
+      if (/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/u.test(name)) delete out[name];
   }
-  const given = settings.filter((_, i) => i % 2).map(pair => `'${pair.replaceAll("'", "'\\''")}'`).join(" ");
+  const given = settings
+    .filter((_, i) => i % 2)
+    .map((pair) => `'${pair.replaceAll("'", "'\\''")}'`)
+    .join(" ");
   const held = env.GIT_CONFIG_PARAMETERS ?? "";
   // (where the caller's are those same settings alone, as in a script a guarded one starts, they stand as they are)
   const last = held === given ? held : [held, given].filter(Boolean).join(" ");
@@ -49,11 +66,13 @@ export function guardedEnv(env = process.env, settings = SAFE) {
 
 // git's own variables that point a command at another repository, index or store than the folder it runs in finds (a
 // hook, or a shell that set them, hands them on).
-export const elsewhere = /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE)$/i;
+export const elsewhere =
+  /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE)$/i;
 
 // The variables that name a program for git to run, or a file of settings or templates beside the repository's own:
 // gitEnv drops them, and gives git's editor and pager as the values git runs nothing for.
-export const runs = /^(GIT_(EXEC_PATH|SSH|SSH_COMMAND|ASKPASS|ASK_YESNO|EXTERNAL_DIFF|PAGER|EDITOR|SEQUENCE_EDITOR|PROXY_COMMAND|CONFIG|CONFIG_SYSTEM|CONFIG_GLOBAL|TEMPLATE_DIR)|SSH_ASKPASS|PAGER|EDITOR|VISUAL)$/i;
+export const runs =
+  /^(GIT_(EXEC_PATH|SSH|SSH_COMMAND|ASKPASS|ASK_YESNO|EXTERNAL_DIFF|PAGER|EDITOR|SEQUENCE_EDITOR|PROXY_COMMAND|CONFIG|CONFIG_SYSTEM|CONFIG_GLOBAL|TEMPLATE_DIR)|SSH_ASKPASS|PAGER|EDITOR|VISUAL)$/i;
 
 // The settings git may take from a repository's own files, and from the caller's environment: none names a program
 // for git to run. A key is matched as git prints it, its section and name in lower case. Those a project's checkout
@@ -68,17 +87,33 @@ export const ALLOWED = [
   /^extensions\.[a-z]+$/,
   /^remote\..+\.(url|pushurl|fetch|push|tagopt|prune|prunetags|mirror|promisor|partialclonefilter|skipdefaultupdate|skipfetchall|gh-resolved)$/,
   /^branch\..+\.(?!mergeoptions$)[a-z][a-z0-9-]*$/,
-  /^(user|author|committer)\.(name|email)$/, /^user\.(signingkey|useconfigonly)$/, /^(commit|tag)\.gpgsign$/, /^gpg\.format$/, /^commit\.template$/,
-  /^gc\.((.+\.)?reflogexpire(unreachable)?|aggressivedepth|aggressivewindow|auto|autopacklimit|autodetach|bigpackthreshold|writecommitgraph|logexpiry|packrefs|cruftpacks|maxcruftsize|pruneexpire|worktreepruneexpire|rerereresolved|rerereunresolved)$/, /^(maintenance|color|column|i18n)\./, /^(pack|index|feature|advice|status|rerere|fetch|push|blame)\.[a-z]+$/, /^pull\.(ff|rebase)$/,
-  /^init\.defaultbranch$/, /^merge\.(ff|conflictstyle|renames|log|stat|autostash|renamelimit|directoryrenames|verbosity)$/,
-  /^diff\.(renames|algorithm|indentheuristic|mnemonicprefix|noprefix|relative|statgraphwidth|submodule|colormoved|context|interhunkcontext|renamelimit|ignoresubmodules)$/, /^diff\..+\.(xfuncname|funcname|wordregex|binary)$/, /^merge\..+\.name$/,
-  /^submodule\..+\.(url|active|branch|shallow|ignore|fetchrecursesubmodules)$/, /^submodule\.(active|recurse|fetchjobs)$/,
-  /^http\.(.+\.)?extraheader$/, /^http\.(postbuffer|version|lowspeedlimit|lowspeedtime|maxrequests)$/,
-  /^url\..+\.(insteadof|pushinsteadof)$/, /^safe\.(barerepository|directory)$/, /^credential\.interactive$/,
-  /^lfs\.(repositoryformatversion|url)$/, /^lfs\..+\.(access|locksverify)$/,
-  /^include\.path$/, /^includeif\.gitdir(\/i)?:.+\.path$/,
+  /^(user|author|committer)\.(name|email)$/,
+  /^user\.(signingkey|useconfigonly)$/,
+  /^(commit|tag)\.gpgsign$/,
+  /^gpg\.format$/,
+  /^commit\.template$/,
+  /^gc\.((.+\.)?reflogexpire(unreachable)?|aggressivedepth|aggressivewindow|auto|autopacklimit|autodetach|bigpackthreshold|writecommitgraph|logexpiry|packrefs|cruftpacks|maxcruftsize|pruneexpire|worktreepruneexpire|rerereresolved|rerereunresolved)$/,
+  /^(maintenance|color|column|i18n)\./,
+  /^(pack|index|feature|advice|status|rerere|fetch|push|blame)\.[a-z]+$/,
+  /^pull\.(ff|rebase)$/,
+  /^init\.defaultbranch$/,
+  /^merge\.(ff|conflictstyle|renames|log|stat|autostash|renamelimit|directoryrenames|verbosity)$/,
+  /^diff\.(renames|algorithm|indentheuristic|mnemonicprefix|noprefix|relative|statgraphwidth|submodule|colormoved|context|interhunkcontext|renamelimit|ignoresubmodules)$/,
+  /^diff\..+\.(xfuncname|funcname|wordregex|binary)$/,
+  /^merge\..+\.name$/,
+  /^submodule\..+\.(url|active|branch|shallow|ignore|fetchrecursesubmodules)$/,
+  /^submodule\.(active|recurse|fetchjobs)$/,
+  /^http\.(.+\.)?extraheader$/,
+  /^http\.(postbuffer|version|lowspeedlimit|lowspeedtime|maxrequests)$/,
+  /^url\..+\.(insteadof|pushinsteadof)$/,
+  /^safe\.(barerepository|directory)$/,
+  /^credential\.interactive$/,
+  /^lfs\.(repositoryformatversion|url)$/,
+  /^lfs\..+\.(access|locksverify)$/,
+  /^include\.path$/,
+  /^includeif\.gitdir(\/i)?:.+\.path$/,
 ];
-export const allowed = key => ALLOWED.some(re => re.test(key.toLowerCase()));
+export const allowed = (key) => ALLOWED.some((re) => re.test(key.toLowerCase()));
 
 // git's settings as GIT_CONFIG_PARAMETERS holds them, read as git reads them: each a quoted 'key=value', or a quoted
 // key, "=" and a quoted value, a ' written '\''; null where the text is out of that form, which git refuses too.
@@ -108,14 +143,23 @@ export function parameters(text) {
       const b = quoted();
       if (b === null) return null;
       out.push([a, b]);
-    } else out.push(a.includes("=") ? [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)] : [a, null]);
+    } else
+      out.push(
+        a.includes("=") ? [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)] : [a, null],
+      );
   }
 }
-const quote = s => `'${s.replaceAll("'", "'\\''")}'`;
+const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 
 // What gitEnv gives git besides SAFE: no transport but git's own (a remote's address "<x>::..." starts the program
 // git-remote-<x>), the local one kept to what git allows by default.
-export const TRANSPORTS = Object.freeze(["-c", "protocol.allow=never", ...["http", "https", "ssh", "git"].flatMap(t => ["-c", `protocol.${t}.allow=always`]), "-c", "protocol.file.allow=user"]);
+export const TRANSPORTS = Object.freeze([
+  "-c",
+  "protocol.allow=never",
+  ...["http", "https", "ssh", "git"].flatMap((t) => ["-c", `protocol.${t}.allow=always`]),
+  "-c",
+  "protocol.file.allow=user",
+]);
 
 // The environment every git a core script starts runs with: `env` without the variables that name a program for git
 // (runs), with the system's and the user's settings files off, git's editor and pager set to run nothing and no
@@ -125,7 +169,9 @@ export const TRANSPORTS = Object.freeze(["-c", "protocol.allow=never", ...["http
 // sign-in's header, git's variables that name a repository.
 export function gitEnv(env = process.env, settings = [...SAFE, ...TRANSPORTS]) {
   const out = {};
-  for (const [name, value] of Object.entries(env)) if (!runs.test(name) && !/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/u.test(name)) out[name] = value;
+  for (const [name, value] of Object.entries(env))
+    if (!runs.test(name) && !/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/u.test(name))
+      out[name] = value;
   if (env.GIT_CONFIG_COUNT !== undefined && /^(0|[1-9][0-9]{0,5})$/u.test(env.GIT_CONFIG_COUNT)) {
     let n = 0;
     for (let i = 0; i < Number(env.GIT_CONFIG_COUNT); i++) {
@@ -139,9 +185,18 @@ export function gitEnv(env = process.env, settings = [...SAFE, ...TRANSPORTS]) {
   }
   const held = parameters(env.GIT_CONFIG_PARAMETERS ?? "") ?? [];
   const giving = new Set(settings.filter((_, i) => i % 2));
-  const kept = held.filter(([key, value]) => allowed(key) && !giving.has(value === null ? key : `${key}=${value}`)).map(([key, value]) => quote(value === null ? key : `${key}=${value}`)).join(" ");
+  const kept = held
+    .filter(([key, value]) => allowed(key) && !giving.has(value === null ? key : `${key}=${value}`))
+    .map(([key, value]) => quote(value === null ? key : `${key}=${value}`))
+    .join(" ");
   if (kept) out.GIT_CONFIG_PARAMETERS = kept;
-  Object.assign(out, { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: NULL_DEVICE, GIT_EDITOR: ":", GIT_PAGER: "cat", GIT_TERMINAL_PROMPT: "0" });
+  Object.assign(out, {
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: NULL_DEVICE,
+    GIT_EDITOR: ":",
+    GIT_PAGER: "cat",
+    GIT_TERMINAL_PROMPT: "0",
+  });
   return guardedEnv(out, settings);
 }
 
@@ -149,10 +204,18 @@ export function gitEnv(env = process.env, settings = [...SAFE, ...TRANSPORTS]) {
 // scope "command", from a file), from what `git config --list --null --show-scope --show-origin` prints there (scope,
 // origin and "key\nvalue", each ended by a NUL): each { key, origin }.
 export function refusedSettings(listing) {
-  const parts = listing.split("\0"), out = [];
+  const parts = listing.split("\0"),
+    out = [];
   for (let i = 0; i + 2 < parts.length; i += 3) {
-    const [scope, origin, entry] = parts.slice(i, i + 3), key = entry.split("\n")[0];
-    if ((scope === "local" || scope === "worktree" || (scope === "command" && origin.startsWith("file:"))) && !allowed(key)) out.push({ key, origin: origin.replace(/^file:/u, "") });
+    const [scope, origin, entry] = parts.slice(i, i + 3),
+      key = entry.split("\n")[0];
+    if (
+      (scope === "local" ||
+        scope === "worktree" ||
+        (scope === "command" && origin.startsWith("file:"))) &&
+      !allowed(key)
+    )
+      out.push({ key, origin: origin.replace(/^file:/u, "") });
   }
   return out;
 }
@@ -164,9 +227,12 @@ export function refusedSettings(listing) {
 export function stopped(r, where, within) {
   if (r.error?.code === "ENOENT") return "";
   const whose = within ? `a submodule git may enter there (${where})` : "its repository";
-  if (r.error || r.status !== 0) return own`git was not started in ${within ?? where}: git could not read ${whose}'s own settings (${r.error ? `its listing failed: ${r.error.code ?? r.error.message}` : `it ended with ${r.status ?? r.signal}`}). Mend: mend what git says when run ${within ? `in ${where}` : "there"}, then run this again`;
+  if (r.error || r.status !== 0)
+    return own`git was not started in ${within ?? where}: git could not read ${whose}'s own settings (${r.error ? `its listing failed: ${r.error.code ?? r.error.message}` : `it ended with ${r.status ?? r.signal}`}). Mend: mend what git says when run ${within ? `in ${where}` : "there"}, then run this again`;
   const refused = refusedSettings(r.stdout);
-  return refused.length ? own`git was not started in ${within ?? where}: ${whose}'s own settings, or a file the caller's settings include, hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each ${within ? `in ${where}` : "there"} (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "";
+  return refused.length
+    ? own`git was not started in ${within ?? where}: ${whose}'s own settings, or a file the caller's settings include, hold ${refused.map((s) => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each ${within ? `in ${where}` : "there"} (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core`
+    : "";
 }
 
 // The guard of a script's whole process, at its start: none of git's variables that point it elsewhere, and its

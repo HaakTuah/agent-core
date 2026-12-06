@@ -10,7 +10,10 @@ import { ownText } from "./own-read.mjs";
 // The handlers for workflow-run.mjs's `uses`, by action: `git(cwd, ...args)` runs git, `say(text)` prints a line, and
 // `tmp` is the check's scratch folder.
 export function standIns({ git, say, tmp }) {
-  return new Proxy({ "actions/checkout": checkout(git, tmp), "actions/setup-node": setupNode(say) }, { get: (known, action) => known[action] ?? (() => false) });
+  return new Proxy(
+    { "actions/checkout": checkout(git, tmp), "actions/setup-node": setupNode(say) },
+    { get: (known, action) => known[action] ?? (() => false) },
+  );
 }
 
 // The commit a ref names in a job's clone, as actions/checkout reads it: a full commit's id, or a ref written whole
@@ -18,17 +21,27 @@ export function standIns({ git, say, tmp }) {
 // any other name a branch of the origin.
 function commitOf(git, ws, ref) {
   if (/^[0-9a-f]{40}$/iu.test(ref)) return ref;
-  if (ref.startsWith("refs/")) { git(ws, "fetch", "-q", "origin", ref); return git(ws, "rev-parse", "FETCH_HEAD"); }
+  if (ref.startsWith("refs/")) {
+    git(ws, "fetch", "-q", "origin", ref);
+    return git(ws, "rev-parse", "FETCH_HEAD");
+  }
   return git(ws, "rev-parse", `origin/${ref}`);
 }
 
 // The stand-in for actions/checkout: the job's own checkout is the scratch clone; the core is fetched from its address.
 function checkout(git, tmp) {
   return (w, ws) => {
-    if (!w.repository) { if (w.ref) git(ws, "checkout", "-q", "--detach", commitOf(git, ws, w.ref)); return; }
-    if (w.repository.toLowerCase() !== CORE.toLowerCase()) throw new Error(`a checkout of another repository than the core: ${w.repository}`);
+    if (!w.repository) {
+      if (w.ref) git(ws, "checkout", "-q", "--detach", commitOf(git, ws, w.ref));
+      return;
+    }
+    if (w.repository.toLowerCase() !== CORE.toLowerCase())
+      throw new Error(`a checkout of another repository than the core: ${w.repository}`);
     const to = path.resolve(ws, w.path || ".");
-    if (to === ws || !to.startsWith(ws + path.sep)) throw new Error(`a checkout into ${w.path || "."}, which is not a folder inside the job's own`);
+    if (to === ws || !to.startsWith(ws + path.sep))
+      throw new Error(
+        `a checkout into ${w.path || "."}, which is not a folder inside the job's own`,
+      );
     git(tmp, "clone", "-q", "--no-checkout", `https://github.com/${CORE}`, to);
     git(to, "checkout", "-q", "--detach", w.ref || "main");
   };
@@ -39,14 +52,17 @@ function checkout(git, tmp) {
 function asked(w, ws) {
   if (w["node-version"]) return String(w["node-version"]).trim().replace(/^v/u, "");
   if (!w["node-version-file"]) return "";
-  return (ownText(path.join(ws, w["node-version-file"]), { root: ws }) ?? "").trim().split(/\s/u)[0].replace(/^v/u, "");
+  return (ownText(path.join(ws, w["node-version-file"]), { root: ws }) ?? "")
+    .trim()
+    .split(/\s/u)[0]
+    .replace(/^v/u, "");
 }
 
 // Whether the machine's Node, `have` (its version without "v"), is the one `want` names: each part it names the same
 // (22, 22.x and 22.11.0 name parts), "*" or "x" any; null where `want` is no version (lts/*, latest), which this cannot tell.
 export function sameNode(want, have) {
   const parts = want.split(".");
-  if (!parts.every(p => /^(\d+|x|\*)$/u.test(p))) return null;
+  if (!parts.every((p) => /^(\d+|x|\*)$/u.test(p))) return null;
   const mine = have.split(".");
   return parts.every((p, i) => p === "x" || p === "*" || p === mine[i]);
 }
@@ -56,11 +72,18 @@ export function sameNode(want, have) {
 function setupNode(say) {
   const told = new Set();
   return (w, ws) => {
-    const want = asked(w, ws), have = process.versions.node;
+    const want = asked(w, ws),
+      have = process.versions.node;
     if (!want || told.has(want)) return;
     told.add(want);
     const same = sameNode(want, have);
-    if (same === false) say(`note a step asks Node ${want} (actions/setup-node), and this machine runs Node ${have}, under which its steps run here: a verdict may differ from the host's for that alone`);
-    if (same === null) say(`note a step asks Node ${want} (actions/setup-node), which this check cannot match against this machine's Node ${have}, under which its steps run here: a verdict may differ from the host's for that alone`);
+    if (same === false)
+      say(
+        `note a step asks Node ${want} (actions/setup-node), and this machine runs Node ${have}, under which its steps run here: a verdict may differ from the host's for that alone`,
+      );
+    if (same === null)
+      say(
+        `note a step asks Node ${want} (actions/setup-node), which this check cannot match against this machine's Node ${have}, under which its steps run here: a verdict may differ from the host's for that alone`,
+      );
   };
 }

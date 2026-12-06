@@ -3,4 +3,8 @@
 import { COST } from "../step-checks.mjs";
 import { named } from "../mutation-tools.mjs";
 
-export default { lead: "23 November 2026, the mutation tool named from the core's list", cost: COST.line, check: named };
+export default {
+  lead: "23 November 2026, the mutation tool named from the core's list",
+  cost: COST.line,
+  check: named,
+};

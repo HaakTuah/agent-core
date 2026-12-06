@@ -4,4 +4,9 @@ import { COST } from "../step-checks.mjs";
 import { lineBreaksMended } from "../step-checks-workflow-text.mjs";
 import { writeBreaks } from "../step-writers.mjs";
 
-export default { lead: "20 November 2026, no workflow holds a line break the YAML package does not read", cost: COST.workflow, check: lineBreaksMended, write: writeBreaks };
+export default {
+  lead: "20 November 2026, no workflow holds a line break the YAML package does not read",
+  cost: COST.workflow,
+  check: lineBreaksMended,
+  write: writeBreaks,
+};

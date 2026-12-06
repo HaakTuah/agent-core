@@ -21,7 +21,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { logged, loggedAlone, loggedCause, markers, noSignInWhole, unmarked, unmarkedEnd, visible } from "./guards.mjs";
+import {
+  logged,
+  loggedAlone,
+  loggedCause,
+  markers,
+  noSignInWhole,
+  unmarked,
+  unmarkedEnd,
+  visible,
+} from "./guards.mjs";
 import { fields, isFile, markOf, own, ownMendOf } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 
@@ -37,7 +46,8 @@ const SAID = /^\S+\s+\S/u;
  *  which only a value the check put in after its "Mend: " can bring, since then the check's own words cannot be told
  *  from a project's text, as a line with no mark that holds two markers gives none. The printer and mendOf read the
  *  field through it alone. */
-export const asField = mend => (mend === null || mend === undefined || markers(mend).length ? null : mend);
+export const asField = (mend) =>
+  mend === null || mend === undefined || markers(mend).length ? null : mend;
 /** The mend a line says. Under the printer (a mark given: own-mend.mjs), the check's own field alone (asField): the last mend the
  *  line holds between two marks, or else the mend of a text the tag `own` wrote whose whole last line the line ends with
  *  (own-mend.mjs, ownMendOf); null where it holds
@@ -46,27 +56,32 @@ export const asField = mend => (mend === null || mend === undefined || markers(m
  *  case, spacing or written form, a word of its own), read where that one is the check's; null where it holds none or
  *  more than one, since then the check's own cannot be told from a project's text the line shows. */
 export function mendOf(line) {
-  const text = String(line ?? ""), mark = markOf();
+  const text = String(line ?? ""),
+    mark = markOf();
   if (mark) return asField(fields(text, mark).mends.at(-1) ?? ownMendOf(text));
   const found = markers(text);
-  return found.length === 1 && text.startsWith(MEND, found[0][0]) ? text.slice(found[0][0] + MEND.length) : null;
+  return found.length === 1 && text.startsWith(MEND, found[0][0])
+    ? text.slice(found[0][0] + MEND.length)
+    : null;
 }
 /** Whether a message says its own mend, as mendOf reads it, of at least two words: what a check asks before it adds its
  *  own to a message it caught. */
-export const saysMend = text => SAID.test(mendOf(text) ?? "");
+export const saysMend = (text) => SAID.test(mendOf(text) ?? "");
 /** A project's text, or a pull request's, as a failure's line shows it: on one line, as logged() prints it to a log,
  *  and holding no marker, nor a "mend" at its end, or one written right to left at its start, that the check's own
  *  colon beside it would make one (guards.mjs, unmarkedEnd), so the line's one mend is the check's. */
-export const asShown = text => unmarkedEnd(logged(text));
+export const asShown = (text) => unmarkedEnd(logged(text));
 /** A failure line with each control and format character it holds as an escape (guards.mjs, visible), so what it shows
  *  is what it holds, and, where it holds more than one marker, each quoted (unmarked) and a mend of its own naming the
  *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. */
 /** Whether a line is a failure's that holds more than one mend's marker, which defused() quotes. */
-export const holdsMarkers = line => FAILURE.test(String(line)) && markers(visible(String(line))).length >= 2;
+export const holdsMarkers = (line) =>
+  FAILURE.test(String(line)) && markers(visible(String(line))).length >= 2;
 export function defused(line, script = "the script that printed it") {
   const said = String(line);
   if (!FAILURE.test(said)) return said;
-  const end = said.endsWith("\r") ? "\r" : "", text = visible(said.slice(0, said.length - end.length)) + end; // (a line's end kept as it came)
+  const end = said.endsWith("\r") ? "\r" : "",
+    text = visible(said.slice(0, said.length - end.length)) + end; // (a line's end kept as it came)
   if (!holdsMarkers(said)) return text;
   return own`${unmarked(text)}. Mend: find this failure by its words in ${script} and do what its own mend there says; the line shows a project's text that holds a mend's marker, quoted here as text alone, so its own mend cannot be told from it`;
 }
@@ -74,31 +89,42 @@ export function defused(line, script = "the script that printed it") {
 /** A failure's text said as a note, which fails nothing: the check's own marker, the last ". Mend: " (a project's text
  *  in it shown unmarked, as asShown writes it), written ". To mend: ", so the note reads as no failure's mend. */
 export function asNote(text) {
-  const said = String(text), at = said.lastIndexOf(`. ${MEND}`);
+  const said = String(text),
+    at = said.lastIndexOf(`. ${MEND}`);
   return at < 0 ? said : `${said.slice(0, at)}. To mend: ${said.slice(at + 2 + MEND.length)}`;
 }
 
 // The failures in a check's output (its stdout and stderr as one text), one line each.
 export function failures(output) {
-  return String(output ?? "").split(/\r?\n/u).filter(line => FAILURE.test(line));
+  return String(output ?? "")
+    .split(/\r?\n/u)
+    .filter((line) => FAILURE.test(line));
 }
 
 // The failures that do not say their mend: an empty list where each does.
 export function unmended(output) {
-  return failures(output).filter(line => !SAID.test(mendOf(line) ?? ""));
+  return failures(output).filter((line) => !SAID.test(mendOf(line) ?? ""));
 }
 
 // Each script a mend names to run (`node <path>`, the path written out, not a placeholder) whose file is not there from
 // the folder `from`: "<path> (in: <the failure>)" each. A path the same line tests for first (`[ -f <path> ]`) is
 // there or not by design, as the guarded install is, and is not read. A path may be relative, absolute or in quotes (#1488).
-const RUN = /\bnode\s+["'`]?((?:\/|[A-Za-z]:\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|sh))(?=$|[\s`'"),;:]|\.(?:\s|$))/gu;
-const mends = output => failures(output).filter(line => mendOf(line) !== null).map(line => [line, mendOf(line)]);
+const RUN =
+  /\bnode\s+["'`]?((?:\/|[A-Za-z]:\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|sh))(?=$|[\s`'"),;:]|\.(?:\s|$))/gu;
+const mends = (output) =>
+  failures(output)
+    .filter((line) => mendOf(line) !== null)
+    .map((line) => [line, mendOf(line)]);
 export function missing(output, from) {
   const gone = [];
   for (const [line, mend] of mends(output)) {
     for (const run of mend.matchAll(RUN)) {
       const file = run[1];
-      if (mend.slice(0, run.index).includes(`-f ${file}`) || fs.existsSync(path.resolve(from, file))) continue;
+      if (
+        mend.slice(0, run.index).includes(`-f ${file}`) ||
+        fs.existsSync(path.resolve(from, file))
+      )
+        continue;
       gone.push(`${file} (in: ${noSignInWhole(line).slice(0, 200)})`);
     }
   }
@@ -115,7 +141,11 @@ export function mended(output, { from } = {}) {
   let folder = from;
   if (folder === undefined) {
     if (!mends(output).some(([, mend]) => [...mend.matchAll(RUN)].length)) return true;
-    try { folder = process.cwd(); } catch { return false; }
+    try {
+      folder = process.cwd();
+    } catch {
+      return false;
+    }
   }
   return missing(output, folder).length === 0;
 }
@@ -131,9 +161,18 @@ export function unknown(script, error) {
   const said = String(error instanceof Error ? error.message || error.name : error);
   if (mended(said)) return loggedAlone(said);
   const [first, ...rest] = said.split(/\r?\n/u);
-  const stack = error instanceof Error && typeof error.stack === "string" ? error.stack.split(/\r?\n/u).filter(l => /^\s+at /u.test(l)).slice(0, 5) : [];
-  return [own`FAIL: ${script} stopped on an error it does not know: ${loggedCause(first.trim()) || "(no message)"}. Mend: run it again; if it fails the same way, file a bug with this line.`,
-    ...rest.map(l => `  ${logged(l)}`), ...stack.map(l => `  ${logged(l.trim())}`)].join("\n");
+  const stack =
+    error instanceof Error && typeof error.stack === "string"
+      ? error.stack
+          .split(/\r?\n/u)
+          .filter((l) => /^\s+at /u.test(l))
+          .slice(0, 5)
+      : [];
+  return [
+    own`FAIL: ${script} stopped on an error it does not know: ${loggedCause(first.trim()) || "(no message)"}. Mend: run it again; if it fails the same way, file a bug with this line.`,
+    ...rest.map((l) => `  ${logged(l)}`),
+    ...stack.map((l) => `  ${logged(l.trim())}`),
+  ].join("\n");
 }
 
 // A script as a mend names it: its path from the folder it runs in ("core/scripts/x.mjs" in a project, "scripts/x.mjs"
@@ -141,7 +180,9 @@ export function unknown(script, error) {
 export function named(url) {
   const file = fileURLToPath(url);
   const rel = path.relative(process.cwd(), file);
-  return (rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel) ? rel : file).replace(/\\/gu, "/");
+  return (
+    rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel) ? rel : file
+  ).replace(/\\/gu, "/");
 }
 
 // A check's entry: whether its file was started by itself (as started() of started.mjs says), and, where it was, an
@@ -160,11 +201,23 @@ export function guard(url) {
   for (const stream of [process.stdout, process.stderr]) {
     if (markOf() && !isFile(stream.fd)) continue;
     const write = stream.write.bind(stream);
-    stream.write = (chunk, ...rest) => write(typeof chunk === "string" || Buffer.isBuffer(chunk)
-      ? String(chunk).split("\n").map(l => defused(l, script)).join("\n") : chunk, ...rest);
+    stream.write = (chunk, ...rest) =>
+      write(
+        typeof chunk === "string" || Buffer.isBuffer(chunk)
+          ? String(chunk)
+              .split("\n")
+              .map((l) => defused(l, script))
+              .join("\n")
+          : chunk,
+        ...rest,
+      );
   }
-  const stop = error => {
-    try { process.stderr.write(`${unknown(script, error)}\n`); } catch { /* the line cannot be written: the exit code still says it */ }
+  const stop = (error) => {
+    try {
+      process.stderr.write(`${unknown(script, error)}\n`);
+    } catch {
+      /* the line cannot be written: the exit code still says it */
+    }
     process.exit(1);
   };
   process.on("uncaughtException", stop);
