@@ -554,24 +554,29 @@ function pushesIn(words, near, vars) {
     if (GIT_PUSH.test(words[i]) || foundRun(words, heads, i) || (!git && scriptPushes(words, i, at, subs, near))) return true;
     if (!(git || filledHead(words, heads, i)) || i < end) continue;
     const opts = optionsOf(words, i + 1);
-    if (nextPushes(git, heads[i] === i, opts.next) || filledPushes(git ? "git" : words[i], opts.next, vars)) return true;
+    if (nextPushes(git, heads[i] === i, opts.next) || filledPushes(git ? "git" : words[i], opts.named && !git ? "$" : opts.next, vars)) return true;
     end = opts.end;
   }
   return false;
 }
 // (whether the command word after git pushes: a push word, or, where git starts a command, any word but git's own)
 const nextPushes = (git, head, next) => PUSHES.has(next) || (git && head && next !== undefined && !OWN.has(next));
-// (a git, or a command word the shell fills, whose next word the shell fills too, read by what the command's own
-// assignments may give them (varsOf): one that may be git before one that may be a push word, or, where the command
-// word is git by its value, before one that may be an alias, any word but git's own. A fill no plain assignment in
-// the command gives (one from the shell's start-up, `read`, `for`, a substitution, a name a word gives bare) may be
-// any word, so `PY=python3; "$PY" "$f"` is no push, and `"$PY" "$f"` with nothing setting PY may be one (#2152))
+// (a git, or a command word the shell fills, read with its next word by what the command's own assignments may give
+// them (varsOf): one that may be git before one that may be a push word, or, where the command word may be git by its
+// value or is a fill no assignment gives, before one that may be an alias, any word but git's own, written out
+// (`G=git; $G p`) or filled; a command word alone that the command's assignments give a push (`L='git push'; $L`;
+// one `read` fills from what the command makes: readsBack). A
+// fill set by `read`, `for`, a substitution or a name a word gives bare may be any word; one nothing in the command
+// sets is the shell's own from its start-up (STARTED), which no command before it set, so `"$PY" "$f"` with nothing
+// setting PY is no push, and neither is `PY=python3; "$PY" "$f"` (#2152))
 function filledPushes(cmd, next, vars) {
-  if (next === undefined || !/[$`]/u.test(next)) return false;
-  const cmds = isGit(cmd) ? ["git"] : valuesOf(cmd, vars), nexts = valuesOf(next, vars);
-  const git = cmds !== null && cmds.some(v => isGit(firstOf(v)));
-  if (cmds !== null && !git && !cmds.some(v => mayBeGit(firstOf(v)))) return false;
-  return nexts === null || nexts.some(v => !/\S/u.test(v) || PUSH_WORD.test(v) || nextPushes(git, true, firstOf(v)));
+  if (isGit(cmd) && !/[$`]/u.test(next ?? "$")) return false;
+  const cmds = isGit(cmd) ? ["git"] : valuesOf(cmd, vars);
+  if (next === undefined) return cmds !== null && cmds.some(v => PUSH_WORD.test(v) || (mayBeGit(firstOf(v)) && nextPushes(true, true, v.trim().split(/\s+/u)[1])));
+  const git = cmds === null || cmds.some(v => isGit(firstOf(v)));
+  if (!git && !cmds.some(v => mayBeGit(firstOf(v)))) return false;
+  const nexts = /[$`]/u.test(next) ? valuesOf(next, vars) : [next];
+  return nexts === null || nexts.some(v => v !== STARTED[0] && (!/\S/u.test(v) || PUSH_WORD.test(v) || nextPushes(git, true, firstOf(v))));
 }
 const firstOf = v => v.trim().split(/\s+/u)[0];
 // (what each fill in a word may give, as varsOf reads the command's assignments: every word it may make, or null
@@ -595,7 +600,7 @@ function valuesOf(w, vars) {
 // (what a command's variables may hold: each name's values, as its plain assignments in the command give them, before
 // a command (`G=git`) or to `export`, `declare` and their like, all of them, wherever they stand; a name set by `+=`,
 // to a value the shell fills, through a name reference (`declare -n`), by a parameter's operation (`${P:=…}`,
-// `${!P}`) or given as a word of its own (`read P`, `for P in …`, `printf -v P`) may hold any; and any may hold any
+// `${!P}`) or given as a word of its own (`read P`, `for P in …`, `printf -v P`, `printf -vP`) may hold any; and any may hold any
 // where the command sets IFS or runs `eval` or a sourced script, which may set them where the hook cannot see)
 const SET_NAME = /^([A-Za-z_]\w*)(\+?)=([^]*)$/su, BARE = /^[A-Za-z_]\w*$/u, OPERATED = /\$\{[#!]?([A-Za-z_]\w*)(?![\w}])/gu;
 function varsOf(parts) {
@@ -603,28 +608,46 @@ function varsOf(parts) {
   for (const words of parts) {
     const heads = headsOf(words), named = NAMEREFS.has(words[heads.find(h => h >= 0)]) && words.some(w => /^-[A-Za-z]*n/u.test(w));
     if (words.some((w, i) => /^IFS\+?=/u.test(w) || (heads[i] === i && (w === "eval" || SOURCES.has(w))))) return null;
-    for (const w of words) {
-      const set = SET_NAME.exec(w);
+    for (const [i, w] of words.entries()) {
+      const set = SET_NAME.exec(w), into = /^-v([A-Za-z_]\w*)$/u.exec(w)?.[1];
       for (const [, name] of w.matchAll(OPERATED)) unknown.add(name);
-      if (BARE.test(w)) unknown.add(w);
+      if (into !== undefined && heads[i] >= 0 && READERS.has(nameOf(words[heads[i]]))) unknown.add(into);
+      else if (BARE.test(w)) unknown.add(w);
       else if (set && (named || set[2] || /[$`]/u.test(set[3]))) unknown.add(set[1]);
       else if (set) known.set(set[1], [...known.get(set[1]) ?? [], set[3]]);
     }
   }
   return { known, unknown };
 }
-// (whether a part after a substitution closes, where that substitution is a command's word (`$(…) …`), has as its next
-// word one that may push: another substitution, or a fill valuesOf reads as one that may; `open` holds, for each
-// substitution a part opens, whether it stands where a command's word does)
+// (whether a part after a substitution closes, where that substitution is a command's word (`$(…) …`), may push: the
+// substitution alone, which may print any command, or, as the substitution may print git, a next word that may push
+// or be an alias, any but git's own, written out or a fill valuesOf reads, or options that set an alias or a
+// repository of their own (`-c alias.…`); where the part goes on from the
+// substitution with no blank (`$(npm bin)/eslint`), only a push word or a fill as its next word; `open` holds, for
+// each substitution a part opens, whether it stands where a command's word does)
 function substitutedPush(words, open, vars) {
   let push = false;
   if (words.after) {
-    const next = optionsOf(words, 0).next, was = open.pop() === true;
-    const nexts = next === "$" ? null : next !== undefined && /[$`]/u.test(next) ? valuesOf(next, vars) : [];
-    push = was && (nexts === null || nexts.some(v => !/\S/u.test(v) || PUSH_WORD.test(v)));
+    const { next, named } = optionsOf(words, 0), sub = open.pop(), glued = words.glued && words.length > 0;
+    const printed = printedBy(sub?.inner ?? []), git = printed === null || printed.some(v => mayBeGit(firstOf(v)));
+    const nexts = next === "$" ? null : next === undefined ? [] : /[$`]/u.test(next) ? valuesOf(next, vars) : glued ? [] : [next];
+    push = sub?.command === true && ((!glued && (next === undefined || (git && named !== null))) || nexts === null
+      || nexts.some(v => !/\S/u.test(v) || PUSH_WORD.test(v) || (git && !glued && !OWN.has(firstOf(v)))));
   }
-  if (words.opens) open.push(!words.after && words.at(-1) === "$" && headsOf(words).at(-1) === words.length - 1);
+  if (open.length) open.at(-1).inner.push(words);
+  if (words.opens) open.push({ command: !words.after && words.at(-1) === "$" && headsOf(words).at(-1) === words.length - 1, inner: [] });
   return push;
+}
+// (what a substitution of one plain command prints, where the hook knows it: echo's or a plain printf's words, or a
+// program's path from `which`, `command -v` or `type -P`; null for any other, which may print any)
+function printedBy(inner) {
+  const words = inner.length === 1 ? inner[0] : [];
+  if (!words.length || words.built?.size || words.some(w => /[$`\\%*?[{]/u.test(w))) return null;
+  const head = words[0], rest = words.slice(1);
+  if (head === "echo") return [rest.filter((w, i) => !(i === 0 && /^-[neE]+$/u.test(w))).join(" ")];
+  if (head === "printf" && rest.length === 1) return rest;
+  const looked = head === "which" || (["command", "type"].includes(head) && /^-[vVpP]$/u.test(rest[0] ?? ""));
+  return looked && rest.length >= 1 ? [rest.at(-1)] : null;
 }
 // (a path a find or an fd finds, run as the command its option runs (`-exec {} …`, `-x {} …`): any program the search
 // may find, git's push program among them, its name a pattern the hook does not match against the disk (#2152))
@@ -1483,17 +1506,22 @@ function printedAt(outside, parts) {
   return !given.some(w => isGit(w) || BRACES.test(w) || files.some(t => w.includes(t.slice(t.lastIndexOf("/") + 1))));
 }
 // (the files a command's parts write by a redirection, another output (as keptOut reads one) and /dev/null aside, a
-// target the part does not hold read as none written out, save a descriptor `&` cuts into the part after (`2>&1`,
-// cutDup); and its other words, a file a redirection reads among them (`node < x.js`, `<>`), a here-document's or
-// here-string's word and any other redirection with its target left out)
+// target the part does not hold read in the part after where a cut is the redirection's own (`2>&1`, cutDup; `>|`),
+// and each file `tee` names; and its other words, a file a redirection reads among them (`node < x.js`, `<>`), a
+// here-document's or here-string's word and any other redirection with its target left out)
 function writesOf(parts) {
   const out = [], given = [];
   for (const p of parts) {
+    const heads = headsOf(p);
     for (let k = 0; k < p.length; k++) {
       const r = redirectOf(p, k);
-      if (!r) { given.push(p[k]); continue; }
-      const written = aloneAt(p, k, r) ? p[++k] : p[k].slice(r[0].length), dup = written === undefined && cutDup(p);
-      const target = (dup ? p.then[0] : written) ?? "";
+      if (!r) {
+        given.push(p[k]);
+        if (heads[k] >= 0 && heads[k] < k && nameOf(p[heads[k]]) === "tee" && !p[k].startsWith("-") && !DEVICES.test(p[k])) out.push(p[k]);
+        continue;
+      }
+      const written = aloneAt(p, k, r) ? p[++k] : p[k].slice(r[0].length), later = written === undefined && p.then?.before === p, dup = later && cutDup(p);
+      const target = (later ? p.then[0] : written) ?? "";
       if (/^\d*<>?$/u.test(r[0])) given.push(target);
       if (!INPUT.test(r[0]) && !another(target, dup || DUPS.test(r[0]))) out.push(target);
     }
@@ -1528,7 +1556,7 @@ function piecesOf(command, continued) {
   return pieces;
 }
 // (a command's parts, each told whether it follows the close of a substitution, `$(…)` or a backtick's, that stood where
-// git could, and what filledOf finds in it; one cut at the `&` or `|` of a redirection (`>&`, `<&`, `&>`, `>|`) is
+// git could, and whether its first word goes on from it with no blank (`glued`), and what filledOf finds in it; one cut at the `&` or `|` of a redirection (`>&`, `<&`, `&>`, `>|`) is
 // given the next as `then`, its words read on by givenAt, and told whether that cut duplicates or closes an output
 // (`dups`: `>&`, `<&`, a `>` or `<` no other stands before), where alone its first word may name one; a sign a backslash
 // escapes is a word's text, and its cut a command's)
@@ -1547,7 +1575,7 @@ function partsOf(command, continued) {
   const pieces = piecesOf(command, continued), parts = [], opened = [];
   let after = false, tick = null;
   for (let k = 0; k < pieces.length; k += 2) {
-    const sep = pieces[k + 1], words = Object.assign(wordsOf(pieces[k]), { after, defines: false, cut: sep });
+    const sep = pieces[k + 1], words = Object.assign(wordsOf(pieces[k]), { after, glued: after && /^[^\s"']/u.test(pieces[k]), defines: false, cut: sep });
     const { said, ends, filled } = filledOf(words, /\S$/u.test(pieces[k]));
     words.opens = sep === "`" ? tick === null : sep === "(" && pieces[k].endsWith("$");
     words.filled = said ?? (filled && words.opens ? FILLED : null);
@@ -1599,32 +1627,77 @@ function commitRead(text, away, at, top, folders) {
   if (window !== undefined) return { named: window, places: got.places, pushed: true };
   return { named, places: got.places, pushes: pushesOf(parts), edits: Boolean(got.edits), signs: Boolean(got.signs) };
 }
-// (whether a command pushes (pushesAll), or may as text it makes says: a shell or an interpreter that runs its input
-// (`| sh`, `bash -s`, `python3 -`) or a file the command writes, in a command that commits or holds a push word in
-// some reading of a word, a commit's message among them, which it may read back (`git log -1 --format=%B | sh`))
-const RUNS_INPUT = /^(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|busybox|python[\d.]*|node|nodejs|perl|ruby|php|lua|tclsh|deno|bun|pwsh|powershell)$/u;
+// (whether a command pushes (pushesAll), or may as text it makes says, in a command that commits, a commit's message
+// among that text (`git log -1 --format=%B | sh`): a program that runs text (RUNS_INPUT) and takes it from what the
+// command makes (runsMade), a file the command writes run as a command (`./x.sh`), or a name `read` or `mapfile` fills
+// from a pipe or a file the command makes, run as a command's word (`while read l; do $l; done`))
+const RUNS_INPUT = /^(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|ash|hush|csh|tcsh|busybox|python[\d.]*|node|nodejs|perl|ruby|php|lua|tclsh|deno|bun|pwsh|powershell|[gmn]?awk|g?sed)$/u;
 const pushesOf = parts => pushesAll(parts) || readsBack(parts) || parts.some(hostCommits);
+const STDIN = /^(?:-|\/dev\/stdin|\/dev\/fd\/0|\/proc\/self\/fd\/0)$/u, placed = t => path.posix.normalize(t);
 function readsBack(parts) {
   if (!parts.some(words => words.some(w => w.includes("commit")) && gitsOf(words).some(o => o.next === "commit"))) return false;
-  const files = new Set(writesOf(parts).files);
-  return parts.some(words => {
-    const heads = headsOf(words);
-    return words.some((w, i) => {
-      if (heads[i] !== i || !RUNS_INPUT.test(nameOf(w))) return false;
-      let given = false;
-      for (let k = i + 1; k < words.length; k++) {
-        const r = redirectOf(words, k);
-        if (r) {
-          const to = aloneAt(words, k, r) ? words[++k] : words[k].slice(r[0].length);
-          if (/^0?<$/u.test(r[0])) { if (files.has(to)) return true; given = true; }
-          continue;
-        }
-        if (words[k] === "-" || files.has(words[k])) return true;
-        if (!words[k].startsWith("-") || /^-[A-Za-z]*[ceE]/u.test(words[k])) return false;
-      }
-      return !given;
-    });
+  const files = new Set(writesOf(parts).files.filter(Boolean).map(placed)), wrote = t => t !== "" && files.has(placed(t));
+  const made = t => STDIN.test(t) || wrote(t) || t === "<" || t === ">";
+  const fedIn = parts.some(p => p.some((w, k) => { const r = redirectOf(p, k); return Boolean(r) && /^0?<$/u.test(r[0]) && made((aloneAt(p, k, r) ? p[k + 1] : w.slice(r[0].length)) ?? ""); }));
+  const fed = new Set();
+  return parts.some((words, n) => {
+    const heads = headsOf(words), piped = parts[n - 1]?.cut === "|" && parts[n - 1].then !== words;
+    const looked = i => i >= 2 && /^-[vV]$/u.test(words[i - 1]) && nameOf(words[i - 2]) === "command";
+    const read = words.findIndex((w, i) => heads[i] === i && /^(?:read|mapfile|readarray)$/u.test(w));
+    if (read >= 0 && (piped || fedIn)) for (const w of words.slice(read + 1)) if (BARE.test(w)) fed.add(w);
+    const runsFed = (w, i) => (heads[i] === i || words[i - 1] === "eval") && fed.has(/^\$\{?([A-Za-z_]\w*)/u.exec(w)?.[1]);
+    return words.some((w, i) => runsFed(w, i) || (heads[i] === i && !looked(i) && (wrote(w) || (RUNS_INPUT.test(nameOf(w)) && runsMade(words, i, piped, made)))));
   });
+}
+// (whether the program at `i` runs text the command makes (`made`): its input, where a pipe gives it (`piped`), a
+// redirection gives what the command makes, or none names a file, read where it takes no script or one given inline
+// (`-c`, `-e`); a script file it makes, `-`, /dev/stdin and their like, or a process substitution. A shell's only
+// script option is `-c`, `-o` taking a name (`bash -euo pipefail` runs its input), and `-s` reads its input;
+// `busybox` runs the program its next word names; awk and sed are read by textRuns)
+const SHELL_LIKE = /^(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|ash|hush|csh|tcsh)$/u;
+function runsMade(words, i, piped, made) {
+  let name = nameOf(words[i]), k = i + 1;
+  if (name === "busybox") [name, k] = [nameOf(words[k] ?? ""), k + 1];
+  if (!RUNS_INPUT.test(name) || name === "busybox") return false;
+  const kind = SHELL_LIKE.test(name) ? "shell" : /awk$/u.test(name) ? "awk" : /sed$/u.test(name) ? "sed" : "other";
+  if (kind !== "shell" && kind !== "other") return textRuns(words, k, kind, made);
+  let input = piped, redirected = false, inline = false, stdin = false;
+  for (; k < words.length; k++) {
+    const r = redirectOf(words, k), w = words[k];
+    if (r) {
+      const to = aloneAt(words, k, r) ? words[++k] : w.slice(r[0].length);
+      if (to === undefined && words.cut === "(") return true;
+      if (/^0?<$/u.test(r[0])) [input, redirected] = [made(to), true];
+      continue;
+    }
+    if (kind === "shell" && /^(?:[-+][A-Za-z]*[oO]|--rcfile|--init-file)$/u.test(w)) { k++; continue; }
+    if (w === "--") { if (k + 1 < words.length && !stdin) return made(words[k + 1]); break; }
+    if (kind === "shell" ? /^[-+][A-Za-z]*c/u.test(w) : /^(?:-[A-Za-z]*[ceE]|--(?:eval|print))(?:=|$)|^-[A-Za-z]*[ceE]./u.test(w) || (name === "php" && /^-[A-Za-z]*r/u.test(w))) {
+      inline = true;
+      break;
+    }
+    if (kind === "shell" && /^-[A-Za-z]*s/u.test(w)) stdin = true;
+    if (/^[-+]./u.test(w)) continue;
+    if (!stdin) return made(w);
+    break;
+  }
+  return input || (!inline && !redirected);
+}
+// (whether awk's or sed's script, given or in a file the command makes, runs text: awk only by `system` or a pipe,
+// sed only by its `e`, a command or a substitution's flag; `-f` names a file, `-e` and `--expression` give a sed's
+// script, `-v` and `-F` an awk's value, and the first other word is the script where no option gave one)
+const AWK_RUNS = /system|\|/u;
+const SED_RUNS = /(?:^|[;{}\n])\s*(?:[\d$]+|\/(?:\\.|[^/\n])*\/)?(?:,(?:[\d$]+|\/(?:\\.|[^/\n])*\/))?\s*!?\s*e(?:\s|;|\}|$)|(?:^|[;{}\n])\s*s([^\\\n])(?:\\.|(?!\1)[^\n])*\1(?:\\.|(?!\1)[^\n])*\1[gpIiMmw\d]*e/u;
+function textRuns(words, k, kind, made) {
+  const runs = kind === "awk" ? AWK_RUNS : SED_RUNS;
+  for (let given = false; k < words.length; k++) {
+    const w = words[k], long = /^--(expression|file)(?:=(.*))?$/su.exec(w), short = /^-[A-Za-z]*?([efvF])(.*)$/su.exec(w);
+    const opt = long ? long[1][0] : short?.[1], value = long ? long[2] ?? words[++k] : short ? short[2] || words[++k] : undefined;
+    if (opt === "f") { if (made(value ?? "")) return true; given = true; }
+    else if (opt === "e" && kind === "sed") { if (runs.test(value ?? "")) return true; given = true; }
+    else if (opt === undefined && !redirectOf(words, k) && !w.startsWith("-") && !given) return runs.test(w);
+  }
+  return false;
 }
 // (whether each commit's message a here-document gives (messageAt) is read as `-m`'s text is (readMessages): where the
 // command is read at the top and every part of it is plain as unplainOf reads it (a git, `tail`, `grep`), each file
