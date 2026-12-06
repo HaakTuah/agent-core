@@ -1,0 +1,255 @@
+From 915bba16035b308829898fbca83c4c709c15db46 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:27:44 +0000
+Subject: [PATCH] Measure 9 counts what Grep and a recursive grep read; the
+ decision rule's numbers held by hand-worked tests (Fixes #2138)
+
+openedIn now counts the file or folder Claude Code's Grep searches (its path, else
+the folder it ran in) and each folder a shell's recursive grep (grep -r/-R, rg,
+git grep) names, expanded to the copy's paths at its start, a glob, type or
+--include that keeps no .md file keeping no rule file; Glob, which lists names,
+opens none. The bootstrap's percentiles move into percentilesOf, so they can be
+worked by hand. The tests now hold every number of the plan's decision rule: the
+0.55 threshold (its edge included), the bound's standard error, the percentiles,
+the noise's `showed > RULE.cost`, and the three that stood unheld besides (the
+level band's upper edge 1.25, the 10,000 resamples, the seed 692). Each of 27
+slips in those numbers, and 11 in the new reading, fails the test.
+
+Cause: openedIn named only the tools that open one file (Read, Edit, MultiEdit,
+NotebookEdit) and the shell's words, each as a file, so a folder read whole and
+the Grep tool were never counted; and the decision rule's tests asserted
+verdicts far from its edges, so a slip in a number moved none of them.
+
+Siblings: costOf and startReading read no tool's names, so carry no such gap;
+of RULE's numbers, alpha, the cost of 0.10 and the band's lower edge were held
+already, and the band's upper edge, the resamples and the seed were not, mended
+here.
+
+Next: nothing; the work is done.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/replay-decide.mjs     | 12 ++++++---
+ scripts/replay-read.mjs       |  2 +-
+ scripts/replay-results.mjs    | 51 ++++++++++++++++++++++++++++-------
+ tests/replay-results-test.mjs | 50 +++++++++++++++++++++++++++++++---
+ 4 files changed, 96 insertions(+), 19 deletions(-)
+
+diff --git a/scripts/replay-decide.mjs b/scripts/replay-decide.mjs
+index 108079c7..34865043 100644
+--- a/scripts/replay-decide.mjs
++++ b/scripts/replay-decide.mjs
+@@ -75,7 +75,8 @@ export function streamOf(seed) {
+ }
+ 
+ /** The ratio of X's total to Y's over `pairs` ([{ x, y }]), with its 90% bootstrap interval, the pairs resampled
+- *  `resamples` times from `seed`, the 5th and 95th percentiles; and the geometric mean of the paired ratios beside it. */
++ *  `resamples` times from `seed`, their 5th and 95th percentiles (percentilesOf); and the geometric mean of the paired
++ *  ratios beside it. */
+ export function ratioOf(pairs, seed = RULE.seed, resamples = RULE.resamples) {
+   const total = ps => ps.reduce((s, p) => s + p.x, 0) / ps.reduce((s, p) => s + p.y, 0);
+   const next = streamOf(seed), draws = [];
+@@ -83,11 +84,14 @@ export function ratioOf(pairs, seed = RULE.seed, resamples = RULE.resamples) {
+     const sample = Array.from({ length: pairs.length }, () => pairs[Math.floor(next() * pairs.length)]);
+     draws.push(total(sample));
+   }
+-  draws.sort((a, b) => a - b);
+-  return { estimate: total(pairs), low: draws[Math.floor(0.05 * resamples)], high: draws[Math.ceil(0.95 * resamples) - 1],
+-    geometric: Math.exp(mean(pairs.map(p => Math.log(p.x / p.y)))) };
++  return { estimate: total(pairs), ...percentilesOf(draws.sort((a, b) => a - b)), geometric: Math.exp(mean(pairs.map(p => Math.log(p.x / p.y)))) };
+ }
+ 
++/** The 90% interval of `sorted` draws, lowest first: the 5th percentile, the draw 5% of their count up, rounded down,
++ *  counted from none, and the 95th, the draw 95% up, rounded up, counted from one; of 10,000 the 501st and 9,500th,
++ *  as many draws below the one as above the other. */
++export const percentilesOf = sorted => ({ low: sorted[Math.floor(0.05 * sorted.length)], high: sorted[Math.ceil(0.95 * sorted.length) - 1] });
++
+ /** The cost's verdict from a ratio ratioOf gives, at the smallest difference that counts `cost` (lower below 1 − cost,
+  *  higher above 1 / (1 − cost)): "lower", "higher", "level" or "too few to tell". */
+ export function costVerdict(ratio, cost = RULE.cost) {
+diff --git a/scripts/replay-read.mjs b/scripts/replay-read.mjs
+index 747af31c..d53eb81a 100644
+--- a/scripts/replay-read.mjs
++++ b/scripts/replay-read.mjs
+@@ -244,7 +244,7 @@ const readOf = (dir, start, records) => {
+   const sizes = new Map(git(dir, ["ls-tree", "-r", "-l", "-z", "--full-tree", start]).split("\0").filter(Boolean)
+     .map(l => { const [meta, file] = l.split("\t"); return /** @type {[string, number]} */ ([file, Number(meta.trim().split(/\s+/u)[3])]); }).filter(([, size]) => Number.isSafeInteger(size)));
+   const textAt = f => sizes.has(f) ? git(dir, ["cat-file", "blob", `${start}:${f}`]) : null;
+-  return readBytes(startReading(textAt), openedIn(records, [dir, fs.realpathSync(dir)]), sizes);
++  return readBytes(startReading(textAt), openedIn(records, [dir, fs.realpathSync(dir)], [...sizes.keys()]), sizes);
+ };
+ 
+ /** The replay folders in `folder`: [{ dir, name, record }], each a folder holding a replay.json (record null where it
+diff --git a/scripts/replay-results.mjs b/scripts/replay-results.mjs
+index a53da576..3fbce7d4 100644
+--- a/scripts/replay-results.mjs
++++ b/scripts/replay-results.mjs
+@@ -78,15 +78,20 @@ function inside(rel) {
+ 
+ /** The files a session opened, from its records, each a path inside the copy, whose root the session's tools saw as
+  *  one of `roots` (the copy's folder, and that folder with its links resolved): the file each Read, Edit, MultiEdit
+- *  and NotebookEdit names, and each whole word of a shell command (Bash) that names a path there, as a read through
+- *  the shell (cat, sed, grep) names it, a relative one from the folder the record says the tool ran in. */
+-export function openedIn(records, roots) {
+-  const out = new Set();
++ *  and NotebookEdit names, the file or folder Grep searches (its path, else the folder it ran in), and each whole word
++ *  of a shell command (Bash) that names a path there, as a read through the shell (cat, sed, grep) names it, a
++ *  relative one from the folder the record says the tool ran in. A folder read whole, by Grep or by a recursive grep
++ *  of the shell (grep -r or -R, rg, git grep), opens each of `files` (the copy's paths) in it that its glob, type or
++ *  --include keeps; Glob, which lists names, opens none. */
++export function openedIn(records, roots, files = []) {
++  const out = new Set(), paths = [...files];
+   for (const text of records) for (const row of text.split("\n")) {
+     const { cwd, uses } = usesIn(row);
+-    for (const n of uses.flatMap(namedBy)) {
+-      const at = path.resolve(cwd, n), rel = roots.map(root => inside(path.relative(root, at))).find(Boolean);
+-      if (rel) out.add(rel);
++    for (const { name, whole, keeps } of uses.flatMap(namedBy)) {
++      const at = path.resolve(cwd, name), rel = roots.map(root => inside(path.relative(root, at))).find(Boolean);
++      if (!rel) continue;
++      out.add(rel);
++      if (whole) for (const f of paths) if ((rel === "." || f.startsWith(`${rel}/`)) && keeps(f)) out.add(f);
+     }
+   }
+   return out;
+@@ -102,9 +107,35 @@ function usesIn(row) {
+   return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
+ }
+ 
+-// (the paths a tool's use names: the file a tool that opens one names, or each word of a shell command)
+-const namedBy = use => (OPENS.has(use.name) ? [use.input.file_path ?? use.input.notebook_path]
+-  : use.name === "Bash" && typeof use.input.command === "string" ? use.input.command.split(/[\s'"`;|&<>()]+/u) : []).filter(n => typeof n === "string" && n);
++// (the paths a tool's use names, each { name, whole, keeps }: the file a tool that opens one names; the file or folder
++// Grep searches, read whole; or each word of a shell command, a folder read whole where the command is a recursive grep)
++function namedBy({ name, input }) {
++  if (OPENS.has(name)) return [input.file_path ?? input.notebook_path].filter(n => typeof n === "string" && n).map(n => ({ name: n, whole: false, keeps: all }));
++  if (name === "Grep") return [{ name: typeof input.path === "string" && input.path ? input.path : ".", whole: true, keeps: keptBy([input.glob], input.type) }];
++  if (name !== "Bash" || typeof input.command !== "string") return [];
++  return input.command.split(/[;|&()\n]+/u).flatMap(part => {
++    const words = part.split(/[\s'"`<>]+/u).filter(Boolean), whole = grepsWhole(words);
++    const keeps = keptBy([...part.matchAll(/--include=(['"]?)([^\s'"]+)\1/gu)].map(m => m[2]));
++    return words.map(n => ({ name: n, whole, keeps }));
++  });
++}
++const all = () => true;
++// (whether a shell command's words, its variables set aside, run a grep that reads a folder whole: rg, git grep, or a
++// grep given -r, -R or their long forms)
++function grepsWhole(words) {
++  const [command, next] = words.filter(w => !/^\w+=/u.test(w)).map(w => path.posix.basename(w));
++  return command === "rg" || (command === "git" && next === "grep")
++    || (/^[ef]?grep$/u.test(command ?? "") && words.some(w => /^-[^-]*[rR]|^--(?:dereference-)?recursive$/u.test(w)));
++}
++// (which files a search's filters keep, as measure 9 needs them: a glob ending in another extension than .md, as
++// "*.mjs" does, or a type but md or markdown keeps no .md file; any other filter, or none, is taken to keep them all,
++// so a filter is never read as keeping fewer rule files than it does)
++function keptBy(globs, type) {
++  const plain = globs.filter(g => typeof g === "string" && g);
++  const notMd = (typeof type === "string" && type && !/^(?:md|markdown)$/iu.test(type))
++    || (plain.length > 0 && plain.every(g => /^[^{[!]*\.(?!md$)[\w-]+$/iu.test(g)));
++  return notMd ? f => !f.toLowerCase().endsWith(".md") : all;
++}
+ 
+ /** The rule files a session reads at its start: CLAUDE.md, and each file it imports (a line "@<path>", from the
+  *  importing file's folder), and theirs, at most LIMITS.imports deep, as `textAt(path)` gives each file's text at the
+diff --git a/tests/replay-results-test.mjs b/tests/replay-results-test.mjs
+index bf92d2ca..dedca8f5 100644
+--- a/tests/replay-results-test.mjs
++++ b/tests/replay-results-test.mjs
+@@ -11,7 +11,7 @@ import fs from "node:fs";
+ import path from "node:path";
+ import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+ import { gitExec } from "../scripts/git-entry.mjs";
+-import { RULE, compare, costVerdict, decide, holm, linesOf, noiseOf, ratioOf, signP, streamOf, wilcoxonP } from "../scripts/replay-decide.mjs";
++import { RULE, compare, costVerdict, decide, holm, linesOf, noiseOf, percentilesOf, qualityOf, ratioOf, signP, streamOf, wilcoxonP } from "../scripts/replay-decide.mjs";
+ import { LIMITS, costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "../scripts/replay-results.mjs";
+ import { listsIn, readFolder, readMode } from "../scripts/replay-read.mjs";
+ import { cloneReplay } from "../scripts/replay.mjs";
+@@ -38,6 +38,27 @@ ok(costVerdict({ estimate: 0.8, low: 0.7, high: 0.9 }) === "lower" && costVerdic
+   && costVerdict({ estimate: 1.3, low: 1.15, high: 1.5 }) === "higher" && costVerdict({ estimate: 1, low: 0.9, high: 1.1 }) === "level"
+   && costVerdict({ estimate: 1, low: 0.7, high: 1.1 }) === "too few to tell" && costVerdict(null) === "too few to tell" && costVerdict({ estimate: 0.85, low: 0.75, high: 0.95 }, 0.2) === "too few to tell",
+   "the cost reads lower or higher only past the smallest difference with its interval wholly on one side of 1, level only inside the band");
++ok(costVerdict({ estimate: 1, low: 0.8, high: 1.25 }) === "level" && costVerdict({ estimate: 1, low: 0.79, high: 1.2 }) === "too few to tell" && costVerdict({ estimate: 1, low: 0.9, high: 1.26 }) === "too few to tell",
++  "a level cost's interval lies between 0.80 and 1.25, both edges in");
++const spread = Array.from({ length: 12 }, (_, i) => ({ x: 5 + (i * 7) % 11, y: 9 + (i * 5) % 13 })), planned = ratioOf(spread, "692", 10_000);
++ok(same(ratioOf(spread), planned) && !same(ratioOf(spread, "693", 10_000), planned) && !same(ratioOf(spread, "692", 1000), planned),
++  "the bootstrap draws the plan's 10,000 resamples from its seed 692 unless told otherwise");
++const upTo = n =>Array.from({ length: n }, (_, i) => i + 1);
++ok(same(percentilesOf(upTo(10_000)), { low: 501, high: 9500 }) && same(percentilesOf(upTo(30)), { low: 2, high: 29 }) && same(percentilesOf(upTo(20)), { low: 2, high: 19 }),
++  "the bootstrap's interval is its 5th and 95th percentiles: of 10,000 draws the 501st and the 9,500th, of 30 (1.5 and 28.5 up) the 2nd and the 29th, of 20 the 2nd and the 19th, as many below the one as above the other");
++// (the bound on blocking findings, worked by hand: the mean of the differences plus 1.282 standard errors, each the
++// standard deviation with n - 1 over the square root of n; none of these differences is enough for the signed-rank test)
++const blockingOnly = diffs => qualityOf(key => key === "blocking" ? diffs.map(d => [d, 0]) : [], {}, "C", "A");
++const under = blockingOnly([1, 1, 1, 0, 0, 0, 0, 0, 0]), over = blockingOnly([1, 1, -1, 0, 0, 0]), quarter = blockingOnly([1, 0, 0, 0]);
++ok(near(under.bound, 1 / 3 + 1.282 * 0.5 / 3) && near(under.bound, 0.547) && under.quality === "no worse"
++  && Math.abs(over.bound - 0.5607) < 1e-4 && over.quality === "too few to tell"
++  && near(quarter.bound, 0.25 + 1.282 * 0.5 / 2) && near(quarter.bound, 0.5705) && quarter.quality === "too few to tell"
++  && [under, over, quarter].every(q => !q.tests.some(t => t.rejected)),
++  "quality is no worse only where the bound lies below 0.55 blocking findings a line: 1/3 + 1.282 x 0.5/3 = 0.547 is, 1/6 + 1.282 x 0.753/2.449 = 0.561 and 1/4 + 1.282 x 0.5/2 = 0.5705 are not",
++  JSON.stringify([under.bound, over.bound, quarter.bound]));
++const edge = blockingOnly([0.55, 0.55]), justUnder = blockingOnly([0.549, 0.549]);
++ok(edge.bound === 0.55 && edge.quality === "too few to tell" && justUnder.quality === "no worse",
++  "a bound of exactly 0.55, no spread, is not below it, and one of 0.549 is", JSON.stringify([edge.bound, justUnder.bound]));
+ 
+ // --- the comparisons ---
+ const row = (id, setup, o = {}) => ({ id, setup, blocking: 0, cost: 10, rank: null, guess: null, repeats: null, twice: 0, ...o });
+@@ -71,6 +92,10 @@ ok(noise.comparison.verdict === "behind" && noise.raised && near(noise.cost, 0.5
+   "where A2 against A reads anything but level or too few to tell, the smallest cost difference is raised to the one it showed", JSON.stringify(noise));
+ const calm = noiseOf(linesOf(build(8, id => [row(id, "A"), row(id, "A2")])), {});
+ ok(!calm.raised && calm.cost === RULE.cost && calm.comparison.verdict === "level", "a level noise leaves the smallest cost difference at the plan's");
++const worseNotDearer = noiseOf(linesOf(build(8, id => [row(id, "A"), row(id, "A2", { blocking: 2, cost: 10.5 })])), {});
++ok(worseNotDearer.comparison.verdict === "behind" && worseNotDearer.comparison.quality === "worse" && near(worseNotDearer.comparison.ratio.estimate, 1.05)
++  && !worseNotDearer.raised && worseNotDearer.cost === RULE.cost,
++  "a noise behind on its quality alone, its cost 1.05 of A's (1 - 1/1.05 = 0.048, under 0.10), leaves the smallest cost difference at the plan's, never lowered to it", JSON.stringify(worseNotDearer));
+ const printed = decide([...noisy, ...build(8, id => [row(id, "C", { cost: 6 })])]).join("\n");
+ ok(printed.includes("raised from 0.1 to 0.500") && printed.includes("- C against A: TOO FEW TO TELL") && printed.includes("- C against B: TOO FEW TO TELL, over 0 lines"),
+   "the printout gives the noise first, then each comparison at the raised difference: C at 6 of A's 10 is no longer lower", printed);
+@@ -100,6 +125,22 @@ const below = openedIn([[use("/w/tasks", "Read", { file_path: "/w/tasks/reviews.
+ ok(opened.has("floor/a.md") && opened.has("AGENTS.md") && opened.has("tasks/b.md") && !opened.has("x.md") && ![...opened].some(f => f.includes("..") || f.startsWith("/")) && !opened.has("roles/c.md") && !opened.has("roles/d.md")
+   && same([...below].filter(f => f.endsWith(".md")).sort(),["floor/z.md", "roles/e.md", "tasks/reviews.md", "tasks/roles.md"]),
+   "the files a session opened are those its tools named inside the copy, through Read, Edit or a shell command, each from the copy's root wherever in it, or in a link to it, the tool ran; a record with no whole folder, or a line that does not read, names none", JSON.stringify([...opened, ...below]));
++// (#2138: Grep reads the file or folder its path names, the folder it ran in where it names none, and a shell's
++// recursive grep each folder it names; a filter that keeps no .md file reads no rule file)
++const copyFiles = ["AGENTS.md", "floor/a.md", "floor/topics/b.md", "floors/c.md", "roles/d.md", "tasks/reviews.md", "tasks/tests.md", "scripts/x.mjs"];
++const grepped = uses => [...openedIn([uses.join("\n")], ["/w"], copyFiles)].filter(f => copyFiles.includes(f)).sort();
++ok(same(grepped([use("/w", "Grep", { pattern: "x", path: "/w/tasks/reviews.md" })]), ["tasks/reviews.md"])
++  && same(grepped([use("/w", "Grep", { pattern: "x", path: "/w/floor" })]), ["floor/a.md", "floor/topics/b.md"])
++  && same(grepped([use("/w/tasks", "Grep", { pattern: "x" })]), ["tasks/reviews.md", "tasks/tests.md"])
++  && same(grepped([use("/w", "Grep", { pattern: "x", path: "roles/", glob: "*.md" })]), ["roles/d.md"])
++  && same(grepped([use("/w", "Grep", { pattern: "x", glob: "*.mjs" }), use("/w", "Grep", { pattern: "x", path: "/w/floor", type: "js" })]), ["scripts/x.mjs"])
++  && same(grepped([use("/w", "Glob", { pattern: "**/*.md" }), use("/w", "Grep", { pattern: "x", path: "/elsewhere" })]), []),
++  "Grep opens the file its path names, each file in the folder it names, or in the folder it ran in where it names none, its glob or type keeping only what they keep; Glob, which lists names, opens none",
++  JSON.stringify(grepped([use("/w", "Grep", { pattern: "x", path: "/w/floor" })])));
++ok(same(grepped([use("/w", "Bash", { command: "grep -rn 'a b' tasks/ | head" }), use("/w", "Bash", { command: "cd /w && rg x roles" })]), ["roles/d.md", "tasks/reviews.md", "tasks/tests.md"])
++  && same(grepped([use("/w", "Bash", { command: "grep -Rl x . --include='*.mjs'" }), use("/w", "Bash", { command: "git grep -n x -- floor" })]), ["floor/a.md", "floor/topics/b.md", "scripts/x.mjs"])
++  && same(grepped([use("/w", "Bash", { command: "ls tasks/; grep x floor; cat roles" }), use("/w", "Bash", { command: "grep -n x AGENTS.md" })]), ["AGENTS.md"]),
++  "a shell's recursive grep (grep -r or -R, rg, git grep) opens each file in a folder it names, its --include keeping what it keeps; a folder a command lists, or a grep that does not recurse, opens none of its files");
+ const texts = { "CLAUDE.md": "@AGENTS.md\n@tools/claude.md\n", "AGENTS.md": "@floor/security.md\n@AGENTS.md\n", "floor/security.md": "", "tools/claude.md": "@../../etc/passwd\n", "chain/0.md": "" };
+ for (let i = 1; i <= 7; i++) texts[`chain/${i}.md`] = `@${i - 1}.md\n`;
+ const start = startReading(f => texts[f] ?? null), deep = startReading(f => f === "CLAUDE.md" ? "@chain/7.md\n" : texts[f] ?? null);
+@@ -135,6 +176,7 @@ git(source, "init", "-q", "-b", "main");
+ write(source, "CLAUDE.md", "@AGENTS.md\n");
+ write(source, "AGENTS.md", `${"a".repeat(99)}\n`);
+ write(source, "floor/f.md", `${"f".repeat(49)}\n`);
++write(source, "tasks/t.md", `${"t".repeat(29)}\n`);
+ write(source, "lib/x.js", "x\n");
+ const base = commit(source, "the base");
+ write(source, "lib/y.js", "y\n");
+@@ -147,11 +189,11 @@ write(dir, "lib/y.js", "y\n");
+ write(dir, "floor/f.md", "a builder's own change, never counted\n".repeat(20));
+ commit(dir, "the build");
+ const results = path.join(tmp, "results");
+-write(results, "A-7/builder.jsonl", [usage("m1", 1e6), use(dir, "Read", { file_path: path.join(dir, "floor", "f.md") })].join("\n"));
++write(results, "A-7/builder.jsonl", [usage("m1", 1e6), use(dir, "Read", { file_path: path.join(dir, "floor", "f.md") }), use(dir, "Grep", { pattern: "t", path: "tasks" })].join("\n"));
+ const read = readFolder(folder, source, null, () => [{ conclusion: "success" }], "node -e 0", { results: { folder: results, prices: new Map([["opus", [4, 5, 0.2, 20]]]), faults: { 7: { A: true } } } });
+ const built = read.rows.find(r => r.setup === "A");
+-ok(built && near(built.cost, 29.2) && built.read === "@AGENTS.md\n".length + 100 + 50 && built.repeats === true && !read.unread.length,
+-  "a build's cost, the rule files it read sized at its start (not as it left them), and whether it repeats the later fault are read from the results outside the copy", JSON.stringify(read));
++ok(built && near(built.cost, 29.2) && built.read === "@AGENTS.md\n".length + 100 + 50 + 30 && built.repeats === true && !read.unread.length,
++  "a build's cost, the rule files it read sized at its start (not as it left them), a folder Grep searched among them, and whether it repeats the later fault are read from the results outside the copy", JSON.stringify(read));
+ ok(readFolder(folder, source, null, () => [{ conclusion: "success" }], "node -e 0").rows.find(r => r.setup === "A").cost === null, "with no results, its cost and reading are not read, never none");
+ 
+ // --- what the reading refuses ---
+-- 
+2.43.0
+
