@@ -15,9 +15,23 @@ const dir = process.env.GH_REPLAY_DIR;
 const cutoff = process.env.GH_REPLAY_CUTOFF;
 const REPO = "HaakTuah/agent-core";
 
+// The folders the calling processes stand in, nearest first, so a miss from a test a build ran in a folder of its own
+// is still tied to the build's copy.
+function callers() {
+  const seen = [];
+  let pid = process.ppid;
+  for (let n = 0; n < 12 && pid > 1; n++) {
+    try {
+      const cwd = fs.readlinkSync(`/proc/${pid}/cwd`);
+      if (seen.at(-1) !== cwd) seen.push(cwd);
+      pid = Number(/^PPid:\s+(\d+)/mu.exec(fs.readFileSync(`/proc/${pid}/status`, "utf8"))[1]);
+    } catch { break; }
+  }
+  return seen;
+}
 function miss(why) {
   try {
-    fs.appendFileSync(process.env.GH_REPLAY_MISSES, JSON.stringify({ at: new Date().toISOString(), cwd: process.cwd(), cutoff: cutoff ?? null, args, why }) + "\n");
+    fs.appendFileSync(process.env.GH_REPLAY_MISSES, JSON.stringify({ at: new Date().toISOString(), cwd: process.cwd(), callers: callers(), cutoff: cutoff ?? null, args, why }) + "\n");
   } catch {}
   process.stderr.write(`gh (the trial's recorded host): not recorded, ${why}: gh ${args.join(" ")}\n`);
   process.exit(1);

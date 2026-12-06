@@ -16,7 +16,7 @@ issue and pull request after the noise's first builds of line 593 found the list
   made before that cutoff, each item's state as it stood then: `gh api` reads of an item, its notes and the lists of
   issues or pull requests (filtered by state, labels and author, paged), and `gh issue` or `gh pr` `view` and `list`,
   with `--comments`, `--label`, `--state`, `--limit`, `--author`, `--json` and `--jq`. Without it, it answers the tools'
-  recorded calls alone. Any other call fails and is added to `$GH_REPLAY_MISSES` with its time, folder, cutoff and
+  recorded calls alone. Any other call fails and is added to `$GH_REPLAY_MISSES` with its time, folder, its callers' folders (so a miss from a test a build runs in a folder of its own is tied to the build), cutoff and
   arguments, so the record counts the misses by setup. It writes nothing else.
 - `kit/`: the scripts that write the briefs and check them against `briefs.sha256`, make the copies, and the line each
   build runs with.
