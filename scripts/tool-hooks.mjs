@@ -2309,28 +2309,68 @@ function setOf(root) {
   return set;
 }
 const entriesOf = folder => { try { return fs.readdirSync(folder); } catch { return []; } };
-// (whether a step may change what the repository runs: its hooks' folder, or a hook in it, a link followed whether or
-// not what it names stands yet, in the work tree, outside git's own folders, a
-// file included by the branch (`includeIf.onbranch:`), or one included from the work tree, read from the file that
-// includes it, or from a place the hook cannot read, a file's name git quotes among them)
+// (whether a step may change what the repository runs: its hooks' folder, or a hook in it, in the work tree, outside
+// git's own folders, or a link on its way there, as treeOf reads it, a file included by the branch
+// (`includeIf.onbranch:`), or one included from the work tree, or from a place the hook cannot read)
 const INCLUDES = "^include(if\\..+)?\\.path$";
 function changeable(root, hooks, top, dirs) {
-  const inTree = p => within(real(top), real(p)) && !dirs.some(d => within(real(d), real(p)));
+  const inTree = treeOf(top, dirs);
+  return inTree(hooks) || entriesOf(hooks).some(name => inTree(path.join(hooks, name))) || includesOf(root).some(i => i.branch || i.at === null || inTree(i.at));
+}
+// (each file the configuration includes, the hook's own settings aside: whether a branch includes it, and where it
+// lies, read from the file that includes it, or null where the hook cannot read that, a file's name git quotes among
+// them)
+function includesOf(root) {
   const r = git(root, ["config", "--type=path", "--show-origin", "--show-scope", "--get-regexp", INCLUDES]);
   const lines = (r.status === 0 ? r.stdout.split("\n") : []).map(l => l.split("\t")).filter(([scope, , entry]) => scope && scope !== "command" && entry);
-  return inTree(hooks) || entriesOf(hooks).some(name => inTree(path.join(hooks, name))) || lines.some(([, origin, entry]) => {
+  return lines.map(([, origin, entry]) => {
     const cut = entry.indexOf(" "), file = /^file:([^"].*)$/su.exec(origin)?.[1];
-    return /^includeif\.onbranch:/iu.test(entry) || !file || inTree(path.resolve(root, path.dirname(file), entry.slice(cut + 1)));
+    return { branch: /^includeif\.onbranch:/iu.test(entry), at: file ? path.resolve(root, path.dirname(file), entry.slice(cut + 1)) : null };
   });
+}
+// (whether a path lies in the work tree, outside git's own folders, or passes on its way through a link that does, a
+// folder's link too, each link of the chain read where it stands, whether or not what it names stands yet: a checkout
+// may change any of them)
+const treeOf = (top, dirs) => {
+  const tree = real(top), own = dirs.map(d => real(d));
+  return p => chainOf(path.resolve(p)).some(q => within(tree, q) && !own.some(d => within(d, q)));
+};
+// (the places a path passes through as the disk resolves it: each link's own, read from the folder it stands in, and
+// where it ends; `..` taken after the links before it, as the disk takes it; 40 links at most)
+function chainOf(p) {
+  const places = [];
+  let at = path.parse(p).root, rest = p.split(/[\\/]+/u).filter(Boolean), links = 0;
+  while (rest.length) {
+    const part = rest.shift();
+    if (part === ".") continue;
+    if (part === "..") { at = path.dirname(at); continue; }
+    const next = path.join(at, part);
+    let to;
+    try { to = fs.readlinkSync(next); } catch { at = next; continue; }
+    if (++links > 40) break;
+    places.push(next);
+    if (path.isAbsolute(to)) at = path.parse(to).root;
+    rest = [...to.split(/[\\/]+/u).filter(Boolean), ...rest];
+  }
+  return [...places, at];
+}
+// (whether a file the command writes by a redirection, read from where it starts and from each folder a move leads
+// to, lands on a file the configuration includes, standing or not, or one it cannot place: what it writes there may
+// set what a step after it runs)
+function writesIncluded(root, parts, at) {
+  const includes = includesOf(root);
+  if (includes.some(i => i.at === null)) return true;
+  const targets = includes.map(i => real(i.at)), dirs = ledTo(parts, at);
+  return writesOf(parts).files.some(t => dirs.some(d => targets.includes(real(path.resolve(d, t)))));
 }
 // (git's steps in a command that may commit for themselves or change what a commit runs, what its steps may run
 // (stepRuns), and whether it pushes; read only where it names git)
 function stepsIn(text) {
-  if (!text.includes("git")) return { steps: false, pushes: false, runs: { hooks: [], kinds: [], signs: false } };
+  if (!text.includes("git")) return { steps: false, pushes: false, runs: { hooks: [], kinds: [], signs: false }, parts: [] };
   const read = joined(text), parts = partsRead(read, read !== text), gits = parts.flatMap(words => gitsOf(words).map(o => [words, o]));
   const each = gits.flatMap(([words, o]) => o.next === undefined ? [] : [stepRuns(o.next, words.slice(o.end + 1))]);
   const runs = { hooks: each.flatMap(r => r[0]), kinds: each.flatMap(r => r[1]), signs: each.some(r => r[2]) };
-  return { steps: gits.some(([words, o]) => stepAt(words, o)), pushes: pushesAll(parts), runs };
+  return { steps: gits.some(([words, o]) => stepAt(words, o)), pushes: pushesAll(parts), runs, parts };
 }
 // (a git whose next word is one of STEPS or not git's own, or a branch it renames or copies, which may move the
 // checked-out branch to one a file is included by: a long option by any beginning of its name, as git takes it)
@@ -2339,15 +2379,15 @@ const stepAt = (words, o) => o.next !== undefined && (STEPS.has(o.next) || !plai
   (o.next === "branch" && words.slice(o.end + 1).some(branchMoves)));
 // (the refusal where a command pushes and what it commits runs something, or a step before may change what it runs,
 // else none)
-function runsBefore(root, made, text) {
+function runsBefore(root, made, text, at) {
   if (made && !made.pushes) return null;
-  const { steps, pushes, runs: stepped } = stepsIn(text);
+  const { steps, pushes, runs: stepped, parts } = stepsIn(text), writes = writesOf(parts).files.length > 0;
   const runs = made && !stepped.hooks.includes("prepare-commit-msg") ?{ hooks: [...stepped.hooks, ...ALL[0]], kinds: [...stepped.kinds, ...ALL[1]], signs: stepped.signs } : stepped;
-  if (!made && !(pushes && (steps || runs.hooks.length || runs.kinds.length || runs.signs))) return null;
+  if (!made && !(pushes && (steps || writes || runs.hooks.length || runs.kinds.length || runs.signs))) return null;
   const [top, common, dir] = revParse(root, ["--show-toplevel", "--git-common-dir", "--absolute-git-dir"]);
   if (!common) return null;
   const hooks = hooksOf(root, common), found = commitRuns(root, made ?? { edits: false, signs: false }, hooks, runs);
-  if (!found.length && steps && top && changeable(root, hooks, top, [common, dir])) found.push("what a step before it may change");
+  if (!found.length && ((steps && top && changeable(root, hooks, top, [common, dir])) || (writes && writesIncluded(root, parts, at)))) found.push("what a step before it may change");
   return found.length ? `Not run: the command ${made ? "commits" : "takes a git step that may commit"} and pushes, and ${made ? "its commit" : "the step"} runs ${found.join(", ")}, as the repository is set up or the command asks, which may commit more than the hook reads, read only at the next command, after the push (floor rules 1 and 11). ${made ? "Commit" : "Take the step"} in this command and push in the next, once the hook has read what it made.` : null;
 }
 const refuse = text => text ? say(2, text) : undefined;
@@ -2362,7 +2402,7 @@ function commit(input) {
   if (typeof command !== "string") return;
   const made = commitOf(command, away, startOf(input), early, folders), root = early;
   if (root === null) return;
-  if (made === null) return refuse(runsBefore(root, null, command));
+  if (made === null) return refuse(runsBefore(root, null, command, startOf(input)));
   if (made.pushed) {
     return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`);
   }
@@ -2370,7 +2410,7 @@ function commit(input) {
   // or names a home or a variable the hook does not read, is in no repository)
   const off = offOf(root, input, made);
   if (off) return say(2, off);
-  const runs = runsBefore(root, made, command);
+  const runs = runsBefore(root, made, command, startOf(input));
   if (runs) return say(2, runs);
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
   if (lines === null) return unreadCommit(root, input, command, "diff");

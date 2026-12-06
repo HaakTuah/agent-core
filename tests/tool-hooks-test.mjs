@@ -926,7 +926,20 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     fs.symlinkSync(path.join(dir, "tools", "pc"), path.join(hooks, "pre-commit"));
     asked.push(["a checkout where a hook links into the work tree", hook(changes[0][2]), "what a step before it may change"]);
     fs.rmSync(path.join(hooks, "pre-commit"));
+    for (const [name, to, link] of [["l", "../../l", path.join(home, "none")], ["sub", "../../sub/x", home]]) {
+      fs.symlinkSync(link, path.join(dir, name)); fs.symlinkSync(to, path.join(hooks, "pre-commit"));
+      asked.push([`a checkout where a hook's link passes a link in the work tree (${name})`, hook(changes[0][2]), "what a step before it may change"]);
+      fs.rmSync(path.join(hooks, "pre-commit")); fs.rmSync(path.join(dir, name));
+    }
   }
+  // (a file the configuration includes, not there yet, that the command writes before its commit or step)
+  git(dir, "config", "include.path", "../inc.cfg");
+  asked.push(...["echo x > inc.cfg && git commit -qm x && git push", "echo x >> ./inc.cfg; git commit -qm x && git push"]
+    .map(c => [`${c} (a file included, not yet there)`, hook(c), "what a step before it may change"]));
+  const written = hook("echo x > inc.cfg && git add z && git push");
+  if (!step(written, "what a step before it may change")) stepped.push(["echo x > inc.cfg && git add z && git push", written]);
+  plain.push(["echo x > notes.txt && git commit -qm x && git push (a file included, not written)", hook("echo x > notes.txt && git commit -qm x && git push")]);
+  git(dir, "config", "--unset", "include.path");
   plain.push(["git branch --list && git commit -qm x && git push (nothing set up)", hook("git branch --list && git commit -qm x && git push")]);
   git(dir, "config", "includeIf.onbranch:feat.path", path.join(home, "out.cfg"));
   plain.push(...["git branch --list && git commit -qm x && git push", "git branch -v && git push", "git branch --show-current && git push"].map(c => [`${c} (a file a branch includes)`, hook(c)]));
