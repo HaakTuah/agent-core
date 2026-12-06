@@ -127,9 +127,38 @@ Passed over on the way, each for its reason (beside those the ten passed over): 
 #1431, a split of `scripts/lookup-pypi.mjs` and its test; held in #1551, #1867; waiting on another open line, #1052,
 #1060, the line of #1534, #1503, #1484, #971, #1626 and #1532, #1255 on #1161, and #259.
 
+## The tools' commit (the plan's gap 8)
+
+The trial's tools (`scripts/replay.mjs` and the readers beside it, `scripts/staged.mjs`) run from
+`d0c40f827a49f8787faeb3777da5f25305689956`, `main` once step 10's two mends had merged: #2192 (the staged cases take
+only the commits `setups.json` names) and #2193 (each setup's whole list of changes from `setups.json` on `main`). Every
+build, judge, staged case and reading of the trial runs them from a worktree checked out at that commit, outside every
+copy, never from a copy's own files. The tools read `setups.json` and its folder from `main` as the trial's clone knows
+it; those files stand there as `d0c40f8` holds them, and a later commit of the tools is taken only by a note here naming
+it and why.
+
+## The briefs, the copies and where the builds run
+
+- **The trial's start for the briefs:** `2026-12-06T00:30:00Z`. Each brief holds the notes the *owner's account* posted
+  on its issue before then.
+- **The briefs:** each line's and replay's brief, 22 in all, is written once by `--write-brief` from the tools' commit,
+  and every setup's copy takes it byte for byte with `--brief`, its SHA-256 kept beside it and checked before any copy
+  is made. A part is given in this record's words: #2043, its note's row; #1758, its first step; #593, points 6, 7
+  widened, 10 and 11; #484, points 8 to 10.
+- **Line 18 (#1161, #1176 and #1178, one pull request):** the tools brief one issue for each line (#2196), so this line
+  is briefed from #1161 with the part "all of it, with #1176 and #1178 in the same pull request", and holds none of the
+  other two issues' text, alike in every setup. The line is not swapped.
+- **The copies** are made in the trial's own session, in its container, from those briefs, the sums checked, from a
+  clone that fetched the setups' named commits read-only.
+- **Where the builds run:** a cloud session started for the trial alone, with no GitHub sign-in that can write and no
+  repository attached beyond what it fetches read-only, proving a push refused before its first build. Each build, fix
+  round, reviewer, judge and staged case is one `claude -p` on Opus at high, with no MCP server
+  (`--strict-mcp-config`), the tools that start helpers or scheduled tasks disallowed, its permissions bypassed in that
+  container alone and only after the push proof; each build spends at most $40 (`--max-budget-usd 40`). Wave 1 stops before
+  $1,700, as the plan sets.
+
 ## Still to come
 
 - wave 2's lines, where called, named before its first build;
-- the commit of `main` the trial's tools run from, at the first build;
 - each build's measures, the blind keys after the verdicts, the noise's spread and each comparison's verdict with its
   numbers (steps 10 and 11).
