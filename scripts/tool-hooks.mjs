@@ -526,17 +526,24 @@ function joinedOf(part) {
 // (whether a word joinedOf gives is built by its substitutions alone, so standing as the route it is read as a route
 // with a fill is, by its kind)
 const subbedOnly = (words, j) => !words.escaped.has(j) && words[j].includes("${S}*") && !SPLITS.test(words[j].replaceAll("${S}*", ""));
+// (whether a substitution stands as a route beside another, so may print an option, a method among them, gh taking one
+// route alone)
+const hidden = (rest, roles) => roles.filter(r => r === "route").length > 1 && rest.some((x, k) => roles[k] === "route" && x.includes("${S}*"));
 // (the part after each substitution's close, `closedBy` on the part that opens it, by the parentheses and backticks
-// partsOf cuts at, read in order)
+// partsOf cuts at, read in order; none at all where a `)` closes nothing, one stays open, a backtick's and a
+// parenthesis's nest, or any part's text holds what may hold a `)` the shell takes as no close (a comment, a
+// here-document, a case, a `${` its cut leaves open), so each is read as one that never closes)
 function closesOf(parts) {
-  const open = [];
-  let tick = null;
+  const open = [], pairs = [];
+  let tick = null, nested = false;
   parts.forEach((p, k) => {
-    if (p.cut === "(") open.push(p);
-    else if (p.cut === ")" && open.length) open.pop().closedBy = parts[k + 1];
-    else if (p.cut === "`" && tick) [tick.closedBy, tick] = [parts[k + 1], null];
-    else if (p.cut === "`") tick = p;
+    if (p.cut === "(") [nested] = [nested || tick !== null, open.push(k)];
+    else if (p.cut === ")") pairs.push([open.pop() ?? -1, k]);
+    else if (p.cut === "`" && tick !== null) [tick] = [null, pairs.push([tick, k])];
+    else if (p.cut === "`") [tick, nested] = [k, nested || open.length > 0];
   });
+  if (nested || open.length || tick !== null || pairs.some(([o]) => o < 0) || parts.some(b => /#|<<|\bcase\b/u.test(b.text) || b.text.lastIndexOf("${") > b.text.lastIndexOf("}"))) return parts;
+  for (const [o, k] of pairs) parts[o].closedBy = parts[k + 1];
   return parts;
 }
 const callCommits = (words, i, unclosed, w = words[i]) => {
@@ -544,9 +551,9 @@ const callCommits = (words, i, unclosed, w = words[i]) => {
   if (words[i + 1] === "repo" && words[i + 2] === "create") return words.slice(i + 3).some(x => /^--push(?:=|$)/u.test(x));
   if (words[i + 1] !== "api") return false;
   const rest = words.slice(i + 2), roles = apiRoles(rest, redirectsIn(words, i + 2)), unreadAt = [...words.opens ? [words.length - 1] : [], ...words.built ?? []]
-    .map(b => b - i - 2).filter(k => k >= 0 && roles[k] !== "off" && !(roles[k] === "route" && subbedOnly(words, k + i + 2)));
+    .map(b => b - i - 2).filter(k => k >= 0 && roles[k] !== "off" && !(roles[k] === "route" && subbedOnly(words, k + i + 2) && !hidden(rest, roles)));
   const splits = unreadAt.some(k => roles[k] !== "route" && words.patterned?.has(k + i + 2) && SPLITS.test(rest[k]));
-  return apiCommits(rest, keptOf(words, i + 2), [unreadAt.some(k => routeOrMethod(rest, roles, k)), unreadAt.length > 0, unclosed || splits], roles);
+  return apiCommits(rest, keptOf(words, i + 2), [unreadAt.some(k => routeOrMethod(rest, roles, k)), unreadAt.length > 0, unclosed || splits || hidden(rest, roles)], roles);
 };
 // (a word the shell may split into more, by braces or a pattern it holds outside any quote, beside a $'…' quote too;
 // one standing as the route is read as a route is)

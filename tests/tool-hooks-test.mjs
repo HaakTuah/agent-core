@@ -1625,6 +1625,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api -X PUT -p $'\\x2f'{x,repos/o/r/contents/a} -f content=eA==", "gh api -X PUT -H {Accept:x,repos/o/r/contents/a}$'\\x41' -f content=eA==",
     "gh api -X PUT -F content=@<(base64 -w0 a.js) repos/o/r/contents/a.js -f message=m", "gh api -F query=@<(cat q) graphql",
     "gh api -X PUT -H <(echo x) repos/o/r/contents/a -f content=x", "gh api 2> \"$(echo e)\" -X PUT repos/o/r/contents/a -f content=x",
+    "gh api -X PUT -f content=$(case a in a) echo eA==;; esac) repos/o/r/contents/a -f message=m", "gh api -f x=$(case a in a) echo;; esac) -F query=@q graphql",
+    "gh api -X PUT -f content=\"$(echo x # )\n)\" repos/o/r/contents/a -f message=m", "gh api -X PUT -f content=\"$(cat <<'E'\n)\nE\n)\" repos/o/r/contents/a",
+    "gh api -X PUT -f content=\"$(echo `echo )`)\" repos/o/r/contents/a", "gh api -X GET \"$(a)\" repos/o/r/contents/a --input b",
+    "gh api -X GET -f content=x \"$(a)\" repos/o/r/contents/a",
     // (a redirection's target written as an option, which the shell takes away, never read as the call's method or field)
     "gh api -X PUT > -iXGET repos/o/r/contents/a -f message=x -f content=eA==", "gh api -X PUT 2> --method=GET repos/o/r/contents/a -f content=eA==",
     "gh api graphql -F \"$K=@q.graphql\"", "gh api graphql -f \"$K=$Q\"",
@@ -1814,7 +1818,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api -X PUT -H $'{Accept:x,repos/o/r/contents/a}' -f content=eA==", "gh api repos/o/r/git/commits/$(git rev-parse HEAD)",
     "gh api \"repos/o/r/git/refs/heads/$(git branch --show-current)\" --jq .object.sha", "gh api \"repos/o/r/commits?sha=$(cat b)\"",
     "gh api -H \"Accept: $(cat a)\" repos/o/r/pulls/1", "gh api repos/o/r/git/blobs/`git rev-parse HEAD:a`",
-    "gh api repos/o/r/pulls/$(cat n)/merge -X PUT", "gh api repos/o/r/issues/$(cat n)/comments -f body=\"$(cat b)\""].filter(c => commitOf(c)?.pushed);
+    "gh api repos/o/r/pulls/$(cat n)/merge -X PUT", "gh api repos/o/r/issues/$(cat n)/comments -f body=\"$(cat b)\"",
+    "gh api repos/o/r/git/commits/$(git rev-parse ${REF})", "gh api repos/o/r/issues/1/comments -f body=\"$(echo '#1')\""].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...lone, ...modules, ...plain];
   // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
   // as one that may be git's push program, which the same command started in the project is not)
