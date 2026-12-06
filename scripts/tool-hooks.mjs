@@ -811,7 +811,7 @@ function apiOf(words) {
   const call = { method: undefined, fields: [], input: false, routes: [], unread: null, routeUnread: false, query: [] };
   for (let k = 0, ended = false; k < words.length; k++) {
     const w = words[k];
-    if (w.split) { call.unread ??= "a word the shell may split"; continue; }
+    if (w.split) { call.unread ??= SPLIT_WORD; continue; }
     if (w.lit === null) { builtApi(call, w, ended); continue; }
     if (ended || !w.lit.startsWith("-")) { call.routes.push(w.lit); continue; }
     if (w.lit === "--") { ended = true; continue; }
@@ -830,7 +830,7 @@ const optionOf = x => {
 };
 function apiGiven(call, letter, value) {
   if (value.lit === null && !(/^[fF]$/u.test(letter) && value.pre.includes("=")) && !/^[qt]$/u.test(letter)) call.valueUnread = true;
-  if (value.split) call.unread ??= "a word the shell may split";
+  if (value.split) call.unread ??= SPLIT_WORD;
   if (letter === "X") call.method = value.lit ?? "?";
   if (/^[fF]$/u.test(letter)) { call.fields.push(value.lit ?? value.pre); if (/^query=/u.test(value.lit ?? value.pre)) call.query.push(value.lit?.slice(6) ?? null); }
   if (letter === "input") call.input = true;
@@ -860,6 +860,9 @@ const hostedBy = call => call.routes.some(r => {
 
 // (what in a command the hook cannot read in full, by kind; `sends`, whether it holds a push, a commit or a write to
 // the host)
+// (a word the shell may split into several, an option among them; the mend of a command word the shell builds)
+const SPLIT_WORD = "a word the shell may split";
+const BUILT_MEND = "Run the command the shell builds in a command of its own, and the push, the commit or the write to the host in another, with literal words.";
 export function unreadOf(text) {
   const st = scanOf(text), found = { unread: [], hosted: false, gh: false };
   const push = SEND_WORDS.test(text), host = HOST_WORDS.test(text);
@@ -867,7 +870,7 @@ export function unreadOf(text) {
   const written = writtenOf(st.cmds);
   for (const cmd of st.cmds) stepRead(cmd, found, written);
   const why = found.unread.find(u => u.kind === "self") ?? found.unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host)) ?? found.unread.find(() => push);
-  if (why) return { why: why.why, hosted: false };
+  if (why) return { why: why.why, mend: why.mend, hosted: false };
   if (found.hosted) return { why: "hosted", hosted: true };
   return null;
 }
@@ -877,7 +880,7 @@ function stepRead(cmd, found, written) {
   if (p.runs) return found.unread.push({ kind: "runs", why: p.runs });
   if (p.at < 0) return;
   const w = words[p.at];
-  if (w.lit === null || w.lit === "") return found.unread.push({ kind: "word", why: "a command word the shell builds" });
+  if (w.lit === null || w.lit === "") return found.unread.push({ kind: "word", why: "a command word the shell builds", mend: BUILT_MEND });
   if (DATA_KEYS.has(w.lit)) return;
   const name = progName(w.lit);
   if (w.lit.includes("/") && wroteElse(written, progName(w.lit), w)) found.unread.push({ kind: "runs", why: "a file the command writes, moves, copies or links, then runs" });
@@ -936,7 +939,7 @@ function gitRead(words, at, found) {
   if (g.unread) return found.unread.push({ kind: "self", why: g.unread });
   if (g.sub === "push" || g.sub === "send-pack") {
     const builtWord = words.slice(g.from + 1).some(w => w.lit === null && (w.split || w.pre === "" || w.pre.startsWith("-")));
-    if (builtWord) found.unread.push({ kind: "self", why: "a push's option or target that the shell builds" });
+    if (builtWord) found.unread.push({ kind: "self", why: "a push's option or target that the shell builds", mend: "Push with literal words: `git push -u origin HEAD` pushes the branch at hand." });
   }
 }
 function ghRead(words, at, found) {
@@ -946,9 +949,9 @@ function ghRead(words, at, found) {
   if (sub.lit === "repo" && words[at + 2]?.lit === "create" && words.some(w => /^--push(?:=|$)/u.test(w.lit ?? w.pre))) { found.hosted = true; return; }
   if (sub.lit !== "api") return;
   const call = apiOf(words.slice(at + 2));
-  if (call.unread) return found.unread.push({ kind: "self", why: `a gh api call holding ${call.unread}` });
-  if (call.routeUnread && callWrites(call)) return found.unread.push({ kind: "self", why: "a gh api call that may write, whose route the shell builds" });
-  if (call.valueUnread && callWrites(call)) return found.unread.push({ kind: "self", why: "a gh api call that may write, holding an option's value the shell builds" });
+  if (call.unread) return found.unread.push({ kind: "self", why: `a gh api call holding ${call.unread}`, mend: call.unread === SPLIT_WORD ? "Quote the substitution or the variable (\"$(…)\"), so the shell keeps it one word." : "Write gh's options literally." });
+  if (call.routeUnread && callWrites(call)) return found.unread.push({ kind: "self", why: "a gh api call that may write, whose route the shell builds", mend: "Write the route literally, its number typed out (`repos/o/r/issues/12/comments`)." });
+  if (call.valueUnread && callWrites(call)) return found.unread.push({ kind: "self", why: "a gh api call that may write, holding an option's value the shell builds", mend: "Write that option's value literally." });
   if (callWrites(call) && hostedBy(call)) found.hosted = true;
 }
 function interpRead(cmd, at, found, written, runner = "") {
@@ -3222,7 +3225,7 @@ const refuse = text => text ? say(2, text) : undefined;
 const unreadText = command => {
   const unread = unreadOf(command);
   if (unread?.hosted) return `Not run: the command holds ${HOSTED} (floor rules 1 and 11).`;
-  return unread && `Not run: the command pushes, commits or writes to the host, and holds ${unread.why}, which the hook cannot read in full, so what it sends could go unread (floor rules 1 and 11). Run the push, the commit or the write to the host in a command of its own, with literal words.`;
+  return unread && `Not run: the command pushes, commits or writes to the host, and holds ${unread.why}, which the hook cannot read in full, so what it sends could go unread (floor rules 1 and 11). ${unread.mend ?? "Run the push, the commit or the write to the host in a command of its own, with literal words."}`;
 };
 // (what is refused once the commit's own readings let the command through: a run before the push, then the class rule)
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);

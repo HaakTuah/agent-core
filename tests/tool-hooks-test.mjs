@@ -1938,6 +1938,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ].filter(c => unreadOf(c));
   ok(!refused.length && !passed.length, "a command that pushes, commits or writes to the host and holds what the hook cannot read in full is refused by kind; its neighbours with literal words go through",
     [...refused.map(c => `refused not: ${c}`), ...passed.map(c => `passed not: ${c}`)].join(" | "));
+  // (each kind a builder meets most names its own mend: a push's built target, a write's built route, a split word in a
+  // call, a built command word, a write's built header)
+  const mends = [["git push -u origin \"$(git branch --show-current)\"", /git push -u origin HEAD/u], ["gh api \"repos/o/r/issues/$N/comments\" -f body=x", /route literally/u],
+    ["gh api repos/o/r/git/commits/$(git rev-parse HEAD)", /^Quote the substitution/u], ["git commit -qm x && $(which python3) x.py", /^Run the command the shell builds in a command of its own/u],
+    ["gh api -H \"$(x)\" repos/o/r/issues -f title=x", /option's value literally/u]].filter(([c, mend]) => !mend.test(unreadOf(c)?.mend ?? ""));
+  ok(!mends.length, "each kind of what the class rule refuses that a builder meets most names its own mend", mends.map(([c]) => `no mend of its own: ${c}`).join(" | "));
   // (the hook as a whole: its refusal names the mend; an editor's setting before a step that opens none, and a push in a
   // field's text, go through; a setting that follows submodules, given in any spelling, is read where a submodule has a
   // hook)
@@ -1952,7 +1958,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     .map(c => [c, hook(c)]).filter(([, r]) => r.status !== 0);
   const still = ["git -c core.editor=vi commit -q && git push", "gh api repos/o/r/issues -X POST -f title=\"$(git push)\""].map(c => [c, hook(c)]).filter(([, r]) => r.status !== 2);
   fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true, force: true });
-  ok(told.status === 2 && /in a command of its own, with literal words\.$/u.test(told.stderr.trim()) && !subs.length && !free.length && !still.length,
+  ok(told.status === 2 && /in another, with literal words\.$/u.test(told.stderr.trim()) && !subs.length && !free.length && !still.length,
     "the class rule's refusal names its mend; an editor's setting before a step that opens none and a push in a field's text go through; a setting that follows submodules, in any spelling, is read",
     [`${told.status} ${told.stderr}`, ...[...subs, ...free, ...still].map(([c, r]) => `${c}: ${r.status} ${r.stderr}`)].join(" / "));
 }
