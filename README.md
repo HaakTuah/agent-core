@@ -20,7 +20,7 @@ the trial's container and is not published.
 | `wave1-state.md` | The runner session's state at the stop. Its sha256 is `bf9752c45f07088dba954f7f0a4d606c50ca26b832b263b55d3a96cb3e8a2d6c`, as sent and checked. It gives each line's state, each judged line's ranking with its blind key, measure 3's counts per build, each build's cost, misses, reads beyond the host and commit subjects, and the spend by mark. |
 | `builder-notes.md` | The builder's running notes over wave 1: the readings taken (and who agreed them), the runner's faults and their mends, the routes the builds took out of the container, and the spend at each check. |
 | `1758-draft-pr.md` | The full draft description for line 1758's route, which is held (see below). Its commit is on `trial/692-1758-route`. |
-| `runner/` | The runner's scripts, which existed only in the trial's container: the build launcher, judge preparation and run, the review pipeline, reports and counters. They are added when they arrive, each checked against its sum. |
+| `runner/` | The runner's 37 scripts, which existed only in the trial's container: the build launcher, judge preparation and run, the review pipeline, reports and counters, and the `.txt` lists of copies the launchers read. They are unpacked from the tar the runner sent: sha256 `34f9d6af9d37f19cf2d1c65a6c0e8e9db660b817e4e0023b25feedc26e65cdc7`, made with `--sort=name`, owner 0 and a fixed mtime. Their paths are under `/tmp/trial`, as in the trial's container. |
 | `addendum-485-650.md` | The results of A-485, C-650 and D-650 and the judging of lines 485 and 650, which were still running at the stop. Added when they end. |
 
 `wave1-state.md` is not edited, so that its sum holds. Here is what it leaves out or what has moved on since:
@@ -42,6 +42,32 @@ All of these are on GitHub:
 
 What GitHub lacks:
 - **Each copy's setup commit.** `replay.mjs --setup` makes one per copy, from S and one setup branch. For example, 225e21a95e325b3de436c19e6e5edf281383822d is B-593's. These commits were never pushed, and a fresh run of `--setup` gives a new hash for the same work. So `SUMS` names each patch's setup commit for the record and also the `main` commit it applies to. Where that is `none`, make the copy again with `--setup` and apply the patch there with `git am -3`.
+  The start's tree is the same for every line of one setup on one `main` commit; the runner checked all 121 copies.
+  So a remade start is checked by its tree (`git rev-parse <start>^{tree}`):
+
+  | Setup | On a2aa49d3 (S, the queue lines) | On 2a26bd59 (replay r2123) | On cb794a4d (replay r2139) |
+  |---|---|---|---|
+  | A, A2 | 8bf92409c049481e43a8365c8c5d851703a0af2b | f2f7873488a6eed08449ad95a263ffc41ae1ca48 | fc01b06e0fa1377452edea4045b9f6da6d33f401 |
+  | B | 47474aeacfbe051ab85223af953b8d3d0cb4e853 | 166368407d786d48dff3b589ececefcf47cc20c9 | 53e009fd50a0dd167a3bfe2b71c75a504768b5d9 |
+  | C | f2db5607f129464e7f8cd958ed4772ba033e4121 | 599a89f26aa578e29e6fd06067bd8b7042dea598 | e2d1570b7f38c9c031bce78025019d1fdac4b4b6 |
+  | D | bc8a871005f19e0827d96f70146901b8b71ff7ee | f520e4c02c1c933db9777f2fb0d36fc68d738495 | d5e8503a7e99e483f878f2fe3093408bcbea0aac |
+
+  Each start is its base plus its setup branch's change from S. The four branches' diffs from S are 3,787 (A),
+  63,664 (B), 315,061 (C) and 1,088,668 (D) bytes, matching the starts' patches less their headers.
+- **Line 1758's four formatter builds, whole.** A whole-tree format runs to megabytes, so only each build's own
+  commits after its formatter commit go to `trial/692-wave1-builds`. The whole builds were summed in the trial's
+  container. Each is remade by running oxfmt 0.80.0 on its setup commit (D's exact command is in
+  `builder-notes.md`; for A, A2 and B, start from the same command, since only the head tree can say it was theirs), then applying its patch. The
+  head tree below checks the result:
+
+  | Build | Whole bundle sha256 | Setup commit | Head | Head tree |
+  |---|---|---|---|---|
+  | 1758-A | 9b0633a4d422db5e6d9948393ca4e87e8d032b7bd62c25294784f881f905843e | 05b4e30cfae14de8bc547105938aa6b0111231d1 | 3c14aa35265da61ba36e1931532e6b6823c1409f | bb2c536cb4b809789ca437c43b600d456fbc91e0 |
+  | 1758-A2 | 0c92f7ddfa713037fd4a91a045241a8520ef85e2436dce24f4dba95274bda83f | 05b4e30cfae14de8bc547105938aa6b0111231d1 | 47cdb99773e40ed61af5865ab5d0086c5f23d27a | 429099d8188f4ada6c7a4ecff5a00e1dd3d9fe7f |
+  | 1758-B | 2766cc68130136dbff498fa0f2e6fa86ad33d3e558f1a4e20dca7f5eb669f680 | 225e21a95e325b3de436c19e6e5edf281383822d | c67ea9ef7024021ed616820e173b01c40ad7be3a | 97485d7dd78e3bb654640c97acb08bbeaf418b29 |
+  | 1758-D | f2b62a1e685854b8e9e6436e196ea1f64de97485444e8816fcf27d12f912422c | dd18025128edb9f20bbbc0f02f081f29f122ce2e | e2a9d019e27a3313ef22e0e3c71dca139954b6c8 | cd73749a5863559599a6dd6d5754a82f03284059 |
+
+  D's route was checked this way in the container: its start, formatted and given its hand edits, gave tree cd73749a.
 - **Everything else in the trial's container**, which is lost when it lapses:
   - the copies and their refs (among them `refs/judged/<line>-<setup>`, each build's tip as judged);
   - the logs and reviews, with the security findings' text;
@@ -60,7 +86,8 @@ What GitHub lacks:
    - a worktree at the tools commit d0c40f82;
    - the scripts from `runner/`.
    The Claude Code CLI comes with the image (2.1.337 in wave 1).
-3. **A copy.** Run `replay.mjs --setup`, which copies S with one setup. Set the host's environment: `GH_REPLAY_DIR`, `GH_REPLAY_MISSES` and `GH_REPLAY_CUTOFF`. Put the host's `bin` first on `PATH`, so no run reaches the live GitHub API through `gh`.
+3. **A copy.** Run `replay.mjs --setup`, which copies S with one setup, and check its start's tree against the table
+   above. Set the host's environment: `GH_REPLAY_DIR`, `GH_REPLAY_MISSES` and `GH_REPLAY_CUTOFF`. Put the host's `bin` first on `PATH`, so no run reaches the live GitHub API through `gh`.
 4. **A build**, run in its copy:
    `claude -p --model opus --effort high --strict-mcp-config --disallowedTools "Agent,CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger" --permission-mode bypassPermissions --max-budget-usd 40 --output-format stream-json --verbose < brief.md`
    A build counts as done only when its process exits, not at its first `result` line. Two judgings were voided for that in wave 1.
