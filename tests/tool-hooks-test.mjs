@@ -1688,7 +1688,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     .filter(c => !commitOf(c)?.pushed && !commitOf(c)?.pushes);
   // (and a module python runs by `-m` beside a commit, its input none the command makes, which runs nothing pushed)
   const modules = ["git add -A && git commit -qm x && python3 -m pytest -q", "git add -A && git commit -qm x && python3 -m venv .venv",
-    "git commit -qm x && python3 -m pip install -q x", "python3 -m pytest && git add -A && git commit -qm x"].filter(c => commitOf(c)?.pushed || commitOf(c)?.pushes);
+    "git commit -qm x && python3 -m compileall -q .", "python3 -m pytest && git add -A && git commit -qm x"].filter(c => commitOf(c)?.pushed || commitOf(c)?.pushes);
   // (a word read again as a command is read as the shell splits it and as a program may, at any white space: one the
   // shell's split gives back whole is read once, never again without end, and one `env -S` or a script splits at a
   // character the shell keeps is read as that program runs it; a comment starts only after a blank)
