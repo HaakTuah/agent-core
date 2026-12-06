@@ -532,7 +532,9 @@ const hidden = (rest, roles) => roles.filter(r => r === "route").length > 1 && r
 // (the part after each substitution's close, `closedBy` on the part that opens it, by the parentheses and backticks
 // partsOf cuts at, read in order; none at all where a `)` closes nothing, one stays open, a backtick's and a
 // parenthesis's nest, or any part's text holds what may hold a `)` the shell takes as no close (a comment, a
-// here-document, a case, a `${` its cut leaves open), so each is read as one that never closes)
+// here-document, a case, a `$[`, a `$'…'` or `$"…"` quote, or a `${` with a quote, an escape or an expansion before
+// its `}` or none at all, whose quotes or escapes it does not read), so each is read as one that never closes)
+const unsure = text => /#|<<|\$[['"]|\bcase\b/u.test(text) || text.split("${").slice(1).some(s => !/^[^}'"\\`$]*\}/u.test(s));
 function closesOf(parts) {
   const open = [], pairs = [];
   let tick = null, nested = false;
@@ -542,7 +544,7 @@ function closesOf(parts) {
     else if (p.cut === "`" && tick !== null) [tick] = [null, pairs.push([tick, k])];
     else if (p.cut === "`") [tick, nested] = [k, nested || open.length > 0];
   });
-  if (nested || open.length || tick !== null || pairs.some(([o]) => o < 0) || parts.some(b => /#|<<|\bcase\b/u.test(b.text) || b.text.lastIndexOf("${") > b.text.lastIndexOf("}"))) return parts;
+  if (nested || open.length || tick !== null || pairs.some(([o]) => o < 0) || parts.some(b => unsure(b.text))) return parts;
   for (const [o, k] of pairs) parts[o].closedBy = parts[k + 1];
   return parts;
 }
