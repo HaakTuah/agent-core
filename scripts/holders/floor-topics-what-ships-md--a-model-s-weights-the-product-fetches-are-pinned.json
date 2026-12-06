@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/what-ships.md: A model's weights the product fetches are pinned",
+  "holder": "check: scripts/licences.mjs, in part",
+  "behind": ["#485"],
+  "number": "check fires; outcome: robust"
+}

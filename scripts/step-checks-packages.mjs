@@ -5,7 +5,8 @@
 import { copyAt } from "./workflow-calls.mjs";
 import { licenceConfig } from "./check-configs.mjs";
 import { releaseAge, WAIT } from "./licences.mjs";
-import { audits, codeOf, pinFault, pinRead, unauditedIn } from "./licence-scan.mjs";
+import { audits, codeOf, covers, pinFault, pinRead, unauditedIn } from "./licence-scan.mjs";
+import { MODEL, WEIGHTS, modelFaults } from "./licence-models.mjs";
 import { npmPackages, offRegistry } from "./lookup.mjs";
 import { shown } from "./step-checks.mjs";
 
@@ -65,4 +66,16 @@ export function fetchesHeld(p) {
   if (!read) return null;
   const held = read.files.filter(f => { const text = p.read(f); return text !== null && !text.includes("\0") && unauditedIn(config.scan, read.entries, config.audit, f, text, (q) => (read.files.includes(q) ? p.read(q) : null)).length; });
   return held.length ? `Each fetches by a fetcher the licence check's scan cannot read (pip, git, dotnet and the like), which no entry of \`${shown(config.audit)}\` audits: name each in the "files" of the entry of what it fetches, adding the entry, with its licence, where there is none, in a pull request of its own: ${held.slice(0, 20).map(f => `\`${shown(f)}\``).join(", ")}${held.length > 20 ? `, and ${held.length - 20} more, which the licence check prints` : ""}.` : null;
+}
+
+// The files of a model's weights the scan reads that no entry of kind "model" covers, and each such entry that lacks its
+// version, publisher or digest (licence-models.mjs; #485): the licence check reports the first where a pull request's
+// base held it so, and fails the second.
+export function weightsHeld(p) {
+  const config = jsonAt(p, licenceConfig(p)), read = config && scanOf(p, config);
+  if (!read) return null;
+  const models = read.entries.filter(e => e.kind === MODEL);
+  const asks = [...read.files.filter(f => WEIGHTS.test(f) && !models.some(e => covers(e, f))).map(f => `\`${shown(f)}\` holds a model's weights that no entry of "kind": "${MODEL}" covers`),
+    ...models.flatMap(e => modelFaults(config.audit, e).map(m => shown(m)))];
+  return asks.length ? `Each of a model's weights is named in \`${shown(config.audit)}\` by an entry of "kind": "${MODEL}" with its "version", "publisher" and "digest" (the weights' SHA-256), in "files" where the project tracks them, "fetched": true where the product fetches them when it runs; write or mend each in a pull request of its own: ${asks.slice(0, 20).join("; ")}${asks.length > 20 ? `; and ${asks.length - 20} more, which the licence check prints` : ""}.` : null;
 }

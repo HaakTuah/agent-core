@@ -23,7 +23,9 @@
 // GitHub's own services, GITHUB_SERVICES below, which never ships; "own" with LicenseRef-Owner: the owner's own work,
 // all rights reserved, as floor rule 10 ends; "distribution": a package of the machine's distribution, which its
 // package manager installs, whose version is the distribution's, licence-scan.mjs asking it none where a file the
-// entry covers installs it so), and "notice", its notice; "notices", the third-party notices file that
+// entry covers installs it so; "model": a model's weights, with their "version", "publisher" and "digest", and
+// "fetched": true where the product fetches them when it runs, which holds them to the list for what ships:
+// licence-models.mjs, beside this file), and "notice", its notice; "notices", the third-party notices file that
 // ships, where the project keeps one (every entry that ships, but the owner's own, is named in it; without one, each
 // such entry has its "notice", for the notices the project builds, as floor rule 10 asks); "ignoreScriptsIn", the
 // .npmrc files that must keep packages' own install scripts off (floor rule 15) and set the week's wait, which npm
@@ -45,6 +47,7 @@ import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quote
 import { blobAt, scan } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
+import { modelFaults, runsForUsers } from "./licence-models.mjs";
 import { shapeFaults } from "./schemas.mjs";
 import { projectAt } from "./core-path.mjs";
 import { CORE_ROOT, ownText as ownFile, readOwn } from "./own-read.mjs";
@@ -713,6 +716,7 @@ function checkEntry(ctx, e, notices, auditHeld) {
   const { config, failures } = ctx;
   const fault = entryShapeFault(config.audit, e);
   if (fault) { failures.push(fault); return; }
+  failures.push(...modelFaults(config.audit, e));
   if (outsideLists(config.audit, e, failures)) return;
   entryLicence(ctx, e, auditHeld);
   if (e.ships === true && notices !== null && !(notices === undefined ? typeof e.notice === "string" && e.notice.trim() : notices.includes(e.name))) {
@@ -741,18 +745,18 @@ function outsideLists(audit, e, failures) {
 function entryLicence(ctx, e, auditHeld) {
   const { config, needed, failures } = ctx;
   // (a yes names an entry with its version, where it has one: a new version is a new entry to it)
-  const a = ctx.accepted.find((y) => y.entry === e.name && y.version === e.version);
-  if (licenceOk(e.licence, ctx.lists.allowedFor(e.name, e.ships === true, e.kind ?? null))) { if (a) ctx.onList.add(a); }
+  const a = ctx.accepted.find((y) => y.entry === e.name && y.version === e.version), shipped = runsForUsers(e);
+  if (licenceOk(e.licence, ctx.lists.allowedFor(e.name, shipped, e.kind ?? null))) { if (a) ctx.onList.add(a); }
   // (a NuGet package's yes stands in "nuget.accepted" alone, where the NuGet check holds it to its exact version)
   else if (a && e.kind === "nuget") { needed.add(a); failures.push(ownMend`${config.audit}: ${e.name}: a NuGet package's yes stands in "nuget.accepted", never in "accepted". Mend: move the yes to "nuget.accepted"`); }
   else if (a) {
     needed.add(a);
     // (the audit's own words for the licence are the yes's, letter for letter, readable or not)
     if (a.licence !== e.licence) failures.push(ownMend`${config.audit}: ${e.name}: accepted under ${a.licence}, and recorded as under ${e.licence}, and another licence is another yes. Mend: replace it, or file an issue asking the owner's yes under ${e.licence}`);
-    failures.push(...yesFaults(`${config.audit}: ${e.name}`, a, e.ships === true, [e.licence], ctx.lists, null));
+    failures.push(...yesFaults(`${config.audit}: ${e.name}`, a, shipped, [e.licence], ctx.lists, null));
   }
   else if (e.ships === true && movedOff(e.licence, ctx.lists.allowedFor(e.name, true, e.kind ?? null)) && auditHeld(e)) ctx.reports.push(movedOffReport(ctx.base, `${config.audit}: ${e.name}`, e.licence));
-  else failures.push(ownMend`${config.audit}: ${e.name}: ${e.licence} is not on the list for ${e.ships === true ? "what ships" : "tools that only run"}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`);
+  else failures.push(ownMend`${config.audit}: ${e.name}: ${e.licence} is not on the list for ${shipped ? "what ships" : "tools that only run"}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`);
 }
 
 /** Each yes in "accepted" that nothing off its list stood on fails. */
