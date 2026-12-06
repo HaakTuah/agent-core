@@ -2333,7 +2333,7 @@ const STILL = new Set(["push", "config", "rev-parse", "describe", "ls-files", "l
   "shortlog", "version", "help", "cat-file", "var", "check-ignore", "name-rev", "count-objects"]);
 const ALL = [COMMIT_HOOKS, ["index", "watch", "tree", "diff", "makes", "tags"]];
 const WATCHES = new Set(["ls-files"]);
-const REFRESHES = new Map([["describe", /^--(?:dirty|broken)(?:=.*)?$/u], ["ls-files", /^(?:-[A-Za-z]*[md][A-Za-z]*|--modified|--deleted)$/u]]);
+const REFRESHES = new Map([["describe", /^--(?:dirty|broken)(?:=.*)?$/u], ["ls-files", /^(?:-[A-Za-ce-ln-z]*[md][A-Za-z]*|--modified|--deleted)$/u]]);
 // (a step's own reading by its words past its command word: a rebase that stops for its own commands, a pick or a
 // revert that edits (a revert does unless told not to), runs a commit's first hook too; a branch or a tag that only
 // lists (no word but its options, or a list's option) runs none; a tag that signs or verifies runs a signing program)
