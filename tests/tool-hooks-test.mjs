@@ -1746,7 +1746,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit -m 'fix the push gate' && npm test", "git commit -qm x && sh < notes.txt", "gh api repos/o/r/contents/a.txt",
     "git commit -qm x && git log | awk '{print $1}'", "git commit -qm x && git log | sed -n 1p", "git commit -qm x && git log | head -1",
     "git commit -qm x && git log | while read -r a b; do echo $a; done", "git commit -qm x && $(which python3) x.py", "git commit -qm x && $(echo ls) x",
-    "git commit -qm x && $(command -v node) t.mjs", "git commit -qm x && $(npm bin)/eslint .", "git commit -qm x && echo \"$(git log -1)\"", "git commit -qm x && echo git foo",
+    "git commit -qm x && $(command -v node) t.mjs", "git commit -qm x && $(pwd)/bin/lint .", "git commit -qm x && echo \"$(git log -1)\"", "git commit -qm x && echo git foo",
     "gh api -X GET repos/o/r/contents/a.txt -f ref=main", "gh api repos/o/r/commits", "gh api repos/o/r/issues/1/comments -f body=x",
     "gh api repos/o/r/pulls -f title=x -f head=b -f base=main",
     // (a move into a folder written out, a `-D` or braces that move nothing, before such a pattern)
