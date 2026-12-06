@@ -7,7 +7,7 @@ issue and pull request after the noise's first builds of line 593 found the list
 
 - `host/calls.jsonl`: each call the trial's tools (`scripts/replay.mjs` at `d0c40f8`) made while writing the 22 briefs
   and making the 96 copies, and for the swap candidates of the stale lines (`kit/swaps.sh`): its arguments and its
-  answer's body alone, with no headers, tokens or proxy details. 64 distinct calls, each answered alike every time it
+  answer's body alone, with no headers, tokens or proxy details. 68 distinct calls, each answered alike every time it
   was made. Answered only where no cutoff is set.
 - `host/items.json`: every issue and pull request opened before the latest cutoff, `2026-12-06T00:30:00Z`: its number,
   title, body, author, labels' names, when it was opened and closed, and whether it is a pull request.
