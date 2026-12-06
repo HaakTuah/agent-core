@@ -3,7 +3,9 @@
 // adds or changes, as the *shape check*'s config at its base names them (weakened.mjs's testFiles, a deleted one not
 // counted), are run on its base, the commit it started from as weakened.mjs's baseOf reads it (where HEAD left
 // origin/main; in a checkout of a pull request's merge, the merge's first parent), and at least one must fail there.
-// A test seen to pass on the code it was written to mend may not test the bug at all. The same is asked where it closes
+// Save one bug: where the pull request changes nothing but test files and its description holds the line "No test:",
+// that bug is not run, and it says so: the code they test is the base's, so none could fail there for want of the
+// change, as with a bug in the tests themselves, whose run that line records (#2205). A test seen to pass on the code it was written to mend may not test the bug at all. The same is asked where it closes
 // a feature's issue whose "Done when" (its current text's, or, where that has none in the form, the description's, as
 // done-when.mjs reads them) names, after "Proof:", a test (a test written first and seen to fail): that proof is read
 // against the run (tasks/done-when.md, "An entry says how done will be judged"; #1109).
@@ -39,7 +41,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { closes, entryFaults, entryOf, isFeature, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
-import { KIND, MOST } from "./pr-bugs.mjs";
+import { KIND, MOST, NO_TEST, said } from "./pr-bugs.mjs";
 import { baseOf, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
 import { linkInstalled, run, takeAway } from "./mutate.mjs";
@@ -106,6 +108,24 @@ export function verdict(results, { base, bugs = "the bug it closes" }) {
   const failed = results.filter(r => r.result === "failed"), at = String(base).slice(0, 12);
   if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test is seen to fail where ${bugs} is not yet mended or built` };
   return { failed, mend: own`it closes ${bugs}, a bug labelled \`${KIND}\` or a feature whose "Done when" names a test written first as its proof, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to fail before the change (tasks/bugs.md, "A bug is made to happen before it is mended"; tasks/done-when.md, "An entry says how done will be judged"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the change; where a bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time; where a feature's proof is no test written first, its "Done when" line names the proof it has` };
+}
+
+// The count of the files the pull request in the checkout at `root` changes against `base`, where every one of them is a
+// test file the *shape check*'s config names (a deleted one too), else 0: none of the code they test changed, so none of
+// them can fail on the base for want of the change (#2205).
+export function testsAlone(root, base) {
+  const all = gitIn(root)("diff", "--name-only", "-z", "--no-renames", base, "HEAD"), named = testFiles(root, base);
+  if (all === null || named === null) return 0;
+  const changed = all.split("\0").filter(Boolean);
+  return changed.length && changed.every(f => named.includes(f)) ? changed.length : 0;
+}
+
+// The count testsAlone gives, where the description `body` also holds the line "No test:", saying the run that makes
+// the bug happen; else 0, so a bug is asked as before (#2205).
+export function untestable(root, body) {
+  if (!said(body, NO_TEST)) return 0;
+  const base = baseOf(root);
+  return base ? testsAlone(root, base) : 0;
 }
 
 const blobIn = dir => name => { const r = gitSync(["cat-file", "blob", `HEAD:${name}`], { cwd: dir, maxBuffer: 1 << 28 }); return r.status === 0 && !r.error ? r.stdout : null; };
@@ -195,6 +215,18 @@ function asksOf(queue, at) {
   return asks;
 }
 
+// Of the bugs `bugs` the description `body` closes, those whose tests are run on the base, each said: none where the
+// pull request changes nothing but test files and `body` holds the line "No test:" (untestable; #2205).
+function askedOf(root, bugs, body) {
+  const alone = bugs.length ? untestable(root, body) : 0;
+  if (!alone) {
+    console.log(bugs.length ? `ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`: its new or changed tests are run on its base next` : `ok   it closes no issue labelled \`${KIND}\``);
+    return bugs;
+  }
+  console.log(`ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`, and changes nothing but its test files (${alone}), its description's line "${NO_TEST}" recording the run that makes the bug happen: the code they test is its base's, so no test can be seen to fail there, and none is run for it (tasks/bugs.md, "A bug is made to happen before it is mended"; #2205)`);
+  return [];
+}
+
 function readBugs(root, output) {
   const repo = String(process.env.GITHUB_REPOSITORY ?? ""), write = bugs => { if (output) fs.appendFileSync(output, `bugs=${bugs.join(" ")}\n`); };
   const here = coreHere(root);
@@ -206,8 +238,7 @@ function readBugs(root, output) {
   const { bugs, features, notes, mends } = bugsOf({ body: process.env.PR_BODY, read: item => readItem(repo, item, root, owner), asks });
   for (const n of notes) console.log(`ok   ${n}`);
   for (const m of mends) console.log(`FAIL ${m}`);
-  write([...bugs, ...features]);
-  console.log(bugs.length ? `ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`: its new or changed tests are run on its base next` : `ok   it closes no issue labelled \`${KIND}\``);
+  write([...askedOf(root, bugs, process.env.PR_BODY), ...features]);
   if (features.length) console.log(`ok   it closes ${features.join(", ")}, a feature whose "Done when" names a test written first as its proof: its new or changed tests are run on its base next`);
   return mends.length ? 1 : 0;
 }
