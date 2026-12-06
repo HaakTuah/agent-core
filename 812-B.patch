@@ -1,0 +1,240 @@
+From 96bfcd6cd72e9e9dd676de44e08ed6d48c852d80 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 06:16:15 +0000
+Subject: [PATCH 1/2] The writes part's tests read only the step a case asks
+ for (#812)
+
+steps-write-test, steps-write-tools-test and steps-fetched-test read every
+step of the sync notes to look at one: each such reading started the copy's
+own copies, pointer and reading-size checks for steps no case there guards.
+They now read the one step (notDone with only(lead)), which gives the same
+answer, since each step's check stands alone. steps-write-test also built a
+full report of every step as the detail of four passing assertions; tally's
+ok now takes a function as its detail and calls it only on a failure.
+
+No assertion is taken out or changed in what it asserts; every --write the
+tests start stays a process, as what they guard.
+
+Next: time the writes part before and after, side by side, and write the
+pull request's description with the numbers.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/scratch-core.mjs         | 12 +++++++++---
+ tests/steps-fetched-test.mjs     |  4 ++--
+ tests/steps-write-test.mjs       | 13 +++++++------
+ tests/steps-write-tools-test.mjs |  5 +++--
+ 4 files changed, 21 insertions(+), 13 deletions(-)
+
+diff --git a/scripts/scratch-core.mjs b/scripts/scratch-core.mjs
+index 3d10bde2..38298ad8 100644
+--- a/scripts/scratch-core.mjs
++++ b/scripts/scratch-core.mjs
+@@ -26,12 +26,18 @@ import { own as ownMend } from "./own-mend.mjs";
+ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+ 
+ /** A test's tally: `ok(cond, what, detail)` prints "ok" or "FAIL" and what is asserted, with up to 800 characters of
+- *  the detail under a failure; `done(what)` prints how many failed, or the count of assertions on `what`, and sets the
+- *  exit code. */
++ *  the detail under a failure (a function given as the detail is called only then, so a costly reading is made only for
++ *  a failure: #812); `done(what)` prints how many failed, or the count of assertions on `what`, and sets the exit code. */
+ export function tally() {
+   let failed = 0, count = 0;
+   return {
+-    ok: (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 800).replace(/\n/g, "\n     ")}`}`); } },
++    ok: (cond, what, detail = "") => {
++      count++;
++      if (cond) { console.log(`ok   ${what}`); return; }
++      failed++;
++      const said = typeof detail === "function" ? detail() : detail;
++      console.error(`FAIL ${what}${said && `\n     ${String(said).slice(0, 800).replace(/\n/g, "\n     ")}`}`);
++    },
+     done: what => { console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on ${what}`); process.exitCode = failed ? 1 : 0; },
+   };
+ }
+diff --git a/tests/steps-fetched-test.mjs b/tests/steps-fetched-test.mjs
+index e06a9f3c..e9e25a98 100644
+--- a/tests/steps-fetched-test.mjs
++++ b/tests/steps-fetched-test.mjs
+@@ -9,7 +9,7 @@ import fs from "node:fs";
+ import path from "node:path";
+ import { STEPS, fetched, notDone } from "../scripts/steps.mjs";
+ import { NAMED } from "../scripts/step-checks-fetched.mjs";
+-import { kitIn } from "../scripts/steps-kit.mjs";
++import { kitIn, only } from "../scripts/steps-kit.mjs";
+ import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+ 
+ const { ok, done } = tally();
+@@ -32,7 +32,7 @@ if (process.platform !== "win32") {
+   const LYCHEE = tool("lychee", `${last}\ncase " $* " in *" --dump "*) dir=$(dirname "$f"); grep -o '](\\([^)#]*\\))' "$f" | sed -e 's/^](//' -e 's/)$//' | grep -v : | while read -r l; do echo "file://$dir/$l"; done ;; *) echo '{"error_map":{}}' ;; esac`);
+   const broken = tool("lychee-broken", 'echo "it broke" >&2; exit 1');
+   const env = { ZIZMOR, ACTIONLINT, LYCHEE }, was = { ...process.env };
+-  const ran = (vars, lead) => { Object.assign(process.env, vars); try { return notDone(d).find(m => m.lead === lead); } finally { for (const k of Object.keys(vars)) if (k in was) process.env[k] = was[k]; else delete process.env[k]; } };
++  const ran = (vars, lead) => { Object.assign(process.env, vars); try { return notDone(d, only(lead))[0]; } finally { for (const k of Object.keys(vars)) if (k in was) process.env[k] = was[k]; else delete process.env[k]; } };
+ 
+   ok(!ran({}, WORKFLOWS) && !ran({}, LINKS), "where the session fetched no tool, neither step is reported");
+   ok(!ran(env, WORKFLOWS) && !ran(env, LINKS), "on the starter kit's project, the tools finding nothing, both steps read done");
+diff --git a/tests/steps-write-test.mjs b/tests/steps-write-test.mjs
+index c7a39d23..521640d9 100644
+--- a/tests/steps-write-test.mjs
++++ b/tests/steps-write-test.mjs
+@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { STAGES } from "../scripts/steps-stage.mjs";
+-import { declare, kitIn, ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
++import { declare, kitIn, only, ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
+ import { ASIDE, MOVED_GLOB, MOVED_GLOBS, STEPS, notDone, report, setAside, writeReport } from "../scripts/steps.mjs";
+ import { OLD_PATHS, Unwritten, held, oldPathsIn, writable, writeShape } from "../scripts/step-writers.mjs";
+ import { MANIFEST, pinsBack, pinsOf } from "../scripts/sync-pins.mjs";
+@@ -26,7 +26,8 @@ const commit = what => { git("add", "-A"); git("commit", "-q", "--allow-empty",
+ const write = (...args) => spawnSync(process.execPath, ["core/scripts/steps.mjs", "--write", ...args], { cwd: dir, encoding: "utf8" });
+ const crlf = text => text.replace(/\r?\n/gu, "\r\n"), raw = f => fs.readFileSync(path.join(dir, f), "utf8"), read = f => raw(f).replace(/\r\n/gu, "\n");
+ const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+-const missed = lead => notDone(dir).filter(m => m.lead === lead);
++// (one step read, as the case asks: every step's check would start the copy's own checks for nothing the case guards; #812)
++const missed = lead => notDone(dir, only(lead));
+ const dirty = () => git("status", "--porcelain", "--untracked-files=all").trim();
+ commit("the starter kit");
+ const kit = git("rev-parse", "HEAD").trim(), rules = ruleTexts(dir);
+@@ -57,7 +58,7 @@ for (const l of WHOLE) {
+   const line = r.stdout.split("\n").find(x => x.startsWith(`- ${l}: wrote `)) ?? "";
+   const scan = STEPS.find(s => s.lead === l).write !== writeShape || line.includes(`the step is done; left to the project: ${scanMend("checks/shape-baseline.json")}.`);
+   ok(before === 1 && r.status === 0 && !missed(l).length && line && r.stdout.includes("the step is done") && wordsKept(rules, ruleTexts(dir)) && skipped && scan,
+-    `"${l}", taken out, is written by --write: it reads done after it, no rule file's words changed, a baseline skipped by the size marks, and each shape baseline's writer's line naming what a project's own scan of paths does about it`, `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
++    `"${l}", taken out, is written by --write: it reads done after it, no rule file's words changed, a baseline skipped by the size marks, and each shape baseline's writer's line naming what a project's own scan of paths does about it`, () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
+   back();
+ }
+ 
+@@ -87,7 +88,7 @@ for (const l of WHOLE) {
+   const before = missed(l).length;
+   r = write();
+   ok(before === 1 && !missed(l).length && read("AGENTS.md") === agents && read("checks/copies.json") === copies && read("core-manifest.md") === manifest,
+-    "the rules' move, where each path leads to one file: --write writes each as the kit does now, and the step reads done", `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
++    "the rules' move, where each path leads to one file: --write writes each as the kit does now, and the step reads done", () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
+   back();
+   // (the step's own stage: two old paths that lead to one file, a rule that left its file, and a "Paths:" line in no
+   // kit's words; the rule file written as the step's mend writes it, each path on its own, even marked generated, but
+@@ -154,7 +155,7 @@ for (const l of WHOLE) {
+   commit("every other file marked as the project's own");
+   r = write();
+   ok(read("notes/design.md") === "See `core/roles/shared/work-flow.md` and `core/floor/topics/`.\n" && read("gen/design.md") === "See `core/modules/git.md`.\n" && !missed(l).length,
+-    "  and once a line gives it its value, --write writes the notes' file (a pointer to the floor's topics.md, which now leads to a folder, to that folder), the marked one left, and the step reads done", `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
++    "  and once a line gives it its value, --write writes the notes' file (a pointer to the floor's topics.md, which now leads to a folder, to that folder), the marked one left, and the step reads done", () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
+   // (a pointer to topics.md that cites a section or rule, a pull-in, an exclusion, a permission's path, one in a fenced
+   // block or a path a script reads would lead into no file or widen to the folder's every file, so only the bare one in
+   // Markdown is written: #1361, point 8)
+@@ -238,7 +239,7 @@ for (const l of WHOLE) {
+   ok(second && second !== name && both.includes(name) && both.includes(second), "run again, as a sync run again at its pin is, it sets its writes aside under a name of their own, which its report names, never the earlier's (#1264)", `${r.stdout}\n${both}`);
+   git("stash", "drop", "-q", "stash@{0}");
+   git("stash", "pop", "-q");
+-  ok(!missed(l).length && read("sync-own.md") === "the sync's own\n", "and the stash, popped, brings it back: the step reads done", report(notDone(dir)));
++  ok(!missed(l).length && read("sync-own.md") === "the sync's own\n", "and the stash, popped, brings it back: the step reads done", () => report(notDone(dir)));
+   back();
+   // (a path that is not plain is refused; paths reach git as written, never as patterns; an old path inside a longer
+   // name is no old path)
+diff --git a/tests/steps-write-tools-test.mjs b/tests/steps-write-tools-test.mjs
+index 0aa31d80..dfcff737 100644
+--- a/tests/steps-write-tools-test.mjs
++++ b/tests/steps-write-tools-test.mjs
+@@ -10,7 +10,7 @@
+ import { execFileSync, spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+-import { kitIn } from "../scripts/steps-kit.mjs";
++import { kitIn, only } from "../scripts/steps-kit.mjs";
+ import { STEPS, notDone } from "../scripts/steps.mjs";
+ import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+ import { listings, shown } from "../scripts/agent-tools-listing.mjs";
+@@ -23,7 +23,8 @@ const write = (...args) => spawnSync(process.execPath, ["core/scripts/steps.mjs"
+ const read = f => fs.readFileSync(path.join(dir, f), "utf8").replace(/\r\n/gu, "\n");
+ const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+ // (git's listings are kept a process by the name of the commit, so each reading here starts from none)
+-const missed = lead => { listings.clear(); shown.clear(); return notDone(dir).filter(m => m.lead === lead); };
++// (and only the step the case asks for read: every step's check would start the copy's own checks for nothing it guards; #812)
++const missed = lead => { listings.clear(); shown.clear(); return notDone(dir, only(lead)); };
+ const lead = n => STEPS.find(s => s.lead.startsWith(n)).lead;
+ commit("the starter kit");
+ const kit = git("rev-parse", "HEAD").trim();
+-- 
+2.43.0
+
+
+From dbe35a8b6ca464a7bb6d2128021da55c8f43e337 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 09:54:30 +0000
+Subject: [PATCH 2/2] A failure's detail that throws still names the failure;
+ the reason for one step stands with only (#812)
+
+From the review: tally's ok called a detail function without a guard, so a
+reading that threw in the state that failed crashed the run before the FAIL
+line was printed. It now prints the line with "the detail could not be
+read" and the error. The comments above missed in steps-write-test and
+steps-write-tools-test copied the reason only's own comment gives in
+steps-kit.mjs; each now points to it.
+
+Next: the description gives the suite's time before and after against
+#812's two needs, and answers the review's other points.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/scratch-core.mjs         | 6 ++++--
+ tests/steps-write-test.mjs       | 2 +-
+ tests/steps-write-tools-test.mjs | 2 +-
+ 3 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/scripts/scratch-core.mjs b/scripts/scratch-core.mjs
+index 38298ad8..cbe72b58 100644
+--- a/scripts/scratch-core.mjs
++++ b/scripts/scratch-core.mjs
+@@ -27,7 +27,7 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
+ 
+ /** A test's tally: `ok(cond, what, detail)` prints "ok" or "FAIL" and what is asserted, with up to 800 characters of
+  *  the detail under a failure (a function given as the detail is called only then, so a costly reading is made only for
+- *  a failure: #812); `done(what)` prints how many failed, or the count of assertions on `what`, and sets the exit code. */
++ *  a failure, and one that throws is said in its place: #812); `done(what)` prints how many failed, or the count of assertions on `what`, and sets the exit code. */
+ export function tally() {
+   let failed = 0, count = 0;
+   return {
+@@ -35,7 +35,9 @@ export function tally() {
+       count++;
+       if (cond) { console.log(`ok   ${what}`); return; }
+       failed++;
+-      const said = typeof detail === "function" ? detail() : detail;
++      // (a reading that throws in the state that failed still leaves the failure named)
++      let said;
++      try { said = typeof detail === "function" ? detail() : detail; } catch (e) { said = `(the detail could not be read: ${e?.message ?? e})`; }
+       console.error(`FAIL ${what}${said && `\n     ${String(said).slice(0, 800).replace(/\n/g, "\n     ")}`}`);
+     },
+     done: what => { console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on ${what}`); process.exitCode = failed ? 1 : 0; },
+diff --git a/tests/steps-write-test.mjs b/tests/steps-write-test.mjs
+index 521640d9..e8447124 100644
+--- a/tests/steps-write-test.mjs
++++ b/tests/steps-write-test.mjs
+@@ -26,7 +26,7 @@ const commit = what => { git("add", "-A"); git("commit", "-q", "--allow-empty",
+ const write = (...args) => spawnSync(process.execPath, ["core/scripts/steps.mjs", "--write", ...args], { cwd: dir, encoding: "utf8" });
+ const crlf = text => text.replace(/\r?\n/gu, "\r\n"), raw = f => fs.readFileSync(path.join(dir, f), "utf8"), read = f => raw(f).replace(/\r\n/gu, "\n");
+ const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+-// (one step read, as the case asks: every step's check would start the copy's own checks for nothing the case guards; #812)
++// (the one step the case asks for: steps-kit.mjs, `only`)
+ const missed = lead => notDone(dir, only(lead));
+ const dirty = () => git("status", "--porcelain", "--untracked-files=all").trim();
+ commit("the starter kit");
+diff --git a/tests/steps-write-tools-test.mjs b/tests/steps-write-tools-test.mjs
+index dfcff737..26c300f9 100644
+--- a/tests/steps-write-tools-test.mjs
++++ b/tests/steps-write-tools-test.mjs
+@@ -23,7 +23,7 @@ const write = (...args) => spawnSync(process.execPath, ["core/scripts/steps.mjs"
+ const read = f => fs.readFileSync(path.join(dir, f), "utf8").replace(/\r\n/gu, "\n");
+ const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+ // (git's listings are kept a process by the name of the commit, so each reading here starts from none)
+-// (and only the step the case asks for read: every step's check would start the copy's own checks for nothing it guards; #812)
++// (and the one step the case asks for: steps-kit.mjs, `only`)
+ const missed = lead => { listings.clear(); shown.clear(); return notDone(dir, only(lead)); };
+ const lead = n => STEPS.find(s => s.lead.startsWith(n)).lead;
+ commit("the starter kit");
+-- 
+2.43.0
+
