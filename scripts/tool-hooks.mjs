@@ -508,38 +508,49 @@ const hostCommits = words => words.some((w, i) => {
   if (!/^gh(?:\.exe)?$/iu.test(nameOf(w))) return false;
   if (words[i + 1] === "repo" && words[i + 2] === "create") return words.slice(i + 3).some(x => /^--push(?:=|$)/u.test(x));
   if (words[i + 1] !== "api") return false;
-  const rest = words.slice(i + 2), off = redirectsIn(words, i + 2), unreadAt = [...words.opens ? [words.length - 1] : [], ...words.built ?? []]
-    .map(b => b - i - 2).filter(k => k >= 0 && !off.has(k));
-  return apiCommits(rest, keptOf(words, i + 2), [unreadAt.some(k => routeOrMethod(rest, k)), unreadAt.length > 0], off);
+  const rest = words.slice(i + 2), roles = apiRoles(rest, redirectsIn(words, i + 2)), unreadAt = [...words.opens ? [words.length - 1] : [], ...words.built ?? []]
+    .map(b => b - i - 2).filter(k => k >= 0 && roles[k] !== "off");
+  return apiCommits(rest, keptOf(words, i + 2), [unreadAt.some(k => routeOrMethod(rest, roles, k)), unreadAt.length > 0], roles);
 });
 // (the words of a gh api call, from `from`, that are a redirection or its target, by their place in the call)
 const redirectsIn = (words, from) => new Set(words.slice(from).flatMap((_, k) => {
   const r = redirectOf(words, from + k);
   return r ? aloneAt(words, from + k, r) ? [k, k + 1] : [k] : [];
 }));
-// (whether a call's word may stand as its route or its method's value, never a field's or a header's)
-const routeOrMethod = (rest, k) => {
-  const x = rest[k] ?? "", prev = rest[k - 1] ?? "", m = API_SHORT.exec(x), p = API_SHORT.exec(prev);
-  if (m) return m[1] === "X";
-  if (x.startsWith("-")) return METHOD[1].test(x);
-  return !valuedApart(prev) || (p ? p[1] === "X" : METHOD[0].test(prev));
+// (what each word of a gh api call is, read in order as gh reads it, so a value an option takes is never read as an
+// option itself: `off`, a redirection or its target, which the shell takes away; an `option`; a `route`, any word that
+// is no option, and every word after `--`; or the value an option takes apart, by that option's place)
+const apiRoles = (rest, off = new Set()) => {
+  const roles = rest.map(() => /** @type {string | number} */ ("off")), at = rest.flatMap((_, k) => off.has(k) ? [] : [k]);
+  for (let n = 0, ended = false; n < at.length; n++) {
+    const k = at[n], x = rest[k];
+    roles[k] = ended || !x.startsWith("-") ? "route" : "option";
+    ended ||= x === "--";
+    if (roles[k] === "option" && valuedApart(x) && n + 1 < at.length) roles[at[++n]] = k;
+  }
+  return roles;
 };
-// (a gh api call's parts: the values an option is given, apart or joined, a short one run together with others too
-// (`-iF`), whose first letter that takes a value takes the rest of the word or the next; whether it writes, by its method or, with
-// none, by a field or an input given; its routes, each word that is no option nor an option's value nor a redirection
-// or its target, so a route after one is read; and whether a route's kind is loose, a `..` or a fill or pattern before
+const valueOf = (rest, roles, k) => rest[roles.indexOf(k)] ?? "";
+// (whether a call's word may stand as its route or its method's value, never a field's or a header's)
+const routeOrMethod = (rest, roles, k, role = roles[k], m = API_SHORT.exec(rest[k] ?? "")) => role === "route"
+  || (typeof role === "number" ? isMethod(rest[role]) : role === "option" && (m ? m[1] === "X" : METHOD[1].test(rest[k])));
+const isMethod = x => { const m = API_SHORT.exec(x); return m ? m[1] === "X" : METHOD[0].test(x); };
+// (a gh api call's parts, by apiRoles: the values an option is given, apart or joined, a short one run together with
+// others too (`-iF`), whose first letter that takes a value takes the rest of the word or the next; whether it writes,
+// by its method or, with none, by a field or an input given; its routes; and whether a route's kind is loose, a `..` or a fill or pattern before
 // its kind is fixed; a call whose route or method the hook cannot read as written, a `$'…'` with escapes or a word a
 // backtick's substitution ends, may commit where it writes, has no route or reaches graphql, and one with any such word
 // may where it reaches graphql)
 const METHOD = /** @type {[RegExp, RegExp]} */ ([/^--method$/u, /^--method=(.+)$/u]);
 const FIELD = /** @type {[RegExp, RegExp]} */ ([/^--(?:raw-)?field$/u, /^--(?:raw-)?field=(.+)$/u]);
-const givenTo = (rest, [apart, joined], short) => rest.flatMap((x, k) => {
+const givenTo = (rest, [apart, joined], short, roles = apiRoles(rest)) => rest.flatMap((x, k) => {
   const m = API_SHORT.exec(x);
-  if (m) return short.includes(m[1]) ? [m[2] || (rest[k + 1] ?? "")] : [];
-  return apart.test(x) ? [rest[k + 1] ?? ""] : joined.exec(x)?.slice(1) ?? [];
+  if (roles[k] !== "option") return [];
+  if (m) return short.includes(m[1]) ? [m[2] || valueOf(rest, roles, k)] : [];
+  return apart.test(x) ? [valueOf(rest, roles, k)] : joined.exec(x)?.slice(1) ?? [];
 });
 const apiWrites = (rest, method = givenTo(rest, METHOD, "X").at(-1)) => method !== undefined ? !/^get$/iu.test(method) : givenTo(rest, FIELD, "fF").length > 0 || rest.some(x => /^--input(?:=|$)/u.test(x));
-const apiRoutes = (rest, off = new Set()) => rest.filter((x, k) => !off.has(k) && !x.startsWith("-") && !valuedApart(rest[k - 1] ?? ""));
+const apiRoutes = (rest, roles = apiRoles(rest)) => rest.filter((_, k) => roles[k] === "route");
 const looseRoute = (route, read, at = route.search(/[$`*?[]/u)) => /(?:^|\/)\.\.(?:\/|$)/u.test(read) || (at >= 0 && !kindFixed(route.slice(0, at)));
 const COMMITS_ON = t => /createCommitOnBranch/iu.test(t);
 const graphqlCommits = (rest, query = givenTo(rest, FIELD, "fF").filter(x => /^query=/u.test(x)).map(x => x.slice(6))) => rest.some(x => /^--input(?:=|$)/u.test(x))
@@ -548,7 +559,7 @@ const graphqlCommits = (rest, query = givenTo(rest, FIELD, "fF").filter(x => /^q
 // (a gh api call's words with each `$` and backtick the shell keeps as written set apart, so a query's own variables,
 // `'query=query($n:String!){…}'`, read as no fill; a word not read by wordsOf keeps them)
 const keptOf = (words, from) => words.slice(from).map((x, k) => (words.fills?.has(from + k) ?? true) ? x : x.replace(/[$`]/gu, "\u0002"));
-const apiCommits = (rest, kept = rest, [unread, any] = [false, false], off = new Set(), routes = apiRoutes(rest, off)) => (unread && (apiWrites(rest) || !routes.length))
+const apiCommits = (rest, kept = rest, [unread, any] = [false, false], roles = apiRoles(rest), routes = apiRoutes(rest, roles)) => (unread && (apiWrites(rest) || !routes.length))
   || ((unread || any) && routes.some(r => /^graphql$/iu.test(routeOf(r)))) || routes.some(route => routeCommits(rest, kept, route));
 const routeCommits = (rest, kept, route, read = routeOf(route)) => /^graphql$/iu.test(read) ? graphqlCommits(kept)
   : apiWrites(rest) && (looseRoute(route, read) || HOST_ROUTE.test(read));

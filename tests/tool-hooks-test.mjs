@@ -1613,6 +1613,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api 'graphql#x' -F query=@q.graphql", "gh api -iF query=@q.graphql graphql", "gh api graphql -iFquery=@q.graphql", "gh api api/graphql -F query=@q.graphql",
     "gh api -X PUT repos/o/r/contents#x --input b.json", "gh api graphql -F query=`cat q`", "gh api graphql -f query=$'mutation{createCommit\\x4fnBranch(input:{}){commit{url}}}'",
     "gh.exe api -X PUT repos/o/r/contents/a --input b.json", "GH.EXE api -X PUT repos/o/r/contents/a --input b.json",
+    // (an option's value written as another option, which gh takes as the value, and a route after `--`)
+    "gh api --jq -f -X PUT repos/o/r/contents/a --input b.json", "gh api -q -H repos/o/r/git/blobs -f content=x", "gh api -t -F repos/o/r/git/blobs -F content=@f",
+    "gh api -X PUT -- repos/o/r/contents/a -f content=x",
     "gh api graphql -F \"$K=@q.graphql\"", "gh api graphql -f \"$K=$Q\"",
     "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
