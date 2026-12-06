@@ -483,7 +483,7 @@ function plainAt(words, heads, i, sub, moved, quiet) {
   if (words.before) return false;
   if (heads[i] < 0) return quietSet(words, i);
   if (heads[i] !== i) return !isGit(words[heads[i]]) || (!gitRuns(words, i, sub) && !writesAt(words, i, sub));
-  return !heads.wrapped.has(i) && !words.built.has(i) && (GIT_WORD.test(w) ? plainSub(sub) : !/\S/u.test(w) || PLAIN.has(w) || (quiet && w === "gh" && words[i + 1] === "api"));
+  return !heads.wrapped.has(i) && !words.built.has(i) && (GIT_WORD.test(w) ? plainSub(sub) : !/\S/u.test(w) || PLAIN.has(w) || (quiet && w === "gh" && words[i + 1] === "api" && !hostCommits(words)));
 }
 // A strict reading of a shell command, failing closed: its simple commands, each nested substitution's too, each word
 // with its literal value or null where the shell builds it, and whether it may split; `unsure` names the first thing
@@ -863,6 +863,150 @@ const hostedBy = call => call.routes.some(r => {
   return /(?:^|\/)\.\.(?:\/|$)/u.test(read) || HOST_ROUTE.test(read);
 });
 
+// (`main`'s reading of a gh call that makes a commit on the host, kept as a floor under the class rule: whatever it
+// refuses, the class rule's own reading may not pass)
+const valuedApart = x => { const m = API_SHORT.exec(x); return m ? m[2] === "" : API_VALUED.test(x); };
+// (whether a route's text before its first fill or pattern already fixes what it reaches to no file's contents nor
+// git's objects: its kind written out in full, `repos/o/r/issues/$N` or `user/$X`, never `repos/$R/pulls`)
+const kindFixed = prefix => {
+  const r = routeOf(prefix), segs = r ? r.split("/") : [], whole = /\/$/u.test(prefix) || !r ? segs : segs.slice(0, -1);
+  const kind = /^repos$/iu.test(whole[0] ?? "") ? whole[3] : /^repositories$/iu.test(whole[0] ?? "") ? whole[2] : whole.length && !/^graphql$/iu.test(whole[0]) ? "" : undefined;
+  return kind !== undefined && !/^(?:contents|git)$/iu.test(kind) && !whole.includes("..");
+};
+const GH = w => /^gh(?:\.exe)?$/iu.test(nameOf(w));
+// (a command whose gh call stands where a substitution's `(`, `)` or backtick may cut it, read with no close paired:
+// every word from its first `gh api` or `gh repo` to the command's end, the cuts read as blanks, is taken as the call's,
+// so a call reaching graphql, a `--push`, or one that may write where any word may stand as a route to a file's
+// contents or git's objects, or none does, is read as one that commits; one that only reads is read on as before;
+// once a command)
+const unpaired = new WeakMap();
+function unpairedCommits(parts) {
+  if (!unpaired.has(parts)) unpaired.set(parts, unpairedOf(parts));
+  return unpaired.get(parts);
+}
+function unpairedOf(parts) {
+  const k = parts.findIndex(p => p.some(GH));
+  if (k < 0 || !parts.slice(k).some(p => /^[()`]$/u.test(p.cut ?? ""))) return false;
+  const words = wordsOf(parts.slice(k).map(p => p.text).join(" ")), i = words.findIndex((w, j) => GH(w) && /^(?:api|repo)$/u.test(words[j + 1] ?? ""));
+  const rest = words.slice(i + 2), roles = apiRoles(rest), methods = givenTo(rest, METHOD, "X", roles);
+  const writes = methods.some(m => !/^get$/iu.test(m)) || (!methods.length && (givenTo(rest, FIELD, "fF", roles).length > 0 || rest.some(x => /^--input(?:=|$)/u.test(x))));
+  const routes = apiRoutes(rest, roles);
+  return i >= 0 && (rest.some(x => /^--push(?:=|$)/u.test(x)) || routes.some(r => /^graphql$/iu.test(routeOf(r)))
+    || (writes && (!routes.length || routes.some(r => routeMayCommit(r, routeOf(r))))));
+}
+const hostCommits = (part, k, parts) => {
+  if (!part.some(GH)) return false;
+  if (parts && unpairedCommits(parts)) return true;
+  const whole = part.opens || feedsAt(part) ? joinedOf(part) : part;
+  return (whole ?? part).some((_, i) => callCommits(whole ?? part, i, whole === null));
+};
+// (a part that opens a substitution, `$(…)`, a backtick's or a process's `<(…)` or `>(…)`, read on past its close with
+// the words after it as one text, the substitution standing as `${S}*`: a fill and, outside any quote, a pattern, so
+// one the shell may split reads as one; null where one never closes, or past sixteen in a row, so a long chain is read
+// once a part and the call is read as one whose substitution never closes)
+const feedsAt = part => part.cut === "(" && /[<>]$/u.test(part.text);
+function joinedOf(part) {
+  let text = "", at = part, n = 0;
+  while (at.opens || feedsAt(at)) {
+    if (!at.closedBy || ++n > 16) return null;
+    [text, at] = [`${text}${at.cut === "(" ? at.text.replace(/[$<>]$/u, "") : at.text}\${S}*`, at.closedBy];
+  }
+  return wordsOf(text + at.text);
+}
+// (whether a word joinedOf gives is built by its substitutions alone, so standing as the route it is read as a route
+// with a fill is, by its kind)
+const subbedOnly = (words, j) => !words.escaped.has(j) && words[j].includes("${S}*") && !SPLITS.test(words[j].replaceAll("${S}*", ""));
+// (whether a substitution stands as a route beside another, so may print an option, a method among them, gh taking one
+// route alone)
+const hidden = (rest, roles) => roles.filter(r => r === "route").length > 1 && rest.some((x, k) => roles[k] === "route" && x.includes("${S}*"));
+// (the part after each substitution's close, `closedBy` on the part that opens it, by the parentheses and backticks
+// partsOf cuts at, read in order; none at all where a `)` closes nothing, one stays open, a backtick's and a
+// parenthesis's nest, or any part's text holds what may hold a `)` the shell takes as no close (a comment, a
+// here-document, a case, a `$[`, a `$'…'` or `$"…"` quote, or a `${` with a quote, an escape or an expansion before
+// its `}` or none at all, whose quotes or escapes it does not read), so each is read as one that never closes)
+const unsure = text => /#|<<|\$[['"]|\bcase\b/u.test(text) || text.split("${").slice(1).some(s => !/^[^}'"\\`$]*\}/u.test(s));
+function closesOf(parts) {
+  const open = [], pairs = [];
+  let tick = null, nested = false;
+  parts.forEach((p, k) => {
+    if (p.cut === "(") [nested] = [nested || tick !== null, open.push(k)];
+    else if (p.cut === ")") pairs.push([open.pop() ?? -1, k]);
+    else if (p.cut === "`" && tick !== null) [tick] = [null, pairs.push([tick, k])];
+    else if (p.cut === "`") [tick, nested] = [k, nested || open.length > 0];
+  });
+  if (nested || open.length || tick !== null || pairs.some(([o]) => o < 0) || parts.some(b => unsure(b.text))) return parts;
+  for (const [o, k] of pairs) parts[o].closedBy = parts[k + 1];
+  return parts;
+}
+const callCommits = (words, i, unclosed, w = words[i]) => {
+  if (!/^gh(?:\.exe)?$/iu.test(nameOf(w))) return false;
+  if (words[i + 1] === "repo" && words[i + 2] === "create") return words.slice(i + 3).some(x => /^--push(?:=|$)/u.test(x));
+  if (words[i + 1] !== "api") return false;
+  const rest = words.slice(i + 2), roles = apiRoles(rest, redirectsIn(words, i + 2)), unreadAt = [...words.opens ? [words.length - 1] : [], ...words.built ?? []]
+    .map(b => b - i - 2).filter(k => k >= 0 && roles[k] !== "off" && !(roles[k] === "route" && subbedOnly(words, k + i + 2) && !hidden(rest, roles)));
+  const splits = unreadAt.some(k => roles[k] !== "route" && words.patterned?.has(k + i + 2) && SPLITS.test(rest[k]));
+  return apiCommits(rest, keptOf(words, i + 2), [unreadAt.some(k => routeOrMethod(rest, roles, k)), unreadAt.length > 0, unclosed || splits || hidden(rest, roles)], roles);
+};
+// (a word the shell may split into more, by braces or a pattern it holds outside any quote, beside a $'…' quote too;
+// one standing as the route is read as a route is)
+const SPLITS = /\{[^{}]*(?:,|\.\.)|[*?]|\[[^[\]]+\]/u;
+// (the words of a gh api call, from `from`, that are a redirection or its target, by their place in the call)
+const redirectsIn = (words, from) => new Set(words.slice(from).flatMap((_, k) => {
+  const r = redirectOf(words, from + k);
+  return r ? aloneAt(words, from + k, r) ? [k, k + 1] : [k] : [];
+}));
+// (what each word of a gh api call is, read in order as gh reads it, so a value an option takes is never read as an
+// option itself: `off`, a redirection or its target, which the shell takes away; an `option`; a `route`, any word that
+// is no option, and every word after `--`; or the value an option takes apart, by that option's place)
+const apiRoles = (rest, off = new Set()) => {
+  const roles = rest.map(() => /** @type {string | number} */ ("off")), at = rest.flatMap((_, k) => off.has(k) ? [] : [k]);
+  for (let n = 0, ended = false; n < at.length; n++) {
+    const k = at[n], x = rest[k];
+    roles[k] = ended || !x.startsWith("-") ? "route" : "option";
+    ended ||= x === "--";
+    if (roles[k] === "option" && valuedApart(x) && n + 1 < at.length) roles[at[++n]] = k;
+  }
+  return roles;
+};
+const valueOf = (rest, roles, k) => rest[roles.indexOf(k)] ?? "";
+// (whether a call's word may stand as its route or its method's value, never a field's or a header's)
+const routeOrMethod = (rest, roles, k, role = roles[k], m = API_SHORT.exec(rest[k] ?? "")) => role === "route"
+  || (typeof role === "number" ? isMethod(rest[role]) : role === "option" && (m ? m[1] === "X" : METHOD[1].test(rest[k])));
+const isMethod = x => { const m = API_SHORT.exec(x); return m ? m[1] === "X" : METHOD[0].test(x); };
+// (a gh api call's parts, by apiRoles: the values an option is given, apart or joined, a short one run together with
+// others too (`-iF`), whose first letter that takes a value takes the rest of the word or the next; whether it writes,
+// by its method or, with none, by a field or an input given; its routes; and whether a route's kind is loose, a `..` or a fill or pattern before
+// its kind is fixed; a call whose route or method the hook cannot read as written, a `$'…'` with escapes or a word a
+// backtick's substitution ends, may commit where it writes, has no route or reaches graphql, and one with any such word
+// may where it reaches graphql; one whose substitution never closes, or with a word the shell may split, braces or a
+// pattern, may hold its route or method there, so may commit where it has no route or one that may)
+const METHOD = /** @type {[RegExp, RegExp]} */ ([/^--method$/u, /^--method=(.+)$/u]);
+const FIELD = /** @type {[RegExp, RegExp]} */ ([/^--(?:raw-)?field$/u, /^--(?:raw-)?field=(.+)$/u]);
+const givenTo = (rest, [apart, joined], short, roles = apiRoles(rest)) => rest.flatMap((x, k) => {
+  const m = API_SHORT.exec(x);
+  if (roles[k] !== "option") return [];
+  if (m) return short.includes(m[1]) ? [m[2] || valueOf(rest, roles, k)] : [];
+  return apart.test(x) ? [valueOf(rest, roles, k)] : joined.exec(x)?.slice(1) ?? [];
+});
+const apiWrites = (rest, roles = apiRoles(rest), method = givenTo(rest, METHOD, "X", roles).at(-1)) => method !== undefined ? !/^get$/iu.test(method)
+  : givenTo(rest, FIELD, "fF", roles).length > 0 || rest.some(x => /^--input(?:=|$)/u.test(x));
+const apiRoutes = (rest, roles = apiRoles(rest)) => rest.filter((_, k) => roles[k] === "route");
+const looseRoute = (route, read, at = route.search(/[$`*?[]/u)) => /(?:^|\/)\.\.(?:\/|$)/u.test(read) || (at >= 0 && !kindFixed(route.slice(0, at)));
+const COMMITS_ON = t => /createCommitOnBranch/iu.test(t);
+const graphqlCommits = (rest, roles = apiRoles(rest), fields = givenTo(rest, FIELD, "fF", roles), query = fields.filter(x => /^query=/u.test(x)).map(x => x.slice(6))) => rest.some(x => /^--input(?:=|$)/u.test(x))
+  || query.some(q => q.startsWith("@") || /[$`]/u.test(q)) || fields.some(f => /[$`]/u.test(f.split("=")[0]))
+  || [...query, ...rest].some(x => readsAs(x).some(COMMITS_ON));
+// (a gh api call's words with each `$` and backtick the shell keeps as written set apart, so a query's own variables,
+// `'query=query($n:String!){…}'`, read as no fill; a word not read by wordsOf keeps them)
+const keptOf = (words, from) => words.slice(from).map((x, k) => (words.fills?.has(from + k) ?? true) ? x : x.replace(/[$`]/gu, "\u0002"));
+const apiCommits = (rest, kept = rest, [unread, any, tail] = [false, false, false], roles = apiRoles(rest), routes = apiRoutes(rest, roles)) => (unread && (apiWrites(rest, roles) || !routes.length))
+  || (tail && (!routes.length || routes.some(r => routeMayCommit(r, routeOf(r))))) || ((unread || any) && routes.some(r => /^graphql$/iu.test(routeOf(r))))
+  || routes.some(route => routeCommits(rest, kept, route, roles));
+// (whether a route may reach what commits on the host by some method: graphql, a file's contents or git's objects)
+const routeMayCommit = (route, read) => /^graphql$/iu.test(read) || looseRoute(route, read) || HOST_ROUTE.test(read);
+const routeCommits = (rest, kept, route, roles = apiRoles(rest), read = routeOf(route)) => /^graphql$/iu.test(read) ? graphqlCommits(kept, roles)
+  : apiWrites(rest, roles) && (looseRoute(route, read) || HOST_ROUTE.test(read));
+
 // (what in a command the hook cannot read in full, by kind; `sends`, whether it holds a push, a commit or a write to
 // the host)
 // (a word the shell may split into several, an option among them; the mend of a command word the shell builds)
@@ -871,23 +1015,16 @@ const HOST_RUN_MEND = "Run the gh call in a command of its own, its words writte
 const BUILT_MEND = "Run the command the shell builds in a command of its own, and the push, the commit or the write to the host in another, with literal words.";
 export function unreadOf(text) {
   const st = scanOf(text), found = { unread: [], hosted: false, gh: false };
-  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(dequoted(text));
+  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(text);
   if (st.unsure !== null) found.unread.push({ kind: "text", why: st.unsure });
   const written = writtenOf(st.cmds);
-  for (const cmd of st.cmds) { stepRead(cmd, found, written); ghAnywhere(cmd.words, found); }
+  for (const cmd of st.cmds) stepRead(cmd, found, written);
   const why = found.unread.find(u => u.kind === "self") ?? found.unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host))
-    ?? found.unread.find(u => push || (u.kind === "runs" && RUN_HOST.test(dequoted(u.text ?? text))));
+    ?? found.unread.find(u => push || (u.kind === "runs" && RUN_HOST.test(u.text ?? text)));
   if (why) return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : HOST_RUN_MEND, hosted: false };
   if (found.hosted) return { why: "hosted", hosted: true };
   return null;
 }
-// (a text read as the shell reads a name, its quotes and escapes taken out)
-const dequoted = t => t.replace(/["'\\]/gu, "");
-// (a gh call wherever it stands among a command's words, as `main` read it: a program that runs its words as a
-// command, find's `-exec` among them, runs it as written)
-const ghAnywhere = (words, found) => words.forEach((w, i) => {
-  if (i > 0 && w.lit !== null && progName(w.lit) === "gh" && /^(?:api|repo)$/u.test(words[i + 1]?.lit ?? "")) ghRead(words, i, found);
-});
 function stepRead(cmd, found, written) {
   const { words } = cmd, p = programOf(words);
   if (p.unread) return found.unread.push({ kind: "word", why: p.unread });
@@ -2158,7 +2295,7 @@ function partsOf(command, continued) {
     else if (sep === "`") tick = Boolean(said || ends);
     parts.push(words);
   }
-  return Object.assign(thenOf(parts, pieces), { messages: pieces.messages });
+  return Object.assign(thenOf(closesOf(parts), pieces), { messages: pieces.messages });
 }
 // (where the command read at the top starts, while it is read: null in a text read again (quotedAt, inertOf) or one
 // that starts outside the project, so keptAt's lone `cat` and a here-document's message are read there as before)
@@ -2203,7 +2340,7 @@ function commitRead(text, away, at, top, folders) {
 // command makes (runsMade), a file the command writes run as a command (`./x.sh`), or a name `read` or `mapfile` fills
 // from a pipe or a file the command makes, run as a command's word (`while read l; do $l; done`))
 const RUNS_INPUT = /^(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|ash|hush|csh|tcsh|busybox|python[\d.]*|node|nodejs|perl|ruby|php|lua|tclsh|deno|bun|pwsh|powershell|[gmn]?awk|g?sed)$/u;
-const pushesOf = parts => pushesAll(parts) || readsBack(parts);
+const pushesOf = parts => pushesAll(parts) || readsBack(parts) || parts.some(hostCommits);
 const STDIN = /^(?:-|\/dev\/stdin|\/dev\/fd\/0|\/proc\/self\/fd\/0)$/u, placed = t => path.posix.normalize(t);
 function readsBack(parts) {
   if (!parts.some(words => words.some(w => w.includes("commit")) && gitsOf(words).some(o => o.next === "commit"))) return false;
@@ -2353,6 +2490,7 @@ function readMessages(parts, got) {
 // does not follow left out, since it commits nothing)
 function windowOf(parts, unsure, away, at, folders) {
   if (!pushesOf(parts)) return undefined;
+  if (parts.some(hostCommits)) return HOSTED;
   return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? hiddenIn(parts, away, at, folders);
 }
 // (`folders`, placeOf's: a file written by its path that, as the disk holds it, lands in one of git's folders, through

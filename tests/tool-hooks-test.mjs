@@ -1911,12 +1911,19 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "exec -a x gh api -X PUT repos/o/r/contents/a -F content=@p", "command -p gh api -X PUT repos/o/r/contents/a -F content=@p",
     "taskset -c 0-1 gh api -X PUT repos/o/r/contents/a -F content=@p", "sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
     "eval 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
-    // (a write run by a program that runs its words as a command, under more wrappers than the hook unwraps, or named
-    // with quotes after what the scanner cannot read)
+    // (more wrappers than the hook unwraps, before a push)
+    "env env env env env env env env env git push"
+  ].filter(c => !unreadOf(c));
+  // (main's reading of a write that makes a commit on the host, a floor under the class rule: a write run by a program
+  // that runs its words as a command, under more wrappers than the hook unwraps, named with quotes after what the
+  // scanner cannot read, or in a shell's program, by its path or split across a line, run by such a program)
+  const floored = [
     "find . -maxdepth 0 -exec gh api -X PUT repos/o/r/contents/a -F content=@p \\;",
     "env env env env env env env env env gh api -X PUT repos/o/r/contents/a -F content=@p",
-    "(( 1 )); g\"h\" a\"pi\" -X PUT repos/o/r/contents/a -F content=@p"
-  ].filter(c => !unreadOf(c));
+    "(( 1 )); g\"h\" a\"pi\" -X PUT repos/o/r/contents/a -F content=@p",
+    "sh -c '/usr/bin/gh a\\\npi -X PUT repos/o/r/contents/a -F content=@p'",
+    "find . -maxdepth 0 -exec sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p' \\;"
+  ].filter(c => !/makes a commit on the host/u.test(commitOf(c)?.named ?? ""));
   // (their neighbours: a gh call whose text names a push or a commit, one whose output goes to a file a substitution
   // names, a comment mark, a here-document or a case beside a substitution, $'…' words and quoted defaults, the calls
   // the core's cloud sessions make, and git's own verbs with literal words)
@@ -1950,8 +1957,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     // (a program that runs its words with no gh among them, a wrapper with a read, a scanner's gap with no write)
     "find . -name x -exec ls {} \\;", "env FOO=1 gh api repos/o/r/pulls/1", "(( 1 )); echo x"
   ].filter(c => unreadOf(c));
-  ok(!refused.length && !passed.length, "a command that pushes, commits or writes to the host and holds what the hook cannot read in full is refused by kind; its neighbours with literal words go through",
-    [...refused.map(c => `refused not: ${c}`), ...passed.map(c => `passed not: ${c}`)].join(" | "));
+  // (the floor's neighbours: a program that runs its words with no gh among them, a read under a wrapper)
+  passed.push(...["find . -name x -exec ls {} \\;", "find . -name x -exec sh -c 'ls \"$1\"' _ {} \\;", "env FOO=1 gh api repos/o/r/pulls/1"]
+    .filter(c => /makes a commit on the host/u.test(commitOf(c)?.named ?? "")));
+  ok(!refused.length && !floored.length && !passed.length, "a command that pushes, commits or writes to the host and holds what the hook cannot read in full is refused by kind, and main's reading of a write that makes a commit on the host stands under it; its neighbours with literal words go through",
+    [...refused.map(c => `refused not: ${c}`), ...floored.map(c => `floored not: ${c}`), ...passed.map(c => `passed not: ${c}`)].join(" | "));
   // (each kind a builder meets most names its own mend: a push's built target, a write's built route, a split word in a
   // call, a built command word, a write's built header)
   const mends = [["git push -u origin \"$(git branch --show-current)\"", /git push -u origin HEAD/u], ["gh api \"repos/o/r/issues/$N/comments\" -f body=x", /route literally/u],
