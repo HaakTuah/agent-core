@@ -506,7 +506,8 @@ const hostCommits = words => words.some((w, i) => {
 // (a gh api call's parts: the values an option is given, apart or joined; whether it writes, by its method or, with
 // none, by a field or an input given; its route, its first word that is no option's value; and whether that route's
 // kind is loose, a `..` or a fill or pattern before its kind is fixed)
-const METHOD = [/^(?:-X|--method)$/u, /^(?:-X|--method=)(.+)$/u], FIELD = [/^(?:-[fF]|--(?:raw-)?field)$/u, /^(?:-[fF]|--(?:raw-)?field=)(.+)$/u];
+const METHOD = /** @type {[RegExp, RegExp]} */ ([/^(?:-X|--method)$/u, /^(?:-X|--method=)(.+)$/u]);
+const FIELD = /** @type {[RegExp, RegExp]} */ ([/^(?:-[fF]|--(?:raw-)?field)$/u, /^(?:-[fF]|--(?:raw-)?field=)(.+)$/u]);
 const givenTo = (rest, [apart, joined]) => rest.flatMap((x, k) => apart.test(x) ? [rest[k + 1] ?? ""] : joined.exec(x)?.slice(1) ?? []);
 const apiWrites = (rest, method = givenTo(rest, METHOD).at(-1)) => method !== undefined ? !/^get$/iu.test(method) : rest.some(x => /^(?:-[fF]|--(?:raw-)?field(?:=|$)|--input(?:=|$))/u.test(x));
 const apiRoute = rest => rest.find((x, k) => !x.startsWith("-") && !API_VALUED.test(rest[k - 1] ?? "")) ?? "";
@@ -2570,8 +2571,8 @@ function submoduleHooks(common) {
 // (what a push runs that the repository itself names (`own`), which may commit before its refs go: a program for ssh,
 // for a password, for the receiving end of a remote on this machine, a credential helper given as a command or a path
 // (a helper of git's or the system's by its name passes), and a program that signs where the push signs; each by its key)
-const SENDS = [[/^core\.(?:sshcommand|askpass)$/u, () => true], [/^remote\..+\.receivepack$/u, () => true],
-  [/^credential\.(?:.+\.)?helper$/u, v => /^\s*!|[\\/]/u.test(v)]];
+const SENDS = /** @type {[RegExp, (v: string) => boolean][]} */ ([[/^core\.(?:sshcommand|askpass)$/u, () => true],
+  [/^remote\..+\.receivepack$/u, () => true], [/^credential\.(?:.+\.)?helper$/u, v => /^\s*!|[\\/]/u.test(v)]]);
 const sendsOf = set => [...new Set([...set.own.filter(e => SENDS.some(([re, runs]) => re.test(e.key) && runs(e.value))).map(e => e.key),
   ...(!OFF.test(set.get("push.gpgsign") ?? "") ? set.own.filter(e => /^gpg\.(?:.+\.)?program$/u.test(e.key)).map(e => e.key) : [])])];
 // (the settings a pattern matches as the repository stands, the hook's own settings aside, as `git config -z` gives
