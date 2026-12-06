@@ -743,6 +743,8 @@ const blanks = st => {
 // The class rule (#2203): where a command holds a push, a commit's steps or a call that may write to the host, and
 // anything the hook cannot read in full, it is refused; a command holding none is not read here.
 const SEND_WORDS = /(?<![A-Za-z0-9_])(?:push|commit|send-pack)(?![A-Za-z0-9_])/u, HOST_WORDS = /(?<![\w.-])(?:gh|api|graphql)(?![\w-])/u;
+// (gh, api or graphql as a word of its own in a program's text, not inside a path, a name or a call)
+const RUN_HOST = /(?<![\w./-])(?:gh|api|graphql)(?![\w./(-])/u;
 const KEYS = new Set(["if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "{", "}", "time", "[[", "]]"]);
 const DATA_KEYS = new Set(["for", "select", "case", "[[", "test", "["]);
 const ASSIGNED = /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/u;
@@ -873,7 +875,7 @@ export function unreadOf(text) {
   const written = writtenOf(st.cmds);
   for (const cmd of st.cmds) stepRead(cmd, found, written);
   const why = found.unread.find(u => u.kind === "self") ?? found.unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host))
-    ?? found.unread.find(u => push || (u.kind === "runs" && HOST_WORDS.test(u.text ?? text)));
+    ?? found.unread.find(u => push || (u.kind === "runs" && RUN_HOST.test(u.text ?? text)));
   if (why) return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : HOST_RUN_MEND, hosted: false };
   if (found.hosted) return { why: "hosted", hosted: true };
   return null;
@@ -891,7 +893,7 @@ function stepRead(cmd, found, written) {
   if (name === "git") return gitRead(words, p.at, found);
   if (name === "gh") return ghRead(words, p.at, found);
   if (name === "xargs") return xargsRead(cmd, p.at, found, written);
-  if (TEXT_RUNNERS.test(name)) return found.unread.push({ kind: "runs", why: `\`${name}\`, which runs text the hook does not read`, text: evalText(name, words, p.at) });
+  if (TEXT_RUNNERS.test(name)) return found.unread.push({ kind: "runs", why: `\`${name}\`, which runs text the hook does not read`, text: givenText(words, p.at + 1) });
   if (INTERPS.test(name)) return interpRead(cmd, p.at, found, written);
   if (/^[gmn]?awk$/u.test(name)) return awkRead(words, p.at, found);
   if (/^g?sed$/u.test(name)) return sedRead(words, p.at, found);
@@ -974,8 +976,6 @@ function interpRead(cmd, at, found, written, runner = "") {
 }
 // (the program a command is given as its words, where the shell builds none of them)
 const givenText = (words, from) => words.slice(from).every(w => w.lit !== null) ? words.slice(from).map(w => w.lit).join(" ") : undefined;
-// (the program `eval` is given, as its words; another runner of text takes it from elsewhere)
-const evalText = (name, words, at) => name === "eval" ? givenText(words, at + 1) : undefined;
 // (the file a command's input is redirected from, where its last redirection of its input is a plain `<`)
 const fileFed = cmd => { const from = cmd.redirs.filter(r => r.input).at(-1); return from?.op === "<" ? from.to : undefined; };
 const AWK_EXEC = /system|getline|\||>|print\s*>|close|ENVIRON|@/u;

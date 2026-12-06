@@ -1940,7 +1940,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "ls | xargs -0 -n 1 grep commit", "ls | xargs git add && git commit -m x", "git commit -m x && sh < f", "gh api -H \"Accept: $(cat a)\" repos/o/r/pulls/1",
     "gh api repos/o/r/issues -f title=x -f labels[]=bug",
     // (a program given as text that names no gh, beside a read or a write with literal words)
-    "gh api repos/o/r/pulls/1 | node -e 'console.log(1)'", "node -e 'console.log(1)' && gh api repos/o/r/issues/1/comments -f body=x"
+    "gh api repos/o/r/pulls/1 | node -e 'console.log(1)'", "node -e 'console.log(1)' && gh api repos/o/r/issues/1/comments -f body=x",
+    ". ./env.sh && gh api repos/o/r/issues -f title=x", "sh -c 'ls ./docs/api/x'", "node -e 'require(\"./x\").api()'"
   ].filter(c => unreadOf(c));
   ok(!refused.length && !passed.length, "a command that pushes, commits or writes to the host and holds what the hook cannot read in full is refused by kind; its neighbours with literal words go through",
     [...refused.map(c => `refused not: ${c}`), ...passed.map(c => `passed not: ${c}`)].join(" | "));
