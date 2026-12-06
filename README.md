@@ -111,11 +111,20 @@ holds nothing showing that a start has more than that; the trees are the check.
   | 1758-D | f2b62a1e685854b8e9e6436e196ea1f64de97485444e8816fcf27d12f912422c | dd18025128edb9f20bbbc0f02f081f29f122ce2e | e2a9d019e27a3313ef22e0e3c71dca139954b6c8 | cd73749a5863559599a6dd6d5754a82f03284059 |
 
   D's route was checked this way in the container: its start, formatted and given its hand edits, gave tree cd73749a.
+- **2139-D.patch**, a winner. Its one chunk arrived with a wrong sum and was never stored. The whole patch is
+  57,624 bytes, sha256 1995d91812db6ab4ccb714faf0c67d0a14df00c987390badec47dc0f94f75979, 3 commits, setup D, on base
+  cb794a4d.
+- **Briefs for the pre-wave checks 680 and 682.** Neither tar holds them; only their patches are stored.
 - **Everything else in the trial's container**, which is lost when it lapses:
   - the copies and their refs (among them `refs/judged/<line>-<setup>`, each build's tip as judged);
   - the logs and reviews, with the security findings' text;
   - the blind packets and their seeds;
   - the partial work of the 17 review and fix sessions paused at the stop.
+
+A `none` in `SUMS` means the patch applies neither to a `main` commit nor to S alone; it needs its start. Of the 15
+`none` patches outside line 1758, 14 were applied with `git am -3` here on starts remade as S plus the setup's diff,
+each start's tree matching the table above. The fifteenth, `check3-680-A`, is an empty commit (a run that was
+blocked and wrote only its message), which `git am` stops on as empty.
 
 ## Setting up "Trial runs" again and replaying
 
