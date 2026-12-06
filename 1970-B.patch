@@ -1,0 +1,848 @@
+From 67ffa2753200327953d78fbdd768a4e69c89dd9b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 07:46:33 +0000
+Subject: [PATCH 1/7] The outcomes' sample gets its share of the look's budget,
+ not the remainder
+
+The state report read 3 of its 60 sampled pull requests on the core: the
+listings and the corrections' notes spent the 150 calls first. The budget
+now holds a busy repository's three months whole (450 calls, 240 s), bounded
+by what the token has left of its hour less 250 for the rest of the job,
+and what the listings leave is shared among the corrections, the queue and
+the sample by what each needs, so a busier repository reads less of each
+rather than none of the sample. A correction with no notes costs no call.
+
+Fixes #1970
+
+Next: the strength of the tests on the changed lines, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/outcomes-read.mjs | 52 ++++++++++++++++++++++++++-------------
+ scripts/pruning-read.mjs  |  2 +-
+ tests/outcomes-test.mjs   | 44 ++++++++++++++++++++++++++++++---
+ 3 files changed, 77 insertions(+), 21 deletions(-)
+
+diff --git a/scripts/outcomes-read.mjs b/scripts/outcomes-read.mjs
+index 2d5a4d04..fda1d93d 100644
+--- a/scripts/outcomes-read.mjs
++++ b/scripts/outcomes-read.mjs
+@@ -29,20 +29,31 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
+ // repository is (the look's token has an hourly limit): the notes on each issue labelled `correction`, the events of
+ // the LEAST newest issues closed as done (for when each joined the queue), and the sample's own reads.
+ //
+-// The look's job stops after five minutes, and its token has an hourly limit: a run of `read` spends at most CALLS of
+-// gh's calls and SECONDS of time (`budget`); the span's two listings must fit in it, or nothing is read, and the
+-// items one by one are read only while it lasts, each line saying how many it read.
+-export const CALLS = 150, SECONDS = 90;
++// The look's step has a time limit (look.yml), and its token an hourly limit, which the rest of the job shares: a run of
++// `read` spends at most SECONDS of time and CALLS of gh's calls, fewer where the token has less than KEPT more than
++// that left of its hour (`budget`; GitHub's count of it costs none); the span's two listings must fit in it, or nothing
++// is read, and the items one by one are read only while it lasts, each part within its share (gather), each line
++// saying how many it read. CALLS holds the core's three months to 2026-12 whole (#1970): about 40 calls of listings, 75
++// corrections, the queue's LEAST and the sample's SAMPLE at about EACH apiece.
++export const CALLS = 450, SECONDS = 240, KEPT = 250, EACH = 5;
+ export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }) => {
+   const until = Date.now() + budget.ms;
+   let left = budget.calls;
+   const spend = (...a) => { if (left <= 0 || Date.now() > until) throw new RangeError("the budget is spent"); left--; return gh(...a); };
+-  spend.left = () => left > 0 && Date.now() <= until;
++  spend.left = () => left > 0 && Date.now() <= until && (gh.left?.() ?? true);
++  // (a part of what is left, `f` of its calls and of its time, spent through this one)
++  spend.share = f => spending(spend, { calls: Math.ceil(left * f), ms: Math.max(0, until - Date.now()) * f });
+   return spend;
+ };
++// The job's budget: CALLS, or what the token has left of its hour, less KEPT, where GitHub says so and it is less.
++const hourOf = gh => {
++  let left = NaN;
++  try { left = Number(parseBounded(gh("rate_limit")).resources?.core?.remaining); } catch { left = NaN; } // (unsaid: the budget is its own)
++  return { calls: Number.isFinite(left) ? Math.max(0, Math.min(CALLS, left - KEPT)) : CALLS, ms: SECONDS * 1000 };
++};
+ 
+ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, budget = undefined) {
+-  const gh = spending(ghRaw, budget);
++  const gh = spending(ghRaw, budget ?? hourOf(ghRaw));
+   const iso = new Date(from).toISOString().replace(/\.\d{3}Z$/u, "Z");
+   const pulls = [];
+   // (newest updated first: a pull request merged in the span was updated in it, however long before it was opened)
+@@ -52,28 +63,35 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi,
+     if (rows.length < 100 || rows.every(p => String(p.updated_at) < iso)) break;
+   }
+   const issues = pagesOf(`repos/${repo}/issues?state=all&since=${iso}`, gh).filter(i => !i.pull_request);
+-  const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh).map(c => ({ issue: n, at: c.created_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
+-  const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
++  const notes = (n, by = gh) => pagesOf(`repos/${repo}/issues/${n}/comments`, by).map(c => ({ issue: n, at: c.created_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
++  const events = (n, by = gh) => pagesOf(`repos/${repo}/issues/${n}/events`, by).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
+   return gather({ repo, owner, to, pulls, issues, notes, events, gh });
+ }
+ 
+ const labelsOf = i => (i.labels ?? []).map(l => (typeof l === "string" ? l : l.name));
+ const newest = (list, key, n = SAMPLE) => [...list].sort((a, b) => String(b[key]).localeCompare(String(a[key]))).slice(0, n);
+ 
+-// The data the measures read, from what GitHub gave: `notes(n)` and `events(n)` read an item's comments and events,
+-// and `gh` the sample's commits and checks; the sample is the SAMPLE newest merged tasks before `to` (ms), and the
+-// queue's time is read of the LEAST newest issues closed as done before it.
++// The data the measures read, from what GitHub gave: `notes(n, gh)` and `events(n, gh)` read an item's comments and
++// events, and `gh` the sample's commits and checks; the sample is the SAMPLE newest merged tasks before `to` (ms), and
++// the queue's time is read of the LEAST newest issues closed as done before it.
+ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () => [], events = () => [], gh = null }) {
+   const labelled = new Map(issues.map(i => [i.number, labelsOf(i)]));
+   const { merged, reverts } = merges(repo, pulls, labelled);
+   const done = issues.filter(i => i.state === "closed" && i.state_reason === "completed");
+   const bugs = done.filter(i => labelled.get(i.number).includes("bug")).map(i => ({ at: i.created_at, closed: i.closed_at }));
+-  // (item by item while the budget lasts: the corrections' notes first, then the queue's events of the LEAST newest
+-  // issues closed as done, one call each, then the sample, several each)
+-  const comments = whileLeft(issues.filter(i => labelled.get(i.number).includes(LABEL)), i => notes(i.number), gh).flat();
+-  const queued = whileLeft(newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST), i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), gh).filter(q => q.joined);
+-  const sample = whileLeft(newest(merged.filter(p => Date.parse(p.when) < to), "when"), p => sampled(p, { repo, owner, gh, notes, events }), gh);
+-  return { merged, reverts, queued, bugs, sample, corrections: corrections(issues, comments, owner) };
++  // (item by item, each part within its share of what the listings left, by what it needs, a share it leaves passing
++  // on: the corrections' notes, one call each, none where the issue has none; the queue's events of the LEAST newest
++  // issues closed as done, one each; the sample, about EACH each. So the sample is never left the remainder: #1970)
++  const fixes = issues.filter(i => labelled.get(i.number).includes(LABEL) && i.comments !== 0);
++  const ends = newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST), picked = newest(merged.filter(p => Date.parse(p.when) < to), "when");
++  const parts = [[fixes, i => by => notes(i.number, by), 1], [ends, i => by => ({ joined: events(i.number, by).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }), 1],
++    [picked, p => by => sampled(p, { repo, owner, gh: by, notes, events }), EACH]];
++  const [comments, queued, sample] = parts.map(([items, one], k) => {
++    const need = parts.slice(k).reduce((n, [list, , each]) => n + list.length * each, 0);
++    const part = gh?.share ? gh.share(need ? (items.length * parts[k][2]) / need : 0) : gh;
++    return whileLeft(items, item => one(item)(part), part);
++  });
++  return { merged, reverts, queued: queued.filter(q => q.joined), bugs, sample, corrections: corrections(issues, comments.flat(), owner) };
+ }
+ 
+ // Each of `items` read by `one` while the budget of `gh` (spending's) lasts; an item the budget ran out within is left out.
+diff --git a/scripts/pruning-read.mjs b/scripts/pruning-read.mjs
+index 49ef0a64..e642030c 100644
+--- a/scripts/pruning-read.mjs
++++ b/scripts/pruning-read.mjs
+@@ -70,7 +70,7 @@ async function findingsOf({ repo, from, to, owner, gh }) {
+ 
+ // The outcomes' direct measures and the corrections of each kind, from `from` to `to`, as outcomes-read.mjs reads
+ // them: { direct: { key: count }, corrections: { kind: count } }. Read whole, with no budget: the look's job has one
+-// for its five minutes, and a reading it cuts short would count what it left unread as none; a pruning runs once in
++// for its time and its token's hour, and a reading it cuts short would count what it left unread as none; a pruning runs once in
+ // two months, in a session.
+ async function outcomesOf({ repo, from, to, owner, gh }) {
+   const { read } = await import("./outcomes-read.mjs"), w = { from: Date.parse(from), to: Date.parse(to) };
+diff --git a/tests/outcomes-test.mjs b/tests/outcomes-test.mjs
+index 426737cf..6217fbc4 100644
+--- a/tests/outcomes-test.mjs
++++ b/tests/outcomes-test.mjs
+@@ -10,8 +10,8 @@ import fs from "node:fs";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { mended } from "../scripts/mend.mjs";
+-import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
+-import { CALLS, firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
++import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, SAMPLE, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
++import { CALLS, KEPT, firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
+ import { body, countsFrom } from "../scripts/state-report.mjs";
+ import { scratchDir } from "../scripts/scratch-core.mjs";
+ 
+@@ -158,7 +158,45 @@ ok(/^- Not read: the pull requests and issues of the months to 2026-10 took more
+   "where the listings alone pass the budget, nothing is read, and the line says why");
+ const spend = spending(() => "[]", { calls: 2, ms: 60e3 });
+ spend(); spend();
+-ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS <= 200, "the budget refuses the call past it");
++ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS + KEPT <= 1000, "the budget refuses the call past it, and it and what the rest of the job keeps fit the 1,000 calls an hour of a job's token");
++// A busy repository, as the core was in the three months to 2026-12 (#1970): many corrections, more merges than the
++// sample and more issues done than LEAST; `left` is what its token has left of the hour, `mute` the corrections with
++// no notes.
++const busy = ({ fixes, left = 1000, mute = 0 }) => {
++  const at = n => `2026-10-${String(1 + (n % 27)).padStart(2, "0")}T00:00:00Z`;
++  const pulls = Array.from({ length: SAMPLE + 10 }, (_, n) => ({ number: 1000 + n, merged_at: at(n), created_at: at(n), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }));
++  const issues = [...Array.from({ length: fixes }, (_, n) => ({ number: 2000 + n, state: "open", created_at: at(n), labels: [{ name: LABEL }], user: { login: "o" }, body: "", comments: n < mute ? 0 : 2 })),
++    ...Array.from({ length: LEAST + 10 }, (_, n) => ({ number: 3000 + n, state: "closed", state_reason: "completed", created_at: at(n), closed_at: at(n), labels: [{ name: "queued" }], user: { login: "o" }, body: "" }))];
++  const asked = [];
++  const answer = route => {
++    asked.push(route);
++    if (route === "rate_limit") return JSON.stringify({ resources: { core: { remaining: left } } });
++    const page = Number(/[?&]page=(\d+)/.exec(route)?.[1] ?? 1), rows = list => JSON.stringify(list.slice((page - 1) * 100, page * 100));
++    if (/\/pulls\?state=all/.test(route)) return rows(pulls);
++    if (/\/issues\?state=all/.test(route)) return rows(issues);
++    if (/\/issues\/3\d{3}\/events/.test(route)) return rows([{ event: "labeled", created_at: at(0), label: { name: "queued" } }]);
++    return "[]";
++  };
++  return { answer, paid: () => asked.filter(r => r !== "rate_limit"), notes: () => asked.filter(r => /issues\/2\d{3}\/comments/.test(r)).length };
++};
++const span = [Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z")];
++const busiest = busy({ fixes: 75 });
++const whole = read("o/r", ...span, "o", busiest.answer);
++ok(whole.sample.length === SAMPLE && whole.queued.length === LEAST && busiest.notes() === 75 && busiest.paid().length <= CALLS,
++  "where the corrections are as many as the core's in its three months to 2026-12, the sample and the queue's time are read whole within the budget", `${whole.sample.length} sampled, ${whole.queued.length} queued, ${busiest.paid().length} calls`);
++const busier = busy({ fixes: 400 });
++const shared = read("o/r", ...span, "o", busier.answer);
++ok(shared.sample.length >= SAMPLE / 2 && shared.queued.length >= LEAST / 2 && busier.notes() >= 200 && busier.notes() < 400 && busier.paid().length <= CALLS,
++  "where they are more than the budget holds, each part reads its share of what the listings leave, by what it needs, and the sample is not left the remainder", `${shared.sample.length} sampled, ${shared.queued.length} queued, ${busier.notes()} notes, ${busier.paid().length} calls`);
++const late = busy({ fixes: 75, left: KEPT + 100 });
++read("o/r", ...span, "o", late.answer);
++ok(late.paid().length > 50 && late.paid().length <= 100, "a run spends no more of the token's hour than it has left, less what the rest of the look's job keeps", `${late.paid().length} calls`);
++const unsaid = busy({ fixes: 75 });
++read("o/r", ...span, "o", route => (route === "rate_limit" ? "not json" : unsaid.answer(route)));
++ok(unsaid.paid().length > 100 && unsaid.paid().length <= CALLS, "where GitHub does not say what the hour has left, the budget is its own", `${unsaid.paid().length} calls`);
++const quiet = busy({ fixes: 75, mute: 25 });
++read("o/r", ...span, "o", quiet.answer);
++ok(quiet.notes() === 50, "a correction's issue with no notes costs no call", `${quiet.notes()} notes read`);
+ const tmp = scratchDir("outcomes-");
+ fs.mkdirSync(path.join(tmp, "reports"));
+ fs.writeFileSync(path.join(tmp, FIRST), "[".repeat(20000) + "]".repeat(20000));
+-- 
+2.43.0
+
+
+From e9dc68e2e3e357a4aa8c01ac5e85a87209d78691 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 07:49:13 +0000
+Subject: [PATCH 2/7] The budget's clock is given, and the tests read the time
+ share and the queue's and the sample's filters
+
+Next: the strength run again, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/outcomes-read.mjs | 14 +++++++-------
+ tests/outcomes-test.mjs   | 28 +++++++++++++++++++++-------
+ 2 files changed, 28 insertions(+), 14 deletions(-)
+
+diff --git a/scripts/outcomes-read.mjs b/scripts/outcomes-read.mjs
+index fda1d93d..19718c17 100644
+--- a/scripts/outcomes-read.mjs
++++ b/scripts/outcomes-read.mjs
+@@ -36,19 +36,19 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
+ // saying how many it read. CALLS holds the core's three months to 2026-12 whole (#1970): about 40 calls of listings, 75
+ // corrections, the queue's LEAST and the sample's SAMPLE at about EACH apiece.
+ export const CALLS = 450, SECONDS = 240, KEPT = 250, EACH = 5;
+-export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }) => {
+-  const until = Date.now() + budget.ms;
++export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }, now = Date.now) => {
++  const until = now() + budget.ms;
+   let left = budget.calls;
+-  const spend = (...a) => { if (left <= 0 || Date.now() > until) throw new RangeError("the budget is spent"); left--; return gh(...a); };
+-  spend.left = () => left > 0 && Date.now() <= until && (gh.left?.() ?? true);
++  const spend = (...a) => { if (left <= 0 || now() > until) throw new RangeError("the budget is spent"); left--; return gh(...a); };
++  spend.left = () => left > 0 && now() <= until && (gh.left?.() ?? true);
+   // (a part of what is left, `f` of its calls and of its time, spent through this one)
+-  spend.share = f => spending(spend, { calls: Math.ceil(left * f), ms: Math.max(0, until - Date.now()) * f });
++  spend.share = f => spending(spend, { calls: Math.ceil(left * f), ms: Math.max(0, until - now()) * f }, now);
+   return spend;
+ };
+ // The job's budget: CALLS, or what the token has left of its hour, less KEPT, where GitHub says so and it is less.
+ const hourOf = gh => {
+-  let left = NaN;
+-  try { left = Number(parseBounded(gh("rate_limit")).resources?.core?.remaining); } catch { left = NaN; } // (unsaid: the budget is its own)
++  let left;
++  try { left = Number(parseBounded(gh("rate_limit")).resources.core.remaining); } catch { left = NaN; } // (unsaid: the budget is its own)
+   return { calls: Number.isFinite(left) ? Math.max(0, Math.min(CALLS, left - KEPT)) : CALLS, ms: SECONDS * 1000 };
+ };
+ 
+diff --git a/tests/outcomes-test.mjs b/tests/outcomes-test.mjs
+index 6217fbc4..a64e06b8 100644
+--- a/tests/outcomes-test.mjs
++++ b/tests/outcomes-test.mjs
+@@ -160,13 +160,15 @@ const spend = spending(() => "[]", { calls: 2, ms: 60e3 });
+ spend(); spend();
+ ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS + KEPT <= 1000, "the budget refuses the call past it, and it and what the rest of the job keeps fit the 1,000 calls an hour of a job's token");
+ // A busy repository, as the core was in the three months to 2026-12 (#1970): many corrections, more merges than the
+-// sample and more issues done than LEAST; `left` is what its token has left of the hour, `mute` the corrections with
+-// no notes.
++// sample and more issues done than LEAST, some of each after the span's end; the newest done in it never queued;
++// `left` is what its token has left of the hour, `mute` the corrections with no notes.
+ const busy = ({ fixes, left = 1000, mute = 0 }) => {
+-  const at = n => `2026-10-${String(1 + (n % 27)).padStart(2, "0")}T00:00:00Z`;
+-  const pulls = Array.from({ length: SAMPLE + 10 }, (_, n) => ({ number: 1000 + n, merged_at: at(n), created_at: at(n), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }));
++  const at = n => `2026-10-${String(1 + (n % 27)).padStart(2, "0")}T00:00:00Z`, later = "2026-11-02T00:00:00Z";
++  const pulls = [...Array.from({ length: SAMPLE + 10 }, (_, n) => ({ number: 1000 + n, merged_at: at(n), created_at: at(n), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" })),
++    ...[1, 2, 3].map(n => ({ number: 1900 + n, merged_at: later, created_at: later, user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }))];
++  const closed = (number, when) => ({ number, state: "closed", state_reason: "completed", created_at: when, closed_at: when, labels: [{ name: "queued" }], user: { login: "o" }, body: "" });
+   const issues = [...Array.from({ length: fixes }, (_, n) => ({ number: 2000 + n, state: "open", created_at: at(n), labels: [{ name: LABEL }], user: { login: "o" }, body: "", comments: n < mute ? 0 : 2 })),
+-    ...Array.from({ length: LEAST + 10 }, (_, n) => ({ number: 3000 + n, state: "closed", state_reason: "completed", created_at: at(n), closed_at: at(n), labels: [{ name: "queued" }], user: { login: "o" }, body: "" }))];
++    ...Array.from({ length: LEAST + 10 }, (_, n) => closed(3000 + n, at(n))), closed(3900, "2026-10-28T00:00:00Z"), closed(3901, later)];
+   const asked = [];
+   const answer = route => {
+     asked.push(route);
+@@ -174,7 +176,9 @@ const busy = ({ fixes, left = 1000, mute = 0 }) => {
+     const page = Number(/[?&]page=(\d+)/.exec(route)?.[1] ?? 1), rows = list => JSON.stringify(list.slice((page - 1) * 100, page * 100));
+     if (/\/pulls\?state=all/.test(route)) return rows(pulls);
+     if (/\/issues\?state=all/.test(route)) return rows(issues);
+-    if (/\/issues\/3\d{3}\/events/.test(route)) return rows([{ event: "labeled", created_at: at(0), label: { name: "queued" } }]);
++    const noise = [{ event: "labeled", created_at: iso(1), label: { name: "bug" } }, { event: "unlabeled", created_at: iso(1), label: { name: "queued" } }];
++    if (/\/issues\/390\d\/events/.test(route)) return rows(noise);
++    if (/\/issues\/3\d{3}\/events/.test(route)) return rows([...noise, { event: "labeled", created_at: iso(2), label: { name: "queued" } }]);
+     return "[]";
+   };
+   return { answer, paid: () => asked.filter(r => r !== "rate_limit"), notes: () => asked.filter(r => /issues\/2\d{3}\/comments/.test(r)).length };
+@@ -182,8 +186,12 @@ const busy = ({ fixes, left = 1000, mute = 0 }) => {
+ const span = [Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z")];
+ const busiest = busy({ fixes: 75 });
+ const whole = read("o/r", ...span, "o", busiest.answer);
+-ok(whole.sample.length === SAMPLE && whole.queued.length === LEAST && busiest.notes() === 75 && busiest.paid().length <= CALLS,
++const days = list => list.map(Date.parse);
++ok(whole.sample.length === SAMPLE && whole.queued.length === LEAST - 1 && busiest.notes() === 75 && busiest.paid().length <= CALLS,
+   "where the corrections are as many as the core's in its three months to 2026-12, the sample and the queue's time are read whole within the budget", `${whole.sample.length} sampled, ${whole.queued.length} queued, ${busiest.paid().length} calls`);
++ok(whole.queued.every(q => q.joined === iso(2)) && Math.max(...days(whole.queued.map(q => q.done))) < span[1] && Math.min(...days(whole.queued.map(q => q.done))) >= Date.parse(iso(6))
++  && Math.max(...days(whole.sample.map(p => p.when))) < span[1] && Math.min(...days(whole.sample.map(p => p.when))) >= Date.parse(iso(4)),
++  "the queue's time is read of the newest closed as done before the span's end that joined the queue, from their first label `queued`, and the sample of the newest merged before it", JSON.stringify(whole.queued.slice(0, 3)));
+ const busier = busy({ fixes: 400 });
+ const shared = read("o/r", ...span, "o", busier.answer);
+ ok(shared.sample.length >= SAMPLE / 2 && shared.queued.length >= LEAST / 2 && busier.notes() >= 200 && busier.notes() < 400 && busier.paid().length <= CALLS,
+@@ -197,6 +205,12 @@ ok(unsaid.paid().length > 100 && unsaid.paid().length <= CALLS, "where GitHub do
+ const quiet = busy({ fixes: 75, mute: 25 });
+ read("o/r", ...span, "o", quiet.answer);
+ ok(quiet.notes() === 50, "a correction's issue with no notes costs no call", `${quiet.notes()} notes read`);
++let clock = 0;
++const timed = spending(() => "[]", { calls: 100, ms: 1000 }, () => clock), quarter = timed.share(0.25);
++clock = 250;
++const atEnd = quarter.left();
++clock = 251;
++ok(atEnd && !quarter.left() && timed.left() && (() => { try { quarter(); return false; } catch (e) { return e instanceof RangeError; } })(), "a share has its part of the time left, as of the calls, and ends with it");
+ const tmp = scratchDir("outcomes-");
+ fs.mkdirSync(path.join(tmp, "reports"));
+ fs.writeFileSync(path.join(tmp, FIRST), "[".repeat(20000) + "]".repeat(20000));
+-- 
+2.43.0
+
+
+From 58fb448f33c573809a19b91b88a32a9cc8d369de Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 07:50:57 +0000
+Subject: [PATCH 3/7] The tests read the span's end and the share's end at
+ their edges, and the first queued label
+
+Next: the strength run again, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/outcomes-read.mjs |  2 +-
+ tests/outcomes-test.mjs   | 14 +++++++-------
+ 2 files changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/scripts/outcomes-read.mjs b/scripts/outcomes-read.mjs
+index 19718c17..4d6520f3 100644
+--- a/scripts/outcomes-read.mjs
++++ b/scripts/outcomes-read.mjs
+@@ -36,7 +36,7 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
+ // saying how many it read. CALLS holds the core's three months to 2026-12 whole (#1970): about 40 calls of listings, 75
+ // corrections, the queue's LEAST and the sample's SAMPLE at about EACH apiece.
+ export const CALLS = 450, SECONDS = 240, KEPT = 250, EACH = 5;
+-export const spending = (gh, budget = { calls: CALLS, ms: SECONDS * 1000 }, now = Date.now) => {
++export const spending = (gh, budget, now = Date.now) => {
+   const until = now() + budget.ms;
+   let left = budget.calls;
+   const spend = (...a) => { if (left <= 0 || now() > until) throw new RangeError("the budget is spent"); left--; return gh(...a); };
+diff --git a/tests/outcomes-test.mjs b/tests/outcomes-test.mjs
+index a64e06b8..1c0b91c0 100644
+--- a/tests/outcomes-test.mjs
++++ b/tests/outcomes-test.mjs
+@@ -165,10 +165,10 @@ ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e
+ const busy = ({ fixes, left = 1000, mute = 0 }) => {
+   const at = n => `2026-10-${String(1 + (n % 27)).padStart(2, "0")}T00:00:00Z`, later = "2026-11-02T00:00:00Z";
+   const pulls = [...Array.from({ length: SAMPLE + 10 }, (_, n) => ({ number: 1000 + n, merged_at: at(n), created_at: at(n), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" })),
+-    ...[1, 2, 3].map(n => ({ number: 1900 + n, merged_at: later, created_at: later, user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }))];
++    ...[1, 2, 3].map(n => ({ number: 1900 + n, merged_at: n === 1 ? "2026-11-01T00:00:00Z" : later, created_at: later, user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }))];
+   const closed = (number, when) => ({ number, state: "closed", state_reason: "completed", created_at: when, closed_at: when, labels: [{ name: "queued" }], user: { login: "o" }, body: "" });
+   const issues = [...Array.from({ length: fixes }, (_, n) => ({ number: 2000 + n, state: "open", created_at: at(n), labels: [{ name: LABEL }], user: { login: "o" }, body: "", comments: n < mute ? 0 : 2 })),
+-    ...Array.from({ length: LEAST + 10 }, (_, n) => closed(3000 + n, at(n))), closed(3900, "2026-10-28T00:00:00Z"), closed(3901, later)];
++    ...Array.from({ length: LEAST + 10 }, (_, n) => closed(3000 + n, at(n))), closed(3900, "2026-10-28T00:00:00Z"), closed(3901, later), closed(3902, "2026-11-01T00:00:00Z")];
+   const asked = [];
+   const answer = route => {
+     asked.push(route);
+@@ -178,7 +178,7 @@ const busy = ({ fixes, left = 1000, mute = 0 }) => {
+     if (/\/issues\?state=all/.test(route)) return rows(issues);
+     const noise = [{ event: "labeled", created_at: iso(1), label: { name: "bug" } }, { event: "unlabeled", created_at: iso(1), label: { name: "queued" } }];
+     if (/\/issues\/390\d\/events/.test(route)) return rows(noise);
+-    if (/\/issues\/3\d{3}\/events/.test(route)) return rows([...noise, { event: "labeled", created_at: iso(2), label: { name: "queued" } }]);
++    if (/\/issues\/3\d{3}\/events/.test(route)) return rows([...noise, { event: "labeled", created_at: iso(3), label: { name: "queued" } }, { event: "labeled", created_at: iso(2), label: { name: "queued" } }]);
+     return "[]";
+   };
+   return { answer, paid: () => asked.filter(r => r !== "rate_limit"), notes: () => asked.filter(r => /issues\/2\d{3}\/comments/.test(r)).length };
+@@ -205,11 +205,11 @@ ok(unsaid.paid().length > 100 && unsaid.paid().length <= CALLS, "where GitHub do
+ const quiet = busy({ fixes: 75, mute: 25 });
+ read("o/r", ...span, "o", quiet.answer);
+ ok(quiet.notes() === 50, "a correction's issue with no notes costs no call", `${quiet.notes()} notes read`);
+-let clock = 0;
++let clock = 100;
+ const timed = spending(() => "[]", { calls: 100, ms: 1000 }, () => clock), quarter = timed.share(0.25);
+-clock = 250;
+-const atEnd = quarter.left();
+-clock = 251;
++clock = 350;
++const atEnd = quarter.left() && quarter() === "[]";
++clock = 351;
+ ok(atEnd && !quarter.left() && timed.left() && (() => { try { quarter(); return false; } catch (e) { return e instanceof RangeError; } })(), "a share has its part of the time left, as of the calls, and ends with it");
+ const tmp = scratchDir("outcomes-");
+ fs.mkdirSync(path.join(tmp, "reports"));
+-- 
+2.43.0
+
+
+From bd51109cf6d8280f8c9d72f7716ada916b7d42e4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 07:56:22 +0000
+Subject: [PATCH 4/7] The budget's tests on a busy repository stand in a file
+ of their own
+
+outcomes-test.mjs stays under the 20 KB split mark; the new cases are a
+thing of their own, the budget shared on a busy repository.
+
+Next: the strength run and the pre-ready check again, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tests/outcomes-share-test.mjs | 69 +++++++++++++++++++++++++++++++++++
+ tests/outcomes-test.mjs       | 56 +---------------------------
+ 2 files changed, 71 insertions(+), 54 deletions(-)
+ create mode 100644 tests/outcomes-share-test.mjs
+
+diff --git a/tests/outcomes-share-test.mjs b/tests/outcomes-share-test.mjs
+new file mode 100644
+index 00000000..a8311482
+--- /dev/null
++++ b/tests/outcomes-share-test.mjs
+@@ -0,0 +1,69 @@
++// Tests outcomes-read.mjs's budget on a busy repository (#1970): the look's run reads, after its two listings, the
++// corrections' notes, the queue's time and the sample, each part within its share of what is left by what it needs, so
++// the sample is never left the remainder; the budget is bounded by the token's hour; a correction with no notes costs no
++// call; and a share has its part of the time. The budget's other cases, and the rest of what is read through gh, are
++// outcomes-test.mjs's. Its tests workflow runs it on every pull request here. Node's own modules.
++//
++//   node tests/outcomes-share-test.mjs
++import { LABEL, LEAST, SAMPLE } from "../scripts/outcomes.mjs";
++import { CALLS, KEPT, read, spending } from "../scripts/outcomes-read.mjs";
++
++let failed = 0, count = 0;
++const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
++const iso = d => `2026-10-${String(d).padStart(2, "0")}T00:00:00Z`;
++
++// A busy repository, as the core was in the three months to 2026-12 (#1970): many corrections, more merges than the
++// sample and more issues done than LEAST, some of each after the span's end; the newest done in it never queued;
++// `left` is what its token has left of the hour, `mute` the corrections with no notes.
++const busy = ({ fixes, left = 1000, mute = 0 }) => {
++  const at = n => `2026-10-${String(1 + (n % 27)).padStart(2, "0")}T00:00:00Z`, later = "2026-11-02T00:00:00Z";
++  const pulls = [...Array.from({ length: SAMPLE + 10 }, (_, n) => ({ number: 1000 + n, merged_at: at(n), created_at: at(n), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" })),
++    ...[1, 2, 3].map(n => ({ number: 1900 + n, merged_at: n === 1 ? "2026-11-01T00:00:00Z" : later, created_at: later, user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }))];
++  const closed = (number, when) => ({ number, state: "closed", state_reason: "completed", created_at: when, closed_at: when, labels: [{ name: "queued" }], user: { login: "o" }, body: "" });
++  const issues = [...Array.from({ length: fixes }, (_, n) => ({ number: 2000 + n, state: "open", created_at: at(n), labels: [{ name: LABEL }], user: { login: "o" }, body: "", comments: n < mute ? 0 : 2 })),
++    ...Array.from({ length: LEAST + 10 }, (_, n) => closed(3000 + n, at(n))), closed(3900, "2026-10-28T00:00:00Z"), closed(3901, later), closed(3902, "2026-11-01T00:00:00Z")];
++  const asked = [];
++  const answer = route => {
++    asked.push(route);
++    if (route === "rate_limit") return JSON.stringify({ resources: { core: { remaining: left } } });
++    const page = Number(/[?&]page=(\d+)/.exec(route)?.[1] ?? 1), rows = list => JSON.stringify(list.slice((page - 1) * 100, page * 100));
++    if (/\/pulls\?state=all/.test(route)) return rows(pulls);
++    if (/\/issues\?state=all/.test(route)) return rows(issues);
++    const noise = [{ event: "labeled", created_at: iso(1), label: { name: "bug" } }, { event: "unlabeled", created_at: iso(1), label: { name: "queued" } }];
++    if (/\/issues\/390\d\/events/.test(route)) return rows(noise);
++    if (/\/issues\/3\d{3}\/events/.test(route)) return rows([...noise, { event: "labeled", created_at: iso(3), label: { name: "queued" } }, { event: "labeled", created_at: iso(2), label: { name: "queued" } }]);
++    return "[]";
++  };
++  return { answer, paid: () => asked.filter(r => r !== "rate_limit"), notes: () => asked.filter(r => /issues\/2\d{3}\/comments/.test(r)).length };
++};
++const span = [Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z")];
++const busiest = busy({ fixes: 75 });
++const whole = read("o/r", ...span, "o", busiest.answer);
++const days = list => list.map(Date.parse);
++ok(whole.sample.length === SAMPLE && whole.queued.length === LEAST - 1 && busiest.notes() === 75 && busiest.paid().length <= CALLS,
++  "where the corrections are as many as the core's in its three months to 2026-12, the sample and the queue's time are read whole within the budget", `${whole.sample.length} sampled, ${whole.queued.length} queued, ${busiest.paid().length} calls`);
++ok(whole.queued.every(q => q.joined === iso(2)) && Math.max(...days(whole.queued.map(q => q.done))) < span[1] && Math.min(...days(whole.queued.map(q => q.done))) >= Date.parse(iso(6))
++  && Math.max(...days(whole.sample.map(p => p.when))) < span[1] && Math.min(...days(whole.sample.map(p => p.when))) >= Date.parse(iso(4)),
++  "the queue's time is read of the newest closed as done before the span's end that joined the queue, from their first label `queued`, and the sample of the newest merged before it", JSON.stringify(whole.queued.slice(0, 3)));
++const busier = busy({ fixes: 400 });
++const shared = read("o/r", ...span, "o", busier.answer);
++ok(shared.sample.length >= SAMPLE / 2 && shared.queued.length >= LEAST / 2 && busier.notes() >= 200 && busier.notes() < 400 && busier.paid().length <= CALLS,
++  "where they are more than the budget holds, each part reads its share of what the listings leave, by what it needs, and the sample is not left the remainder", `${shared.sample.length} sampled, ${shared.queued.length} queued, ${busier.notes()} notes, ${busier.paid().length} calls`);
++const late = busy({ fixes: 75, left: KEPT + 100 });
++read("o/r", ...span, "o", late.answer);
++ok(late.paid().length > 50 && late.paid().length <= 100, "a run spends no more of the token's hour than it has left, less what the rest of the look's job keeps", `${late.paid().length} calls`);
++const unsaid = busy({ fixes: 75 });
++read("o/r", ...span, "o", route => (route === "rate_limit" ? "not json" : unsaid.answer(route)));
++ok(unsaid.paid().length > 100 && unsaid.paid().length <= CALLS, "where GitHub does not say what the hour has left, the budget is its own", `${unsaid.paid().length} calls`);
++const quiet = busy({ fixes: 75, mute: 25 });
++read("o/r", ...span, "o", quiet.answer);
++ok(quiet.notes() === 50, "a correction's issue with no notes costs no call", `${quiet.notes()} notes read`);
++let clock = 100;
++const timed = spending(() => "[]", { calls: 100, ms: 1000 }, () => clock), quarter = timed.share(0.25);
++clock = 350;
++const atEnd = quarter.left() && quarter() === "[]";
++clock = 351;
++ok(atEnd && !quarter.left() && timed.left() && (() => { try { quarter(); return false; } catch (e) { return e instanceof RangeError; } })(), "a share has its part of the time left, as of the calls, and ends with it");
++
++console.log(`\n${count - failed} of ${count} passed`);
++if (failed) process.exit(1);
+diff --git a/tests/outcomes-test.mjs b/tests/outcomes-test.mjs
+index 1c0b91c0..30f5de7d 100644
+--- a/tests/outcomes-test.mjs
++++ b/tests/outcomes-test.mjs
+@@ -2,7 +2,7 @@
+ // is read (its label, its kind, the pull request it names, the owner's account alone), each measure over a span, the
+ // months added where a count is small, the report's form under the five outcomes, what is read through a gh that
+ // answers from fixtures, the line a project's report gives the core's, and the command's failure with its mend; the blind
+-// sample's are blind-sample-test.mjs's. Its tests workflow runs it on every pull request here. Node's own modules.
++// sample's are blind-sample-test.mjs's, the budget's on a busy repository outcomes-share-test.mjs's. Its tests workflow runs it on every pull request here. Node's own modules.
+ //
+ //   node tests/outcomes-test.mjs
+ import { spawnSync } from "node:child_process";
+@@ -10,7 +10,7 @@ import fs from "node:fs";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { mended } from "../scripts/mend.mjs";
+-import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, SAMPLE, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
++import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
+ import { CALLS, KEPT, firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
+ import { body, countsFrom } from "../scripts/state-report.mjs";
+ import { scratchDir } from "../scripts/scratch-core.mjs";
+@@ -159,58 +159,6 @@ ok(/^- Not read: the pull requests and issues of the months to 2026-10 took more
+ const spend = spending(() => "[]", { calls: 2, ms: 60e3 });
+ spend(); spend();
+ ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS + KEPT <= 1000, "the budget refuses the call past it, and it and what the rest of the job keeps fit the 1,000 calls an hour of a job's token");
+-// A busy repository, as the core was in the three months to 2026-12 (#1970): many corrections, more merges than the
+-// sample and more issues done than LEAST, some of each after the span's end; the newest done in it never queued;
+-// `left` is what its token has left of the hour, `mute` the corrections with no notes.
+-const busy = ({ fixes, left = 1000, mute = 0 }) => {
+-  const at = n => `2026-10-${String(1 + (n % 27)).padStart(2, "0")}T00:00:00Z`, later = "2026-11-02T00:00:00Z";
+-  const pulls = [...Array.from({ length: SAMPLE + 10 }, (_, n) => ({ number: 1000 + n, merged_at: at(n), created_at: at(n), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" })),
+-    ...[1, 2, 3].map(n => ({ number: 1900 + n, merged_at: n === 1 ? "2026-11-01T00:00:00Z" : later, created_at: later, user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }))];
+-  const closed = (number, when) => ({ number, state: "closed", state_reason: "completed", created_at: when, closed_at: when, labels: [{ name: "queued" }], user: { login: "o" }, body: "" });
+-  const issues = [...Array.from({ length: fixes }, (_, n) => ({ number: 2000 + n, state: "open", created_at: at(n), labels: [{ name: LABEL }], user: { login: "o" }, body: "", comments: n < mute ? 0 : 2 })),
+-    ...Array.from({ length: LEAST + 10 }, (_, n) => closed(3000 + n, at(n))), closed(3900, "2026-10-28T00:00:00Z"), closed(3901, later), closed(3902, "2026-11-01T00:00:00Z")];
+-  const asked = [];
+-  const answer = route => {
+-    asked.push(route);
+-    if (route === "rate_limit") return JSON.stringify({ resources: { core: { remaining: left } } });
+-    const page = Number(/[?&]page=(\d+)/.exec(route)?.[1] ?? 1), rows = list => JSON.stringify(list.slice((page - 1) * 100, page * 100));
+-    if (/\/pulls\?state=all/.test(route)) return rows(pulls);
+-    if (/\/issues\?state=all/.test(route)) return rows(issues);
+-    const noise = [{ event: "labeled", created_at: iso(1), label: { name: "bug" } }, { event: "unlabeled", created_at: iso(1), label: { name: "queued" } }];
+-    if (/\/issues\/390\d\/events/.test(route)) return rows(noise);
+-    if (/\/issues\/3\d{3}\/events/.test(route)) return rows([...noise, { event: "labeled", created_at: iso(3), label: { name: "queued" } }, { event: "labeled", created_at: iso(2), label: { name: "queued" } }]);
+-    return "[]";
+-  };
+-  return { answer, paid: () => asked.filter(r => r !== "rate_limit"), notes: () => asked.filter(r => /issues\/2\d{3}\/comments/.test(r)).length };
+-};
+-const span = [Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z")];
+-const busiest = busy({ fixes: 75 });
+-const whole = read("o/r", ...span, "o", busiest.answer);
+-const days = list => list.map(Date.parse);
+-ok(whole.sample.length === SAMPLE && whole.queued.length === LEAST - 1 && busiest.notes() === 75 && busiest.paid().length <= CALLS,
+-  "where the corrections are as many as the core's in its three months to 2026-12, the sample and the queue's time are read whole within the budget", `${whole.sample.length} sampled, ${whole.queued.length} queued, ${busiest.paid().length} calls`);
+-ok(whole.queued.every(q => q.joined === iso(2)) && Math.max(...days(whole.queued.map(q => q.done))) < span[1] && Math.min(...days(whole.queued.map(q => q.done))) >= Date.parse(iso(6))
+-  && Math.max(...days(whole.sample.map(p => p.when))) < span[1] && Math.min(...days(whole.sample.map(p => p.when))) >= Date.parse(iso(4)),
+-  "the queue's time is read of the newest closed as done before the span's end that joined the queue, from their first label `queued`, and the sample of the newest merged before it", JSON.stringify(whole.queued.slice(0, 3)));
+-const busier = busy({ fixes: 400 });
+-const shared = read("o/r", ...span, "o", busier.answer);
+-ok(shared.sample.length >= SAMPLE / 2 && shared.queued.length >= LEAST / 2 && busier.notes() >= 200 && busier.notes() < 400 && busier.paid().length <= CALLS,
+-  "where they are more than the budget holds, each part reads its share of what the listings leave, by what it needs, and the sample is not left the remainder", `${shared.sample.length} sampled, ${shared.queued.length} queued, ${busier.notes()} notes, ${busier.paid().length} calls`);
+-const late = busy({ fixes: 75, left: KEPT + 100 });
+-read("o/r", ...span, "o", late.answer);
+-ok(late.paid().length > 50 && late.paid().length <= 100, "a run spends no more of the token's hour than it has left, less what the rest of the look's job keeps", `${late.paid().length} calls`);
+-const unsaid = busy({ fixes: 75 });
+-read("o/r", ...span, "o", route => (route === "rate_limit" ? "not json" : unsaid.answer(route)));
+-ok(unsaid.paid().length > 100 && unsaid.paid().length <= CALLS, "where GitHub does not say what the hour has left, the budget is its own", `${unsaid.paid().length} calls`);
+-const quiet = busy({ fixes: 75, mute: 25 });
+-read("o/r", ...span, "o", quiet.answer);
+-ok(quiet.notes() === 50, "a correction's issue with no notes costs no call", `${quiet.notes()} notes read`);
+-let clock = 100;
+-const timed = spending(() => "[]", { calls: 100, ms: 1000 }, () => clock), quarter = timed.share(0.25);
+-clock = 350;
+-const atEnd = quarter.left() && quarter() === "[]";
+-clock = 351;
+-ok(atEnd && !quarter.left() && timed.left() && (() => { try { quarter(); return false; } catch (e) { return e instanceof RangeError; } })(), "a share has its part of the time left, as of the calls, and ends with it");
+ const tmp = scratchDir("outcomes-");
+ fs.mkdirSync(path.join(tmp, "reports"));
+ fs.writeFileSync(path.join(tmp, FIRST), "[".repeat(20000) + "]".repeat(20000));
+-- 
+2.43.0
+
+
+From d091690df9dd7c3f29f3e6eefb6db571f2f2cb3e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:40:34 +0000
+Subject: [PATCH 5/7] The line that says nothing was read names the budget the
+ run had, and where the token's hour cut it
+
+From the review of #1970's change: where the token had too little of its hour
+left, the line still said the run took more than the 450 calls a run may
+spend. The budget's error now carries the budget it had, and the line names
+its calls and says the hour cut them. The sample's own notes and events read
+through its share, as its other reads do. The budget's comment no longer
+claims the sample is read whole whatever its checks cost, and the busy
+fixture lists 38 pages and reads a check for each sampled pull request, as
+the core's do.
+
+Next: the strength run and the pre-ready check, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/outcomes-read.mjs     | 24 +++++++++++--------
+ tests/outcomes-share-test.mjs | 43 +++++++++++++++++++++++++++--------
+ tests/outcomes-test.mjs       |  2 +-
+ 3 files changed, 49 insertions(+), 20 deletions(-)
+
+diff --git a/scripts/outcomes-read.mjs b/scripts/outcomes-read.mjs
+index 4d6520f3..3f6a7293 100644
+--- a/scripts/outcomes-read.mjs
++++ b/scripts/outcomes-read.mjs
+@@ -32,25 +32,31 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
+ // The look's step has a time limit (look.yml), and its token an hourly limit, which the rest of the job shares: a run of
+ // `read` spends at most SECONDS of time and CALLS of gh's calls, fewer where the token has less than KEPT more than
+ // that left of its hour (`budget`; GitHub's count of it costs none); the span's two listings must fit in it, or nothing
+-// is read, and the items one by one are read only while it lasts, each part within its share (gather), each line
+-// saying how many it read. CALLS holds the core's three months to 2026-12 whole (#1970): about 40 calls of listings, 75
+-// corrections, the queue's LEAST and the sample's SAMPLE at about EACH apiece.
++// is read (the line saying the budget the run had, and where the token's hour cut it), and the items one by one are
++// read only while it lasts, each part within its share (gather), each line saying how many it read. CALLS was sized on
++// the core's state report of 2026-12 (#1970), whose sample it reads whole where a sampled pull request takes about EACH
++// calls (four reads and one check's); where its commits after ready need more checks read, the sample reads fewer.
+ export const CALLS = 450, SECONDS = 240, KEPT = 250, EACH = 5;
++// (the budget's error carries the budget it had, so the line that says nothing was read names it)
+ export const spending = (gh, budget, now = Date.now) => {
+   const until = now() + budget.ms;
+   let left = budget.calls;
+-  const spend = (...a) => { if (left <= 0 || now() > until) throw new RangeError("the budget is spent"); left--; return gh(...a); };
++  const spend = (...a) => { if (left <= 0 || now() > until) throw Object.assign(new RangeError("the budget is spent"), { budget }); left--; return gh(...a); };
+   spend.left = () => left > 0 && now() <= until && (gh.left?.() ?? true);
+   // (a part of what is left, `f` of its calls and of its time, spent through this one)
+   spend.share = f => spending(spend, { calls: Math.ceil(left * f), ms: Math.max(0, until - now()) * f }, now);
+   return spend;
+ };
+-// The job's budget: CALLS, or what the token has left of its hour, less KEPT, where GitHub says so and it is less.
++// The job's budget: CALLS, or what the token has left of its hour, less KEPT, where GitHub says so and it is less
++// (`hour`: the token's hour set it).
+ const hourOf = gh => {
+   let left;
+   try { left = Number(parseBounded(gh("rate_limit")).resources.core.remaining); } catch { left = NaN; } // (unsaid: the budget is its own)
+-  return { calls: Number.isFinite(left) ? Math.max(0, Math.min(CALLS, left - KEPT)) : CALLS, ms: SECONDS * 1000 };
++  const hour = Number.isFinite(left) && left - KEPT < CALLS;
++  return { calls: hour ? Math.max(0, left - KEPT) : CALLS, ms: SECONDS * 1000, hour };
+ };
++// The line where the span's listings did not fit the budget `had` (a spent budget's), as it was set.
++const spentLine = (month, had = { calls: CALLS, ms: SECONDS * 1000 }) => `- Not read: the pull requests and issues of the months to ${month} took more than the ${had.calls} calls and ${Math.round(had.ms / 1000)} seconds this run had${had.hour ? `, which were what the look's token had left of its hour less the ${KEPT} kept for the rest of its job (a run may spend ${CALLS})` : ", what a run may spend"}.`;
+ 
+ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, budget = undefined) {
+   const gh = spending(ghRaw, budget ?? hourOf(ghRaw));
+@@ -72,7 +78,7 @@ const labelsOf = i => (i.labels ?? []).map(l => (typeof l === "string" ? l : l.n
+ const newest = (list, key, n = SAMPLE) => [...list].sort((a, b) => String(b[key]).localeCompare(String(a[key]))).slice(0, n);
+ 
+ // The data the measures read, from what GitHub gave: `notes(n, gh)` and `events(n, gh)` read an item's comments and
+-// events, and `gh` the sample's commits and checks; the sample is the SAMPLE newest merged tasks before `to` (ms), and
++// events, and `gh` the sample's commits and checks, every read of a part through that part's share of `gh`; the sample is the SAMPLE newest merged tasks before `to` (ms), and
+ // the queue's time is read of the LEAST newest issues closed as done before it.
+ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () => [], events = () => [], gh = null }) {
+   const labelled = new Map(issues.map(i => [i.number, labelsOf(i)]));
+@@ -118,7 +124,7 @@ function merges(repo, pulls, labelled) {
+ // each commit after it was ready by cause.
+ function sampled(p, { repo, owner, gh, notes, events }) {
+   const lines = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/comments`, gh).map(c => ({ at: c.created_at, user: c.user, body: c.body ?? "", in_reply_to_id: c.in_reply_to_id ?? null })) : [];
+-  const mine = [...notes(p.number), ...lines], own = events(p.number);
++  const mine = [...notes(p.number, gh), ...lines], own = events(p.number, gh); // (through its share, as all its reads)
+   const ready = own.filter(e => e.event === "ready_for_review" && e.at <= p.when).map(e => e.at).sort().at(-1) ?? p.created;
+   const commits = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/commits`, gh).map(c => ({ sha: c.sha, at: c.commit?.committer?.date, base: (c.parents ?? []).length > 1 })) : [];
+   const found = mine.filter(c => codexFind(c) || (same(c.user?.login, owner) && ["security", "code", "design"].includes(postedKind(c.body)) && ((blockingOf(c.body) ?? 0) + (otherOf(c.body) ?? 0)) > 0)).map(c => c.at);
+@@ -149,7 +155,7 @@ export function firstOf(repo, root = ".") {
+ export function report({ repo, month, manifest = null, root = ".", previous = null, share = null, blind = null, gh = ghApi }) {
+   let data;
+   try { data = read(repo, windowOf(month, MONTHS).from, windowOf(month).to, ownerOf(manifest ?? "") ?? repo.split("/")[0], gh); }
+-  catch (e) { return [e instanceof RangeError ? `- Not read: the pull requests and issues of the months to ${month} took more than the ${CALLS} calls and ${SECONDS} seconds a run may spend.` : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
++  catch (e) { return [e instanceof RangeError ? spentLine(month, e.budget) : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
+   let grown = null;
+   try { grown = growth(shapeReading(rulesOf(manifest, root).rules, root), root); } catch { grown = null; }
+   return lines({ rows: measure(data, month), grown, share, first: manifest ? null : firstOf(repo, root), previous, blind });
+diff --git a/tests/outcomes-share-test.mjs b/tests/outcomes-share-test.mjs
+index a8311482..e7ad60d4 100644
+--- a/tests/outcomes-share-test.mjs
++++ b/tests/outcomes-share-test.mjs
+@@ -1,27 +1,33 @@
+ // Tests outcomes-read.mjs's budget on a busy repository (#1970): the look's run reads, after its two listings, the
+ // corrections' notes, the queue's time and the sample, each part within its share of what is left by what it needs, so
+ // the sample is never left the remainder; the budget is bounded by the token's hour; a correction with no notes costs no
+-// call; and a share has its part of the time. The budget's other cases, and the rest of what is read through gh, are
++// call; a share has its part of the time; the line where the token's hour cut the budget says so; and every read of a
++// part goes through its share. The budget's other cases, and the rest of what is read through gh, are
+ // outcomes-test.mjs's. Its tests workflow runs it on every pull request here. Node's own modules.
+ //
+ //   node tests/outcomes-share-test.mjs
++import path from "node:path";
++import { fileURLToPath } from "node:url";
+ import { LABEL, LEAST, SAMPLE } from "../scripts/outcomes.mjs";
+-import { CALLS, KEPT, read, spending } from "../scripts/outcomes-read.mjs";
++import { CALLS, KEPT, SECONDS, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
+ 
+ let failed = 0, count = 0;
+ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
+ const iso = d => `2026-10-${String(d).padStart(2, "0")}T00:00:00Z`;
+ 
+-// A busy repository, as the core was in the three months to 2026-12 (#1970): many corrections, more merges than the
+-// sample and more issues done than LEAST, some of each after the span's end; the newest done in it never queued;
+-// `left` is what its token has left of the hour, `mute` the corrections with no notes.
++// A busy repository, as the core was in the three months to 2026-12 (#1970): listings of 38 pages, many corrections,
++// more merges than the sample, each with two commits after it was ready (so a check's read on the second: EACH calls a
++// pull request), and more issues done than LEAST, some of each after the span's end; the newest done in it never
++// queued; `left` is what its token has left of the hour, `mute` the corrections with no notes.
+ const busy = ({ fixes, left = 1000, mute = 0 }) => {
+   const at = n => `2026-10-${String(1 + (n % 27)).padStart(2, "0")}T00:00:00Z`, later = "2026-11-02T00:00:00Z";
+-  const pulls = [...Array.from({ length: SAMPLE + 10 }, (_, n) => ({ number: 1000 + n, merged_at: at(n), created_at: at(n), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" })),
+-    ...[1, 2, 3].map(n => ({ number: 1900 + n, merged_at: n === 1 ? "2026-11-01T00:00:00Z" : later, created_at: later, user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }))];
++  const pull = (number, merged, created) => ({ number, merged_at: merged, created_at: created, user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" });
++  const pulls = [...Array.from({ length: SAMPLE + 10 }, (_, n) => pull(1000 + n, at(n), at(n))), ...[1, 2, 3].map(n => pull(1900 + n, n === 1 ? "2026-11-01T00:00:00Z" : later, later)),
++    ...Array.from({ length: 1000 }, (_, n) => pull(6000 + n, null, at(n)))];
+   const closed = (number, when) => ({ number, state: "closed", state_reason: "completed", created_at: when, closed_at: when, labels: [{ name: "queued" }], user: { login: "o" }, body: "" });
+   const issues = [...Array.from({ length: fixes }, (_, n) => ({ number: 2000 + n, state: "open", created_at: at(n), labels: [{ name: LABEL }], user: { login: "o" }, body: "", comments: n < mute ? 0 : 2 })),
+-    ...Array.from({ length: LEAST + 10 }, (_, n) => closed(3000 + n, at(n))), closed(3900, "2026-10-28T00:00:00Z"), closed(3901, later), closed(3902, "2026-11-01T00:00:00Z")];
++    ...Array.from({ length: LEAST + 10 }, (_, n) => closed(3000 + n, at(n))), closed(3900, "2026-10-28T00:00:00Z"), closed(3901, later), closed(3902, "2026-11-01T00:00:00Z"),
++    ...Array.from({ length: 2500 }, (_, n) => ({ number: 10000 + n, state: "open", created_at: at(n), labels: [], user: { login: "o" }, body: "" }))];
+   const asked = [];
+   const answer = route => {
+     asked.push(route);
+@@ -29,6 +35,9 @@ const busy = ({ fixes, left = 1000, mute = 0 }) => {
+     const page = Number(/[?&]page=(\d+)/.exec(route)?.[1] ?? 1), rows = list => JSON.stringify(list.slice((page - 1) * 100, page * 100));
+     if (/\/pulls\?state=all/.test(route)) return rows(pulls);
+     if (/\/issues\?state=all/.test(route)) return rows(issues);
++    const merged = /\/pulls\/(1\d{3})\/commits/.exec(route)?.[1];
++    if (merged) return rows(["T01", "T02"].map(h => ({ sha: `${merged}${h}`, commit: { committer: { date: at(merged - 1000).replace("T00", h) } }, parents: [{}] })));
++    if (/\/check-runs/.test(route)) return JSON.stringify({ check_runs: [{ conclusion: "success" }] });
+     const noise = [{ event: "labeled", created_at: iso(1), label: { name: "bug" } }, { event: "unlabeled", created_at: iso(1), label: { name: "queued" } }];
+     if (/\/issues\/390\d\/events/.test(route)) return rows(noise);
+     if (/\/issues\/3\d{3}\/events/.test(route)) return rows([...noise, { event: "labeled", created_at: iso(3), label: { name: "queued" } }, { event: "labeled", created_at: iso(2), label: { name: "queued" } }]);
+@@ -40,8 +49,9 @@ const span = [Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z")];
+ const busiest = busy({ fixes: 75 });
+ const whole = read("o/r", ...span, "o", busiest.answer);
+ const days = list => list.map(Date.parse);
+-ok(whole.sample.length === SAMPLE && whole.queued.length === LEAST - 1 && busiest.notes() === 75 && busiest.paid().length <= CALLS,
+-  "where the corrections are as many as the core's in its three months to 2026-12, the sample and the queue's time are read whole within the budget", `${whole.sample.length} sampled, ${whole.queued.length} queued, ${busiest.paid().length} calls`);
++const listed = busiest.paid().filter(r => /\?state=all/.test(r)).length, checked = busiest.paid().filter(r => /\/check-runs/.test(r)).length;
++ok(whole.sample.length === SAMPLE && whole.sample.every(p => p.after.join() === "neither,neither") && whole.queued.length === LEAST - 1 && busiest.notes() === 75 && listed === 38 && checked === SAMPLE && busiest.paid().length <= CALLS,
++  "where the listings, the corrections and the checks to read are as many as the core's in its three months to 2026-12, the sample and the queue's time are read whole within the budget", `${whole.sample.length} sampled, ${whole.queued.length} queued, ${listed} listing pages, ${checked} checks, ${busiest.paid().length} calls`);
+ ok(whole.queued.every(q => q.joined === iso(2)) && Math.max(...days(whole.queued.map(q => q.done))) < span[1] && Math.min(...days(whole.queued.map(q => q.done))) >= Date.parse(iso(6))
+   && Math.max(...days(whole.sample.map(p => p.when))) < span[1] && Math.min(...days(whole.sample.map(p => p.when))) >= Date.parse(iso(4)),
+   "the queue's time is read of the newest closed as done before the span's end that joined the queue, from their first label `queued`, and the sample of the newest merged before it", JSON.stringify(whole.queued.slice(0, 3)));
+@@ -65,5 +75,18 @@ const atEnd = quarter.left() && quarter() === "[]";
+ clock = 351;
+ ok(atEnd && !quarter.left() && timed.left() && (() => { try { quarter(); return false; } catch (e) { return e instanceof RangeError; } })(), "a share has its part of the time left, as of the calls, and ends with it");
+ 
++// ---- what the report says ----
++const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
++const said = left => monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: busy({ fixes: 75, left }).answer })[0];
++ok(said(KEPT + 20) === `- Not read: the pull requests and issues of the months to 2026-10 took more than the 20 calls and ${SECONDS} seconds this run had, which were what the look's token had left of its hour less the ${KEPT} kept for the rest of its job (a run may spend ${CALLS}).`
++  && said(KEPT - 50).includes("the 0 calls and"), "where the token's hour cut the budget short of the listings, the line names the calls the run had and says the hour cut them", said(KEPT + 20));
++ok(!said(KEPT + CALLS).startsWith("- Not read"), "and where it left the run its whole budget, the listings are read", said(KEPT + CALLS));
++
++// ---- each part reads through its own share ----
++const top = spending(() => "[]", { calls: 100, ms: 60e3 }), by = [];
++gather({ repo: "o/r", owner: "o", pulls: [{ number: 1, merged_at: iso(5), created_at: iso(4), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }], issues: [],
++  notes: (n, through) => { by.push(through); return []; }, events: (n, through) => { by.push(through); return []; }, gh: top });
++ok(by.length === 2 && by.every(b => typeof b === "function" && b !== top), "the sample's own notes and events are read through its share, never the whole budget");
++
+ console.log(`\n${count - failed} of ${count} passed`);
+ if (failed) process.exit(1);
+diff --git a/tests/outcomes-test.mjs b/tests/outcomes-test.mjs
+index 30f5de7d..9634476e 100644
+--- a/tests/outcomes-test.mjs
++++ b/tests/outcomes-test.mjs
+@@ -154,7 +154,7 @@ let spent = 0;
+ const counting = route => { spent++; return gh(route); };
+ const small = read("o/r", Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z"), "o", counting, { calls: 4, ms: 60e3 });
+ ok(spent <= 4 && small.sample.length === 0 && small.merged.length === 2, "a run spends no more calls than its budget: the listings first, the items one by one only while it lasts", `${spent} calls, ${small.sample.length} sampled`);
+-ok(/^- Not read: the pull requests and issues of the months to 2026-10 took more than the \d+ calls/.test(monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: () => { throw new RangeError("spent"); } })[0]),
++ok(/^- Not read: the pull requests and issues of the months to 2026-10 took more than the \d+ calls and \d+ seconds this run had, what a run may spend\.$/.test(monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: () => { throw new RangeError("spent"); } })[0]),
+   "where the listings alone pass the budget, nothing is read, and the line says why");
+ const spend = spending(() => "[]", { calls: 2, ms: 60e3 });
+ spend(); spend();
+-- 
+2.43.0
+
+
+From 3d8382634c74426321887229a2d2f9022283e819 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:42:48 +0000
+Subject: [PATCH 6/7] The line where nothing was read is held whole, and the
+ one where GitHub did not answer is read
+
+Next: the strength run and the checks, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ tests/outcomes-test.mjs | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/tests/outcomes-test.mjs b/tests/outcomes-test.mjs
+index 9634476e..4477820f 100644
+--- a/tests/outcomes-test.mjs
++++ b/tests/outcomes-test.mjs
+@@ -11,7 +11,7 @@ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { mended } from "../scripts/mend.mjs";
+ import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
+-import { CALLS, KEPT, firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
++import { CALLS, KEPT, SECONDS, firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
+ import { body, countsFrom } from "../scripts/state-report.mjs";
+ import { scratchDir } from "../scripts/scratch-core.mjs";
+ 
+@@ -154,8 +154,9 @@ let spent = 0;
+ const counting = route => { spent++; return gh(route); };
+ const small = read("o/r", Date.parse(iso(1)), Date.parse("2026-11-01T00:00:00Z"), "o", counting, { calls: 4, ms: 60e3 });
+ ok(spent <= 4 && small.sample.length === 0 && small.merged.length === 2, "a run spends no more calls than its budget: the listings first, the items one by one only while it lasts", `${spent} calls, ${small.sample.length} sampled`);
+-ok(/^- Not read: the pull requests and issues of the months to 2026-10 took more than the \d+ calls and \d+ seconds this run had, what a run may spend\.$/.test(monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: () => { throw new RangeError("spent"); } })[0]),
+-  "where the listings alone pass the budget, nothing is read, and the line says why");
++ok(`- Not read: the pull requests and issues of the months to 2026-10 took more than the ${CALLS} calls and ${SECONDS} seconds this run had, what a run may spend.` === monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: () => { throw new RangeError("spent"); } })[0]
++  && monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: () => { throw new Error("HTTP 403"); } })[0].startsWith("- Not read: GitHub did not answer"),
++  "where the listings alone pass the budget, nothing is read, and the line says why; and where GitHub did not answer, it says so");
+ const spend = spending(() => "[]", { calls: 2, ms: 60e3 });
+ spend(); spend();
+ ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS + KEPT <= 1000, "the budget refuses the call past it, and it and what the rest of the job keeps fit the 1,000 calls an hour of a job's token");
+-- 
+2.43.0
+
+
+From 156f357c4758c0e167af2a59d761d96f30ee19b9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:53:09 +0000
+Subject: [PATCH 7/7] The budget's error is a class of its own, so the type
+ check reads the budget it carries
+
+Next: the strength run and the pre-ready check, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/outcomes-read.mjs | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/scripts/outcomes-read.mjs b/scripts/outcomes-read.mjs
+index 3f6a7293..de058f48 100644
+--- a/scripts/outcomes-read.mjs
++++ b/scripts/outcomes-read.mjs
+@@ -37,11 +37,14 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
+ // the core's state report of 2026-12 (#1970), whose sample it reads whole where a sampled pull request takes about EACH
+ // calls (four reads and one check's); where its commits after ready need more checks read, the sample reads fewer.
+ export const CALLS = 450, SECONDS = 240, KEPT = 250, EACH = 5;
+-// (the budget's error carries the budget it had, so the line that says nothing was read names it)
++// The budget's error: it carries the budget it had, so the line that says nothing was read names it.
++class Spent extends RangeError {
++  constructor(budget) { super("the budget is spent"); this.budget = budget; }
++}
+ export const spending = (gh, budget, now = Date.now) => {
+   const until = now() + budget.ms;
+   let left = budget.calls;
+-  const spend = (...a) => { if (left <= 0 || now() > until) throw Object.assign(new RangeError("the budget is spent"), { budget }); left--; return gh(...a); };
++  const spend = (...a) => { if (left <= 0 || now() > until) throw new Spent(budget); left--; return gh(...a); };
+   spend.left = () => left > 0 && now() <= until && (gh.left?.() ?? true);
+   // (a part of what is left, `f` of its calls and of its time, spent through this one)
+   spend.share = f => spending(spend, { calls: Math.ceil(left * f), ms: Math.max(0, until - now()) * f }, now);
+@@ -155,7 +158,7 @@ export function firstOf(repo, root = ".") {
+ export function report({ repo, month, manifest = null, root = ".", previous = null, share = null, blind = null, gh = ghApi }) {
+   let data;
+   try { data = read(repo, windowOf(month, MONTHS).from, windowOf(month).to, ownerOf(manifest ?? "") ?? repo.split("/")[0], gh); }
+-  catch (e) { return [e instanceof RangeError ? spentLine(month, e.budget) : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
++  catch (e) { return [e instanceof RangeError ? spentLine(month, e instanceof Spent ? e.budget : undefined) : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
+   let grown = null;
+   try { grown = growth(shapeReading(rulesOf(manifest, root).rules, root), root); } catch { grown = null; }
+   return lines({ rows: measure(data, month), grown, share, first: manifest ? null : firstOf(repo, root), previous, blind });
+-- 
+2.43.0
+

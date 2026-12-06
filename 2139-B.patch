@@ -1,0 +1,342 @@
+From 6eeb118df3827468079545ceae37d2d90cb33539 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:05:49 +0000
+Subject: [PATCH 1/2] Measure 9 counts what Grep and a shell's search of a
+ folder read (#2138, point 1)
+
+openedIn took the files Read, Edit, MultiEdit and NotebookEdit name and the
+words of a shell command, so a Grep, a grep -r of a folder, rg, git grep and
+a pattern the shell expands read nothing. It now takes the copy's files at
+its start and reads a folder as its files there, narrowed by the search's
+globs and types; a quoted word stays one word.
+
+Next: hold each number of the decision rule by a test worked by hand (point 2).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/replay-read.mjs       |  2 +-
+ scripts/replay-results.mjs    | 75 ++++++++++++++++++++++++++++++-----
+ tests/replay-results-test.mjs | 30 +++++++++++++-
+ 3 files changed, 93 insertions(+), 14 deletions(-)
+
+diff --git a/scripts/replay-read.mjs b/scripts/replay-read.mjs
+index 747af31c..6cd76985 100644
+--- a/scripts/replay-read.mjs
++++ b/scripts/replay-read.mjs
+@@ -244,7 +244,7 @@ const readOf = (dir, start, records) => {
+   const sizes = new Map(git(dir, ["ls-tree", "-r", "-l", "-z", "--full-tree", start]).split("\0").filter(Boolean)
+     .map(l => { const [meta, file] = l.split("\t"); return /** @type {[string, number]} */ ([file, Number(meta.trim().split(/\s+/u)[3])]); }).filter(([, size]) => Number.isSafeInteger(size)));
+   const textAt = f => sizes.has(f) ? git(dir, ["cat-file", "blob", `${start}:${f}`]) : null;
+-  return readBytes(startReading(textAt), openedIn(records, [dir, fs.realpathSync(dir)]), sizes);
++  return readBytes(startReading(textAt), openedIn(records, [dir, fs.realpathSync(dir)], sizes.keys()), sizes);
+ };
+ 
+ /** The replay folders in `folder`: [{ dir, name, record }], each a folder holding a replay.json (record null where it
+diff --git a/scripts/replay-results.mjs b/scripts/replay-results.mjs
+index a53da576..873cd589 100644
+--- a/scripts/replay-results.mjs
++++ b/scripts/replay-results.mjs
+@@ -77,21 +77,49 @@ function inside(rel) {
+ }
+ 
+ /** The files a session opened, from its records, each a path inside the copy, whose root the session's tools saw as
+- *  one of `roots` (the copy's folder, and that folder with its links resolved): the file each Read, Edit, MultiEdit
+- *  and NotebookEdit names, and each whole word of a shell command (Bash) that names a path there, as a read through
+- *  the shell (cat, sed, grep) names it, a relative one from the folder the record says the tool ran in. */
+-export function openedIn(records, roots) {
+-  const out = new Set();
++ *  one of `roots` (the copy's folder, and that folder with its links resolved), a folder read as the files of `files`
++ *  (the copy's, at its start) in it: the file each Read, Edit, MultiEdit and NotebookEdit names; the file, or each file
++ *  in the folder, a Grep searched (its `path`, else the folder it ran in), as its `glob` and `type` narrow it; each
++ *  whole word of a shell command (Bash) that names a path there, as a read through the shell (cat, sed, grep) names
++ *  it, and each file a pattern the shell expands (`floor/*.md`) names; and each file in a folder a search of the shell
++ *  reads whole (grep or egrep with -r or -R, rg, git grep) names, else in the folder it ran in, as its --include,
++ *  --exclude, -g or --glob and -t or --type narrow it. A relative path is from the folder the record says the tool ran
++ *  in. The Glob tool and ls name files and read none. */
++export function openedIn(records, roots, files = []) {
++  const out = new Set(), all = [...files];
+   for (const text of records) for (const row of text.split("\n")) {
+     const { cwd, uses } = usesIn(row);
+-    for (const n of uses.flatMap(namedBy)) {
+-      const at = path.resolve(cwd, n), rel = roots.map(root => inside(path.relative(root, at))).find(Boolean);
+-      if (rel) out.add(rel);
++    const at = n => { const abs = path.resolve(cwd, n); return roots.map(root => inside(path.relative(root, abs))).find(Boolean) ?? null; };
++    for (const read of uses.flatMap(readsOf)) {
++      const named = read.paths.map(at).filter(Boolean).flatMap(n => expanded(all, n));
++      if (!read.search) { named.forEach(n => out.add(n)); continue; }
++      const found = named.flatMap(n => searched(all, n, read.search)), here = read.here && !found.length ? at(".") : null;
++      (here ? searched(all, here, read.search) : found).forEach(f => out.add(f));
+     }
+   }
+   return out;
+ }
+ 
++// (the files a shell's pattern names, or the path itself where it is none: a * ? or [ the shell left as it is, inside
++// quotes, is marked by QUOTED before it, and taken off here)
++const QUOTED = "\u0001", plain = w => w.replaceAll(QUOTED, "");
++const expanded = (all, n) => /(?:^|[^\u0001])[*?[]/u.test(n) ? all.filter(f => path.posix.matchesGlob(f, plain(n))) : [plain(n)];
++
++// (the files a search of `at` reads: `at` itself where it is a file, else each file in it its globs and types keep. A
++// glob with no slash is matched against a file's name, one with a slash against its path from `at`, one led by ! drops
++// what it matches; a type keeps a Markdown file, as every rule file is, only where it is Markdown's, and Markdown's
++// keeps nothing else)
++function searched(all, at, { globs, types }) {
++  const fits = rel => g => path.posix.matchesGlob(g.includes("/") ? rel : path.posix.basename(rel), g.replace(/^\//u, ""));
++  const kept = globs.filter(g => !g.startsWith("!")), dropped = globs.filter(g => g.startsWith("!")).map(g => g.slice(1));
++  return all.filter(f => {
++    if (f === at) return true;
++    const rel = at === "." ? f : f.startsWith(`${at}/`) ? f.slice(at.length + 1) : null;
++    return rel !== null && (!kept.length || kept.some(fits(rel))) && !dropped.some(fits(rel))
++      && (!types.length || /\.(?:md|markdown)$/u.test(rel) === types.some(t => /^(?:md|markdown)$/u.test(t)));
++  });
++}
++
+ // (a record's line as the session's folder and the tools it used there; none where the line does not read or names
+ // no whole folder)
+ function usesIn(row) {
+@@ -102,9 +130,34 @@ function usesIn(row) {
+   return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
+ }
+ 
+-// (the paths a tool's use names: the file a tool that opens one names, or each word of a shell command)
+-const namedBy = use => (OPENS.has(use.name) ? [use.input.file_path ?? use.input.notebook_path]
+-  : use.name === "Bash" && typeof use.input.command === "string" ? use.input.command.split(/[\s'"`;|&<>()]+/u) : []).filter(n => typeof n === "string" && n);
++// (what a tool's use reads: [{ paths, search, here }], the paths it names, how a search narrows what it reads in a
++// folder (null where it reads no folder), and whether a search that names none reads the folder it ran in)
++function readsOf({ name, input }) {
++  const given = ns => ns.filter(n => typeof n === "string" && n);
++  if (OPENS.has(name)) return [{ paths: given([input.file_path ?? input.notebook_path]), search: null }];
++  if (name === "Grep") return [{ paths: given([input.path ?? "."]), search: { globs: given([input.glob]), types: given([input.type]) } }];
++  return name === "Bash" && typeof input.command === "string" ? piecesOf(input.command).map(words => ({ paths: words, search: searchOf(words), here: true })) : [];
++}
++
++// (a shell command's words, in its pieces between ; | & ( ) ` and new lines: each quote taken off, a separator inside
++// one kept inside its word and a * ? or [ inside one marked as QUOTED)
++const piecesOf = command => command.replace(/'([^']*)'|"((?:[^"\\]|\\.)*)"/gsu, (_, single, double) => (single ?? double).replace(/[;|&()`\n\s<>]/gu, "\0").replace(/[*?[]/gu, `${QUOTED}$&`))
++  .split(/[;|&()`\n]+/u).map(piece => piece.split(/[\s<>]+/u).filter(Boolean).map(w => w.replaceAll("\0", " "))).filter(ws => ws.length);
++
++// (a piece of the shell that reads folders whole: grep or egrep with -r or -R, rg, or git grep; with the globs and types
++// that narrow it, --exclude's as a glob led by !; null where the piece is none)
++const SEARCHES = /^(?:[ef]?grep|rg)$/u, RECURSIVE = /^-[A-Za-z]*[rR]|^--(?:dereference-)?recursive$/u;
++const NARROWS = new Map([["--include", "globs"], ["--exclude", "globs"], ["--glob", "globs"], ["--iglob", "globs"], ["-g", "globs"], ["--type", "types"], ["-t", "types"]]);
++function searchOf(words) {
++  const i = words.findIndex(w => SEARCHES.test(path.posix.basename(w))), rest = words.slice(i + 1);
++  if (i < 0 || (path.posix.basename(words[i]) !== "rg" && words[i - 1] !== "git" && !rest.some(w => RECURSIVE.test(w)))) return null;
++  const search = { globs: [], types: [] };
++  rest.forEach((w, k) => {
++    const m = /^(--[a-z]+)=(.+)$|^(-[gt])(.+)$/u.exec(w), opt = m ? m[1] ?? m[3] : w, value = m ? m[2] ?? m[4] : rest[k + 1];
++    if (NARROWS.has(opt) && value) search[NARROWS.get(opt)].push(opt === "--exclude" ? `!${plain(value)}` : plain(value));
++  });
++  return search;
++}
+ 
+ /** The rule files a session reads at its start: CLAUDE.md, and each file it imports (a line "@<path>", from the
+  *  importing file's folder), and theirs, at most LIMITS.imports deep, as `textAt(path)` gives each file's text at the
+diff --git a/tests/replay-results-test.mjs b/tests/replay-results-test.mjs
+index bf92d2ca..fe108133 100644
+--- a/tests/replay-results-test.mjs
++++ b/tests/replay-results-test.mjs
+@@ -100,6 +100,32 @@ const below = openedIn([[use("/w/tasks", "Read", { file_path: "/w/tasks/reviews.
+ ok(opened.has("floor/a.md") && opened.has("AGENTS.md") && opened.has("tasks/b.md") && !opened.has("x.md") && ![...opened].some(f => f.includes("..") || f.startsWith("/")) && !opened.has("roles/c.md") && !opened.has("roles/d.md")
+   && same([...below].filter(f => f.endsWith(".md")).sort(),["floor/z.md", "roles/e.md", "tasks/reviews.md", "tasks/roles.md"]),
+   "the files a session opened are those its tools named inside the copy, through Read, Edit or a shell command, each from the copy's root wherever in it, or in a link to it, the tool ran; a record with no whole folder, or a line that does not read, names none", JSON.stringify([...opened, ...below]));
++// (#2138: Grep, and a shell's search of a whole folder or its pattern, read rule files too; each beside its nearest
++// neighbour that reads none)
++const tree = ["AGENTS.md", "floor/a.md", "floor/deep/b.md", "roles/c.md", "tasks/reviews.md", "tasks/roles.md", "tasks/x.mjs"];
++const readBy = (cwd, name, input) => [...openedIn([use(cwd, name, input)], ["/w"], tree)].filter(f => tree.includes(f)).sort();
++const reads = {
++  grepFile: readBy("/w", "Grep", { pattern: "x", path: "/w/tasks/reviews.md" }), grepFolder: readBy("/w", "Grep", { pattern: "x", path: "/w/floor" }),
++  grepHere: readBy("/w/floor", "Grep", { pattern: "x" }), grepGlob: readBy("/w", "Grep", { pattern: "x", path: "/w/tasks", glob: "r*.md" }),
++  grepSlashed: readBy("/w", "Grep", { pattern: "x", glob: "floor/*.md" }), grepType: readBy("/w", "Grep", { pattern: "x", path: "/w/tasks", type: "js" }),
++  grepMd: readBy("/w", "Grep", { pattern: "x", path: "tasks", type: "md" }), grepOut: readBy("/w", "Grep", { pattern: "x", path: "/elsewhere" }),
++  globTool: readBy("/w", "Glob", { pattern: "**/*.md" }),
++  recursive: readBy("/w", "Bash", { command: "grep -rn 'a|b' floor/ | head" }), flat: readBy("/w", "Bash", { command: "grep -n x floor/" }),
++  listed: readBy("/w", "Bash", { command: "ls tasks/ roles" }), rg: readBy("/w", "Bash", { command: "cd x && rg -n x --glob '*.md' --glob '!roles.md' tasks" }),
++  rgHere: readBy("/w/floor", "Bash", { command: "rg x" }), gitGrep: readBy("/w", "Bash", { command: "git grep -n x -- roles" }),
++  included: readBy("/w", "Bash", { command: "grep -R --include=*.mjs x tasks" }), typed: readBy("/w", "Bash", { command: "rg -tmd x ." }),
++  pattern: readBy("/w", "Bash", { command: "cat floor/*.md tasks/r?les.md" }), quoted: readBy("/w", "Bash", { command: "cat 'tasks/reviews.md'; echo \"tasks/roles.md;x\"" }),
++};
++const want = {
++  grepFile: ["tasks/reviews.md"], grepFolder: ["floor/a.md", "floor/deep/b.md"], grepHere: ["floor/a.md", "floor/deep/b.md"], grepGlob: ["tasks/reviews.md", "tasks/roles.md"],
++  grepSlashed: ["floor/a.md"], grepType: ["tasks/x.mjs"], grepMd: ["tasks/reviews.md", "tasks/roles.md"], grepOut: [], globTool: [],
++  recursive: ["floor/a.md", "floor/deep/b.md"], flat: [], listed: [], rg: ["tasks/reviews.md"], rgHere: ["floor/a.md", "floor/deep/b.md"], gitGrep: ["roles/c.md"],
++  included: ["tasks/x.mjs"], typed: ["AGENTS.md", "floor/a.md", "floor/deep/b.md", "roles/c.md", "tasks/reviews.md", "tasks/roles.md"],
++  pattern: ["floor/a.md", "tasks/roles.md"], quoted: ["tasks/reviews.md"],
++};
++ok(Object.keys(want).every(k => same(reads[k], want[k])),
++  "a Grep reads the file it names, or each file in the folder it names or ran in, as its glob and type narrow it, and nothing outside the copy; a search of the shell that reads a folder whole (grep -r or -R, rg, git grep) reads each file in it, narrowed the same way, a grep that is not recursive, ls or the Glob tool reads none; a pattern the shell expands reads each file it names, and a quoted word is one word",
++  JSON.stringify(Object.keys(want).filter(k => !same(reads[k], want[k])).map(k => [k, reads[k]])));
+ const texts = { "CLAUDE.md": "@AGENTS.md\n@tools/claude.md\n", "AGENTS.md": "@floor/security.md\n@AGENTS.md\n", "floor/security.md": "", "tools/claude.md": "@../../etc/passwd\n", "chain/0.md": "" };
+ for (let i = 1; i <= 7; i++) texts[`chain/${i}.md`] = `@${i - 1}.md\n`;
+ const start = startReading(f => texts[f] ?? null), deep = startReading(f => f === "CLAUDE.md" ? "@chain/7.md\n" : texts[f] ?? null);
+@@ -147,11 +173,11 @@ write(dir, "lib/y.js", "y\n");
+ write(dir, "floor/f.md", "a builder's own change, never counted\n".repeat(20));
+ commit(dir, "the build");
+ const results = path.join(tmp, "results");
+-write(results, "A-7/builder.jsonl", [usage("m1", 1e6), use(dir, "Read", { file_path: path.join(dir, "floor", "f.md") })].join("\n"));
++write(results, "A-7/builder.jsonl", [usage("m1", 1e6), use(dir, "Grep", { pattern: "f", path: path.join(dir, "floor") })].join("\n"));
+ const read = readFolder(folder, source, null, () => [{ conclusion: "success" }], "node -e 0", { results: { folder: results, prices: new Map([["opus", [4, 5, 0.2, 20]]]), faults: { 7: { A: true } } } });
+ const built = read.rows.find(r => r.setup === "A");
+ ok(built && near(built.cost, 29.2) && built.read === "@AGENTS.md\n".length + 100 + 50 && built.repeats === true && !read.unread.length,
+-  "a build's cost, the rule files it read sized at its start (not as it left them), and whether it repeats the later fault are read from the results outside the copy", JSON.stringify(read));
++  "a build's cost, the rule files it read sized at its start (not as it left them), a folder a Grep searched read as its files there, and whether it repeats the later fault are read from the results outside the copy", JSON.stringify(read));
+ ok(readFolder(folder, source, null, () => [{ conclusion: "success" }], "node -e 0").rows.find(r => r.setup === "A").cost === null, "with no results, its cost and reading are not read, never none");
+ 
+ // --- what the reading refuses ---
+-- 
+2.43.0
+
+
+From 31d5be3dcc1b610095d1f153d4549f24ae6e8a5f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:10:49 +0000
+Subject: [PATCH 2/2] Each number of the trial's decision rule is held by a
+ test worked by hand (Fixes #2138)
+
+The 0.55 threshold, the bound's standard error, the bootstrap's percentiles
+and the noise's `showed > RULE.cost` survived the tests. Now: the rule's
+numbers set beside the plan's; the bound worked by hand on both sides of
+0.55 (0.547 on nine lines, 0.571 on four); the middle 90% of the draws,
+now middleOf, on 30 and 10,000 draws; Holm's first step at 0.025; the
+cost's 0.90, 1.111 and band each at its edge; the blinding at p 0.0625
+against 0.109; and a noise behind on quality alone left at 0.10.
+
+Cause: measure 9 read only the tools whose input names one file, and the
+shell's words one by one; the decision rule's tests checked verdicts far
+from each number's edge, so a slip there changed no verdict they read.
+Siblings: no other script reads a session's tool uses (MultiEdit and
+NotebookEdit are named in replay-results.mjs alone); session-cost.mjs
+reads answers, not files.
+What let it through: #2129's tests, which read neither Grep nor a number
+at its edge; its review found both and did not block; these tests do now.
+
+Left: a code slip of under 0.01 in the bound's comparison (bound < 0.56)
+survives a hand mutation run, the 0.55 itself held. Shell reads not
+counted still: find -exec, xargs, a file a script opens.
+
+Next: nothing; the issue's two points are built.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/replay-decide.mjs     | 10 ++++++---
+ tests/replay-results-test.mjs | 41 +++++++++++++++++++++++++++++++----
+ 2 files changed, 44 insertions(+), 7 deletions(-)
+
+diff --git a/scripts/replay-decide.mjs b/scripts/replay-decide.mjs
+index 108079c7..f463711d 100644
+--- a/scripts/replay-decide.mjs
++++ b/scripts/replay-decide.mjs
+@@ -74,8 +74,13 @@ export function streamOf(seed) {
+   };
+ }
+ 
++/** The middle 90% of `draws`, sorted from least to most: its low the draw at ⌊0.05 n⌋ counted from 0, its high the
++ *  one at ⌈0.95 n⌉ − 1, so that of 10,000 draws 500 lie below the low and 500 above the high. */
++export const middleOf = draws => ({ low: draws[Math.floor(0.05 * draws.length)], high: draws[Math.ceil(0.95 * draws.length) - 1] });
++
+ /** The ratio of X's total to Y's over `pairs` ([{ x, y }]), with its 90% bootstrap interval, the pairs resampled
+- *  `resamples` times from `seed`, the 5th and 95th percentiles; and the geometric mean of the paired ratios beside it. */
++ *  `resamples` times from `seed`, the middle 90% of the draws (middleOf); and the geometric mean of the paired ratios
++ *  beside it. */
+ export function ratioOf(pairs, seed = RULE.seed, resamples = RULE.resamples) {
+   const total = ps => ps.reduce((s, p) => s + p.x, 0) / ps.reduce((s, p) => s + p.y, 0);
+   const next = streamOf(seed), draws = [];
+@@ -84,8 +89,7 @@ export function ratioOf(pairs, seed = RULE.seed, resamples = RULE.resamples) {
+     draws.push(total(sample));
+   }
+   draws.sort((a, b) => a - b);
+-  return { estimate: total(pairs), low: draws[Math.floor(0.05 * resamples)], high: draws[Math.ceil(0.95 * resamples) - 1],
+-    geometric: Math.exp(mean(pairs.map(p => Math.log(p.x / p.y)))) };
++  return { estimate: total(pairs), ...middleOf(draws), geometric: Math.exp(mean(pairs.map(p => Math.log(p.x / p.y)))) };
+ }
+ 
+ /** The cost's verdict from a ratio ratioOf gives, at the smallest difference that counts `cost` (lower below 1 − cost,
+diff --git a/tests/replay-results-test.mjs b/tests/replay-results-test.mjs
+index fe108133..e1a5d092 100644
+--- a/tests/replay-results-test.mjs
++++ b/tests/replay-results-test.mjs
+@@ -1,8 +1,9 @@
+ // Guards step 3 of #692's point 13 plan (reports/2026-12-05-the-reading-trial-plan.md; scripts/replay-decide.mjs,
+ // replay-results.mjs and the reading in replay-read.mjs): the decision rule's tests, each against numbers worked by
+-// hand, its verdicts ahead, behind, level and too few to tell, the blinding that voids the judge's ranking, a staged
+-// case one setup fails, and the noise that raises the smallest cost difference; the results kept outside the copies,
+-// each build's cost and the rule files it read, the staged cases' verdicts and the later faults, each of another shape
++// hand, each of the rule's numbers at its edge (#2138), its verdicts ahead, behind, level and too few to tell, the
++// blinding that voids the judge's ranking, a staged case one setup fails, and the noise that raises the smallest cost
++// difference; the results kept outside the copies, each build's cost and the rule files it read, by whichever tool
++// (#2138), the staged cases' verdicts and the later faults, each of another shape
+ // refused; and the reading's own refusals of a list or results folder inside the replays' folder, or results with no
+ // prices. On scratch repositories made here; gh is never called. Test data is made up.
+ //
+@@ -11,7 +12,7 @@ import fs from "node:fs";
+ import path from "node:path";
+ import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+ import { gitExec } from "../scripts/git-entry.mjs";
+-import { RULE, compare, costVerdict, decide, holm, linesOf, noiseOf, ratioOf, signP, streamOf, wilcoxonP } from "../scripts/replay-decide.mjs";
++import { RULE, compare, costVerdict, decide, holm, linesOf, middleOf, noiseOf, ratioOf, signP, streamOf, wilcoxonP } from "../scripts/replay-decide.mjs";
+ import { LIMITS, costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "../scripts/replay-results.mjs";
+ import { listsIn, readFolder, readMode } from "../scripts/replay-read.mjs";
+ import { cloneReplay } from "../scripts/replay.mjs";
+@@ -38,6 +39,18 @@ ok(costVerdict({ estimate: 0.8, low: 0.7, high: 0.9 }) === "lower" && costVerdic
+   && costVerdict({ estimate: 1.3, low: 1.15, high: 1.5 }) === "higher" && costVerdict({ estimate: 1, low: 0.9, high: 1.1 }) === "level"
+   && costVerdict({ estimate: 1, low: 0.7, high: 1.1 }) === "too few to tell" && costVerdict(null) === "too few to tell" && costVerdict({ estimate: 0.85, low: 0.75, high: 0.95 }, 0.2) === "too few to tell",
+   "the cost reads lower or higher only past the smallest difference with its interval wholly on one side of 1, level only inside the band");
++// (#2138: each number of the plan's decision rule, worked by hand at its edge, so that a slip in any fails here)
++ok(same(RULE, { alpha: 0.1, z: 1.282, blocking: 0.55, cost: 0.1, band: [0.8, 1.25], resamples: 10_000, seed: "692" }),
++  "the rule's numbers are the plan's: one false alarm in ten for the four tests together, the one-sided 90% bound's z, 0.55 blocking findings a line, 10% in cost, the band 0.80 to 1.25, 10,000 resamples and the seed 692");
++ok(same(holm([0.025, 0.9, 0.9, 0.9]), [true, false, false, false]) && same(holm([0.0251, 0.9, 0.9, 0.9]), [false, false, false, false]),
++  "Holm's first of four steps rejects at 0.1 / 4 = 0.025 and not above it");
++const counted = n => Array.from({ length: n }, (_, i) => i + 1);
++ok(same(middleOf(counted(30)), { low: 2, high: 29 }) && same(middleOf(counted(10_000)), { low: 501, high: 9500 }),
++  "the bootstrap's 90% interval leaves out 5% of the draws at each end: of 30, the 2nd to the 29th (⌊1.5⌋ = 1 and ⌈28.5⌉ − 1 = 28, counted from 0); of 10,000, the 501st to the 9,500th");
++ok(costVerdict({ estimate: 0.899, low: 0.85, high: 0.95 }) === "lower" && costVerdict({ estimate: 0.901, low: 0.85, high: 0.95 }) === "level"
++  && costVerdict({ estimate: 1.112, low: 1.05, high: 1.2 }) === "higher" && costVerdict({ estimate: 1.11, low: 1.05, high: 1.2 }) === "level"
++  && costVerdict({ estimate: 1, low: 0.8, high: 1.25 }) === "level" && costVerdict({ estimate: 1, low: 0.799, high: 1.1 }) === "too few to tell" && costVerdict({ estimate: 1, low: 0.9, high: 1.251 }) === "too few to tell",
++  "the cost is lower below 0.90 and higher above 1 / 0.90 = 1.111, and level only with its interval inside 0.80 to 1.25, each at its edge");
+ 
+ // --- the comparisons ---
+ const row = (id, setup, o = {}) => ({ id, setup, blocking: 0, cost: 10, rank: null, guess: null, repeats: null, twice: 0, ...o });
+@@ -58,11 +71,25 @@ ok(seen.quality === "worse" && seen.tests.some(t => t.name.startsWith("the judge
+   "the judge ranking one setup below the other makes it worse, unless the judge's guesses told the setups apart, when its ranking counts for nothing", JSON.stringify(unblinded.blinding));
+ ok(verdictOf(rankedBelow(true, "B"), {}, "C", "B").blinding?.failed && verdictOf(rankedBelow(true, "C", "D"), {}, "D", "C").blinding === null,
+   "the blinding is measured where one setup reads many rules and the other few, and not where both read alike");
++// (#2138: the blinding fails at a one-sided p under 0.1, as the plan's "Blind in fact" says: of seven lines guessed, six
++// right and one the other way round, p = (1 + 7) / 128 = 0.0625; of six, five and one, p = (1 + 6) / 64 = 0.109)
++const guessed = (n, wrong) => build(n, (id, i) => [row(id, "A", { guess: { rules: i < wrong ? "few" : "many" } }), row(id, "C", { guess: { rules: i < wrong ? "many" : "few" } })]);
++const told = verdictOf(guessed(7, 1)).blinding, untold = verdictOf(guessed(6, 1)).blinding;
++ok(told.failed && near(told.p, 8 / 128) && !untold.failed && near(untold.p, 7 / 64), "the blinding fails where the judge's guesses beat chance at p under 0.1, and not just above it", JSON.stringify([told, untold]));
+ const failing = verdictOf(build(10, id => [row(id, "A"), row(id, "C")]), { "a-case": { A: "pass", C: "fail" }, "b-case": { A: "pass", C: "pass" } });
+ ok(same(failing.failsHere, ["a-case"]) && failing.tests.at(-1).k === 1 && failing.tests.at(-1).n === 1,
+   "a staged case one setup fails and the other passes is named with the comparison, and counted in its sign test");
+ const repeats = verdictOf(build(10, id => [row(id, "A", { repeats: false }), row(id, "C", { repeats: true })]));
+ ok(repeats.quality === "worse" && repeats.tests.find(t => t.name.startsWith("later faults")).k === 10, "later faults one setup repeats and the other does not make it worse");
++// (#2138: the bound worked by hand. Nine lines, three with one blocking finding more: mean 1/3, standard deviation 0.5
++// (squares 3 × 4/9 + 6 × 1/9 = 2, over 8, its root), standard error 0.5 / 3, bound 1/3 + 1.282 / 6 = 0.5470. Four
++// lines, one with one more: mean 0.25, standard deviation 0.5 (0.75 / 3, its root), standard error 0.25, bound 0.25 +
++// 1.282 / 4 = 0.5705)
++const under = verdictOf(build(9, (id, i) => [row(id, "A"), row(id, "C", { blocking: i < 3 ? 1 : 0 })]));
++const over = verdictOf(build(4, (id, i) => [row(id, "A"), row(id, "C", { blocking: i < 1 ? 1 : 0 })]));
++ok(near(under.bound, 1 / 3 + 1.282 / 6) && under.quality === "no worse" && under.verdict === "level" && !under.tests[0].rejected
++  && near(over.bound, 0.25 + 1.282 / 4) && over.quality === "too few to tell" && over.verdict === "too few to tell" && !over.tests[0].rejected,
++  "quality is no worse only where the mean excess of blocking findings plus 1.282 standard errors lies below 0.55: 0.547 on nine lines does, 0.571 on four does not", JSON.stringify([under.bound, over.bound]));
+ 
+ // --- the noise ---
+ const noisy = build(8, id => [row(id, "A"), row(id, "A2", { cost: 20 })]);
+@@ -71,6 +98,12 @@ ok(noise.comparison.verdict === "behind" && noise.raised && near(noise.cost, 0.5
+   "where A2 against A reads anything but level or too few to tell, the smallest cost difference is raised to the one it showed", JSON.stringify(noise));
+ const calm = noiseOf(linesOf(build(8, id => [row(id, "A"), row(id, "A2")])), {});
+ ok(!calm.raised && calm.cost === RULE.cost && calm.comparison.verdict === "level", "a level noise leaves the smallest cost difference at the plan's");
++// (#2138: A2 behind on its blocking findings at 1.05 times A's cost showed 1 − 1 / 1.05 = 0.048, under the 0.10 that
++// counts, so the difference is left, never lowered; A2 ahead at 0.8 times A's cost showed 0.2, which it is raised to)
++const worseOnly = noiseOf(linesOf(build(8, id => [row(id, "A", { cost: 20 }), row(id, "A2", { blocking: 2, cost: 21 })])), {});
++const cheaper = noiseOf(linesOf(build(8, id => [row(id, "A"), row(id, "A2", { cost: 8 })])), {});
++ok(worseOnly.comparison.verdict === "behind" && !worseOnly.raised && worseOnly.cost === RULE.cost && cheaper.comparison.verdict === "ahead" && cheaper.raised && near(cheaper.cost, 0.2),
++  "the noise raises the smallest cost difference only to one it showed above 0.10, so a noise behind on quality alone leaves it", JSON.stringify([worseOnly.cost, cheaper.cost]));
+ const printed = decide([...noisy, ...build(8, id => [row(id, "C", { cost: 6 })])]).join("\n");
+ ok(printed.includes("raised from 0.1 to 0.500") && printed.includes("- C against A: TOO FEW TO TELL") && printed.includes("- C against B: TOO FEW TO TELL, over 0 lines"),
+   "the printout gives the noise first, then each comparison at the raised difference: C at 6 of A's 10 is no longer lower", printed);
+-- 
+2.43.0
+

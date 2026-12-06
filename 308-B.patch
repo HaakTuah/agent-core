@@ -1,0 +1,363 @@
+From 6b223381ba09530cba7e3f48dfda64a289548c91 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 06:52:32 +0000
+Subject: [PATCH 1/2] No test run repeats a failure by itself: the sync's
+ report names each runner's retry, the core fails one (#308, point 8)
+
+scripts/retries.mjs reads, in each test runner's own words, a setting that runs a
+failed test again by itself with a value other than 0 (Playwright, Cypress, Vitest,
+Mocha, Jest, pytest, dotnet test, NUnit, MSTest, xRetry, Gradle's test-retry, Maven
+Surefire, gotestsum, cargo-nextest, rspec-retry). The sync note and step 834 report
+each in a project by its file and line, failing nothing; tests/retries-test.mjs
+fails one in the core and holds each runner's row beside its neighbours. The rule
+of tasks/tests.md names it as a holder, in part, beside the audit.
+
+Next: run the checks the change reaches, then write the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ archive/instructions/issue-308.md             |  7 +-
+ inventory/checks/126-retries.md               | 11 +++
+ ...d-or-removed-never-retried-in-silence.json |  9 ++-
+ scripts/retries.mjs                           | 64 +++++++++++++++++
+ ...o-test-run-repeats-a-failure-by-itself.mjs | 15 ++++
+ ...o-test-run-repeats-a-failure-by-itself.mjs | 23 ++++++
+ ...no-test-run-repeats-a-failure-by-itself.md |  1 +
+ tasks/tests.md                                |  5 +-
+ tests/retries-test.mjs                        | 70 +++++++++++++++++++
+ 9 files changed, 200 insertions(+), 5 deletions(-)
+ create mode 100644 inventory/checks/126-retries.md
+ create mode 100644 scripts/retries.mjs
+ create mode 100644 scripts/stages/834-no-test-run-repeats-a-failure-by-itself.mjs
+ create mode 100644 scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs
+ create mode 100644 setup/sync-notes/834-no-test-run-repeats-a-failure-by-itself.md
+ create mode 100644 tests/retries-test.mjs
+
+diff --git a/archive/instructions/issue-308.md b/archive/instructions/issue-308.md
+index 316563b1..9adba184 100644
+--- a/archive/instructions/issue-308.md
++++ b/archive/instructions/issue-308.md
+@@ -9,6 +9,7 @@ The index, and how an item is written: `archive/instructions.md`.
+      passes after, with a neighbour on each side; mended at its cause, five shapes of a symptom's mend blocking in
+      review unless the pull request says why nothing better exists; its siblings looked for; what let it through named;
+      and a report says how to make it happen. Point 8, a test that fails at random, stood already in
+-     `tasks/tests.md`. The run of a pull request's new tests on its starting commit is left to a check of its own. It
+-     stands behind the rules of `tasks/bugs.md` and a blocking point of "For every reviewer" in
+-     `roles/shared/review-guidelines.md`.
++     `tasks/tests.md`; what holds it, a test run that repeats no failure by itself, is read by the sync's report. The
++     run of a pull request's new tests on its starting commit is left to a check of its own. It stands behind the rules
++     of `tasks/bugs.md`, a blocking point of "For every reviewer" in `roles/shared/review-guidelines.md` and the check
++     of `tasks/tests.md`'s rule on a test that fails for no reason.
+diff --git a/inventory/checks/126-retries.md b/inventory/checks/126-retries.md
+new file mode 100644
+index 00000000..9c7a988f
+--- /dev/null
++++ b/inventory/checks/126-retries.md
+@@ -0,0 +1,11 @@
++- `scripts/retries.mjs`, `tests/retries-test.mjs`: name each setting of a project's own by which a test runner runs a
++  failed test again by itself (Playwright, Cypress, Vitest, Mocha, Jest, pytest, `dotnet test`, NUnit, MSTest, xRetry,
++  Gradle's test-retry, Maven Surefire, gotestsum, cargo-nextest, rspec-retry), each read in its runner's own words with
++  a value other than 0, by its file and line, in the sync's report, failing nothing there; and fail one in the core's own
++  repository (#308, point 8; `tasks/tests.md`, "A test that fails for no reason is mended or removed, never retried in
++  silence"). *Runs:* any session and the runners. *Else:* (weighed when it was added, on 6 December 2026, as known then,
++  not searched on the web) each runner's own report of a test that passed on a retry, which shows it only where the
++  retry already ran and someone reads that run, dropped on fact; a linter's rule for one runner's call in a test's code,
++  which would read one row of the fifteen and none of the configs or commands, dropped on an assumption to measure.
++  *Bugs:* 0. *Limits:* a retry its runner does not name, an action or a shell loop around a command, is not read; nor a
++  runner it does not know. **Keep:** nothing found reads every runner's setting at once.
+diff --git a/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json b/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json
+index 2ea015fa..58601e75 100644
+--- a/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json
++++ b/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json
+@@ -1,4 +1,11 @@
+ {
+   "rule": "tasks/tests.md: A test that fails for no reason is mended or removed, never retried in silence",
+-  "holder": "audit"
++  "holder": [
++    "audit",
++    "check: tests/retries-test.mjs, in part",
++    "check: scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs, in part"
++  ],
++  "behind": [
++    "#308"
++  ]
+ }
+diff --git a/scripts/retries.mjs b/scripts/retries.mjs
+new file mode 100644
+index 00000000..7ea5da3e
+--- /dev/null
++++ b/scripts/retries.mjs
+@@ -0,0 +1,64 @@
++// A test run that repeats a failure by itself (tasks/tests.md, "A test that fails for no reason is mended or removed,
++// never retried in silence"; #308, point 8): the settings of a test runner, in its config, a test's code or a command
++// that starts it, that run a failed test again until it passes, so that a test that fails at random passes its job and
++// no one counts it. Each is read exactly, as its runner names it (RUNNERS, below): a value of 0 retries nothing and
++// passes, any other, a number or an expression, is named. A line that opens as a comment is not read. A retry its
++// runner does not name (an action or a shell loop around a command) is not read: what it runs again cannot be told a
++// test without guessing. Pure: what it reads is handed in. Read by the sync's step (steps/834-…, beside this file),
++// which reports and fails nothing, and, on the core's own repository, by its test (tests/retries-test.mjs), which
++// fails.
++//
++//   import { retries } from "./retries.mjs";
++//   retries(files, read)   each { file, line, runner } where `read(file)` holds such a setting, in the order given
++
++const JS = /\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/u;
++const base = f => f.slice(f.lastIndexOf("/") + 1);
++const config = name => f => new RegExp(`^${name}\\.(?:[cm]?js|[cm]?ts|json)$`, "u").test(base(f));
++// (what a command that starts a test may stand in: a package's scripts, a workflow, a make or shell file, Python's configs)
++const COMMANDS = f => /^(?:package\.json|makefile|justfile|tox\.ini|setup\.cfg|pyproject\.toml|pytest\.ini)$/u.test(base(f).toLowerCase())
++  || /\.(?:ya?ml|sh|ps1|cmd|bat)$/u.test(f);
++// (the value a setting names: the text up to its end, read as retrying nothing only where it is 0)
++const VALUE = String.raw`["']?\s*(?:=|:)?\s*["']?([^\s,;}"')]+)`;
++
++// Each runner's settings: `files` picks the files a setting stands in, `line` reads a line and gives the value it sets
++// (or true where the setting retries whatever it holds), or nothing.
++const at = (re, i = 1) => text => { const m = re.exec(text); return m ? (i === 0 ? true : m[i]) : undefined; };
++export const RUNNERS = [
++  { runner: "Playwright", files: config("playwright\\.config"), line: at(/\bretries\s*:\s*([^\s,}]+)/u) },
++  { runner: "Cypress", files: f => config("cypress\\.config")(f) || base(f) === "cypress.json", line: at(/"?\b(?:retries|runMode|openMode)"?\s*:\s*(\d+)/u) },
++  { runner: "Vitest", files: f => config("vitest\\.config")(f) || config("vite\\.config")(f) || config("vitest\\.workspace")(f), line: at(/\bretry\s*:\s*([^\s,}]+)/u) },
++  { runner: "Mocha", files: f => /^\.mocharc\.(?:[cm]?js|json|jsonc|ya?ml)$/u.test(base(f)), line: at(/"?\bretries"?\s*:\s*([^\s,}]+)/u) },
++  { runner: "Jest", files: f => JS.test(f), line: at(/\bjest\.retryTimes\s*\(/u, 0) },
++  { runner: "Mocha", files: f => JS.test(f), line: at(/\bthis\.retries\s*\(\s*([^\s)]+)/u) },
++  { runner: "a runner's command", files: COMMANDS, line: at(new RegExp(String.raw`\b(?:playwright|mocha|vitest|nextest)\b.*\s--retr(?:ies|y)${VALUE}`, "u")) },
++  { runner: "pytest", files: COMMANDS, line: at(new RegExp(String.raw`(?:^|\s)--reruns${VALUE}`, "u")) },
++  { runner: "pytest", files: f => /^(?:tox\.ini|setup\.cfg|pyproject\.toml|pytest\.ini)$/u.test(base(f)), line: at(/^\s*reruns\s*=\s*["']?([^\s"']+)/u) },
++  { runner: "pytest", files: f => f.endsWith(".py"), line: at(/^\s*@(?:pytest\.mark\.)?flaky\b/u, 0) },
++  { runner: "dotnet test", files: COMMANDS, line: at(/(?:^|\s)--retry-failed-tests\b/u, 0) },
++  { runner: "NUnit, MSTest or xRetry", files: f => f.endsWith(".cs"), line: at(/\[\s*(?:Retry(?:Fact|Theory)?)\s*(?:\(|\])/u, 0) },
++  { runner: "Gradle's test-retry", files: f => /^build\.gradle(?:\.kts)?$/u.test(base(f)), line: at(/\bmaxRetries\s*(?:=|\.set\s*\()\s*([^\s)]+)/u) },
++  { runner: "Maven Surefire", files: f => base(f) === "pom.xml" || COMMANDS(f), line: at(/rerunFailingTestsCount\s*(?:>|=)\s*([^\s<"']+)/u) },
++  { runner: "gotestsum", files: COMMANDS, line: at(/(?:^|\s)--rerun-fails\b/u, 0) },
++  { runner: "cargo-nextest", files: f => f.endsWith("nextest.toml"), line: at(/^\s*retries\s*=\s*([^\s#]+)/u) },
++  { runner: "rspec-retry", files: f => f.endsWith(".rb"), line: at(/\bdefault_retry_count\s*=\s*([^\s#]+)/u) },
++];
++
++// (a line that opens as a comment, in any of the languages read)
++const COMMENT = /^\s*(?:\/\/|\/\*|\*|#|<!--|;|REM\b)/u;
++const retrying = v => v === true || (v !== undefined && !/^0+$/u.test(v));
++
++export function retries(files, read) {
++  const out = [];
++  for (const file of files) {
++    const kinds = RUNNERS.filter(r => r.files(file));
++    if (!kinds.length) continue;
++    const text = read(file);
++    if (typeof text !== "string") continue;
++    text.split(/\r?\n/u).forEach((line, i) => {
++      if (COMMENT.test(line)) return;
++      const hit = kinds.find(r => retrying(r.line(line)));
++      if (hit) out.push({ file, line: i + 1, runner: hit.runner });
++    });
++  }
++  return out;
++}
+diff --git a/scripts/stages/834-no-test-run-repeats-a-failure-by-itself.mjs b/scripts/stages/834-no-test-run-repeats-a-failure-by-itself.mjs
+new file mode 100644
+index 00000000..ed4d979c
+--- /dev/null
++++ b/scripts/stages/834-no-test-run-repeats-a-failure-by-itself.mjs
+@@ -0,0 +1,15 @@
++// The stage of scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs: how a project that missed that step holds it, and its mend as the step words it.
++// scripts/steps-stage.mjs loads it, in the order of the names.
++import fs from "node:fs";
++import path from "node:path";
++import { write } from "../stage-helpers.mjs";
++
++// (a runner's config of no language a later step reads as the project's code)
++const MOCHA = ".mocharc.yml";
++
++export default {
++  // (Mocha set to run a failed test twice more; the mend sets it to 0, and `after` takes the file out)
++  stage: dir => write(dir, MOCHA, "spec: test/**/*.spec.js\nretries: 2\n"),
++  mend: dir => write(dir, MOCHA, "spec: test/**/*.spec.js\nretries: 0\n"),
++  after: dir => fs.rmSync(path.join(dir, MOCHA), { force: true }),
++};
+diff --git a/scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs b/scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs
+new file mode 100644
+index 00000000..45715d0b
+--- /dev/null
++++ b/scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs
+@@ -0,0 +1,23 @@
++// The step of setup/sync-notes/834-no-test-run-repeats-a-failure-by-itself.md, which steps.mjs, beside this folder,
++// loads with the rest in the order of their names: done where none of the project's own files (outside its copy of the
++// core) holds a setting by which a test runner runs a failed test again by itself (retries.mjs, beside this folder's,
++// which names each by its file and line), or where its manifest leaves tests.md out. It reports and fails nothing.
++import { COST, shown } from "../step-checks.mjs";
++import { leftOut } from "../reading.mjs";
++import { copyAt } from "../workflow-calls.mjs";
++import { retries } from "../retries.mjs";
++
++// (the most findings a mend names, the rest counted)
++const NAMED = 10;
++
++export function retried(p) {
++  if (leftOut(p.manifest ?? "").has("tests.md")) return null;
++  const copy = copyAt(p), found = retries(p.files.filter(f => !f.startsWith(copy)), f => p.read(f));
++  if (!found.length) return null;
++  const named = found.slice(0, NAMED).map(r => `\`${shown(r.file)}\`, line ${r.line} (${r.runner})`);
++  const more = found.length > NAMED ? `, and ${found.length - NAMED} more of the same kind` : "";
++  return `A test run repeats a failure by itself, so a test that fails at random passes and no one counts it: in one pull request, take out each such setting, or set it to 0, at ${named.join("; ")}${more}. Then each test that fails at random in that run or after is filed as a \`bug\`, naming the test, and mended at its cause or taken out, saying why (\`core/tasks/tests.md\`, "A test that fails for no reason is mended or removed, never retried in silence").`;
++}
++
++export default { lead: "6 December 2026, no test run repeats a failure by itself", cost: COST.read, check: retried,
++  partly: "only the settings retries.mjs names, each by its runner's own words, are read; a retry around a command, by an action or a shell loop, is read by hand by the session that syncs, and a runner the script does not know reads nothing" };
+diff --git a/setup/sync-notes/834-no-test-run-repeats-a-failure-by-itself.md b/setup/sync-notes/834-no-test-run-repeats-a-failure-by-itself.md
+new file mode 100644
+index 00000000..04009363
+--- /dev/null
++++ b/setup/sync-notes/834-no-test-run-repeats-a-failure-by-itself.md
+@@ -0,0 +1 @@
++- **6 December 2026, no test run repeats a failure by itself.** Done where none of the project's own files (outside its copy of the core) holds a setting by which a test runner runs a failed test again until it passes, or where its manifest leaves `tasks/tests.md` out (#308, point 8; `core/tasks/tests.md`, "A test that fails for no reason is mended or removed, never retried in silence"). The settings read, each in its runner's own words with a value other than 0 (`core/scripts/retries.mjs`): Playwright's, Cypress's, Vitest's and Mocha's `retries` or `retry` in their configs or on the command that starts them, Jest's `jest.retryTimes(`, Mocha's `this.retries(`, pytest's `--reruns`, `reruns =` and `@flaky`, `dotnet test --retry-failed-tests`, NUnit's and MSTest's `[Retry(` and xRetry's `[RetryFact]`, Gradle's test-retry `maxRetries`, Maven Surefire's `rerunFailingTestsCount`, `gotestsum --rerun-fails`, cargo-nextest's `retries` and rspec-retry's `default_retry_count`. Each is taken out, or set to 0, in a pull request of its own, and a test that then fails at random is filed as a `bug` and mended at its cause or taken out, saying why. The sync's report names each by its file and line and fails nothing. A retry around a command, by an action or a shell loop, is not read: the session that syncs reads its workflows for one by hand. The cost: a read, and a small pull request where a setting stands; the tests it was hiding are then mended as bugs are.
+diff --git a/tasks/tests.md b/tasks/tests.md
+index 2a4e9a99..21d36a6d 100644
+--- a/tasks/tests.md
++++ b/tasks/tests.md
+@@ -179,7 +179,10 @@ reads is the *shape check*'s config.
+   mends it or takes it out, saying so under "Readings taken". It does not mean that a job is never run again: a job
+   run again for a cause outside the tests (a runner lost, the network) says so in the pull request, and one on the
+   default branch is run again and filed as the rule below says. Reason: a test that fails at random teaches every
+-  session to run again rather than read. Held by the audit, through the record.
++  session to run again rather than read. Held by the audit, through the record; that no test runner's setting runs a
++  failed test again by itself, in part, by the sync's report (`core/scripts/steps.mjs`), which names each such setting
++  by its file and line (`core/scripts/retries.mjs`; #308, point 8), and in the core by `tests/retries-test.mjs`, which
++  fails one there.
+ - **A check that fails on the default branch has an owner, and is run again once** (#542). By default a check that fails
+   on a pull request is its builder's. The one condition that changes it: where a check run on the default branch's
+   newest commit ends in failure, it is owned by the session whose merge it followed, while that session still runs;
+diff --git a/tests/retries-test.mjs b/tests/retries-test.mjs
+new file mode 100644
+index 00000000..db5562d7
+--- /dev/null
++++ b/tests/retries-test.mjs
+@@ -0,0 +1,70 @@
++// A test run that repeats a failure by itself is named (scripts/retries.mjs; tasks/tests.md, "A test that fails for no
++// reason is mended or removed, never retried in silence"; #308, point 8): each runner's setting with a value other than
++// 0, beside its neighbours, 0 and a comment, which pass; the sync's step that reports it (scripts/steps/834-…); and the
++// core's own repository, which holds none. The settings below are written in pieces, so that this file holds none.
++//
++//   node tests/retries-test.mjs
++import { retries } from "../scripts/retries.mjs";
++import { project } from "../scripts/steps.mjs";
++import { retried } from "../scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs";
++import { root, tally } from "../scripts/scratch-core.mjs";
++
++const { ok, done } = tally();
++const R = "retr", JEST = `jest.${R}yTimes(`, MOCHA = `this.${R}ies(`;
++// (one file's text: what each line holds is named, or not, by its number)
++const named = (file, text) => retries([file], () => text).map(r => r.line);
++const one = (file, text) => named(file, text).length === 1;
++const none = (file, text) => named(file, text).length === 0;
++
++// ---- each runner's setting is named; its neighbours, 0 and a comment, pass ----
++const cases = [
++  ["Playwright's config", "playwright.config.ts", `  ${R}ies: 2,`, `  ${R}ies: 0,`],
++  ["Playwright's config, retrying on CI alone", "e2e/playwright.config.mjs", `  ${R}ies: process.env.CI ? 2 : 0,`, `  ${R}ies: 0`],
++  ["Cypress's config", "cypress.config.js", `  ${R}ies: { runMode: 2, openMode: 0 },`, `  ${R}ies: { runMode: 0, openMode: 0 },`],
++  ["Cypress's old config", "cypress.json", `  "${R}ies": 1,`, `  "${R}ies": 0,`],
++  ["Vitest's config", "vitest.config.ts", `    ${R}y: 3,`, `    ${R}y: 0,`],
++  ["Mocha's config", ".mocharc.json", `  "${R}ies": 2`, `  "${R}ies": 0`],
++  ["Jest in a test", "src/a.test.ts", `${JEST}3);`, "jest.setTimeout(3);"],
++  ["Mocha in a test", "test/a.spec.js", `  ${MOCHA}2);`, `  ${MOCHA}0);`],
++  ["a runner's command in a package's scripts", "package.json", `    "test": "playwright test --${R}ies=2"`, `    "test": "playwright test --${R}ies=0"`],
++  ["a runner's command in a workflow", ".github/workflows/ci.yml", `      - run: npx vitest run --${R}y 2`, "      - run: npx vitest run"],
++  ["pytest's reruns on its command", "tox.ini", "commands = pytest --reruns 3", "commands = pytest --reruns 0"],
++  ["pytest's reruns in its config", "pyproject.toml", "reruns = 2", "reruns = 0"],
++  ["pytest's mark", "tests/test_a.py", "@pytest.mark.flaky(reruns=2)", "@pytest.mark.slow"],
++  ["dotnet test's retry", ".github/workflows/test.yml", `      - run: dotnet test --${R}y-failed-tests 3`, "      - run: dotnet test"],
++  ["NUnit's attribute", "Tests/ATests.cs", `    [${R[0].toUpperCase()}${R.slice(1)}y(3)]`, "    [Test]"],
++  ["xRetry's attribute", "Tests/BTests.cs", `    [${R[0].toUpperCase()}${R.slice(1)}yFact]`, "    [Fact]"],
++  ["Gradle's test-retry", "build.gradle.kts", `        max${R[0].toUpperCase()}${R.slice(1)}ies.set(2)`, `        max${R[0].toUpperCase()}${R.slice(1)}ies.set(0)`],
++  ["Maven Surefire", "pom.xml", "<rerunFailingTestsCount>2</rerunFailingTestsCount>", "<rerunFailingTestsCount>0</rerunFailingTestsCount>"],
++  ["gotestsum", "Makefile", "\tgotestsum --rerun-fails ./...", "\tgotestsum ./..."],
++  ["cargo-nextest", ".config/nextest.toml", `${R}ies = 2`, `${R}ies = 0`],
++  ["rspec-retry", "spec/spec_helper.rb", "  config.default_retry_count = 3", "  config.default_retry_count = 0"],
++];
++for (const [what, file, retrying, neighbour] of cases) {
++  ok(one(file, `a\n${retrying}\nb`) && named(file, `a\n${retrying}\nb`)[0] === 2, `${what}: named by its file and line`, JSON.stringify(retries([file], () => retrying)));
++  ok(none(file, neighbour), `  and its neighbour passes (${neighbour.trim()})`);
++  ok(none(file, `# ${retrying.trim()}`) && none(file, `// ${retrying.trim()}`), "  and a comment that holds it passes");
++}
++
++// ---- where a setting stands is read by the file's kind, never a word alone ----
++ok(none("README.md", `playwright test --${R}ies=2\n${JEST}3)`), "a document that names a setting holds none");
++ok(none("src/client.ts", `const options = { ${R}ies: 3 };`), "a program's own option of the same word, outside a runner's config, is not read");
++ok(none("requirements.txt", "pip install --retries 5 pytest"), "a command's flag of another program (pip's) is not read");
++ok(none("cypress.config.js", "  defaultCommandTimeout: 4000,"), "a runner's config with no such setting passes");
++ok(retries(["a.ts", "b.ts"], f => (f === "a.ts" ? null : `${JEST}2)`)).map(r => r.file).join() === "b.ts", "a file that cannot be read is passed over, and the rest read");
++
++// ---- the sync's step: reports each by its file and line, fails nothing; a manifest that leaves tests.md out asks nothing ----
++const proj = (files, manifest = "") => ({ root: "/nowhere", files: Object.keys(files), read: f => files[f] ?? null, manifest, differences: [], workflows: {} });
++const mend = retried(proj({ "playwright.config.ts": `${R}ies: 2`, "core/x.config.ts": "", "core/tests/playwright.config.ts": `${R}ies: 2` }));
++ok(typeof mend === "string" && mend.includes("`playwright.config.ts`, line 1 (Playwright)") && !mend.includes("core/tests") && mend.includes("set it to 0") && mend.includes("`bug`"),
++  "the step names a setting of the project's own by its file and line, its mend to take it out and file what it hid, and none of the copy's", mend);
++ok(retried(proj({ "playwright.config.ts": `${R}ies: 0` })) === null, "the step is done where none retries");
++ok(retried(proj({ "playwright.config.ts": `${R}ies: 2` }, "Modules: `bugs.md`\nNot taken: `tests.md` (no tests)\n")) === null, "a manifest that leaves tests.md out asks nothing");
++const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`t${i}.spec.js`, `${MOCHA}1)`]));
++ok(/line 1 \(Mocha\), and 2 more of the same kind/u.test(retried(proj(many)) ?? ""), "past ten, the rest are counted", retried(proj(many)));
++
++// ---- the core's own repository holds none ----
++const core = project(root), found = retries(core.files, core.read);
++ok(!found.length, "the core's own repository runs no failed test again by itself", found.map(r => `${r.file}:${r.line} (${r.runner}). Mend: take the setting out, or set it to 0, and mend the test it hid at its cause (tasks/tests.md)`).join("\n"));
++
++done("a test run that repeats a failure by itself");
+-- 
+2.43.0
+
+
+From 287577fa1c0fe308fde470b7913b1aab4061c178 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 06:56:41 +0000
+Subject: [PATCH 2/2] The retries check: what was searched for, and the rule's
+ number (#308, point 8)
+
+The inventory line names what the web search of 6 December 2026 found and why
+each was dropped; the holder entry names the number the rule is meant to lower.
+
+Next: the step suite's result, then the description through before-ready.mjs.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ inventory/checks/126-retries.md                     | 13 ++++++++-----
+ ...-mended-or-removed-never-retried-in-silence.json |  3 ++-
+ 2 files changed, 10 insertions(+), 6 deletions(-)
+
+diff --git a/inventory/checks/126-retries.md b/inventory/checks/126-retries.md
+index 9c7a988f..f1ec4cef 100644
+--- a/inventory/checks/126-retries.md
++++ b/inventory/checks/126-retries.md
+@@ -3,9 +3,12 @@
+   Gradle's test-retry, Maven Surefire, gotestsum, cargo-nextest, rspec-retry), each read in its runner's own words with
+   a value other than 0, by its file and line, in the sync's report, failing nothing there; and fail one in the core's own
+   repository (#308, point 8; `tasks/tests.md`, "A test that fails for no reason is mended or removed, never retried in
+-  silence"). *Runs:* any session and the runners. *Else:* (weighed when it was added, on 6 December 2026, as known then,
+-  not searched on the web) each runner's own report of a test that passed on a retry, which shows it only where the
+-  retry already ran and someone reads that run, dropped on fact; a linter's rule for one runner's call in a test's code,
+-  which would read one row of the fifteen and none of the configs or commands, dropped on an assumption to measure.
+-  *Bugs:* 0. *Limits:* a retry its runner does not name, an action or a shell loop around a command, is not read; nor a
++  silence"). *Runs:* any session and the runners. *Else:* (searched on the web on 6 December 2026) SonarSource's rule
++  RSPEC-5973, which reads Jest's and Mocha's retry calls in a test's code alone, through a hosted service, dropped on
++  fact; eslint-plugin-playwright, eslint-plugin-jest and @vitest/eslint-plugin, none found with a rule against a retry,
++  and the Vite plugin's `no-vitest-bail-and-retry-conflict`, which reads a retry beside a bail only, dropped on fact; a
++  runner's own switch that fails a run where a test passed on a retry (Playwright's `failOnFlakyTests`, pytest's
++  strict reruns), which still runs the test again and stands in two runners of the fifteen, dropped on fact; the
++  services that count unsteady tests from runs (Develocity, Cypress Cloud, Datadog, Trunk), which read runs and not
++  settings and are paid or hosted, dropped on fact. *Bugs:* 0. *Limits:* a retry its runner does not name, an action or a shell loop around a command, is not read; nor a
+   runner it does not know. **Keep:** nothing found reads every runner's setting at once.
+diff --git a/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json b/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json
+index 58601e75..b633de6d 100644
+--- a/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json
++++ b/scripts/holders/tasks-tests-md--a-test-that-fails-for-no-reason-is-mended-or-removed-never-retried-in-silence.json
+@@ -7,5 +7,6 @@
+   ],
+   "behind": [
+     "#308"
+-  ]
++  ],
++  "number": "check fires; outcome: robust"
+ }
+-- 
+2.43.0
+

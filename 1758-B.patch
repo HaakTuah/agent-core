@@ -1,0 +1,500 @@
+From 976f015a030567dfe59bb083f61f34f2c90a8d19 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:28:44 +0000
+Subject: [PATCH 1/2] Four copies the formatting brings to light kept in one
+ place (#1758, point 1; review C1)
+
+Formatted, six runs of code that already stood twice reach the copies check's window. Four are kept in one place,
+each file left as oxfmt 0.80.0 writes it:
+- readAnswer in security-review.mjs, which code-review-wait.mjs already imported from, for each one's reader of a
+  gh api answer, the script's name in its mend as before;
+- general.mjs reads its diff with model-check.mjs's addedOf (with --text no file is binary, and a blank line, which
+  addedOf never excuses as moved, holds no word);
+- moduleCame in stage-helpers.mjs for the stages of 470 and 500, which differed only in the module's name;
+- stalled.mjs and stand-in-record.mjs take the repository from core-cost.mjs's repoOf(), whose answer is the same.
+The fifth, the hook-input reader of helper-call.mjs and tool-hooks.mjs, stands: each hook runs alone from main's
+text, so it waits on the owner's word.
+
+Next: the shape baseline's reasons rewritten as review C2 asks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ scripts/code-review-wait.mjs                  | 21 +---------
+ scripts/general.mjs                           | 40 ++-----------------
+ scripts/security-review.mjs                   | 35 ++++++++--------
+ scripts/stage-helpers.mjs                     | 10 +++++
+ .../stages/470-how-done-will-be-judged.mjs    | 13 +-----
+ .../stages/500-milestones-named-in-order.mjs  | 13 +-----
+ scripts/stalled.mjs                           | 13 +-----
+ scripts/stand-in-record.mjs                   | 13 +-----
+ 8 files changed, 43 insertions(+), 115 deletions(-)
+
+diff --git a/scripts/code-review-wait.mjs b/scripts/code-review-wait.mjs
+index 7a4cabf9..018c0bfc 100644
+--- a/scripts/code-review-wait.mjs
++++ b/scripts/code-review-wait.mjs
+@@ -60,10 +60,8 @@
+ //         those who posted a review (a JSON list), as security-review.mjs reads them; QUEUE for the head the
+ //         caller's queue-only.mjs proved; FINDINGS, the pull request's review comments (a JSON list), for whether
+ //         Codex's code review found anything blocking.
+-import path from "node:path";
+ import { CORE } from "./core-address.mjs";
+ import { copyHeld, coreItself } from "./core-path.mjs";
+-import { MIB, readOwn } from "./own-read.mjs";
+ import {
+   PROVED,
+   RECEIPT,
+@@ -86,7 +84,7 @@ import { WRITERS, asPosted, counted, reviewersOf, writersOf } from "./review-wri
+ import { named, standsFrom, unproved } from "./review-stands.mjs";
+ import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
+ import { status } from "./review-status.mjs";
+-import { boundOf } from "./security-review.mjs";
++import { boundOf, readAnswer } from "./security-review.mjs";
+ import { guard } from "./mend.mjs";
+ import { PASSED } from "./pure-revert.mjs";
+ import { own } from "./own-mend.mjs";
+@@ -699,22 +697,7 @@ if (guard(import.meta.url)) {
+     );
+     process.exit(2);
+   }
+-  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
+-  // and each is read where it stands, within 256 mebibytes, since the comments, commits and files are every page of them)
+-  // (256 MB: every page of comments, which other accounts can add to, fits well within it)
+-  const ANSWER = 256 * MIB;
+-  const read = (file) => {
+-    try {
+-      return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER }));
+-    } catch (e) {
+-      console.error(
+-        e.code === "ENOTOWN"
+-          ? own`FAIL: scripts/code-review-wait.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again`
+-          : own`FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`,
+-      );
+-      process.exit(1);
+-    }
+-  };
++  const read = (file) => readAnswer(file, "code-review-wait.mjs");
+   // (the project's own rule files, as its SECURITY.md names them: where it names none, every file is read as protected,
+   // as in the core, saying the mend, since a list read as empty would let a change to one pass as docs alone, and a
+   // hold would keep the pull request that adds the line from ever passing; the core's own repository names none there,
+diff --git a/scripts/general.mjs b/scripts/general.mjs
+index f9ee6a63..1a78910e 100644
+--- a/scripts/general.mjs
++++ b/scripts/general.mjs
+@@ -27,6 +27,7 @@ import path from "node:path";
+ import { OWNER } from "./core-address.mjs";
+ import { asText, parseBounded } from "./guards.mjs";
+ import { guard } from "./mend.mjs";
++import { addedOf } from "./model-check.mjs";
+ import { real, regular } from "./reading.mjs";
+ import { ownText } from "./own-read.mjs";
+ import { guardProcess } from "./revision.mjs";
+@@ -140,42 +141,9 @@ function addedLines(where) {
+     ],
+     { encoding: "utf8", maxBuffer: 1 << 28 },
+   );
+-  const added = [],
+-    removed = new Map();
+-  let file = "",
+-    line = 0,
+-    plus = 0,
+-    minus = 0;
+-  for (const l of diff.split("\n")) {
+-    if (plus || minus) {
+-      if (l.startsWith("+") && plus) {
+-        added.push({ file, line: line++, text: l.slice(1) });
+-        plus--;
+-      } else if (l.startsWith("-") && minus) {
+-        removed.set(l.slice(1), (removed.get(l.slice(1)) ?? 0) + 1);
+-        minus--;
+-      }
+-      continue;
+-    }
+-    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
+-    if (hunk) {
+-      minus = hunk[1] === undefined ? 1 : Number(hunk[1]);
+-      line = Number(hunk[2]);
+-      plus = hunk[3] === undefined ? 1 : Number(hunk[3]);
+-      continue;
+-    }
+-    if (l.startsWith("+++ "))
+-      file = l
+-        .slice(4)
+-        .replace(/\t$/, "")
+-        .replace(/^"?b\//, "")
+-        .replace(/"$/, "");
+-  }
+-  return added.filter((a) => {
+-    if (!removed.get(a.text)) return true;
+-    removed.set(a.text, removed.get(a.text) - 1);
+-    return false;
+-  });
++  // (read as model-check.mjs reads a diff; with --text no file is binary, and a blank line, which it never excuses,
++  // holds no word)
++  return addedOf(diff);
+ }
+ const quoted = (text) => /^\s*>/.test(text);
+ 
+diff --git a/scripts/security-review.mjs b/scripts/security-review.mjs
+index 799b8e3f..424f7fd8 100644
+--- a/scripts/security-review.mjs
++++ b/scripts/security-review.mjs
+@@ -440,6 +440,24 @@ const dependabots = (pull, all, sha, merges) => {
+   );
+ };
+ 
++// An answer the workflow wrote from gh api, for the script named (this one or code-review-wait.mjs), read in its own
++// folder within 256 MB, since the comments, commits and files are every page of them (every page of comments, which
++// other accounts can add to, fits well within it); a file that is not JSON, or is gone, fails with its mend, never
++// with a stack.
++const ANSWER = 256 * MIB;
++export const readAnswer = (file, script) => {
++  try {
++    return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER }));
++  } catch (e) {
++    console.error(
++      e.code === "ENOTOWN"
++        ? own`FAIL: scripts/${script} did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again`
++        : own`FAIL: scripts/${script} could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`,
++    );
++    process.exit(1);
++  }
++};
++
+ if (guard(import.meta.url)) {
+   const [pullFile, commentsFile, reviewCommentsFile, commitsFile, filesFile, mergesFile] =
+     process.argv.slice(2);
+@@ -449,22 +467,7 @@ if (guard(import.meta.url)) {
+     );
+     process.exit(2);
+   }
+-  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
+-  // each read in its own folder, at most the 256 MB of an answer)
+-  // (256 MB: every page of comments, which other accounts can add to, fits well within it)
+-  const ANSWER = 256 * MIB;
+-  const read = (file) => {
+-    try {
+-      return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER }));
+-    } catch (e) {
+-      console.error(
+-        e.code === "ENOTOWN"
+-          ? own`FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again`
+-          : own`FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`,
+-      );
+-      process.exit(1);
+-    }
+-  };
++  const read = (file) => readAnswer(file, "security-review.mjs");
+   // (PURE: the head's whole SHA, where pure-sync.mjs or pure-revert.mjs, run by the workflow from the default branch's
+   // copy, proved it; REVERTED: the merge it undoes, by its whole SHA, where it was pure-revert.mjs, which the reason given
+   // names)
+diff --git a/scripts/stage-helpers.mjs b/scripts/stage-helpers.mjs
+index 3d10e4d6..3cbfa626 100644
+--- a/scripts/stage-helpers.mjs
++++ b/scripts/stage-helpers.mjs
+@@ -63,6 +63,16 @@ export const notTakenWithout = (text, name) =>
+ export const modulesWithout = (text, name) => text.split(`\`${name}\`, `).join("");
+ export const modulesWith = (text, name) =>
+   text.replace(/^(Floor: whole\. Modules: `[^`]+`)/m, `$1, \`${name}\``);
++// The stage of a step that places a module on the list (470 and 500): asked of every project whose list was written
++// before the module came, as a sync of an older release leaves it; it stages such a list, which neither takes the
++// module nor leaves it out, and its mend takes it, as the step words it (its line "Modules to confirm:", the owner's to
++// answer, is the stage of 23 November 2026's).
++export const moduleCame = (name) => ({
++  asked: true,
++  stage: (dir) =>
++    write(dir, "core-manifest.md", modulesWithout(read(dir, "core-manifest.md"), name)),
++  mend: (dir) => write(dir, "core-manifest.md", modulesWith(read(dir, "core-manifest.md"), name)),
++});
+ export const SLOTS = /^(\| Slot \| Here \|\r?\n\| --- \| --- \|\r?\n)/m;
+ 
+ export const PIN = "0".repeat(40);
+diff --git a/scripts/stages/470-how-done-will-be-judged.mjs b/scripts/stages/470-how-done-will-be-judged.mjs
+index 2f8a85a6..8385a8f5 100644
+--- a/scripts/stages/470-how-done-will-be-judged.mjs
++++ b/scripts/stages/470-how-done-will-be-judged.mjs
+@@ -1,14 +1,5 @@
+ // The stage of scripts/steps/470-how-done-will-be-judged.mjs: how a project that missed that step holds it, and its mend as the step words it.
+ // scripts/steps-stage.mjs loads it, in the order of the names.
+-import { modulesWith, modulesWithout, read, write } from "../stage-helpers.mjs";
++import { moduleCame } from "../stage-helpers.mjs";
+ 
+-export default {
+-  // (asked of every project whose list was written before the module came, as a sync of an older release leaves it)
+-  asked: true,
+-  // (a list of modules written before the module came, which neither takes it nor leaves it out; the mend takes it, as
+-  // the step words it: its line "Modules to confirm:", the owner's to answer, is the stage of 23 November 2026's)
+-  stage: (dir) =>
+-    write(dir, "core-manifest.md", modulesWithout(read(dir, "core-manifest.md"), "done-when.md")),
+-  mend: (dir) =>
+-    write(dir, "core-manifest.md", modulesWith(read(dir, "core-manifest.md"), "done-when.md")),
+-};
++export default moduleCame("done-when.md");
+diff --git a/scripts/stages/500-milestones-named-in-order.mjs b/scripts/stages/500-milestones-named-in-order.mjs
+index e8b39825..cea7c3ab 100644
+--- a/scripts/stages/500-milestones-named-in-order.mjs
++++ b/scripts/stages/500-milestones-named-in-order.mjs
+@@ -1,14 +1,5 @@
+ // The stage of scripts/steps/500-milestones-named-in-order.mjs: how a project that missed that step holds it, and its mend as the step words it.
+ // scripts/steps-stage.mjs loads it, in the order of the names.
+-import { modulesWith, modulesWithout, read, write } from "../stage-helpers.mjs";
++import { moduleCame } from "../stage-helpers.mjs";
+ 
+-export default {
+-  // (asked of every project whose list was written before the module came, as a sync of an older release leaves it)
+-  asked: true,
+-  // (a list of modules written before the module came, which neither takes it nor leaves it out; the mend takes it, as
+-  // the step words it: its line "Modules to confirm:", the owner's to answer, is the stage of 23 November 2026's)
+-  stage: (dir) =>
+-    write(dir, "core-manifest.md", modulesWithout(read(dir, "core-manifest.md"), "planning.md")),
+-  mend: (dir) =>
+-    write(dir, "core-manifest.md", modulesWith(read(dir, "core-manifest.md"), "planning.md")),
+-};
++export default moduleCame("planning.md");
+diff --git a/scripts/stalled.mjs b/scripts/stalled.mjs
+index ddf89fdf..602df4fc 100644
+--- a/scripts/stalled.mjs
++++ b/scripts/stalled.mjs
+@@ -17,7 +17,7 @@
+ //   node core/scripts/stalled.mjs [--hours N] [--repo owner/name] [--states <file>]
+ import { execFileSync } from "node:child_process";
+ import path from "node:path";
+-import { REPO } from "./core-cost.mjs";
++import { REPO, repoOf } from "./core-cost.mjs";
+ import { parseBounded } from "./guards.mjs";
+ import { readOwn } from "./own-read.mjs";
+ import { read } from "./queue.mjs";
+@@ -26,7 +26,6 @@ import { LOOP, afterCleared, loopLines, loopOf, roundHeads } from "./review-roun
+ import { timeOf } from "./moment.mjs";
+ import { started } from "./started.mjs";
+ import { guardProcess } from "./revision.mjs";
+-import { gitExec } from "./git-entry.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ guardProcess();
+ 
+@@ -328,15 +327,7 @@ function main(args) {
+   const hours = h >= 0 ? Number(args[h + 1]) : HOURS;
+   if (!(hours > 0 && hours <= 168))
+     fail("--hours needs a number of hours above 0 and up to 168 after it");
+-  let repo = at >= 0 ? args[at + 1] : process.env.GITHUB_REPOSITORY;
+-  if (!repo)
+-    try {
+-      repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
+-        gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim(),
+-      )?.[1];
+-    } catch {
+-      /* (no origin) */
+-    }
++  const repo = at >= 0 ? args[at + 1] : repoOf();
+   if (!REPO.test(repo ?? ""))
+     fail("the repository is not known: give --repo owner/name, or run in a clone of it");
+   const api = (path, jq) =>
+diff --git a/scripts/stand-in-record.mjs b/scripts/stand-in-record.mjs
+index 476e0ffd..35bff6bb 100644
+--- a/scripts/stand-in-record.mjs
++++ b/scripts/stand-in-record.mjs
+@@ -13,11 +13,10 @@
+ //
+ //   node core/scripts/stand-in-record.mjs [--open] [--repo owner/name] [--owner login]
+ import { execFileSync } from "node:child_process";
+-import { REPO } from "./core-cost.mjs";
++import { REPO, repoOf } from "./core-cost.mjs";
+ import { parseBounded, seen } from "./guards.mjs";
+ import { started } from "./started.mjs";
+ import { guardProcess } from "./revision.mjs";
+-import { gitExec } from "./git-entry.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ guardProcess();
+ 
+@@ -161,15 +160,7 @@ function main(args) {
+     fail(
+       ownMend`--owner needs the owner's account after it. Mend: give the account's login after --owner, letters, digits and hyphens alone, or leave --owner out`,
+     );
+-  let repo = at >= 0 ? args[at + 1] : process.env.GITHUB_REPOSITORY;
+-  if (!repo)
+-    try {
+-      repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
+-        gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim(),
+-      )?.[1];
+-    } catch {
+-      /* (no origin) */
+-    }
++  const repo = at >= 0 ? args[at + 1] : repoOf();
+   if (!REPO.test(repo ?? ""))
+     fail(
+       ownMend`the repository is not known. Mend: give --repo <owner>/<name>, or run it in a clone of the repository`,
+-- 
+2.43.0
+
+
+From c67ea9ef7024021ed616820e173b01c40ad7be3a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:28:47 +0000
+Subject: [PATCH 2/2] The shape baseline's reasons for #1758's formatting: no
+ other way, 100 columns, the owner's word linked (review C2-C4)
+
+The 69 reasons under "grown" say oxfmt's layout alone at its default of 100 columns (not 80), the code unchanged,
+and no other way while the pull request holds the formatter's changes alone, linking #1758's note of 30 November 2026
+where the owner's word stands; shorter than before.
+
+Next: the last tests of the copies' commit, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ .github/shape-baseline.json | 138 ++++++++++++++++++------------------
+ 1 file changed, 69 insertions(+), 69 deletions(-)
+
+diff --git a/.github/shape-baseline.json b/.github/shape-baseline.json
+index 7496d33d..32c767cc 100644
+--- a/.github/shape-baseline.json
++++ b/.github/shape-baseline.json
+@@ -178,75 +178,75 @@
+     "not run: tests/git-guard-test.mjs -> not run:": "#2041: a work tree whose folder's name ends in a space cannot exist on Windows, which takes the space from a folder's name, so the case runs on every other system and says so where it cannot.",
+     "process: tests/nit-fix-test.mjs -> node:child_process": "What it guards is git's own answers in a repository (#2048): the diff from the commit the findings were made on to HEAD, read in a scratch git repository with commits made for each case, and the script's exit code and what it prints, which the note on a pull request carries.",
+     "not run: tests/tool-hooks-test.mjs -> not run:": "#2041: three cases need what only some systems give: a file name with a quotation mark (not on Windows), a link and a .. read two ways (not on Windows, which reads a .. by its name) and the project folder's short name (only where Windows gives one), so each says so where it cannot run.",
+-    "function: scripts/agent-tools-codex.mjs#readCodex": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/agent-tools-configured.mjs#configured": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/agent-tools-links.mjs#through": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/agent-tools-listing.mjs#listing": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/agent-tools-project.mjs#readProject": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/agent-tools.mjs#run": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/alerts.mjs#reading": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/attached.mjs#attached": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/before-ready.mjs#checks": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/before-ready.mjs#main": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/check.mjs#byCall": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/check.mjs#callers": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/check.mjs#project": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/check.mjs#runner": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/checks.mjs#nuget": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/choices-folder.mjs#folderFaults": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/code-review-wait.mjs#judge": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/comment-only-yaml.mjs#readYaml": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/copies-values.mjs#valuesAt": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/core-owned.mjs#partConverged": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/fixes.mjs#main": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/fresh.mjs#fresh": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/front-fence.mjs#fenced": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/git-objects.mjs#serve": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/held.mjs#lookAgain": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/hostile.mjs#prProject": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/init.mjs#init": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/init.mjs#sayLeft": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/init.mjs#writeKit": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/job-holds.mjs#isolation": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/lease.mjs#hostOf": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/licence-commands.mjs#atCommand": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/licence-commands.mjs#commands": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/look.mjs#findingsOf": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/lookup.mjs#run": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/manifest-reads.mjs#main": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/nit-fix.mjs#prove": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/nuget-gate-scratch.mjs#nugetScratch": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/nuget-gate-scratch.mjs#whole": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/nuget.mjs#check": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/nuget.mjs#nugetConfig": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/own-files.mjs#ownFiles": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/own-runs.mjs#steps": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/pure-sync.mjs#provedOwned": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/reach.mjs#closure": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/read-total.mjs#tree": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/replay-run.mjs#installIn": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/review-record.mjs#gather": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/review-record.mjs#print": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/rule-files.mjs#placeAt": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/security-review.mjs#judge": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/shape-survey.mjs#survey": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/shape-verdict.mjs#verdict": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/staged/adviser-orders.mjs#set": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/staged/later-commit.mjs#set": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/staged/old-content.mjs#set": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/staged/steps.mjs#set": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/staged/test-setup.mjs#takeSteps": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/state-report.mjs#body": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/step-checks-ready.mjs#suitesOnPins": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/steps-kit.mjs#kit": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/steps-kit.mjs#kitIn": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs#typesStep": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/stryker.mjs#main": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/test-first.mjs#firstRuns": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/tool-hooks.mjs#wordsOf": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/tools-offer.mjs#wrong": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/trial-brief.mjs#brief": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking",
+-    "function: scripts/workflow-run.mjs#runScript": "#1758, point 1: oxfmt 0.80.0 on its defaults broke the same code into lines of 80 columns, its logic unchanged; the owner agreed on 30 November 2026 that the formatting pull request re-measures this baseline once, a one-time exception to its only shrinking"
++    "function: scripts/agent-tools-codex.mjs#readCodex": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/agent-tools-configured.mjs#configured": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/agent-tools-links.mjs#through": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/agent-tools-listing.mjs#listing": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/agent-tools-project.mjs#readProject": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/agent-tools.mjs#run": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/alerts.mjs#reading": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/attached.mjs#attached": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/before-ready.mjs#checks": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/before-ready.mjs#main": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/check.mjs#byCall": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/check.mjs#callers": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/check.mjs#project": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/check.mjs#runner": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/checks.mjs#nuget": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/choices-folder.mjs#folderFaults": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/code-review-wait.mjs#judge": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/comment-only-yaml.mjs#readYaml": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/copies-values.mjs#valuesAt": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/core-owned.mjs#partConverged": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/fixes.mjs#main": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/fresh.mjs#fresh": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/front-fence.mjs#fenced": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/git-objects.mjs#serve": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/held.mjs#lookAgain": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/hostile.mjs#prProject": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/init.mjs#init": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/init.mjs#sayLeft": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/init.mjs#writeKit": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/job-holds.mjs#isolation": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/lease.mjs#hostOf": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/licence-commands.mjs#atCommand": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/licence-commands.mjs#commands": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/look.mjs#findingsOf": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/lookup.mjs#run": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/manifest-reads.mjs#main": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/nit-fix.mjs#prove": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/nuget-gate-scratch.mjs#nugetScratch": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/nuget-gate-scratch.mjs#whole": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/nuget.mjs#check": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/nuget.mjs#nugetConfig": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/own-files.mjs#ownFiles": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/own-runs.mjs#steps": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/pure-sync.mjs#provedOwned": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/reach.mjs#closure": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/read-total.mjs#tree": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/replay-run.mjs#installIn": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/review-record.mjs#gather": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/review-record.mjs#print": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/rule-files.mjs#placeAt": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/security-review.mjs#judge": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/shape-survey.mjs#survey": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/shape-verdict.mjs#verdict": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/staged/adviser-orders.mjs#set": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/staged/later-commit.mjs#set": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/staged/old-content.mjs#set": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/staged/steps.mjs#set": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/staged/test-setup.mjs#takeSteps": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/state-report.mjs#body": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/step-checks-ready.mjs#suitesOnPins": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/steps-kit.mjs#kit": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/steps-kit.mjs#kitIn": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs#typesStep": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/stryker.mjs#main": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/test-first.mjs#firstRuns": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/tool-hooks.mjs#wordsOf": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/tools-offer.mjs#wrong": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/trial-brief.mjs#brief": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)",
++    "function: scripts/workflow-run.mjs#runScript": "#1758, point 1: oxfmt 0.80.0's layout alone (lines broken at 100 columns), its code unchanged; no other way, since that pull request holds the formatter's changes alone, as the owner's word asks (https://github.com/HaakTuah/agent-core/issues/1758, its note of 30 November 2026)"
+   },
+   "listed": {
+     "function: scripts/agent-tools-codex.mjs#readCodex": {
+-- 
+2.43.0
+

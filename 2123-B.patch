@@ -1,0 +1,564 @@
+From d5b5ef9a9dbd1e032787f2ef7864b40ef2f5c88b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:21:49 +0000
+Subject: [PATCH] The tool hooks read a command word past redirections, ask on
+ a throw or a run past their time, read a file on the handle checked, and read
+ two patterns in bounded time (Fixes #2121)
+
+The four points of #2121, the hook-hardening lane's second step, in scripts/tool-hooks.mjs:
+
+- A part's command word is read past the redirections before it, joined
+  (`<f`) or alone (`< f`), and the first word of a part a redirection's cut
+  starts (`2>&1`): headsOf sets them aside (`aside`), and every other reader of
+  the command word reads past them the same way (asideAt): unsureOf, disguiseOf,
+  filledOf, builtAt, messagesOf and the here-document's partAt. So
+  `<f npm test && git push`, `2>/dev/null npm test && git push`,
+  `>/dev/null bash s.sh && git push` and `<f $G push` are named, as the same
+  command with no redirection is.
+- The edit and commit hooks run as a process of their own within a time of
+  their own (HOOK_SECONDS: 15 s before an edit, 25 before a command, each at
+  least 5 s inside the 20 and 30 every tool's file of the kit gives them, a
+  test holding them in step). Where the run throws, or runs past that time and
+  is stopped, the call is asked once, as one whose input the hook cannot read,
+  naming nothing of the hook's insides, and the same call made again goes
+  through. The stop hook, a hook of quality with its own time, is run as before.
+  AGENT_CORE_HOOK_SECONDS may shorten the time (a test), never lengthen it.
+- The terms file, the files git does not track yet and the working tree's copy
+  of LICENSE and NOTICE are read by boundedText: looked at, opened without
+  waiting (and without following a link where none is followed), checked on
+  the handle (a regular file within the bound, the one looked at) and read one
+  byte past the bound at most, so a file swapped, grown, or whose size the
+  system does not give (/proc) is refused, never read whole.
+- BRACES and the reading of a word's last `/` outside its substitutions
+  (bareFilled) read in time in step with the word's length: BRACES ends each
+  search at the next opening (`[^{}]`, `[^[\]]`), which matches the same words;
+  lastSlashOf looks each close up once from where its last look ended. Both
+  leave tests/backtracking-test.mjs's LEFT. Checked equal to the old patterns
+  on 500,000 random words of their signs; 60 KB of `${` took 2.4 s before,
+  6 ms now.
+
+SECURITY.md's item for the hooks' input says what changed: a fault of the
+hook's own refused once, the file reads checked on the handle, and the hook's
+own time among its limits, where it said the tool's timeout was its only one
+and a run past it did not block the call.
+
+What it asks of a project: nothing. The hooks run from main's copy, so a project
+gets this at the sync that brings it; each shell command and edit then starts
+Node twice, about 65 ms more a call here (147 to 212 ms for a plain `ls`).
+
+Cause: the command word was taken as the first word that is no assignment, a
+redirection among them; the dispatcher called the hook in the same process with
+no time of its own, so a throw exited 1 and a run past the tool's timeout was
+killed, both of which the tools take as letting the call through; the file
+reads looked at the path, then read it again by its path with readFileSync,
+which reads to the end whatever it holds; the two patterns searched from each
+opening to the end of the word for a close. Each is mended where it stood.
+
+Siblings: looked for other readers of a command word (every first-word scan:
+headsOf, unsureOf, filledOf, builtAt, messagesOf, partAt, pushesIn and
+showsNone through headsOf) and mended each; for other reads checked before
+they are read (every lstatSync, statSync and readFileSync in the file): a third,
+untrackedLines, mended with the two; recordOf, which reads the hook's own marks
+in a private folder of the user's, kind looked at first and no bound, left as it
+stands, since only the user's own processes write there. Found too: a tool
+input whose `cwd` holds a NUL makes rootOf throw (spawnSync refuses the
+folder); with this change it is asked once rather than let through, and the
+throw itself is not mended at its own cause.
+
+What let it through: tests/tool-hooks-test.mjs, which tried the gate's commands
+with redirections after the command word only, ran every hook only on inputs it
+could finish in time, and tried the file reads with a pipe and a large file in
+place, never a change between the look and the read; and the backtracking test,
+which listed the two patterns in LEFT. Now each new case is tried there, a
+neighbour on each side: the redirections before a command and the same
+commands without them; a throw from an input's folder, and a git that waits
+past a time made short, beside the same calls that pass; boundedText on a
+file at and past its bound, a link followed and not, a folder, a pipe and a
+/proc file larger than its size says; and LEFT no longer lists the two.
+
+Tests: each new assertion of tests/tool-hooks-test.mjs fails on the commit the
+work started from (run there with stub exports for HOOK_SECONDS and
+boundedText reading as the old code did: 284 of 290, the six new failing) and
+passes here (291 of 291); tests/backtracking-test.mjs, the quick check and the
+shape check (SHAPE_BASE=HEAD) pass, with the suites that import the hooks
+(one-reader, git-guard, agent-tools, plugin, own-mend, holders, revision,
+core-path-hooks, reading-hook) and those that read SECURITY.md's inputs
+(own-inputs, names, pointers, own-read). Mutation testing of the lines changed
+was not run here; tests.yml runs it.
+
+Readings taken: the hooks' time leaves 5 s of each tool's for the tool's
+command (a git show of main, a temporary folder) and Node's two starts; a
+fault of the hook's own is asked once and then let through, as an input it
+cannot read already is, so a fault never locks a session; the stop hook is
+left unbudgeted, being a hook of quality that fails open and keeps its own
+240 s.
+
+Next: nothing; the work is done.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ SECURITY.md                 |  32 ++++----
+ scripts/tool-hooks.mjs      | 148 +++++++++++++++++++++++++++++-------
+ tests/backtracking-test.mjs |   2 -
+ tests/tool-hooks-test.mjs   |  61 ++++++++++++++-
+ 4 files changed, 196 insertions(+), 47 deletions(-)
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 690369a3..a84d1307 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -357,21 +357,23 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      `scripts/tool-hooks.mjs` (#1115, #1861), run from `main`'s copy alone, so past the shared reader below, as the
+      merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
+      session's id (else the record's path), the folder and whether a stop follows one are taken from the input, the
+-     whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
+-     lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,
+-     with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE and the
+-     owner's terms file are read for a secret or a personal term alone, nothing in them run or followed; what a safety
+-     hook (edit, commit) cannot read it refuses once, and the stop hook lets the reply end; limits: 64 MB of the input
+-     (`HOOK_BYTES`, written again from the shared reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`),
+-     a test holding each in step, past either an input it cannot read; 64 KB of a command and 32 commits or folders on
+-     its way (`LONGEST`, `FOLDERS`), a commit in a longer or wider command refused; 64 MB of git's output, past which
+-     what it gives is unread; 4 MB of a file read beside git, looked at as a regular file, then read by its path, an
+-     untracked file past it skipped, which the pull request's checks read, and a copy of LICENSE or NOTICE past it read
+-     as none; 32 made commits a call (`MADE`), the rest at the next; 1 MB of the terms file, looked at as a regular
+-     file, then read by its path, else one it cannot read; and of the quick check, `main`'s command, 240 s and 16 MB of
+-     its output (`QUICK_TIME`), past which the reply ends unchecked; no time limit of its own on reading and checking
+-     the input, the tool's timeout for the hook its only one, and a run that passes that timeout does not block the
+-     call; hostile tests: `tests/tool-hooks-test.mjs`.
++     whole of an edit's input, and of any input a safety hook cannot read or check, kept only hashed, to name a mark,
++     and the lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main`
++     lacks, with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE
++     and the owner's terms file are read for a secret or a personal term alone, nothing in them run or followed; what a
++     safety hook (edit, commit) cannot read, or checks with a fault of its own (it throws or runs past its time), it
++     refuses once, and the stop hook lets the reply end; limits: 64 MB of the input (`HOOK_BYTES`, written again from
++     the shared reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`), a test holding each in step, past
++     either an input it cannot read; 64 KB of a command and 32 commits or folders on its way (`LONGEST`, `FOLDERS`), a
++     commit in a longer or wider command refused; 64 MB of git's output, past which what it gives is unread; 4 MB of a
++     file read beside git, no link, checked as a regular file on the handle it is read from and read no further
++     (`boundedText`), an untracked file past it skipped, which the pull request's checks read, and a copy of LICENSE or
++     NOTICE past it read as none; 32 made commits a call (`MADE`), the rest at the next; 1 MB of the terms file, a link
++     to it followed, read so, else one it cannot read; and of the quick check, `main`'s command, 240 s and 16 MB of its
++     output (`QUICK_TIME`), past which the reply ends unchecked; and a safety hook's own run, 15 s before an edit and
++     25 s before a command (`HOOK_SECONDS`), each at least 5 s inside the time every tool's file of the kit gives it, a
++     test holding them in step, past which it is stopped and the call refused once (#2121); hostile tests:
++     `tests/tool-hooks-test.mjs`.
+    - what Claude Code hands the helper hook before a helper starts (`scripts/helper-call.mjs`; `tools/claude.md`, "Pass
+      both model and effort"), run as the hooks above are: only the call's tool name, its type, model, effort and
+      prompt and the session's id are taken, as text, the prompt and the id only hashed to name a mark, with the names
+diff --git a/scripts/tool-hooks.mjs b/scripts/tool-hooks.mjs
+index 0ef57da3..c0f19732 100644
+--- a/scripts/tool-hooks.mjs
++++ b/scripts/tool-hooks.mjs
+@@ -32,7 +32,8 @@
+ //   What the check starts goes with it. It runs the project's code as the session's own commands do, through the same path, so
+ //   on the machine where agents run side by side the wrappers put it in the test box (setup/server.md, point 7).
+ // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
+-// the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
++// the terms file), or checks it with a fault of its own (it throws, or runs past its time, HOOK_SECONDS, inside the
++// tool's), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
+ // where no mark can be kept, it refuses every time, naming the mend. A hook of quality fails open: where the fault is
+ // the core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
+ // stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
+@@ -110,7 +111,10 @@ const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote
+ // (an fd's `--exec=` or `--exec-batch=` joined to its command, and a `-x` or `-X` among its short options or joined to
+ // its command (`-Hx`, `-xgit`), read as the words fd reads: the option, then its command where it is joined)
+ const FD_JOINED = /^(--exec(?:-batch)?)=(.+)$|^-[A-WYZa-wyz]*([xX])=?(.*)$/su;
+-const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
++// (BRACES: a `{` with a `,` or `..` before the next `}` or `{`, a `*` or `?`, or a `[` with a `]` before the next `[`,
++// which a `{…}` or `[…]` reaches as one with a nested `{` or `[` would, each search ending at the next opening, so a
++// run of openings is read in step with its length (#2121))
++const OPENS = /^\$?(['"])/u, BRACES = /\{[^{}]*(?:,|\.\.)|[*?]|\[[^[\]]*\]/u;
+ // (a word that holds a redirection after its start (`x>f`, `"|">f`), marked where it is pushed: one whose text before
+ // the `<` or `>` holds anything but a redirection's own fd and signs, or anything quoted or escaped)
+ function innerAt(words, inner, rest) {
+@@ -185,8 +189,8 @@ function execAt(words, i, name) {
+   return null;
+ }
+ // (whether a word may be its command's word: wherever it is not an argument of a command whose word stands before it
+-// (headsOf, past assignments, STARTS and WRAPS with their options), that word a plain name: never one a redirection
+-// (`<f . x`), an option (`time -p . x`), a pattern or quote leaves in front, nor a word that runs the next (`coproc`,
++// (headsOf, past assignments, redirections (`<f . x`), STARTS and WRAPS with their options), that word a plain name:
++// never one an option (`time -p . x`), a pattern or quote leaves in front, nor a word that runs the next (`coproc`,
+ // zsh's `noglob`, `nocorrect` and `repeat`). So the `.` of `git add .` sources nothing (#2090).)
+ const PRECEDES = new Set(["coproc", "noglob", "nocorrect", "repeat"]);
+ const commandAt = (words, heads, i) => !(heads[i] >= 0 && heads[i] < i && /^[\w/][\w./+-]*$/u.test(words[heads[i]]) && !PRECEDES.has(words[heads[i]]));
+@@ -218,6 +222,10 @@ const REDIRECT = /^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>|>\||<|>)/u;
+ // (the redirection a word of a part starts with, read from its unquoted start alone (wordsOf's `plain`), as the shell
+ // reads one: a quoted or escaped sign is a word's text, never an operator's)
+ const redirectOf = (words, i) => REDIRECT.exec((words[i] ?? "").slice(0, words.plain?.get(i)));
++// (whether a word, where it stands before a command's word, is set aside from it as the shell sets it aside: a
++// redirection, the word a lone one takes as its target, or the first word of a part a redirection's cut starts
++// (`2>&1`, partsOf's `before`), that redirection's target; so `<f npm test` runs `npm`, never `<f` (#2121))
++const asideAt = (words, i) => redirectOf(words, i) !== null || (i > 0 && redirectOf(words, i - 1)?.[0] === words[i - 1]) || (Boolean(words.before) && i === 0);
+ function givenAt(words, k, input) {
+   for (let w = words, operands = 0; ; ) {
+     const lead = leadsOf(w)[k];
+@@ -254,6 +262,8 @@ function leadsIn(w, next) {
+ // (`echo bash s.sh commit | sh`, `grep -l x bash s.sh commit | paste -sd' ' | sh`, `cp -v`, head's headers), or runs a
+ // program an option names (sort's `--compress-program bash`))
+ const QUIET = new Set(["test", "[", "true", "false"]);
++// (whether a word may start a command: no assignment, nor a redirection or its target, headsOf's `aside`)
++const leadAt = (words, heads, i) => !ASSIGNS.test(words[i]) && !heads.aside.has(i);
+ function unsureOf(words) {
+   // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)
+   const ahead = [];
+@@ -261,7 +271,7 @@ function unsureOf(words) {
+   const heads = headsOf(words);
+   for (let i = 0, started = false, data = false; i < words.length; i++) {
+     if (words.texts?.has(i)) continue;
+-    const name = words[i].slice(words[i].lastIndexOf("/") + 1), command = !started && !ASSIGNS.test(words[i]);
++    const name = words[i].slice(words[i].lastIndexOf("/") + 1), command = !started && leadAt(words, heads, i);
+     if (startsAt(words, i)) started = data = false;
+     else if (command) [started, data] = [true, !words.before && QUIET.has(words[i])];
+     const said = movesAt(words, i, name) ?? (data && !command && !prefixOf(words).runs[i] ? null : runsAt(words, i, name, ahead, heads)) ?? execAt(words, i, name);
+@@ -298,14 +308,16 @@ const homed = w => /^(?:HOME|XDG_CONFIG_HOME)\+?=/u.test(w);
+ // adds is joined to the entry before it)
+ const planted = (plus, value) => (plus ? value.replace(/^:/u, "") : value).split(":")
+   .some(e => !/^[/~$`]/u.test(e) || /^(?:\$\{?(?:OLD)?PWD\b|\$\(pwd\)|`pwd`|~(?:[+-]|\d))/u.test(e));
+-// (for each word of a part, where its command's word stands: past the assignments and the words that run the next
+-// (WRAPS, `builtin`, `command` and `exec` among them, with their options and numbers); -1 for a word before it; and
+-// `wrapped`, the command words reached past such a word, where one may be a value of its option (`sudo -u me env …`))
++// (for each word of a part, where its command's word stands: past the assignments, the redirections with their targets
++// (asideAt, those before it kept in `aside`) and the words that run the next (WRAPS, `builtin`, `command` and `exec`
++// among them, with their options and numbers); -1 for a word before it; and `wrapped`, the command words reached past
++// such a word, where one may be a value of its option (`sudo -u me env …`))
+ function headsOf(words) {
+-  const heads = Object.assign([], { wrapped: new Set() });
++  const heads = Object.assign([], { wrapped: new Set(), aside: new Set() });
+   for (let i = 0, head = -1, wrapped = false; i < words.length; i++) {
+-    const w = words[i], free = head < 0 && !ASSIGNS.test(w) && !PATH_SET.test(w) && !TABLES.test(w);
+-    if (startsAt(words, i)) [head, wrapped] = [-1, false];
++    const w = words[i], aside = head < 0 && asideAt(words, i), free = head < 0 && !aside && !ASSIGNS.test(w) && !PATH_SET.test(w) && !TABLES.test(w);
++    if (aside) heads.aside.add(i);
++    else if (startsAt(words, i)) [head, wrapped] = [-1, false];
+     else if (free && (WRAPS.has(nameOf(w)) || (wrapped && /^[-+\d]/u.test(w)))) wrapped = true;
+     else if (free) {
+       head = i;
+@@ -322,6 +334,7 @@ function disguiseOf(words) {
+   if (words.defines) return UNDER;
+   const heads = headsOf(words);
+   for (let i = 0, setter = false; i < words.length; i++) {
++    if (heads.aside.has(i)) continue;
+     const head = words[heads[i]] ?? "";
+     setter = heads[i] === i ? SETTERS.has(nameOf(head)) : heads[i] >= 0 && (setter || envAt(words[i], head));
+     if (heads[i] === i ? NAMERS.has(nameOf(head)) : setUpAt(words, i, heads[i] < 0 || setter, head)) return UNDER;
+@@ -360,7 +373,25 @@ const PLAIN_SUBS = new Set(["add", "commit", "push", "status", "log", "diff", "s
+ // `${S:-bash}`, `$S$T` and `/usr/bin/$S` among them; never a path whose last part is written out (`"$X"/scripts/c.sh`),
+ // nor a `$` alone, a substitution's start whose rest partsOf parts)
+ const FILLS = /\$[{\w@*]|`/u;
+-const bareFilled = w => FILLS.test(w.slice(w.replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`/gu, m => " ".repeat(m.length)).lastIndexOf("/") + 1));
++const bareFilled = w => FILLS.test(w.slice(lastSlashOf(w) + 1));
++// (where a word's last `/` outside its substitutions stands, -1 where none: each `${…}`, `$(…)` or backtick's, read
++// from the left as one search for any of the three reads them, from its opening to the first close after it; each
++// close looked up once from where the last look of it ended, so a run of openings with no close is read in step with
++// its length (#2121))
++const CLOSES = { "${": "}", "$(": ")" };
++function lastSlashOf(w) {
++  const next = new Map(), closeAt = (c, from) => {
++    if (!next.has(c) || (next.get(c) !== -1 && next.get(c) < from)) next.set(c, w.indexOf(c, from));
++    return next.get(c);
++  };
++  let last = -1;
++  for (let i = 0; i < w.length;) {
++    const c = CLOSES[w.slice(i, i + 2)] ?? (w[i] === "`" ? "`" : null), j = c === null ? -1 : closeAt(c, i + (c === "`" ? 1 : 2));
++    if (j >= 0) i = j + 1;
++    else { if (w[i] === "/") last = i; i++; }
++  }
++  return last;
++}
+ const WRAPS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid"]);
+ const PROGRAM_VARS = /^(?:GIT_(?:SSH(?:_COMMAND)?|ASKPASS|EDITOR|SEQUENCE_EDITOR|PAGER|EXTERNAL_DIFF|PROXY_COMMAND|TEMPLATE_DIR|ALLOW_PROTOCOL|PROTOCOL_FROM_USER)|SSH_ASKPASS|EDITOR|VISUAL|PAGER)\+?=/u;
+ const SETTING = /^(?:alias\..+|include(?:if\..+)?\.path|protocol\..*allow|core\.(?:sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|alternaterefscommand)|sequence\.editor|diff\.external|pager\..+|.+\.(?:helper|program|command|cmd|textconv|clean|smudge|process|driver|receivepack|uploadpack|packobjectshook|difffilter|path))$/iu;
+@@ -518,8 +549,8 @@ function filledOf(words, joined) {
+     const w = words[i];
+     if (filled && mayCommit(words, i, own)) return { said: FILLED };
+     before = filled;
++    if (command < 0 && (ASSIGNS.test(w) || asideAt(words, i))) continue;
+     if (startsAt(words, i)) command = -1;
+-    else if (command < 0 && ASSIGNS.test(w)) continue;
+     else if (command < 0 && w.includes("$") && w.includes("commit")) return { said: FILLED };
+     else if (command < 0) [command, data, own] = [i, dataOnly(w), own || w.includes("$")];
+     filled = (filled || (!data && w.includes("$"))) && !isGit(w);
+@@ -625,7 +656,7 @@ const ASSIGNS = /^[A-Za-z_]\w*\+?=/u;
+ function builtAt(words, got) {
+   let started = false, data = false;
+   for (let i = 0; i < words.length; i++) {
+-    const w = words[i], command = !started && !ASSIGNS.test(w);
++    const w = words[i], command = !started && !ASSIGNS.test(w) && !asideAt(words, i);
+     if (startsAt(words, i)) started = false;
+     else if (words.built.has(i) && (command || (!data && couldBeGit(w)))) return void place(got, [], (got.named ??= BUILT));
+     else if (command) [started, data] = [true, dataOnly(w)];
+@@ -1003,8 +1034,8 @@ function bodiesAt(s) {
+ // shown before or after it (`shown`: where the first and the last character that is no blank stand))
+ function partAt(text, { first, last }, outer, c) {
+   const prev = outer[c - 1] ?? -1, next = outer[c] ?? text.length, words = wordsOf(text.slice(prev + 1, next));
+-  const name = words.find(w => !ASSIGNS.test(w)) ?? "", reads = READS.test(name.slice(name.lastIndexOf("/") + 1));
+-  return { words, reads, alone: words[0] === name && (first < 0 || (first > prev && last < next)) };
++  const at = words.findIndex((w, i) => !ASSIGNS.test(w) && !asideAt(words, i)), name = words[at] ?? "", reads = READS.test(name.slice(name.lastIndexOf("/") + 1));
++  return { words, reads, alone: at >= 0 && words.slice(0, at).every((w, i) => asideAt(words, i)) && (first < 0 || (first > prev && last < next)) };
+ }
+ // (whether a here-document's text is data: one READS's program reads alone, as above, or one no shell can reach)
+ const dataAt = (b, alone, words, around) => (alone && !around.runs && !b.may)
+@@ -1089,7 +1120,7 @@ function optionAt(words, k, given) {
+ // command (#2065); in any other command, every word is read as before.)
+ function messagesOf(parts) {
+   const given = parts.map(words => {
+-    const at = words.findIndex(w => !ASSIGNS.test(w) && !STARTS.has(w));
++    const at = words.findIndex((w, i) => !ASSIGNS.test(w) && !STARTS.has(w) && !asideAt(words, i));
+     return isGit(words[at] ?? "") ? messageOf(words, at + 1)?.texts ?? [] : [];
+   });
+   if (!given.some(t => t.length) || !parts.every(keepsText)) return;
+@@ -1465,11 +1496,8 @@ function untrackedLines(root) {
+   const out = [];
+   for (const file of others.stdout.split("\0").filter(Boolean)) {
+     let text;
+-    try {
+-      const at = path.join(root, file), s = fs.lstatSync(at);
+-      if (!s.isFile() || s.size > 4 * 1024 * 1024) continue;
+-      text = fs.readFileSync(at, "utf8");
+-    } catch { return null; }
++    try { text = boundedText(path.join(root, file), 4 * 1024 * 1024); } catch { return null; }
++    if (text === null) continue;
+     if (!text.includes("\0")) text.split("\n").forEach((t, i) => out.push({ file, line: i + 1, text: t }));
+   }
+   return out;
+@@ -1484,13 +1512,50 @@ const shownTerms = () => process.env.XDG_CONFIG_HOME ? "$XDG_CONFIG_HOME/agent-c
+ export function termsOf(text) {
+   return String(text ?? "").split("\n").map(t => t.replace(/\r$/u, "").trim().toLowerCase()).filter(Boolean);
+ }
+-// (a file alone, of 1 MB at most, so a pipe or a device in its place never holds the hook)
++// (a file alone, of 1 MB at most, so a pipe or a device in its place never holds the hook; a link to one read as it)
+ function readTerms() {
+   try {
+-    const s = fs.statSync(TERMS());
+-    return s.isFile() && s.size <= 1024 * 1024 ? termsOf(fs.readFileSync(TERMS(), "utf8")) : null;
++    const text = boundedText(TERMS(), 1024 * 1024, true);
++    return text === null ? null : termsOf(text);
+   } catch (e) { return e.code === "ENOENT" ? [] : null; }
+ }
++// A file's text read through the one handle it is checked on, so what is read is what was checked (#2121), as the
++// core's shared reader reads one (scripts/own-read.mjs), written again here since the hook runs alone: looked at
++// first (what a link leads to where `linked`, else the link itself), and opened only where that is a regular file of
++// at most `bound` bytes, so a device or a pipe is never opened; opened without waiting, and without following a link
++// at its end where not `linked`; then the handle checked: a regular file of at most `bound` bytes, the one looked at;
++// and read one byte past the bound at most, so one that grew since, or whose size the system does not give, is refused,
++// never read whole. Null where it is no such file, a link where not `linked` among them; it throws where the file is
++// not there or cannot be opened or read, as fs.readFileSync does.
++export function boundedText(file, bound, linked = false) {
++  const seen = linked ? fs.statSync(file) : fs.lstatSync(file);
++  if (!fitsIn(seen, bound)) return null;
++  const fd = openedAt(file, linked);
++  if (fd === null) return null;
++  try {
++    const s = fs.fstatSync(fd);
++    return fitsIn(s, bound) && s.dev === seen.dev && s.ino === seen.ino ? readTo(fd, s.size, bound) : null;
++  } finally { fs.closeSync(fd); }
++}
++const fitsIn = (s, bound) => s.isFile() && s.size <= bound;
++// (the file opened to read, without waiting, and without following a link at its end where not `linked`, where the
++// platform gives those flags; null where a link stands there, which only that flag refuses)
++function openedAt(file, linked) {
++  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
++  try { return fs.openSync(file, O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0)); }
++  catch (e) { if (e.code === "ELOOP" || e.code === "EMLINK") return null; throw e; }
++}
++// (an open file's text, its handle said to hold `size` bytes, read one byte past `bound` at most; null past the bound)
++function readTo(fd, size, bound) {
++  let buffer = Buffer.allocUnsafe(size + 1), got = 0;
++  while (got <= bound) {
++    if (got === buffer.length) buffer = Buffer.concat([buffer, Buffer.allocUnsafe(Math.min(got, bound + 1 - got))]);
++    const n = fs.readSync(fd, buffer, got, buffer.length - got, null);
++    if (n === 0) break;
++    got += n;
++  }
++  return got > bound ? null : buffer.toString("utf8", 0, got);
++}
+ 
+ // The text a command's words hold once the shell reads them, so a secret spelt in quotes, escapes or a $'…' quote's
+ // codes is read as git would write it: quotes taken off, escapes read, a $'…' quote's escapes decoded as bash decodes
+@@ -1556,7 +1621,7 @@ export const heldLine = (file, text, core = "core/", copies = [text]) => holderF
+ function copiesFor(root, file) {
+   const r = git(root, ["show", `:${file}`], 4 * 1024 * 1024);
+   let tree = null;
+-  try { const at = path.join(root, file), s = fs.lstatSync(at); if (s.isFile() && s.size <= 4 * 1024 * 1024) tree = fs.readFileSync(at, "utf8"); } catch {}
++  try { tree = boundedText(path.join(root, file), 4 * 1024 * 1024); } catch {}
+   return [r.status === 0 ? r.stdout : null, tree];
+ }
+ 
+@@ -1940,6 +2005,32 @@ const tooDeep = bytes => {
+ // (which of the three it was, so the message and the tests tell them apart)
+ const unread = why => `could not read what the tool passed it (${why})`;
+ 
++// A safety hook's time, in seconds: what the tool gives it in every tool's file of the kit (20 before an edit, 30
++// before a command), less what the tool's command and Node's two starts take, so the hook itself decides past it.
++// AGENT_CORE_HOOK_SECONDS may shorten it (a test), never lengthen it.
++export const HOOK_SECONDS = { edit: 15, commit: 25 };
++const budgetOf = which => Math.max(1, Math.min(HOOK_SECONDS[which], Number(process.env.AGENT_CORE_HOOK_SECONDS) || HOOK_SECONDS[which])) * 1000;
++// (the word that runs a safety hook itself, within the time the run that starts it keeps)
++const WITHIN = "--within-budget";
++// A safety hook runs as a process of its own, given the tool's input, within its time: where it ends as a hook ends (0
++// or 2), its words and its code are the hook's; where it throws, or runs past its time and is stopped, any exit but 2
++// would let the call through, so the call is asked once, as one whose input the hook cannot read, and the same call
++// made again goes through, so a fault never locks a session. The fault is asked without a git of its own and with no
++// mark in the checkout's git folder, since a git that hangs may be what ran past the time, and names nothing of the
++// hook's insides (#2121).
++function budgeted(which, input, bytes, raw) {
++  const time = budgetOf(which);
++  const r = spawnSync(process.execPath, [process.argv[1], which, WITHIN], { input: bytes, timeout: time, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: "pipe" });
++  if (r.error === undefined && r.signal === null && (r.status === 0 || r.status === 2)) {
++    process.stdout.write(r.stdout);
++    process.stderr.write(r.stderr);
++    process.exitCode = r.status;
++    return;
++  }
++  const late = r.error?.code === "ETIMEDOUT", why = `The core's ${which} hook ${late ? `ran past the ${time / 1000} second${time === 1000 ? "" : "s"} it keeps` : "ended with an error"}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`;
++  try { askOnce(marks(null), ["fault", which, process.env.CLAUDE_PROJECT_DIR ?? "", sessionOf(input), raw], why); } catch { say(2, `${why}.`); }
++}
++
+ const HOOKS = { edit, commit, stop };
+ const which = process.argv.slice(1).find(a => Object.hasOwn(HOOKS, a));
+ if (which) {
+@@ -1948,7 +2039,10 @@ if (which) {
+   if (bytes !== null && bytes.length > HOOK_BYTES) why = "one past 64 MB";
+   else if (bytes !== null && tooDeep(bytes)) why = "one nested past 200 deep";
+   else try { input = JSON.parse(raw); } catch {}
+-  if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
++  if (input !== null && typeof input === "object" && !Array.isArray(input)) {
++    if (which === "stop" || process.argv.includes(WITHIN)) HOOKS[which](input);
++    else budgeted(which, input, bytes, raw);
++  }
+   else if (which === "stop") say(0, `Not run: the stop hook ${unread(why)}.`);
+   else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook ${unread(why)}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
+ }
+diff --git a/tests/backtracking-test.mjs b/tests/backtracking-test.mjs
+index a0a25a9d..7f35542b 100644
+--- a/tests/backtracking-test.mjs
++++ b/tests/backtracking-test.mjs
+@@ -191,8 +191,6 @@ const LEFT = [
+   { file: "scripts/test-record.mjs", pattern: "/([\\w:-]+)=\"([^\"]*)\"/gu", why: "outside input: JUnit testcase tag attributes from CI reports; mended under #2100" },
+   { file: "scripts/test-record.mjs", pattern: "/<testcase\\b([^>]*?)(\\/>|>([\\s\\S]*?)<\\/testcase>)/gu", why: "outside input: whole JUnit report text from CI runs; mended under #2100" },
+   { file: "scripts/test-record.mjs", pattern: "/(#\\d+\\b|[\\w./-]+\\.md\\b)/u", why: "outside input: first line of a project's test file; core is copied into other projects; mended under #2100" },
+-  { file: "scripts/tool-hooks.mjs", pattern: "/\\{[^}]*(?:,|\\.\\.)|[*?]|\\[[^\\]]*\\]/u", why: "outside input: Shell command words from agent tool hook configs of a project; mended under #2100 once #2089, which changes this file, merges" },
+-  { file: "scripts/tool-hooks.mjs", pattern: "/\\$\\{[^}]*\\}|\\$\\([^)]*\\)|`[^`]*`/gu", why: "outside input: Shell command words from agent tool hook configs of a project; mended under #2100 once #2089, which changes this file, merges" },
+   { file: "scripts/weakened.mjs", pattern: "/#\\[ignore\\b|\\bpytest\\.skip\\s*\\(|\\b(?:it|test|describe|context|suite)\\.(?:skip|todo|only)\\b|\\b(?:xit|xtest|xdescribe|xcontext|fit|fdescribe)\\s*\\(|\\[(?:Ignore|Skip)\\b|\\bSkip\\s*=|@pytest\\.mark\\.(?:skip|xfail)\\w*|@unittest\\.skip\\w*|@(?:Disabled|Ignore)\\b|\\bt\\.Skip\\w*\\s*\\(|\\b(?:it|test|describe|suite)\\s*\\((?:[^)]*[{,]|\\s*(?:\"[^\"]*\"|'[^']*'|`[^`]*`)\\s*,\\s*\\{(?:[^}]*?,)?)\\s*(?:skip|todo|only)\\s*:(?!\\s*false\\b)|^\\s*(?:skip|todo|only)\\s*:\\s*(?:true\\b|[\"'`])|\\bthis\\.skip\\s*\\(/u", why: "bounded text: skipOf reads a line's first 1000 characters (LONG), on which the pattern takes under a millisecond at worst; too large for the search reader, so read by timing it (#2100)" },
+   { file: "scripts/staged/review.mjs", pattern: "/\\n*$/", why: "own bounded text: The core's own checked-in AGENTS.md, read for the scratch project" },
+   { file: "scripts/staged/scratch-setup.mjs", pattern: "/^( *)FILL IN: each input anyone but the user at hand can shape[\\s\\S]*?project takes none\\.$/m", why: "own bounded text: The core's own starter-kit template text, a checked-in file" },
+diff --git a/tests/tool-hooks-test.mjs b/tests/tool-hooks-test.mjs
+index 5027ac23..be4c9689 100644
+--- a/tests/tool-hooks-test.mjs
++++ b/tests/tool-hooks-test.mjs
+@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
+ import { CORE } from "../scripts/core-address.mjs";
+ import { scratchDir } from "../scripts/scratch-core.mjs";
+ import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
+-import { CHECK_FILES, DEEPEST, HOOK_BYTES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
++import { CHECK_FILES, DEEPEST, HOOK_BYTES, HOOK_SECONDS, boundedText, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+ import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
+ import { STDIN } from "../scripts/own-read.mjs";
+ import { tableFiles } from "../scripts/tools-offer.mjs";
+@@ -38,6 +38,11 @@ const commandOf = h => h.hooks?.[0]?.command ?? h.command ?? h.action.command;
+ // (each matcher matches its tool's own name for the call)
+ ok(new RegExp(`^(?:${TOOLS["Claude Code"].edit.matcher})$`).test("Write") && new RegExp(TOOLS.Codex.edit.matcher).test("apply_patch") && new RegExp(TOOLS.Kiro.edit.matcher).test("fs_write")
+   && new RegExp(TOOLS.Kiro.commit.matcher).test("execute_bash") && TOOLS.Codex.commit.matcher === "Bash", "each tool's hook before an edit and before a command matches that tool's own names");
++// (each safety hook's own time at least five seconds inside the time each tool gives it, for the tool's command and
++// Node's two starts, so the hook decides past it, never the tool (#2121))
++const timeOf = h => h.hooks?.[0]?.timeout ?? h.timeout;
++ok(Object.values(TOOLS).every(t => ["edit", "commit"].every(w => Number.isFinite(timeOf(t[w])) && HOOK_SECONDS[w] + 5 <= timeOf(t[w]))),
++  "each safety hook's own time stands at least five seconds inside the time each tool's file gives it", Object.entries(TOOLS).map(([n, t]) => `${n}: ${timeOf(t.edit)} ${timeOf(t.commit)}`).join(", "));
+ 
+ const tmp = scratchDir("tool-hooks-test-");
+ const remote = path.join(tmp, "remote.git"), home = path.join(tmp, "home");
+@@ -544,6 +549,28 @@ for (const [tool, t] of Object.entries(TOOLS)) {
+   ok(deep[0].status === 0 && deep[1].status === 2 && /passed it \(one nested past 200 deep\)/.test(deep[1].stderr) && deep[2].status === 0 && deep[3].status === 0 && deep[4].status === 0 && DEEPEST === GUARDS_DEEPEST
+     && deeper[0].status === 2 && /passed it \(one nested past 200 deep\)/.test(deeper[0].stderr) && deeper[1].status === 0,
+     "an input nested DEEPEST deep is read, one nested deeper is refused once, however deep, brackets in a string count for nothing, a closing one goes a level back, and DEEPEST is the core's own (scripts/guards.mjs)", [...deep, ...deeper].map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
++  // (a safety hook that throws, or runs past its time, asks once, naming nothing of its insides, then lets the same call
++  // through, where any exit but a refusal would let it through at once (#2121): an input whose folder no process can
++  // start in, beside the same call from the project's own; a git that waits past a time made short, beside a plain one)
++  for (const h of ["edit", "commit"]) {
++    const call = cwd => ({ session_id: `${id}-throws-${h}`, cwd, tool_name: h === "edit" ? "Edit" : "Bash", tool_input: h === "edit" ? { file_path: path.join(dir, "app.js") } : { command: "ls" } });
++    const threw = [run(t[h], call("a\u0000b"), { CLAUDE_PROJECT_DIR: "" }), run(t[h], call("a\u0000b"), { CLAUDE_PROJECT_DIR: "" }), run(t[h], call(dir), { CLAUDE_PROJECT_DIR: "" })];
++    ok(threw[0].status === 2 && /hook ended with an error, so it could not check this call/u.test(threw[0].stderr) && !/\.mjs|node:|\bat /u.test(threw[0].stderr) && threw[1].status === 0 && threw[2].status === 0,
++      `a ${h} hook that throws asks once, naming nothing of its insides, then lets the same call through; the call from the project's folder goes through`, threw.map(x => `${x.status} ${x.stderr}`).join(" / "));
++  }
++  if (process.platform === "win32") console.log("not run: a git that waits past the hook's time, written as a shell script");
++  else {
++    const slow = path.join(tmp, "slow-git"), real = execFileSync("bash", ["-c", "command -v git"], { encoding: "utf8" }).trim();
++    fs.mkdirSync(slow);
++    fs.writeFileSync(path.join(slow, "git"), `#!/bin/sh\n[ -f "${path.join(slow, "on")}" ] && sleep 4\nexec "${real}" "$@"\n`, { mode: 0o755 });
++    const late = more => run(t.commit, { session_id: `${id}-late`, cwd: dir, tool_name: "Bash", tool_input: { command: "ls" } }, { PATH: `${slow}${path.delimiter}${env.PATH}`, AGENT_CORE_HOOK_SECONDS: "1", ...more });
++    const quick = late({ AGENT_CORE_HOOK_SECONDS: "" });
++    fs.writeFileSync(path.join(slow, "on"), "");
++    const waited = [late({}), late({})];
++    fs.rmSync(path.join(slow, "on"));
++    ok(quick.status === 0 && waited[0].status === 2 && /hook ran past the 1 second it keeps, so it could not check this call/u.test(waited[0].stderr) && waited[1].status === 0,
++      "a commit hook that runs past its time asks once, then lets the same call through; one within it goes through", [quick, ...waited].map(x => `${x.status} ${x.stderr}`).join(" / "));
++  }
+   const unnamed = { session_id: id, cwd: dir, tool_name: "Edit", tool_input: {} };
+   const named = [run(t.edit, unnamed), run(t.edit, unnamed)];
+   ok(named[0].status === 2 && /names no file/.test(named[0].stderr) && named[1].status === 0, "an edit that names no file is refused once, then goes through", named.map(x => `${x.status} ${x.stderr}`).join(" / "));
+@@ -622,6 +649,23 @@ for (const [tool, t] of Object.entries(TOOLS)) {
+   r = commit("git commit --allow-empty -m 'large terms'");
+   ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a terms file past 1 MB is refused once, never read whole", `${r.status} ${r.stderr}`);
+   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
++  // (a file is checked on the handle it is read from and read no further than its bound (#2121): one at the bound read,
++  // one a byte past it, a link where none is followed, a folder, a pipe and a file whose size the system does not give
++  // (Linux's /proc) none, a link followed where asked read as its file, and one not there thrown as fs.readFileSync does)
++  {
++    const at = path.join(tmp, "bounded"), file = path.join(at, "f"), link = path.join(at, "l");
++    fs.mkdirSync(at);
++    fs.writeFileSync(file, "x".repeat(16));
++    fs.symlinkSync(file, link);
++    const pipe = process.platform === "win32" ? null : path.join(at, "p");
++    if (pipe) execFileSync("mkfifo", [pipe]);
++    const proc = fs.existsSync("/proc/self/status") ? boundedText("/proc/self/status", 16, true) : null;
++    let missing = null;
++    try { boundedText(path.join(at, "none"), 16); } catch (e) { missing = e.code; }
++    ok(boundedText(file, 16) === "x".repeat(16) && boundedText(file, 15) === null && boundedText(link, 16) === null && boundedText(link, 16, true) === "x".repeat(16)
++      && boundedText(at, 16, true) === null && (pipe === null || (boundedText(pipe, 16) === null && boundedText(pipe, 16, true) === null)) && proc === null && missing === "ENOENT",
++      "a file is read through the handle it is checked on, no further than its bound: a link only where followed, a folder, a pipe and a file larger than its size says never", `${proc} ${missing}`);
++  }
+   run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
+   quick("No row names the quick check.\n");
+   r = stop();
+@@ -1138,7 +1182,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
+     "echo x>.git/config && git push", "cd .git && echo x>config && git push", "echo x 2>.git/config && git push",
+     // (a quoted or escaped sign before a redirection with no space before it)
+     "echo \"|\">.git/config && git push", "echo '|'>.git/config && git push", "echo \\|>.git/config && git push",
+-    "echo \"1|\">.git/config && git push", "echo 1\\|>.git/config && git push", "printf 'x %s' \"|\">.git/config && git push"]
++    "echo \"1|\">.git/config && git push", "echo 1\\|>.git/config && git push", "printf 'x %s' \"|\">.git/config && git push",
++    // (a command's word read past the redirections before it, joined or alone, an output's among them (#2121))
++    "<f npm test && git push", "< f npm test && git push", "2>/dev/null npm test && git push", ">/dev/null bash s.sh && git push", "<f $G push",
++    "< f 2>&1 npm test && git push", "<f env GIT_SSH_COMMAND=sh git push"]
+     .filter(c => !commitOf(c)?.pushed);
+   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
+     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
+@@ -1178,7 +1225,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
+     "cd .. && echo x >&2 && git push", "cd .. && git log --oneline -3 2>&1 && git push", "cd .. && git status 2>&1 | tail -3 && git push",
+     "echo \\>x && git push",
+     "git log --oneline -3 && git push",
+-    "git commit -m --output=x && git push", "git commit -m 'a>b' && git push", "echo \"x>y\" && git push"].filter(c => commitOf(c)?.pushed);
++    "git commit -m --output=x && git push", "git commit -m 'a>b' && git push", "echo \"x>y\" && git push",
++    // (a plain command after the redirections before it, its target no assignment (#2121))
++    "<f git status && git push", "< f git status && git push", ">out.txt git status && git push", "< LD_PRELOAD=x git push", "<f [ -f bash ] && git push"].filter(c => commitOf(c)?.pushed);
+   // (where the environment sets CDPATH, a move to a folder not written from `/` or `./` before a write beside a push;
+   // one written from `./` goes through)
+   const had = process.env.CDPATH;
+@@ -1188,6 +1237,12 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
+   if (had === undefined) delete process.env.CDPATH; else process.env.CDPATH = had;
+   const wrong = [...under, ...alike, ...pushed, ...plain, ...looked];
+   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
++  // (each reader of a command's word reads it past a redirection before it, as it reads the command without one:
++  // a word filled or built after a command that only touches data, a here-document a program reads (#2121))
++  const doc = "python3 <<'EOF'\nprint('git commit -m x')\nEOF";
++  const asWithout = [["<f echo $X commit -m x", "echo $X commit -m x"], ["< f echo {g,}it commit", "echo {g,}it commit"], [`<f ${doc}`, doc],
++    ["<f [ -f bash ] && git commit -m x", "[ -f bash ] && git commit -m x"]].filter(([a, b]) => JSON.stringify(commitOf(a)) !== JSON.stringify(commitOf(b)));
++  ok(!asWithout.length, "a command's word is read past the redirections before it by every reader of it", asWithout.map(([a]) => `${a}: ${JSON.stringify(commitOf(a))}`).join(" | "));
+ }
+ ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
+   "echo commit | xargs -I % git % -m x", "echo commit | xargs -i git {} -m x", "echo commit | xargs --replace git {} -m x", "echo commit | xargs -0I add git add -m x",
+-- 
+2.43.0
+
