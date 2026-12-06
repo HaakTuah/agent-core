@@ -109,7 +109,8 @@ const PARTS = /[;&|()`\n]/u;
 // "…" one; `built`, the words the shell builds, by a $'…' quote in a part with a backslash, whose escapes it does not
 // read, or a {…} outside quotes holding a `,` or a `..`, and `escaped`, those of them a $'…' quote builds; `literal`, those holding a `$` or `~` the shell keeps as
 // written, in a '…' quote or after a backslash, or a `~` in a "…" one; `plain`, each word's length before the first
-// character quoted or escaped in it (Infinity where none), the start where alone the shell reads an operator)
+// character quoted or escaped in it (Infinity where none), the start where alone the shell reads an operator; `fills`,
+// those holding a `$` or backtick the shell reads)
 const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote === null || /^[$`"\\]$/u.test(part[k + 1] ?? ""));
 // (an fd's `--exec=` or `--exec-batch=` joined to its command, and a `-x` or `-X` among its short options or joined to
 // its command (`-Hx`, `-xgit`), read as the words fd reads: the option, then its command where it is joined)
@@ -134,7 +135,7 @@ const innerOf = (ch, word, bare) => /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word)
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
   let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, inner = false, bare = Infinity;
-  Object.assign(words, { built: new Set(), escaped: new Set(), literal: new Set(), inner: new Set(), plain: new Map() });
+  Object.assign(words, { built: new Set(), escaped: new Set(), literal: new Set(), inner: new Set(), plain: new Map(), fills: new Set() });
   const end = () => {
     const joins = fd && FD_JOINED.exec(word), rest = joins ? joins[2] ?? joins[4] : word, kept = rest || (quoted && !joins);
     if (joins) words.push(joins[1] ?? `-${joins[3]}`);
@@ -150,10 +151,10 @@ function wordsOf(part) {
   for (let k = 0; k < part.length; k++) {
     const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2));
     if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); bare = Math.min(bare, word.length); word += part[++k] ?? ""; }
-    else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); word += ch; } }
+    else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); fillAt(words, ch, quote); word += ch; } }
     else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; bare = Math.min(bare, word.length); built ||= opens[0] === "$'" && slashed; }
     else if (BLANK.test(ch)) end();
-    else { braced ||= /[{*?[]/u.test(ch); inner ||= innerOf(ch, word, bare); word += ch; }
+    else { braced ||= /[{*?[]/u.test(ch); inner ||= innerOf(ch, word, bare); fillAt(words, ch, null); word += ch; }
   }
   end();
   words.open = open || quote !== null;
@@ -162,6 +163,9 @@ function wordsOf(part) {
 // (marks the word being read as `literal` where a character the shell keeps as written in it is a `$` or `~`: a `~` in
 // any quote or after a backslash, a `$` in a '…' quote or after one)
 const literalAt = (words, ch, quote) => void ((ch === "~" || (ch === "$" && quote === "'")) && words.literal.add(words.length));
+// (marks the word being read as one the shell fills where it holds a `$` or backtick outside a '…' quote and after no
+// backslash)
+const fillAt = (words, ch, quote) => void (/[$`]/u.test(ch) && quote !== "'" && words.fills.add(words.length));
 // (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd` where the
 // environment or the command sets `CDPATH`, a `submodule foreach`, a `-execdir` or `-okdir`; an `env` or `sudo` given
 // `-C`, `-D` or `--chdir` before its git, an `eval`, a `source` or `.` where a command's word may stand (commandAt), a shell given `-c`
@@ -501,7 +505,7 @@ const kindFixed = prefix => {
 const hostCommits = words => words.some((w, i) => {
   if (nameOf(w) !== "gh") return false;
   if (words[i + 1] === "repo" && words[i + 2] === "create") return words.slice(i + 3).some(x => /^--push(?:=|$)/u.test(x));
-  return words[i + 1] === "api" && apiCommits(words.slice(i + 2));
+  return words[i + 1] === "api" && apiCommits(words.slice(i + 2), keptOf(words, i + 2));
 });
 // (a gh api call's parts: the values an option is given, apart or joined; whether it writes, by its method or, with
 // none, by a field or an input given; its route, its first word that is no option's value; and whether that route's
@@ -515,7 +519,10 @@ const looseRoute = (route, read, at = route.search(/[$`*?[]/u)) => /(?:^|\/)\.\.
 const COMMITS_ON = t => /createCommitOnBranch/iu.test(t);
 const graphqlCommits = (rest, query = givenTo(rest, FIELD).filter(x => /^query=/u.test(x)).map(x => x.slice(6))) => rest.some(x => /^--input(?:=|$)/u.test(x))
   || query.some(q => q.startsWith("@") || /[$`]/u.test(q)) || [...query, ...rest].some(x => readsAs(x).some(COMMITS_ON));
-const apiCommits = (rest, route = apiRoute(rest), read = routeOf(route)) => /^graphql$/iu.test(read) ? graphqlCommits(rest)
+// (a gh api call's words with each `$` and backtick the shell keeps as written set apart, so a query's own variables,
+// `'query=query($n:String!){…}'`, read as no fill; a word not read by wordsOf keeps them)
+const keptOf = (words, from) => words.slice(from).map((x, k) => (words.fills?.has(from + k) ?? true) ? x : x.replace(/[$`]/gu, "\u0002"));
+const apiCommits = (rest, kept = rest, route = apiRoute(rest), read = routeOf(route)) => /^graphql$/iu.test(read) ? graphqlCommits(kept)
   : apiWrites(rest) && (looseRoute(route, read) || HOST_ROUTE.test(read));
 // (git's command word, plain: none, one of PLAIN_SUBS, or one not git's own, which only an alias or a program an
 // earlier command set up can take, as pushesIn reads it)
@@ -608,17 +615,18 @@ const nextPushes = (git, head, next) => PUSHES.has(next) || (git && head && next
 // one `read` fills from what the command makes: readsBack). A
 // fill set by `read`, `for`, a substitution or a name a word gives bare may be any word; one nothing in the command
 // sets is the shell's own from its start-up (STARTED), which no command before it set, so `"$PY" "$f"` with nothing
-// setting PY is no push, and neither is `PY=python3; "$PY" "$f"` (#2152))
+// setting PY is no push, and neither is `PY=python3; "$PY" "$f"` (#2152); after a word known to be git, such a fill
+// may still be any word)
 function filledPushes(cmd, next, vars) {
   if (isGit(cmd) && !/[$`]/u.test(next ?? "$")) return false;
   const cmds = isGit(cmd) ? ["git"] : valuesOf(cmd, vars);
   if (next === undefined) return lonePushes(cmds);
-  const git = cmds === null || cmds.some(v => isGit(firstOf(v)));
+  const known = cmds !== null && cmds.some(v => isGit(firstOf(v))), git = known || cmds === null;
   if (!git && !cmds.some(v => mayBeGit(firstOf(v)))) return false;
-  return nextsPush(/[$`]/u.test(next) ? valuesOf(next, vars) : [next], git);
+  return nextsPush(/[$`]/u.test(next) ? valuesOf(next, vars) : [next], git, known);
 }
 const lonePushes = cmds => cmds !== null && cmds.some(v => PUSH_WORD.test(v) || (mayBeGit(firstOf(v)) && nextPushes(true, true, v.trim().split(/\s+/u)[1])));
-const nextsPush = (nexts, git) => nexts === null || nexts.some(v => v !== STARTED[0] && (!/\S/u.test(v) || PUSH_WORD.test(v) || nextPushes(git, true, firstOf(v))));
+const nextsPush = (nexts, git, known) => nexts === null || nexts.some(v => (known || v !== STARTED[0]) && (!/\S/u.test(v) || PUSH_WORD.test(v) || nextPushes(git, true, firstOf(v))));
 const firstOf = v => v.trim().split(/\s+/u)[0];
 // (what each fill in a word may give, as varsOf reads the command's assignments: every word it may make, or null
 // where a fill may give any (a substitution, a parameter's operation, a name no plain assignment sets), or more

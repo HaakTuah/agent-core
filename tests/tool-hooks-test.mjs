@@ -1651,7 +1651,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit -qm x && sh < <(git log -1 --format=%B)", "git commit -qm x && $(git log -1 --format=%B)", "git commit -qm x && $(cat cmd.txt)",
     "git commit -qm x && $(echo Z2l0IHB1c2g= | base64 -d)", "git commit -qm x && $(echo hsup tig | rev)",
     "git commit -qm x && G=git; $G p", "git commit -qm x && $(echo git) p", "git commit -qm x && $(which git) p", "git commit -qm x && $(echo Z2l0 | base64 -d) -c alias.p=x p",
-    "git rebase -i main && G=git; $G p", "git rebase -i main && G=git; printf -vP push; $G $P", "git rebase -i main && G=git; printf -v'P' push; $G $P"]
+    "git rebase -i main && G=git; $G p", "git rebase -i main && G=git; printf -vP push; $G $P", "git rebase -i main && G=git; printf -v'P' push; $G $P",
+    "G=git; ./s.sh; $G \"$P\""]
     .filter(c => !commitOf(c)?.pushed);
   // (a word read again as a command is read as the shell splits it and as a program may, at any white space: one the
   // shell's split gives back whole is read once, never again without end, and one `env -S` or a script splits at a
@@ -1755,6 +1756,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; gh pr create --body 'see {a,b}' && rm -rf dist/*", "cd - && ls", "popd && npm test", "cd ~ && env ./run.sh", "cd src && env ./*.sh",
     "gh api repos/o/r/contents/a.txt", "gh api -X GET repos/o/r/contents/a.txt -f ref=main", "gh api repos/o/r/pulls -f title=x -f head=b -f base=main",
     "gh api \"repos/o/r/issues/$N/comments\" -f body=x", "gh api \"repos/o/r/pulls/$N/merge\" -X PUT", "gh api graphql -f query='query { viewer { login } }'",
+    "gh api graphql -f name=r -f 'query=query($name:String!){repository(owner:\"o\",name:$name){name}}'",
     "gh api \"repos/$R/pulls\"", "gh repo create x --private", "gh api \"user/$X\""].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
