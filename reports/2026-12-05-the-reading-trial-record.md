@@ -254,6 +254,9 @@ Found in the noise and the check, each the same for every setup, so no compariso
 
 - the core's test suites a build runs reach the replaying `gh` from folders of their own, their misses tied to the
   build through their callers;
+- the live web reaches every build alike beyond the recorded host: web searches are answered, and some public raw-file
+  reads by `curl` are, while most pages fetched are refused; each build's report counts its reads beyond the host, so
+  they are counted by setup, and a line whose change rests on one is swapped (above);
 - #650's check, as built, asks npm's registry live, beyond the recorded host, so its answer is the day's;
 - some builds install the parser and the other tools from their lock files into their own copy and some do not, so the
   tests they run differ;
