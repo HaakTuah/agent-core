@@ -1783,8 +1783,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api -H \"Accept: $(cat a)\" repos/o/r/pulls/1", "gh api repos/o/r/git/blobs/`git rev-parse HEAD:a`",
     "gh api repos/o/r/pulls/$(cat n)/merge -X PUT", "gh api repos/o/r/issues/$(cat n)/comments -f body=\"$(cat b)\"",
     "gh api repos/o/r/git/commits/$(git rev-parse ${REF})", "gh api repos/o/r/issues/1/comments -f body=\"$(echo '#1')\""].filter(c => commitOf(c)?.pushed);
-  // (a `gh api` call that makes a commit on the host, read by the class rule (unreadOf): refused whatever else the command
-  // holds, as one that writes to the host with words the hook cannot read in full is)
+  // (a `gh api` call that makes a commit on the host, read by the class rule (unreadOf) and by `main`'s reading under it:
+  // refused whatever else the command holds, as one that writes to the host with words the hook cannot read in full is)
   const hosted = [
     "gh api -X PUT repos/o/r/contents/a.txt -F content=@f", "gh api repos/o/r/git/commits -f message=x -f tree=t",
     "gh api --method=PUT /repos/{owner}/{repo}/contents/a.txt --input body.json",
@@ -1826,7 +1826,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a redirection's target written as an option, which the shell takes away, never read as the call's method or field)
     "gh api -X PUT > -iXGET repos/o/r/contents/a -f message=x -f content=eA==", "gh api -X PUT 2> --method=GET repos/o/r/contents/a -f content=eA==",
     "gh api graphql -F \"$K=@q.graphql\"", "gh api graphql -f \"$K=$Q\""
-  ].filter(c => !unreadOf(c));
+  ].filter(c => !unreadOf(c) || !commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...lone, ...modules, ...plain, ...hosted];
   // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
   // as one that may be git's push program, which the same command started in the project is not)
@@ -1912,8 +1912,14 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "taskset -c 0-1 gh api -X PUT repos/o/r/contents/a -F content=@p", "sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
     "eval 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
     // (more wrappers than the hook unwraps, before a push)
-    "env env env env env env env env env git push"
+    "env env env env env env env env env git push",
+    `git push; echo "${"\${a:-\"".repeat(4000)}${"}\"".repeat(4000)}"`, `git push; echo ${"\${a:-".repeat(7000)}${"}".repeat(7000)}`
   ].filter(c => !unreadOf(c));
+  // (expansions nested past the scanner's depth beside a commit alone: read to the end, never a throw, so the commit's
+  // own readings run on it)
+  for (const c of [`git commit -am x; echo "${"\${a:-\"".repeat(4000)}${"}\"".repeat(4000)}"`]) {
+    try { unreadOf(c); } catch { refused.push(c.slice(0, 40)); }
+  }
   // (main's reading of a write that makes a commit on the host, a floor under the class rule: a write run by a program
   // that runs its words as a command, under more wrappers than the hook unwraps, named with quotes after what the
   // scanner cannot read, or in a shell's program, by its path or split across a line, run by such a program)

@@ -667,6 +667,11 @@ function arithOf(st, w) {
 function paramOf(st, w, quoted) {
   const m = /^\$\{(?:[A-Za-z_]\w*|\d+|[@*#?$!-])\}/u.exec(st.s.slice(st.i, st.i + 256));
   if (m) { st.i += m[0].length; return builtWord(w, !quoted); }
+  if (st.depth >= SCAN_DEEP) return unsureAt(st, "expansions nested past what the hook reads");
+  st.depth++;
+  try { paramBody(st, w, quoted); } finally { st.depth--; }
+}
+function paramBody(st, w, quoted) {
   st.i += 2;
   for (let depth = 1; st.i < st.s.length && st.unsure === null;) {
     const c = st.s[st.i];
@@ -3384,7 +3389,10 @@ const refuse = text => text ? say(2, text) : undefined;
 // (the class rule's refusal (unreadOf), read where every reading before it let the command through, so each of theirs
 // names its own mend)
 const unreadText = command => {
-  const unread = unreadOf(command);
+  let unread;
+  try { unread = unreadOf(command); } catch {
+    return "Not run: the hook could not read the command to its end, so what it commits or sends could go unread (floor rules 1 and 11). Run it in shorter commands, with literal words.";
+  }
   if (unread?.hosted) return `Not run: the command holds ${HOSTED} (floor rules 1 and 11).`;
   return unread && `Not run: the command pushes, commits or writes to the host, and holds ${unread.why}, which the hook cannot read in full, so what it sends could go unread (floor rules 1 and 11). ${unread.mend ?? "Run the push, the commit or the write to the host in a command of its own, with literal words."}`;
 };
