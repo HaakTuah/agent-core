@@ -55,14 +55,14 @@ sessions a posted record proves no more than the message, since each posts under
 trip. Held in part by `adviser-orders`.
 
 **It carries three yeses of the owner's, logged first** (#2242). By default the owner's yes to the adviser counts as
-the owner's own when passed on, for three steps alone: money, up to an amount the owner names for the task; a push or
-another step that cannot be undone, named; a session's tools run without permission checks, in a container set apart
-for it. First it logs it on its hand-off issue, never quoting the owner: the date, the task, the step and its limit; its
+the owner's own when passed on, for three steps alone: money, up to a sum the owner names for the task; a push or
+another step that cannot be undone, named; tools run without permission checks, in a container set apart for it.
+First it logs it on its hand-off issue, never quoting the owner: the date, the task, the step and its limit; its
 message names that entry. A session takes it only from the adviser session that issue names, as the host stamps the
 sender, and within the entry and its tool's limits (`tools/claude-auto-mode.md`); anything beyond waits for the owner
-there, its report naming what its tool stopped. It does not mean it reaches anything else floor rule 4 keeps from a
-message. Reason: the adviser already filters what reaches the owner's sessions; sending the owner into each to confirm
-an agreed step costs time and holds the work. Held by nothing yet.
+there, its report naming what its tool stopped. Nothing changes it. It does not mean it reaches anything else floor
+rule 4 keeps from a message. Reason: the adviser already filters what reaches the owner's sessions; sending the owner
+into each to confirm an agreed step costs time and holds the work. Held by nothing yet.
 
 **It starts orchestrators, on the owner's word, and nothing else** (floor rule 8). By default the adviser starts no
 session for a project's work. Where the owner says so in that conversation, each time the owner starts the work on a
