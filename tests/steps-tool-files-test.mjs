@@ -64,12 +64,14 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
     const after = step.check(project(d));
     execFileSync("git", ["rm", "-q", "-f", ".kiro/steering/g.md"], { cwd: d }); fs.rmSync(path.join(d, "notes"), { recursive: true });
     ok(before.includes(".kiro/steering/g.md:3") && after === null, "a broken pointer in a tool's file that links to a file git does not track is named, and once that file is mended, no longer", `${before}\n${after}`);
-    // (a tracked link to a device, or to a file outside the project, is never opened: the step reads on)
-    fs.symlinkSync("/dev/zero", path.join(d, "zero")); fs.symlinkSync(path.join(tmp, "copies-outside.json"), path.join(d, "outside.json"));
-    execFileSync("git", ["add", "zero", "outside.json"], { cwd: d });
+    // (a tracked link to a folder, or to a file outside the project, is never opened: the step reads on; a folder in
+    // place of /dev/zero, which a mutant that drops the guard would read without end: #636)
+    // (and one to /dev/null, a device outside the project that reads empty at once: it is never opened either, whichever guard refuses it)
+    fs.symlinkSync(".kiro", path.join(d, "folder")); fs.symlinkSync("/dev/null", path.join(d, "null")); fs.symlinkSync(path.join(tmp, "copies-outside.json"), path.join(d, "outside.json"));
+    execFileSync("git", ["add", "folder", "null", "outside.json"], { cwd: d });
     const linked = step.check(project(d));
-    execFileSync("git", ["rm", "-q", "-f", "zero", "outside.json"], { cwd: d });
-    ok(linked === null, "a tracked link to a device or to a file outside the project is never opened, and the step reads on", `${linked}`);
+    execFileSync("git", ["rm", "-q", "-f", "folder", "null", "outside.json"], { cwd: d });
+    ok(linked === null, "a tracked link to a folder or to a file outside the project is never opened, and the step reads on", `${linked}`);
   }
   // (what the step's cache is keyed by, #812: the files the two checks read, and no other; a change to a file they read asks
   // a new run, and one to a file they do not, in the work tree or staged, leaves the state as it was and the checks' words
