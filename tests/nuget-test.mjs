@@ -660,12 +660,12 @@ const intoPlay = (prop) => { inRepo("Directory.Build.props", `<Project><Property
 ok(["AfterMicrosoftNETSdkTargets", "BeforeMicrosoftNETSdkTargets", "CustomAfterRazorSdkTargets", "MyOwnHook"].every(intoPlay), "the same project, which the pull request brings into play by a property of the SDK's or one of its own: it fails");
 for (const f of [DORMANT, "Directory.Build.props"]) fs.rmSync(path.join(repo, f)); git("add", "-A"); git("commit", "-q", "-m", "no dormant project");
 // a config that leads to no file of bytes: failed with its reason, never read (#283's security review; a link to a
-// folder, never to a device, which a mutant that drops the guard would read without end: #636)
+// folder in place of /dev/zero, which a mutant that drops the guard would read without end: #636)
 if (process.platform !== "win32") {
   fs.mkdirSync(path.join(repo, "checks/folder")); fs.symlinkSync("folder", path.join(repo, "checks/dev.json"));
   const devConfig = run("checks/dev.json", "--packages", restore());
   ok(devConfig.status === 1 && /checks\/dev\.json is no file of bytes/.test(devConfig.out), "a config that leads to no file of bytes fails with its reason, and is never read", devConfig.out);
-  // (a link to /dev/null beside it: a device that reads empty at once, so a guard that rejected only folders fails this case, never hangs it)
+  // (a link to /dev/null beside it: a device that reads empty at once, never endless; the config's own guard against a link out of the project refuses it with the same line, and a guard that rejected only folders fails this case, never hangs it)
   fs.symlinkSync("/dev/null", path.join(repo, "checks/null.json"));
   const nullConfig = run("checks/null.json", "--packages", restore());
   ok(nullConfig.status === 1 && /checks\/null\.json is no file of bytes/.test(nullConfig.out), "a config that leads to a device fails with its reason too", nullConfig.out);
@@ -687,12 +687,12 @@ git("add", "Directory.Build.props"); git("commit", "-q", "-m", "a submodule impo
 ok(!subCheck().failures.some(x => x.includes("ext/lib")) && subCheck().reports.some(x => x.startsWith("ext/lib, which a build file brings in, is no file of bytes") && x.includes("held before this check read it")), "the same submodule as the base held it: reported, and passes", JSON.stringify(subCheck()));
 git("rm", "-q", "--cached", "ext/lib"); fs.rmSync(path.join(repo, "ext"), { recursive: true }); fs.rmSync(path.join(repo, "Directory.Build.props")); git("add", "-A"); git("commit", "-q", "-m", "no submodule");
 // a lock file or a tools manifest that leads to no file of bytes: failed with its reason, never read (#283; a link to a
-// folder of the project's own, never to a device, which a mutant that drops the guard would read without end: #636)
+// folder of the project's own in place of /dev/zero, which a mutant that drops the guard would read without end: #636)
 if (process.platform !== "win32") {
-  const DEV = "dev/Dev/packages.lock.json"; inRepo("dev/Dev/Dev.csproj", "<Project />"); fs.mkdirSync(path.join(repo, "dev/folder")); fs.symlinkSync("../folder", path.join(repo, DEV)); fs.symlinkSync("folder", path.join(repo, "dev/dotnet-tools.json")); fs.symlinkSync("/dev/null", path.join(repo, "dev/null.json"));
+  const DEV = "dev/Dev/packages.lock.json"; inRepo("dev/Dev/Dev.csproj", "<Project />"); fs.mkdirSync(path.join(repo, "dev/folder")); fs.symlinkSync("../folder", path.join(repo, DEV)); fs.symlinkSync("folder", path.join(repo, "dev/dotnet-tools.json"));
   const devLock = check({ ships: [], nuget: { tools: [DEV] } }, repo, restore(), ["dev/Dev/Dev.csproj", DEV, "dev/dotnet-tools.json"], process.env, { base: "HEAD", baseConfig: null, fetched: true });
   ok(devLock.failures.some(x => x.startsWith(`${DEV} is no file of bytes`)) && devLock.failures.some(x => x.startsWith("dev/dotnet-tools.json is no file of bytes")), "a lock file or a tools manifest that leads to a folder fails with its reason, and is never read", JSON.stringify(devLock));
-  // (the same two as links to /dev/null, a device that reads empty at once: a guard that rejected only folders fails here, never hangs)
+  // (the same two as links to /dev/null, a device outside the project that reads empty at once: it holds that a device link is refused, whichever guard refuses it)
   for (const f of [DEV, "dev/dotnet-tools.json"]) { fs.rmSync(path.join(repo, f)); fs.symlinkSync("/dev/null", path.join(repo, f)); }
   const nullLock = check({ ships: [], nuget: { tools: [DEV] } }, repo, restore(), ["dev/Dev/Dev.csproj", DEV, "dev/dotnet-tools.json"], process.env, { base: "HEAD", baseConfig: null, fetched: true });
   ok(nullLock.failures.some(x => x.startsWith(`${DEV} is no file of bytes`)) && nullLock.failures.some(x => x.startsWith("dev/dotnet-tools.json is no file of bytes")), "a lock file or a tools manifest that leads to a device fails with its reason too", JSON.stringify(nullLock));
