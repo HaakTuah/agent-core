@@ -33,14 +33,12 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   builder writes under "What holds it" a line `Reads from:` with one of three, then what or why: `a source`, what a
   script counts the full set from, with the command; `an authority`, what the check is compared with on the same inputs
   (`tasks/code-shape.md`, "A part whose gaps repeat is read for its whole input"); or `no full set exists`, with the
-  reason. A pull request that changes a script, test, workflow or setup file of the core and writes or widens no check
-  says so on that line, `no check written or widened`, with why, the heading added where no rule file asks it. The
-  design check reads the line against the check. It does not mean a project's own checks are asked anything. Reason: 26
-  of the core's 58 bugs by 17 November 2026 were a kind of input a check's writer did not think of, and nothing asked
-  where the kinds came from. Held, in part, by the heading's check (`scripts/pr-form.mjs`), which asks the line in one
-  of its four forms of each pull request that adds or changes such a file, a Markdown file and an entry of
-  `scripts/holders/` aside; whether the answer is true, and whether a change it calls none writes or widens a check, the
-  design check alone reads.
+  reason. The design check reads the line against the check. It does not mean a project's own checks are asked
+  anything. Reason: 26 of the core's 58 bugs by 17 November 2026 were a kind of input a check's writer did not think of,
+  and nothing asked where the kinds came from. Held, in part, by the heading's check (`scripts/pr-form.mjs`), which asks
+  the line in one of its three forms where the heading names, by its path, a script, test, workflow or setup file of the
+  core that the pull request adds or changes; whether the answer is true, and whether a change that names none there
+  writes or widens a check, the design check alone reads.
 - **A project's own rules name what holds them** (#662). By default the rules a project writes for itself, in the
   rule files its sessions read as its own files name them, are read as the core's are: `scripts/holders.mjs --own`,
   run from the project, reads them against its list `checks/holders.json`, which the starter kit writes and a sync's

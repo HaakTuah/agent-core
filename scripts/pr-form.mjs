@@ -72,9 +72,8 @@ export function formMend(body, asked) {
 
 export const READS_FROM = "Reads from:";
 // The answers a line READS_FROM opens with (core-changes/holders.md, "A new check says where its full set comes from"):
-// a source a script counts the check's full set from, an authority it is compared with, none, or, of a change to a
-// check's files that writes no check and widens none, that.
-export const FULL_SETS = ["a source", "an authority", "no full set exists", "no check written or widened"];
+// a source a script counts the check's full set from, an authority it is compared with, or none, with the reason.
+export const FULL_SETS = ["a source", "an authority", "no full set exists"];
 
 // The files of the core's checks a pull request adds or changes, in the checkout at `dir`, the merge commit against its
 // first parent, the base: each path of holder-form.mjs's CHECKS (a script, test, workflow or setup file) it adds or
@@ -86,18 +85,21 @@ export function checksChanged(dir, git = args => gitSync(args, { cwd: dir, encod
   return String(r.stdout).split("\0").filter(f => CHECKS.test(f) && !f.startsWith("scripts/holders/") && !/\.md$/iu.test(f));
 }
 
-// The mend where `changed` (checksChanged) holds a file and no line READS_FROM under HOLDS opens with one of FULL_SETS
-// and says what or why after it, two words at least; null where one does, or where nothing of a check changed. Asked
-// whatever names the description gives the files, and where the part is missing too, its mend saying to add it: a
-// change to a check that touches no rule file is asked no heading by the workflow. Whether the answer is true stays
-// with the design check.
+// The mend where the part HOLDS names a file of `changed` (checksChanged), by its path, and no line READS_FROM there
+// opens with one of FULL_SETS and says what or why after it, two words at least; null where one does, where the part
+// names none of them, or where it is not there: the line is asked where the heading names a check (#593's "What holds
+// it", point 11), never a heading the workflow does not ask. Whether the answer is true, and whether a change that names
+// no check there writes or widens one, stays with the design check.
 export function readsFromMend(body, changed) {
-  if (!changed.length) return null;
-  const part = partOf(body), lines = (part ?? []).map(l => /(?:^|[\s*-])Reads from:\**(?!\*)\s*(?!\s)([^]*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
+  const part = partOf(body);
+  if (part === null || !changed.length) return null;
+  const text = part.join("\n"), named = changed.filter(f => text.includes(f));
+  if (!named.length) return null;
+  const lines = part.map(l => /(?:^|[\s*-])Reads from:\**(?!\*)\s*(?!\s)([^]*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
   const opens = (l, f) => l.startsWith(f) && !/[\p{L}\p{N}]/u.test(l.charAt(f.length));
   if (lines.some(l => FULL_SETS.some(f => opens(l, f) && (l.slice(f.length).match(/\p{L}{2,}/gu) ?? []).length >= 2))) return null;
-  const shown = changed.length > 5 ? `${changed.slice(0, 5).join(", ")} and ${changed.length - 5} more` : changed.join(", ");
-  return ownMend`this pull request adds or changes ${changed.length === 1 ? "a file" : `${changed.length} files`} of the core's checks (${shown}) and its description has no line "${READS_FROM}" under "${HOLDS}" in its form. Mend: ${part === null ? `add the heading "## ${HOLDS}" and, under it,` : `under "${HOLDS}", add`} a line "${READS_FROM} a source <what a script counts the check's full set from, and the command>", "${READS_FROM} an authority <what the check is compared with on the same inputs>", "${READS_FROM} no full set exists <why>", or, where the change writes no check and widens none, "${READS_FROM} no check written or widened <why>" (core-changes/holders.md, "A new check says where its full set comes from")`;
+  const shown = named.length > 5 ? `${named.slice(0, 5).join(", ")} and ${named.length - 5} more` : named.join(", ");
+  return ownMend`the part "${HOLDS}" names ${named.length === 1 ? "a file" : `${named.length} files`} of the core's checks that this pull request adds or changes (${shown}), and has no line "${READS_FROM}" in its form. Mend: under "${HOLDS}", add a line "${READS_FROM} a source <what a script counts the check's full set from, and the command>", "${READS_FROM} an authority <what the check is compared with on the same inputs>" or "${READS_FROM} no full set exists <why>" (core-changes/holders.md, "A new check says where its full set comes from")`;
 }
 
 // A line read from the base in the core's own repository alone, in the checkout at `dir`: { read, mend }, `read` the
@@ -134,7 +136,7 @@ export function ownLines(dir, body, asked, git) {
     asked.form && { what: `the line "${READING}"`, reader: () => readingOnlyAt(dir), mendOf: rs => formMend(body, rs),
       passed: rs => `each of the ${plural(rs.length, "rule", "rules")} this pull request adds or changes that a reading alone holds has its line "${READING}"`, unread: `the line "${READING}" is not asked here` },
     asked.readsFrom && { what: `the line "${READS_FROM}"`, reader: () => checksChanged(dir, ...via), mendOf: cs => readsFromMend(body, cs),
-      passed: cs => (cs.length ? `the line "${READS_FROM}" stands in its form, for the ${plural(cs.length, "file", "files")} of the core's checks this pull request adds or changes` : `the line "${READS_FROM}" is not asked: this pull request adds or changes no file of the core's checks`), unread: `the line "${READS_FROM}" is not asked here` },
+      passed: cs => (cs.length ? `the line "${READS_FROM}" stands in its form where "${HOLDS}" names any of the ${plural(cs.length, "file", "files")} of the core's checks this pull request adds or changes, and is asked nowhere else` : `the line "${READS_FROM}" is not asked: this pull request adds or changes no file of the core's checks`), unread: `the line "${READS_FROM}" is not asked here` },
   ].filter(Boolean).map(l => ownLine(dir, via, l));
   return { mends: lines.filter(l => l.mend).map(l => l.mend), said: lines.filter(l => l.said).map(l => l.said) };
 }

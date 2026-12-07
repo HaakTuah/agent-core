@@ -141,14 +141,14 @@ const refused = (r) => r.status === 1 && mended(r.stdout) && !/\n\s+at /u.test(r
 }
 
 // the line "Reads from:" (pr-form.mjs, #593, point 11): too long, the wrong type, outside its part, an answer of marks
-// alone or misspelt; none passes a change to a check's files without its line
+// alone or misspelt; none passes a part naming a check the change touches without its line
 {
   const c = ["scripts/a.mjs"], named = "## What holds it\nHeld by `scripts/a.mjs`.\n", right = `${named}Reads from: a source the files git tracks\n`, fails = body => /no line "Reads from:"/u.test(readsFromMend(body, c) ?? "");
   ok(quick(() => fails(`${named}Reads from: a source${": .".repeat(400000)}`)) && quick(() => readsFromMend(`${named}${"Reads from: no full set exists, none defines it\n".repeat(200000)}`, c) === null)
     && quick(() => fails(`## What holds it\n\`${"scripts/a.mjs ".repeat(400000)}\n`)) && quick(() => fails(`${named}${" ".repeat(5 * 1024 * 1024)}`)),
     "readsFromMend: an answer with marks after it four hundred thousand times says nothing, a right line given two hundred thousand times passes, a backtick never closed is no line and five megabytes of blanks are none, each read in a few seconds");
-  ok([42, NaN, true, null, undefined, {}, []].every(fails) && fails({ toString: () => named }) && readsFromMend({ toString: () => right }, c) === null,
-    "readsFromMend: a body of the wrong type holds no line, so fails; one that writes itself as text is read as that text");
+  ok([42, NaN, true, null, undefined, {}, []].every(b => readsFromMend(b, c) === null) && fails({ toString: () => named }) && readsFromMend({ toString: () => right }, c) === null,
+    "readsFromMend: a body of the wrong type holds no part, so is asked nothing; one that writes itself as text is read as that text");
   ok([`${named}## Readings taken\nReads from: a source the files git tracks\n`, `${named}Reads from: a source ... --- !!!\n`, `${named}Reads from a source the files git tracks\n`, `${named}Reads from: a sauce the files git tracks\n`, `${named}\`Reads from: a source the files git tracks\`\n`].every(body => /no line "Reads from:"/u.test(readsFromMend(body, c) ?? "")),
     "readsFromMend: a line outside its part, an answer of marks alone, a line without its colon, an answer misspelt and a line in code marks pass nothing");
 }
