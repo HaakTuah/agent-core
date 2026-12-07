@@ -31,7 +31,9 @@
 //     asset (an SVG), and each font, image, sound, video, model or data file, and each binary file whatever its name;
 //   - for each file of a model's weights (licence-models.mjs, beside this file, knows them by name), an entry of kind
 //     "model" covering it, or the owner's own ("own") for weights the owner made, one that stood without at the pull
-//     request's base reported;
+//     request's base reported; and each address of weights a file writes out named as the "address" of such an
+//     entry, at no branch's newest, and, in a file that reaches users, of one that does not say only a tool fetches
+//     them ("fetched": false), each address that stood so at the base reported;
 //   - what lies under "served" but not "tools" reaches users, so every entry covering it there ships.
 // The owner's own work (kind "own") covers only files it names one by one, never a file carrying someone's licence
 // notice, an action or a package. Each "files" path, and each path of "scan", must name a tracked file or a folder
@@ -50,7 +52,7 @@ import { downloads, otherFetches } from "./licence-fetchers.mjs";
 import { fetched } from "./licence-npm.mjs";
 import { wrapperFetches } from "./licence-wrappers.mjs";
 import { cdnScripts, has, named } from "./licence-cdn.mjs";
-import { MODEL, NEWEST, WEIGHTS, addressesOf, coversWeights, weightsAddresses } from "./licence-models.mjs";
+import { MODEL, NEWEST, WEIGHTS, addressesOf, coversWeights, fetchedForUsers, weightsAddresses } from "./licence-models.mjs";
 import { executable } from "./licence-pages.mjs";
 import { copyAmong, underCopy } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
@@ -121,7 +123,9 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base = 
 
 const holds = (p, f) => typeof p === "string" && (p === "" || p === f || (p.endsWith("/") && f.startsWith(p)));
 const under = (f, paths) => (paths ?? []).some((p) => holds(p, f));
-const served = (c, f) => under(f, c.settings.served) && !under(f, c.settings.tools);
+// Whether the file `f` reaches users, by the config's "scan" (`settings`); the sync's step reads it so too.
+export const servedIn = (settings, f) => under(f, settings?.served) && !under(f, settings?.tools);
+const served = (c, f) => servedIn(c.settings, f);
 export const covers = (e, f) => e.name === f || (Array.isArray(e.files) && e.files.some((p) => p !== "" && holds(p, f)));
 // Whether the entry `e` audits the file `f`: covers it, or names a fetch of it; the sync's step reads it so too.
 export const audits = (e, f) => covers(e, f) || fetchesIn(e, f).length > 0;
@@ -331,15 +335,17 @@ function weightsNamed(c, f) {
  *  changes nothing here). */
 function sameBlob(c, f) {
   const read = (spec) => { try { return gitExec(["rev-parse", "-q", "--verify", spec], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; } };
+  // (the index's blob named with its stage, 0, so the path after it is read as it is: ":<path>" alone reads a path that
+  // opens with a number and a colon as a stage and another path)
   const was = read(`${c.base}:${f}`);
-  return was !== null && was === read(`:${f}`);
+  return was !== null && was === read(`:0:${f}`);
 }
 
 /** Each address of a model's weights the file `f`, holding `text`, writes out (weightsAddresses, licence-models.mjs) is
  *  the "address" of an entry of kind "model", and takes no branch's newest (floor rule 7; #485): where it is not, it
  *  fails, but where the pull request's base held that address in that file, or there is no base, it is reported. */
 function weightsFetched(c, f, text) {
-  const faults = addressFaults(c.entries, c.auditPath, f, text);
+  const faults = addressFaults(c.entries, c.auditPath, f, text, served(c, f));
   if (!faults.length) return;
   // (an address stood so where the base's file wrote it and, for one no entry names, the base's own audit named it in
   // none either: a pull request that takes away the entry of an address it still fetches fails, as weightsNamed reads)
@@ -354,14 +360,18 @@ function weightsFetched(c, f, text) {
 
 /** What is wrong with each address of a model's weights the file `f`, holding `text`, writes out (weightsAddresses,
  *  licence-models.mjs), against the audit's `entries` (at `auditPath`): [{ address, kind, said, mend }], one ("unnamed") for an address
- *  no entry of kind "model" names as its "address", one ("newest") for an address at the newest. None for prose, the audit
- *  itself, or a binary file (one holding a NUL, as git tells one). The scan holds them (weightsFetched, above) and sync
- *  note 840's step asks them (step-checks-packages.mjs), so both read them here alone. */
-export function addressFaults(entries, auditPath, f, text) {
-  if (PROSE_FILE.test(f) || f === auditPath || typeof text !== "string" || text.slice(0, 8000).includes("\u0000")) return [];
-  const named = new Set(entries.flatMap(addressesOf)), out = [];
+ *  no entry of kind "model", nor the owner's own, names as its "address", one ("newest") for an address at the newest,
+ *  and, where the file reaches users (`servedFile`), one ("tool") for an address that each entry naming it says only a
+ *  tool fetches ("fetched": false). None for prose or the audit itself; a binary file its caller passes as no text, as
+ *  it reads one. The scan holds them (weightsFetched, above) and sync note 840's step asks them
+ *  (step-checks-packages.mjs), so both read them here alone. */
+export function addressFaults(entries, auditPath, f, text, servedFile = false) {
+  if (PROSE_FILE.test(f) || f === auditPath || typeof text !== "string") return [];
+  const out = [];
   for (const address of weightsAddresses(text)) {
-    if (!named.has(address)) out.push({ address, kind: "unnamed", said: `${f} fetches a model's weights from ${address}, and no entry of "kind": "${MODEL}" in ${auditPath} names that address, so nothing names their version, publisher and digest (floor rule 7)`, mend: `write ${address} as the "address" of the entry of "kind": "${MODEL}" that lists these weights, with "fetched": true, its "version", "publisher" and "digest"` });
+    const naming = entries.filter((e) => addressesOf(e).includes(address));
+    if (!naming.length) out.push({ address, kind: "unnamed", said: `${f} fetches a model's weights from ${address}, and no entry of "kind": "${MODEL}" in ${auditPath}, nor the owner's own, names that address, so nothing names their version, publisher and digest (floor rule 7)`, mend: `write ${address} as the "address" of the entry of "kind": "${MODEL}" that lists these weights, with "fetched": true ("fetched": false where only a tool, a test or a benchmark fetches them), its "version", "publisher" and "digest", or, for weights the owner made, of "kind": "own", with its "digest"` });
+    else if (servedFile && naming.every((e) => !fetchedForUsers(e))) out.push({ address, kind: "tool", said: `${f} reaches users and fetches a model's weights from ${address}, which each entry naming it says only a tool fetches ("fetched": false), so its licence is held to the tools' list alone (floor rule 10)`, mend: `write "fetched": true on the entry that names ${address}` });
     if (NEWEST.test(address)) out.push({ address, kind: "newest", said: `${f} fetches a model's weights from ${address}, the newest of a branch or a release, never one exact version (floor rule 7)`, mend: "write the publisher's revision, a commit or a release's tag, in place of the branch or \"latest\"" });
   }
   return out;

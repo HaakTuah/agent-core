@@ -71,6 +71,15 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
   const f = run((dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ name: "Moss, the owner's", kind: "own", licence: "LicenseRef-Owner", ships: true, files: [WEIGHTS] })(dir); }, nothing);
   ok(f.length === 0, "passes weights a pull request adds that the owner's own entry covers, under the owner's terms", f.join("\n"));
 }
+{
+  // (an entry of kind "model" written before the rule asked its version, publisher and digest stands as it did)
+  const standing = entry({ name: "Moss small", kind: "model", licence: "Apache-2.0", ships: true, files: [WEIGHTS], notice: "Moss small." });
+  const both = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); standing(dir); };
+  const f = run(write("site/other.txt", "unrelated\n"), both);
+  ok(f.length === 0 && f.reports.some((r) => /Moss small: a model's weights name one exact version.*stood so at the pull request's base/u.test(r)), "reports a model entry that stood so at the base, lacking its version, publisher and digest, and passes", f.join("\n") || f.reports.join("\n"));
+  const g = run(json("audit.json", (j) => { j.entries.find((e) => e.kind === "model").notice = "Moss small, Apache 2.0."; }), both);
+  ok(g.some((m) => /Moss small: a model's weights name one exact version/u.test(m)) && mended(asOutput(g)), "fails a model entry a pull request changes that still lacks its version, saying its mend", g.join("\n") || "(it passed)");
+}
 
 // (an address of weights a file writes out: named as the "address" of an entry of kind model, never a branch's newest)
 const AT = "https://models.example.org/mossgrip/moss-small-1.2.0.gguf", NEWEST_AT = "https://huggingface.co/mossgrip/moss-small/resolve/main/model.onnx";
@@ -82,13 +91,21 @@ for (const [what, change] of [
   ["an address inside a binary file, which its own entry covers", (dir) => { write("site/blob.dat", `\u0000\u0001${AT}`)(dir); entry({ name: "Blob", kind: "data", licence: "CC0-1.0", ships: true, files: ["site/blob.dat"], notice: "Blob, CC0 1.0." })(dir); }],
   ["an address with its query, named whole", (dir) => { fetching(`${AT}?download=true`)(dir); entry(model({ fetched: true, address: `${AT}?download=true` }))(dir); }],
   ["a release's own tag, one exact version", (dir) => { fetching("https://github.com/mossgrip/moss/releases/download/v1.2.0/moss.onnx")(dir); entry(model({ fetched: true, address: "https://github.com/mossgrip/moss/releases/download/v1.2.0/moss.onnx" }))(dir); }],
+  ['weights only a tool fetches ("fetched": false), under a licence on the tools\' list', (dir) => { fetching(AT, "site/tools/eval.js")(dir); entry(model({ licence: "GPL-3.0-only", fetched: false, address: AT }))(dir); }],
+  ["weights the owner made that the product fetches, under the owner's own entry", (dir) => { fetching(AT)(dir); entry({ name: "Moss, the owner's", kind: "own", licence: "LicenseRef-Owner", fetched: true, address: AT, digest: `sha256:${DIGEST}` })(dir); }],
 ]) { const f = run(change, nothing); ok(f.length === 0, `passes ${what}`, f.join("\n")); }
 for (const [what, change, why] of [
   ["a file that fetches weights from an address no model entry names", fetching(AT), /load\.js fetches a model's weights from https:\/\/models\.example\.org.*no entry of "kind": "model".*names that address/u],
   ["one that takes them at a branch's newest, named or not", (dir) => { fetching(NEWEST_AT)(dir); entry(model({ fetched: true, address: NEWEST_AT }))(dir); }, /a branch's newest, never one exact version/u],
   ['an "address" that is no address', entry(model({ fetched: true, address: ["", 7] })), /"address" is not an address/u],
-  ["GitHub's latest release, or a raw file at a branch", (dir) => { fetching("https://github.com/mossgrip/moss/releases/latest/download/moss.onnx")(dir); fetching("https://raw.githubusercontent.com/mossgrip/moss/main/moss.gguf", "site/load-raw.js")(dir); }, /the newest of a branch or a release, never one exact version/u],
+  ["GitHub's latest release", fetching("https://github.com/mossgrip/moss/releases/latest/download/moss.onnx"), /releases\/latest\/download\/moss\.onnx, the newest of a branch or a release/u],
+  ["a raw file at a branch", fetching("https://raw.githubusercontent.com/mossgrip/moss/main/moss.gguf"), /moss\/main\/moss\.gguf, the newest of a branch or a release/u],
+  ["a raw file at a branch by refs/heads/", fetching("https://raw.githubusercontent.com/mossgrip/moss/refs/heads/dev/moss.gguf"), /refs\/heads\/dev\/moss\.gguf, the newest of a branch or a release/u],
   ['weights named by their "address" alone, under a licence off the list for what ships', (dir) => { fetching(AT)(dir); entry(model({ licence: "GPL-3.0-only", address: AT }))(dir); }, /Moss small: GPL-3\.0-only is not on the list for what ships/u],
+  ['a file that reaches users fetching weights its entry says only a tool fetches ("fetched": false)', (dir) => { fetching(AT)(dir); entry(model({ licence: "GPL-3.0-only", fetched: false, address: AT }))(dir); }, /load\.js reaches users and fetches a model's weights from .*only a tool fetches/u],
+  ["the owner's own fetched weights with no digest", (dir) => { fetching(AT)(dir); entry({ name: "Moss, the owner's", kind: "own", licence: "LicenseRef-Owner", fetched: true, address: AT })(dir); }, /Moss, the owner's: a model's weights name the digest/u],
+  ["an address in capitals that no entry names", fetching(AT.toUpperCase()), /fetches a model's weights from HTTPS:\/\/MODELS\.EXAMPLE\.ORG.*names that address/u],
+  ["an address with a placeholder that no entry names", fetching("https://models.example.org/mossgrip/{rev}/moss-small.gguf"), /from https:\/\/models\.example\.org\/mossgrip\/\{rev\}\/moss-small\.gguf, and no entry/u],
 ]) { const f = run(change, nothing); ok(f.some((m) => why.test(m)) && mended(asOutput(f)), `fails on ${what}, each failure saying its mend`, f.join("\n") || "(it passed)"); }
 {
   const f = run(nothing, fetching(AT));
@@ -113,6 +130,8 @@ for (const [what, change, why] of [
 ok(JSON.stringify(weightsAddresses(`curl -LO ${AT}; x && curl ${AT.replace("small", "large")}&& echo [${AT}?v=1&w=2, y] (see ${AT}).`)) === JSON.stringify([AT, AT.replace("small", "large"), `${AT}?v=1&w=2`])
   && weightsAddresses("https://example.org/notes.txt https://example.org/a.gguf.txt").length === 0,
   "an address ends at a blank, a bracket or a command's mark, its query kept, its sentence's last marks left off; a path in another form is none");
+ok(JSON.stringify(weightsAddresses("GET HTTPS://A.ORG/X.GGUF and [https://a.org/${REV}/y.gguf] or {https://a.org/z.onnx}|")) === JSON.stringify(["HTTPS://A.ORG/X.GGUF", "https://a.org/${REV}/y.gguf", "https://a.org/z.onnx"]),
+  "an address is read in any case, a placeholder's braces with it, and a closing bracket or bar after it left off");
 ok(quick(() => weightsAddresses(`${"http://".repeat(600000)}x.gguf`).length === 1), 'a text of four megabytes of "http://" with no blank is read in one pass, in a few seconds at most');
 ok(quick(() => weightsAddresses(`https://a.org/x.gguf${"!".repeat(4000000)}`)[0] === "https://a.org/x.gguf" && weightsAddresses(`https://a.org/x${"!".repeat(4000000)}a`).length === 0), "an address ending in four megabytes of a sentence's marks, or of marks then a letter, is read in time in step with its length");
 

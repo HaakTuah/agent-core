@@ -705,11 +705,16 @@ function auditEntries(root, audit) {
   return entries;
 }
 
-// (an entry held at the base as it stands: the same name, version and licence)
+// (an entry held at the base as it stands: the same name, version and licence; and, as `stood`, one the base held
+// letter for letter, so what a rule newer than it asks of it is reported, never failed: a model's weights, #485)
 function heldInAudit(root, base, audit) {
   let before = [];
   try { before = base ? JSON.parse(textAt(root, base, audit)).entries ?? [] : []; } catch { /* (none held) */ }
-  return (e) => !base || (Array.isArray(before) && before.some((b) => b && b.name === e.name && b.version === e.version && b.licence === e.licence && b.ships === true));
+  if (!Array.isArray(before)) before = [];
+  const whole = new Set(before.map((b) => JSON.stringify(b)));
+  const held = (e) => !base || before.some((b) => b && b.name === e.name && b.version === e.version && b.licence === e.licence && b.ships === true);
+  held.stood = (e) => Boolean(base) && whole.has(JSON.stringify(e));
+  return held;
 }
 
 /** One entry of the audit, held to its shape, its list or the owner's yes, and, where it ships, its notice. */
@@ -717,7 +722,11 @@ function checkEntry(ctx, e, notices, auditHeld) {
   const { config, failures } = ctx;
   const fault = entryShapeFault(config.audit, e);
   if (fault) { failures.push(fault); return; }
-  failures.push(...modelFaults(config.audit, e));
+  // (an entry of kind "model" written before #485, which asks its version, publisher and digest, stands as it did)
+  for (const m of modelFaults(config.audit, e)) {
+    if (auditHeld.stood(e)) ctx.reports.push(`${m.replace(/\. Mend: /u, "; it stood so at the pull request's base, so it passes: ")}, as the sync's step asks`);
+    else failures.push(m);
+  }
   if (outsideLists(config.audit, e, failures)) return;
   entryLicence(ctx, e, auditHeld);
   if (e.ships === true && notices !== null && !(notices === undefined ? typeof e.notice === "string" && e.notice.trim() : notices.includes(e.name))) {
