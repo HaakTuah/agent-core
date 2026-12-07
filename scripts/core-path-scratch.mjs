@@ -5,13 +5,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
+import { coreText } from "./own-read.mjs";
 import { scratchDir } from "./scratch-core.mjs";
 
 // The workflows a project calls (`on: workflow_call`, core.yml apart, which the tests name themselves) that run a file of the core's copy, read from the
 // workflows themselves (#2235): each must read where the copy stands, as core.yml does, and none runs a fixed path.
 const WORKFLOWS = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
 export const CALLED = fs.readdirSync(WORKFLOWS).filter(f => f !== "core.yml" && /\.ya?ml$/u.test(f)).filter(f => {
-  const text = fs.readFileSync(path.join(WORKFLOWS, f), "utf8");
+  const text = coreText(`.github/workflows/${f}`);
   return /^ {2}workflow_call:/mu.test(text) && /^[^#\n]*(\bcore\/scripts\/|CORE_AT)/mu.test(text);
 }).sort();
 export const A = "a".repeat(40);
