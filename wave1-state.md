@@ -478,3 +478,12 @@ Added by the builder session after the stop, on the orchestrator's word; everyth
 - **Its reviews** run as wave 1's did: round 1, a fix round where anything blocks, round 2, each on a full tree. They
   write to `/tmp/trial/reviews-w2/`, so `reviews/` stays as wave 1 left it.
 - **Lines 485 and 650** ended and were judged after the stop: see `addendum-485-650.md`.
+- **The decision rule's runs (readings the orchestrator gave at 19:53Z on 7 December).**
+  - A wave-1 reading runs now, without the staged cases, and is recorded as interim.
+  - Its `--read` folder holds the judged lines, 485 and 650 among them, and the noise's A' builds. It leaves out the
+    check runs from before wave 1, and line 1283, which is judged in wave 2; the reading names 1283 as left out.
+  - The staged cases (measure 6) run once per setup, at each setup's commit, after wave 2's builds and before the
+    counting run. With the noise's run they cost about $230, each case capped at $4, inside the phase's stop.
+  - The counting run, after them, is the result.
+  - The runner computes each run; it holds no writing sign-in, so the verdicts reach GitHub by message, through the
+    builder.
