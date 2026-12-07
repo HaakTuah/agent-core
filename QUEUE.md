@@ -59,7 +59,7 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #1822 | rule builder on Opus at high; two security reviews (floor rule 3) | |
 | #1867 | rule builder on Opus at high; two security reviews (floor rule 3); one PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
 | #1968 | rule builder | |
-| #2216, #2217 | rule builder; one PR each; two security reviews for #2217 | |
+| #2216, #2217 | rule builder; one PR each | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
