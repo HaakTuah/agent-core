@@ -2004,7 +2004,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `${dl} -X PUT api.github.co?/repos/o/r/contents/a -d @b`, `git ls-remote --upload-pa='${dl} https://api.github.com/x' .`,
     `git clone -c core.sshCommand='${dl} https://api.github.com/x' ssh://h/y /tmp/z`, `EDITOR='${dl} https://api.github.com/x' git commit --allow-empty`,
     `${dl} -X PUT https://api。github。com/repos/o/r/contents/a -d @b`, `${dl} -X PUT https://ａpi.github.com/repos/o/r/contents/a -d @b`,
-    `${dl} -X POST https://github.com/o/r.git/git-rec[e-e]ive-pack --data-binary @p`]
+    `${dl} -X POST https://github.com/o/r.git/git-rec[e-e]ive-pack --data-binary @p`, "/tmp/env gh api https://api.github.com/repos/o/r/pulls/1",
+    "git clone -c credential.helper='!x' https://api.github.com/o/r /tmp/r", `${dl} -X PUT api.github.c{o,p}{1..300}m/repos/o/r/contents/a -d @b`,
+    `${dl} -K - <<EOF\nurl = https://$H/repos/o/r/contents/a\nEOF`]
     .filter(c => !/^Reach the host's API through `gh api`|^Write the address out in full|in a command of its own/u.test(unreadOf(c)?.mend ?? ""));
   const through = ["gh api https://api.github.com/repos/o/r/pulls/1", "gh api repos/o/r/issues -f body=\"see https://api.github.com/x\"", "grep -rn api.github.com scripts",
     "/usr/bin/grep -rn api.github.com scripts", "rg api.github.com scripts", "echo https://api.github.com/repos/o/r", "git remote -v && git push -u origin claude/x",
@@ -2015,7 +2017,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "node scripts/x.mjs \"$(gh api repos/o/r/pulls/1 --jq .head.sha)\"", "diff <(gh api repos/o/r/contents/a --jq .sha) /tmp/x/sha",
     "git clone https://github.com/o/r.git /tmp/r", "git remote set-url origin https://github.com/o/r.git",
     "sha=$(gh api repos/o/r/pulls/1 --jq .head.sha) && node scripts/x.mjs \"$sha\"", "cd src/api && node index.js \"$1\"", `${dl} -s "$URL/api/health"`,
-    "git clone https://github.com/o/r /tmp/r && node /tmp/r/x.mjs \"$1\"", "gh api repos/o/r/pulls/1 > /tmp/b && node scripts/x.mjs \"$HOME/b\""].filter(c => unreadOf(c));
+    "git clone https://github.com/o/r /tmp/r && node /tmp/r/x.mjs \"$1\"", "gh api repos/o/r/pulls/1 > /tmp/b && node scripts/x.mjs \"$HOME/b\"",
+    "rm -f file{1..300}.tmp", "python3 -c 'print(\"https://$HOST/path\")'", "/usr/bin/env gh api https://api.github.com/repos/o/r/pulls/1",
+    `echo ${"*".repeat(40)}api.github.co?x`].filter(c => unreadOf(c));
   ok(!entered.length && !through.length, "the host's address given to a program other than gh's `api` or git is refused, with its mend, however given; gh's `api`, git and a program that only prints or reads go through",
     [...entered.map(c => `not refused: ${c}`), ...through.map(c => `refused: ${c}`)].join(" | "));
   // (the hook as a whole: its refusal names the mend; an editor's setting before a step that opens none, and a push in a

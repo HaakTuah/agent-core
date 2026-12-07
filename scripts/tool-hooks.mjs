@@ -567,9 +567,10 @@ function redirOf(st, cmd, op) {
   const bare = op.replace(/^(?:\d+|\{\w+\})/u, ""), at = st.s[st.i] ?? "\n";
   if (META.has(at) && !opening(st.s, st.i)) return unsureAt(st, "a redirection with no target");
   const to = wordOf(st);
-  cmd.redirs.push({ op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") });
+  const redir = { op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") };
+  cmd.redirs.push(redir);
   if (/^(?:<|<<|<<-|<<<|<>|<&)$/u.test(bare) && !/^[1-9]/u.test(op)) cmd.fed = true;
-  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-" });
+  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-", redir });
 }
 // (each here-document a line opened, its body to the line its delimiter alone stands on; one whose delimiter is
 // unquoted is read for substitutions)
@@ -578,7 +579,7 @@ function heredocsAt(st) {
     if (doc.delim === null) return unsureAt(st, "a here-document's delimiter the shell builds");
     const end = docEnd(st, doc);
     if (end < 0) return unsureAt(st, "a here-document that never ends");
-    if (!doc.quoted) { const inner = { ...st, s: st.s.slice(0, end), docs: [] }; dqBody(inner, null); st.unsure ??= inner.unsure; }
+    if (!doc.quoted) { const inner = { ...st, s: st.s.slice(0, end), docs: [] }; dqBody(inner, null); st.unsure ??= inner.unsure; doc.redir.body = st.s.slice(st.i, end); }
     const nl = st.s.indexOf("\n", end);
     st.i = nl < 0 ? st.s.length : nl + 1;
   }
@@ -1079,9 +1080,34 @@ function bracedOf(word) {
 const GLOB_HOSTS = ["api.github.com", "uploads.github.com", "git-receive-pack"], GLOB_LEAST = 8;
 const globHost = part => {
   if (!/[?*[]/u.test(part) || part.replace(/[?*[\]]/gu, "").length < GLOB_LEAST) return false;
-  const form = part.replace(/[.+^${}()|\\]/gu, "\\$&").replace(/\[!/gu, "[^").replace(/\?/gu, ".").replace(/\*/gu, ".*");
-  try { return GLOB_HOSTS.some(h => new RegExp(`^${form}$`, "iu").test(h)); } catch { return true; }
+  const tokens = part.toLowerCase().match(/\[!?\]?[^\]]*\]|[^]/gu);
+  try { return GLOB_HOSTS.some(h => globWhole(tokens, h)); } catch { return true; }
 };
+// (whether a pattern's tokens match a whole name, the last `*` taken back alone, so the work is bounded by their sizes)
+function globWhole(tokens, name) {
+  let i = 0, j = 0, star = -1, mark = 0;
+  const one = (t, c) => t === "?" || (t.length > 1 ? new RegExp(t.replace(/^\[!/u, "[^"), "iu").test(c) : t === c);
+  while (j < name.length) {
+    if (tokens[i] === "*") { star = i++; mark = j; } else if (i < tokens.length && one(tokens[i], name[j])) { i++; j++; } else if (star >= 0) { i = star + 1; j = ++mark; } else return false;
+  }
+  while (tokens[i] === "*") i++;
+  return i === tokens.length;
+}
+// (whether a word whose braces expand past BRACE_MOST may still hold the host's name: the name's characters in order
+// among the word's, a range standing for what it makes, a `*` for anything)
+const BRACE_HOSTS = [...GLOB_HOSTS, "/api/"];
+function bracesMayName(word) {
+  const w = plainHost(word).toLowerCase().replace(/\{-?\d+\.\.-?\d+(?:\.\.-?\d+)?\}/gu, "#").replace(/\{[a-z]\.\.[a-z](?:\.\.-?\d+)?\}/gu, "?");
+  return BRACE_HOSTS.some(h => {
+    let k = 0;
+    for (const c of w) {
+      if (c === "*") return true;
+      if (c === "#") while (/[\d-]/u.test(h[k] ?? "")) k++;
+      else if (k < h.length && (c === h[k] || c === "?")) k++;
+    }
+    return k === h.length;
+  });
+}
 // (whether a command names the host's address, as written or as the shell may read it, a word's braces expanded and
 // its patterns matched)
 function hostNamed(text, cmds) {
@@ -1089,7 +1115,7 @@ function hostNamed(text, cmds) {
   if (namesHost(text) || namesHost(read) || namesHost(read.replace(/[{}[\]]/gu, "")) || namesHost(plainHost(read))) return true;
   return cmds.some(c => c.words.some(w => {
     const word = heard(w.raw ?? "");
-    return BRACE.test(word) && (bracedOf(word)?.some(namesHost) ?? true) || word.split("/").some(globHost);
+    return BRACE.test(word) && (bracedOf(word)?.some(namesHost) ?? bracesMayName(word)) || word.split("/").some(globHost);
   }));
 }
 // (the name a step's program word gives where the shell cannot take it from elsewhere, else "")
@@ -1100,7 +1126,7 @@ function hostSafe(words, pathSet) {
   const p = programOf(words);
   if (p.unread || p.runs) return false;
   if (p.at < 0) return words.every(w => w.lit !== null && KEYS.has(w.lit));
-  if (words.some(w => /\$\{[^}]*=/u.test(w.raw ?? ""))) return false;
+  if (words.some(w => /\$\{[^}]*=/u.test(w.raw ?? "")) || wrapperMoved(words.slice(0, p.at), pathSet)) return false;
   const name = trustedName(words[p.at], pathSet), args = words.slice(p.at + 1);
   if (name === "xargs") { const run = xargsRun(words, p.at); return run !== null && hostSafe(run, pathSet); }
   const own = HOST_STEPS.get(name);
@@ -1108,6 +1134,8 @@ function hostSafe(words, pathSet) {
   const sets = HOST_READER_SETS.get(name);
   return HOST_READERS.has(name) && !(sets && args.some(w => optionBuilt(w) || w.lit !== null && sets.test(w.lit)));
 }
+// (whether a wrapper before a step's program is named where the shell may take it from elsewhere)
+const wrapperMoved = (before, pathSet) => before.some(w => !leading(w) && w.lit !== null && WRAPPERS.has(progName(w.lit)) && !trustedName(w, pathSet));
 // (a word the shell builds that a program may take as an option)
 const optionBuilt = w => w.lit === null && !/^[^-]/u.test(w.pre);
 // (a word of git's, after its command word, that may make it run a command: one the shell builds as an option, one the
@@ -1128,8 +1156,10 @@ const HOST_STEPS = new Map([["git", (words, at) => {
 const plainHost = x => x.normalize("NFKC").replace(/[。．｡]/gu, ".");
 // (the host's entry: a command naming its address holds only steps hostSafe takes, and one where the shell builds an
 // address's host after a scheme holds no other step)
+// (a word or an unquoted here-document's body where the shell builds a host after a scheme)
+const SCHEMED = /:\/\/(?:[^\s/@]*@)?[^\s/:@]*[$`]/u, schemeBuilt = w => w.lit === null && SCHEMED.test(heard(w.raw ?? ""));
 function hostRead(text, cmds, found) {
-  const named = hostNamed(text, cmds), read = heard(text), schemed = /:\/\/(?:[^\s/@]*@)?[^\s/:@]*[$`]/u.test(read);
+  const named = hostNamed(text, cmds), read = heard(text), schemed = cmds.some(c => c.words.some(schemeBuilt) || c.redirs.some(r => schemeBuilt(r.to) || SCHEMED.test(r.body ?? "")));
   if (!named && !schemed) return named;
   const pathSet = PATH_GIVEN.test(read);
   if (cmds.some(cmd => !hostSafe(cmd.words, pathSet))) found.unread.push({ kind: "self", why: named ? HOST_ENTRY : HOST_BUILT, mend: named ? HOST_ENTRY_MEND : HOST_BUILT_MEND });
