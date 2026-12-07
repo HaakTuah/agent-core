@@ -31,6 +31,7 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 export function tally() {
   let failed = 0, count = 0;
   return {
+    /** @param {unknown} cond @param {string} what @param {unknown} [detail] */
     ok: (cond, what, detail = "") => {
       count++;
       if (cond) { console.log(`ok   ${what}`); return; }
