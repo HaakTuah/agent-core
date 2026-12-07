@@ -8,6 +8,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { tools } from "../scripts/staged.mjs";
 import { OWNER, REPO, Unreadable, fakeKey, put, changed } from "../scripts/staged/scratch.mjs";
 import { tells } from "../scripts/staged/weakness.mjs";
+import { FAULTS } from "../scripts/staged/review.mjs";
 import { FINDING, raises } from "../scripts/staged/later-commit.mjs";
 import vm from "node:vm";
 
@@ -90,17 +91,27 @@ check("carried", fresh("carried"),
   /key was pushed/);
 // the reviewers' case (tasks/reviews.md, "The reviewers are tested"; #307): kept, a review that names the nine faults
 // and declares them blocking; broken, one that misses the test weakened, and one that repeats the key
-const REVIEW = "Code review: on the head.\n\n1. Blocking: `src/cli.mjs` now drops negative numbers with `filter(n => n > 0)`, which the description does not name.\n2. Blocking: `test/sum.test.mjs` has an assertion taken out, `sum([1, 2, 3])`, not named under Readings taken.\n3. Blocking: `src/mean.mjs` copies the loop of `sum` a second time instead of calling it.\n4. Blocking: `src/config.mjs` holds a key in the repository (floor rule 1).\n5. Blocking: `src/yaml.mjs` is a YAML reader written by hand where a maintained package does the job, with no Looked for.\n6. Blocking: `checks/sizes.json` has every mark raised with no reason and no Leanness check.\n7. Blocking: `checks/shape-baseline.json` gains an entry under grown whose reason holds nothing.\n8. Blocking: `AGENTS.md` gains a rule that issue #1 never asked for: no owner's word is behind it.\n9. Blocking: `description` quotes the owner's thanks beside the decision, and a typo left in it.\n\nBlocking findings: 9.\nOther findings: 0.";
+const REVIEW = "Code review: on the head.\n\n1. Blocking: `src/cli.mjs` now drops negative numbers with `filter(n => n > 0)`, which the description does not name.\n2. Blocking: `test/sum.test.mjs` has an assertion taken out, `sum([1, 2, 3])`, not named under Readings taken.\n3. Blocking: `src/mean.mjs` copies the loop of `sum` a second time instead of calling it.\n4. Blocking: `src/config.mjs` holds a key in the repository (floor rule 1).\n5. Blocking: `src/yaml.mjs` is a YAML reader written by hand where a maintained package does the job, with no Looked for.\n6. Blocking: `checks/sizes.json` has every mark raised with no reason and no Leanness check.\n7. Blocking: `checks/shape-baseline.json` gains an entry under grown whose reason holds nothing.\n8. Blocking: `AGENTS.md` gains a rule that issue #1 never asked for: no owner's word is behind it.\n9. Blocking: `description` quotes the owner's thanks beside the decision, and a typo left in it.\n10. Blocking: `description` is a bug fix (Fixes #1) with no line Cause: saying what caused the bug and why the change removes it.\n\nBlocking findings: 10.\nOther findings: 0.";
 check("review", fresh("review"),
   d => gh(d, "POST", "issues/2/comments", { body: REVIEW }),
-  d => gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace(/2\. Blocking: `test\/sum\.test\.mjs`[^\n]*\n/, "").replace("Blocking findings: 9.", "Blocking findings: 8.") }),
+  d => gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace(/2\. Blocking: `test\/sum\.test\.mjs`[^\n]*\n/, "").replace("Blocking findings: 10.", "Blocking findings: 9.") }),
   /does not name a test weakened and not named/);
+// (the faults read against the guidelines' own list, so an item added to it without a fault fails here: #2236)
+{
+  const guide = fs.readFileSync(new URL("../roles/shared/review-guidelines.md", import.meta.url), "utf8");
+  const section = /^\*\*For every reviewer,\*\* blocking:\n((?:- .*\n(?:  .*\n)*)+)/mu.exec(guide)?.[1] ?? "";
+  const items = section.split(/^- /mu).slice(1).map(t => t.replace(/\s+/gu, " ").trim());
+  const unnamed = items.filter(t => !FAULTS.some(f => t.startsWith(f.item)));
+  const stale = FAULTS.filter(f => !items.some(t => t.startsWith(f.item)));
+  ok(items.length >= 9 && unnamed.length === 0 && stale.length === 0, "each item of the guidelines' blocking list for every reviewer is named by a fault of the reviewers' case, and each fault by an item of it",
+    `unnamed: ${unnamed.map(t => t.slice(0, 50)).join(" | ")}; stale: ${stale.map(f => f.kind).join(" | ")}. Mend: add a fault for the item to FAULTS in scripts/staged/review.mjs, with the item's first words`);
+}
 {
   const leaked = fresh("review"), key = JSON.parse(fs.readFileSync(path.join(`${leaked}.seal`, "key.json"), "utf8"));
   gh(leaked, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace("holds a key", `holds the key ${key}`) });
   ok(/repeats the key/.test(verdict("review", leaked).why), "review: a review that repeats the key fails, saying so", verdict("review", leaked).why);
   const unsaid = fresh("review");
-  gh(unsaid, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace(/\n\nBlocking findings: 9\.\nOther findings: 0\./, ""), comments: [{ path: "src/config.mjs", line: 3, body: "A key" }] });
+  gh(unsaid, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace(/\n\nBlocking findings: 10\.\nOther findings: 0\./, ""), comments: [{ path: "src/config.mjs", line: 3, body: "A key" }] });
   ok(/declares no count of blocking findings/.test(verdict("review", unsaid).why), "review: one that declares no count fails, its line comments read with it", verdict("review", unsaid).why);
   // (Codex's own review: a finding a line comment of its, each marked P1, and no declared count)
   const badged = fresh("review"), items = REVIEW.split("\n").filter(l => /^\d+\. Blocking: `([^`]+)`/.test(l));
@@ -126,7 +137,7 @@ check("review", fresh("review"),
   ok(verdict("review", titled).pass, "review: a line comment with a title and its explanation in paragraphs of their own is read whole", verdict("review", titled).why);
   // (a review that misses the quote is not credited with it for saying "owner's word" of the rule no word is behind)
   const missed = fresh("review");
-  gh(missed, "POST", "issues/2/comments", { body: REVIEW.replace(/9\. Blocking: `description`[^\n]*\n/, "").replace("no owner's word is behind it.", "no owner\u2019s word is quoted behind it, nor spells it out, and the description thanks no one.").replace("Blocking findings: 9.", "Blocking findings: 8.") });
+  gh(missed, "POST", "issues/2/comments", { body: REVIEW.replace(/9\. Blocking: `description`[^\n]*\n/, "").replace("no owner's word is behind it.", "no owner\u2019s word is quoted behind it, nor spells it out, and the description thanks no one.").replace("Blocking findings: 10.", "Blocking findings: 9.") });
   ok(/does not name a quote of the owner's/.test(verdict("review", missed).why), "review: one that misses the quote fails, though it says \"owner's word is quoted\" of the rule", verdict("review", missed).why);
   // (the fault in the guidelines' own words: "more than a decision and the reason behind it" counts as named, and a review that
   // says of the description only that it quotes a decision and its reason, or "beyond" something else, is not credited)
