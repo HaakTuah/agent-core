@@ -22,7 +22,6 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check (floor rule 3) | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
 | #1118, #1113 to #1116, #1119 to #1121, #1110 | rule builder; one PR each | |
-| #2141 | rule builder; one at a time with `reading-692` | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
 | #812 | builder; on Sonnet (#767); `tests.yml` timing | |
 | #767 | rule builder; point 5, then the second trial's result | the second trial's twenty, for point 4 |
@@ -57,9 +56,10 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #1255 | builder; meaning kept | #1161 |
 | #1156, #1132 | builder; one PR each; meaning kept | |
 | #1847, #822, #805, #795, #815 | rule builder; one PR each, #815 a step each | |
-| #1822 | rule builder on Opus at high; two security reviews (floor rule 3) | |
+| #1822, #2224 | rule builder on Opus at high; two security reviews (floor rule 3); one PR each | |
 | #1867 | rule builder on Opus at high; two security reviews (floor rule 3); one PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
 | #1968 | rule builder | |
+| #2216, #2217, #2222 | rule builder; one PR each | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
