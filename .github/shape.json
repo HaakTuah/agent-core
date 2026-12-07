@@ -38,7 +38,7 @@
     "upgrade": { "linux": 240, "win32": 700 },
     "upgrade-older-npm": { "win32": 1500 },
     "upgrade-older-dotnet": { "win32": 1400 },
-    "upgrade-older-pre": { "win32": 3000 },
+    "upgrade-older-pre": { "win32": 3300 },
     "upgrade-newer-npm": { "win32": 1500 },
     "upgrade-newer-dotnet": { "win32": 1400 },
     "staged": { "linux": 240, "win32": 900 }
