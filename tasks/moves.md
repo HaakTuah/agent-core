@@ -69,7 +69,8 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
   never from an issue's text, and the trial's record says of each bug, by its number, whether the tool reads its case
   or not, on a line that opens `Replayed:` ("none" where no bug was filed): in the pull request that shows the trial,
   and on the part's line of the inventory where the project keeps one, beside the line `Tried:` that records the trial.
-  A bug whose fix added or changed no test case is named on the line as not run. It does not mean a tool must read every one to be taken, nor that a case is ever written from what
+  A bug whose fix added or changed no test case is named on the line as not run. It does not mean a tool must read
+  every one to be taken, nor that a case is ever written from what
   an issue says, which may carry outside text (floor rules 4 and 5). Reason: 11 of the 30 bugs filed on the core by 17
   November 2026 that were a case a check's writer had not thought of stood on the NuGet and copies checks, and whether a
   tool tried in their place reads those cases is the best evidence that the move pays.
