@@ -15,8 +15,14 @@ export const MODEL = "model";
 // Lite, Core ML, PyTorch, Keras, Caffe); one in another form is a binary file, which the scan holds to an entry already.
 const EXTENSIONS = "onnx|ort|gguf|ggml|safetensors|tflite|mlmodel|pt|pth|ckpt|keras|caffemodel";
 export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
-// An address of weights written out in a file, as a fetch names it: http(s), its path ending in one of those forms.
-export const WEIGHTS_ADDRESS = new RegExp(`\\bhttps?://[^\\s"'\`<>()]+?\\.(?:${EXTENSIONS})(?=$|[?#\\s"'\`<>()])`, "giu");
+// An address written out in a file, as a fetch names it: http(s), up to a blank, a quote or a bracket, taken greedily
+// in one pass, so a text of any shape is read in time linear in its length (each match ends where the next search
+// starts; nothing is tried twice), its last marks of a sentence or a command left off.
+const ADDRESS = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/gu, TRAILING = /[.,:!?&]+$/u;
+const WEIGHTS_PATH = new RegExp(`\\.(?:${EXTENSIONS})$`, "iu");
+/** Each address of a model's weights the text `text` writes out, whole, its query and fragment with it, so an entry
+ *  names the address the product fetches: one whose path, before its query, ends in one of those forms. */
+export const weightsAddresses = (text) => [...new Set((String(text).match(ADDRESS) ?? []).map((a) => a.replace(TRAILING, "")).filter((a) => WEIGHTS_PATH.test(a.split(/[?#]/u, 1)[0])))];
 // An address that takes weights at the newest of a branch or a release, never one version: Hugging Face's resolve/main
 // and the like, GitHub's raw files at a branch, and its latest release.
 export const NEWEST = /\/(?:resolve|raw|blob)\/(?:main|master|head)\/|^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/(?:main|master|head)\/|\/releases\/latest\//iu;

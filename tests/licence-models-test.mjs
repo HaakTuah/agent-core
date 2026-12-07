@@ -8,6 +8,8 @@
 //   node tests/licence-models-test.mjs
 import { asOutput, done, entry, json, ok, run, write } from "../scripts/licence-scan-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { weightsAddresses } from "../scripts/licence-models.mjs";
+import { quick } from "../scripts/hostile.mjs";
 
 const DIGEST = "0a1b2c3d".repeat(8), WEIGHTS = "site/models/moss.gguf";
 const model = (more = {}) => ({ name: "Moss small", kind: "model", licence: "Apache-2.0", version: "1.2.0", publisher: "Mossgrip", digest: `sha256:${DIGEST}`, ...more });
@@ -73,6 +75,7 @@ for (const [what, change] of [
   ["one entry naming two addresses as a list", (dir) => { fetching(AT)(dir); fetching(AT.replace("small", "large"), "site/load-large.js")(dir); entry(model({ fetched: true, address: [AT, AT.replace("small", "large")] }))(dir); }],
   ["an address of weights in prose, which fetches nothing", write("site/README.md", `The weights come from ${AT}.\n`)],
   ["an address inside a binary file, which its own entry covers", (dir) => { write("site/blob.dat", `\u0000\u0001${AT}`)(dir); entry({ name: "Blob", kind: "data", licence: "CC0-1.0", ships: true, files: ["site/blob.dat"], notice: "Blob, CC0 1.0." })(dir); }],
+  ["an address with its query, named whole", (dir) => { fetching(`${AT}?download=true`)(dir); entry(model({ fetched: true, address: `${AT}?download=true` }))(dir); }],
   ["a release's own tag, one exact version", (dir) => { fetching("https://github.com/mossgrip/moss/releases/download/v1.2.0/moss.onnx")(dir); entry(model({ fetched: true, address: "https://github.com/mossgrip/moss/releases/download/v1.2.0/moss.onnx" }))(dir); }],
 ]) { const f = run(change, nothing); ok(f.length === 0, `passes ${what}`, f.join("\n")); }
 for (const [what, change, why] of [
@@ -90,5 +93,16 @@ for (const [what, change, why] of [
   const f = run(fetching(AT));
   ok(f.length === 0 && f.reports.some((r) => /fetches a model's weights from .*no base to read it against/u.test(r)), "reports an address where there is no base, and passes", f.join("\n") || f.reports.join("\n"));
 }
+{
+  // (the base named the address; a pull request that takes the entry away while the fetch stays fails)
+  const f = run(json("audit.json", (j) => { j.entries = j.entries.filter((e) => e.kind !== "model"); }), (dir) => { fetching(AT)(dir); entry(model({ fetched: true, address: AT }))(dir); });
+  ok(f.some((m) => /load\.js fetches a model's weights from .*names that address/u.test(m)) && mended(asOutput(f)), "fails where a pull request takes away the entry that named an address the product still fetches", f.join("\n") || "(it passed)");
+}
+
+// (the reader of addresses: marks around an address, and a hostile text read in time linear in its length)
+ok(JSON.stringify(weightsAddresses(`curl -LO ${AT}; x && curl ${AT.replace("small", "large")}&& echo [${AT}?v=1&w=2, y] (see ${AT}).`)) === JSON.stringify([AT, AT.replace("small", "large"), `${AT}?v=1&w=2`])
+  && weightsAddresses("https://example.org/notes.txt https://example.org/a.gguf.txt").length === 0,
+  "an address ends at a blank, a bracket or a command's mark, its query kept, its sentence's last marks left off; a path in another form is none");
+ok(quick(() => weightsAddresses(`${"http://".repeat(600000)}x.gguf`).length === 1), 'a text of four megabytes of "http://" with no blank is read in one pass, in a few seconds at most');
 
 done();
