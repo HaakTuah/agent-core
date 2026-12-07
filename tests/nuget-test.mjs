@@ -665,7 +665,11 @@ if (process.platform !== "win32") {
   fs.mkdirSync(path.join(repo, "checks/folder")); fs.symlinkSync("folder", path.join(repo, "checks/dev.json"));
   const devConfig = run("checks/dev.json", "--packages", restore());
   ok(devConfig.status === 1 && /checks\/dev\.json is no file of bytes/.test(devConfig.out), "a config that leads to no file of bytes fails with its reason, and is never read", devConfig.out);
-  for (const f of ["checks/dev.json", "checks/folder"]) fs.rmSync(path.join(repo, f), { recursive: true });
+  // (a link to /dev/null beside it: a device that reads empty at once, so a guard that rejected only folders fails this case, never hangs it)
+  fs.symlinkSync("/dev/null", path.join(repo, "checks/null.json"));
+  const nullConfig = run("checks/null.json", "--packages", restore());
+  ok(nullConfig.status === 1 && /checks\/null\.json is no file of bytes/.test(nullConfig.out), "a config that leads to a device fails with its reason too", nullConfig.out);
+  for (const f of ["checks/dev.json", "checks/null.json", "checks/folder"]) fs.rmSync(path.join(repo, f), { recursive: true });
 }
 // a project of another kind's .user file (x.vcxproj.user), read for what it is, as the base held it: reported, the rule
 // for a .NET project's .user file not its (#283's security review)
@@ -685,9 +689,13 @@ git("rm", "-q", "--cached", "ext/lib"); fs.rmSync(path.join(repo, "ext"), { recu
 // a lock file or a tools manifest that leads to no file of bytes: failed with its reason, never read (#283; a link to a
 // folder of the project's own, never to a device, which a mutant that drops the guard would read without end: #636)
 if (process.platform !== "win32") {
-  const DEV = "dev/Dev/packages.lock.json"; inRepo("dev/Dev/Dev.csproj", "<Project />"); fs.mkdirSync(path.join(repo, "dev/folder")); fs.symlinkSync("../folder", path.join(repo, DEV)); fs.symlinkSync("folder", path.join(repo, "dev/dotnet-tools.json"));
+  const DEV = "dev/Dev/packages.lock.json"; inRepo("dev/Dev/Dev.csproj", "<Project />"); fs.mkdirSync(path.join(repo, "dev/folder")); fs.symlinkSync("../folder", path.join(repo, DEV)); fs.symlinkSync("folder", path.join(repo, "dev/dotnet-tools.json")); fs.symlinkSync("/dev/null", path.join(repo, "dev/null.json"));
   const devLock = check({ ships: [], nuget: { tools: [DEV] } }, repo, restore(), ["dev/Dev/Dev.csproj", DEV, "dev/dotnet-tools.json"], process.env, { base: "HEAD", baseConfig: null, fetched: true });
   ok(devLock.failures.some(x => x.startsWith(`${DEV} is no file of bytes`)) && devLock.failures.some(x => x.startsWith("dev/dotnet-tools.json is no file of bytes")), "a lock file or a tools manifest that leads to a folder fails with its reason, and is never read", JSON.stringify(devLock));
+  // (the same two as links to /dev/null, a device that reads empty at once: a guard that rejected only folders fails here, never hangs)
+  for (const f of [DEV, "dev/dotnet-tools.json"]) { fs.rmSync(path.join(repo, f)); fs.symlinkSync("/dev/null", path.join(repo, f)); }
+  const nullLock = check({ ships: [], nuget: { tools: [DEV] } }, repo, restore(), ["dev/Dev/Dev.csproj", DEV, "dev/dotnet-tools.json"], process.env, { base: "HEAD", baseConfig: null, fetched: true });
+  ok(nullLock.failures.some(x => x.startsWith(`${DEV} is no file of bytes`)) && nullLock.failures.some(x => x.startsWith("dev/dotnet-tools.json is no file of bytes")), "a lock file or a tools manifest that leads to a device fails with its reason too", JSON.stringify(nullLock));
   fs.rmSync(path.join(repo, "dev"), { recursive: true });
 }
 // a .user file not plain UTF-8, which the base held beside no project file and the pull request brings into play with

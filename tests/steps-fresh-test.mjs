@@ -192,7 +192,7 @@ ok(found.some(d => d.startsWith("the copies check's baseline not compared: ") &&
   // (and git's own folder and a file it ignores, a person's own, read neither by a link nor by name)
   fs.writeFileSync(path.join(dir, ".gitignore"), ".env\n");
   fs.writeFileSync(path.join(dir, ".env"), "# a person's own\n");
-  for (const [at, to, type] of [["in.md", "AGENTS.md", "file"], ["gitcfg.md", ".git/config", "file"], ["env.md", ".env", "file"], ["out.md", path.join(outside, "secret.md"), "file"], ["far", outside, "dir"], ["folder.md", "docs", "dir"]]) {
+  for (const [at, to, type] of [["in.md", "AGENTS.md", "file"], ["gitcfg.md", ".git/config", "file"], ["env.md", ".env", "file"], ["out.md", path.join(outside, "secret.md"), "file"], ["far", outside, "dir"], ["folder.md", "docs", "dir"], ...(process.platform === "win32" ? [] : [["null.md", "/dev/null", "file"]])]) {
     try { fs.symlinkSync(to, path.join(dir, at), type); linked.push(at); } catch { /* (a system that makes no link here: that case is not run) */ }
   }
   execFileSync("git", ["add", "-A"], { cwd: dir });
@@ -218,13 +218,16 @@ ok(found.some(d => d.startsWith("the copies check's baseline not compared: ") &&
   // that drops the guard would read without end: #636)
   if (process.platform !== "win32") {
     const kitDir = dirs["an-npm-project"], agents = path.join(kitDir, "AGENTS.md"), was = fs.readFileSync(agents);
-    fs.rmSync(agents);
-    fs.symlinkSync("docs", agents);
     const step = STEPS.filter(x => x.lead === "14 November 2026, the size marks' total counts the project's own files");
+    // (a link to a folder, and one to /dev/null, a device that reads empty at once: a guard that rejected only folders fails the second, never hangs)
+    for (const to of ["docs", "/dev/null"]) {
+    fs.rmSync(agents);
+    fs.symlinkSync(to, agents);
     const said2 = notDone(kitDir, step);
     fs.rmSync(agents);
     fs.writeFileSync(agents, was);
     ok(said2.length === 1 && /names `AGENTS\.md`, which is no regular file of the project's own/.test(said2[0].mend), "the size marks' step hands the reading-size check no file the reader would not read, and says which", said2[0]?.mend);
+    }
   }
 }
 

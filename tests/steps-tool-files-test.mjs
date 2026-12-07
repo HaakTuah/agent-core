@@ -66,10 +66,11 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
     ok(before.includes(".kiro/steering/g.md:3") && after === null, "a broken pointer in a tool's file that links to a file git does not track is named, and once that file is mended, no longer", `${before}\n${after}`);
     // (a tracked link to a folder, or to a file outside the project, is never opened: the step reads on; a folder, never
     // a device, which a mutant that drops the guard would read without end: #636)
-    fs.symlinkSync(".kiro", path.join(d, "folder")); fs.symlinkSync(path.join(tmp, "copies-outside.json"), path.join(d, "outside.json"));
-    execFileSync("git", ["add", "folder", "outside.json"], { cwd: d });
+    // (and one to /dev/null, a device that reads empty at once: a guard that rejected only folders fails here, never hangs)
+    fs.symlinkSync(".kiro", path.join(d, "folder")); fs.symlinkSync("/dev/null", path.join(d, "null")); fs.symlinkSync(path.join(tmp, "copies-outside.json"), path.join(d, "outside.json"));
+    execFileSync("git", ["add", "folder", "null", "outside.json"], { cwd: d });
     const linked = step.check(project(d));
-    execFileSync("git", ["rm", "-q", "-f", "folder", "outside.json"], { cwd: d });
+    execFileSync("git", ["rm", "-q", "-f", "folder", "null", "outside.json"], { cwd: d });
     ok(linked === null, "a tracked link to a folder or to a file outside the project is never opened, and the step reads on", `${linked}`);
   }
   // (what the step's cache is keyed by, #812: the files the two checks read, and no other; a change to a file they read asks
