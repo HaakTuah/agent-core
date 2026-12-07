@@ -76,7 +76,7 @@ jobs:
   # "upgrade-" and the part's name, and well inside the job's time: a project kind of the older of the last two releases,
   # of the newer, and the copy older than the first with the fixed start of the private calls (#1302); in the runs from
   # 26 November 2026, once that start ran in it, the part older-pre took 21 to 30 minutes on Windows and the other four
-  # 12 to 20, where the two parts of two projects each ran past 30, so the job's limit leaves 15 above the slowest;
+  # 12 to 20, where the two parts of two projects each ran past 30, so the job's limit left 15 above the slowest, until older-pre took 38 minutes on 5 December and passed 44 on 6 and 7 December, every step of it slower, and the limit is 65;
   # #304, #515, #715, #1240, #1718)
   upgrade:
     needs: main
@@ -87,7 +87,7 @@ jobs:
       matrix:
         part: [older-npm, older-dotnet, older-pre, newer-npm, newer-dotnet]
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     defaults:
       run:
         shell: bash # (Git Bash, as Claude Code runs on Windows)
