@@ -4,7 +4,8 @@
 // first such deciding, one that passes there fails it with its mend, and a file node does not run by itself, a link in
 // the pull request or a project whose tests another runner runs asks nothing; the copy's links taken away though it was
 // never finished; and its --bugs step through a stand-in gh, writing the bugs to its output, and with them a feature's
-// issue whose "Done when" names a test written first as its proof (tasks/done-when.md; #1109). Node's own modules and
+// issue whose "Done when" names a test written first as its proof (tasks/done-when.md; #1109), and a bug left unasked
+// where the change is of test files alone and its description holds the line "No test:" (#2205). Node's own modules and
 // git.
 //
 //   node tests/bug-fails-first-test.mjs
@@ -161,6 +162,24 @@ ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: t
     ok(none.status === 0 && none.written === "bugs=\n", "one that closes no bug writes an empty line, so the tests are not run", JSON.stringify(none));
     const feature = bugsRun("Fixes #7, closes #9");
     ok(feature.status === 0 && feature.written === "bugs=#7 #9\n" && /#9, a feature whose "Done when" names a test written first/u.test(feature.out), "a feature's issue whose \"Done when\" names a test written first is written beside the bugs, so the tests are run on the base", JSON.stringify(feature));
+    // (#2205: a bug in the tests themselves. Test files alone, with the line "No test:", leave the bug unasked, a
+    // feature asked still; without the line, or with code or a doc beside the tests, the bug is asked as before)
+    const run = "No test: the test was run 200 times on its base and failed 3 of them, at random.";
+    fs.appendFileSync(path.join(tmp, ".git", "info", "exclude"), "\n/bin/\n/output\n"); // (the stand-in and the output, left out of each change)
+    git("checkout", "-q", "main"); git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", "what the cases before left"); // (so each change below holds its own files alone)
+    merged("tests-alone", () => { put("test/old.test.mjs", test("sum([]) !== 0 && sum([]) !== -0")); put("test/more.test.mjs", test("false")); });
+    const alone = bugsRun(`Fixes #7, closes #9\n\n${run}`);
+    ok(alone.status === 0 && alone.written === "bugs=#9\n" && /#7, labelled `bug`, and changes nothing but its test files \(2\)/u.test(alone.out) && alone.out.includes("No test:"), "a change of test files alone whose description holds the line \"No test:\" leaves the bug unasked, saying why, and asks the feature still", JSON.stringify(alone));
+    const unsaid = bugsRun("Fixes #7");
+    ok(unsaid.status === 0 && unsaid.written === "bugs=#7\n" && !/changes nothing but/u.test(unsaid.out), "test files alone with no line \"No test:\" ask the bug as before", JSON.stringify(unsaid));
+    const empty = bugsRun("Fixes #7\n\nNo test:");
+    ok(empty.written === "bugs=#7\n", "a line \"No test:\" with nothing after it asks the bug as before", JSON.stringify(empty));
+    merged("tests-and-code", () => { put("test/old.test.mjs", test("sum([]) !== 0 && sum([]) !== -0")); put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); });
+    const code = bugsRun(`Fixes #7\n\n${run}`);
+    ok(code.written === "bugs=#7\n" && !/changes nothing but/u.test(code.out), "tests changed beside code, with the line \"No test:\", still ask the bug", JSON.stringify(code));
+    merged("tests-and-a-doc", () => { put("test/old.test.mjs", test("sum([]) !== 0 && sum([]) !== -0")); put("README.md", "# Sum\n"); });
+    const doc = bugsRun(`Fixes #7\n\n${run}`);
+    ok(doc.written === "bugs=#7\n" && !/changes nothing but/u.test(doc.out), "tests changed beside a file that is no test, with the line \"No test:\", still ask the bug", JSON.stringify(doc));
   }
   const noRepo = bugsRun("Fixes #7", { GITHUB_REPOSITORY: "../x" });
   ok(noRepo.status === 0 && noRepo.written === "bugs=\n" && /names no repository/u.test(noRepo.out), "a GITHUB_REPOSITORY that names no repository reads no issue and asks nothing", JSON.stringify(noRepo));

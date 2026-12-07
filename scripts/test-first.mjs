@@ -44,7 +44,8 @@ import { guardProcess } from "./revision.mjs";
 guardProcess();
 
 // The seconds one test file may run on the base, and all of them together: past either it is stopped, or not run, and
-// nothing is told of it. (BUDGET keeps the step of the core's own job that runs them within its job's time limit.)
+// nothing is told of it. (BUDGET keeps the step of the core's own job that runs them within the step's own time limit,
+// which that job's limit on a pull request adds to its suites'; #2219.)
 export const LIMIT = 300, BUDGET = 300;
 // The rule a note names.
 export const RULE = "tasks/tests.md, \"A test is seen to fail first\"";

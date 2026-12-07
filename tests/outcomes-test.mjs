@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
-import { CALLS, firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
+import { firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
 import { body, countsFrom } from "../scripts/state-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -158,7 +158,7 @@ ok(/^- Not read: the pull requests and issues of the months to 2026-10 took more
   "where the listings alone pass the budget, nothing is read, and the line says why");
 const spend = spending(() => "[]", { calls: 2, ms: 60e3 });
 spend(); spend();
-ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })() && CALLS <= 200, "the budget refuses the call past it");
+ok(!spend.left() && (() => { try { spend(); return false; } catch (e) { return e instanceof RangeError; } })(), "the budget refuses the call past it; how it is shared: outcomes-budget-test.mjs");
 const tmp = scratchDir("outcomes-");
 fs.mkdirSync(path.join(tmp, "reports"));
 fs.writeFileSync(path.join(tmp, FIRST), "[".repeat(20000) + "]".repeat(20000));
