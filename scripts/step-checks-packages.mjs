@@ -6,7 +6,7 @@ import { copyAt } from "./workflow-calls.mjs";
 import { licenceConfig } from "./check-configs.mjs";
 import { releaseAge, WAIT } from "./licences.mjs";
 import { audits, codeOf, covers, pinFault, pinRead, unauditedIn } from "./licence-scan.mjs";
-import { MODEL, WEIGHTS, modelFaults } from "./licence-models.mjs";
+import { MODEL, NEWEST, WEIGHTS, WEIGHTS_ADDRESS, addressesOf, modelFaults } from "./licence-models.mjs";
 import { npmPackages, offRegistry } from "./lookup.mjs";
 import { shown } from "./step-checks.mjs";
 
@@ -71,11 +71,24 @@ export function fetchesHeld(p) {
 // The files of a model's weights the scan reads that no entry of kind "model" covers, and each such entry that lacks its
 // version, publisher or digest (licence-models.mjs; #485): the licence check reports the first where a pull request's
 // base held it so, and fails the second.
+// Each address of a model's weights a file the scan reads writes out, outside prose and the audit, that no entry of
+// "kind": "model" names as its "address", or that takes a branch's newest (licence-scan.mjs, weightsFetched; #485).
+function addressAsks(p, config, read, models) {
+  const named = new Set(models.flatMap(addressesOf));
+  return read.files.filter(f => f !== config.audit && !/\.(md|markdown|txt|rst|adoc)$/iu.test(f)).flatMap(f => {
+    const text = p.read(f);
+    return [...new Set(text?.match(WEIGHTS_ADDRESS) ?? [])].flatMap(a => [
+      ...(named.has(a) ? [] : [`\`${shown(f)}\` fetches a model's weights from ${shown(a)}, an address no entry of "kind": "${MODEL}" names as its "address"`]),
+      ...(NEWEST.test(a) ? [`\`${shown(f)}\` fetches a model's weights from ${shown(a)}, a branch's newest, where the publisher's revision goes`] : []),
+    ]);
+  });
+}
+
 export function weightsHeld(p) {
   const config = jsonAt(p, licenceConfig(p)), read = config && scanOf(p, config);
   if (!read) return null;
   const models = read.entries.filter(e => e.kind === MODEL);
   const asks = [...read.files.filter(f => WEIGHTS.test(f) && !models.some(e => covers(e, f))).map(f => `\`${shown(f)}\` holds a model's weights that no entry of "kind": "${MODEL}" covers`),
-    ...models.flatMap(e => modelFaults(config.audit, e).map(m => shown(m)))];
-  return asks.length ? `Each of a model's weights is named in \`${shown(config.audit)}\` by an entry of "kind": "${MODEL}" with its "version", "publisher" and "digest" (the weights' SHA-256), in "files" where the project tracks them, "fetched": true where the product fetches them when it runs; write or mend each in a pull request of its own: ${asks.slice(0, 20).join("; ")}${asks.length > 20 ? `; and ${asks.length - 20} more, which the licence check prints` : ""}.` : null;
+    ...models.flatMap(e => modelFaults(config.audit, e).map(m => shown(m))), ...addressAsks(p, config, read, models)];
+  return asks.length ? `Each of a model's weights is named in \`${shown(config.audit)}\` by an entry of "kind": "${MODEL}" with its "version", "publisher" and "digest" (the weights' SHA-256), in "files" where the project tracks them, "fetched": true where the product fetches them when it runs, with the "address" a file writes out for them, at the publisher's revision; write or mend each in a pull request of its own: ${asks.slice(0, 20).join("; ")}${asks.length > 20 ? `; and ${asks.length - 20} more, which the licence check prints` : ""}.` : null;
 }

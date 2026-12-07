@@ -49,7 +49,7 @@ import { downloads, otherFetches } from "./licence-fetchers.mjs";
 import { fetched } from "./licence-npm.mjs";
 import { wrapperFetches } from "./licence-wrappers.mjs";
 import { cdnScripts, has, named } from "./licence-cdn.mjs";
-import { MODEL, WEIGHTS } from "./licence-models.mjs";
+import { MODEL, NEWEST, WEIGHTS, WEIGHTS_ADDRESS, addressesOf } from "./licence-models.mjs";
 import { executable } from "./licence-pages.mjs";
 import { copyAmong, underCopy } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
@@ -308,6 +308,7 @@ function scanned(c, f) {
   if (!c.binary.has(f) && !PROSE_FILE.test(f) && NOTICE.test(text)) needFile(c, f, "a file carrying a licence notice", { own: false });
   if (ASSET.test(f) || c.binary.has(f)) needFile(c, f, c.binary.has(f) && !ASSET.test(f) ? "a binary file" : "a font, image, sound, video, model or data file");
   weightsNamed(c, f);
+  if (!c.binary.has(f) && !PROSE_FILE.test(f) && f !== c.auditPath) weightsFetched(c, f, text);
 }
 
 /** A file `f` of a model's weights (WEIGHTS, licence-models.mjs) is covered by an entry of kind "model", which names their
@@ -319,8 +320,35 @@ function weightsNamed(c, f) {
   const said = `${f} holds a model's weights, and no entry of "kind": "${MODEL}" in ${c.auditPath} covers it, so nothing names their version, publisher and digest (floor rules 7 and 10)`;
   const mend = `name ${f} in the "files" of an entry of "kind": "${MODEL}", with its "version", "publisher" and "digest" (the file's SHA-256)`;
   if (!c.base) c.reports.push(`${said}; there is no base to read it against, so it passes: ${mend}`);
-  else if (blobAt(c.root, c.base, f) && !baseEntries(c).some((e) => e?.kind === MODEL && covers(e, f))) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
+  // (weights changed in place are new weights, which the base's file did not stand for: #485)
+  else if (sameBlob(c, f) && !baseEntries(c).some((e) => e?.kind === MODEL && covers(e, f))) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
   else c.fail(ownMend`${said}. Mend: ${mend}`);
+}
+
+/** Whether the file `f` stands at the pull request's base as it stands in the checkout, the same blob. */
+function sameBlob(c, f) {
+  const read = (args) => { try { return gitExec(args, { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; } };
+  const was = read(["rev-parse", "-q", "--verify", `${c.base}:${f}`]);
+  return was !== null && was === read(["hash-object", "--", f]);
+}
+
+/** Each address of a model's weights the file `f`, holding `text`, writes out (WEIGHTS_ADDRESS, licence-models.mjs) is
+ *  the "address" of an entry of kind "model", and takes no branch's newest (floor rule 7; #485): where it is not, it
+ *  fails, but where the pull request's base held that address in that file, or there is no base, it is reported. */
+function weightsFetched(c, f, text) {
+  const addresses = [...new Set(text.match(WEIGHTS_ADDRESS) ?? [])];
+  if (!addresses.length) return;
+  const named = new Set(c.entries.flatMap(addressesOf)), was = c.base ? atBase(c, f) : null;
+  for (const a of addresses) {
+    const said = [];
+    if (!named.has(a)) said.push([`${f} fetches a model's weights from ${a}, and no entry of "kind": "${MODEL}" in ${c.auditPath} names that address, so nothing names their version, publisher and digest (floor rule 7)`, `write ${a} as the "address" of the entry of "kind": "${MODEL}" that lists these weights, with "fetched": true, its "version", "publisher" and "digest"`]);
+    if (NEWEST.test(a)) said.push([`${f} fetches a model's weights from ${a}, a branch's newest, never one exact version (floor rule 7)`, "write the publisher's revision, a commit, in place of the branch"]);
+    for (const [s, mend] of said) {
+      if (!c.base) c.reports.push(`${s}; there is no base to read it against, so it passes: ${mend}`);
+      else if (was?.includes(a)) c.reports.push(`${s}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
+      else c.fail(ownMend`${s}. Mend: ${mend}`);
+    }
+  }
 }
 
 /** The scan of the file `f`, holding `text`, by what it is (scanned, above): what it fetches by another fetcher that no

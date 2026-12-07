@@ -26,12 +26,12 @@ package found bad, and by a security review: the kinds `dependency`, `update`, `
   against a digest the project holds before they are loaded, and under a licence on rule 10's list for what ships, and
   lists them, as it lists weights that ship or are built in, in the licence check's audit with their licence, version,
   publisher and digest. Nothing changes it. It does not mean weights a user brings: a product that lets its user choose
-  a model ships none and requires none, and says so where the user chooses one; nor a judgement of any one model's
-  terms in a rule file.
+  a model ships none and requires none, and says so where the user chooses one.
   Reason: weights are the largest thing some products run, many open models carry terms on no list, and an unpinned
   fetch runs whatever its publisher puts there next. Held, in part, by `scripts/licences.mjs`, which fails an entry of
-  a model's weights with no exact version, publisher or digest, or off the list for what ships; that the product checks
-  the digest, and a fetch left out of the audit, by nothing yet.
+  a model's weights with no exact version, publisher or digest, or off the list for what ships, and by
+  `scripts/licence-scan.mjs`, which fails an address of weights a file writes out that no such entry names, or that
+  takes a branch's newest; that the product checks the digest, and an address it builds when it runs, by nothing yet.
 - A page's content security policy is never weakened.
 - The project names what it ships and its policy.
 - **A program installed on a user's machine** asks for no more rights than a need its `SECURITY.md`

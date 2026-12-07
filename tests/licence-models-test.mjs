@@ -19,6 +19,8 @@ for (const [what, change] of [
   ["a digest as bare hex, or SHA-512", (dir) => { shipped({ digest: DIGEST })(dir); entry(model({ name: "Moss large", fetched: true, digest: `sha512:${DIGEST.repeat(2)}` }))(dir); }],
   ["weights the product fetches, on the list, with no notice", entry(model({ fetched: true }))],
   ["a model only a tool runs, under a licence on the tools' list", entry(model({ licence: "GPL-3.0-only" }))],
+  ["weights that ship under CC-BY, which rule 10 allows for data and assets, weights among them", shipped({ licence: "CC-BY-4.0" })],
+  ["fetched weights under CC-BY-3.0, likewise", entry(model({ fetched: true, licence: "CC-BY-3.0" }))],
 ]) { const f = run(change); ok(f.length === 0, `passes ${what}`, f.join("\n")); }
 
 for (const [what, change, why] of [
@@ -30,7 +32,6 @@ for (const [what, change, why] of [
   ["weights with no publisher", entry(model({ fetched: true, publisher: " " })), /name their publisher/],
   ["fetched weights under a licence off the list for what ships", entry(model({ fetched: true, licence: "GPL-3.0-only" })), /Moss small: GPL-3\.0-only is not on the list for what ships/],
   ["fetched weights under terms the floor never allows", entry(model({ fetched: true, licence: "LicenseRef-Moss-NonCommercial" })), /not on the list for what ships/],
-  ["shipped weights under CC-BY, the data's widening", shipped({ licence: "CC-BY-4.0" }), /not on the list for what ships/],
   ["shipped weights without their notice", shipped({ notice: undefined }), /it ships, so its notice ships too/],
   ['"fetched" on what is no model', entry({ name: "Lichen data", kind: "data", licence: "CC0-1.0", fetched: true }), /"fetched" is said only of a model's weights/],
   ['"fetched" that is not true or false', entry(model({ fetched: "yes" })), /"fetched" is not true or false/],
@@ -57,6 +58,33 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
 {
   const f = run((dir) => write("site/models/moss.ONNX", "\u0000onnx")(dir), nothing);
   ok(f.some((m) => /moss\.ONNX holds a model's weights/u.test(m)), "knows weights by name whatever the letter case", f.join("\n") || "(it passed)");
+}
+{
+  // (weights changed in place are new weights: the base's file stood for the old ones only)
+  const f = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), asData);
+  ok(f.some((m) => /moss\.gguf holds a model's weights, and no entry of "kind": "model"/u.test(m)) && mended(asOutput(f)), "fails on weights changed in place at a path the base held without an entry of kind model, saying its mend", f.join("\n") || "(it passed)");
+}
+
+// (an address of weights a file writes out: named as the "address" of an entry of kind model, never a branch's newest)
+const AT = "https://models.example.org/mossgrip/moss-small-1.2.0.gguf", NEWEST_AT = "https://huggingface.co/mossgrip/moss-small/resolve/main/model.onnx";
+const fetching = (address, f = "site/load.js") => write(f, `export const load = () => fetch("${address}");\n`);
+for (const [what, change] of [
+  ["a file that fetches weights from the address its model entry names", (dir) => { fetching(AT)(dir); entry(model({ fetched: true, address: AT }))(dir); }],
+  ["one entry naming two addresses as a list", (dir) => { fetching(AT)(dir); fetching(AT.replace("small", "large"), "site/load-large.js")(dir); entry(model({ fetched: true, address: [AT, AT.replace("small", "large")] }))(dir); }],
+  ["an address of weights in prose, which fetches nothing", write("site/README.md", `The weights come from ${AT}.\n`)],
+]) { const f = run(change, nothing); ok(f.length === 0, `passes ${what}`, f.join("\n")); }
+for (const [what, change, why] of [
+  ["a file that fetches weights from an address no model entry names", fetching(AT), /load\.js fetches a model's weights from https:\/\/models\.example\.org.*no entry of "kind": "model".*names that address/u],
+  ["one that takes them at a branch's newest, named or not", (dir) => { fetching(NEWEST_AT)(dir); entry(model({ fetched: true, address: NEWEST_AT }))(dir); }, /a branch's newest, never one exact version/u],
+  ['an "address" that is no address', entry(model({ fetched: true, address: ["", 7] })), /"address" is not an address/u],
+]) { const f = run(change, nothing); ok(f.some((m) => why.test(m)) && mended(asOutput(f)), `fails on ${what}, each failure saying its mend`, f.join("\n") || "(it passed)"); }
+{
+  const f = run(nothing, fetching(AT));
+  ok(f.length === 0 && f.reports.some((r) => /fetches a model's weights from .*stood so at the pull request's base/u.test(r)), "reports an address that stood so at the base, and passes", f.join("\n") || f.reports.join("\n"));
+}
+{
+  const f = run(fetching(AT));
+  ok(f.length === 0 && f.reports.some((r) => /fetches a model's weights from .*no base to read it against/u.test(r)), "reports an address where there is no base, and passes", f.join("\n") || f.reports.join("\n"));
 }
 
 done();

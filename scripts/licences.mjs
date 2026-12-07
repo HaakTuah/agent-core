@@ -143,7 +143,7 @@ export function floorList() {
 
 /**
  * The two lists by what reaches users, each widened for what is named as data or assets (CC-BY) or fonts (OFL), never
- * across: `allowedFor(name, shipped, kind)`, where `kind` ("data", "asset", "font") is an audit entry's, and a package
+ * across: `allowedFor(name, shipped, kind)`, where `kind` ("data", "asset", "model", "font") is an audit entry's, and a package
  * counts as data or a font only when the config names it. `tools` is the tools' list, for the dependency review, and
  * `toolOk(expression)` whether an expression passes it as the list check reads one;
  * `never`, what no list and no yes takes in.
@@ -167,7 +167,8 @@ export function policy(config = {}) {
   return {
     allowedFor: (name, isShipped = true, kind = undefined) => {
       const set = isShipped ? sets.shipped : sets.tools;
-      if (kind === "data" || kind === "asset" || (kind === undefined && data.has(name))) return set.data;
+      // (a model's weights count among data and assets, as rule 10 says, whatever their file's extension: #485)
+      if (kind === "data" || kind === "asset" || kind === "model" || (kind === undefined && data.has(name))) return set.data;
       if (kind === "font" || (kind === undefined && fonts.has(name))) return set.font;
       return set.any;
     },

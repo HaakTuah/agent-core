@@ -4,6 +4,8 @@
 // fetches when it runs ("fetched": true): each names its exact "version", its "publisher" and the "digest" its weights
 // are checked against (SHA-256 or SHA-512, as hex, "sha256:" or "sha512:" before it or not), never "the newest"; one
 // that ships or is fetched is held to the list for what ships, an agent's tools' "agentTools" being the form it follows.
+// Where a file of the project writes out the address its weights are fetched from, the entry names it as "address" (one,
+// or a list), which licence-scan.mjs holds: never at a branch's newest.
 // licences.mjs holds each entry to it; licence-scan.mjs, that a tracked file of weights, known by its name, is covered
 // by such an entry. Weights a user brings are no entry: the product ships and fetches none. Node's own modules only.
 import { own } from "./own-mend.mjs";
@@ -11,7 +13,14 @@ import { own } from "./own-mend.mjs";
 export const MODEL = "model";
 // A file of weights by its name, in the forms the common runtimes load (ONNX, GGUF and GGML, safetensors, TensorFlow
 // Lite, Core ML, PyTorch, Keras, Caffe); one in another form is a binary file, which the scan holds to an entry already.
-export const WEIGHTS = /\.(onnx|ort|gguf|ggml|safetensors|tflite|mlmodel|pt|pth|ckpt|keras|caffemodel)$/iu;
+const EXTENSIONS = "onnx|ort|gguf|ggml|safetensors|tflite|mlmodel|pt|pth|ckpt|keras|caffemodel";
+export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
+// An address of weights written out in a file, as a fetch names it: http(s), its path ending in one of those forms.
+export const WEIGHTS_ADDRESS = new RegExp(`\\bhttps?://[^\\s"'\`<>()]+?\\.(?:${EXTENSIONS})(?=$|[?#\\s"'\`<>()])`, "giu");
+// An address that takes weights at a branch's newest (Hugging Face's resolve/main and the like), never one version.
+export const NEWEST = /\/(?:resolve|raw|blob)\/(?:main|master|head)\//iu;
+/** The addresses an entry of kind "model" says the product fetches its weights from ("address": one, or a list). */
+export const addressesOf = (e) => (e?.kind === MODEL ? [e.address].flat().filter((a) => typeof a === "string" && a.trim() !== "").map((a) => a.trim()) : []);
 const DIGEST = /^(?:sha256:)?[0-9a-f]{64}$|^(?:sha512:)?[0-9a-f]{128}$/iu;
 // (a version that is no one version: a word for the newest, a range or a wildcard)
 const LOOSE = /^(?:latest|newest|main|master|head|stable|current|next|any)$|[*^~<>|]|^x$|\.x\b|\s/iu;
@@ -26,6 +35,8 @@ export function modelFaults(audit, e) {
   const at = `${audit}: ${e.name}`;
   if (e.kind !== MODEL) return e.fetched === undefined ? [] : [own`${at}: "fetched" is said only of a model's weights. Mend: write "kind": "model" on it where it is one, or take "fetched" out`];
   const faults = [];
+  if (e.address !== undefined && addressesOf(e).length !== [e.address].flat().length) faults.push(own`${at}: "address" is not an address, nor a list of them. Mend: write the address the product fetches these weights from, or a list of them, else take it out`);
+  for (const a of addressesOf(e)) if (NEWEST.test(a)) faults.push(own`${at}: its address ${a} takes the weights at a branch's newest, never one exact version (floor rule 7). Mend: write the publisher's revision, a commit, in place of the branch`);
   if (e.fetched !== undefined && typeof e.fetched !== "boolean") faults.push(own`${at}: "fetched" is not true or false. Mend: write "fetched": true where the product fetches these weights when it runs, else take it out`);
   if (typeof e.version !== "string" || !e.version.trim() || LOOSE.test(e.version.trim())) faults.push(own`${at}: a model's weights name one exact version, never "the newest" nor a range (floor rule 7). Mend: write the exact version, or the publisher's revision, as "version"`);
   if (typeof e.publisher !== "string" || !e.publisher.trim()) faults.push(own`${at}: a model's weights name their publisher (floor rule 7). Mend: write who publishes them as "publisher"`);

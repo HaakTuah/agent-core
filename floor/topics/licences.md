@@ -9,6 +9,7 @@ security review: the kinds `licence`, `update`, `dependency` and `security-revie
   Unlicense, Zlib, BlueOak-1.0.0, Python-2.0, PostgreSQL, BSL-1.0, ICU, Unicode-3.0, Unicode-DFS-2016, CC-BY-3.0 and
   CC-BY-4.0 (for data and assets), OFL-1.1 (for fonts), or the public domain; never copyleft (GPL, LGPL, AGPL, MPL,
   MS-PL, EPL, CDDL, CC-BY-SA).
+  - A model's weights count among data and assets: CC-BY-3.0 and CC-BY-4.0 hold for them as for a data set.
   - What a project already shipped under MS-PL when it took this rule is reported, not failed.
 - Its notices are kept in a third-party notices file that ships.
 - Tools that only run, nothing of which ships, may carry any licence the Open Source Initiative approves; a tool's code
