@@ -1974,6 +1974,21 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ["gh api repos/o/r/git/commits/$(git rev-parse HEAD)", /^Quote the substitution/u], ["git commit -qm x && $(which python3) x.py", /^Run the command the shell builds in a command of its own/u],
     ["gh api -H \"$(x)\" repos/o/r/issues -f title=x", /option's value literally/u]].filter(([c, mend]) => !mend.test(unreadOf(c)?.mend ?? ""));
   ok(!mends.length, "each kind of what the class rule refuses that a builder meets most names its own mend", mends.map(([c]) => `no mend of its own: ${c}`).join(" | "));
+  // (the host reached through one entry: its address given to any program but gh or git, alone or beside a commit or a
+  // push, reading or writing, escaped, set for a later program, handed on by xargs or in a text a program runs, is
+  // refused with its mend; gh and git given it, and a program that only prints, reads or tests, go through)
+  const entered = ["curl -X PUT https://api.github.com/repos/o/r/contents/a -d @b", "git commit -qm x && curl -X PUT https://api.github.com/repos/o/r/contents/a -d @b",
+    "curl -s https://api.github.com/repos/o/r/pulls/1", "wget -q -O- --method=PUT --body-data=x https://API.GITHUB.COM/repos/o/r/contents/a",
+    "curl --data-binary @p https://github.com/o/r.git/git-receive-pack", "curl -X POST https://uploads.github.com/repos/o/r/releases/1/assets -T f",
+    "curl -X PUT https://api%2Egithub.com/repos/o/r/contents/a -d @b", "curl -X POST https://ghe.example.invalid/api/v3/repos/o/r/git/blobs -d @b",
+    "python3 -c 'import urllib.request as u; u.urlopen(u.Request(\"https://api.github.com/repos/o/r/contents/a\", data=b\"{}\", method=\"PUT\"))'",
+    "U=https://api.github.com/repos/o/r/contents/a; curl -X PUT \"$U\" -d @b", "env curl -X PATCH https://api.github.com/repos/o/r/pulls/1 -d @b",
+    "echo https://api.github.com/repos/o/r/contents/a | xargs curl -X PUT -d @b", "echo 'curl -X PUT https://api.github.com/repos/o/r/contents/a -d @b' | sh"]
+    .filter(c => !/^Reach the host's API through `gh api`|in a command of its own/u.test(unreadOf(c)?.mend ?? ""));
+  const through = ["gh api https://api.github.com/repos/o/r/pulls/1", "gh api repos/o/r/issues -f body=\"see https://api.github.com/x\"", "grep -rn api.github.com scripts",
+    "echo https://api.github.com/repos/o/r", "git remote -v && git push -u origin claude/x", "curl -s https://example.invalid/x", "ls | xargs wc -l"].filter(c => unreadOf(c));
+  ok(!entered.length && !through.length, "the host's address given to a program other than gh or git is refused, with its mend, however given; gh, git and a program that only prints or reads go through",
+    [...entered.map(c => `not refused: ${c}`), ...through.map(c => `refused: ${c}`)].join(" | "));
   // (the hook as a whole: its refusal names the mend; an editor's setting before a step that opens none, and a push in a
   // field's text, go through; a setting that follows submodules, given in any spelling, is read where a submodule has a
   // hook)

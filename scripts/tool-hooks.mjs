@@ -1018,20 +1018,37 @@ const routeCommits = (rest, kept, route, roles = apiRoles(rest), read = routeOf(
 const SPLIT_WORD = "a word the shell may split";
 const HOST_RUN_MEND = "Run the gh call in a command of its own, its words written out, not in another program's text.";
 const BUILT_MEND = "Run the command the shell builds in a command of its own, and the push, the commit or the write to the host in another, with literal words.";
+// (the host is reached through one entry the hook reads: gh for its API, git for a push. Its address (the API's, its
+// uploads', or the service a push talks to), percent-escapes read, given to any other program, a client of the web or
+// a language's, reading or writing, or set where a later program may take it, is refused, save a program that only
+// prints, reads or tests (PLAIN); and a program that runs text the hook does not read, in a command naming that
+// address, is refused too)
+const HOST_ADDRESS = /(?<![\w-])(?:api|uploads)\.github\.com(?![\w-])|git-receive-pack|\/api\/(?:v3|graphql|uploads)(?![\w-])/iu;
+const namesHost = x => {
+  let r = x;
+  for (let n = 0; n < 4 && /%[\da-f]{2}/iu.test(r); n++) try { r = decodeURIComponent(r); } catch { break; }
+  return HOST_ADDRESS.test(x) || HOST_ADDRESS.test(r);
+};
+const HOST_ENTRY = "the host's address given to a program other than gh or git, whose call the hook does not read";
+const HOST_ENTRY_MEND = "Reach the host's API through `gh api`, its words written out, and push with git; give the host's address to no other program.";
+const ENTRIES = new Set(["gh", "git"]);
+const entersHost = (words, p) => !(p.at >= 0 && (ENTRIES.has(progName(words[p.at].lit ?? "")) || PLAIN.has(words[p.at].lit ?? "")))
+  && words.some(w => namesHost(w.lit ?? w.pre));
 export function unreadOf(text) {
   const st = scanOf(text), found = { unread: [], hosted: false, gh: false };
-  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(text);
+  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(text), address = namesHost(text);
   if (st.unsure !== null) found.unread.push({ kind: "text", why: st.unsure });
   const written = writtenOf(st.cmds);
   for (const cmd of st.cmds) stepRead(cmd, found, written);
   const why = found.unread.find(u => u.kind === "self") ?? found.unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host))
-    ?? found.unread.find(u => push || (u.kind === "runs" && RUN_HOST.test(u.text ?? text)));
-  if (why) return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : HOST_RUN_MEND, hosted: false };
+    ?? found.unread.find(u => push || (u.kind === "runs" && (address || RUN_HOST.test(u.text ?? text))));
+  if (why) return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : address ? HOST_ENTRY_MEND : HOST_RUN_MEND, hosted: false };
   if (found.hosted) return { why: "hosted", hosted: true };
   return null;
 }
 function stepRead(cmd, found, written) {
   const { words } = cmd, p = programOf(words);
+  if (entersHost(words, p)) found.unread.push({ kind: "self", why: HOST_ENTRY, mend: HOST_ENTRY_MEND });
   if (p.unread) return found.unread.push({ kind: "word", why: p.unread });
   if (p.runs) return found.unread.push({ kind: "runs", why: p.runs });
   if (p.at < 0) return;
@@ -1058,7 +1075,9 @@ function xargsRead(cmd, at, found, written) {
   if (opts.at >= words.length) return;
   const swap = opts.replace, given = words.slice(opts.at).map(w => swap !== null && (w.lit === null || w.lit.includes(swap)) ? FED_WORD : w);
   const run = [...given, ...(swap === null ? [FED_WORD] : [])], p = programOf(run);
-  if (progName(run[p.at]?.lit ?? "") === "git" && !READ_GIT.has(gitOf(run, p.at).sub)) found.unread.push({ kind: "word", why: "a git that `xargs` gives its words" });
+  const fedTo = progName(run[p.at]?.lit ?? "");
+  if (fedTo === "git") { if (!READ_GIT.has(gitOf(run, p.at).sub)) found.unread.push({ kind: "word", why: "a git that `xargs` gives its words" }); }
+  else if (fedTo !== "gh" && !PLAIN.has(fedTo)) found.unread.push({ kind: "word", why: "a program `xargs` gives words the hook does not read", mend: "Give the program its words written out, not through `xargs`, in a command of its own." });
   stepRead({ ...cmd, words: run }, found, written);
 }
 // (where xargs's options end, and the replace string one names: `-I`, `-J`, `-i` or `--replace`, `{}` where none is
