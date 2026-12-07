@@ -54,6 +54,18 @@ it gives the owner the text to carry. It does not mean it gives orders of its ow
 sessions a posted record proves no more than the message, since each posts under the owner's account, and costs a round
 trip. Held in part by `adviser-orders`.
 
+**It carries three yeses of the owner's, logged first** (#2242). By default a yes the owner gives the adviser counts
+as the owner's own where the adviser passes it on, for three steps alone: spending money, up to an amount the owner
+names for that task; a push or another step that cannot be undone, named; a session's tools run with their permission
+checks off, in a container set apart for that task. Before it sends one, it writes it on its hand-off issue in its own
+words, never quoting the owner: the date, the task, the step and its limit; its message names that entry. A session
+takes it only from the adviser session that issue names, as the host stamps the sender, and within the entry alone;
+anything beyond waits for the owner, in that session. Where its tool limits what such a message can start
+(`tools/claude-auto-mode.md`), it goes by its tool; where that stops a step, the owner answers there, and its report
+says so. It does not mean it reaches anything else floor rule 4 keeps from a message. Reason: the adviser already
+filters what reaches the owner's sessions, and sending the owner into each to confirm a step already agreed costs the
+owner's time and holds the work, as release 9's trial did on 7 December 2026. Held by nothing yet.
+
 **It starts orchestrators, on the owner's word, and nothing else** (floor rule 8). By default the adviser starts no
 session for a project's work. Where the owner says so in that conversation, each time the owner starts the work on a
 queue, not at each hand-over (`tasks/ways.md`), it starts that project's orchestrator, and only where its lease says

@@ -13,5 +13,8 @@ Rules cited: the floor's.
 - **Lower stakes:** a slowdown or crash confined to one user's own session, from input only that user chose, is Low;
   from input someone else shaped, it is not.
 - **The ways in:** the workflows (rule 2); dependencies and actions (rules 2, 7, 10, 15 and 17); outsiders' text
-  reaching an agent (rule 4), above all one holding sign-ins (rule 18); the project's own inputs (rule 5); in a team,
-  the account of any person the host lets write, whose words the agents follow (rule 4).
+  reaching an agent (rule 4), above all one holding sign-ins (rule 18); a message from the adviser carrying the owner's
+  yes for money, a step that cannot be undone or a run without permission checks (rule 4), where an adviser tricked by
+  text it read could relay a yes never given, held by the log it writes first, the sender the host stamps and the limit
+  each yes carries; the project's own inputs (rule 5); in a team, the account of any person the host lets write, whose
+  words the agents follow (rule 4).
