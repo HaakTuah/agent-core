@@ -5,7 +5,7 @@
 //
 //   node tests/agent-tools-copilot-antigravity-test.mjs
 import fs from "node:fs";
-import { READERS } from "../scripts/agent-tools-configured.mjs";
+import * as configured from "../scripts/agent-tools-configured.mjs";
 import { run, project, listing, pr, asserting } from "../scripts/agent-tools-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
@@ -15,6 +15,8 @@ const own = name => ({ kind: "hook", name, publisher: "this project" });
 
 // ---- each tool of staged-tools.json has its reader (#593, point 1) ----
 {
+  // (read from the module whole, so a copy without the table fails this case and runs the rest)
+  const READERS = configured.READERS ?? {};
   const staged = JSON.parse(fs.readFileSync(new URL("../scripts/staged-tools.json", import.meta.url), "utf8")).tools;
   ok(JSON.stringify(Object.keys(READERS).sort()) === JSON.stringify([...staged].sort()) && Object.values(READERS).every(r => typeof r === "function"), "each tool the staged cases run in has a reader of what it configures, and no other", JSON.stringify(Object.keys(READERS)));
 }
