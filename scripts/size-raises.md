@@ -67,7 +67,8 @@ The adviser's and the orchestrator's, raised one step each on 7 December 2026 fo
 owner's, logged first" in `roles/adviser.md`, with its exception in floor rule 4 and its clause in "One yes covers a
 whole job": a fresh leanness check read both starts whole and found 55 bytes of sure room, both in `roles/adviser.md`
 ("in its own words" in the new rule, which floor rule 4's "The owner's word" covers, and the list of an ordinary
-order's kinds, which floor rule 4 gives), both made, with 32 more in "It keeps its cache warm" (", never on the owner's
-computer,", which floor rule 8 covers for a wake of the adviser's own making), made, and none in the orchestrator's,
-for 1,333 over in the adviser's start once the rule was first written, shortened by its builder to fit, and 184 in the
+order's kinds, which floor rule 4 gives), both made, with 32 more it called borderline in "It keeps its cache warm"
+(", never on the owner's computer,", which floor rule 8 covers for a wake of the adviser's own making, its doubt being
+a wake the owner asks for, which that rule's is not), made by the builder, and none in the orchestrator's, for 1,333
+over in the adviser's start once the rule was first written, shortened by its builder to fit, and 184 in the
 orchestrator's.
