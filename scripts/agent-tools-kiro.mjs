@@ -7,7 +7,7 @@ import { own } from "./own-mend.mjs";
 // November 2026): each JSON file directly under .kiro/hooks, { "version", "hooks": [ { "name", "trigger", "matcher",
 // "action": { "type", "command" }, "timeout", "confirm" } ] }, a command hook named by its trigger, matcher and command,
 // as "Kiro Stop: <command>"; and the tool servers of .kiro/settings/mcp.json's "mcpServers", as "Kiro <name>".
-export function readKiro(state, json, files) {
+export function readKiro(state, { json, files }) {
   for (const name of files(".kiro/hooks").filter(n => n.endsWith(".json")).sort()) {
     const file = `.kiro/hooks/${name}`, hooks = json(file)?.hooks;
     // (and a "hooks" that is no list is refused as the wrong shape, as the readers of Claude Code's files refuse theirs)

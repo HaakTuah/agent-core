@@ -110,13 +110,15 @@ function belowDir(root, rev, p) {
   return l.dirs.has(p) ? entriesBelow(l, p) : null;
 }
 // The tools' files this check reads, and their folders, as each tool names them.
-export const TOOL_FILES = [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".kiro/settings/mcp.json", ".codex/hooks.json", ".codex/config.toml"];
-const TOOL_FOLDERS = [...SKILL_FOLDERS.map(d => `${d}/`), ".claude/agents/", ".claude/commands/", ".kiro/hooks/"];
+export const TOOL_FILES = [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".kiro/settings/mcp.json", ".codex/hooks.json", ".codex/config.toml", ".github/copilot/settings.json", ".github/copilot/settings.local.json", ".github/mcp.json", ".agents/hooks.json"];
+const TOOL_FOLDERS = [...SKILL_FOLDERS.map(d => `${d}/`), ".claude/agents/", ".claude/commands/", ".kiro/hooks/", ".github/hooks/"];
+// (the folders of hook files a tool reads each JSON file directly under: Kiro's and Copilot's)
+const HOOK_DIRS = [".kiro/hooks", ".github/hooks"];
 const skillFolder = d => SKILL_FOLDERS.includes(d.replace(/\/$/u, ""));
 // Each step on the way to a tool's file or folder (.codex, .kiro/settings, .claude/skills and the files themselves).
 const WAYS = new Set([...TOOL_FILES, ...TOOL_FOLDERS.map(d => d.slice(0, -1))].flatMap(f => f.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/"))));
 // Each path of `paths`, or step on its way, a folder or a link among them, that names one of those in another case, and
-// each hook file of Kiro's whose ".json" is, and each skill's SKILL.md, as [the path, the name the check reads]: a file
+// each hook file of Kiro's or Copilot's whose ".json" is, and each skill's SKILL.md, as [the path, the name the check reads]: a file
 // system that ignores case gives the tool what this check passes by.
 function misnamed(paths) {
   const out = new Map();
@@ -126,7 +128,7 @@ function misnamed(paths) {
       const step = parts.slice(0, i).join("/"), low = fold(step);
       if (WAYS.has(low) && step !== low) { out.set(step, low); break; }
     }
-    if (path.posix.dirname(at) === ".kiro/hooks" && /\.json$/iu.test(at) && !at.endsWith(".json")) out.set(at, at.replace(/\.json$/iu, ".json"));
+    if (HOOK_DIRS.includes(path.posix.dirname(at)) && /\.json$/iu.test(at) && !at.endsWith(".json")) out.set(at, at.replace(/\.json$/iu, ".json"));
     if (/^\.claude\/(?:agents|commands)\//u.test(at) && /\.md$/iu.test(at) && !at.endsWith(".md")) out.set(at, at.replace(/\.md$/iu, ".md"));
     if (parts.length === 4 && skillFolder(parts.slice(0, 2).join("/")) && fold(parts[3]) === "skill.md" && parts[3] !== "SKILL.md") out.set(at, `${parts.slice(0, 3).join("/")}/SKILL.md`);
   }
@@ -153,7 +155,7 @@ function through(at, want, holds, names, typeOf, below = () => null) {
   // (each entry by what it holds, a file's text or what else stands there, so one added, taken out or changed is seen)
   const text = (name, a) => [`${name}\0${a}\0${holds(a)}`];
   const files = TOOL_FILES.filter(under).flatMap(f => found(at, f.slice(want.length)).flatMap(a => text(f, a)));
-  // (of a tool folder's entries, only what the tool reads there: a hook file of Kiro's, a skill's SKILL.md, and the
+  // (of a tool folder's entries, only what the tool reads there: a hook file of Kiro's or Copilot's, a skill's SKILL.md, and the
   // skill's folder itself where it is neither a file nor a folder, by what stands there, a link's target or a
   // submodule's commit)
   const folders = TOOL_FOLDERS.filter(d => under(d.slice(0, -1))).flatMap(d => found(at, d.slice(want.length, -1)).flatMap(dir => typeOf(dir) !== "tree" ? text(d, dir) : names(dir).sort().flatMap(n => {
@@ -164,7 +166,7 @@ function through(at, want, holds, names, typeOf, below = () => null) {
     // (of a skill, all its folder holds, which a tool may read or run as the skill's, its SKILL.md, a Codex skill's
     // agents/openai.yaml or what a plug-in's folder loads: agent-tools-skills.mjs)
     const skill = p => (typeOf(p) === "tree" ? below(p) ?? [...found(p, "SKILL.md")] : typeOf(p) === "blob" ? [] : [p]);
-    const reads = d === ".kiro/hooks/" ? (/\.json$/iu.test(n) ? [`${dir}/${n}`] : []) : !skillFolder(d) ? md(`${dir}/${n}`) : skill(`${dir}/${n}`);
+    const reads = HOOK_DIRS.includes(d.slice(0, -1)) ? (/\.json$/iu.test(n) ? [`${dir}/${n}`] : []) : !skillFolder(d) ? md(`${dir}/${n}`) : skill(`${dir}/${n}`);
     return reads.flatMap(a => text(`${d}${n}`, a));
   })));
   return [at, holds(at), ...files, ...folders, ...[...stops].sort().flatMap(a => text("on the way", a)), ...[...plain].sort().map(a => `a file on the way\0${a}`)].join("\0\0");
@@ -174,7 +176,7 @@ function through(at, want, holds, names, typeOf, below = () => null) {
 // checkout is followed as the rest of the check follows it.
 const MD_DIR = /^\.claude\/(?:agents|commands)\//u;
 const SKILLS_AT = `(?:${SKILL_FOLDERS.map(d => d.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&")).join("|")})`;
-export const READS = new RegExp(`^(?:\\.kiro/hooks/[^/]+\\.json|\\.claude/(?:agents|commands)/(?:[^/]+/)*[^/]+\\.md|${SKILLS_AT}/[^/]+/skill\\.md)$`, "u"), SKILL_DIR = new RegExp(`^${SKILLS_AT}/[^/]+$`, "u");
+export const READS = new RegExp(`^(?:\\.(?:kiro|github)/hooks/[^/]+\\.json|\\.claude/(?:agents|commands)/(?:[^/]+/)*[^/]+\\.md|${SKILLS_AT}/[^/]+/skill\\.md)$`, "u"), SKILL_DIR = new RegExp(`^${SKILLS_AT}/[^/]+$`, "u");
 // What agent-tools-skills.mjs reads below a skill's folder beside its SKILL.md, folded: a Codex skill's agents/openai.yaml
 // (or .yml), and, of a skill's folder that holds a .claude-plugin (PLUGIN_AT, the skill's folder its first group), all
 // that folder holds, so a link the base held is read for them where the pull request changes what stands behind it
