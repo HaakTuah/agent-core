@@ -1021,9 +1021,10 @@ const BUILT_MEND = "Run the command the shell builds in a command of its own, an
 // (the host is reached through one entry the hook reads: gh for its API, git for a push. Its address (the API's, its
 // uploads', or the service a push talks to), percent-escapes read, given to any other program, a client of the web or
 // a language's, reading or writing, or set where a later program may take it, is refused, save a program that only
-// prints, reads or tests (PLAIN); and a program that runs text the hook does not read, in a command naming that
-// address, is refused too)
-const HOST_ADDRESS = /(?<![\w-])(?:api|uploads)\.github\.com(?![\w-])|git-receive-pack|\/api\/(?:v3|graphql|uploads)(?![\w-])/iu;
+// prints, reads, tests or searches (NAMES_ONLY), by its name wherever it lies; and a program that runs text the hook
+// does not read, in a command naming that address, is refused too. A server's API path counts as the host's only in an
+// address, after a host that is not the machine's own: a folder or a local service of that path is none)
+const HOST_ADDRESS = /(?<![\w-])(?:api|uploads)\.github\.com(?![\w-])|git-receive-pack|(?:\/\/(?:[^\s/@]*@)?(?!(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1\])(?![\w.-]))[\w.-]+|(?<![\w./:-])(?!localhost\.?(?![\w-]))(?:[\w-]+\.)+[\w-]+)(?::\d+)?\/api\/(?:v3|graphql|uploads)(?![\w-])/iu;
 const namesHost = x => {
   let r = x;
   for (let n = 0; n < 4 && /%[\da-f]{2}/iu.test(r); n++) try { r = decodeURIComponent(r); } catch { break; }
@@ -1031,8 +1032,8 @@ const namesHost = x => {
 };
 const HOST_ENTRY = "the host's address given to a program other than gh or git, whose call the hook does not read";
 const HOST_ENTRY_MEND = "Reach the host's API through `gh api`, its words written out, and push with git; give the host's address to no other program.";
-const ENTRIES = new Set(["gh", "git"]);
-const entersHost = (words, p) => !(p.at >= 0 && (ENTRIES.has(progName(words[p.at].lit ?? "")) || PLAIN.has(words[p.at].lit ?? "")))
+const ENTRIES = new Set(["gh", "git"]), NAMES_ONLY = new Set([...PLAIN, "rg"]);
+const entersHost = (words, p) => !(p.at >= 0 && (ENTRIES.has(progName(words[p.at].lit ?? "")) || NAMES_ONLY.has(progName(words[p.at].lit ?? ""))))
   && words.some(w => namesHost(w.lit ?? w.pre));
 export function unreadOf(text) {
   const st = scanOf(text), found = { unread: [], hosted: false, gh: false };
@@ -1087,7 +1088,7 @@ function xargsRead(cmd, at, found, written) {
   const run = [...given, ...(swap === null ? [FED_WORD] : [])], p = programOf(run);
   const fedTo = progName(run[p.at]?.lit ?? "");
   if (fedTo === "git") { if (!READ_GIT.has(gitOf(run, p.at).sub)) found.unread.push({ kind: "word", why: "a git that `xargs` gives its words" }); }
-  else if (fedTo !== "gh" && !PLAIN.has(fedTo)) found.unread.push({ kind: "word", why: "a program `xargs` gives words the hook does not read", mend: "Give the program its words written out, not through `xargs`, in a command of its own." });
+  else if (fedTo !== "gh" && !NAMES_ONLY.has(fedTo)) found.unread.push({ kind: "word", why: "a program `xargs` gives words the hook does not read", mend: "Give the program its words written out, not through `xargs`, in a command of its own." });
   stepRead({ ...cmd, words: run }, found, written);
 }
 // (where xargs's options end, and the replace string one names: `-I`, `-J`, `-i` or `--replace`, `{}` where none is
