@@ -17,14 +17,14 @@ the trial's container and is not published.
 
 | File | What it is |
 |---|---|
-| `wave1-state.md` | The runner session's state at the stop, in its revised text: sha256 `f0b78093ccb2da52d95a03dddf3fbe7e97c5ac58f5d25b73efe2b27c17c03b10`, 40,561 bytes, as sent and checked. It replaces the first text (`bf9752c45f07088dba954f7f0a4d606c50ca26b832b263b55d3a96cb3e8a2d6c`, in this branch's first commit). It gives each line's state, each judged line's ranking with its blind key, measure 3's counts per build, each build's cost, misses, reads beyond the host and commit subjects, the spend by mark, the 17 sessions paused mid-step, and each bundle's sum, start, base, commit count and judged count. |
+| `wave1-state.md` | The runner session's state at the stop, in its revised text (sha256 `f0b78093ccb2da52d95a03dddf3fbe7e97c5ac58f5d25b73efe2b27c17c03b10`, 40,561 bytes, as sent and checked), and below it a section the builder added on 7 December, "Since the stop: wave 2": now sha256 `7b083ab56b8f389e87f4c5a88044d4bf4ab3bdb1eb2f05e4b48d6af080c32b6c`, 42,231 bytes. It replaces the first text (`bf9752c45f07088dba954f7f0a4d606c50ca26b832b263b55d3a96cb3e8a2d6c`, in this branch's first commit). It gives each line's state, each judged line's ranking with its blind key, measure 3's counts per build, each build's cost, misses, reads beyond the host and commit subjects, the spend by mark, the 17 sessions paused mid-step, and each bundle's sum, start, base, commit count and judged count. |
 | `briefs/` | The briefs each copy was given (`--brief` takes the file byte for byte), which existed only in the trial's container: `line-<issue>.md` for 25 lines, `replay-2123.md`, `replay-2139.md`, and `briefs.sha256` over them. They came as one tar (`--sort=name`, owner 0, fixed mtime) of 143,360 bytes, sha256 `002191eaf9686eee9603417b9d3c30870342bf95a32b819c4ce023ec73307e46`, checked here with every file's sum. The briefs for lines 663, 679, 707, 739 and 1431 were not in it. The runner recovered them from the `brief.md` its copies hold, the same file in 2 or 3 copies of each line, and sent them as a second tar (30,720 bytes, sha256 `f1f19a8ba54862e4a507f25559fdba6c5bd92d976f7836a5e66d79a0e938d473`) with `briefs2.sha256` over them. All 27 briefs quote public issue text only. |
 | `builder-notes.md` | The builder's running notes over wave 1: the readings taken (and who agreed them), the runner's faults and their mends, the routes the builds took out of the container, and the spend at each check. |
 | `1758-draft-pr.md` | The full draft description for line 1758's route, which is held (see below). Its commit is on `trial/692-1758-route`. |
 | `runner/` | The runner's 37 scripts, which existed only in the trial's container: the build launcher, judge preparation and run, the review pipeline, reports and counters, and the `.txt` lists of copies the launchers read. They are unpacked from the tar the runner sent: sha256 `34f9d6af9d37f19cf2d1c65a6c0e8e9db660b817e4e0023b25feedc26e65cdc7`, made with `--sort=name`, owner 0 and a fixed mtime. Their paths are under `/tmp/trial`, as in the trial's container. |
 | `addendum-485-650.md` | The results of A-485, C-650 and D-650, which were still running at the stop, and the judging of lines 485 and 650 once they had ended: each final's sum, cost and commits, each line's rank and winner, and the spend at 12:03Z. |
 
-`wave1-state.md` is not edited, so that its sum holds. Here is what it leaves out, or what has moved on since:
+The runner's text in `wave1-state.md` is not edited, so that its first sum still holds for everything above the added section. Here is what it leaves out, or what has moved on since:
 - **Its sections "The start commits (not on GitHub)" and "README: resuming on another account"** were written before the
   start patches were left unsent, so no `start-<commit>.patch` is on `trial/692-wave1-builds`. Remake a start
   instead as "Remaking a start" says below. The runner also corrected one point: brief.md and replay.json sit in a copy
@@ -159,7 +159,7 @@ and stored; it was applied here on cb794a4d (3 commits). 650-C's snapshot had no
 - **Judged:** 308, 485, 593, 636, 650, 685, 812, 1326, 1391, 1758 and 1970, plus the replays r2123 and r2139.
   - 485 and 650 were judged after the stop, once their last builds had ended; see the addendum.
   - 1283 has A, B and C built; D was stopped by the order.
-- **Unstarted (31 builds):**
+- **Unstarted at the stop (31 builds; wave 2 runs them from 19:30Z on 7 December, line 679 without its A: see `wave1-state.md`, "Since the stop"):**
   - four each for lines 663, 679, 707, 1064, 1161, 1431 and 1625;
   - three for 739 (its A exists only as a noise pair);
   - D for 1283.

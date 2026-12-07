@@ -460,3 +460,21 @@ so each is kept as a patch onto the main commit under it. A bundle applies on it
   round on the build's copy if anything blocks (adding commits only), then a second reviewer session.
 - The runner's own scripts (launcher, judge and review pipelines, counters) were in its container; they are sent
   separately if the orchestrator asks.
+
+## Since the stop: wave 2 (7 December 2026)
+
+Added by the builder session after the stop, on the orchestrator's word; everything above stands as the runner wrote it.
+- **The go.** The owner gave the go to the orchestrator in person at about 19:20Z. Its order: the winners' pull
+  requests (B-485, B-650, B-593), the owner's account read, replay-decide with seed 692, wave 1's record pull request,
+  then the unstarted builds, within the phase's $1,700 stop. The state is pushed after each build and each judgement.
+- **31 builds, not 32: line 679 is read as 739 is.** The line above lists four each for seven lines, three for 739 and
+  one for 1283, which is 32, against its own count of 31. Line 679, like 739, already holds builds of setup A from
+  before wave 1 (679-A and 679-A2 on `trial/692-wave1-builds`). So its A stands, and wave 2 builds B, C and D only. The
+  orchestrator gave this reading at 19:36Z. A-679 had started at 19:30:30Z; it was paused, then stopped at 19:34:35Z
+  before any result, and is booked at $0. Line 679 is judged with that A (`copies/A-line-679`).
+- **Wave 2** began at 19:30Z: the same starts, briefs and cutoff (2026-12-06T00:30:00Z), at most 8 builds at once, each
+  capped at $40, and no build started once booked spend passes $1,380. Order: 663, 679, 707, 1064, 1161, 1431, 1625,
+  then 739's B, C and D, then 1283's D. Booked before it: $720.66.
+- **Its reviews** run as wave 1's did: round 1, a fix round where anything blocks, round 2, each on a full tree. They
+  write to `/tmp/trial/reviews-w2/`, so `reviews/` stays as wave 1 left it.
+- **Lines 485 and 650** ended and were judged after the stop: see `addendum-485-650.md`.
