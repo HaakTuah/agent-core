@@ -179,7 +179,10 @@ ok(usual.helper === kit.PreToolUse[0].hooks[0].command && usual.stop === kit.Sto
   for (const f of CALLED) {
     const text = fs.readFileSync(path.join(workflows, f), "utf8");
     // (the daily look's jobs run on a schedule alone)
-    const on = /schedule/.test(/^ {4}if: .*$/mu.exec(text)?.[0] ?? "") ? { ...github, event_name: "schedule" } : github;
+    // (the preview's job runs on the build's workflow_run alone, for a pull request of the project's own)
+    const ifLine = /^ {4}if: (?:>-\n(?: {6}.*\n)+|.*\n)/mu.exec(text)?.[0] ?? "";
+    const on = /schedule/.test(ifLine) ? { ...github, event_name: "schedule" } : /workflow_run/.test(ifLine)
+      ? { ...github, event_name: "workflow_run", event: { ...github.event, workflow_run: { event: "pull_request", conclusion: "success", head_repository: { full_name: github.repository } } } } : github;
     const job = dir => runWorkflow(text, { inputs: inputsOf(text), github: on, base: env, temp: tmp, workspace: () => dir, uses: { "actions/checkout": () => {}, "actions/setup-node": () => {} }, until: "core-at" })[0];
     const ran = job(usual), stopped = job(unfetched);
     const step = r => r.steps.find(x => /Where the core's copy stands/.test(x.name)) ?? { passed: false, out: "no such step" };

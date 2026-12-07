@@ -3,11 +3,17 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { scratchDir } from "./scratch-core.mjs";
 
-// The workflows a project calls whose first step reads where the core's copy stands.
-export const CALLED = ["copies.yml", "core-moved.yml", "licences.yml", "look.yml", "nuget.yml", "pr-description.yml", "signatures.yml", "versions.yml"];
+// The workflows a project calls (`on: workflow_call`, core.yml apart, which the tests name themselves) that run a file of the core's copy, read from the
+// workflows themselves (#2235): each must read where the copy stands, as core.yml does, and none runs a fixed path.
+const WORKFLOWS = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
+export const CALLED = fs.readdirSync(WORKFLOWS).filter(f => f !== "core.yml" && /\.ya?ml$/u.test(f)).filter(f => {
+  const text = fs.readFileSync(path.join(WORKFLOWS, f), "utf8");
+  return /^ {2}workflow_call:/mu.test(text) && /^[^#\n]*(\bcore\/scripts\/|CORE_AT)/mu.test(text);
+}).sort();
 export const A = "a".repeat(40);
 export const copied = (at = "core/") => `# Core manifest\n\nCore: ${CORE} at ${A}, copied whole under ${at} (never edited here).\n`;
 export const carried = (lib = "lib/", at = "lib/core/") => `# Core manifest\n\nCore: ${CORE}, carried by ${lib} under ${at} (never edited here).\nFloor copy: floor-copy/\n`;
