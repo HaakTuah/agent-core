@@ -1,0 +1,357 @@
+From 30241ba612ae9260bd28dfbd51c6bb4edc2bb772 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 19:43:39 +0000
+Subject: [PATCH] The npm lock-file readers refuse a lockfileVersion newer than
+ 3 (#663)
+
+Floor topic input's "A reader refuses a version it does not know" asks a
+reader of a versioned input to refuse a number newer than it knows. npm's
+lock-file readers asked only for "packages", so a version 4 file holding
+that field was read as if it were version 3.
+
+scripts/npm-lock.mjs holds the check (npmLockUnknown, NPM_LOCK_NEWEST = 3).
+A "lockfileVersion" above 3, or one that is no whole number, is refused
+with a line that says what is wrong and "Mend:", and nothing of the file
+is read. One with no version, or an older one, is left to the reader as
+before. The readers that call it: exact-versions.mjs (check),
+licence-installed.mjs (lockIn), licences.mjs (lockfilePackages),
+lookup.mjs (npmPackages, and held.mjs and the lookup step through it),
+licence-scan.mjs (the packages a page's script may be named by),
+week-wait.mjs (the core's own locks; a base lock it cannot read counts
+as holding nothing), and toolchain.mjs (the trial's npm lock).
+packages.mjs already asked for version 3 exactly. mutation-tools.mjs's
+lockHolds only asks whether a tool's entry stands, and the checks above
+refuse the same file in the same pull request, so it is left as it was.
+
+"Nothing locks a project": no npm release writes a version above 3, so no
+project holds one before it syncs, and no baseline is kept. A project
+whose npm comes to write a newer one sees the check fail on the pull
+request that brings it. The mend names that change (write the file at
+version 3 with --lockfile-version 3, or take the npm change back) and the
+step that gets the core to read the newer version (file it to the core as
+an issue, "Reporting to the core").
+
+The hostile tests try version 4, a huge number and a string:
+tests/hostile-build-files-test.mjs for exact-versions and the licence
+check, and tests/hostile-packages-test.mjs for the installed licences,
+the lookup and the licence scan. Each new case fails without the check.
+SECURITY.md, rule 5, names npm's lock file version 3 among the limits of
+both inputs, and drops the note that the number was not read yet.
+
+Next: reviews (security and code: scripts and SECURITY.md are protected
+files), then mark ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0118T4FGvKvs7uN4ogts9cYP
+---
+ SECURITY.md                        |  8 ++++----
+ scripts/exact-versions.mjs         |  3 +++
+ scripts/licence-installed.mjs      |  3 +++
+ scripts/licence-scan.mjs           | 12 ++++++++++--
+ scripts/licences.mjs               |  4 +++-
+ scripts/lookup.mjs                 |  4 +++-
+ scripts/npm-lock.mjs               | 23 +++++++++++++++++++++++
+ scripts/toolchain.mjs              |  3 +++
+ scripts/week-wait.mjs              | 16 ++++++++++------
+ tests/hostile-build-files-test.mjs |  5 +++++
+ tests/hostile-packages-test.mjs    | 13 ++++++++++++-
+ 11 files changed, 79 insertions(+), 15 deletions(-)
+ create mode 100644 scripts/npm-lock.mjs
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 488d4afd..6b76aae0 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -227,8 +227,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      reader, a hostile file of the longest text read costing both readers, head and base, no more than five times (and 0.3 s) the
+      time of the same file with no break, and each file that holds one named at a sync; where a base's breaks, read so, leave
+      it no YAML to the package for their sake alone (such as a break inside a single-quoted string whose next line is under-indented), what it held behind them cannot be told, and
+-     what the changed file then shows is noted, not failed (a base no YAML for another reason is read as it stands); in the core's own run each fails), and NuGet's lock file version 2, a newer refused (npm's
+-     lock file's number is not read yet: #663); hostile tests: `tests/hostile-build-files-test.mjs`, for the
++     what the changed file then shows is noted, not failed (a base no YAML for another reason is read as it stands); in the core's own run each fails), NuGet's lock file version 2 and
++     npm's lock file version 3 (`scripts/npm-lock.mjs`), a newer refused; hostile tests: `tests/hostile-build-files-test.mjs`, for the
+      reader of where the tests run `tests/runners-test.mjs`, and for the owner's settings `tests/owner-settings-test.mjs`
+      (the file missing, a link, on no fetched default branch or in the working tree alone, the core too) and `tests/review-caller-test.mjs` (no YAML, a call of another repository's or in another case, a root that does not hold the core or is not plain, jobs as a list, no call of the core's, an input read only at its run, a
+      condition on the call, a job needed with none, no pull request among its triggers or only some, GitHub's own types, no comment trigger, no right to write statuses, a call granted less than it asks, a job needed that is not there, a call of another's, a concurrency, an input not defined or not of its type, a secret passed, a runner on a call, jobs needing each other or themselves, a job not a call, a key not the kit's, a job named as GitHub refuses, a comment on the line, each in a public repository and a private one; its
+@@ -240,8 +240,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      fails whole where pip or uv could read it otherwise, and fails a hash a line names, of a new package or on a line the
+      pull request adds or changes, that PyPI lists for none of that release's files) and its lookup again of what a project holds (`scripts/held.mjs`, through the
+      lookup's readers of npm's and NuGet's lock files); Node itself is checked against its SHA-256 by `scripts/node.sh`, and the code scan's wheel by
+-     its own, which pip checks against `.packages/requirements.txt` (`scripts/install.mjs pypi`); limits: 16 MB of a
+-     NuGet package's manifest, 100 pages of NuGet's registry, 20 lookups on GitHub in a run, 30 s for an answer (60 s
++     its own, which pip checks against `.packages/requirements.txt` (`scripts/install.mjs pypi`); limits: npm's lock file
++     version 3 (`scripts/npm-lock.mjs`), a newer refused, 16 MB of a NuGet package's manifest, 100 pages of NuGet's registry, 20 lookups on GitHub in a run, 30 s for an answer (60 s
+      for a NuGet package), 120 s for the whole look again; hostile tests: `tests/hostile-packages-test.mjs`, for the
+      requirements file `tests/lookup-pypi-test.mjs` and `tests/lookup-pypi-read-test.mjs`, and for the scan `tests/code-scan-test.mjs`.
+    - the code a pull request adds or alters, and its description's lines "Scan false alarm:" and "Scan unread:": read
+diff --git a/scripts/exact-versions.mjs b/scripts/exact-versions.mjs
+index 171dd8d9..dc61da1b 100644
+--- a/scripts/exact-versions.mjs
++++ b/scripts/exact-versions.mjs
+@@ -17,6 +17,7 @@ import { join, posix, resolve } from "node:path";
+ import { inProject, logged, loggedCause, noSignInWhole, parseBounded, quotedAlone } from "./guards.mjs";
+ import { guard } from "./mend.mjs";
+ import { MIB, readOwn } from "./own-read.mjs";
++import { npmLockUnknown } from "./npm-lock.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ 
+ // (a lock file, and a package list it names, read up to the 64 MB the licence check reads of a file: SECURITY.md)
+@@ -123,6 +124,8 @@ export function check(lockfile, read) {
+   const problems = [];
+   let lock;
+   try { lock = parseBounded(read(lockfile)); } catch (e) { return [ownMend`${lockfile}: cannot be read as JSON (${loggedCause(e.message)}). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`]; }
++  const unknown = npmLockUnknown(lock, lockfile);
++  if (unknown) return [unknown];
+   const packages = lock?.packages;
+   if (packages === null || typeof packages !== "object" || Array.isArray(packages)) return [ownMend`${lockfile}: holds no "packages" (lockfileVersion 2 or later is needed). Mend: write the lock file anew with npm 7 or later, never by hand: its install, given --package-lock-only`];
+   const root = posix.dirname(lockfile);
+diff --git a/scripts/licence-installed.mjs b/scripts/licence-installed.mjs
+index 0499a150..f98230d6 100644
+--- a/scripts/licence-installed.mjs
++++ b/scripts/licence-installed.mjs
+@@ -22,6 +22,7 @@ import { join } from "node:path";
+ import { DEEPEST, leadsOut, parseBounded, quotedAlone } from "./guards.mjs";
+ import { lockInstalled, lockPathOk, lockRead, workspacesIn } from "./licences.mjs";
+ import { guard } from "./mend.mjs";
++import { npmLockUnknown } from "./npm-lock.mjs";
+ import { MIB, readOwn } from "./own-read.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ 
+@@ -150,6 +151,8 @@ function lockIn(dir) {
+   let lock;
+   // (a lock file read up to the 64 MB the licence check reads of one: SECURITY.md)
+   try { lock = parseBounded(readOwn(join(dir, name), { root: dir, bound: 64 * MIB })); } catch { throw new Error(ownMend`cannot read ${name} as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
++  const unknown = npmLockUnknown(lock, name);
++  if (unknown) throw new Error(unknown);
+   if (!lock || typeof lock.packages !== "object" || !lock.packages || Array.isArray(lock.packages)) throw new Error(ownMend`${name} has no "packages" (npm's lockfile version 2 or 3). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only, with npm 7 or later`);
+   return { name, lock };
+ }
+diff --git a/scripts/licence-scan.mjs b/scripts/licence-scan.mjs
+index 1cca4cfb..42e7b5f4 100644
+--- a/scripts/licence-scan.mjs
++++ b/scripts/licence-scan.mjs
+@@ -49,6 +49,7 @@ import { wrapperFetches } from "./licence-wrappers.mjs";
+ import { cdnScripts, has, named } from "./licence-cdn.mjs";
+ import { executable } from "./licence-pages.mjs";
+ import { copyAmong, underCopy } from "./core-path.mjs";
++import { npmLockUnknown } from "./npm-lock.mjs";
+ import { MIB, ownText, readOwn } from "./own-read.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { gitExec } from "./git-entry.mjs";
+@@ -74,6 +75,13 @@ export const LOCKFILE = /(^|\/)(package-lock|npm-shrinkwrap)\.json$/iu;
+ const EXACT_CASE = new RegExp(LOCKFILE.source, "u");
+ // (a file, a lock file among them, read up to the 64 MB the licence check reads of one: SECURITY.md)
+ const FILE_MAX = 64 * MIB;
++// (a parsed lock file's "packages", or none where its "lockfileVersion" is newer than the core knows: that is failed,
++// with its mend, where `fail` is given, and nothing of the file is read, #663)
++function known(lock, name, fail) {
++  const unknown = npmLockUnknown(lock, name);
++  if (unknown) { fail?.(unknown); return {}; }
++  return lock?.packages ?? {};
++}
+ /** A tracked file's text, a link's that of the file it leads to, read as the link's own, where that lies inside the
+  *  project; a link that leads out of it, or nowhere, or a file past FILE_MAX, is not read and fails, since what it holds
+  *  cannot be audited. */
+@@ -110,7 +118,7 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base =
+ 
+   for (const key of ["served", "tools", "skip"]) for (const p of settings[key] ?? []) if (p !== "" && !tracked.some((f) => holds(p, f))) fail(ownMend`the config's "scan.${key}": ${p} names no tracked file. Mend: correct the path, a folder ending in "/", or take it out`);
+   for (const e of entries) entryFaults(c, e);
+-  c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: parseBounded(readOwn(join(root, l), { root, bound: FILE_MAX })).packages ?? {} }));
++  c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: known(parseBounded(readOwn(join(root, l), { root, bound: FILE_MAX })), l, fail) }));
+   for (const f of files) scanned(c, f);
+   return { failures, reports, scanned: files.length };
+ }
+@@ -280,7 +288,7 @@ function cdnNamed(c, f, text) {
+   const missing = cdnScripts(text).filter((p) => !has(locks, p));
+   if (!missing.length) return;
+   const was = c.base ? atBase(c, f) : null;
+-  const before = was === null ? null : named((c.baseLockfiles?.length ? c.baseLockfiles : c.lockfiles).map((l) => { try { return parseBounded(atBase(c, l) ?? "{}").packages ?? {}; } catch { return {}; } }));
++  const before = was === null ? null : named((c.baseLockfiles?.length ? c.baseLockfiles : c.lockfiles).map((l) => { try { return known(parseBounded(atBase(c, l) ?? "{}"), l); } catch { return {}; } }));
+   const old = was === null ? [] : cdnScripts(was).filter((p) => !has(before, p));
+   for (const p of missing) {
+     const said = `${f}: it loads ${p.name}@${p.version} from a content network, and no lock file names it at that version, so nothing watches it for a vulnerability and no update proposal reaches it (floor rule 15)`;
+diff --git a/scripts/licences.mjs b/scripts/licences.mjs
+index 01f65225..dfdb309d 100644
+--- a/scripts/licences.mjs
++++ b/scripts/licences.mjs
+@@ -49,6 +49,7 @@ import { shapeFaults } from "./schemas.mjs";
+ import { projectAt } from "./core-path.mjs";
+ import { coreText, ownText as ownFile, readOwn } from "./own-read.mjs";
+ import { guard } from "./mend.mjs";
++import { npmLockUnknown } from "./npm-lock.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { gitExec } from "./git-entry.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+@@ -546,7 +547,8 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
+     const f = posix.join(base, p), t = text(f);
+     try { return parseBounded(t); } catch (e) { throw new Error(ownMend`${f} cannot be read as JSON (${e.message}). Mend: ${posix.basename(p) === "package.json" ? "correct it to JSON, then write" : "write"} the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
+   };
+-  const lock = read(posix.basename(lockPath));
++  const lock = read(posix.basename(lockPath)), unknown = npmLockUnknown(lock, lockPath);
++  if (unknown) throw new Error(unknown);
+   if (!lock.packages || typeof lock.packages !== "object" || Array.isArray(lock.packages)) throw new Error(ownMend`${lockPath} has no "packages" (npm's lockfile version 2 or 3). Mend: write it anew with npm, version 7 or later: its install, given --package-lock-only`);
+   const odd = Object.entries(lock.packages).find(([path, entry]) => !lockPathOk(path) || !entry || typeof entry !== "object" || Array.isArray(entry));
+   if (odd) throw new Error(ownMend`${lockPath} holds an entry at ${quotedAlone(odd[0]).slice(0, 200)} that is not written as npm writes one. Mend: write it anew with npm, never by hand: its install, given --package-lock-only`);
+diff --git a/scripts/lookup.mjs b/scripts/lookup.mjs
+index e6c78da7..4b781b6c 100644
+--- a/scripts/lookup.mjs
++++ b/scripts/lookup.mjs
+@@ -35,6 +35,7 @@ import { lockPackages, nugetConfig } from "./nuget.mjs";
+ import { pypiGraphed, pypiHashes, pypiPackages, pypiRegistry, pypiRequires } from "./lookup-pypi.mjs";
+ import { reach } from "./reach.mjs";
+ import { copyAside, projectAt } from "./core-path.mjs";
++import { npmLockUnknown } from "./npm-lock.mjs";
+ import { MIB, readOwn } from "./own-read.mjs";
+ import { asShown, guard, saysMend } from "./mend.mjs";
+ import { guardProcess } from "./revision.mjs";
+@@ -66,7 +67,8 @@ function parsed(text, lockPath) {
+ 
+ /** The packages of an npm lock file's text that npm's registry gives: each { name, version, path, direct, brings }. */
+ export function npmPackages(text, lockPath) {
+-  const lock = parsed(text, lockPath), packages = lock?.packages;
++  const lock = parsed(text, lockPath), packages = lock?.packages, unknown = npmLockUnknown(lock, lockPath);
++  if (unknown) throw new Error(unknown);
+   if (!packages || typeof packages !== "object" || Array.isArray(packages)) throw new Error(ownMend`${lockPath} holds no "packages". Mend: write it anew with npm, version 7 or later: its install, given --package-lock-only`);
+   const own = new Set(Object.keys(packages).filter((p) => !lockInstalled(p)));
+   // (what the project's own packages ask for, their development dependencies too, it names itself; what an installed
+diff --git a/scripts/npm-lock.mjs b/scripts/npm-lock.mjs
+new file mode 100644
+index 00000000..84e213be
+--- /dev/null
++++ b/scripts/npm-lock.mjs
+@@ -0,0 +1,23 @@
++// npm's lock file (package-lock.json, npm-shrinkwrap.json) read only at a version its readers know (#663; floor topic
++// input, "A reader refuses a version it does not know"): a "lockfileVersion" newer than NPM_LOCK_NEWEST, or one that is
++// no whole number, is refused, and its reader uses nothing of the file. One with none, or an older one, is left to the
++// reader, which asks for "packages" of npm's version 2 or later as it did. Read by exact-versions.mjs, licences.mjs,
++// licence-installed.mjs, licence-scan.mjs, lookup.mjs (and held.mjs through it), week-wait.mjs and toolchain.mjs.
++// Node's own modules alone, so any script imports it with no cycle.
++//
++//   import { npmLockUnknown } from "./npm-lock.mjs";
++//   const fault = npmLockUnknown(lock, "package-lock.json"); if (fault) return [fault];
++import { own } from "./own-mend.mjs";
++
++// The newest version of npm's lock file the core reads, as npm 7 and later write it (SECURITY.md, rule 5, its limits).
++export const NPM_LOCK_NEWEST = 3;
++
++// The failure, with its mend, for a parsed lock file `lock` named `name` whose "lockfileVersion" the core does not know;
++// null where it knows it or none is given. The version is shown only as a number the core wrote back, never as the
++// file's own text; `lead` (as "FAIL ") opens the line where its reader prints it alone.
++export function npmLockUnknown(lock, name, lead = "") {
++  const v = lock !== null && typeof lock === "object" && !Array.isArray(lock) ? lock.lockfileVersion : undefined;
++  if (v === undefined || (Number.isSafeInteger(v) && v <= NPM_LOCK_NEWEST)) return null;
++  const said = Number.isSafeInteger(v) ? `npm's lock file version ${v}, newer than the ${NPM_LOCK_NEWEST} the core reads` : `a "lockfileVersion" that is no whole number npm writes`;
++  return own`${lead}${name}: ${said}, so nothing of it is read. Mend: write it anew at version ${NPM_LOCK_NEWEST}, never by hand: npm's install, given --package-lock-only --lockfile-version ${NPM_LOCK_NEWEST}, with npm 7 or later, or take back this pull request's change to an npm that writes a newer one; for the core to read the newer version, file that to the core as an issue ("Reporting to the core" in its README)`;
++}
+diff --git a/scripts/toolchain.mjs b/scripts/toolchain.mjs
+index 61d9eaa8..9c88d404 100644
+--- a/scripts/toolchain.mjs
++++ b/scripts/toolchain.mjs
+@@ -30,6 +30,7 @@ import os from "node:os";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { liesOutside, parseBounded } from "./guards.mjs";
++import { NPM_LOCK_NEWEST, npmLockUnknown } from "./npm-lock.mjs";
+ import { NPM_KEYLESS, before, npmIgnores } from "./npm-reads.mjs";
+ import { MIB, inputText, ownText, readOwn } from "./own-read.mjs";
+ import { started } from "./started.mjs";
+@@ -216,6 +217,8 @@ export function npmLocked(folder = NPM_LOCK) {
+   };
+   let list, lock;
+   try { [list, lock] = [read("package.json"), read("package-lock.json")]; } catch (e) { return { wrong: `its lock file could not be read: ${e.message}` }; }
++  // (a lock file newer than the core reads: nothing of it used, #663)
++  if (npmLockUnknown(lock, "package-lock.json")) return { wrong: `its lock file's "lockfileVersion" is not one the core reads (npm's ${NPM_LOCK_NEWEST} at most)` };
+   const deps = Object.entries(list?.dependencies ?? {});
+   if (deps.length !== 1 || Object.keys(list).some(k => /dependencies$/iu.test(k) && k !== "dependencies")) return { wrong: "its package list names not exactly one package, in its dependencies alone" };
+   const [[name, wanted]] = deps;
+diff --git a/scripts/week-wait.mjs b/scripts/week-wait.mjs
+index 08a0f7f4..863f9bb5 100644
+--- a/scripts/week-wait.mjs
++++ b/scripts/week-wait.mjs
+@@ -19,6 +19,7 @@ import { LOCKFILE } from "./licence-scan.mjs";
+ import { fetched } from "./lookup.mjs";
+ import { ENTRY_FIELDS } from "./packages.mjs";
+ import { guard } from "./mend.mjs";
++import { npmLockUnknown } from "./npm-lock.mjs";
+ import { MIB, coreText } from "./own-read.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { gitExec } from "./git-entry.mjs";
+@@ -122,19 +123,22 @@ if (guard(import.meta.url)) {
+     process.exit(1);
+   }
+   const base = Object.create(null);
+-  for (const f of locks) try { for (const [k, e] of Object.entries(JSON.parse(gitExec(["show", `${process.env.PACKAGES_BASE || "HEAD^1"}:${f}`], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })).packages ?? {})) (base[k] ??= []).push(e); } catch { /* (no such lock file at the base: its entries are new) */ }
++  // (a base lock whose "lockfileVersion" is newer than the core reads holds nothing read: its entries count as new, #663)
++  const held = lock => (npmLockUnknown(lock, "") ? {} : lock?.packages ?? {});
++  for (const f of locks) try { for (const [k, e] of Object.entries(held(JSON.parse(gitExec(["show", `${process.env.PACKAGES_BASE || "HEAD^1"}:${f}`], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }))))) (base[k] ??= []).push(e); } catch { /* (no such lock file at the base: its entries are new) */ }
+   // (the day the week is counted to, handed in: the run's own date, or PACKAGES_TODAY's; nothing else reads the clock)
+   const today = Date.parse(process.env.PACKAGES_TODAY || new Date().toISOString());
+   const young = [];
++  let refused = false;
+   for (const f of locks) {
+-    const { packages } = json(f) ?? {};
++    const lock = json(f), unknown = npmLockUnknown(lock, f, "FAIL "), { packages } = lock ?? {};
++    // (a lock whose "lockfileVersion" is newer than the core reads: failed on a line of its own, none of it read, #663)
++    if (unknown) { console.log(unknown); refused = true; continue; }
+     // (a lock of an older form, with no "packages", would read as holding none: npm's version 2 or 3 alone is read)
+     if (!packages || typeof packages !== "object" || Array.isArray(packages)) { young.push(`${f}: no "packages" of npm's lock form, version 2 or 3, so none of its entries could be read`); continue; }
+     young.push(...await tooYoung(packages, base, name => fetched(`https://registry.npmjs.org/${name.replaceAll("/", "%2f")}`), today));
+   }
+-  if (young.length) {
+-    console.log(failure(young));
+-    process.exit(1);
+-  }
++  if (young.length) console.log(failure(young));
++  if (young.length || refused) process.exit(1);
+   console.log(`ok   each package the change brings or updates in the ${locks.length} lock files git tracks (${locks.join(", ")}) is a week old or more by the registry's date (floor rule 7)`);
+ }
+diff --git a/tests/hostile-build-files-test.mjs b/tests/hostile-build-files-test.mjs
+index 0f159e3e..6decbfb5 100644
+--- a/tests/hostile-build-files-test.mjs
++++ b/tests/hostile-build-files-test.mjs
+@@ -201,6 +201,11 @@ const tool = (e) => listed({ agentTools: [{ kind: "plugin", name: "p", publisher
+   const nv = nuLock({ version: 1, dependencies: { net9: { ...nuEntry("M", { resolved: "99999999999999999999.0.0" }).dependencies.net9, ...nuEntry("N", { resolved: "-1", requested: "[-1]" }).dependencies.net9 } } });
+   ok(said(nv.failures) && !nv.packages.some((p) => p.version === "-1"), "NuGet's lock reader takes no version below nought, and fails one the project does not ask for exactly");
+   ok([3, -1, 1e308, "1"].every((v) => said(nuLock({ version: v, dependencies: {} }).failures)), "a NuGet lock file of a version it does not know, a large or negative number among them, is refused with its mend");
++  // (npm's lock file of a version the core does not know, #663: refused whole, its ranges and licences never read)
++  const npmLock = (v) => ({ lockfileVersion: v, packages: { "": {}, "node_modules/moss-a": { version: "1.0.0", license: "Moss-1.0" } } });
++  ok([4, 1e308, "3", 3.5].every((v) => { const r = exactOn(npmLock(v), { dependencies: { "moss-a": "^1.0.0" } }); return r.length === 1 && said(r) && /lock file version|"lockfileVersion"/u.test(r[0]) && !/\^1\.0\.0/u.test(r[0]); }), "exact-versions refuses npm's lock file of version 4, or one no whole number, with its mend, and reads no range of it");
++  ok([4, "4"].every((v) => throwsMended(() => licences(fresh({ "package-lock.json": JSON.stringify(npmLock(v)), "package.json": "{}" })))), "the licence check refuses npm's lock file of version 4 whole, with its mend, and reads no licence of it");
++  ok(exactOn(npmLock(3), { dependencies: { "moss-a": "1.0.0" } }).length === 0 && exactOn(npmLock(2), { dependencies: { "moss-a": "1.0.0" } }).length === 0, "npm's lock file of version 3 or 2 is read as before");
+   ok(said(tool({ version: "99999999999999999999.0.0" }).problems) && said(tool({ version: "-1" }).problems), "an agentTools version out of range is no exact version, with its mend");
+ }
+ 
+diff --git a/tests/hostile-packages-test.mjs b/tests/hostile-packages-test.mjs
+index 8dabb491..534e7153 100644
+--- a/tests/hostile-packages-test.mjs
++++ b/tests/hostile-packages-test.mjs
+@@ -22,7 +22,7 @@ import { licenceOk } from "../scripts/licences.mjs";
+ import { quick, said, scratch } from "../scripts/hostile.mjs";
+ import { manifestLicence } from "../scripts/nuget.mjs";
+ import { contentHash, fetchAll, named, nuspecOf } from "../scripts/nuget-fetch.mjs";
+-import { lookUp, npmFacts, repository } from "../scripts/lookup.mjs";
++import { lookUp, npmFacts, npmPackages, repository } from "../scripts/lookup.mjs";
+ 
+ let failed = 0;
+ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
+@@ -131,6 +131,17 @@ const scanned = (files) => {
+ // ---- a number out of range ----
+ {
+   ok(["99999999999999999999.0.0", "-1", "1.0.0.0.0", "Infinity"].every((v) => { const f = one({ version: v, license: "MIT" }).failures; return f.length === 1 && said(f); }), "a package whose own version is out of range, where the lock says 1.0.0, fails with its mend");
++  // (npm's lock file of a version the core does not know, #663: refused whole, nothing of it read)
++  const newer = (v) => JSON.stringify({ lockfileVersion: v, packages: { "": {}, "node_modules/moss-a": { version: "1.0.0", license: "MIT" } } });
++  const refused = (fn) => { try { fn(); return false; } catch (e) { return said([e.message]) && /lock file version|"lockfileVersion"/u.test(e.message); } };
++  ok([4, 1e308, "3"].every((v) => refused(() => installed(fresh({ "package-lock.json": newer(v), "node_modules/moss-a/package.json": JSON.stringify({ version: "1.0.0", license: "MIT" }) }), LINUX))), "the installed licences refuse npm's lock file of version 4, or one no whole number, with its mend, and read no package");
++  ok([4, "4"].every((v) => refused(() => npmPackages(newer(v), "package-lock.json"))) && npmPackages(newer(3), "package-lock.json").length === 1, "the lookup refuses npm's lock file of version 4 with its mend, and names no package of it to ask the registry of; version 3 is read");
++  {
++    const dir = fresh({ "package-lock.json": newer(4), "package.json": "{}" });
++    for (const a of [["init", "-q"], ["add", "-A"]]) execFileSync("git", a, { cwd: dir, stdio: "ignore" });
++    const r = scan({ served: [] }, dir, [], "audit.json", ["package-lock.json"]);
++    ok(r.failures.some((f) => /lock file version 4/u.test(f)) && said(r.failures.filter((f) => /lock file version 4/u.test(f))), "the licence scan refuses npm's lock file of version 4, with its mend, and takes none of its packages as named");
++  }
+   const zipped = zip([["Moss.A.nuspec", nuspec("MIT")]]);
+   zipped.writeUInt16LE(0xffff, zipped.length - 12);
+   ok(throws(() => nuspecOf(zipped)) && refusedFetch(await fetch(zipped)), "a zip that counts more entries than it holds is refused with its mend, not a raw error");
+-- 
+2.43.0
+
