@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { TEMPLATES } from "../scripts/kit-files.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
-import { holds } from "../scripts/workflow-run.mjs";
+import { evaluate, holds } from "../scripts/workflow-run.mjs";
 import { draftHoles, foreignBreaks, foreignBroken, keysTwice, lines, readable, reads, unlinked, unparsed, unreadied } from "../scripts/workflows.mjs";
 import { Unread } from "../scripts/workflow-calls.mjs";
 import { readyOnlyHolds } from "../scripts/step-checks-ready.mjs";
@@ -562,6 +562,17 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   ok(firsts.length === 1 && /github\.event_name == 'pull_request'/u.test(String(firsts[0].if)) && /matrix\.parts == '[^']+'/u.test(String(firsts[0].if)) && firsts[0].env?.SELECT_BASE === "HEAD^1" && firsts[0]["timeout-minutes"] > 5 && firsts[0]["timeout-minutes"] < 15
     && !("shell" in firsts[0]) && startAt > tests.jobs.suites.steps.indexOf(firsts[0]),
     "the core runs each test file a pull request adds or changes on its base, in a step of its own on pull requests, in one job, with the network cut off, a limit of its own past the runs' budget and short of the job's, before the suites' time mark (#1109)", JSON.stringify(firsts));
+  // (the job that runs that step on a pull request has the step's own limit added to the limit it has on a push, where
+  // the step does not run, so the step never takes the suites' time: a change that makes the whole part run, with tests
+  // slow on the base, ran past 15 minutes with the step's 5 in it; #2219)
+  const bare = e => String(e).replace(/^\$\{\{|\}\}$/gu, "");
+  const jobs = event => evaluate(bare(tests.jobs.suites.strategy.matrix.include), { github: { event_name: event }, inputs: { only: "" }, needs: { pick: { outputs: { suites: "[]" } } } });
+  const cap = (matrix, event) => evaluate(bare(tests.jobs.suites["timeout-minutes"]), { matrix, github: { event_name: event } });
+  const runsFirst = jobs("pull_request").filter(matrix => firsts.length === 1 && holds(bare(firsts[0].if), { matrix, github: { event_name: "pull_request" }, runner: { os: matrix.os === "windows-latest" ? "Windows" : "Linux" } }));
+  ok(runsFirst.length === 1 && jobs("push").some(m => JSON.stringify(m) === JSON.stringify(runsFirst[0]))
+    && runsFirst.every(m => cap(m, "pull_request") >= cap(m, "push") + firsts[0]["timeout-minutes"]),
+    "the job that runs the base's step on a pull request has that step's limit added to the limit it has on a push, so the step never takes the suites' time (#2219)",
+    JSON.stringify(runsFirst.map(m => ({ ...m, pr: cap(m, "pull_request"), push: cap(m, "push"), step: firsts[0]["timeout-minutes"] }))));
   // (the archive the tests' set-up fetches for the personal-terms check's tests is the one that check pins: its version and
   // the SHA-256 of its Linux x64 archive, written in both, so a new pin there fails here until the script follows)
   const pinned = fs.readFileSync(path.join(wfDir, "personal-terms.yml"), "utf8").match(/version=(\S+) exe=[\s\S]*?Linux\/x86_64\) file=linux_x64\.tar\.gz archive=([0-9a-f]{64}) /u);
