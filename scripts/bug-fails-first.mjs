@@ -5,7 +5,8 @@
 // origin/main; in a checkout of a pull request's merge, the merge's first parent), and at least one must fail there.
 // Save one bug: where the pull request changes nothing but test files and its description holds the line "No test:",
 // that bug is not run, and it says so: the code they test is the base's, so none could fail there for want of the
-// change, as with a bug in the tests themselves, whose run that line records (#2205). A test seen to pass on the code it was written to mend may not test the bug at all. The same is asked where it closes
+// change, as with a bug in the tests themselves, whose run that line records (#2205). A test seen to pass on the code it was
+// written to mend may not test the bug at all. The same is asked where it closes
 // a feature's issue whose "Done when" (its current text's, or, where that has none in the form, the description's, as
 // done-when.mjs reads them) names, after "Proof:", a test (a test written first and seen to fail): that proof is read
 // against the run (tasks/done-when.md, "An entry says how done will be judged"; #1109).
