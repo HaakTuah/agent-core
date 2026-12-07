@@ -6,7 +6,7 @@ import { copyAt } from "./workflow-calls.mjs";
 import { licenceConfig } from "./check-configs.mjs";
 import { releaseAge, WAIT } from "./licences.mjs";
 import { addressFaults, audits, codeOf, covers, pinFault, pinRead, unauditedIn } from "./licence-scan.mjs";
-import { MODEL, WEIGHTS, modelFaults } from "./licence-models.mjs";
+import { MODEL, WEIGHTS, coversWeights, modelFaults } from "./licence-models.mjs";
 import { npmPackages, offRegistry } from "./lookup.mjs";
 import { shown } from "./step-checks.mjs";
 
@@ -68,9 +68,9 @@ export function fetchesHeld(p) {
   return held.length ? `Each fetches by a fetcher the licence check's scan cannot read (pip, git, dotnet and the like), which no entry of \`${shown(config.audit)}\` audits: name each in the "files" of the entry of what it fetches, adding the entry, with its licence, where there is none, in a pull request of its own: ${held.slice(0, 20).map(f => `\`${shown(f)}\``).join(", ")}${held.length > 20 ? `, and ${held.length - 20} more, which the licence check prints` : ""}.` : null;
 }
 
-// The files of a model's weights the scan reads that no entry of kind "model" covers, and each such entry that lacks its
-// version, publisher or digest (licence-models.mjs; #485): the licence check reports the first where a pull request's
-// base held it so, and fails the second.
+// The files of a model's weights the scan reads that no entry of kind "model", nor the owner's own, covers, and each
+// such entry of kind "model" that lacks its version, publisher or digest (licence-models.mjs; #485): the licence check
+// reports the first where a pull request's base held it so, and fails the second.
 // Each address of a model's weights a file the scan reads writes out that the scan would fail or report, as its own
 // reader says (licence-scan.mjs's addressFaults; #485).
 function addressAsks(p, config, read) {
@@ -81,7 +81,7 @@ export function weightsHeld(p) {
   const config = jsonAt(p, licenceConfig(p)), read = config && scanOf(p, config);
   if (!read) return null;
   const models = read.entries.filter(e => e.kind === MODEL);
-  const asks = [...read.files.filter(f => WEIGHTS.test(f) && !models.some(e => covers(e, f))).map(f => `\`${shown(f)}\` holds a model's weights that no entry of "kind": "${MODEL}" covers`),
+  const asks = [...read.files.filter(f => WEIGHTS.test(f) && !read.entries.some(e => coversWeights(e) && covers(e, f))).map(f => `\`${shown(f)}\` holds a model's weights that no entry of "kind": "${MODEL}", nor the owner's own, covers`),
     ...models.flatMap(e => modelFaults(config.audit, e).map(m => shown(m))), ...addressAsks(p, config, read)];
   return asks.length ? `Each of a model's weights is named in \`${shown(config.audit)}\` by an entry of "kind": "${MODEL}" with its "version", "publisher" and "digest" (the weights' SHA-256), in "files" where the project tracks them, "fetched": true where the product fetches them when it runs, with the "address" a file writes out for them, at the publisher's revision; write or mend each in a pull request of its own: ${asks.slice(0, 20).join("; ")}${asks.length > 20 ? `; and ${asks.length - 20} more, which the licence check prints` : ""}.` : null;
 }

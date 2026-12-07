@@ -66,6 +66,11 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
   const f = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), asData);
   ok(f.some((m) => /moss\.gguf holds a model's weights, and no entry of "kind": "model"/u.test(m)) && mended(asOutput(f)), "fails on weights changed in place at a path the base held without an entry of kind model, saying its mend", f.join("\n") || "(it passed)");
 }
+{
+  // (weights the owner made carry the owner's terms alone, as rule 10 keeps the owner's own work)
+  const f = run((dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ name: "Moss, the owner's", kind: "own", licence: "LicenseRef-Owner", ships: true, files: [WEIGHTS] })(dir); }, nothing);
+  ok(f.length === 0, "passes weights a pull request adds that the owner's own entry covers, under the owner's terms", f.join("\n"));
+}
 
 // (an address of weights a file writes out: named as the "address" of an entry of kind model, never a branch's newest)
 const AT = "https://models.example.org/mossgrip/moss-small-1.2.0.gguf", NEWEST_AT = "https://huggingface.co/mossgrip/moss-small/resolve/main/model.onnx";
@@ -98,11 +103,17 @@ for (const [what, change, why] of [
   const f = run(json("audit.json", (j) => { j.entries = j.entries.filter((e) => e.kind !== "model"); }), (dir) => { fetching(AT)(dir); entry(model({ fetched: true, address: AT }))(dir); });
   ok(f.some((m) => /load\.js fetches a model's weights from .*names that address/u.test(m)) && mended(asOutput(f)), "fails where a pull request takes away the entry that named an address the product still fetches", f.join("\n") || "(it passed)");
 }
+{
+  // (an address is read whole at the base too: one a pull request cuts its query from is another, which may serve other weights)
+  const f = run(fetching(AT), fetching(`${AT}?version=1.2.0`));
+  ok(f.some((m) => /load\.js fetches a model's weights from https:\/\/models\.example\.org\/mossgrip\/moss-small-1\.2\.0\.gguf, and no entry/u.test(m)) && mended(asOutput(f)), "fails on an address the base wrote only with a query the pull request cuts, saying its mend", f.join("\n") || "(it passed)");
+}
 
 // (the reader of addresses: marks around an address, and a hostile text read in time linear in its length)
 ok(JSON.stringify(weightsAddresses(`curl -LO ${AT}; x && curl ${AT.replace("small", "large")}&& echo [${AT}?v=1&w=2, y] (see ${AT}).`)) === JSON.stringify([AT, AT.replace("small", "large"), `${AT}?v=1&w=2`])
   && weightsAddresses("https://example.org/notes.txt https://example.org/a.gguf.txt").length === 0,
   "an address ends at a blank, a bracket or a command's mark, its query kept, its sentence's last marks left off; a path in another form is none");
 ok(quick(() => weightsAddresses(`${"http://".repeat(600000)}x.gguf`).length === 1), 'a text of four megabytes of "http://" with no blank is read in one pass, in a few seconds at most');
+ok(quick(() => weightsAddresses(`https://a.org/x.gguf${"!".repeat(4000000)}`)[0] === "https://a.org/x.gguf" && weightsAddresses(`https://a.org/x${"!".repeat(4000000)}a`).length === 0), "an address ending in four megabytes of a sentence's marks, or of marks then a letter, is read in time in step with its length");
 
 done();

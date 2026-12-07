@@ -30,7 +30,8 @@
 //   - an entry covering each file but prose (Markdown, text) carrying a licence notice, code in any language or a text
 //     asset (an SVG), and each font, image, sound, video, model or data file, and each binary file whatever its name;
 //   - for each file of a model's weights (licence-models.mjs, beside this file, knows them by name), an entry of kind
-//     "model" covering it, one that stood without at the pull request's base reported;
+//     "model" covering it, or the owner's own ("own") for weights the owner made, one that stood without at the pull
+//     request's base reported;
 //   - what lies under "served" but not "tools" reaches users, so every entry covering it there ships.
 // The owner's own work (kind "own") covers only files it names one by one, never a file carrying someone's licence
 // notice, an action or a package. Each "files" path, and each path of "scan", must name a tracked file or a folder
@@ -49,7 +50,7 @@ import { downloads, otherFetches } from "./licence-fetchers.mjs";
 import { fetched } from "./licence-npm.mjs";
 import { wrapperFetches } from "./licence-wrappers.mjs";
 import { cdnScripts, has, named } from "./licence-cdn.mjs";
-import { MODEL, NEWEST, WEIGHTS, addressesOf, weightsAddresses } from "./licence-models.mjs";
+import { MODEL, NEWEST, WEIGHTS, addressesOf, coversWeights, weightsAddresses } from "./licence-models.mjs";
 import { executable } from "./licence-pages.mjs";
 import { copyAmong, underCopy } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
@@ -316,12 +317,12 @@ function scanned(c, f) {
  *  request's base held the file so, by the base's own audit, or there is no base, it is reported (core-changes/projects.md,
  *  "Nothing locks a project"). */
 function weightsNamed(c, f) {
-  if (!WEIGHTS.test(f) || covering(c, f).some((e) => e.kind === MODEL)) return;
+  if (!WEIGHTS.test(f) || covering(c, f).some(coversWeights)) return;
   const said = `${f} holds a model's weights, and no entry of "kind": "${MODEL}" in ${c.auditPath} covers it, so nothing names their version, publisher and digest (floor rules 7 and 10)`;
-  const mend = `name ${f} in the "files" of an entry of "kind": "${MODEL}", with its "version", "publisher" and "digest" (the file's SHA-256)`;
+  const mend = `name ${f} in the "files" of an entry of "kind": "${MODEL}", with its "version", "publisher" and "digest" (the file's SHA-256), or, for weights the owner made, of "kind": "own"`;
   if (!c.base) c.reports.push(`${said}; there is no base to read it against, so it passes: ${mend}`);
   // (weights changed in place are new weights, which the base's file did not stand for: #485)
-  else if (sameBlob(c, f) && !baseEntries(c).some((e) => e?.kind === MODEL && covers(e, f))) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
+  else if (sameBlob(c, f) && !baseEntries(c).some((e) => coversWeights(e) && covers(e, f))) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
   else c.fail(ownMend`${said}. Mend: ${mend}`);
 }
 
@@ -342,10 +343,11 @@ function weightsFetched(c, f, text) {
   if (!faults.length) return;
   // (an address stood so where the base's file wrote it and, for one no entry names, the base's own audit named it in
   // none either: a pull request that takes away the entry of an address it still fetches fails, as weightsNamed reads)
-  const was = c.base ? atBase(c, f) : null, named = c.base ? new Set(baseEntries(c).flatMap(addressesOf)) : null;
+  // (the base's addresses read whole, as the head's are: one a pull request cuts its query from is another address)
+  const was = c.base ? new Set(weightsAddresses(atBase(c, f) ?? "")) : null, named = c.base ? new Set(baseEntries(c).flatMap(addressesOf)) : null;
   for (const { address, kind, said, mend } of faults) {
     if (!c.base) c.reports.push(`${said}; there is no base to read it against, so it passes: ${mend}`);
-    else if (was?.includes(address) && !(kind === "unnamed" && named.has(address))) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
+    else if (was.has(address) && !(kind === "unnamed" && named.has(address))) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
     else c.fail(ownMend`${said}. Mend: ${mend}`);
   }
 }

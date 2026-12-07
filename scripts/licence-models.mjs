@@ -17,15 +17,20 @@ const EXTENSIONS = "onnx|ort|gguf|ggml|safetensors|tflite|mlmodel|pt|pth|ckpt|ke
 export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
 // An address written out in a file, as a fetch names it: http(s), up to a blank, a quote or a bracket, taken greedily
 // in one pass, so a text of any shape is read in time linear in its length (each match ends where the next search
-// starts; nothing is tried twice), its last marks of a sentence or a command left off.
-const ADDRESS = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/gu, TRAILING = /[.,:!?&]+$/u;
+// starts; nothing is tried twice), its last marks of a sentence or a command left off in code, from its end, so no
+// pattern reads a run of them again from each of its starts.
+const ADDRESS = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/gu, TRAILING = new Set(".,:!?&");
+const trimmed = (a) => { let n = a.length; while (n > 0 && TRAILING.has(a[n - 1])) n--; return a.slice(0, n); };
 const WEIGHTS_PATH = new RegExp(`\\.(?:${EXTENSIONS})$`, "iu");
 /** Each address of a model's weights the text `text` writes out, whole, its query and fragment with it, so an entry
  *  names the address the product fetches: one whose path, before its query, ends in one of those forms. */
-export const weightsAddresses = (text) => [...new Set((String(text).match(ADDRESS) ?? []).map((a) => a.replace(TRAILING, "")).filter((a) => WEIGHTS_PATH.test(a.split(/[?#]/u, 1)[0])))];
+export const weightsAddresses = (text) => [...new Set((String(text).match(ADDRESS) ?? []).map(trimmed).filter((a) => WEIGHTS_PATH.test(a.split(/[?#]/u, 1)[0])))];
 // An address that takes weights at the newest of a branch or a release, never one version: Hugging Face's resolve/main
 // and the like, GitHub's raw files at a branch, and its latest release.
 export const NEWEST = /\/(?:resolve|raw|blob)\/(?:main|master|head)\/|^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/(?:main|master|head)\/|\/releases\/latest\//iu;
+/** Whether the entry `e` may cover a tracked file of weights: one of kind "model", or the owner's own work (kind "own"),
+ *  weights the owner made, which carry the owner's terms alone and no publisher's version or digest (floor rule 10). */
+export const coversWeights = (e) => e?.kind === MODEL || e?.kind === "own";
 /** The addresses an entry of kind "model" says the product fetches its weights from ("address": one, or a list). */
 export const addressesOf = (e) => (e?.kind === MODEL ? [e.address].flat().filter((a) => typeof a === "string" && a.trim() !== "").map((a) => a.trim()) : []);
 const DIGEST = /^(?:sha256:)?[0-9a-f]{64}$|^(?:sha512:)?[0-9a-f]{128}$/iu;
