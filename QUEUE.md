@@ -56,7 +56,7 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #1255 | builder; meaning kept | #1161 |
 | #1156, #1132 | builder; one PR each; meaning kept | |
 | #1847, #822, #805, #795, #815 | rule builder; one PR each, #815 a step each | |
-| #1822 | rule builder on Opus at high; two security reviews (floor rule 3) | |
+| #1822, #2224 | rule builder on Opus at high; two security reviews (floor rule 3); one PR each | |
 | #1867 | rule builder on Opus at high; two security reviews (floor rule 3); one PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
 | #1968 | rule builder | |
 | #2216, #2217, #2222 | rule builder; one PR each | |
