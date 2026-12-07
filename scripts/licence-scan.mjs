@@ -308,7 +308,7 @@ function scanned(c, f) {
   if (!c.binary.has(f) && !PROSE_FILE.test(f) && NOTICE.test(text)) needFile(c, f, "a file carrying a licence notice", { own: false });
   if (ASSET.test(f) || c.binary.has(f)) needFile(c, f, c.binary.has(f) && !ASSET.test(f) ? "a binary file" : "a font, image, sound, video, model or data file");
   weightsNamed(c, f);
-  if (!c.binary.has(f) && !PROSE_FILE.test(f) && f !== c.auditPath) weightsFetched(c, f, text);
+  if (!c.binary.has(f)) weightsFetched(c, f, text);
 }
 
 /** A file `f` of a model's weights (WEIGHTS, licence-models.mjs) is covered by an entry of kind "model", which names their
@@ -336,19 +336,29 @@ function sameBlob(c, f) {
  *  the "address" of an entry of kind "model", and takes no branch's newest (floor rule 7; #485): where it is not, it
  *  fails, but where the pull request's base held that address in that file, or there is no base, it is reported. */
 function weightsFetched(c, f, text) {
-  const addresses = [...new Set(text.match(WEIGHTS_ADDRESS) ?? [])];
-  if (!addresses.length) return;
-  const named = new Set(c.entries.flatMap(addressesOf)), was = c.base ? atBase(c, f) : null;
-  for (const a of addresses) {
-    const said = [];
-    if (!named.has(a)) said.push([`${f} fetches a model's weights from ${a}, and no entry of "kind": "${MODEL}" in ${c.auditPath} names that address, so nothing names their version, publisher and digest (floor rule 7)`, `write ${a} as the "address" of the entry of "kind": "${MODEL}" that lists these weights, with "fetched": true, its "version", "publisher" and "digest"`]);
-    if (NEWEST.test(a)) said.push([`${f} fetches a model's weights from ${a}, a branch's newest, never one exact version (floor rule 7)`, "write the publisher's revision, a commit, in place of the branch"]);
-    for (const [s, mend] of said) {
-      if (!c.base) c.reports.push(`${s}; there is no base to read it against, so it passes: ${mend}`);
-      else if (was?.includes(a)) c.reports.push(`${s}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
-      else c.fail(ownMend`${s}. Mend: ${mend}`);
-    }
+  const faults = addressFaults(c.entries, c.auditPath, f, text);
+  if (!faults.length) return;
+  const was = c.base ? atBase(c, f) : null;
+  for (const { address, said, mend } of faults) {
+    if (!c.base) c.reports.push(`${said}; there is no base to read it against, so it passes: ${mend}`);
+    else if (was?.includes(address)) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
+    else c.fail(ownMend`${said}. Mend: ${mend}`);
   }
+}
+
+/** What is wrong with each address of a model's weights the file `f`, holding `text`, writes out (WEIGHTS_ADDRESS,
+ *  licence-models.mjs), against the audit's `entries` (at `auditPath`): [{ address, said, mend }], one for an address
+ *  no entry of kind "model" names as its "address", one for an address at a branch's newest. None for prose, the audit
+ *  itself, or a binary file (one holding a NUL, as git tells one). The scan holds them (weightsFetched, above) and sync
+ *  note 840's step asks them (step-checks-packages.mjs), so both read them here alone. */
+export function addressFaults(entries, auditPath, f, text) {
+  if (PROSE_FILE.test(f) || f === auditPath || typeof text !== "string" || text.slice(0, 8000).includes("\u0000")) return [];
+  const named = new Set(entries.flatMap(addressesOf)), out = [];
+  for (const address of new Set(text.match(WEIGHTS_ADDRESS) ?? [])) {
+    if (!named.has(address)) out.push({ address, said: `${f} fetches a model's weights from ${address}, and no entry of "kind": "${MODEL}" in ${auditPath} names that address, so nothing names their version, publisher and digest (floor rule 7)`, mend: `write ${address} as the "address" of the entry of "kind": "${MODEL}" that lists these weights, with "fetched": true, its "version", "publisher" and "digest"` });
+    if (NEWEST.test(address)) out.push({ address, said: `${f} fetches a model's weights from ${address}, the newest of a branch or a release, never one exact version (floor rule 7)`, mend: "write the publisher's revision, a commit or a release's tag, in place of the branch or \"latest\"" });
+  }
+  return out;
 }
 
 /** The scan of the file `f`, holding `text`, by what it is (scanned, above): what it fetches by another fetcher that no

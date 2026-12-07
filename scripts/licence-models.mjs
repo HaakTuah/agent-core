@@ -17,8 +17,9 @@ const EXTENSIONS = "onnx|ort|gguf|ggml|safetensors|tflite|mlmodel|pt|pth|ckpt|ke
 export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
 // An address of weights written out in a file, as a fetch names it: http(s), its path ending in one of those forms.
 export const WEIGHTS_ADDRESS = new RegExp(`\\bhttps?://[^\\s"'\`<>()]+?\\.(?:${EXTENSIONS})(?=$|[?#\\s"'\`<>()])`, "giu");
-// An address that takes weights at a branch's newest (Hugging Face's resolve/main and the like), never one version.
-export const NEWEST = /\/(?:resolve|raw|blob)\/(?:main|master|head)\//iu;
+// An address that takes weights at the newest of a branch or a release, never one version: Hugging Face's resolve/main
+// and the like, GitHub's raw files at a branch, and its latest release.
+export const NEWEST = /\/(?:resolve|raw|blob)\/(?:main|master|head)\/|^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/(?:main|master|head)\/|\/releases\/latest\//iu;
 /** The addresses an entry of kind "model" says the product fetches its weights from ("address": one, or a list). */
 export const addressesOf = (e) => (e?.kind === MODEL ? [e.address].flat().filter((a) => typeof a === "string" && a.trim() !== "").map((a) => a.trim()) : []);
 const DIGEST = /^(?:sha256:)?[0-9a-f]{64}$|^(?:sha512:)?[0-9a-f]{128}$/iu;
@@ -26,8 +27,8 @@ const DIGEST = /^(?:sha256:)?[0-9a-f]{64}$|^(?:sha512:)?[0-9a-f]{128}$/iu;
 const LOOSE = /^(?:latest|newest|main|master|head|stable|current|next|any)$|[*^~<>|]|^x$|\.x\b|\s/iu;
 
 /** Whether the entry `e` stands for what runs on users' machines, so its licence is held to the list for what ships:
- *  it ships, or it is a model's weights the product fetches when it runs. */
-export const runsForUsers = (e) => e.ships === true || (e.kind === MODEL && e.fetched === true);
+ *  it ships, or it is a model's weights the product fetches when it runs, which an "address" says as "fetched" does. */
+export const runsForUsers = (e) => e.ships === true || (e.kind === MODEL && (e.fetched === true || addressesOf(e).length > 0));
 
 /** What is wrong with the audit entry `e` (of the audit at `audit`) as a model's weights, each with its mend: none
  *  where it is no model's and holds no "fetched". */

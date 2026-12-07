@@ -72,11 +72,15 @@ for (const [what, change] of [
   ["a file that fetches weights from the address its model entry names", (dir) => { fetching(AT)(dir); entry(model({ fetched: true, address: AT }))(dir); }],
   ["one entry naming two addresses as a list", (dir) => { fetching(AT)(dir); fetching(AT.replace("small", "large"), "site/load-large.js")(dir); entry(model({ fetched: true, address: [AT, AT.replace("small", "large")] }))(dir); }],
   ["an address of weights in prose, which fetches nothing", write("site/README.md", `The weights come from ${AT}.\n`)],
+  ["an address inside a binary file, which its own entry covers", (dir) => { write("site/blob.dat", `\u0000\u0001${AT}`)(dir); entry({ name: "Blob", kind: "data", licence: "CC0-1.0", ships: true, files: ["site/blob.dat"], notice: "Blob, CC0 1.0." })(dir); }],
+  ["a release's own tag, one exact version", (dir) => { fetching("https://github.com/mossgrip/moss/releases/download/v1.2.0/moss.onnx")(dir); entry(model({ fetched: true, address: "https://github.com/mossgrip/moss/releases/download/v1.2.0/moss.onnx" }))(dir); }],
 ]) { const f = run(change, nothing); ok(f.length === 0, `passes ${what}`, f.join("\n")); }
 for (const [what, change, why] of [
   ["a file that fetches weights from an address no model entry names", fetching(AT), /load\.js fetches a model's weights from https:\/\/models\.example\.org.*no entry of "kind": "model".*names that address/u],
   ["one that takes them at a branch's newest, named or not", (dir) => { fetching(NEWEST_AT)(dir); entry(model({ fetched: true, address: NEWEST_AT }))(dir); }, /a branch's newest, never one exact version/u],
   ['an "address" that is no address', entry(model({ fetched: true, address: ["", 7] })), /"address" is not an address/u],
+  ["GitHub's latest release, or a raw file at a branch", (dir) => { fetching("https://github.com/mossgrip/moss/releases/latest/download/moss.onnx")(dir); fetching("https://raw.githubusercontent.com/mossgrip/moss/main/moss.gguf", "site/load-raw.js")(dir); }, /the newest of a branch or a release, never one exact version/u],
+  ['weights named by their "address" alone, under a licence off the list for what ships', (dir) => { fetching(AT)(dir); entry(model({ licence: "GPL-3.0-only", address: AT }))(dir); }, /Moss small: GPL-3\.0-only is not on the list for what ships/u],
 ]) { const f = run(change, nothing); ok(f.some((m) => why.test(m)) && mended(asOutput(f)), `fails on ${what}, each failure saying its mend`, f.join("\n") || "(it passed)"); }
 {
   const f = run(nothing, fetching(AT));
