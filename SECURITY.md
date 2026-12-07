@@ -375,7 +375,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      end; limits: 64 MB of the input
      (`HOOK_BYTES`, written again from the shared reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`),
      a test holding each in step, past either an input it cannot read; 64 KB of a command and 32 commits or folders on
-     its way (`LONGEST`, `FOLDERS`), a commit in a longer or wider command refused; 64 MB of git's output, past which
+     its way (`LONGEST`, `FOLDERS`), a commit in a longer or wider command refused; 48 levels of nested substitutions and
+     expansions (`SCAN_DEEP`), past which a command that pushes, commits or writes to the host is refused; 64 MB of git's output, past which
      what it gives is unread; 4 MB of a file read beside git, no link, opened without waiting and checked as a regular
      file on the descriptor it is read through, no further than a byte past that (`heldText`), an untracked file past
      it, or one that is no regular file, skipped, which the pull request's checks read, and a copy of LICENSE or NOTICE past it read

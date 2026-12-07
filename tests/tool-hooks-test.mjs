@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, unreadOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -1595,47 +1595,6 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit -m 'git push' && git log -1 --format=%B | sh", "git commit -qm 'git push' && git log -1 --format=%B | bash -s",
     "git commit -qm 'git push' && git log -1 --format=%B | python3", "git commit -qm 'git push' && git log -1 --format=%B > x.sh && sh x.sh",
     "git commit -qm 'git push' && git log -1 --format=%B > x.sh && sh < x.sh",
-    // (a `gh api` call that makes a commit on the host)
-    "gh api -X PUT repos/o/r/contents/a.txt -F content=@f", "gh api repos/o/r/git/commits -f message=x -f tree=t",
-    "gh api --method=PUT /repos/{owner}/{repo}/contents/a.txt --input body.json",
-    "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { commit { url } } }'",
-    // (and the same route however it is written: a whole address, a repository's number, an extra `/` or `./`, a code
-    // for a letter, letters of either case, a fill or a pattern before its kind, a `..`; a query the hook cannot read)
-    ...["https://api.github.com/repos/o/r/contents/a", "api.github.com/repos/o/r/contents/a", "repositories/123/contents/a", "repos//o/r/contents/a", "./repos/o/r/contents/a",
-      "repos/o/r/%63ontents/a", "repos/o/r/CONTENTS/a", "\"repos/$R/contents/a\"", "\"$U\"", "repos/o/r/cont*/a", "repos/o/r/issues/../contents/a"].map(r => `gh api -X PUT ${r} -f content=eA==`),
-    "gh api -X POST repos/o/r/GIT/blobs -f content=x", "gh api graphql -F query=@q.graphql", "gh api graphql --input q.json", "gh api graphql -f query=\"$Q\"",
-    "gh api https://api.github.com/graphql -F query=@q.graphql", "gh repo create x --source=. --push",
-    ...["2>/dev/null -X PUT", ">out -X PUT", "<<<x -X PUT", "-X PUT 2>/dev/null"].map(o => `gh api ${o} repos/o/r/contents/a -f content=eA==`),
-    "gh api > o repos/o/r/git/blobs -f content=x", "gh api 2>/dev/null graphql -f query='mutation{createCommitOnBranch(input:{}){commit{url}}}'",
-    // (gh's short options run together, a route with a fragment or a host's own `api/`, a query the shell builds or a
-    // backtick ends, and gh by its Windows name)
-    "gh api -iX PUT repos/o/r/contents/a --input b.json", "gh api -X PUT -iH Accept:x repos/o/r/contents/a -f content=eA==", "gh api -if content=eA== repos/o/r/git/blobs",
-    "gh api 'graphql#x' -F query=@q.graphql", "gh api -iF query=@q.graphql graphql", "gh api graphql -iFquery=@q.graphql", "gh api api/graphql -F query=@q.graphql",
-    "gh api -X PUT repos/o/r/contents#x --input b.json", "gh api graphql -F query=`cat q`", "gh api graphql -f query=$'mutation{createCommit\\x4fnBranch(input:{}){commit{url}}}'",
-    "gh.exe api -X PUT repos/o/r/contents/a --input b.json", "GH.EXE api -X PUT repos/o/r/contents/a --input b.json",
-    // (an option's value written as another option, which gh takes as the value, and a route after `--`)
-    "gh api --jq -f -X PUT repos/o/r/contents/a --input b.json", "gh api -q -H repos/o/r/git/blobs -f content=x", "gh api -t -F repos/o/r/git/blobs -F content=@f",
-    "gh api -X PUT -- repos/o/r/contents/a -f content=x",
-    // (a call whose words go on past a substitution, or with a word the shell may split, before its route or method)
-    "gh api -X PUT -f message=m -f content=\"$(base64 -w0 f)\" repos/o/r/contents/a", "gh api -f content=\"`base64 -w0 f`\" -f encoding=base64 repos/o/r/git/blobs",
-    "gh api -X PUT -H \"Authorization: token $(cat t)\" repos/o/r/contents/a -f content=eA==", "gh api -f query=\"$(cat q.graphql)\" graphql",
-    "gh api -H \"X: $(date)\" graphql -F query=@q.graphql", "gh api \"$(echo repos/o/r/contents/a)\" -X PUT -f content=x",
-    "gh api -X PUT -H {Accept:x,repos/o/r/contents/a} -f content=eA==", "gh api -X PUT -H Accept:{x,repos/o/r/contents/a} -f content=eA==",
-    "gh api -H {Accept:x,graphql} -F query=@q.graphql", "gh api -X PUT -f {content=eA==,repos/o/r/contents/a}",
-    "gh api -X PUT -p $'\\x2f'{x,repos/o/r/contents/a} -f content=eA==", "gh api -X PUT -H {Accept:x,repos/o/r/contents/a}$'\\x41' -f content=eA==",
-    "gh api -X PUT -F content=@<(base64 -w0 a.js) repos/o/r/contents/a.js -f message=m", "gh api -F query=@<(cat q) graphql",
-    "gh api -X PUT -H <(echo x) repos/o/r/contents/a -f content=x", "gh api 2> \"$(echo e)\" -X PUT repos/o/r/contents/a -f content=x",
-    "gh api -X PUT -f content=$(case a in a) echo eA==;; esac) repos/o/r/contents/a -f message=m", "gh api -f x=$(case a in a) echo;; esac) -F query=@q graphql",
-    "gh api -X PUT -f content=\"$(echo x # )\n)\" repos/o/r/contents/a -f message=m", "gh api -X PUT -f content=\"$(cat <<'E'\n)\nE\n)\" repos/o/r/contents/a",
-    "gh api -X PUT -f content=\"$(echo `echo )`)\" repos/o/r/contents/a", "gh api -X GET \"$(a)\" repos/o/r/contents/a --input b",
-    "gh api -X GET -f content=x \"$(a)\" repos/o/r/contents/a",
-    "gh api -X PUT -f content=\"$(echo ${y:-'}')(} K)\" repos/o/r/contents/a", "gh api -X PUT -f content=\"$(echo ${y:-\"}\")(} K)\" repos/o/r/contents/a",
-    "gh api -X PUT -f content=\"$(echo $'\\')' ; echo $'\\'(' K)\" repos/o/r/contents/a", "gh api -X PUT -f content=\"$(echo $[1)(])\" repos/o/r/contents/a",
-    "gh api -X PUT -f content=\"`a`;`echo '`\" repos/o/r/contents/a -f message=m", "gh api -X PUT -f content=\"x;`echo '`\" repos/o/r/contents/a -f message=m",
-    "gh api -F query=@q -f v=\"`a`|`echo '`\" graphql",
-    // (a redirection's target written as an option, which the shell takes away, never read as the call's method or field)
-    "gh api -X PUT > -iXGET repos/o/r/contents/a -f message=x -f content=eA==", "gh api -X PUT 2> --method=GET repos/o/r/contents/a -f content=eA==",
-    "gh api graphql -F \"$K=@q.graphql\"", "gh api graphql -f \"$K=$Q\"",
     "./s.sh; su x -c'/usr/lib/git-core/git-p*'", "./s.sh; su x -c'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c'/usr/lib/git-core/git-pu{,}sh'",
     "./s.sh; script -qc'/usr/lib/git-core/git-p*' /dev/null", "./s.sh; env -S'/usr/lib/git-core/git-pu\\sh'", "./s.sh; su x -c '/usr/lib/git-core/git-p?sh'",
     ...["g*-core/g*-push", "gi?-core/gi?-push", "g*/g*-?ush", "g*/g*-*sh", "g{i,}t-core/g{i,}t-push", "g*-core/g*-push origin"]
@@ -1824,7 +1783,51 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "gh api -H \"Accept: $(cat a)\" repos/o/r/pulls/1", "gh api repos/o/r/git/blobs/`git rev-parse HEAD:a`",
     "gh api repos/o/r/pulls/$(cat n)/merge -X PUT", "gh api repos/o/r/issues/$(cat n)/comments -f body=\"$(cat b)\"",
     "gh api repos/o/r/git/commits/$(git rev-parse ${REF})", "gh api repos/o/r/issues/1/comments -f body=\"$(echo '#1')\""].filter(c => commitOf(c)?.pushed);
-  const wrong = [...under, ...alike, ...pushed, ...lone, ...modules, ...plain];
+  // (a `gh api` call that makes a commit on the host, read by the class rule (unreadOf) and by `main`'s reading under it:
+  // refused whatever else the command holds, as one that writes to the host with words the hook cannot read in full is)
+  const hosted = [
+    "gh api -X PUT repos/o/r/contents/a.txt -F content=@f", "gh api repos/o/r/git/commits -f message=x -f tree=t",
+    "gh api --method=PUT /repos/{owner}/{repo}/contents/a.txt --input body.json",
+    "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { commit { url } } }'",
+    // (and the same route however it is written: a whole address, a repository's number, an extra `/` or `./`, a code
+    // for a letter, letters of either case, a fill or a pattern before its kind, a `..`; a query the hook cannot read)
+    ...["https://api.github.com/repos/o/r/contents/a", "api.github.com/repos/o/r/contents/a", "repositories/123/contents/a", "repos//o/r/contents/a", "./repos/o/r/contents/a",
+      "repos/o/r/%63ontents/a", "repos/o/r/CONTENTS/a", "\"repos/$R/contents/a\"", "\"$U\"", "repos/o/r/cont*/a", "repos/o/r/issues/../contents/a"].map(r => `gh api -X PUT ${r} -f content=eA==`),
+    "gh api -X POST repos/o/r/GIT/blobs -f content=x", "gh api graphql -F query=@q.graphql", "gh api graphql --input q.json", "gh api graphql -f query=\"$Q\"",
+    "gh api https://api.github.com/graphql -F query=@q.graphql", "gh repo create x --source=. --push",
+    ...["2>/dev/null -X PUT", ">out -X PUT", "<<<x -X PUT", "-X PUT 2>/dev/null"].map(o => `gh api ${o} repos/o/r/contents/a -f content=eA==`),
+    "gh api > o repos/o/r/git/blobs -f content=x", "gh api 2>/dev/null graphql -f query='mutation{createCommitOnBranch(input:{}){commit{url}}}'",
+    // (gh's short options run together, a route with a fragment or a host's own `api/`, a query the shell builds or a
+    // backtick ends, and gh by its Windows name)
+    "gh api -iX PUT repos/o/r/contents/a --input b.json", "gh api -X PUT -iH Accept:x repos/o/r/contents/a -f content=eA==", "gh api -if content=eA== repos/o/r/git/blobs",
+    "gh api 'graphql#x' -F query=@q.graphql", "gh api -iF query=@q.graphql graphql", "gh api graphql -iFquery=@q.graphql", "gh api api/graphql -F query=@q.graphql",
+    "gh api -X PUT repos/o/r/contents#x --input b.json", "gh api graphql -F query=`cat q`", "gh api graphql -f query=$'mutation{createCommit\\x4fnBranch(input:{}){commit{url}}}'",
+    "gh.exe api -X PUT repos/o/r/contents/a --input b.json", "GH.EXE api -X PUT repos/o/r/contents/a --input b.json",
+    // (an option's value written as another option, which gh takes as the value, and a route after `--`)
+    "gh api --jq -f -X PUT repos/o/r/contents/a --input b.json", "gh api -q -H repos/o/r/git/blobs -f content=x", "gh api -t -F repos/o/r/git/blobs -F content=@f",
+    "gh api -X PUT -- repos/o/r/contents/a -f content=x",
+    // (a call whose words go on past a substitution, or with a word the shell may split, before its route or method)
+    "gh api -X PUT -f message=m -f content=\"$(base64 -w0 f)\" repos/o/r/contents/a", "gh api -f content=\"`base64 -w0 f`\" -f encoding=base64 repos/o/r/git/blobs",
+    "gh api -X PUT -H \"Authorization: token $(cat t)\" repos/o/r/contents/a -f content=eA==", "gh api -f query=\"$(cat q.graphql)\" graphql",
+    "gh api -H \"X: $(date)\" graphql -F query=@q.graphql", "gh api \"$(echo repos/o/r/contents/a)\" -X PUT -f content=x",
+    "gh api -X PUT -H {Accept:x,repos/o/r/contents/a} -f content=eA==", "gh api -X PUT -H Accept:{x,repos/o/r/contents/a} -f content=eA==",
+    "gh api -H {Accept:x,graphql} -F query=@q.graphql", "gh api -X PUT -f {content=eA==,repos/o/r/contents/a}",
+    "gh api -X PUT -p $'\\x2f'{x,repos/o/r/contents/a} -f content=eA==", "gh api -X PUT -H {Accept:x,repos/o/r/contents/a}$'\\x41' -f content=eA==",
+    "gh api -X PUT -F content=@<(base64 -w0 a.js) repos/o/r/contents/a.js -f message=m", "gh api -F query=@<(cat q) graphql",
+    "gh api -X PUT -H <(echo x) repos/o/r/contents/a -f content=x", "gh api 2> \"$(echo e)\" -X PUT repos/o/r/contents/a -f content=x",
+    "gh api -X PUT -f content=$(case a in a) echo eA==;; esac) repos/o/r/contents/a -f message=m", "gh api -f x=$(case a in a) echo;; esac) -F query=@q graphql",
+    "gh api -X PUT -f content=\"$(echo x # )\n)\" repos/o/r/contents/a -f message=m", "gh api -X PUT -f content=\"$(cat <<'E'\n)\nE\n)\" repos/o/r/contents/a",
+    "gh api -X PUT -f content=\"$(echo `echo )`)\" repos/o/r/contents/a", "gh api -X GET \"$(a)\" repos/o/r/contents/a --input b",
+    "gh api -X GET -f content=x \"$(a)\" repos/o/r/contents/a",
+    "gh api -X PUT -f content=\"$(echo ${y:-'}')(} K)\" repos/o/r/contents/a", "gh api -X PUT -f content=\"$(echo ${y:-\"}\")(} K)\" repos/o/r/contents/a",
+    "gh api -X PUT -f content=\"$(echo $'\\')' ; echo $'\\'(' K)\" repos/o/r/contents/a", "gh api -X PUT -f content=\"$(echo $[1)(])\" repos/o/r/contents/a",
+    "gh api -X PUT -f content=\"`a`;`echo '`\" repos/o/r/contents/a -f message=m", "gh api -X PUT -f content=\"x;`echo '`\" repos/o/r/contents/a -f message=m",
+    "gh api -F query=@q -f v=\"`a`|`echo '`\" graphql",
+    // (a redirection's target written as an option, which the shell takes away, never read as the call's method or field)
+    "gh api -X PUT > -iXGET repos/o/r/contents/a -f message=x -f content=eA==", "gh api -X PUT 2> --method=GET repos/o/r/contents/a -f content=eA==",
+    "gh api graphql -F \"$K=@q.graphql\"", "gh api graphql -f \"$K=$Q\""
+  ].filter(c => !unreadOf(c) || !commitOf(c)?.pushed);
+  const wrong = [...under, ...alike, ...pushed, ...lone, ...modules, ...plain, ...hosted];
   // (a command started in git's own program folder, where a command before it may have moved: a pattern there is read
   // as one that may be git's push program, which the same command started in the project is not)
   const own = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
@@ -1856,6 +1859,139 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   && heard(`a\\ b 'c\\d' "e\\"f\\g" $"h\\$"`) === 'a b c\\d e"f\\g h$' && heard("x\\\ny") === "xy" && heard("$'\\U110000z'") === "z" && heard("'abc") === "abc" && heard("a\\") === "a"
   && heard("$'\\U0010FFFF\\x414\\u00414'") === "\u{10FFFF}A4A4" && heard("$'\\c") === "\\c" && heard("$'a\\") === "a" && heard("$'\\c\\\\' -m AK\"\"IA") === "\x1c -m AKIA" && heard('"a\\\\b"') === "a\\b",
   "the command is read as the shell reads its words too: quotes off, escapes read, a $'…' quote's codes decoded", "");
+// The class rule (#2203): a command that pushes, commits or writes to the host and holds anything the hook cannot read in
+// full is refused, saying to run the push, the commit or the write in a command of its own, with literal words. Read by
+// kind: a command word or gh's own word the shell builds; an interpreter, runner or editor fed the command's own text; a
+// file written, moved, copied or linked, then run; a substitution or expansion where a write's route, method or option
+// stands. A command that holds no push, commit or write stays unread, as before, and so do git's own verbs with literal
+// words, the calls tasks/github-calls.md lists and the commands the scripts' usage lines name.
+{
+  // (forms carried in from #2201's reviews, each refused by the class rule alone)
+  const refused = [
+    "G=gh; $G api -X PUT repos/o/r/contents/a -f content=eA==", "$(echo gh) api -X PUT repos/o/r/contents/a -f content=eA==",
+    "git commit -m x && '' $(cat f)", "git commit -m x && \"`cat f`\"", "git commit -m x && g${G}it push",
+    "git commit -m x && mapfile -t a < f && \"${a[@]}\"", "git commit -m x && set -- git push && \"$1\" \"$2\"",
+    "git commit -m x && echo git push | xargs git", "git commit -m x && echo push | xargs git",
+    "git commit -m x && printf 'git push' | bash /dev/stdin", "git commit -m x && perl -Mstrict -e 'system qw(git push)'",
+    "git commit -m x && perl -I. -e 'system qw(git push)'", "git commit -m x && ruby -rjson -e 'system(%q(git push))'",
+    "git commit -m x && node --no-warnings -e 'require(\"child_process\").execSync(\"git push\")'", "git commit -m x && echo 'git push' | ruby -",
+    "git commit -m x && echo 'git push' | bun run -", "git commit -m x && pypy3 -c 'import os; os.system(\"git push\")'",
+    "git commit -m x && Rscript -e 'system(\"git push\")'", "git commit -m x && expect -c 'spawn git push'",
+    "git commit -m x && parallel ::: 'git push'", "git commit -m x && gawk -e 'BEGIN{system(\"git push\")}'",
+    "git commit -m x && echo | sed '1e git push'", "git commit -m x && echo | sed -l 5 '1e git push'",
+    "git commit -m x && echo 'git push' > f && while read; do $REPLY; done < f",
+    "git commit -m x && echo 'git push' > f && while read -r l; do $l; done < f",
+    "git commit -m x && echo 'git push' > a.sh && mv a.sh b.sh && ./b.sh", "git commit -m x && echo 'git push' > a.sh && cp a.sh b.sh && sh b.sh",
+    "git commit -m x && echo 'git push' > a.sh && ln -s a.sh b.sh && ./b.sh",
+    "git commit -m x && echo 'git push' > a.sh && dd if=a.sh of=b.sh && bash b.sh", "git commit -m x && echo 'git push' | sponge b.sh && bash b.sh",
+    "git commit -m x && echo 'git push' > a.sh && ./a*.sh", "git commit -m x && echo 'git push' > a.sh && $PWD/a.sh",
+    "git commit -m x && mkdir -p d && echo 'git push' > d/a.sh && cd d && ./a.sh",
+    "git commit -m x && printf 'all:\\n\\tgit push\\n' > m && make -f m", "git commit -m x && \"`echo git`\" push",
+    "gh api 2>&1 -X PUT repos/o/r/contents/a -f content=eA==", "gh api &>x -X PUT repos/o/r/contents/a -f content=eA==",
+    "gh api >|x -X PUT repos/o/r/contents/a -f content=eA==", "git commit -m x && echo 'import os; os.system(\"git push\")' > c.py && python3 -m c",
+    "git commit -m x && echo 'import os; os.system(\"git push\")' > c.py && python3 -m runpy c.py",
+    "git commit -m x && echo 'import os; os.system(\"git push\")' |& python3 -m code",
+    "git commit -m x && python3 -m code <<< 'import os; os.system(\"git push\")'", "V='repos/o/r/contents/a'; gh api -X PUT -H $V -f content=eA==",
+    "gh api -X PUT ${V} -f content=eA==", "gh api -X PUT $@ -f content=eA==", "gh api -X PUT $1 -f content=eA==",
+    "gh api $(echo -X PUT repos/o/r/contents/a) -f content=eA==", "gh api -X PUT repos/o/r/[c]ontents/a -f content=eA==",
+    "gh api -X PUT repos/o/r/issues/$(echo ../contents/a) -f content=eA==", "gh api \"-$(echo X)\" PUT repos/o/r/contents/a -f content=eA==",
+    "gh api -X GET -f c=\"$(echo '\"')\" -f content=\"x;`echo '`\" -X PUT repos/o/r/contents/a -f y=\"'\"",
+    "gh $(echo api) -X PUT repos/o/r/contents/a -f content=eA==", "gh \"$(echo api)\" -X PUT repos/o/r/contents/a -f content=eA==",
+    "gh `echo api` -X PUT repos/o/r/contents/a -f content=eA==", "gh a$(echo p)i -X PUT repos/o/r/contents/a -f content=eA==",
+    "gh $A -X PUT repos/o/r/contents/a -f content=eA==", "gh \"$A\" -X PUT repos/o/r/contents/a -f content=eA==",
+    "gh ${A} -X PUT repos/o/r/contents/a -f content=eA==", "gh $(echo api) graphql -f query='mutation{createCommitOnBranch}'",
+    "gh $(echo repo) sync", "gh api -X PUT repos/o/r/contents/a -f content=eA==",
+    // (an xargs that gives a git its words, a pattern or braces in a push, a shell fed its input, a built header on a
+    // write, an array's word run as a command)
+    "echo x | xargs git commit -m y", "echo x | xargs -I{} git {} -m y", "echo x | xargs --replace git {} -m y", "echo a | xargs -- git push",
+    "echo a | xargs env git push", "echo x | xargs -a \"$(x)\" git status && git push", "git push origin [m]ain", "git push origin {-n,main}",
+    "printf x | sh < /dev/stdin && git commit -m x", "git commit -m x && sh 3< f", "gh api -H \"$(x)\" repos/o/r/issues -f title=x",
+    "a=(x) b=(git) && $b push",
+    // (a wrapper's option that takes a value, or one that takes none, before a write; a write in a shell's program text)
+    "exec -a x gh api -X PUT repos/o/r/contents/a -F content=@p", "command -p gh api -X PUT repos/o/r/contents/a -F content=@p",
+    "taskset -c 0-1 gh api -X PUT repos/o/r/contents/a -F content=@p", "sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
+    "eval 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
+    // (more wrappers than the hook unwraps, before a push)
+    "env env env env env env env env env git push",
+    `git push; echo "${"\${a:-\"".repeat(4000)}${"}\"".repeat(4000)}"`, `git push; echo ${"\${a:-".repeat(7000)}${"}".repeat(7000)}`
+  ].filter(c => !unreadOf(c));
+  // (expansions nested past the scanner's depth beside a commit alone: read to the end, never a throw, so the commit's
+  // own readings run on it)
+  for (const c of [`git commit -am x; echo "${"\${a:-\"".repeat(4000)}${"}\"".repeat(4000)}"`]) {
+    try { unreadOf(c); } catch { refused.push(c.slice(0, 40)); }
+  }
+  // (main's reading of a write that makes a commit on the host, a floor under the class rule: a write run by a program
+  // that runs its words as a command, under more wrappers than the hook unwraps, named with quotes after what the
+  // scanner cannot read, or in a shell's program, by its path or split across a line, run by such a program)
+  const floored = [
+    "find . -maxdepth 0 -exec gh api -X PUT repos/o/r/contents/a -F content=@p \\;",
+    "env env env env env env env env env gh api -X PUT repos/o/r/contents/a -F content=@p",
+    "(( 1 )); g\"h\" a\"pi\" -X PUT repos/o/r/contents/a -F content=@p",
+    "sh -c '/usr/bin/gh a\\\npi -X PUT repos/o/r/contents/a -F content=@p'",
+    "find . -maxdepth 0 -exec sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p' \\;"
+  ].filter(c => !/makes a commit on the host/u.test(commitOf(c)?.named ?? ""));
+  // (their neighbours: a gh call whose text names a push or a commit, one whose output goes to a file a substitution
+  // names, a comment mark, a here-document or a case beside a substitution, $'…' words and quoted defaults, the calls
+  // the core's cloud sessions make, and git's own verbs with literal words)
+  const passed = [
+    "gh api repos/o/r/issues -X POST -f title=\"Hook: a push beside a commit\" -F body=@/tmp/b.md",
+    "gh api repos/o/r/issues/1/comments -f body=hi && echo \"$(date)\"", "f=$(mktemp) && gh api repos/o/r/issues/1/comments -f body=hi > \"$f\"",
+    "gh api repos/o/r/issues/1/comments -F body=@x > \"$(mktemp)\"", "gh api repos/o/r/issues/1/comments -f body=\"$(cat x)\" # a note",
+    "gh api repos/o/r/pulls/2/comments -f body=\"$(cat x)\" <<'EOF'\nEOF",
+    "gh api repos/o/r/issues/1/comments -f body=\"$(case a in a) echo x;; esac)\"", "gh api repos/o/r/issues/1/comments -f body=$'a\\nb'",
+    "gh api repos/o/r/issues/1/comments -f body=\"${B:-none}\"", "git status && git push", "git -c core.editor=vi status && git push",
+    "git add -A && git commit -m x && git push", "git add -A && git commit -m \"Hook: one thing\" && git push -u origin claude/x", "git commit -m x",
+    "git push -u origin claude/x", "npm test && echo done", "$(pwd)/bin/lint . && echo ok",
+    "gh api repos/o/r/pulls -X POST -f title=t -f head=claude/x -f base=main -F draft=true -F body=@/tmp/b.md",
+    "gh api repos/o/r/pulls/12 -X PATCH -F body=@/tmp/b.md", "gh api repos/o/r/pulls/12/ccr/ready_for_review -X POST",
+    "gh api -X PUT repos/o/r/pulls/12/ccr/auto_merge -f merge_method=squash", "gh api repos/o/r/pulls/12 --jq '.head.sha'",
+    "gh api \"repos/o/r/commits/$(git rev-parse HEAD)/check-runs\" --jq '.check_runs[] | .name'",
+    "gh api repos/o/r/issues/1/comments -F body=@/tmp/c.md", "gh api -X POST repos/o/r/actions/runs/1/rerun-failed-jobs",
+    "gh api 'repos/o/r/pulls?state=open&per_page=100&page=1' --jq '.[].number'", "node scripts/size.mjs && node tests/holders-test.mjs",
+    "git fetch origin main && git rebase origin/main", "git fetch -q origin main && git merge origin/main && git push",
+    "git log --oneline -3 && git status", "git diff --stat origin/main...HEAD", "node scripts/queue.mjs --clear", "node scripts/session-cost.mjs",
+    "node core/scripts/before-ready.mjs", "git ls-remote origin refs/heads/agents-stop", "cd /home/user/agent-core && git push -u origin claude/x",
+    "git add scripts/a.mjs tests/b.mjs && git commit -m \"Hook: x\" -m \"Next: review\" && git push",
+    // (a test's brackets, an array, an xargs that runs no git or only stages, a shell given a file, a read's built header,
+    // a field's key with brackets)
+    "[ -f bash ] && git push", "[[ -f x ]] && git push", "a=(x y) && git commit -m x", "a=(\ngit\n) && git commit -m x", "find . | xargs grep commit",
+    "ls | xargs -0 -n 1 grep commit", "ls | xargs git add && git commit -m x", "git commit -m x && sh < f", "gh api -H \"Accept: $(cat a)\" repos/o/r/pulls/1",
+    "gh api repos/o/r/issues -f title=x -f labels[]=bug",
+    // (a program given as text that names no gh, beside a read or a write with literal words)
+    "gh api repos/o/r/pulls/1 | node -e 'console.log(1)'", "node -e 'console.log(1)' && gh api repos/o/r/issues/1/comments -f body=x",
+    ". ./env.sh && gh api repos/o/r/issues -f title=x", "sh -c 'ls ./docs/api/x'", "node -e 'require(\"./x\").api()'",
+    // (a program that runs its words with no gh among them, a wrapper with a read, a scanner's gap with no write)
+    "find . -name x -exec ls {} \\;", "env FOO=1 gh api repos/o/r/pulls/1", "(( 1 )); echo x"
+  ].filter(c => unreadOf(c));
+  // (the floor's neighbours: a program that runs its words with no gh among them, a read under a wrapper)
+  passed.push(...["find . -name x -exec ls {} \\;", "find . -name x -exec sh -c 'ls \"$1\"' _ {} \\;", "env FOO=1 gh api repos/o/r/pulls/1"]
+    .filter(c => /makes a commit on the host/u.test(commitOf(c)?.named ?? "")));
+  ok(!refused.length && !floored.length && !passed.length, "a command that pushes, commits or writes to the host and holds what the hook cannot read in full is refused by kind, and main's reading of a write that makes a commit on the host stands under it; its neighbours with literal words go through",
+    [...refused.map(c => `refused not: ${c}`), ...floored.map(c => `floored not: ${c}`), ...passed.map(c => `passed not: ${c}`)].join(" | "));
+  // (each kind a builder meets most names its own mend: a push's built target, a write's built route, a split word in a
+  // call, a built command word, a write's built header)
+  const mends = [["git push -u origin \"$(git branch --show-current)\"", /git push -u origin HEAD/u], ["gh api \"repos/o/r/issues/$N/comments\" -f body=x", /route literally/u],
+    ["gh api repos/o/r/git/commits/$(git rev-parse HEAD)", /^Quote the substitution/u], ["git commit -qm x && $(which python3) x.py", /^Run the command the shell builds in a command of its own/u],
+    ["gh api -H \"$(x)\" repos/o/r/issues -f title=x", /option's value literally/u]].filter(([c, mend]) => !mend.test(unreadOf(c)?.mend ?? ""));
+  ok(!mends.length, "each kind of what the class rule refuses that a builder meets most names its own mend", mends.map(([c]) => `no mend of its own: ${c}`).join(" | "));
+  // (the hook as a whole: its refusal names the mend; an editor's setting before a step that opens none, and a push in a
+  // field's text, go through; a setting that follows submodules, given in any spelling, is read where a submodule has a
+  // hook)
+  const dir = project("class"), t = TOOLS["Claude Code"];
+  const hook = command => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "class", cwd: dir, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const told = hook("git commit -m x && \"`cat f`\"");
+  const hooks = path.join(dir, ".git", "modules", "s", "hooks");
+  fs.mkdirSync(hooks, { recursive: true }); fs.writeFileSync(path.join(hooks, "pre-push"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const subs = ["git -c Submodule.Recurse commit -m x && git push", "git commit -m x && git -c Submodule.Recurse push", "git commit -m x && git --config-env=push.recurseSubmodules=V push",
+    "git commit -m x && git -c fetch.recurseSubmodules=on-demand fetch && git push"].map(c => [c, hook(c)]).filter(([, r]) => r.status !== 2);
+  const free = ["git -c core.editor=vi status && git push", "git -c fetch.recurseSubmodules=on-demand push", "gh api repos/o/r/issues -X POST -f title=\"Hook: a push beside a commit\" -F body=@b.md", "git commit -m x && git push"]
+    .map(c => [c, hook(c)]).filter(([, r]) => r.status !== 0);
+  const still = ["git -c core.editor=vi commit -q && git push", "gh api repos/o/r/issues -X POST -f title=\"$(git push)\""].map(c => [c, hook(c)]).filter(([, r]) => r.status !== 2);
+  fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true, force: true });
+  ok(told.status === 2 && /in another, with literal words\.$/u.test(told.stderr.trim()) && !subs.length && !free.length && !still.length,
+    "the class rule's refusal names its mend; an editor's setting before a step that opens none and a push in a field's text go through; a setting that follows submodules, in any spelling, is read",
+    [`${told.status} ${told.stderr}`, ...[...subs, ...free, ...still].map(([c, r]) => `${c}: ${r.status} ${r.stderr}`)].join(" / "));
+}
 {
   // (twice the longest command the hook reads, 120 KB of words, read in a moment in a process of its own; read word by
   // word against every later word, it took seconds)
