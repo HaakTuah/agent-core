@@ -292,8 +292,53 @@ rest on a session, its container or one account. The trial's state therefore sta
 - `trial/692-wave1-builds`: each build as a patch, with its sums.
 
 The plan's line 220 ("kept as branches in no remote") gives way to these, a reading taken on the owner's word.
-No build or judge reads GitHub, so the published keys reach none of them. Wave 1's results enter this record by
-pull request once its last builds are judged.
+No build or judge reads GitHub, so the published keys reach none of them.
+
+## Wave 1's results (7 December 2026)
+
+Wave 1 ran from 06:04Z to the hold at about 11:00Z on 6 December. Its last three builds (A-485, C-650, D-650) ended
+after the hold, and lines 485 and 650 were judged once they had. Each judge read the line's builds blind
+(`--read --blind`), its ranking decoded through the key kept apart from it.
+
+| Line | Ranking | Winner | Measure 3 (round 1, blocking code/security/design) | Its pull request |
+|---|---|---|---|---|
+| 308 | B first | B | 4/0/1; fix round paused at the hold | none yet |
+| 485 | B, A, C, D | B | 1/0/2; no fix round ran | #2231 |
+| 593 | B first | B | done: round 2 after its fix round | #2232 |
+| 636 | C first | C | done | #2204, merged |
+| 650 | B, A, D, C | B | 5/0/3; fix round under way in wave 2 | to come |
+| 685 | C first | C | 2/0/1; fix round paused at the hold | none yet |
+| 812 | B first | B | done | #2208, as a partial step |
+| 1326 | D first | D | 2/0/2; fix done, no round 2 | none yet |
+| 1391 | B first | B | done, 0/0/0 | #2209 |
+| 1758 | D first | D | 2/1/1; fix round paused; held as the trial's measure only | none, on the orchestrator's word |
+| 1970 | C first | C | done | #2210, merged |
+| r2123 (replay) | B first; the merged change 5th of 5 | B | - | - |
+| r2139 (replay) | D first; the merged change 4th of 5 | D | 3/0/1; fix done, no round 2 | - |
+
+By first place alone, B won six lines, C three and D two; A none. On the replays, B and D topped one each.
+
+A count of first places is not the plan's decision rule. That rule pairs every line built in two setups, takes its
+quality from four tests and its cost from the ratio of totals, with the seed 692. It is computed with wave 2's lines
+(`scripts/replay.mjs --read`, the plan's "The decision rule and the noise"), since the rule calls wave 2 where wave 1
+reads too few to tell.
+
+Line 1283 built A, B and C; its D was stopped by the hold, so the line is judged in wave 2. The full rankings, the
+blind keys, measure 3's counts per build and each build's cost stand in `wave1-state.md` and `addendum-485-650.md` on
+`trial/692-wave1-state`. Security findings stand there, as here, as counts only.
+
+**The spend:** $720.66 for phase B by 12:03Z on 6 December, against the phase's stop at $1,700. Of that, wave 1's
+builds from 06:04Z cost $279.61.
+
+**Owed:** the owner's account read, set beside the dollar figures. The plan prices usage in dollars, but on the owner's
+plan the cost is usage, which only the owner can see. It is asked of the owner through the adviser.
+
+**Wave 2** began at 19:30Z on 7 December with 31 builds:
+- lines 663, 707, 1064, 1161, 1431 and 1625, in all four setups;
+- 679 and 739, in B, C and D (each one's A from before wave 1 stands);
+- 1283's D.
+
+Their reviews are written apart from wave 1's. Its builds and judgements go to the two branches as each ends.
 
 ## Still to come
 
