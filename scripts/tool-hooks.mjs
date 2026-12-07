@@ -1036,19 +1036,29 @@ const entersHost = (words, p) => !(p.at >= 0 && (ENTRIES.has(progName(words[p.at
   && words.some(w => namesHost(w.lit ?? w.pre));
 export function unreadOf(text) {
   const st = scanOf(text), found = { unread: [], hosted: false, gh: false };
-  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(text), address = namesHost(text);
   if (st.unsure !== null) found.unread.push({ kind: "text", why: st.unsure });
   const written = writtenOf(st.cmds);
   for (const cmd of st.cmds) stepRead(cmd, found, written);
-  const why = found.unread.find(u => u.kind === "self") ?? found.unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host))
-    ?? found.unread.find(u => push || (u.kind === "runs" && (address || RUN_HOST.test(u.text ?? text))));
-  if (why) return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : address ? HOST_ENTRY_MEND : HOST_RUN_MEND, hosted: false };
+  const refused = refusedOf(found.unread, text);
+  if (refused) return refused;
   if (found.hosted) return { why: "hosted", hosted: true };
   return null;
 }
+// (which unread finding refuses the command, by its kind and the words the command holds, and its mend)
+function refusedOf(unread, text) {
+  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(text), address = namesHost(text);
+  const why = unread.find(u => u.kind === "self") ?? unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host))
+    ?? unread.find(u => push || (u.kind === "runs" && (address || RUN_HOST.test(u.text ?? text))));
+  if (!why) return null;
+  return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : address ? HOST_ENTRY_MEND : HOST_RUN_MEND, hosted: false };
+}
 function stepRead(cmd, found, written) {
-  const { words } = cmd, p = programOf(words);
-  if (entersHost(words, p)) found.unread.push({ kind: "self", why: HOST_ENTRY, mend: HOST_ENTRY_MEND });
+  const p = programOf(cmd.words);
+  if (entersHost(cmd.words, p)) found.unread.push({ kind: "self", why: HOST_ENTRY, mend: HOST_ENTRY_MEND });
+  programRead(cmd, p, found, written);
+}
+function programRead(cmd, p, found, written) {
+  const { words } = cmd;
   if (p.unread) return found.unread.push({ kind: "word", why: p.unread });
   if (p.runs) return found.unread.push({ kind: "runs", why: p.runs });
   if (p.at < 0) return;
