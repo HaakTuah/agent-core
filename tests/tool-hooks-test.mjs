@@ -1975,12 +1975,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ["gh api -H \"$(x)\" repos/o/r/issues -f title=x", /option's value literally/u]].filter(([c, mend]) => !mend.test(unreadOf(c)?.mend ?? ""));
   ok(!mends.length, "each kind of what the class rule refuses that a builder meets most names its own mend", mends.map(([c]) => `no mend of its own: ${c}`).join(" | "));
   // (the host reached through one entry: its address given to any program but gh's `api` or git, alone or beside a
-  // commit or a push, reading or writing, escaped, quoted or braced, set or handed on in the command, built by the
-  // shell, matched as a pattern, or given a program by a name the shell may take elsewhere, to a gh alias, to git given a
+  // commit or a push, reading or writing, escaped, quoted or braced, set or handed on in the command, built by the shell
+  // after a scheme, matched as a pattern, or given a program by a name the shell may take elsewhere, to a gh alias, to git given a
   // setting or a command of its own, or to a reader given a word that runs one, is refused with its mend; gh's `api` and
   // git given it, a program that only prints, reads or searches, by its own name, and xargs running one, a server's API
-  // path in a folder or at the machine's own address, and a substitution's output or a folder named like the host's
-  // in a command with no address, go through. The programs are named
+  // path in a folder or at the machine's own address, and a command with no address, a variable's value or a
+  // substitution's output given to any program among them, go through. The programs are named
   // through dl and wg: the commands are text the hook reads, never run, so no line of the test reads as a download)
   const dl = "curl", wg = "wget";
   const entered = [`${dl} -X PUT https://api.github.com/repos/o/r/contents/a -d @b`, `git commit -qm x && ${dl} -X PUT https://api.github.com/repos/o/r/contents/a -d @b`,
@@ -1994,15 +1994,17 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `${dl} -X PUT "$(echo https://api.github.com)/repos/o/r/contents/a" -d @b`, `${dl} -K - -X PUT -d @b <<< "url=https://api.github.com/repos/o/r/contents/a"`,
     `read U <<< https://api.github.com/repos/o/r; ${dl} -X PUT "$U/contents/a" -d @b`, `${dl} -X PUT $'https://api.github.\\x63om/repos/o/r/contents/a' -d @b`,
     `${dl} -X PUT https://api.github.c{o,}m/repos/o/r/contents/a -d @b`, `H=api.github; ${dl} -X PUT https://$H.com/repos/o/r/contents/a -d @b`,
-    `${dl} -X PUT "$(gh api repos/o/r --jq .url)/contents/a" -d @b`, "/tmp/x/gh api https://api.github.com/repos/o/r/contents/a -X PUT",
+    "/tmp/x/gh api https://api.github.com/repos/o/r/contents/a -X PUT",
     "PATH=/tmp/x:$PATH grep api.github.com f", `gh alias set --shell up '${dl} -X PUT https://api.github.com/repos/o/r/contents/a -d @b'`,
     "gh pr create --title x --body https://api.github.com/x", `git -c credential.helper='!${dl} https://api.github.com/x' fetch`,
     `GIT_SSH_COMMAND='${dl} https://api.github.com/x' git fetch ssh://x/y`, `git rebase -x '${dl} https://api.github.com/x' HEAD~1`,
     `git ls-remote --upload-pack='${dl} https://api.github.com/x' .`, `git clone -u '${dl} https://api.github.com/x' . /tmp/y`,
     "sort -S 64K --compress-program=sh f api.github.com", "test -v 'a[$(gh api https://api.github.com/x)]'",
     `find . -maxdepth 0 $(printf %s -exec) ${dl} https://api.github.com/x \\;`, "rg --hostname-bin=sh x api.github.com",
-    `A=api.git; B=hub.com; ${dl} -X PUT -K - -d @b <<< "url = $A$B/repos/o/r/contents/a"`, `A=api.git; B=hub.com; ${dl} -X PUT -K - -d @b <<EOF\nurl = $A$B/repos/o/r/contents/a\nEOF`,
-    `${dl} -X PUT api.github.co?/repos/o/r/contents/a -d @b`]
+    `${dl} -X PUT api.github.co?/repos/o/r/contents/a -d @b`, `git ls-remote --upload-pa='${dl} https://api.github.com/x' .`,
+    `git clone -c core.sshCommand='${dl} https://api.github.com/x' ssh://h/y /tmp/z`, `EDITOR='${dl} https://api.github.com/x' git commit --allow-empty`,
+    `${dl} -X PUT https://api。github。com/repos/o/r/contents/a -d @b`, `${dl} -X PUT https://ａpi.github.com/repos/o/r/contents/a -d @b`,
+    `${dl} -X POST https://github.com/o/r.git/git-rec[e-e]ive-pack --data-binary @p`]
     .filter(c => !/^Reach the host's API through `gh api`|^Write the address out in full|in a command of its own/u.test(unreadOf(c)?.mend ?? ""));
   const through = ["gh api https://api.github.com/repos/o/r/pulls/1", "gh api repos/o/r/issues -f body=\"see https://api.github.com/x\"", "grep -rn api.github.com scripts",
     "/usr/bin/grep -rn api.github.com scripts", "rg api.github.com scripts", "echo https://api.github.com/repos/o/r", "git remote -v && git push -u origin claude/x",
@@ -2011,7 +2013,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "grep -rn api.github.com scripts | sort | uniq -c", `${dl} -s http://localhost:$PORT/api/v3/health`, "for f in scripts/*.mjs; do node --check \"$f\"; done",
     "f=$(mktemp) && gh api repos/o/r/pulls/1 > \"$f\"", "for f in .github/workflows/*.yml; do node scripts/x.mjs \"$f\"; done", "cp \"$f\" .github/workflows/x.yml",
     "node scripts/x.mjs \"$(gh api repos/o/r/pulls/1 --jq .head.sha)\"", "diff <(gh api repos/o/r/contents/a --jq .sha) /tmp/x/sha",
-    "git clone https://github.com/o/r.git /tmp/r", "git remote set-url origin https://github.com/o/r.git"].filter(c => unreadOf(c));
+    "git clone https://github.com/o/r.git /tmp/r", "git remote set-url origin https://github.com/o/r.git",
+    "sha=$(gh api repos/o/r/pulls/1 --jq .head.sha) && node scripts/x.mjs \"$sha\"", "cd src/api && node index.js \"$1\"", `${dl} -s "$URL/api/health"`,
+    "git clone https://github.com/o/r /tmp/r && node /tmp/r/x.mjs \"$1\"", "gh api repos/o/r/pulls/1 > /tmp/b && node scripts/x.mjs \"$HOME/b\""].filter(c => unreadOf(c));
   ok(!entered.length && !through.length, "the host's address given to a program other than gh's `api` or git is refused, with its mend, however given; gh's `api`, git and a program that only prints or reads go through",
     [...entered.map(c => `not refused: ${c}`), ...through.map(c => `refused: ${c}`)].join(" | "));
   // (the hook as a whole: its refusal names the mend; an editor's setting before a step that opens none, and a push in a
