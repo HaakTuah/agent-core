@@ -10,7 +10,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { kitIn } from "../scripts/steps-kit.mjs";
+import { kitIn, only } from "../scripts/steps-kit.mjs";
 import { STEPS, notDone } from "../scripts/steps.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { listings, shown } from "../scripts/agent-tools-listing.mjs";
@@ -23,7 +23,8 @@ const write = (...args) => spawnSync(process.execPath, ["core/scripts/steps.mjs"
 const read = f => fs.readFileSync(path.join(dir, f), "utf8").replace(/\r\n/gu, "\n");
 const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
 // (git's listings are kept a process by the name of the commit, so each reading here starts from none)
-const missed = lead => { listings.clear(); shown.clear(); return notDone(dir).filter(m => m.lead === lead); };
+// (and the one step the case asks for: steps-kit.mjs, `only`)
+const missed = lead => { listings.clear(); shown.clear(); return notDone(dir, only(lead)); };
 const lead = n => STEPS.find(s => s.lead.startsWith(n)).lead;
 commit("the starter kit");
 const kit = git("rev-parse", "HEAD").trim();
