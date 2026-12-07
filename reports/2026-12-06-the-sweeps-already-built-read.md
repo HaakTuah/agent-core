@@ -99,8 +99,8 @@ misses. *List*: what it covers is written into the check or its test by hand, so
 
 The session that made the pass was told to post nothing, so each is set out here as it would be filed (label `bug`;
 "Found while: building #593, point 6"), each mended as #593, point 1 says: the check reads its coverage from the source
-named. Filed: not yet. The filing is held by the queue's line "#593, point 6: file the five bugs of its record", which
-stays until a session that may post files them and writes each one's number here, after its letter.
+named. Filed: not yet. The pull request that brings this record hands the filing on (#593 stays open, this record
+"Part of" it) until a session that may post files them and writes each one's number here, after its letter.
 
 **A. A workflow a project calls runs the copy at `core/` whatever the manifest says.** Which part:
 `.github/workflows/preview.yml` (the step "Publish or remove the preview" runs `bash core/scripts/site-publish.sh`

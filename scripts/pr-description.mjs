@@ -53,8 +53,8 @@
 // And, in the core's own repository, of one opened since the copy on its base held FORM_SINCE, a line "Reading only:"
 // under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1), and,
 // since READS_FROM_SINCE, the line "Reads from:" where that part names a file of a check it adds or changes (#593,
-// point 11). These
-// three of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's ownLines; #1708).
+// point 11). These three of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's
+// ownLines; #1708).
 // And, of one opened since the copy on its base held BUGS_SINCE that closes an issue labelled `bug`, the lines of a
 // bug's mend (pr-bugs.mjs; tasks/bugs.md; #308).
 // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the

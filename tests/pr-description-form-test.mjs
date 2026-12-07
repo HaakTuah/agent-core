@@ -11,6 +11,7 @@ import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { checksChanged, formMend, fromBase, ownLines, readingOnly, readingOnlyAt, readsFromMend } from "../scripts/pr-form.mjs";
 import { READS_FROM_SINCE, readsFromAsked } from "../scripts/pr-description.mjs";
+import { numberMend } from "../scripts/pr-number.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -51,6 +52,12 @@ ok(/2 rules .* "tasks\/x\.md: Changed"; "tasks\/x\.md: New one"\. Mend: /u.test(
   ok(readsFromMend(part("None"), []) === null && readsFromMend("No part at all.", []) === null, "nothing is asked where no file of a check changed");
   ok(readsFromMend(part("None"), changed) === null && readsFromMend(part("Held by `scripts/b.mjs`."), changed) === null && readsFromMend("## Readings taken\nNone\n", changed) === null,
     "nothing is asked where the part names none of the checks the change touches, or is not there: the line is asked where the heading names a check");
+  // (the two lines of the part stand together: "None" with a line "Reads from:" asks no "Number:", and that line alone
+  // names no rule; a rule beside it still asks its number)
+  const together = "## What holds it\nNone\n- **Reads from:** a source the files git tracks, `git ls-files` counts them\n";
+  ok(numberMend(together) === null && readsFromMend(together.replace("None", "Held by `scripts/a.mjs`."), changed) === null && numberMend("## What holds it\nReads from: a source the files git tracks\n") === null
+    && /names no rule's number/u.test(numberMend("## What holds it\nReads from: a source the files git tracks\nA rule held by `scripts/a.mjs`.\n") ?? ""),
+    "\"None\" beside a line \"Reads from:\" passes \"Number:\", as the line alone does; a rule written beside it still asks its number");
   const lacking = readsFromMend(part("- Held by `./scripts/a.mjs` and `tests/a-test.mjs`.", "Reads from: a source.", "Reads from: a sourced list of files", "Reads from: the files git tracks", "Reads from: no full set", "Reads from: no check written or widened: a comment alone"), changed);
   ok(/^the part "What holds it" names 2 files of the core's checks that this pull request adds or changes \(scripts\/a\.mjs, tests\/a-test\.mjs\), and has no line "Reads from:" in its form\. Mend: under "What holds it", add a line /u.test(lacking ?? "") && mended(`FAIL ${lacking}`),
     "named in any spelling, an answer with no what or why, a word that only opens with an answer's, a line that names none of the three, a fourth answer and lines cut short fail, naming the files, with the mend", String(lacking));
