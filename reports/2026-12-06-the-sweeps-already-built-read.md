@@ -95,14 +95,14 @@ misses. *List*: what it covers is written into the check or its test by hand, so
 | 545 | The rules no holder has are sorted once now, checks built worst first, and every pruning's list leads with them | yes: the rules no holder has, sorted once | `scripts/holders.mjs` | source: `scripts/rules.mjs` over the rule files | nothing |
 | 563 | The audit asks of a project's documents what it asks of its code: which descriptions no longer match | no: one question of the audit | none | not asked: no sweep | nothing |
 
-## The bugs, to be filed
+## The bugs, filed
 
-The session that made the pass was told to post nothing, so each is set out here as it would be filed (label `bug`;
+The session that made the pass was told to post nothing, so each is set out here as it was filed (label `bug`;
 "Found while: building #593, point 6"), each mended as #593, point 1 says: the check reads its coverage from the source
-named. Filed: not yet. The pull request that brings this record hands the filing on (#593 stays open, this record
-"Part of" it) until a session that may post files them and writes each one's number here, after its letter.
+named. Filed on 7 December 2026 by the session that took over the pull request bringing this record, each one's
+number after its letter.
 
-**A. A workflow a project calls runs the copy at `core/` whatever the manifest says.** Which part:
+**A (#2235). A workflow a project calls runs the copy at `core/` whatever the manifest says.** Which part:
 `.github/workflows/preview.yml` (the step "Publish or remove the preview" runs `bash core/scripts/site-publish.sh`
 three times) and the list `CALLED` in `scripts/core-path-scratch.mjs`. What happened: #285 asked every script and check
 to read where the copy stands from the manifest's `Core:` line. The tests that hold it (`tests/core-path-test.mjs`,
@@ -111,7 +111,7 @@ to read where the copy stands from the manifest's `Core:` line. The tests that h
 whose copy stands elsewhere (`copied whole under vendor/core/`, or carried by a library) gets no preview. The mend's
 source: the workflows `on: workflow_call` marks, each that runs a file of the copy holding the manifest guard.
 
-**B. The reviewers' staged case has no fault for one of the nine blocking items, and nothing reads which.** Which
+**B (#2236). The reviewers' staged case has no fault for one of the nine blocking items, and nothing reads which.** Which
 part: `FAULTS` in `scripts/staged/review.mjs`. What happened: #307 asked for a planted fault of each blocking kind.
 `FAULTS` holds nine faults written by hand; `roles/shared/review-guidelines.md`, "For every reviewer, blocking", holds
 nine items, and the faults cover eight of them (several faults stand under "a broken rule"): a bug fix whose line
@@ -119,7 +119,7 @@ nine items, and the faults cover eight of them (several faults stand under "a br
 the next item added goes untested the same way. The mend's source: the items of that list as a parse of its lines
 gives them, each named by a fault or left out with the reason.
 
-**C (unsure). The agent-tools check reads the configuration of three of the five tools.** Which part:
+**C (#2237; unsure). The agent-tools check reads the configuration of three of the five tools.** Which part:
 `scripts/agent-tools.mjs` and the readers it names (`agent-tools-configured.mjs`, `agent-tools-kiro.mjs`,
 `agent-tools-codex.mjs`). What happened: #312 asked that every plug-in, tool server, skill and hook a project
 configures be listed and pinned. Skills are read in each tool's folder; hooks and tool servers only where Claude Code,
@@ -129,7 +129,7 @@ file a project holds was not read from their documentation here. The mend's sour
 each with its reader or a line saying it configures none from the repository, with the page that says so (#593,
 point 9: the tool's documentation is the authority).
 
-**D (unsure). Which inputs `SECURITY.md` names is a list no check reads.** Which part: `SECURITY.md`, rule 5's list,
+**D (#2238; unsure). Which inputs `SECURITY.md` names is a list no check reads.** Which part: `SECURITY.md`, rule 5's list,
 and `tests/own-inputs-test.mjs`. What happened: #313 asked hostile tests of every named input, and the test holds that
 each input the list names has them and each file of hostile tests is named. Whether every input the core reads is
 named, nothing reads: the list is as complete as its writers' memory. Unsure whether a source exists that a script can
@@ -137,7 +137,7 @@ count; candidates: the scripts that read a workflow event's text (`PR_BODY` and 
 project's files, each named by an input or left out with the reason. Where none is exact, the issue says "no full set
 exists" and why, as #593, point 11 asks.
 
-**E. The kit's test reads the manifest check on two of the kinds it writes.** Which part: `tests/init-test.mjs`, the
+**E (#2239). The kit's test reads the manifest check on two of the kinds it writes.** Which part: `tests/init-test.mjs`, the
 loop under its comment "every kind the program writes ... #329". What happened: #329 asked that a project the kit has
 just written gets no note from the core's manifest check. The loop names two kinds by hand, an npm project and a
 private game; the same test writes a NuGet project (`a-dotnet-project`) and one with no packages (`from-the-commit`),

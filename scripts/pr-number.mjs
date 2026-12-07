@@ -25,9 +25,9 @@ export function partOf(body) {
 // What each line "Number:" of a part names, as written.
 const namedIn = part => part.map(l => /(?:^|[\s*-])Number: ([^]*[^.\s])[.\s]*$/u.exec(l)?.[1]).filter(Boolean);
 
-// The mend where the part HOLDS holds more than "None" and no line "Number: <the count>; outcome: <the outcome>" in
-// NUMBER's form; null where it does, or where the part is not there (missing() names that). A line "Reads from:"
-// (pr-form.mjs; #593, point 11) names no rule, so it stands beside "None" as no more than it.
+// The mend where the part HOLDS holds more than "None" and lines "Reads from:", and no line "Number: <the count>;
+// outcome: <the outcome>" in NUMBER's form; null where it does, or where the part is not there (missing() names that).
+// A line "Reads from:" (pr-form.mjs; #593, point 11) names no rule, so it stands beside "None" as no more than it.
 export function numberMend(body) {
   const part = partOf(body);
   if (part === null || part.every(l => /^None\b/u.test(l) || /^[-*\s]*(?:\*\*)?Reads from:/u.test(l))) return null;

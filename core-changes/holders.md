@@ -26,12 +26,13 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   rules held by nothing but a session reading them, and nothing listed them. Held by
   `scripts/holders.mjs`, in `.github/workflows/tests.yml`, which fails where an entry names a rule that no longer
   stands, a check that is not there, a number in no form or `check fires` where none of the rule's holders is a check
-  (#1138), and by the heading's check, which asks the line "Number:" where the heading holds more than "None" and, here,
-  one of its own for each entry whose number the pull request adds or changes, each line a number an entry holds.
+  (#1138), and by the heading's check, which asks the line "Number:" where the heading holds more than "None" and lines
+  "Reads from:" and, here, one of its own for each entry whose number the pull request adds or changes, each line a
+  number an entry holds.
 - **A new check says where its full set comes from** (#593). By default a check reads what its writer thought of.
   Nothing changes it. The trigger is a pull request that writes a check of the core or widens what one reads: its
   builder writes under "What holds it" a line `Reads from:` with one of three, then what or why: `a source`, what a
-  script counts the full set from, with the command; `an authority`, what the check is compared with on the same inputs
+  script counts the full set from; `an authority`, what the check is compared with on the same inputs
   (`tasks/code-shape.md`, "A part whose gaps repeat is read for its whole input"); or `no full set exists`, with the
   reason. The design check reads the line against the check. It does not mean a project's own checks are asked
   anything. Reason: 26 of the core's 58 bugs by 17 November 2026 were a kind of input a check's writer did not think of,
