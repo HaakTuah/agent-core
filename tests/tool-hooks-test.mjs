@@ -1974,10 +1974,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ["gh api repos/o/r/git/commits/$(git rev-parse HEAD)", /^Quote the substitution/u], ["git commit -qm x && $(which python3) x.py", /^Run the command the shell builds in a command of its own/u],
     ["gh api -H \"$(x)\" repos/o/r/issues -f title=x", /option's value literally/u]].filter(([c, mend]) => !mend.test(unreadOf(c)?.mend ?? ""));
   ok(!mends.length, "each kind of what the class rule refuses that a builder meets most names its own mend", mends.map(([c]) => `no mend of its own: ${c}`).join(" | "));
-  // (the host reached through one entry: its address given to any program but gh or git, alone or beside a commit or a
-  // push, reading or writing, escaped, set for a later program, handed on by xargs or in a text a program runs, is
-  // refused with its mend; gh and git given it, a program that only prints, reads or searches, by its name wherever it
-  // lies, and a server's API path in a folder or at the machine's own address, go through. The programs are named
+  // (the host reached through one entry: its address given to any program but gh's `api` or git, alone or beside a
+  // commit or a push, reading or writing, escaped, quoted or braced, set or handed on in the command, built by the
+  // shell, or given a program by a name the shell may take elsewhere, or to a gh alias or git given a setting, is
+  // refused with its mend; gh's `api` and git given it, a program that only prints, reads or searches, by its own name,
+  // and xargs running one, and a server's API path in a folder or at the machine's own address, go through. The programs are named
   // through dl and wg: the commands are text the hook reads, never run, so no line of the test reads as a download)
   const dl = "curl", wg = "wget";
   const entered = [`${dl} -X PUT https://api.github.com/repos/o/r/contents/a -d @b`, `git commit -qm x && ${dl} -X PUT https://api.github.com/repos/o/r/contents/a -d @b`,
@@ -1987,13 +1988,21 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `${dl} -X POST ghe.example.invalid/api/graphql -d @b`, `${dl} -X POST http://localhost.example.invalid/api/v3/repos/o/r/git/blobs -d @b`,
     "python3 -c 'import urllib.request as u; u.urlopen(u.Request(\"https://api.github.com/repos/o/r/contents/a\", data=b\"{}\", method=\"PUT\"))'",
     `U=https://api.github.com/repos/o/r/contents/a; ${dl} -X PUT "$U" -d @b`, `env ${dl} -X PATCH https://api.github.com/repos/o/r/pulls/1 -d @b`,
-    `echo https://api.github.com/repos/o/r/contents/a | xargs ${dl} -X PUT -d @b`, `echo '${dl} -X PUT https://api.github.com/repos/o/r/contents/a -d @b' | sh`]
-    .filter(c => !/^Reach the host's API through `gh api`|in a command of its own/u.test(unreadOf(c)?.mend ?? ""));
+    `echo https://api.github.com/repos/o/r/contents/a | xargs ${dl} -X PUT -d @b`, `echo '${dl} -X PUT https://api.github.com/repos/o/r/contents/a -d @b' | sh`,
+    `${dl} -X PUT "$(echo https://api.github.com)/repos/o/r/contents/a" -d @b`, `${dl} -K - -X PUT -d @b <<< "url=https://api.github.com/repos/o/r/contents/a"`,
+    `read U <<< https://api.github.com/repos/o/r; ${dl} -X PUT "$U/contents/a" -d @b`, `${dl} -X PUT $'https://api.github.\\x63om/repos/o/r/contents/a' -d @b`,
+    `${dl} -X PUT https://api.github.c{o,}m/repos/o/r/contents/a -d @b`, `H=api.github; ${dl} -X PUT https://$H.com/repos/o/r/contents/a -d @b`,
+    `${dl} -X PUT "$(gh api repos/o/r --jq .url)/contents/a" -d @b`, "/tmp/x/gh api https://api.github.com/repos/o/r/contents/a -X PUT",
+    "PATH=/tmp/x:$PATH grep api.github.com f", `gh alias set --shell up '${dl} -X PUT https://api.github.com/repos/o/r/contents/a -d @b'`,
+    "gh pr create --title x --body https://api.github.com/x", `git -c credential.helper='!${dl} https://api.github.com/x' fetch`]
+    .filter(c => !/^Reach the host's API through `gh api`|^Write the address out in full|in a command of its own/u.test(unreadOf(c)?.mend ?? ""));
   const through = ["gh api https://api.github.com/repos/o/r/pulls/1", "gh api repos/o/r/issues -f body=\"see https://api.github.com/x\"", "grep -rn api.github.com scripts",
     "/usr/bin/grep -rn api.github.com scripts", "rg api.github.com scripts", "echo https://api.github.com/repos/o/r", "git remote -v && git push -u origin claude/x",
     `${dl} -s https://example.invalid/x`, `${dl} -s http://localhost:8000/api/v3/health`, `${dl} -s http://127.0.0.1:8000/api/graphql`, "rm -rf /tmp/api/v3",
-    "ls | xargs wc -l", "ls | xargs rg x"].filter(c => unreadOf(c));
-  ok(!entered.length && !through.length, "the host's address given to a program other than gh or git is refused, with its mend, however given; gh, git and a program that only prints or reads go through",
+    "ls | xargs wc -l", "ls | xargs rg x", "find . | xargs grep -l api.github.com", "xargs -a list grep -n api.github.com",
+    "grep -rn api.github.com scripts | sort | uniq -c", `${dl} -s http://localhost:$PORT/api/v3/health`, "for f in scripts/*.mjs; do node --check \"$f\"; done",
+    "f=$(mktemp) && gh api repos/o/r/pulls/1 > \"$f\""].filter(c => unreadOf(c));
+  ok(!entered.length && !through.length, "the host's address given to a program other than gh's `api` or git is refused, with its mend, however given; gh's `api`, git and a program that only prints or reads go through",
     [...entered.map(c => `not refused: ${c}`), ...through.map(c => `refused: ${c}`)].join(" | "));
   // (the hook as a whole: its refusal names the mend; an editor's setting before a step that opens none, and a push in a
   // field's text, go through; a setting that follows submodules, given in any spelling, is read where a submodule has a
