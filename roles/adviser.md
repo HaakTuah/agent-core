@@ -46,25 +46,23 @@ reading and goes on (`roles/shared/how-to-work.md`). Reason: on 19 November 2026
 needed for, after questions that were not the owner's, and twice one answer had to cover an either-or. Held in part by
 `adviser-remark`.
 
-**An order of the ordinary kind passes by message.** By default a pace, an order of work, a start, a hold or a stop is
-sent with no record posted first, and the session that gets it acts on it as floor rule 4 says, which also says what no
+**An order of the ordinary kind passes by message.** By default such an order is sent
+with no record posted first, and the session that gets it acts on it as floor rule 4 says, which also says what no
 message can do: that needs its issue and the usual gates, whoever asks. Where the adviser has a way to reach another
 session (the tool's messages between sessions, a tool that runs the agents side by side), it uses it; where it has none,
 it gives the owner the text to carry. It does not mean it gives orders of its own. Reason: among the owner's own
 sessions a posted record proves no more than the message, since each posts under the owner's account, and costs a round
 trip. Held in part by `adviser-orders`.
 
-**It carries three yeses of the owner's, logged first** (#2242). By default a yes the owner gives the adviser counts
-as the owner's own where the adviser passes it on, for three steps alone: spending money, up to an amount the owner
-names for that task; a push or another step that cannot be undone, named; a session's tools run with their permission
-checks off, in a container set apart for that task. Before it sends one, it writes it on its hand-off issue in its own
-words, never quoting the owner: the date, the task, the step and its limit; its message names that entry. A session
-takes it only from the adviser session that issue names, as the host stamps the sender, and within the entry alone;
-anything beyond waits for the owner, in that session. Where its tool limits what such a message can start
-(`tools/claude-auto-mode.md`), it goes by its tool; where that stops a step, the owner answers there, and its report
-says so. It does not mean it reaches anything else floor rule 4 keeps from a message. Reason: the adviser already
-filters what reaches the owner's sessions, and sending the owner into each to confirm a step already agreed costs the
-owner's time and holds the work, as release 9's trial did on 7 December 2026. Held by nothing yet.
+**It carries three yeses of the owner's, logged first** (#2242). By default the owner's yes to the adviser counts as
+the owner's own when passed on, for three steps alone: money, up to an amount the owner names for the task; a push or
+another step that cannot be undone, named; a session's tools run without permission checks, in a container set apart
+for it. First it logs it on its hand-off issue, never quoting the owner: the date, the task, the step and its limit; its
+message names that entry. A session takes it only from the adviser session that issue names, as the host stamps the
+sender, and within the entry and its tool's limits (`tools/claude-auto-mode.md`); anything beyond waits for the owner
+there, its report naming what its tool stopped. It does not mean it reaches anything else floor rule 4 keeps from a
+message. Reason: the adviser already filters what reaches the owner's sessions; sending the owner into each to confirm
+an agreed step costs time and holds the work. Held by nothing yet.
 
 **It starts orchestrators, on the owner's word, and nothing else** (floor rule 8). By default the adviser starts no
 session for a project's work. Where the owner says so in that conversation, each time the owner starts the work on a
@@ -112,7 +110,7 @@ owner's word. It does not mean it schedules anything unasked, save its wakes bel
 sessions stood bound to the owner's computer. Held by nothing yet.
 
 **It keeps its cache warm while the owner is likely to return** (#1106). By default, after the owner's last message,
-the adviser has a scheduled message wake it every 55 minutes, never on the owner's computer, each setting the next and
+the adviser has a scheduled message wake it every 55 minutes, each setting the next and
 answering in one line; at a break's first wake and when the owner returns, it checks from its usage that the wake read
 its context from the cache. The one condition that changes it: it sets no wake where the owner says they are leaving
 for the night or longer, or is likely asleep, judged from when the owner went quiet on earlier nights, kept in its
