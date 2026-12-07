@@ -6,7 +6,7 @@
 // signature and passes. The npm that stands as 11.14.1 is a stand-in that answers its version and hands every other
 // call to the machine's own, so nothing is fetched but what the mend names, which the licence audit holds. It installs
 // npm and the package from npm's registry, so it is in the part network (tasks/tests.md, "A test that reaches the
-// network runs once per batch"). On Linux, as the refusal's own case in checks-test.mjs. Git, npm and Node's own modules.
+// network runs once per batch"). On Linux, as the refusal's own case in checks-signatures-test.mjs. Git, npm and Node's own modules.
 //
 //   node tests/npm-mend-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
@@ -65,6 +65,6 @@ if (process.platform !== "win32") {
   ok(followed?.status === 0, "its command, run as worded by the machine's npm, installs the version it names", words ?? refused.out);
   const passed = check(`${path.join(mendAt, "bin")}${path.delimiter}${old}`);
   ok(passed.status === 0 && /verified registry signature/u.test(passed.out), "and with that folder's bin first on the PATH, the check installs from the lock file, reads the signature and passes", passed.out.slice(-1200));
-} else console.log("not run: the refusal's case runs on Linux, as checks-test.mjs's does");
+} else console.log("not run: the refusal's case runs on Linux, as checks-signatures-test.mjs's does");
 
 done("the signature check's mend for an npm too old for it, followed as worded");
