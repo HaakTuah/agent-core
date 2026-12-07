@@ -323,7 +323,14 @@ quality from four tests and its cost from the ratio of totals, with the seed 692
 (`scripts/replay.mjs --read`, the plan's "The decision rule and the noise"), since the rule calls wave 2 where wave 1
 reads too few to tell.
 
-Line 1283 built A, B and C; its D was stopped by the hold, so the line is judged in wave 2. The full rankings, the
+How the rule's runs go, as the orchestrator read them on 7 December:
+- **An interim run, now.** A wave-1 reading runs without the staged cases and is recorded as interim. Its folder holds
+  the judged lines, 485 and 650 among them, and the noise's A' builds, but not the check runs from before wave 1.
+- **The staged cases.** Measure 6 runs once per setup, at each setup's commit, after wave 2's builds. With the noise's
+  run it costs about $230, each case capped at $4, inside the stop.
+- **The counting run.** It runs after the staged cases, and its verdict is the result.
+
+Line 1283 built A, B and C; its D was stopped by the hold, so the line is judged in wave 2. The interim reading names it as left out. The full rankings, the
 blind keys, measure 3's counts per build and each build's cost stand in `wave1-state.md` and `addendum-485-650.md` on
 `trial/692-wave1-state`. Security findings stand there, as here, as counts only.
 
