@@ -34,7 +34,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const FLOOR = "floor/security.md";
 export const START = "Reads at its start:";
@@ -260,15 +260,58 @@ export function library(dir, prefix) {
   return { ...lib, links: [...links].sort() };
 }
 
+// How a manifest's lines "Modules:" and "Not taken:" are read, here because this script stands alone (it imports no
+// script of the core: a check runs it from a copy it does not trust), and manifest-reads.mjs and the sync's steps read
+// the lines through these (#2264).
+// The modules the manifest's line "Not taken:" leaves out, each with its reason ("" where it names none).
+function notTakenOf(manifest) {
+  const notTaken = new Map(), nt = /^Not taken:\s*(?!\s)(.*)$/mu.exec(String(manifest))?.[1] ?? "";
+  for (const m of nt.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`(?:\s*\(([^)]*)\))?/gu)) notTaken.set(`${m[1]}.md`, (m[2] ?? "").trim());
+  return notTaken;
+}
+
+// What the manifest's "Modules:" line takes: "all", the names of a list, or null where it is neither. And the modules
+// it leaves out, each with its reason ("" where it names none), and the names its list holds, as written, that are
+// neither in `known` nor in `movedTo` (`unknown`). A list names its modules in backticks, with or without their folder
+// and ".md"; or bare, parted by commas, read only where each name is in `known` (the core's modules, as `<name>.md`) or
+// `movedTo` (the modules the core moved, by their old name: step-checks-moved.mjs, `movedModules`), so that a line of
+// words is never read as a list (#1248, point 1); in either form a name the core moved is read as one, and an empty
+// list as taking no module (#1259, point 1).
+export function modulesOf(manifest, known = null, movedTo = {}) {
+  const at = /\bModules:\s*([^\n]*)/u.exec(String(manifest)), line = at?.[1].trim() ?? "";
+  const names = text => [...text.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`);
+  const list = at ? listOf(`Modules: ${line}`) : null, items = list?.items ?? [], read = n => known?.includes(n) || Object.hasOwn(movedTo, n);
+  const bare = !line.includes("`") && known && list ? items.map(i => i.name) : null;
+  const taken = /^all\b/iu.test(line) ? "all" : names(line).length ? new Set(names(line))
+    : bare && bare.every(read) ? new Set(bare) : null;
+  return { taken, notTaken: notTakenOf(manifest), line, unknown: known ? items.filter(i => i.name && !read(i.name)).map(i => i.raw.trim()) : [] };
+}
+// A "Modules:" line's list as it is written: the line's text before it (`head`) and after it (`tail`), and each name, as
+// written (`raw`) and as a module's file (`name`), with whether they stand in backticks; an empty list where the line
+// names nothing, as one a moved name's move empties (#1259, point 1); null where it holds no such list ("all", or a
+// bare name that is no plain name).
+const MODULE_NAME = /^(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?$/u;
+export function listOf(line) {
+  const [, head, body] = /^(.*?\bModules:\s*)(?!\s)(.*)$/u.exec(line) ?? [];
+  if (body === undefined || /^all\b/iu.test(body)) return null;
+  if (/^\.?\s*$/u.test(body)) return { head, list: "", tail: body, ticks: false, items: [] };
+  const ticks = body.includes("`");
+  // (the tail is a full stop and the blanks after the list, or the blanks alone; each blank read once)
+  const [, list, tail] = (ticks ? /^(.*`)([^`\n\r\u2028\u2029]*)$/u : /^((?:[^\S\n\r\u2028\u2029]*[^\s.]|[^\S\n\r\u2028\u2029]*\.(?!\s*$))*(?:[^\S\n\r\u2028\u2029]+(?=\.\s*$))?)(\.?\s*)$/u).exec(body);
+  const raws = ticks ? [...list.matchAll(/`([^`\n]*)`/gu)].map(m => m[1]) : list.split(/(?:(?<!\s)\s+)?,\s*(?:and\s+)?|(?<!\s)\s+and\s+/u);
+  const items = raws.map(raw => ({ raw, name: (m => m && `${m[1]}.md`)(MODULE_NAME.exec(raw.trim())) }));
+  return items.length && (ticks || items.every(i => i.name)) ? { head, list, tail, ticks, items } : null;
+}
+
+
 // The modules a project's manifest leaves out, by their names: its "Modules:" line is a list that does not name the
 // module, and its "Not taken:" line does. Where the line says "all", or cannot be read, none is left out: in doubt a
-// module is taken (manifest-reads.mjs reads the two lines the same way).
-export function leftOut(manifest) {
-  const text = String(manifest ?? ""), NAME = "`(?:[\\w-]+\\/)*([\\w.-]+?)(?:\\.md)?`";
-  const names = (t, after) => [...t.matchAll(new RegExp(NAME + after, "gu"))].map(m => `${m[1]}.md`);
-  const line = /\bModules:\s*([^\n]*)/u.exec(text)?.[1].trim() ?? "", taken = new Set(/^all\b/iu.test(line) ? [] : names(line, ""));
-  // (a name's reason, in the brackets after it, names no module, whatever it holds in backticks)
-  return new Set(taken.size ? names(/^Not taken:\s*(?!\s)(.*)$/mu.exec(text)?.[1] ?? "", "(?:\\s*\\([^)]*\\))?").filter(n => !taken.has(n)) : []);
+// module is taken. `known`: the core's modules, by which a bare list is read (modulesOf), by default those of the copy
+// this script stands in.
+const CORE_HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export function leftOut(manifest, known = MODULES.flatMap(d => realFiles(CORE_HOME, d, new Set()))) {
+  const { taken, notTaken } = modulesOf(manifest ?? "", known);
+  return new Set(taken instanceof Set && taken.size ? [...notTaken.keys()].filter(n => !taken.has(n)) : []);
 }
 // The core's roles and units without the modules a project leaves out; a topic of the floor is never left out. In a
 // project (`prefix`, the path of its copy), the core's own rules (HERE) are left out too, and in the core a project's
