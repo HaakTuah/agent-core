@@ -118,7 +118,7 @@ const holds = (n, f) => TOOL_FOLDERS[n].some(t => {
 });
 export function factsOf({ manifest, files = [], gameSlots = [], writers = null }) {
   const slots = new Set(rows(section(String(manifest ?? "").split(/\r?\n/u), "## Slots")).flatMap(([first]) => italics(first)));
-  const core = readCore(manifest), copyAt = core.wrong ? "core/" : `${core.path.replace(/\/*$/u, "")}/`; // (the core's own copy holds tools' files, no project's)
+  const core = readCore(manifest), copyAt = core.wrong ? "core/" : core.path.endsWith("/") ? core.path : `${core.path}/`; // (the core's own copy holds tools' files, no project's)
   return { game: gameSlots.some(s => slots.has(plain(s))), oneRepository: core.wrong ? null : core.form === "copied" && core.path === "core/", screen: files.some(f => SCREEN_FILE.test(f)),
     tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => files.some(f => !f.startsWith(copyAt) && !kitWrites(f) && holds(n, f)))), writers };
 }
