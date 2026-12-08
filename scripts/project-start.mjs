@@ -31,7 +31,7 @@ export function projectStart(read, list) {
   const texts = files.map(read);
   if (texts.some(t => t === null)) return null;
   const imports = texts.reduce((sum, t) => sum + bytes(t), 0);
-  const skills = onNeed(list, f => read(f) ?? "", new Set(), () => {}).reduce((sum, m) => sum + bytes(`- ${m.name}: ${m.description}\n`), 0);
+  const skills = onNeed(list, f => read(f) ?? "").reduce((sum, m) => sum + bytes(`- ${m.name}: ${m.description}\n`), 0);
   const hook = bytes(hookLine(read(HOOK)));
   return { files, imports, skills, hook, total: imports + skills + hook };
 }
