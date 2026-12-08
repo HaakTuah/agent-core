@@ -1,12 +1,12 @@
 // Tests of agent-tools.mjs (floor topic 15, "An agent's own tools are code with its sign-ins"): what GitHub Copilot and
-// Antigravity configure (#2237), and that each tool the staged cases run in has its reader. Each case a made-up project
+// Antigravity configure (#2237, #2250), and that each tool the staged cases run in has its reader. Each case a made-up project
 // in a temporary git repository, never a real one, run as licences.yml runs the check, and every failure read for its
 // mend (mend.mjs). Git and Node's own modules; the projects and their runs stand in scripts/agent-tools-scratch.mjs.
 //
 //   node tests/agent-tools-copilot-antigravity-test.mjs
 import fs from "node:fs";
 import * as configured from "../scripts/agent-tools-configured.mjs";
-import { run, project, listing, pr, asserting, KIT } from "../scripts/agent-tools-scratch.mjs";
+import { run, project, listing, pr, asserting, KIT, link, LINKS } from "../scripts/agent-tools-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -65,6 +65,31 @@ const own = name => ({ kind: "hook", name, publisher: "this project" });
   const base = project({ ".github/hooks/start.json": file("sessionStart", { bash: "echo started" }), ...listing() });
   const r = run(pr(base, { "README.md": "# changed\n" }));
   ok(r.status === 0, "a Copilot hook the base already held fails no pull request that leaves it", r.out);
+}
+
+// ---- Copilot's plug-ins, and its tool servers in any folder (#2250) ----
+{
+  const settings = ".github/copilot/settings.json", market = { source: { source: "github", repo: "example/market" } };
+  const PLUGIN = { kind: "plugin", name: "Copilot helper@example-market", publisher: "Example Tools", version: "1.0.0" };
+  fails(run(project({ [settings]: { enabledPlugins: { "helper@example-market": true } }, ...listing() })), "a plug-in Copilot's settings turn on, not listed, fails", 'the plug-in "Copilot helper@example-market", configured in .github/copilot/settings.json, is not listed');
+  passes(run(project({ [settings]: { enabledPlugins: { "helper@example-market": false } }, ...listing() })), "one they turn off is none");
+  fails(run(pr(project({ ...listing() }), { ".github/copilot/settings.local.json": { enabledPlugins: { "helper@example-market": true }, extraKnownMarketplaces: { "example-market": market } }, ...listing({ ...PLUGIN, version: "a".repeat(40) }) })), "one its local settings turn on is held to the pin its marketplace gives", 'the plug-in "Copilot helper@example-market" is fetched at no fixed version', "the marketplace \"example-market\" in .github/copilot/settings.local.json");
+  fails(run(pr(project({ ...listing() }), { [settings]: { extraKnownMarketplaces: { tools: { source: { source: "command", command: "sh fetch.sh" } } } } })), "a marketplace of its settings that runs a command is a new setting", "Copilot extraKnownMarketplaces.tools");
+  fails(run(pr(project({ ...listing() }), { [settings]: { enabledPlugins: ["helper@example-market"] } })), "plug-ins turned on in a shape Copilot does not take are refused", '.github/copilot/settings.json: "enabledPlugins" is not a JSON object');
+  const docs = { command: "npx", args: ["-y", "docs-server@2.0.0"] }, server = name => ({ kind: "server", name, publisher: "Example Tools", version: "2.0.0" });
+  for (const [file, form] of [["web/.mcp.json", { mcpServers: { docs } }], ["web/.mcp.json", { docs }], ["web/app/.github/mcp.json", { docs }]]) {
+    const name = `Copilot ${file.replace(/\/(?:\.github\/mcp|\.mcp)\.json$/u, "")}/docs`;
+    fails(run(project({ [file]: form, ...listing() })), `a tool server of ${file} (${Object.keys(form)[0]}), not listed, fails`, `the tool server "${name}", configured in ${file}, is not listed`);
+    passes(run(project({ [file]: form, ...listing(server(name)) })), "and passes once listed");
+  }
+  fails(run(project({ ".mcp.json": { docs }, ...listing() })), "the root's .mcp.json in the bare form, which Claude Code does not read, is Copilot's", 'the tool server "Copilot docs", configured in .mcp.json, is not listed');
+  passes(run(project({ ".mcp.json": { mcpServers: { docs } }, ...listing(server("docs")) })), "one under its \"mcpServers\" is Claude Code's, named once");
+  fails(run(pr(project({ ...listing(server("docs")) }), { ".mcp.json": { mcpServers: { docs }, extra: { docs } } })), "a key beside its \"mcpServers\" is refused", '"extra", beside "mcpServers", is not');
+  fails(run(pr(project({ ...listing() }), { "web/.MCP.json": { docs } })), "a folder's .mcp.json in another case is refused", "web/.MCP.json is web/.mcp.json in another case");
+  fails(run(pr(project({ ...listing() }), { "web/.GitHub/mcp.json": { docs } })), "and so is its .github folder in another case", "web/.GitHub/mcp.json is web/.github/mcp.json in another case");
+  if (LINKS) fails(run(pr(project({ "shared.json": { docs }, ...listing() }), { "web/.mcp.json": link("../shared.json") })), "a folder's .mcp.json that is a link is refused", "\"web/.mcp.json\" is a link where an agent tool reads its files");
+  if (LINKS) passes(run(pr(project({ "shared.json": { docs }, "web/.mcp.json": link("../shared.json"), ...listing() }), { "web/.mcp.json": { docs } })), "one the base held as a link, replaced with the file it led to, passes, its server the base's");
+  fails(run(pr(project({ ...listing() }), { "web/.mcp.json": "{ // a comment\n}\n" })), "one Copilot reads that is no JSON object is refused", "web/.mcp.json cannot be read as a JSON object");
 }
 
 // ---- what Antigravity configures (#2237) ----
