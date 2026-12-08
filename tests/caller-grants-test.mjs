@@ -24,7 +24,7 @@ const rightsOf = p => {
   return right => LEVEL[p[right]] ?? 0;
 };
 // (the rights GitHub grants a token by name, each of which `read-all` or `write-all` asks)
-const RIGHTS = ["actions", "attestations", "checks", "contents", "deployments", "discussions", "issues", "packages", "pages", "pull-requests", "security-events", "statuses"];
+const RIGHTS = ["actions", "attestations", "checks", "contents", "deployments", "discussions", "id-token", "issues", "models", "packages", "pages", "pull-requests", "repository-projects", "security-events", "statuses"];
 // (the rights a workflow's jobs ask, as { right: level }: each job's own, else the workflow's)
 const asked = wf => {
   const want = {};
@@ -46,6 +46,8 @@ ok(short(rightsOf({ contents: "read" }), { contents: 1, issues: 1 }).join() === 
 ok(short(rightsOf({ contents: "read", issues: "read" }), { contents: 1, issues: 1 }).length === 0, "a grant of both covers it");
 ok(short(rightsOf({ contents: "read", issues: "write" }), { contents: 1, issues: 1 }).length === 0 && short(rightsOf("read-all"), { issues: 1 }).length === 0, "and so does a grant of more, or `read-all`");
 ok(short(rightsOf({ contents: "read", issues: "read" }), { issues: 2 }).join() === "issues: write" && short(null, { contents: 1 }).join() === "contents: read", "a read where a write is asked, or no grant written, leaves it out");
+ok(RIGHTS.every(r => asked({ permissions: "read-all", jobs: { a: {} } })[r] === LEVEL.read && asked({ jobs: { a: { permissions: "write-all" } } })[r] === LEVEL.write),
+  "a called job's `read-all` or `write-all` asks every right at that level");
 
 // the description check's jobs, where it runs on its own and as a step of core.yml's one job
 for (const [file, job] of [[".github/workflows/core.yml", "core"], [".github/workflows/pr-description.yml", "pr-description"]]) {
