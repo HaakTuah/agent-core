@@ -1,0 +1,85 @@
+// Tests the step that asks a project's manifest for its row *test system* (#2265, point 5): read from a .NET test
+// project's target frameworks, in its file or the nearest Directory.Build.props, and from the runners of the jobs that
+// run tests, it asks the row where they say one system other than Linux, names what said it, and reads done where the
+// row stands, where they say Linux, several systems or nothing, or where what they say is a property or an expression.
+// Node's own modules and git.
+//
+//   node tests/steps-test-system-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { kitIn, only } from "../scripts/steps-kit.mjs";
+import { notDone } from "../scripts/steps.mjs";
+import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const dir = kitIn(scratchDir("test-system-"))("a-dotnet-project", { nuget: "." });
+const STEP = only("8 December 2026, the system the tests run on");
+const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); execFileSync("git", ["add", "-A", "--", f], { cwd: dir }); };
+const drop = f => { fs.rmSync(path.join(dir, f), { force: true }); execFileSync("git", ["add", "-A", "--", f], { cwd: dir }); };
+const mendOf = () => notDone(dir, STEP)[0]?.mend ?? null;
+const csproj = (props, refs = "<PackageReference Include=\"Microsoft.NET.Test.Sdk\" Version=\"17.8.0\" />") =>
+  `<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    ${props}\n  </PropertyGroup>\n  <ItemGroup>\n    ${refs}\n  </ItemGroup>\n</Project>\n`;
+const TESTS = "tests/App.Tests/App.Tests.csproj";
+
+ok(mendOf() === null, "the kit's project, with no test project and no job that runs tests, reads done");
+
+// ---- the build files ----
+const fromBuild = (props, refs) => { put(TESTS, csproj(props, refs)); const m = mendOf(); drop(TESTS); return m; };
+const windows = fromBuild("<TargetFramework>net8.0-windows</TargetFramework>");
+ok(/run on Windows alone \(the test project `tests\/App\.Tests\/App\.Tests\.csproj` targets it alone\)/u.test(windows ?? "") && windows.includes("``| *test system* | `windows` |``") && windows.includes("`any`"),
+  "a test project that targets Windows alone is reported, its file named, with the row to write and `any` where they run elsewhere too", windows);
+const asked = [
+  ["the .NET Framework", "<TargetFramework>net48</TargetFramework>"],
+  ["several frameworks, each of Windows", "<TargetFrameworks>net8.0-windows;net472</TargetFrameworks>"],
+  ["an older project file's version", "<TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>"],
+  ["a Windows UI", "<TargetFramework>net8.0</TargetFramework><UseWPF>true</UseWPF>"],
+  ["xunit alone referenced", "<TargetFramework>net8.0-windows</TargetFramework>", "<PackageReference Include=\"xunit\" Version=\"2.9.0\" />"],
+  ["marked a test project", "<TargetFramework>net8.0-windows</TargetFramework><IsTestProject>true</IsTestProject>", ""],
+].filter(([, props, refs]) => !fromBuild(props, refs)?.includes("Windows alone")).map(([what]) => what);
+ok(!asked.length, "a test project of the .NET Framework, of several Windows frameworks, of an older file's version, of a Windows UI, by xunit or marked so, is reported", asked.join("; "));
+const notAsked = [
+  ["a framework of any system", "<TargetFramework>net8.0</TargetFramework>"],
+  ["one of Windows beside one of any system", "<TargetFrameworks>net8.0;net8.0-windows</TargetFrameworks>"],
+  ["a property", "<TargetFramework>$(AppFramework)</TargetFramework>"],
+  ["Windows in a comment alone", "<!-- <TargetFramework>net8.0-windows</TargetFramework> --><TargetFramework>net8.0</TargetFramework>"],
+  ["a project that is no test project", "<TargetFramework>net8.0-windows</TargetFramework>", "<PackageReference Include=\"Newtonsoft.Json\" Version=\"13.0.3\" />"],
+].filter(([, props, refs]) => fromBuild(props, refs) !== null).map(([what]) => what);
+ok(!notAsked.length, "a test project of any system, of a Windows framework beside one of any system, of a property, with Windows in a comment alone, and a project that is no test project, read done", notAsked.join("; "));
+put("tests/Directory.Build.props", "<Project>\n  <PropertyGroup>\n    <TargetFramework>net8.0-windows</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+const fromProps = fromBuild("<Nullable>enable</Nullable>");
+drop("tests/Directory.Build.props");
+ok(fromProps?.includes("Windows alone"), "a test project whose framework the nearest Directory.Build.props above it gives is read by it", fromProps);
+
+// ---- the jobs that run tests ----
+const FLOW = ".github/workflows/own-tests.yml";
+const fromJobs = (runsOn, run = "dotnet test", matrix = "") => {
+  put(FLOW, `name: own-tests\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  test:\n${matrix}    runs-on: ${runsOn}\n    steps:\n      - uses: actions/checkout@v4\n      - run: ${run}\n`);
+  const m = mendOf(); drop(FLOW); return m;
+};
+const onWindows = fromJobs("windows-latest");
+ok(/run on Windows alone \(every job that runs them runs on it: `\.github\/workflows\/own-tests\.yml`\)/u.test(onWindows ?? ""), "a job that runs the tests on the host's Windows runner alone is reported, its file named", onWindows);
+const onMac = fromJobs("macos-14", "swift test");
+ok(onMac?.includes("macOS alone") && onMac.includes("``| *test system* | `macos` |``"), "one on macOS asks the row `macos`", onMac);
+const own = fromJobs("[self-hosted, Windows, X64]", "Invoke-Pester");
+ok(own?.includes("Windows alone"), "one on a runner of the owner's own whose labels name Windows is reported", own);
+const jobsDone = [
+  ["on Linux", "ubuntu-latest", "npm test"],
+  ["on a matrix of two systems", "${{ matrix.os }}", "dotnet test", "    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-latest]\n"],
+  ["on an expression", "${{ inputs.runner }}", "dotnet test"],
+  ["on a runner whose labels name no system", "[self-hosted, gpu]", "pytest"],
+  ["running no tests", "windows-latest", "dotnet build"],
+].filter(([, runsOn, run, matrix]) => fromJobs(runsOn, run, matrix) !== null).map(([what]) => what);
+ok(!jobsDone.length, "a job on Linux, on a matrix of two systems, on an expression, on labels that name no system, and one that runs no tests, read done", jobsDone.join("; "));
+const matrixOne = fromJobs("${{ matrix.os }}", "dotnet test", "    strategy:\n      matrix:\n        os: [windows-2022, windows-latest]\n");
+ok(matrixOne?.includes("Windows alone"), "a matrix whose every system is Windows is reported", matrixOne);
+
+// ---- the row ----
+put(TESTS, csproj("<TargetFramework>net8.0-windows</TargetFramework>"));
+const manifest = path.join(dir, "core-manifest.md"), was = fs.readFileSync(manifest, "utf8");
+const withRow = cell => { fs.writeFileSync(manifest, `${was.trimEnd()}\n| *test system* | ${cell} |\n`); const m = mendOf(); fs.writeFileSync(manifest, was); return m; };
+ok(withRow("`windows`") === null && withRow("`any`") === null, "where the manifest has the row, `windows` or `any`, the step reads done");
+ok(mendOf()?.includes("Windows alone"), "and with the row taken out, it is reported again");
+drop(TESTS);
+
+done("steps-test-system");
