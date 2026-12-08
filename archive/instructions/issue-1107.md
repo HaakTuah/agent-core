@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      no tool, so its tests' strength was never measured, and a check a project could leave off by writing nothing
      would hold nothing. It stands behind "How strong the tests are is measured on the lines a pull request changes"
      and "Only the owner turns the shape check off" in `tasks/code-shape.md`.
+     Changed by: #2265.6.
