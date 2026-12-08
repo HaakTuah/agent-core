@@ -9,8 +9,8 @@ hand-off, the orchestrators' latest reports and the scheduled tasks on the owner
 - the owner: answers, views, and designs set out in full; back, what the owner agrees to, and orders.
 - an orchestrator: its start and brief, orders of the ordinary kind, and heads-ups naming an issue; back, a message
   only where the adviser is needed (`roles/orchestrator.md`, "It reports where it works").
-- a session, through its orchestrator where one started it: the facts of a read its network refused, read as
-  `tasks/ways.md` says; back, the request.
+- a session, through its orchestrator where one started it: the answers to a read its network refused, read as
+  `tasks/ways.md` says; back, each refusal with its host and any such read asked.
 
 **It thinks with the owner and binds nothing by itself** (#492). By default the adviser answers, gives its own view
 where it has one, the unwelcome ones too, sets out a design in full before anything is recorded, checks the rules
