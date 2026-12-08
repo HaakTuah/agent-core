@@ -44,16 +44,18 @@ the shell builds; a push that git's settings or an option send on to submodules,
 setting git reads last counting; a remote helper of git's, by its own name or by git's word for it, or a gh alias set,
 which run what it never reads; a git given an option before its command word that the hook does not know, as a step's
 program or before a push; an arithmetic expression (`((…))`, `$((…))`, `$[…]`, a `let`, a declaration of numbers or
-of a name's reference, `[[`'s comparisons of numbers, a subscript or a substring, of a word and not of digits alone,
-in the command or in a shell's `-c` text) beside a text the shell keeps as written, a shell, an
+of a name's reference, `[[`'s comparisons of numbers, a subscript, an array's included, a substring or a name read through another, of a word and not of digits alone,
+in the command or in any text it gives a program, which may hand it to a shell (an interpreter's or awk's where it names
+a shell), or in a shell's here-string or here-document) beside a text the shell keeps as written, a shell, an
 interpreter or awk that reads its program from its input, and a text one of them runs (awk's where it may run a command)
 that names git, a push, a commit or a host call, its quotes taken out; a gh step that names `agents-stop` or whose
 command word the shell may build, and a host call's options before `api`, each `api` past them read as its command
-word; a git step that makes, moves or switches to a branch named `agents-stop`, or writes a remote's branch or its
-settings (a ref named under `refs/remotes/`, written from its input or under a name the shell builds; a remote's
+word, and a step that gives `api` more than 8 times; a git step that makes, moves or switches to a branch named `agents-stop`, or writes a remote's branch or its
+settings (a ref named under `refs/remotes/` or, as git takes it, `remotes/`, written from its input or under a name the shell builds; a remote's
 branch deleted, moved or copied; a remote removed, renamed or sent elsewhere; a setting of a remote, of a URL's
-rewriting or of an included file, or git's settings edited), and a step, not one that only reads, that names git's
-refs, packed refs or settings, or a redirection to them, as the command spells their path; in no
+rewriting or of an included file, or one whose key the shell builds, or git's settings edited; a long option by any beginning git takes as it), and a step, not one that only reads, that names git's
+refs, packed refs or settings, or a redirection to them, as the command spells their path or as `//`, `/./` and `..`
+are read; in no
 repository, a git step not git's own (an alias, or a program git finds by its name), given a setting, git's variables,
 an editor, a pager or the path, set by any step of the command or after a step of git's settings, or that runs a text
 or a program (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `clone

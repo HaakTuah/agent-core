@@ -695,8 +695,9 @@ function arithOf(st, w, skip) {
   builtWord(w, false);
 }
 // (`${…}`: a plain name, or one with an operation whose words are read in turn; an array's subscript or a substring's
-// offset is arithmetic, which the shell reads as an expression)
-const SUBSCRIPTED = /^[#!]?(?:[A-Za-z_]\w*|\d+|[@*])(?:\[(?![@*]\]|\d+\])|(?:\[(?:[@*]|\d+)\])?:(?![-=?+]|\d+(?::\d+)?\}))/u;
+// offset is arithmetic, which the shell reads as an expression, and so is an indirection, `${!name}`, whose value the
+// shell reads as a name that may hold a subscript; `${!prefix*}` and `${!name[@]}` only list names)
+const SUBSCRIPTED = /^[#!]?(?:[A-Za-z_]\w*|\d+|[@*])(?:\[(?![@*]\]|\d+\])|(?:\[(?:[@*]|\d+)\])?:(?![-=?+]|\d+(?::\d+)?\}))|^!(?:[A-Za-z_]\w*|\d+)(?:[}:#%/^,=?+-]|\[(?![@*]\]\}))/u;
 function paramOf(st, w, quoted) {
   const m = /^\$\{(?:[A-Za-z_]\w*|\d+|[@*#?$!-])\}/u.exec(st.s.slice(st.i, st.i + 256));
   if (m) { st.i += m[0].length; return builtWord(w, !quoted); }
@@ -1235,21 +1236,51 @@ const SUBSCRIPT = /^[A-Za-z_]\w*\[(?![@*]\]|\d+\])/u;
 const arithStep = s => s.name === "let" || (DECLARES.test(s.name) && has(s, /^-\w*[in]/u)) || (has(s, /^\[\[$/u) && has(s, /^-(?:eq|ne|lt|le|gt|ge)$/u))
   || (has(s, /^(?:\[\[|\[|test)$/u) && has(s, /^-v$/u))
   || [...s.words.slice(0, s.at), ...setWords(s), ...(s.name === "unset" ? s.words.slice(s.at + 1) : [])].some(w => SUBSCRIPT.test((w.lit ?? w.raw).replace(/^-v/u, "")));
-// (a command's arithmetic: a step's, `[[`'s comparisons in any of its steps, which `&&` and `||` split, or a text
-// a shell runs with `-c`, read as a command in turn, three deep)
+// (a command's arithmetic: a step's, `[[`'s comparisons between its `[[` and `]]`, which `&&` and `||` split into
+// steps, a subscript in an array's assignment, or a text a shell runs, read as a command in turn, three deep)
 const COMPARES = /^-(?:eq|ne|lt|le|gt|ge|v)$/u;
-function arithIn(st, depth = 0) {
-  const steps = st.cmds.map(stepOfCmd);
-  if (st.arith || steps.some(arithStep) || (steps.some(s => has(s, /^\[\[$/u)) && steps.some(s => has(s, COMPARES)))) return true;
-  return depth < 3 && st.cmds.some(c => shellTexts(c).some(t => arithIn(scanned(t), depth + 1)));
+function comparesIn(steps) {
+  let inside = false;
+  for (const s of steps) {
+    if (has(s, /^\[\[$/u)) inside = true;
+    if (inside && has(s, COMPARES)) return true;
+    if (has(s, /^\]\]$/u)) inside = false;
+  }
+  return false;
 }
-const shellTexts = c => {
+// (an array's assignment, `y=(…)`, whose subscript is not a number alone: each `=(` read to its `)`, once)
+function arraySubscript(text) {
+  for (let i = text.indexOf("=("); i >= 0; i = text.indexOf("=(", i + 2)) {
+    const end = text.indexOf(")", i);
+    if (/\[(?![@*]\]|\d+\])/u.test(text.slice(i, end < 0 ? text.length : end))) return true;
+    if (end < 0) return false;
+    i = end - 1;
+  }
+  return false;
+}
+function arithIn(st, text, depth = 0) {
+  const steps = st.cmds.map(stepOfCmd);
+  if (st.arith || arraySubscript(text) || steps.some(arithStep) || comparesIn(steps) || st.cmds.some(interpArith)) return true;
+  return depth < 3 && st.cmds.some(c => runTexts(c).some(t => arithIn(scanned(t), t, depth + 1)));
+}
+// (the texts a shell may run as the command gives them: any word written in it, since a program may hand one to a
+// shell (`xargs`, `find -exec`, `script -c`, `eval`, `trap`, a shell's `-c` past other options), and a shell's
+// here-document's or here-string's text; none of an interpreter's or awk's, whose program is no shell's: see interpArith)
+const progKind = c => {
   const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : "";
-  if (!SHELL_NAMES.test(name)) return [];
-  const k = c.words.findIndex((w, j) => j > p.at && shortHas(w.lit, "c"));
-  const t = k < 0 ? null : c.words[k + 1]?.lit;
-  return typeof t === "string" ? [t] : [];
+  return SHELL_NAMES.test(name) ? "shell" : INTERPS.test(name) || AWKS.test(name) ? "other" : "";
 };
+const runTexts = c => {
+  const kind = progKind(c);
+  if (kind === "other") return [];
+  const words = c.words.flatMap(w => typeof w.lit === "string" && /[\s([$;&|]/u.test(w.lit) ? [w.lit] : []);
+  return kind === "shell" ? [...words, ...(inputText(c).texts ?? [])] : words;
+};
+// (an interpreter's or awk's text that names a shell and holds what may be arithmetic to it, its code not read as a
+// shell's)
+const NAMES_SHELL = /(?<![\w.-])(?:ba|z|da|k|mk|ya|a|hu|c|tc|r)?sh(?![\w.-])/u;
+const ARITH_HINT = /\(\(|\$\[|\[|\b(?:let|declare|typeset|local|readonly|export)\b|-(?:eq|ne|lt|le|gt|ge)\b/u;
+const interpArith = c => progKind(c) === "other" && c.words.some(w => typeof w.lit === "string" && NAMES_SHELL.test(w.lit) && ARITH_HINT.test(w.lit));
 const ARITH_RUN = "Not run: the command holds an arithmetic expression and a text the shell keeps as written, which the expression may run as it reads a variable's value, unread by the hook, so a push or a call to the host in it could write or delete `main` or `agents-stop` (floor rule 12). Run the arithmetic in a command of its own, with no such text.";
 // (a step that runs a text in a shell, an interpreter or awk: refused, in a repository or not, where it reads the text
 // from its input, a pipe, a file descriptor or a substitution, which the hook does not read, or where the text, written
@@ -1285,7 +1316,7 @@ function programText(cmd, at, name) {
 }
 const inputText = cmd => {
   const from = cmd.redirs.filter(r => r.input).at(-1);
-  if (from?.op === "<<<") return { texts: [from.to.raw] };
+  if (from?.op === "<<<") return { texts: [from.to.lit ?? from.to.raw] };
   return from?.body !== undefined ? { texts: [from.body] } : { input: true };
 };
 // (awk's program: the first word past its options, or a file `-f` names, read from its input where that is one)
@@ -1321,7 +1352,7 @@ const scanned = text => { try { return scanOf(text); } catch { return { cmds: []
 export function guardedPushOf(text, at, outside = false) {
   const st = scanned(text);
   if (st.unsure !== null && mayHide(text)) return UNREAD_PUSH;
-  if (ARITH_LITERAL.test(text) && arithIn(st)) return ARITH_RUN;
+  if (ARITH_LITERAL.test(text) && arithIn(st, text)) return ARITH_RUN;
   const { moved, switched, setAny } = pushStepsOf(st.cmds), set = setAny || NAME_DEFAULT.test(text);
   const configAt = st.cmds.findIndex(c => { const p = programOf(c.words); return p.at >= 0 && progName(c.words[p.at].lit ?? "") === "git" && gitOf(c.words, p.at).sub === "config"; });
   for (const [i, cmd] of st.cmds.entries()) {
@@ -1368,18 +1399,27 @@ function gitRefused(words, k, w, prog) {
 // writes refs, or fetches, or a ref written from its input or under a name the shell builds; a remote's branch
 // deleted, moved or copied; a remote removed, renamed or sent elsewhere; a setting of a remote, of a URL's rewriting or
 // of an included file set or edited, in git's settings or before its command word)
-const REMOTE_NAMED = x => /(?:^|:)refs\/remotes(?:\/|$)|(?:^|\/)packed-refs$/u.test(x.lit ?? x.raw);
+const REMOTE_NAMED = x => /(?:^|:)\+?(?:refs\/)?remotes(?:\/|$)|(?:^|\/)packed-refs$/u.test(x.lit ?? x.raw);
 const REMOTE_KEY = /^(?:remote|url|include|includeif)\./iu;
 const remoteKeyed = x => REMOTE_KEY.test(x.lit ?? x.raw);
 const shortHas = (x, letters) => /^-[A-Za-z]+$/u.test(x ?? "") && [...letters].some(c => x.includes(c));
 const remoteOptions = (words, k, from) => words.slice(k + 1, from).some((x, j) => /^--config-env(?:=|$)/u.test(x.lit ?? "") || (x.lit === "-c" && remoteKeyed(words[k + 2 + j])));
-const refWrite = (words, past) => past(lastOf(words, "remote", REMOTE_NAMED)) || past(lastOf(words, "built", x => x.lit === null)) || past(lastOf(words, "stdin", x => x.lit === "--stdin"));
+// (a long option by any beginning of its name git may take as it)
+const longs = (x, ...names) => names.some(n => longOf(n, 3)(x.lit ?? ""));
+const refWrite = (words, past) => past(lastOf(words, "remote", REMOTE_NAMED)) || past(lastOf(words, "built", x => x.lit === null)) || past(lastOf(words, "stdin", x => longs(x, "--stdin")));
 const fetchWrite = (words, past) => past(lastOf(words, "remote", REMOTE_NAMED));
-const branchWrite = (words, past) => past(lastOf(words, "remotes", x => shortHas(x.lit, "ra") || /^--(?:remotes|all)$/u.test(x.lit ?? "")))
-  && past(lastOf(words, "moves", x => shortHas(x.lit, "dDmMcC") || /^--(?:delete|move|copy)$/u.test(x.lit ?? "")));
+const branchWrite = (words, past) => past(lastOf(words, "remotes", x => shortHas(x.lit, "ra") || longs(x, "--remotes", "--all")))
+  && past(lastOf(words, "moves", x => shortHas(x.lit, "dDmMcC") || longs(x, "--delete", "--move", "--copy")));
 const remoteSet = (words, past, from) => words.slice(from + 1, from + 4).some(x => x.lit === null || /^(?:remove|rm|rename|set-url|set-branches)$/u.test(x.lit));
-const configWrite = (words, past) => past(lastOf(words, "edits", x => /^(?:-e|--edit|edit)$/u.test(x.lit ?? "")))
-  || (past(lastOf(words, "keyed", remoteKeyed)) && !past(lastOf(words, "reads", x => /^(?:--get|--get-all|--get-regexp|--get-urlmatch|--list|-l|get|list)$/u.test(x.lit ?? ""))));
+// (git's settings: edited, or a remote's setting, or one whose key the shell builds, given with no option that only reads)
+function configKey(words, from) {
+  let j = from + 1;
+  for (; j < words.length && words[j].lit?.startsWith("-"); j++) if (configValued(words[j].lit)) j++;
+  return /^(?:set|unset|get|list|rename-section|remove-section)$/u.test(words[j]?.lit ?? "") ? words[j + 1] : words[j];
+}
+const configWrite = (words, past, from) => past(lastOf(words, "edits", x => x.lit === "-e" || x.lit === "edit" || longs(x, "--edit")))
+  || ((past(lastOf(words, "keyed", remoteKeyed)) || configKey(words, from)?.lit === null)
+    && !past(lastOf(words, "reads", x => /^(?:--get|--get-all|--get-regexp|--get-urlmatch|--list|-l|get|list)$/u.test(x.lit ?? ""))));
 const REMOTE_STEPS = new Map([["update-ref", refWrite], ["symbolic-ref", refWrite], ["fetch", fetchWrite], ["pull", fetchWrite], ["branch", branchWrite], ["remote", remoteSet], ["config", configWrite]]);
 const remoteWrite = (words, k, g) => remoteOptions(words, k, g.from) || (REMOTE_STEPS.get(g.sub)?.(words, j => j > g.from, g.from) ?? false);
 // (the last of a step's words a test holds, found once a step, so a long command's many programs read it in a time that
@@ -1400,37 +1440,42 @@ function ghRefused(words, k, next) {
 const REF_STEPS = new Set([...BRANCH_SET, "worktree", "fetch", "pull"]);
 const namesStop = x => [x.lit, x.raw].some(v => typeof v === "string" && /agents-stop/iu.test(unescaped(percentOf(v))));
 // (the calls gh's `api` may make: its word next to gh's, or, past options gh takes before it, any of which may take the
-// next word as its value, each `api` read as the command word in turn; null where gh's command word, or a word past an
-// option before it, is one the shell builds, or more than 8 stand there)
-const API_WORDS = new WeakMap();
+// next word as its value, each word that may so be the command word and is `api` read as it in turn; null where a word
+// that may be gh's command word is one the shell builds, or options run past 32 words, or a step gives `api` more than
+// 8 times, each of whose calls would be read again to its end)
 function ghCalls(words, at) {
   const first = words[at + 1];
   if (first === undefined) return [];
   if (first.lit === null) return null;
-  if (first.lit === "api") return [apiOf(words.slice(at + 2))];
+  if (first.lit === "api") return apiCount(words) > 8 ? null : [apiOf(words.slice(at + 2))];
   if (!first.lit.startsWith("-")) return [];
-  if (lastOf(words, "built", x => x.lit === null) > at) return null;
-  if (!API_WORDS.has(words)) API_WORDS.set(words, words.flatMap((x, j) => x.lit === "api" ? [j] : []));
-  const all = API_WORDS.get(words);
-  let lo = 0;
-  for (let hi = all.length; lo < hi;) { const m = (lo + hi) >> 1; if (all[m] > at) hi = m; else lo = m + 1; }
-  const apis = all.slice(lo, lo + 9);
-  return apis.length > 8 ? null : apis.map(api => apiOf([...words.slice(at + 1, api), ...words.slice(api + 1)]));
+  const may = new Set([at + 1]), apis = [];
+  for (let j = at + 1; j < words.length; j++) {
+    if (!may.has(j)) continue;
+    if (j - at > 32) return null;
+    const w = words[j].lit;
+    if (w === null) return null;
+    if (w.startsWith("-") && w !== "-") { may.add(j + 1); if (w !== "--") may.add(j + 2); }
+    else if (w === "api") apis.push(j);
+  }
+  return apis.map(api => apiOf([...words.slice(at + 1, api), ...words.slice(api + 1)]));
 }
-const GH_UNREAD = "Not run: gh's command word, or a word past an option gh is given before it, is one the shell builds, or many stand there, so the hook cannot read whether it calls the host to write or delete `main` or `agents-stop` (floor rule 12). Write gh's command word first, literally.";
+const GH_UNREAD = "Not run: a word that may be gh's command word, past an option gh is given before it, is one the shell builds, or options or `api` words run long there, so the hook cannot read whether it calls the host to write or delete `main` or `agents-stop` (floor rule 12). Write gh's command word first, literally.";
+const API_COUNT = new WeakMap();
+const apiCount = words => { if (!API_COUNT.has(words)) API_COUNT.set(words, words.filter(w => w.lit === "api").length); return API_COUNT.get(words); };
 // (a step that writes, or may write, git's refs, a remote's branches, its packed refs or its
-// settings: a redirection to one, or a program not git's nor one that only reads given one, its spelling as the
-// command holds it; a path the shell builds is not read)
+// settings: a redirection to one, or a program not git's nor one that only reads given one, as an option's value too,
+// its spelling as the command holds it, and as `//`, `/./` and `x/..` are read; a path the shell builds is not read)
 const REMOTE_FILE = /(?:^|\/)\.git\/(?:refs(?:\/remotes(?:\/.*)?)?|packed-refs|config)\/?$|(?:^|\/)refs\/remotes(?:\/|$)/u;
 const ONLY_READS = /^(?:cat|head|tail|less|more|grep|egrep|fgrep|rg|ls|stat|wc|file|diff|cmp|od|xxd|hexdump|test|\[|echo|printf|git)$/u;
 function remoteFileRefused(cmd, prog) {
-  const named = w => REMOTE_FILE.test(w.lit ?? w.raw);
+  const named = w => { const p = (w.lit ?? w.raw).replace(/^-{0,2}[\w-]+=/u, ""); return REMOTE_FILE.test(p) || REMOTE_FILE.test(path.posix.normalize(p)); };
   if (cmd.redirs.some(r => !r.input && named(r.to))) return REMOTE_REF;
   const name = prog >= 0 ? progName(cmd.words[prog].lit ?? "") : "";
   return prog >= 0 && !ONLY_READS.test(name) && cmd.words.slice(prog + 1).some(named) ? REMOTE_REF : null;
 }
 const STOP_BRANCH = "Not run: the command takes a git step that makes, moves or switches to a branch named `agents-stop`, the owner's stop switch, which no session makes or deletes, and from which a push of `HEAD` would write it (roles/shared/work-flow.md; floor rule 12). Read it only with `git ls-remote origin refs/heads/agents-stop`.";
-const REMOTE_REF = "Not run: the command writes, or may write, a remote's branch in the repository's copy (`refs/remotes/`) or a remote's settings, from which the core's hooks are read, so it may change what checks the next call (floor rule 3). Let `git fetch` keep the remote's branches as the remote holds them, and leave its settings as they are.";
+const REMOTE_REF = "Not run: the command writes, or may write, a remote's branch in the repository's copy (`refs/remotes/`) or a remote's settings, from which the core's hooks are read, so it may change what checks the next call (floor rule 3). Let `git fetch` keep the remote's branches as the remote holds them, and leave its settings as they are: read one with `git config --get`, and read git's files with `cat` or `grep`.";
 // (in no repository, the refusal of a git step, a push aside, which pushRefused reads: one not git's own (an alias, of
 // the command or of the repository it names, or a program git finds by its name, `subtree` among them); one given a
 // setting or git's own folder of programs before its command word (`-c`, `--config-env`, `--exec-path`), or in a command
