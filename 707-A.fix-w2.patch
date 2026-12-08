@@ -1,0 +1,269 @@
+From 7bbafb364b2a34690452aca268a1b0060f0e2530 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 10:07:46 +0000
+Subject: [PATCH] Count only a review's blocking points, each file once a pull
+ request
+
+The review of #707 found that a posted review with one blocking point counted every file its notes named as a
+blocking finding, so the look would open false tasks. scripts/review-comments.mjs gains blockingPaths, the paths of
+the points marked "Blocking" alone, and scripts/bug-parts.mjs reads them in place of reviewEvents' files. Beside it: a
+file counts once for each pull request, however many rounds repeat a finding; a line "Weighed:" is read as a reader
+sees it and only from a pull request an account the host lets write opened; the work-tree check moves into the count,
+so the test runs outside a checkout; --bogus fails as no option; a comment of look.mjs is wrapped.
+
+Part of #707
+
+Next: the reviews again, on this commit alone.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ scripts/bug-parts.mjs       | 46 +++++++++++++++++++++----------------
+ scripts/look.mjs            |  4 ++--
+ scripts/review-comments.mjs | 13 +++++++++++
+ tests/bug-parts-test.mjs    | 36 ++++++++++++++++++++++-------
+ 4 files changed, 69 insertions(+), 30 deletions(-)
+
+diff --git a/scripts/bug-parts.mjs b/scripts/bug-parts.mjs
+index 56ffd3f2..01ac03cb 100644
+--- a/scripts/bug-parts.mjs
++++ b/scripts/bug-parts.mjs
+@@ -2,22 +2,23 @@
+ // each file of the project's own, Markdown and plain text left out, it counts the issues labelled `bug` that name it and
+ // the blocking review findings that name it, from the later of two times: the newest commit that added it, and the
+ // merge of the newest pull request whose line `Weighed:` names it. A bug counts where an account the host lets write
+-// filed it (GitHub's own word for its author, as review-writers.mjs reads one; floor rule 4); a finding, where it blocked
+-// and names the file as review-comments.mjs's reviewEvents reads it: a find of Codex's on that file, P0 or P1, or a
+-// review the owner's account posted that declares a blocking finding and names the file in its points, once each. A file
+-// is named by its path, or by its name alone where no other tracked file bears that name; a word with no dot or slash
+-// names none. A part at MARK or past it is listed, worst first, in one issue the scheduled look keeps (look.mjs, DUE),
++// filed it (GitHub's own word for its author, as review-writers.mjs reads one; floor rule 4); a blocking finding, as a
++// find of Codex's on the file, P0 or P1, or a point marked "Blocking" that names the file in a review the owner's account
++// posted (review-comments.mjs, blockingPaths), once for each pull request it stands on, however many rounds or reviews
++// repeat it. A line `Weighed:` is read as a reader sees the description, in a pull request an account the host lets write
++// opened. A file is named by its path, or by its name alone where no other tracked file bears that name; a word with no
++// dot or slash names none. A part at MARK or past it is listed, worst first, in one issue the scheduled look keeps (look.mjs, DUE),
+ // which closes once none is; where git's history or GitHub cannot be read whole, the issue is left as it stands and the
+ // look says why. It never guesses: what it cannot read it says, and counts nothing for it. It reads; it writes nothing.
+ // Git, gh and Node's own modules.
+ //
+ //   node scripts/bug-parts.mjs [--owner login]   each part with a count, worst first, those at the mark marked so
+ import { corePath, floorCopy } from "./core-path.mjs";
+-import { aLogin, aRepository } from "./guards.mjs";
++import { aLogin, aRepository, seen } from "./guards.mjs";
+ import { repoOf } from "./inbox.mjs";
+ import { shown } from "./look-split.mjs";
+ import { pathIn } from "./reading.mjs";
+-import { reviewEvents } from "./review-comments.mjs";
++import { blockingPaths, codexFind, postedKind } from "./review-comments.mjs";
+ import { WRITERS } from "./review-writers.mjs";
+ import { pages } from "./stand-in-record.mjs";
+ import { started } from "./started.mjs";
+@@ -33,6 +34,7 @@ export const TITLE = "A part that keeps drawing bugs is weighed again";
+ const TOKEN = /[\w.@+/-]+/gu;
+ const WEIGHED = /^[ \t]*(?:[-*+][ \t]+)?(?:\*\*)?Weighed:(?:\*\*)?(.*)$/u;
+ const TEXT = /\.(?:md|markdown|txt)$/iu;
++const REVIEWS = ["security", "code", "design"];
+ 
+ // A reader of names: (word) => the tracked file it names, or null. `files`, every tracked file, so that a name alone
+ // that two files bear names neither; in the core's own repository a leading "core/" is read as the core's own path.
+@@ -51,8 +53,9 @@ export function matcherOf(files, core = false) {
+ // The files a text names, as a set.
+ export const namedIn = (text, match) => new Set([...String(text ?? "").matchAll(TOKEN)].map(m => match(m[0])).filter(Boolean));
+ 
+-// The files a pull request's description names on its lines `Weighed:`, as a set.
+-export const weighedIn = (body, match) => new Set(String(body ?? "").split(/\r\n|\r|\n/u).flatMap(l => {
++// The files a pull request's description names on its lines `Weighed:`, as a set: what a reader sees, no line in an HTML
++// comment or a fence, nor a quoted one.
++export const weighedIn = (body, match) => new Set(seen(String(body ?? "")).split(/\r\n|\r|\n/u).flatMap(l => {
+   const m = WEIGHED.exec(l);
+   return m ? [...namedIn(m[1], match)] : [];
+ }));
+@@ -67,14 +70,15 @@ const time = at => Date.parse(at) || 0;
+ export function counted({ parts, match, added = new Map(), bugs = [], findings = [], weighings = [] }) {
+   const from = new Map(parts.map(p => [p, time(added.get(p))]));
+   for (const w of weighings) for (const f of weighedIn(w.body, match)) if (from.has(f) && time(w.at) > from.get(f)) from.set(f, time(w.at));
+-  const tally = new Map();
++  const tally = new Map(), once = new Set();
+   const add = (f, at, key, what) => {
+-    if (!from.has(f) || time(at) <= from.get(f)) return;
++    if (!from.has(f) || time(at) <= from.get(f) || (key === "pulls" && once.has(`${what} ${f}`))) return;
++    if (key === "pulls") once.add(`${what} ${f}`);
+     const t = tally.get(f) ?? { part: f, count: 0, since: from.get(f), bugs: [], pulls: [] };
+     t.count++; t[key].push(what); tally.set(f, t);
+   };
+   for (const b of bugs) for (const f of namedIn(b.text, match)) add(f, b.at, "bugs", b.number);
+-  for (const r of findings) for (const f of new Set(r.files.map(match).filter(Boolean))) add(f, r.at, "pulls", r.pull);
++  for (const r of [...findings].sort((a, b) => time(a.at) - time(b.at))) for (const f of new Set(r.files.map(match).filter(Boolean))) add(f, r.at, "pulls", r.pull);
+   return [...tally.values()].sort((a, b) => b.count - a.count || a.part.localeCompare(b.part));
+ }
+ 
+@@ -114,16 +118,18 @@ export function readHost(repo, owner, read = pages) {
+   const mine = c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase();
+   const said = read(`repos/${repo}/issues/comments?sort=created&direction=asc`, ".[] | {pull: (.issue_url | split(\"/\") | last | tonumber), at: .created_at, user: {login: .user.login, type: .user.type}, body} | @json").filter(mine);
+   const inline = read(`repos/${repo}/pulls/comments?sort=created&direction=asc`, ".[] | {pull: (.pull_request_url | split(\"/\") | last | tonumber), in_reply_to_id, at: .created_at, path, user: {login: .user.login, type: .user.type}, body} | @json");
+-  const byPull = new Map();
+-  for (const [i, c] of [...said.map(c => [0, c]), ...inline.map(c => [1, c])]) { const of = byPull.get(c.pull) ?? [[], []]; of[i].push(c); byPull.set(c.pull, of); }
+-  const findings = [...byPull].flatMap(([pull, [issue, lines]]) => reviewEvents(issue, lines, owner)
+-    .filter(e => e.blocking && e.files?.length).map(e => ({ pull, at: e.at, files: e.files })));
+-  const weighings = read(`repos/${repo}/pulls?state=closed&sort=created&direction=asc`, ".[] | {number, at: .merged_at, body} | @json").filter(p => p.at);
++  const findings = [
++    ...said.filter(c => REVIEWS.includes(postedKind(c.body))).map(c => ({ pull: c.pull, at: c.at, files: blockingPaths(c.body) })),
++    ...inline.filter(c => codexFind(c)?.blocking && typeof c.path === "string" && c.path).map(c => ({ pull: c.pull, at: c.at, files: [c.path] })),
++  ].filter(f => f.files.length);
++  const weighings = read(`repos/${repo}/pulls?state=closed&sort=created&direction=asc`, ".[] | {number, at: .merged_at, by: .author_association, body} | @json")
++    .filter(p => p.at && WRITERS.includes(p.by));
+   return { bugs, findings, weighings };
+ }
+ 
+-// The count in the repository at `root`: { all } or { unread }.
++// The count in the repository at `root`: { all }, { unread }, or { none } where no git work tree stands there.
+ export function countAt({ root = ".", repo, owner }, git = args => gitExec(["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }), host = readHost) {
++  try { git(["rev-parse", "--is-inside-work-tree"]); } catch { return { none: true }; }
+   const g = readGit(git);
+   if (g.unread) return g;
+   const core = corePath(root);
+@@ -135,15 +141,15 @@ export function countAt({ root = ".", repo, owner }, git = args => gitExec(["-C"
+ // and left as it stands where git or GitHub cannot be read; null where there is no repository on GitHub to read.
+ export function dueIssue({ repo, owner, manifest, root = "." }, count = countAt) {
+   if (!aRepository(repo ?? "") || !aLogin(owner ?? "")) return null;
+-  try { gitExec(["-C", root, "rev-parse", "--is-inside-work-tree"], { stdio: "ignore" }); } catch { return null; }
+   let got;
+   try { got = count({ root, repo, owner }); } catch (e) { got = { unread: `GitHub or git could not be read (${String(e.message).split("\n")[0].slice(0, 200)})` }; }
++  if (got.none) return null;
+   if (got.unread) return { title: TITLE, unread: `the parts that keep drawing bugs could not be counted: ${got.unread}` };
+   return { title: TITLE, owner: false, body: bodyOf(got.all, manifest === null ? "" : pathIn(manifest)) };
+ }
+ 
+ function main(args) {
+-  const at = args.indexOf("--owner"), odd = args.find((a, i) => a !== "--owner" && i !== at + 1);
++  const at = args.indexOf("--owner"), odd = args.find((a, i) => a !== "--owner" && (at < 0 || i !== at + 1));
+   if (odd !== undefined || (at >= 0 && !aLogin(args[at + 1] ?? ""))) { console.error(own`FAIL: ${odd ?? "--owner"} is no option of this script's, or --owner names no account. Mend: run node scripts/bug-parts.mjs, with --owner <login> where the owner's account is not the repository's`); return 1; }
+   let repo;
+   try { repo = repoOf(gitExec(["config", "--get", "remote.origin.url"], { encoding: "utf8" })); } catch { repo = null; }
+diff --git a/scripts/look.mjs b/scripts/look.mjs
+index cc8f3073..831ddf34 100644
+--- a/scripts/look.mjs
++++ b/scripts/look.mjs
+@@ -123,8 +123,8 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
+ // (built-itself.mjs); a file past the split mark whose question stands
+ // (look-split.mjs); the pass over
+ // the choices that are hard to undo and a sign of theirs that has tripped (choices.mjs); and the cleaning and the audit
+-// the dose makes due (dose.mjs); the parts that keep drawing bugs (bug-parts.mjs; #707); and the blind sample (blind-sample.mjs), whose draw is laid out on the first run of
+-// each month. One that says `owner`, true or false, has its issue's state label kept to it:
++// the dose makes due (dose.mjs); the parts that keep drawing bugs (bug-parts.mjs; #707); and the blind sample
++// (blind-sample.mjs), whose draw is laid out on the first run of each month. One that says `owner`, true or false, has its issue's state label kept to it:
+ // needs-owner where true, else queued; one that gives `requeue`, the key of a line of its lists, has it put back to
+ // queued where an update brings a key the issue did not hold (`updating`).
+ export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, bugParts, blindSample];
+diff --git a/scripts/review-comments.mjs b/scripts/review-comments.mjs
+index 0dafd3a1..c210c76d 100644
+--- a/scripts/review-comments.mjs
++++ b/scripts/review-comments.mjs
+@@ -94,6 +94,19 @@ export function findingPaths(body) {
+   return pathsIn(kept.join("\n"));
+ }
+ 
++// The paths a posted review's blocking findings name (#707): those in its numbered points whose first word, after the
++// number and any bold, is "Blocking" ("1. Blocking: …", "**1. Blocking:**"), read only where its lines declare a
++// blocking finding. No form says which point blocks, so a point not so marked names none, "Not blocking" among them:
++// what is read may fall short of what the review declared, and never counts a note as a blocking finding.
++const BLOCKING_POINT = /^\s*(?:\*\*)?\d{1,3}[.)](?:\*\*)?\s+(?:\*\*)?Blocking\b/iu;
++export function blockingPaths(body) {
++  if (!(blockingOf(body) > 0)) return [];
++  const kept = [];
++  let inPoint = false;
++  for (const l of lines(seen(body))) { inPoint = l.trim() ? (POINT.test(l) ? BLOCKING_POINT.test(l) : inPoint) : false; if (inPoint) kept.push(l); }
++  return pathsIn(kept.join("\n"));
++}
++
+ // The file an inline comment is on, as a list of it alone, or none.
+ const fileOf = comment => typeof comment.path === "string" && comment.path ? [comment.path] : [];
+ 
+diff --git a/tests/bug-parts-test.mjs b/tests/bug-parts-test.mjs
+index c5905f7c..4bdb65e8 100644
+--- a/tests/bug-parts-test.mjs
++++ b/tests/bug-parts-test.mjs
+@@ -5,7 +5,8 @@
+ //
+ //   node tests/bug-parts-test.mjs
+ import os from "node:os";
+-import { MARK, TITLE, bodyOf, counted, dueIssue, matcherOf, namedIn, partsOf, readGit, readHost, weighedIn } from "../scripts/bug-parts.mjs";
++import { MARK, TITLE, bodyOf, countAt, counted, dueIssue, matcherOf, namedIn, partsOf, readGit, readHost, weighedIn } from "../scripts/bug-parts.mjs";
++import { blockingPaths } from "../scripts/review-comments.mjs";
+ import { DUE } from "../scripts/look.mjs";
+ 
+ let failed = 0, count = 0;
+@@ -22,6 +23,8 @@ ok(matcherOf(["scripts/look.mjs"], true)("core/scripts/look.mjs") === "scripts/l
+   "in the core's own repository core/ leads to its own path; in a project it does not");
+ ok([...weighedIn("Fixes #9\n- **Weighed:** `scripts/nuget.mjs`: a maintained reader tried; kept\n> Weighed: scripts/copies.mjs", match)].join() === "scripts/nuget.mjs",
+   "a line `Weighed:` names the files it weighed; one quoted names none");
++ok(weighedIn("<!-- Weighed: scripts/nuget.mjs -->\n```\nWeighed: scripts/copies.mjs\n```\n", match).size === 0,
++  "a line `Weighed:` in an HTML comment or a fence names nothing: only what a reader sees counts");
+ ok(partsOf(files, ["core/"]).join() === "scripts/nuget.mjs,scripts/copies.mjs,tests/nuget-test.mjs,a/util.mjs,b/util.mjs,LICENSE",
+   "the parts are the files of the project's own, its core's copy and its Markdown left out");
+ 
+@@ -34,12 +37,13 @@ const all = counted({
+   bugs: [bug(1, "2026-10-30T00:00:00Z", "scripts/nuget.mjs"), bug(2, "2026-11-02T00:00:00Z", "scripts/nuget.mjs misreads"), bug(3, "2026-11-03T00:00:00Z", "nuget.mjs and scripts/copies.mjs"),
+     bug(4, "2026-11-05T00:00:00Z", "scripts/copies.mjs"), bug(5, "2026-11-12T00:00:00Z", "scripts/copies.mjs")],
+   findings: [{ pull: 20, at: "2026-11-04T00:00:00Z", files: ["scripts/nuget.mjs", "./scripts/nuget.mjs"] }, { pull: 21, at: "2026-11-06T00:00:00Z", files: ["scripts/nuget.mjs"] },
+-    { pull: 22, at: "2026-11-06T00:00:00Z", files: ["scripts/copies.mjs"] }],
++    { pull: 22, at: "2026-11-06T00:00:00Z", files: ["scripts/copies.mjs"] }, { pull: 21, at: "2026-11-07T00:00:00Z", files: ["scripts/nuget.mjs"] },
++    { pull: 20, at: "2026-11-08T00:00:00Z", files: ["nuget.mjs"] }],
+   weighings: [{ at: "2026-11-10T00:00:00Z", body: "Weighed: scripts/copies.mjs, a simpler reader; kept" }],
+ });
+ const nuget = all.find(t => t.part === "scripts/nuget.mjs"), copies = all.find(t => t.part === "scripts/copies.mjs");
+ ok(nuget?.count === 4 && nuget.bugs.join() === "2,3" && nuget.pulls.join() === "20,21",
+-  "a part counts the bugs and the blocking findings that name it since it was written, a finding naming it twice once", JSON.stringify(nuget));
++  "a part counts the bugs and the blocking findings that name it since it was written, each file once a pull request, however many rounds or reviews name it", JSON.stringify(nuget));
+ ok(copies?.count === 1 && copies.bugs.join() === "5", "a merged line `Weighed:` starts the part's count again", JSON.stringify(copies));
+ ok(all[0] === nuget, "worst first");
+ ok(MARK === 4 && /`scripts\/nuget\.mjs`: 4 since 2026-11-01 \(bugs #2, #3; blocking findings on #20, #21\)\./.test(bodyOf(all)) && !/copies/.test(bodyOf(all)),
+@@ -54,23 +58,39 @@ ok(read.files.length === 2 && read.added.get("scripts/nuget.mjs").startsWith("20
+   "each part counts from the newest commit that added it", JSON.stringify([...read.added]));
+ ok(/shallow/.test(readGit(() => "true\n").unread ?? ""), "a shallow history is said as not read, never counted from");
+ 
++// ---- a posted review's blocking points alone ----
++const review = "Code review: abc\n\nBlocking findings: 1.\nOther findings: 3.\n\n**1. Blocking: misreads a version.** `a.mjs:3`\nJob: asked\n\n**2. Not blocking: a note.** `b.mjs`\n\n3. A note on `c.mjs`\nand `d.mjs`\n";
++ok(blockingPaths(review).join() === "a.mjs", "of a posted review, only the paths of the points marked Blocking are read as blocking findings", blockingPaths(review).join());
++ok(blockingPaths("Code review: abc\n\nNo blocking finding.\nOther findings: 1.\n\n1. Blocking: `a.mjs`\n").length === 0
++  && blockingPaths("Code review: abc\n\nBlocking findings: 1.\n\n1. `a.mjs` misreads\n").length === 0,
++  "a review that declares no blocking finding names none, and a point no word marks blocking names none: nothing is guessed");
++{
++  const four = ["a.mjs", "b.mjs", "c.mjs", "d.mjs"], m = matcherOf(four);
++  const reviews = [1, 2, 3, 4].map(n => ({ pull: n, at: `2026-11-0${n}T00:00:00Z`, files: blockingPaths(review) }));
++  const tally = counted({ parts: four, match: m, findings: reviews });
++  ok(tally.length === 1 && tally[0].part === "a.mjs" && tally[0].count === 4 && bodyOf(tally).split("\n").filter(l => l.startsWith("- ")).length === 1,
++    "four reviews, each with one blocking point and three notes, put the blocking point's file alone at the mark", JSON.stringify(tally));
++}
++
+ // ---- what GitHub is read for ----
+ const codex = { login: "chatgpt-codex-connector[bot]", type: "Bot" };
+ const host = route => route.includes("labels=bug") ? [{ number: 1, at: "x", by: "OWNER", pull: false, text: "a" }, { number: 2, at: "x", by: "NONE", pull: false, text: "b" }, { number: 3, at: "x", by: "OWNER", pull: true, text: "c" }]
+-  : route.includes("issues/comments") ? [{ pull: 7, at: "2026-11-02T00:00:00Z", user: { login: "Example-Owner" }, body: "Code review: abc\n\nBlocking findings: 1.\nNo other finding.\n\n1. `scripts/nuget.mjs` misreads a version.\n" },
++  : route.includes("issues/comments") ? [{ pull: 7, at: "2026-11-02T00:00:00Z", user: { login: "Example-Owner" }, body: "Code review: abc\n\nBlocking findings: 1.\nOther findings: 1.\n\n1. Blocking: `scripts/nuget.mjs` misreads a version.\n\n2. Not blocking: `scripts/copies.mjs` reads twice.\n" },
+     { pull: 7, at: "2026-11-02T00:00:00Z", user: { login: "someone" }, body: "Code review: abc\n\nBlocking findings: 1.\n\n1. `scripts/copies.mjs`\n" }]
+   : route.includes("pulls/comments") ? [{ pull: 8, in_reply_to_id: null, at: "2026-11-03T00:00:00Z", path: "scripts/copies.mjs", user: codex, body: "![P1 Badge](x) misses a case" },
+     { pull: 8, in_reply_to_id: null, at: "2026-11-03T00:00:00Z", path: "scripts/nuget.mjs", user: codex, body: "![P2 Badge](x) a nit" }]
+-  : [{ number: 9, at: "2026-11-04T00:00:00Z", body: "Weighed: x" }, { number: 10, at: null, body: "Weighed: y" }];
++  : [{ number: 9, at: "2026-11-04T00:00:00Z", by: "OWNER", body: "Weighed: x" }, { number: 10, at: null, by: "OWNER", body: "Weighed: y" },
++    { number: 11, at: "2026-11-05T00:00:00Z", by: "CONTRIBUTOR", body: "Weighed: z" }];
+ const got = readHost("example/repo", "example-owner", host);
+ ok(got.bugs.map(b => b.number).join() === "1", "a bug counts where an account the host lets write filed it, and a pull request is none");
+ ok(JSON.stringify(got.findings.map(f => [f.pull, f.files.join()]).sort()) === JSON.stringify([[7, "scripts/nuget.mjs"], [8, "scripts/copies.mjs"]]),
+-  "a blocking finding is the owner's posted review that declares one, by the files its points name, or a P0 or P1 of Codex's on its file", JSON.stringify(got.findings));
+-ok(got.weighings.map(w => w.number).join() === "9", "only a merged pull request's line `Weighed:` is read");
++  "a blocking finding is a point marked Blocking in the owner's posted review, by the files it names, or a P0 or P1 of Codex's on its file", JSON.stringify(got.findings));
++ok(got.weighings.map(w => w.number).join() === "9", "only a line `Weighed:` of a merged pull request an account the host lets write opened is read");
+ 
+ // ---- the look's issue ----
+ const ctx = { repo: "example/repo", owner: "example-owner", manifest: null, root: "." };
+-ok(dueIssue({ ...ctx, repo: undefined }, () => { throw new Error("read"); }) === null && dueIssue({ ...ctx, root: os.tmpdir() }, () => { throw new Error("read"); }) === null,
++ok(dueIssue({ ...ctx, repo: undefined }, () => { throw new Error("read"); }) === null && dueIssue(ctx, () => ({ none: true })) === null
++  && countAt({ root: os.tmpdir() }, () => { throw new Error("not a git repository"); }).none === true,
+   "with no repository on GitHub, or none here, the look keeps no issue for it");
+ ok(dueIssue(ctx, () => ({ all })).body === bodyOf(all) && dueIssue(ctx, () => ({ all })).title === TITLE, "a part at the mark keeps the issue");
+ ok(dueIssue(ctx, () => ({ all: [] })).body === null, "none at the mark closes it");
+-- 
+2.43.0
+
