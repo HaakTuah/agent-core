@@ -1265,14 +1265,15 @@ function formWhy(lits, at, root, owners) {
 // (each kind of host call an entry allows: its route past `repos/<owner>/<repository>/`, its method, the fields it
 // may take and those it must; a call that only reads, with no method but GET and no field, is any route's)
 const REVIEW_KEYS = ["path", "line", "side", "start_line", "start_side", "body"].map(k => `comments[][${k}]`);
+const apiKind = (route, method, takes, needs) => ({ route, method, takes, needs });
 const API_KINDS = [
-  [/^issues\/\d+\/comments$/u, "POST", ["body"], ["body"]],
-  [/^pulls\/\d+\/reviews$/u, "POST", ["event", "body", "commit_id", ...REVIEW_KEYS], ["event"]],
-  [/^pulls\/\d+\/comments$/u, "POST", ["body", "commit_id", "path", "line", "side", "start_line", "start_side", "subject_type", "in_reply_to"], ["body"]],
-  [/^pulls\/\d+\/comments\/\d+\/replies$/u, "POST", ["body"], ["body"]],
-  [/^(?:issues|pulls)\/\d+$/u, "PATCH", ["body", "title"], []],
-  [/^(?:issues|pulls)\/comments\/\d+$/u, "PATCH", ["body"], ["body"]],
-  [/^pulls\/\d+\/ccr\/auto_merge$/u, "PUT", ["merge_method"], []],
+  apiKind(/^issues\/\d+\/comments$/u, "POST", ["body"], ["body"]),
+  apiKind(/^pulls\/\d+\/reviews$/u, "POST", ["event", "body", "commit_id", ...REVIEW_KEYS], ["event"]),
+  apiKind(/^pulls\/\d+\/comments$/u, "POST", ["body", "commit_id", "path", "line", "side", "start_line", "start_side", "subject_type", "in_reply_to"], ["body"]),
+  apiKind(/^pulls\/\d+\/comments\/\d+\/replies$/u, "POST", ["body"], ["body"]),
+  apiKind(/^(?:issues|pulls)\/\d+$/u, "PATCH", ["body", "title"], []),
+  apiKind(/^(?:issues|pulls)\/comments\/\d+$/u, "PATCH", ["body"], ["body"]),
+  apiKind(/^pulls\/\d+\/ccr\/auto_merge$/u, "PUT", ["merge_method"], []),
 ];
 const API_PLAIN = /^(?:(-X|-f|-F|-q)|--(method|raw-field|field|jq)(?:=([^]*))?)$/u;
 function apiArgsOf(args) {
@@ -1299,11 +1300,11 @@ function apiFormWhy(args, at, root, owners) {
 }
 // (whether a call's method and fields are those of a kind an entry allows)
 function kindWhy(call, route) {
-  const kind = API_KINDS.find(([r]) => r.test(route)), method = call.method ?? "POST";
-  if (!kind || kind[1] !== method) return `a host call, \`${method} ${route}\`, of no kind an entry allows`;
-  const keys = call.fields.map(f => f.key), wrong = call.fields.find(f => !f.has || !kind[2].includes(f.key));
+  const kind = API_KINDS.find(k => k.route.test(route)), method = call.method ?? "POST";
+  if (!kind || kind.method !== method) return `a host call, \`${method} ${route}\`, of no kind an entry allows`;
+  const keys = call.fields.map(f => f.key), wrong = call.fields.find(f => !f.has || !kind.takes.includes(f.key));
   if (wrong) return `a host call given the field \`${wrong.key}\`, which its kind does not take`;
-  if (new Set(keys).size !== keys.length || kind[3].some(k => !keys.includes(k)) || (method === "PATCH" && !keys.length)) return "a host call whose fields are not its kind's";
+  if (new Set(keys).size !== keys.length || kind.needs.some(k => !keys.includes(k)) || (method === "PATCH" && !keys.length)) return "a host call whose fields are not its kind's";
   const event = call.fields.find(f => f.key === "event");
   return event && event.value !== "COMMENT" ? "a review that does more than comment" : null;
 }
