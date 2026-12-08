@@ -10,6 +10,7 @@ Read at the start of every task by a session of every tool but `claude` (whose p
 - Started by the owner, with no briefer: you are the task's builder, and finish it as `roles/shared/work-flow.md` says.
 - **The tests you are given are the contract:** make them pass; never change, skip or weaken them. If one seems wrong,
   say why in your report and leave that part.
-- Run the *other builders' checks* before you finish.
+- Run the *other builders' checks* before you finish, where they can run (`tasks/tests.md`, "Tests are asked only where
+  they can run").
 - Report anything missing that the suites need; never work around it.
 - List your readings, ideas and bugs in your report, and any helpers you ran with what each gave.

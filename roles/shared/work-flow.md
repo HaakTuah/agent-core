@@ -13,9 +13,9 @@ Read at the start of every task.
    - **Ready pull requests merge in a line.** By default only the first whose reviews answered, none blocking, is
      brought up to date; one in a round of fixes keeps its place and lets the next go first. The orchestrator keeps the
      order; with none, the oldest goes first, each builder bringing its own up to date once the one ahead merged; the
-     host's merge queue, where on, keeps the line (`tasks/hosts.md`). It does not mean a builder holds back its own fixes, nor that
-     anything waits where no up-to-date branch is asked. Reason: each merge makes every open PR stale, and each brought
-     up to date runs its tests again. Held by the state report's measure (`scripts/merge-line.mjs`).
+     host's merge queue, where on, keeps the line (`tasks/hosts.md`). It does not mean a builder holds back its own
+     fixes, nor that anything waits where no up-to-date branch is asked. Reason: each merge makes every open PR stale,
+     and each brought up to date runs its tests again. Held by the state report's measure (`scripts/merge-line.mjs`).
 2. **The next task** goes on while this one is reviewed, save under an orchestrator; no lane is stacked on another's.
 3. **Lanes beside the main lane:** independent work in different files from every open lane, with no shared
    measurement and no waiting on another's result; save *one at a time*, merged in order (`tasks/planning.md`).
@@ -39,9 +39,10 @@ device to stop its agents and deletes to let them go on.
 - Before that message, on a machine that outlives the session, clean up what you made: push what later work needs,
   stop what you started, and remove your own worktree or clone, scratch files and local branches, save what holds
   anything uncommitted or unpushed, which you push or leave and name in the message.
-- A session runs the *quick check* before its first change; a failure there is a bug outside its task ("Bugs don't
-  wait"), and the task goes on with what does not hang on it. It does not mean the whole suite. Reason: one that starts
-  on a broken `main` cannot tell its own faults from those it inherited.
+- A session runs the *quick check* before its first change, where it can run (`tasks/tests.md`, "Tests are asked only
+  where they can run"); a failure there is a bug outside its task ("Bugs don't wait"), and the task goes on with what
+  does not hang on it. It does not mean the whole suite. Reason: one that starts on a broken `main` cannot tell its own
+  faults from those it inherited.
 - **A session condenses and goes on.** By default a builder or an orchestrator condenses where its project sets and
   goes on, rereading its hand-off (`tasks/tools.md`) after each: an orchestrator its lease issue's current text, a
   builder its PR's description and newest `Next:`. The one condition that changes it: where
