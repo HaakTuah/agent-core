@@ -585,7 +585,11 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // (a long call an allowed entry's first words begin, which a padded call may make run past its budget, refused every
   // time, as the allowed entry would run it without the classifier: #2259)
   const padded = { session_id: `${id}-padded`, cwd: dir, tool_name: "Bash", tool_input: { command: `git commit -m ${"x".repeat(5000)}` } };
+  const allowing = path.join(dir, ".claude");
+  fs.mkdirSync(allowing);
+  fs.writeFileSync(path.join(allowing, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(git commit *)"] } }));
   const held = looper ? [direct(looper, "commit", anew(padded, 5)), direct(looper, "commit", anew(padded, 6))] : [];
+  fs.rmSync(allowing, { recursive: true });
   ok(held.length === 2 && held.every(x => x.status === 2 && /ran past its 1 seconds, on a command an entry the repository's settings allow/u.test(x.stderr)),
     "a long call an allowed entry may match, which the commit hook could not check in its time, is refused every time, not once", held.map(x => `${x.status} ${x.stderr}`).join(" / "));
   const timeouts = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, tool[h].hooks?.[0]?.timeout ?? tool[h].timeout ?? tool[h].action?.timeout]));
