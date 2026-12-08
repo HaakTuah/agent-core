@@ -1,6 +1,6 @@
 {
   "rule": "tasks/tests.md: No test run on a draft",
-  "holder": "check: .github/workflows/tests.yml, in part",
-  "behind": ["#733.2"],
+  "holder": ["check: .github/workflows/tests.yml, in part", "check: scripts/steps/680-the-project-s-tests-at-the-pace-of-a-release.mjs, in part"],
+  "behind": ["#733.2", "#2216"],
   "number": "findings; outcome: fast"
 }

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { CORE } from "../scripts/core-address.mjs";
-import { main, read, runnersRow, workflowsIn } from "../scripts/runners.mjs";
+import { main, platformsOf, read, runnersRow, workflowsIn } from "../scripts/runners.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -137,6 +137,17 @@ try {
   const status = main(["--repo", "../.."], { gh: host(false), say: () => {} });
   console.error = err;
   ok(status === 1 && mended(said, { from: projectOf() }), "a repository not named as <owner>/<name> is refused, saying its mend", said);
+  // The platforms a job runs on, read only where its runner is named plainly (#2216).
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok(same(platformsOf({ "runs-on": "ubuntu-latest" }), ["linux"]), "a job on the host's Ubuntu runner runs on Linux");
+  ok(same(platformsOf({ "runs-on": "${{ matrix.os }}", strategy: { matrix: { os: ["ubuntu-latest", "windows-latest", "macos-14"] } } }), ["linux", "windows", "macos"]),
+    "a matrix of the host's runners runs on each platform it names");
+  ok(platformsOf({ "runs-on": ["self-hosted", "linux"] }) === null, "a job on a runner of the project's own is not read");
+  ok(platformsOf({ "runs-on": "${{ matrix.os }}", strategy: { matrix: { include: "${{ fromJSON(inputs.oses) }}" } } }) === null,
+    "a matrix whose list an expression gives is not read");
+  ok(platformsOf({ "runs-on": "${{ matrix.os }}", strategy: { matrix: { os: ["ubuntu-latest", "windows-latest"], exclude: [{ os: "windows-latest" }] } } }) === null,
+    "a matrix that excludes is not read");
+  ok(platformsOf({ "runs-on": "${{ vars.RUNNER }}" }) === null, "a runner a variable names is not read");
 } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
 
 console.log(failed ? `${failed} of ${count} failed` : `${count} of ${count} passed`);
