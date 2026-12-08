@@ -24,6 +24,14 @@ ok(failedOn([run("success"), run("failure")]) && failedOn([run("timed_out")]) &&
 ok(!failedOn([]) && !failedOn([run("success"), run("cancelled"), run("skipped"), run("neutral"), run(null), run("action_required"), run("stale")]),
   "none, a run that passed, was cancelled by a later push, skipped, is neutral or still running is no failure");
 
+const named = (name, conclusion) => ({ name, conclusion });
+ok(!failedOn([named("tests", "failure"), named("suites (ubuntu-latest, rest)", "skipped"), named("upgrade (ubuntu-latest, newer)", "skipped"), named("size", "success")]),
+  "the tests job's failure on a draft's head, every job it gates skipped, is no failure of a check");
+ok(failedOn([named("tests", "failure"), named("suites (ubuntu-latest, rest)", "success"), named("upgrade (ubuntu-latest, newer)", "cancelled")]) && failedOn([named("tests", "failure"), named("suites (ubuntu-latest, rest)", "failure")]),
+  "a failure of tests where a job it gates ran (it failed, or ran out of its time) still is");
+ok(failedOn([named("tests", "failure"), named("suites (ubuntu-latest, rest)", "skipped"), named("size", "failure")]) && failedOn([named("tests", "success"), named("bugs", "failure")]),
+  "another check's failure on a draft's head still is, and so is any check's on a ready one");
+
 ok(headOf(COMMITS) === sha("c") && headOf([COMMITS[2], COMMITS[0], COMMITS[1]]) === sha("c"), "the head is the commit no other has as a parent, whatever the order");
 ok(headOf([commit("a", "0"), commit("b", "0"), commit("c", "0")]) === sha("c") && headOf([commit("a", "0"), commit("b", "0")]) === sha("b") && headOf([]) === null, "where there are two tips, or none, the last commit is the head; no commit has no head");
 ok(headOf([commit("a", "0"), commit("e", "a", "f".repeat(40)), commit("b", "e")]) === sha("b"), "an update from the default branch (a merge with a parent outside the pull request) is no tip");
@@ -61,7 +69,7 @@ ok(table[0].trim().split(/\s{2,}/).join("|") === "merged|read|not read|heads che
   "the table has its columns, a header and a row for each kind, each on a line of its own", text);
 const asked = [];
 const reader = runsReader("some/repo", (path, jq) => { asked.push([path, jq]); if (path.includes("bad")) throw new Error("no answer"); return [{ conclusion: "failure" }]; });
-ok(same(reader("abc"), [{ conclusion: "failure" }]) && asked[0][0] === "repos/some/repo/commits/abc/check-runs?filter=latest" && asked[0][1].includes(".check_runs[]") && reader("bad") === null,
+ok(same(reader("abc"), [{ conclusion: "failure" }]) && asked[0][0] === "repos/some/repo/commits/abc/check-runs?filter=latest" && asked[0][1].includes(".check_runs[]") && asked[0][1].includes("name") && reader("bad") === null,
   "a commit's check runs are read from the host's route for it, the newest of each check, and null where it gives none", JSON.stringify(asked));
 ok(checksLines([{ kind: "own", checks: null }], KINDS).split("\n").at(-1) === "Read on no pull request." && checksLines([{ kind: "own", checks: null }], KINDS).split("\n").length === 3 && !checksLines([], KINDS).includes("sent back"), "where none was read, it says so and prints no table");
 
