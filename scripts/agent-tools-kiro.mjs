@@ -1,6 +1,6 @@
 // What Kiro configures (#407): each hook in a JSON file directly under `.kiro/hooks`, and its tool servers in
 // `.kiro/settings/mcp.json`, each named with "Kiro" first.
-import { addHook, addServers, SERVERS, NO_COMMAND, flagShape } from "./agent-tools-read.mjs";
+import { addHook, addServers, SERVERS, NO_COMMAND, flagShape, given, object } from "./agent-tools-read.mjs";
 import { own } from "./own-mend.mjs";
 
 // What Kiro configures in the project (tools/kiro.md; kiro.dev, its pages on hooks and on tool servers, read on 16
@@ -26,7 +26,6 @@ export function readKiro(state, { json, files }) {
 // as the wrong shape with its own value, never passed over; an action of any other type, or none, runs no command the
 // kit's form can be read in, weighed as such (NO_COMMAND).
 function commandsOf(state, file, hook, runs) {
-  const given = v => v !== undefined && v !== null, object = v => v && typeof v === "object" && !Array.isArray(v);
   const named = `the hook ${JSON.stringify(String(hook?.name))}`, wrong = (what, form, value) => flagShape(state, file, `the "${what}" of ${named}`, form, value, "write it as one, as Kiro reads it");
   const confirm = object(hook?.confirm) ? hook.confirm : {}, options = Array.isArray(confirm.options) ? confirm.options : [];
   if (given(hook?.confirm) && !object(hook.confirm)) wrong("confirm", "a JSON object", hook.confirm);

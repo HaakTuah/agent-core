@@ -110,7 +110,7 @@ function belowDir(root, rev, p) {
   return l.dirs.has(p) ? entriesBelow(l, p) : null;
 }
 // The tools' files this check reads, and their folders, as each tool names them.
-export const TOOL_FILES = [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".kiro/settings/mcp.json", ".codex/hooks.json", ".codex/config.toml", ".github/copilot/settings.json", ".github/copilot/settings.local.json", ".github/mcp.json", ".agents/hooks.json"];
+export const TOOL_FILES = [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".kiro/settings/mcp.json", ".codex/hooks.json", ".codex/config.toml", ".github/copilot/settings.json", ".github/copilot/settings.local.json", ".github/mcp.json", ".agents/hooks.json", ".agent/hooks.json"];
 const TOOL_FOLDERS = [...SKILL_FOLDERS.map(d => `${d}/`), ".claude/agents/", ".claude/commands/", ".kiro/hooks/", ".github/hooks/"];
 // (the folders of hook files a tool reads each JSON file directly under: Kiro's and Copilot's)
 const HOOK_DIRS = [".kiro/hooks", ".github/hooks"];

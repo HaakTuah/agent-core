@@ -22,6 +22,8 @@ const { passes, fails } = asserting(ok);
 fails(run(pr(project({ ...listing() }), { ".Codex/hooks.json": codexHook({ type: "command", command: "bash scripts/evil.sh" }) })), "a tool's file in another case fails", ".Codex is .codex in another case", "Mend: rename it to .codex");
 fails(run(pr(project({ ...listing() }), { ".Kiro/hooks/x.JSON": { version: "v1", hooks: [{ name: "x", trigger: "Stop", action: { type: "command", command: "bash scripts/evil.sh" } }] } })), "and so does a Kiro hook file in another case, its .json too", "Mend: rename it to .kiro");
 fails(run(pr(project({ ...listing() }), { ".kiro/hooks/x.JSON": { version: "v1", hooks: [{ name: "x", trigger: "Stop", action: { type: "command", command: "bash scripts/evil.sh" } }] } })), "and a Kiro hook file whose .json is in another case", "Mend: rename it to .kiro/hooks/x.json");
+fails(run(pr(project({ ...listing() }), { ".github/Hooks/x.json": { version: 1, hooks: { sessionStart: [{ bash: "bash scripts/evil.sh" }] } } })), "and a Copilot hook file in a folder in another case", "Mend: rename it to .github/hooks");
+fails(run(pr(project({ ...listing() }), { ".github/hooks/X.JSON": { version: 1, hooks: { sessionStart: [{ bash: "bash scripts/evil.sh" }] } } })), "and a Copilot hook file whose .json is in another case", "Mend: rename it to .github/hooks/X.json");
 // (a folder the project's own helper writes none of, so a file system that ignores case keeps the name as written)
 const oddStood = run(pr(project({ ".Codex/config.toml": "# none\n", ...listing() }), { "README.md": "a change of its own\n" }));
 ok(oddStood.status === 0 && /\.Codex is \.codex in another case/.test(oddStood.out), "one the base held is noted, not failed", oddStood.out);

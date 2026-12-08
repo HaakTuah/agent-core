@@ -67,9 +67,9 @@ export function flagShape(state, file, what, form, value, mend = "write it as on
 }
 // The hooks one settings file configures, into configured()'s `state`: Claude Code's, or, with `tool`, another tool's
 // written the same way (Codex's). A value in a shape the tool's hooks are not written in (an event's that is no list, a
-// group that is no object, a group's "hooks" that is no list) is refused, never passed over unread; so is a "hooks" that
+// group that is no object, a group's "hooks" that is no list or not there) is refused, never passed over unread; so is a "hooks" that
 // is no object in Claude Code's files (Codex's, `state.entries` refuses).
-const given = v => v !== undefined && v !== null, object = v => v && typeof v === "object" && !Array.isArray(v);
+export const given = v => v !== undefined && v !== null, object = v => v && typeof v === "object" && !Array.isArray(v);
 export function readHooks(state, file, settings, tool = "") {
   const all = settings?.hooks;
   if (!tool && given(all) && !object(all)) flagShape(state, file, `"hooks"`, "a JSON object, of each event to its hooks", all);
@@ -81,7 +81,7 @@ export function readHooks(state, file, settings, tool = "") {
 // One group of an event's hooks, its matcher and each hook, into configured()'s `state`, a part in the wrong shape refused.
 function readGroup(state, file, tool, event, group) {
   if (!object(group)) return void flagShape(state, file, `a group of "hooks.${event}"`, "an object of a matcher and its hooks", group);
-  if (given(group.hooks) && !Array.isArray(group.hooks)) flagShape(state, file, `the "hooks" of a group of "hooks.${event}"`, "a list of hooks", group.hooks);
+  if (!Array.isArray(group.hooks)) flagShape(state, file, `the "hooks" of a group of "hooks.${event}"`, "a list of hooks", given(group.hooks) ? group.hooks : group);
   const matcher = typeof group.matcher === "string" && group.matcher ? group.matcher : "";
   for (const hook of Array.isArray(group.hooks) ? group.hooks : []) {
     const { bad, ...read } = commandsOf(hook);
