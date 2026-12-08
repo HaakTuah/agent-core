@@ -16,7 +16,7 @@ function grantsIssues(p) {
     .filter(([, job]) => calledName(job) && !readsIssues(job.permissions ?? w.yaml.permissions))
     .map(([name, job]) => `the job \`${shown(name)}\` in \`.github/workflows/${shown(f)}\` (it calls the core's \`${calledName(job)}\`)`));
   if (!lacking.length) return null;
-  return `In one small pull request, add \`issues: read\` to the \`permissions:\` of ${lacking.join(", ")}, where the job has none of its own, giving it its own with \`contents: read\` beside it, as \`core/setup/template/workflows/core.yml.tmpl\` and \`pr-description.yml.tmpl\` have it: the core's job there now asks \`issues: read\`, to read the issues a pull request queues or closes, and GitHub starts none of a called workflow whose job asks more than its caller grants, so until then that workflow does not run at this pin. A caller may grant more than the called job asks, so the line holds at an older pin too.`;
+  return `In one small pull request, add \`issues: read\` to the \`permissions:\` of ${lacking.join(", ")}, where the job has none of its own, giving it its own with \`contents: read\` beside it, as \`core/setup/template/workflows/core.yml.tmpl\` and \`pr-description.yml.tmpl\` have it: the core's jobs there now ask \`issues: read\`, to read the issues a pull request queues or closes, and GitHub starts none of a called workflow whose job asks more than its caller grants, so until then that workflow does not run at this pin. A caller may grant more than the called job asks, so the line holds at an older pin too.`;
 }
 
 export default { lead: "8 December 2026, the description check reads issues on a private repository", cost: COST.workflow, check: grantsIssues };
