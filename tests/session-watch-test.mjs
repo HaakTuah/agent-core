@@ -5,11 +5,11 @@
 //
 //   node tests/session-watch-test.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { COST, lines, readSessions, run, sessionsIn, WAITED, watch } from "../scripts/session-watch.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -72,23 +72,21 @@ ok(missing.problem && mended(`FAIL: ${missing.problem}`) && sessionsIn(fileURLTo
 // The program's arguments: a file of records read against the project's point, or the core's mark where it sets none,
 // and a failure that says its mend.
 {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "session-watch-"));
-  try {
-    const file = path.join(dir, "sessions.json");
-    fs.writeFileSync(file, JSON.stringify([record("session_V4", { used: 250_000 }), record("session_W5", { used: 180_000 })]));
-    const mark = run(["--sessions", file], { now: NOW });
-    ok(mark.lines?.join("\n") === "session_V4 (https://claude.ai/code/session_V4): context 250,000 tokens, past the core's mark of 200,000.",
-      "given a file, it names each session past a mark, against the core's mark where the project sets no point", JSON.stringify(mark));
-    const set = run(["--sessions", file], { now: NOW, set: 160_000 });
-    ok(set.lines?.length === 2 && set.lines.every(l => /past the project's point of 160,000; it condenses at 200,000/.test(l)), "against the point the project sets where it sets one", JSON.stringify(set));
-    for (const args of [[], ["--sessions"], ["--sessions", file, "--more"], ["--other", file]]) {
-      const r = run(args, { now: NOW });
-      ok(r.problem && mended(`FAIL: ${r.problem}`), `arguments in no form read are refused, saying the mend: ${JSON.stringify(args).replace(dir, "<dir>")}`, r.problem);
-    }
-    fs.writeFileSync(file, "[1]");
-    const bad = run(["--sessions", file], { now: NOW });
-    ok(bad.problem && mended(`FAIL: ${bad.problem}`), "a file of records in no form read is refused, saying the mend", bad.problem);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const dir = scratchDir("session-watch-");
+  const file = path.join(dir, "sessions.json");
+  fs.writeFileSync(file, JSON.stringify([record("session_V4", { used: 250_000 }), record("session_W5", { used: 180_000 })]));
+  const mark = run(["--sessions", file], { now: NOW });
+  ok(mark.lines?.join("\n") === "session_V4 (https://claude.ai/code/session_V4): context 250,000 tokens, past the core's mark of 200,000.",
+    "given a file, it names each session past a mark, against the core's mark where the project sets no point", JSON.stringify(mark));
+  const set = run(["--sessions", file], { now: NOW, set: 160_000 });
+  ok(set.lines?.length === 2 && set.lines.every(l => /past the project's point of 160,000; it condenses at 200,000/.test(l)), "against the point the project sets where it sets one", JSON.stringify(set));
+  for (const args of [[], ["--sessions"], ["--sessions", file, "--more"], ["--other", file]]) {
+    const r = run(args, { now: NOW });
+    ok(r.problem && mended(`FAIL: ${r.problem}`), `arguments in no form read are refused, saying the mend: ${JSON.stringify(args).replace(dir, "<dir>")}`, r.problem);
+  }
+  fs.writeFileSync(file, "[1]");
+  const bad = run(["--sessions", file], { now: NOW });
+  ok(bad.problem && mended(`FAIL: ${bad.problem}`), "a file of records in no form read is refused, saying the mend", bad.problem);
 }
 
 console.log(`\n${count - failed} of ${count} passed`);
