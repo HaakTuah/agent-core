@@ -93,6 +93,12 @@ ok(Date.now() - slow < 2000, "a long description of signs and spaces is read in 
   ok(fails("archive item 263", false).length === 0 && fails("core archive 263", false).length === 1, "in a project, whose own archive may key its items otherwise, only \"core archive N\" is read");
   ok(fails("> a finding: archive item 263 is taken\nIt read \"core archive 999\" and “core archive 998” as examples.\n<!-- core archive 997 -->\n<!--\nTBD\n-->\n").length === 0,
     "a quoted line, words in double quotes and an HTML comment, one over lines too, are not read");
+  // (#2265, point 10: a description in another language under the core's English headings, with made-up text)
+  const norsk = "Endrer sjekken slik at beskrivelsen leses riktig. Bygget av Sonnet.\n\n## What the owner can try\n\nÅpne en pull request og se at sjekken består. README er oppdatert.\n\n"
+    + "## Readings taken\n\nIngen. Ordet «TODO», „TBD“ og «core archive 999» er eksempler, ikke rester.\n\n## What holds it\n\nNumber: findings; outcome: robust\n\nWaits on: nothing (ingenting)\n"
+    + "Session so far: 12 answers (sonnet); tokens in 3, cache written 4, cache read 5, out 6.\n";
+  ok(missing(norsk, asked("+What holds it")).length === 0 && costMend(norsk) === null && numberMend(norsk) === null && waitsOn(norsk)?.kind === "nothing" && fails(norsk).length === 0,
+    "a description in Norwegian under the English headings passes each check that reads one, a word in «…» or „…“ being a mention as one in \"…\" is");
   ok(headMends("core archive 263", { keys: null }).mends.length === 0 && /not read here: no archive could be read/u.test(headMends("core archive 263", { keys: null }).notes.join()), "where no archive can be read, no key is asked, and it says so");
   ok(keysAt(".")?.has("218") && keysAt(".")?.has("#1084") && keysAt(scratchDir("pr-head-none-")) === null, "the keys are read from the archive at the root given, both its forms; none where it holds none");
   ok(["TBD", "TODO: the test", "XXX", "FIXME", "(to be added here)", "- to be added", "1. To be added", "Tests: to  be added", "Tests: to be\tadded"].every(t => fails(`The change.\n${t}\n`).length === 1),
