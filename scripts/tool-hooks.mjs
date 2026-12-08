@@ -833,7 +833,7 @@ const API_SHORT = /^-(?!-)[A-EGI-WYZa-eg-orsu-z]*([XfFHtqp])([^]*)$/u;
 // (gh's short options that take no value, which may run together before one that does)
 const SAFE_VALUE = /^(?:-[A-EGI-WYZa-eg-orsu-z]*[fF][^=\s]+=|--(?:raw-)?field=[^=\s]+=|-[A-EGI-WYZa-eg-orsu-z]*[qt]|--(?:jq|template)=)/u;
 function apiOf(words) {
-  const call = { method: undefined, fields: [], built: [], input: false, routes: [], unread: null, optionUnread: false, routeUnread: false, query: [] };
+  const call = { method: undefined, fields: [], built: [], input: false, routes: [], unread: null, routeUnread: false, query: [] };
   for (let k = 0, ended = false; k < words.length; k++) {
     const w = words[k];
     if (w.split) { call.unread ??= SPLIT_WORD; if (w.lit === null) builtApi(call, w, ended); continue; }
@@ -864,7 +864,6 @@ const builtApi = (call, w, ended) => {
   if (ended || (w.pre !== "" && !w.pre.startsWith("-"))) { call.routeUnread = true; return; }
   if (!SAFE_VALUE.test(w.pre)) {
     call.unread ??= w.pre === "" ? "a word the shell builds where gh may take an option" : "an option the shell builds";
-    call.optionUnread = true;
     return;
   }
   // (a field joined to its option, `-Fref=…` or `--field=ref=…`, read as one given apart is)
@@ -1152,17 +1151,24 @@ function pushSetup(at) {
 // (the refusal of a push the hook can read that may write or delete a guarded branch, or whose target it cannot tell;
 // `at` is the shell's folder, where an unnamed push's branch and git's settings are read)
 const UNREAD_PUSH = "Not run: the hook could not read the command to its end, so a push or a call to the host in it could write or delete `main` or `agents-stop` unread (floor rule 12). Run it in shorter commands, with literal words.";
+const UNREAD_PROGRAM = "Not run: a step of the command runs a program whose name or wrapper the shell builds, in a command that names a push or a call to the host, so the hook cannot tell whether it writes or deletes `main` or `agents-stop` (floor rule 12). Write the program's name and path literally.";
+const PUSHY = /\b(?:push|send-pack|api)\b/u;
 // (the command's scan, or a fault's mark where the scanner fails, which each guard reads as a command not read)
 const scanned = text => { try { return scanOf(text); } catch { return { cmds: [], unsure: "a fault" }; } };
+// (a step's refusal before any push in it is read: a program the hook cannot name, its word or a wrapper's built by the
+// shell, read as one that may push, or a gh api call the guard holds)
+function stepRefused(words, p, text) {
+  if ((p.unread !== undefined || words[p.at]?.lit === null) && PUSHY.test(text)) return UNREAD_PROGRAM;
+  return p.at >= 0 && GH(words[p.at].lit ?? "") && words[p.at + 1]?.lit === "api" && guardedCall(apiOf(words.slice(p.at + 2))) ? GUARDED_CALL : null;
+}
 export function guardedPushOf(text, at) {
   const st = scanned(text);
-  if (st.unsure !== null && /\b(?:push|send-pack|api)\b/u.test(text)) return UNREAD_PUSH;
+  if (st.unsure !== null && PUSHY.test(text)) return UNREAD_PUSH;
   const { moved, switched } = pushStepsOf(st.cmds);
   for (const cmd of st.cmds) {
-    const { words } = cmd, p = programOf(words);
-    if (!(p.at >= 0)) continue;
-    if (GH(words[p.at].lit ?? "") && words[p.at + 1]?.lit === "api" && guardedCall(apiOf(words.slice(p.at + 2)))) return GUARDED_CALL;
-    if (progName(words[p.at].lit) !== "git") continue;
+    const { words } = cmd, p = programOf(words), refused = stepRefused(words, p, text);
+    if (refused !== null) return refused;
+    if (!(p.at >= 0) || progName(words[p.at].lit) !== "git") continue;
     const g = gitOf(words, p.at);
     if (!PUSHES.has(g.sub)) continue;
     const away = moved || words.slice(p.at + 1, g.from).some(w => /^(?:-C|--git-dir(?:=|$)|--work-tree(?:=|$))/u.test(w.lit ?? ""));
@@ -1233,22 +1239,25 @@ function refspecWhy(spec, setupNow) {
   const name = /^(?:HEAD|@)$/u.test(src) ? s.branch : src;
   return name === null || guardedRef(name) ? `of \`${spec}\`, from a branch that is guarded or that the hook cannot tell` : null;
 }
-// (a gh api call that writes a guarded branch, its protection or the repository's rulesets, the stop switch or a ref by
-// its name, or merges outside a pull request, its route read as the host reads it, its escapes decoded; or one whose
-// target the hook does not tell: a call that may write and holds any word the shell builds, or any call holding a word
-// the shell may split or one it builds where gh may take an option, which may make it write; a route, or a field that
-// names a branch to write, holding gh's `{branch}` or `:branch`, which gh fills with the branch at hand, or a `..`; a
-// field naming a branch read from a file; a file it sends to a route of refs, branches or merges; a graphql call that
-// sends a file or whose query names a mutation of refs, merges, a branch's commits, its protection or a ruleset. A
-// workflow's start by its `ref`, which writes no branch, may name `main`.)
+// (a gh api call that writes a guarded branch, its protection or any rulesets, the stop switch or a ref by its name, or
+// merges outside a pull request, its route and fields read as the host reads them, their escapes decoded; or one whose
+// target the hook does not tell: a call that may write and holds any word the shell builds, save a `--jq` or
+// `--template` value, which only shapes what it prints, or any call holding a word the shell may split or one it builds
+// where gh may take an option, which may make it write; a route, or a field that names a branch to write, holding gh's
+// `{branch}` or `:branch`, which gh fills with the branch at hand, or a `..`; a field naming a branch read from a file;
+// a file it sends to a route of refs, branches or merges; a graphql call that sends a file or whose query names a
+// mutation of refs, merges, a linked branch, a branch's commits, its protection or a ruleset. A workflow's start by its
+// `ref`, which writes no branch, may name `main`.)
 const GUARDED_CALL = "Not run: the command holds a call to the host that may write or delete `main` or `agents-stop`, or merge outside a pull request, or whose target the hook cannot tell, and no session does (floor rule 12; tools/claude-auto-mode.md, \"The repository's settings allow the routine host calls\").";
 const GUARDED_ROUTE = /(?:^|\/)(?:(?:git\/refs?\/heads|branches)\/(?:main|agents-stop)|merges|merge-upstream|rulesets)(?:\/|$)/iu;
 const REF_ROUTE = /(?:^|\/)(?:git\/refs?|branches|merges|merge-upstream)(?:\/|$)/iu, BRANCH_KEY = /^(?:ref|base|head|branch|new_name)=/iu;
 // (the fields that name a branch to write: a pull request's `head` and `base` write none)
 const BRANCH_NAMED = /^(?:ref|branch|new_name)=/iu;
-const REF_MUTATION = /\b(?:createRef|updateRefs?|deleteRef|mergeBranch|mergePullRequest|enqueuePullRequest|createCommitOnBranch|(?:create|update|delete)(?:BranchProtectionRule|RepositoryRuleset))\b/u;
+const REF_MUTATION = /\b(?:createRef|updateRefs?|deleteRef|mergeBranch|mergePullRequest|enqueuePullRequest|createCommitOnBranch|createLinkedBranch|(?:create|update|delete)(?:BranchProtectionRule|RepositoryRuleset))\b/u;
 const percentOf = x => { try { return decodeURIComponent(x); } catch { return x; } };
 const GH_BRANCH = /\{branch\}|:branch\b/iu;
+// (a field's text with graphql's and JSON's `\u` escapes decoded, as the host reads a query or a body)
+const unescaped = x => x.replace(/\\u\{?([\da-f]{1,6})\}?/giu, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch { return m; } });
 function guardedCall(call) {
   if (call.unread !== null) return true;
   if (!callWrites(call)) return false;
@@ -1260,7 +1269,7 @@ function guardedCall(call) {
       || (call.input && REF_ROUTE.test(read))
       || (/^graphql$/iu.test(read) && (call.input || call.query.some(q => q.startsWith("@") || REF_MUTATION.test(q))));
   }) || call.fields.some(f => {
-      const v = percentOf(f);
+      const v = unescaped(percentOf(f));
       return /agents-stop/iu.test(v) || (!started && /^(?:ref|branch|new_name)=(?:refs\/heads\/)?main$/iu.test(v)) || (BRANCH_NAMED.test(f) && /^[^=]*=@/u.test(f))
         || (BRANCH_KEY.test(f) && GH_BRANCH.test(v));
     });

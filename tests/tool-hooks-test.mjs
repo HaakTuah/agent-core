@@ -2138,6 +2138,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api -X POST orgs/o/rulesets -f name=x", "gh api graphql -f query='mutation{deleteRepositoryRuleset(input:{}){clientMutationId}}'",
     "gh api graphql -f query='mutation{updateRepositoryRuleset(input:{}){clientMutationId}}'", "HOME=\"$H\" git push origin HEAD", "HOME+=x git push origin HEAD",
     "export HOME=\"$H\"; git push origin HEAD", "export \"$V\"; git push origin HEAD", "GIT_DIR+=x git push origin HEAD", "GIT_DIR=\"$D\" git push origin HEAD",
+    "~/../../usr/bin/gh api -X DELETE repos/o/r/git/refs/heads/main", "~/../../usr/bin/git push origin claude/x:main", "\"$G\" push origin claude/x:main",
+    "gh api graphql -f query='mutation{createLinkedBranch(input:{issueId:\"I\",oid:\"0\",name:\"x\"}){linkedBranch{id}}}'",
+    "gh api graphql -f query='mutation{x(input:{name:\"agents\\u002dstop\"}){id}}'",
     "gh api graphql -f query='mutation{createCommitOnBranch(input:{}){clientMutationId}}'", "gh api graphql -f query='mutation{deleteBranchProtectionRule(input:{}){clientMutationId}}'",
     "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -F ref=@r.txt", "gh api -X PATCH repos/o/r/git/refs/heads/x/../main -f sha=1",
     "gh api -Xdelet\"$E\" repos/o/r/git/refs/heads/x"].filter(c => guardedPushOf(c, repo) === null);
@@ -2146,7 +2149,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api repos/o/r/issues/1/comments -f body=:branch", "gh api repos/o/r/pulls -f head=claude/x -f base=main -f title=t",
     "gh api graphql -f query='query{viewer{login}}'", "gh api repos/o/r/issues/1/comments -F body=@body.md",
     "gh api \"repos/o/r/issues/$N\"", "gh api repos/o/r/rulesets/1", "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -f ref=main",
-    "gh api repos/o/r/issues/1/comments -F body=@body.md -q .id"].filter(c => guardedPushOf(c, repo) !== null);
+    "gh api repos/o/r/issues/1/comments -F body=@body.md -q .id", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x -q \"$Q\"",
+    "\"$NODE\" scripts/x.mjs"].filter(c => guardedPushOf(c, repo) !== null);
   ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
 }
