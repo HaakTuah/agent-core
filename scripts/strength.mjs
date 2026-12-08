@@ -99,8 +99,9 @@ export function changedLines(base, code) {
   return new Map([...out].filter(([, lines]) => lines.size));
 }
 
-// A file as the tool is told it: from "./", so that no name a project holds reads as one of the tool's options.
-export const toTool = file => `./${file}`;
+// A file as the tool is told it: from "./", so that no name a project holds reads as one of the tool's options. A name
+// that holds a comma is refused, since the files are joined by commas and the tool would read it as more than one.
+export const toTool = file => (file.includes(",") ? refuse(`${file}, a file of the code, holds a comma, which the mutation tool would read as between two files`, "rename it without a comma") : `./${file}`);
 // Whole files as the tool is told them: each from "./", joined by commas.
 export const filesArg = files => files.map(toTool).join(",");
 
@@ -202,7 +203,8 @@ function onPullRequest(p, base) {
 // The faults the tool finds on the lines given (a Map of file to a Set). Before the baseline stands, a tool that cannot
 // run is said and fails nothing.
 function measured(p, lines, baseline) {
-  try { return lines.size ? faultsOf(runTool(p.tool.command, linesArg(lines)), lines) : []; } catch (e) {
+  const told = lines.size ? linesArg(lines) : null; // (a name the tool cannot be told is refused, baseline or none)
+  try { return told ? faultsOf(runTool(p.tool.command, told), lines) : []; } catch (e) {
     if (baseline || !(e instanceof Refused)) throw e;
     console.log(`Reported only, and not measured: ${asText(e.message)}`); // (the manifest's command, as text alone; #1348)
     return [];

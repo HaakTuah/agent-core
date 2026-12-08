@@ -32,6 +32,9 @@ ok(linesArg(new Map([["a.js", new Set([3, 1, 2, 7])], ["b.js", new Set([5])]])) 
 // (every file is told from "./", whatever its name, so no name a project holds reads as one of the tool's options)
 ok(linesArg(new Map([["lib/c.js", new Set([1])], ["d e.js", new Set([2])], ["a.js", new Set([4])]])).split(",").every(r => r.startsWith("./")) && toTool("a.js") === "./a.js" && filesArg(["a.js", "lib/c.js"]) === "./a.js,./lib/c.js",
   "each file is told to the tool from ./, whatever its name, so none reads as one of its options, with its lines or whole");
+{ const said = told => { try { told(); return ""; } catch (e) { return e instanceof Refused ? e.message : ""; } };
+  const all = [() => toTool("b,a.js"), () => linesArg(new Map([["a.js", new Set([1])], ["b,a.js", new Set([2])]])), () => filesArg(["a.js", "b,a.js"])].map(said);
+  ok(all.every(s => mended(`FAIL: ${s}`) && s.includes("b,a.js")), "a file whose name holds a comma is refused, told whole or with its lines, since the tool would read it as two, and the refusal says the mend", all.join("\n")); }
 
 // ---- whole runs, in a scratch repository ----
 const dir = scratchDir("strength-test-");
@@ -54,6 +57,10 @@ try {
   sh("commit", "-qam", "a change");
   let r = run([], { STRENGTH_BASE: "main" });
   ok(r.status === 0 && r.stdout.includes("survived: src/a.js:2") && r.stdout.includes("Reported only") && !r.stdout.includes("src/a.js:1:"), "a pull request's run, with no baseline: the tool is told the changed line alone, its survivor shown, nothing failed", r.stdout + r.stderr);
+  write("src/b,a.js", "export const b = y => y === 2;\n"); sh("add", "--", "src/b,a.js");
+  r = run([], { STRENGTH_BASE: "main" });
+  ok(r.status === 1 && mended(r.stderr) && r.stderr.includes("src/b,a.js") && !r.stdout.includes("survived"), "a changed file whose name holds a comma fails the run, baseline or none, with its mend, and the tool is not run on what it would read", r.stdout + r.stderr);
+  sh("rm", "-qf", "--", "src/b,a.js");
   // (a baseline that is a link, here to a file outside the project, is neither read nor written; links need a right
   // of their own on Windows, so this case runs elsewhere)
   if (process.platform !== "win32") {
