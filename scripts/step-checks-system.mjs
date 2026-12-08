@@ -8,12 +8,21 @@ import { copyAt, readable } from "./workflow-calls.mjs";
 import { labelsOf } from "./runners.mjs";
 
 // A step's script that runs a project's tests, by the runners commonly called on a test job's runner.
-const TEST_RUN = /\b(dotnet\s+(test|vstest)|vstest\.console|(npm|pnpm|yarn|bun)\s+(run\s+)?test\b|npx\s+(jest|vitest|mocha)\b|pytest|python3?\s+-m\s+(pytest|unittest)|go\s+test|cargo\s+(test|nextest)|node\s+--test|Invoke-Pester|swift\s+test|ctest\b|shape\.mjs\b[^\n]*--suite)/iu;
+const TEST_RUN = /\b(dotnet\s+(test|vstest)|vstest\.console|(npm|pnpm|yarn|bun)\s+(run\s+)?test\b|npx\s+(jest|vitest|mocha)\b|pytest|python3?\s+-m\s+(pytest|unittest)|go\s+test|cargo\s+(test|nextest)|node\s+--test|Invoke-Pester|swift\s+test|ctest\b)/iu;
+// ... or the shape check run on a suite, read a line at a time, so that no start reads past its own line.
+const runsATest = text => TEST_RUN.test(text) || String(text ?? "").toLowerCase().split(/\r\n|[\r\n]/u).some(l => {
+  const at = l.search(/shape\.mjs\b/u);
+  return at >= 0 && l.includes("--suite", at);
+});
 // A file `node --test` runs where it is given none, by Node's own default patterns (its test runner's documentation):
 // `*.test`, `*-test`, `*_test`, `test-*` and `test` scripts, and any script under a folder `test`. A job whose only
 // test run is `node --test` runs tests only where such a file stands (the starter kit's `tests-pushed.yml` runs it on
 // Linux in every project, a .NET one too).
-const NODE_TEST_FILE = /(^|\/)(test\/(.*\/)?[^/]+|[^/]*[.\-_]test|test-[^/]*|test)\.[cm]?js$/u;
+function nodeTestFile(f) {
+  const parts = f.split("/"), stem = parts.at(-1).replace(/\.[cm]?js$/u, "");
+  if (stem === parts.at(-1)) return false;
+  return parts.slice(0, -1).includes("test") || stem === "test" || stem.startsWith("test-") || /[.\-_]test$/u.test(stem);
+}
 // Node's options that take their value as the next word where no `=` joins it (`node --help`).
 const NODE_VALUED = /^(--test-(reporter(-destination)?|name-pattern|skip-pattern|concurrency|timeout|shard|isolation|global-setup|coverage-(in|ex)clude)|--(import|require|loader|experimental-loader|env-file|conditions)|-[rC])$/u;
 // Whether a run of `node --test` names its files or patterns, past its options and their values: it runs those,
@@ -42,16 +51,16 @@ function systemOf(label) {
 // Whether a step's script runs tests: a bare `node --test` only where `nodeTests`, a file of Node's default patterns
 // standing outside the copy, says it finds one.
 function runsTests(run, nodeTests) {
-  if (typeof run !== "string" || !TEST_RUN.test(run)) return false;
-  return nodeTests || nodeNamed(run) || TEST_RUN.test(run.replace(/\bnode\s+--test\b/giu, ""));
+  if (typeof run !== "string" || !runsATest(run)) return false;
+  return nodeTests || nodeNamed(run) || runsATest(run.replace(/\bnode\s+--test\b/giu, ""));
 }
 
 // The systems the project's test jobs run on: { systems, unknown, files }, a job whose runner names no system, or one
 // not read, making it unknown.
 function jobsSay(p) {
-  readable(p, text => TEST_RUN.test(text));
+  readable(p, runsATest);
   const out = { systems: new Set(), unknown: false, files: [] };
-  const copy = copyAt(p), nodeTests = p.files.some(f => !f.startsWith(copy) && !/(^|\/)node_modules\//u.test(f) && NODE_TEST_FILE.test(f));
+  const copy = copyAt(p), nodeTests = p.files.some(f => !f.startsWith(copy) && !/(^|\/)node_modules\//u.test(f) && nodeTestFile(f));
   for (const [f, { yaml }] of Object.entries(p.workflows)) {
     for (const job of Object.values(yaml?.jobs && typeof yaml.jobs === "object" ? yaml.jobs : {})) {
       if (!(Array.isArray(job?.steps) ? job.steps : []).some(st => runsTests(st?.run, nodeTests))) continue;
@@ -68,7 +77,7 @@ function jobsSay(p) {
 const plain = text => (text ?? "").split("<!--").map((part, i) => (i === 0 ? part : part.includes("-->") ? part.slice(part.indexOf("-->") + 3) : "")).join("");
 
 // Whether a .NET project file builds tests: the test platform or a test framework referenced, or marked so.
-const isTests = text => /<PackageReference\b[^>]*\bInclude\s*=\s*"(Microsoft\.NET\.Test\.Sdk|xunit(\.v3)?|NUnit|MSTest(\.TestFramework)?|TUnit)"/iu.test(text)
+const isTests = text => /<PackageReference\b[^<>]*\bInclude\s*=\s*"(Microsoft\.NET\.Test\.Sdk|xunit(\.v3)?|NUnit|MSTest(\.TestFramework)?|TUnit)"/iu.test(text)
   || /<IsTestProject>\s*true\s*</iu.test(text) || /\bSdk\s*=\s*"MSTest\.Sdk\b/iu.test(text);
 
 // The target frameworks a project file names, else the nearest Directory.Build.props above it that names them; null

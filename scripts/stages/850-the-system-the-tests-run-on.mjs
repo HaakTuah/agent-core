@@ -7,5 +7,9 @@ export default {
   // and no row *test system*)
   stage: dir => write(dir, ".github/workflows/own-tests.yml", "name: own-tests\n\non:\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\njobs:\n  test:\n    runs-on: windows-latest\n    steps:\n      - run: dotnet test\n"),
   // (as the step words it: the row, among the manifest's slots)
-  mend: dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(\| \*mutation tool\* \|[^\n]*\n)/mu, "$1| *test system* | `windows` |\n")),
+  mend: dir => {
+    const lines = read(dir, "core-manifest.md").split("\n");
+    lines.splice(lines.findIndex(l => l.startsWith("| *mutation tool* |")) + 1, 0, "| *test system* | `windows` |");
+    write(dir, "core-manifest.md", lines.join("\n"));
+  },
 };
