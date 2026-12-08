@@ -1,0 +1,594 @@
+From aa8b04a3c2fd589fc789253c7ce638e1ce548b5c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 09:46:32 +0000
+Subject: [PATCH 1/2] Every npm lock-file reader refuses a version newer than
+ 3, from one constant
+
+The review's round on #663:
+- mutation-tools.mjs (lockHolds) reads nothing of a root lock file of a version
+  the core does not read, and the row's none says so with what to write (C1, D1);
+- licence-scan.mjs fails a configured lock file of such a version and reads a
+  base one of it as holding nothing, so what it named fails rather than passes
+  (C1, S3);
+- NPM_LOCK_NEWEST in npm-lock.mjs is the one place that says version 3, read
+  by npm-lock.mjs, packages.mjs and toolchain.mjs (C2), so SECURITY.md's
+  "read by each of the core's readers of one" now holds (S1);
+- the refusal's line reads plainly, names the newer npm that wrote the file,
+  and, where that npm cannot write version 3, what to do (C6, D2); the path
+  goes through logged (S2); the module's header names no importers (C5);
+- tests: the mutation tools' row, an npm-shrinkwrap.json (C4, in part), and
+  the scratch copies of packages.mjs's imports in eight tests.
+
+Next: the description (C3 and D3 said there), the reviews of this round, then ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ scripts/licence-scan.mjs           | 11 +++++++++--
+ scripts/mutation-tools.mjs         | 15 +++++++++++----
+ scripts/npm-lock.mjs               | 23 ++++++++++++++---------
+ scripts/packages.mjs               |  9 +++++----
+ scripts/toolchain.mjs              |  7 ++++---
+ tests/copies-tests-test.mjs        |  2 +-
+ tests/copies-tools-test.mjs        |  2 +-
+ tests/copies-values-list-test.mjs  |  2 +-
+ tests/copies-values-test.mjs       |  2 +-
+ tests/core-path-hooks-test.mjs     |  2 +-
+ tests/holders-test.mjs             |  2 +-
+ tests/hostile-build-files-test.mjs |  4 ++++
+ tests/links-test.mjs               |  2 +-
+ tests/mutation-tools-test.mjs      |  9 ++++++++-
+ tests/pointers-test.mjs            |  2 +-
+ 15 files changed, 63 insertions(+), 31 deletions(-)
+
+diff --git a/scripts/licence-scan.mjs b/scripts/licence-scan.mjs
+index 1cca4cfb..0f9fbf58 100644
+--- a/scripts/licence-scan.mjs
++++ b/scripts/licence-scan.mjs
+@@ -48,6 +48,7 @@ import { fetched } from "./licence-npm.mjs";
+ import { wrapperFetches } from "./licence-wrappers.mjs";
+ import { cdnScripts, has, named } from "./licence-cdn.mjs";
+ import { executable } from "./licence-pages.mjs";
++import { lockVersionFault } from "./npm-lock.mjs";
+ import { copyAmong, underCopy } from "./core-path.mjs";
+ import { MIB, ownText, readOwn } from "./own-read.mjs";
+ import { guardProcess } from "./revision.mjs";
+@@ -110,7 +111,12 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base =
+ 
+   for (const key of ["served", "tools", "skip"]) for (const p of settings[key] ?? []) if (p !== "" && !tracked.some((f) => holds(p, f))) fail(ownMend`the config's "scan.${key}": ${p} names no tracked file. Mend: correct the path, a folder ending in "/", or take it out`);
+   for (const e of entries) entryFaults(c, e);
+-  c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: parseBounded(readOwn(join(root, l), { root, bound: FILE_MAX })).packages ?? {} }));
++  // (a lock file of a version the core does not read fails, and nothing of it is read: npm-lock.mjs; #663)
++  c.locks = lockfiles.map((l) => {
++    const lock = parseBounded(readOwn(join(root, l), { root, bound: FILE_MAX })), fault = lockVersionFault(lock, l);
++    if (fault) fail(fault);
++    return { dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: fault ? {} : lock.packages ?? {} };
++  });
+   for (const f of files) scanned(c, f);
+   return { failures, reports, scanned: files.length };
+ }
+@@ -280,7 +286,8 @@ function cdnNamed(c, f, text) {
+   const missing = cdnScripts(text).filter((p) => !has(locks, p));
+   if (!missing.length) return;
+   const was = c.base ? atBase(c, f) : null;
+-  const before = was === null ? null : named((c.baseLockfiles?.length ? c.baseLockfiles : c.lockfiles).map((l) => { try { return parseBounded(atBase(c, l) ?? "{}").packages ?? {}; } catch { return {}; } }));
++  // (a base lock file of a version the core does not read holds nothing, so what it named is failed, not reported: #663)
++  const before = was === null ? null : named((c.baseLockfiles?.length ? c.baseLockfiles : c.lockfiles).map((l) => { try { const lock = parseBounded(atBase(c, l) ?? "{}"); return lockVersionFault(lock, l) ? {} : lock.packages ?? {}; } catch { return {}; } }));
+   const old = was === null ? [] : cdnScripts(was).filter((p) => !has(before, p));
+   for (const p of missing) {
+     const said = `${f}: it loads ${p.name}@${p.version} from a content network, and no lock file names it at that version, so nothing watches it for a vulnerability and no update proposal reaches it (floor rule 15)`;
+diff --git a/scripts/mutation-tools.mjs b/scripts/mutation-tools.mjs
+index 1a81377e..14198a2e 100644
+--- a/scripts/mutation-tools.mjs
++++ b/scripts/mutation-tools.mjs
+@@ -34,6 +34,7 @@ import { started } from "./started.mjs";
+ import { measuredCode, toolOf } from "./strength.mjs";
+ import { installIn } from "./stryker.mjs";
+ import { parseBounded } from "./guards.mjs";
++import { NPM_LOCK_NEWEST, lockVersionFault } from "./npm-lock.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ 
+ export const LIST = parseBounded(coreText("scripts/mutation-tools.json"));
+@@ -52,6 +53,7 @@ const GIVEN = [
+   /^its tests run by `.+` \(package\.json's test script\), and the core runs .+ only on tests run by `.+ <file>` \(`.*scripts\/stryker\.mjs`\)$/u,
+   /^its tests run by `.+` \(package\.json's test script\) with more than `.+`, which the core does not give each test's run: .+$/u,
+   /^its tests run by `.+` \(package\.json's test script\), and no package-lock\.json at the project's root holds .+, which is read to know it is installed: .+$/u,
++  /^its tests run by `.+` \(package\.json's test script\), and the package-lock\.json at the project's root gives a lockfileVersion newer than \d+, the newest the core reads, so whether it holds .+ is not read: .+$/u,
+ ];
+ // The npm config written beside the tool's package list, as the core's own folder holds it (tests/mutation/.npmrc): no
+ // install script runs, and no release under a week old is taken (floor rules 7 and 15).
+@@ -79,15 +81,19 @@ export function testRunner(packageJson) {
+ }
+ 
+ // Whether the npm lock file at the project's root (its text, `lock`) holds `name` installed at the root, where the
+-// project's own scripts find it; false where it does not, or cannot be read.
++// project's own scripts find it; false where it does not, or cannot be read; null where it gives a lockfileVersion
++// the core does not read, so that nothing of it is read (npm-lock.mjs; #663).
+ export function lockHolds(lock, name) {
+-  try { return Boolean(JSON.parse(lock ?? "null")?.packages?.[`node_modules/${name}`]); } catch { return false; }
++  let parsed;
++  try { parsed = JSON.parse(lock ?? "null"); } catch { return false; }
++  return lockVersionFault(parsed, "package-lock.json") ? null : Boolean(parsed?.packages?.[`node_modules/${name}`]);
+ }
+ 
+ // The row the list gives a project: { command, tool, rest } or { none } (its reason), from `code` (its files of code that
+ // are no test), `tests` (whether it has any), `runner` (testRunner's word), `locked` (whether the root's npm lock file
+-// holds the runner, for one the project installs), `plain` (whether the test script is one the list gives that runner
+-// as plain, where it gives any) and `copy` (the copy's path, "core/"). Code in
++// holds the runner, for one the project installs; null where it gives a version the core does not read), `plain`
++// (whether the test script is one the list gives that runner as plain, where it gives any) and `copy` (the copy's
++// path, "core/"). Code in
+ // the languages of more than one tool, or of one the list knows none for, is measured in its main language, that of the
+ // tool whose languages hold the most of its files, and `rest` names the others, not measured (#1247, point 5); where
+ // two lead with as many files, none, since its main language cannot be told.
+@@ -118,6 +124,7 @@ function runWith(key, tool, { runner, locked, plain, copy }) {
+   const how = tool.runners[runner ?? "node"], told = `its tests run by \`${runner}\` (package.json's test script)`;
+   if (!how) return { none: `${told}, and the core runs ${key} only on tests run by ${Object.values(tool.runners).map(r => `\`${r.named}\``).join(" or ")} (\`${copy}scripts/stryker.mjs\`)` };
+   if (!plain) return { none: `${told} with more than \`${how.plain.at(-1)}\`, which the core does not give each test's run: move its options into vitest's config, or name the tool in this row by hand` };
++  if (how.locked && locked === null) return { none: `${told}, and the package-lock.json at the project's root gives a lockfileVersion newer than ${NPM_LOCK_NEWEST}, the newest the core reads, so whether it holds ${how.locked} is not read: write it anew at version ${NPM_LOCK_NEWEST} (npm's install, given --package-lock-only --lockfile-version ${NPM_LOCK_NEWEST}), or name the tool in this row by hand` };
+   if (how.locked && !locked) return { none: `${told}, and no package-lock.json at the project's root holds ${how.locked}, which is read to know it is installed: commit the lock file npm writes, or, for another package manager, name the tool in this row by hand` };
+   return { words: how.words };
+ }
+diff --git a/scripts/npm-lock.mjs b/scripts/npm-lock.mjs
+index b92b15cc..57dffb54 100644
+--- a/scripts/npm-lock.mjs
++++ b/scripts/npm-lock.mjs
+@@ -1,16 +1,21 @@
+-// What npm's lock file (package-lock.json, npm-shrinkwrap.json) says of its own version, asked by each of the core's
+-// readers of a project's (exact-versions.mjs, licences.mjs, licence-installed.mjs, lookup.mjs) before it reads anything
+-// else (floor/topics/input.md, "A reader refuses a version it does not know"; #663).
++// What npm's lock file (package-lock.json, npm-shrinkwrap.json) says of its own version: the newest the core reads,
++// and the fault of a project's lock file of one it does not know, which every reader of one asks before it reads
++// anything else (floor/topics/input.md, "A reader refuses a version it does not know"; #663).
+ //
+-//   import { lockVersionFault } from "./npm-lock.mjs";
++//   import { NPM_LOCK_NEWEST, lockVersionFault } from "./npm-lock.mjs";
++import { logged } from "./guards.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ 
++/** The newest "lockfileVersion" the core reads, and the one its own lock files are held to (packages.mjs, toolchain.mjs):
++ *  a reader taught a newer one changes it here alone. */
++export const NPM_LOCK_NEWEST = 3;
++
+ /** What is wrong with the version the parsed lock file `lock`, read from `name`, gives in its "lockfileVersion", or null.
+- *  The newest known is 3; one newer, or one that is no whole number, is refused whole, so nothing of it is read. An
+- *  older one, or none, is left to the "packages" each reader asks for. (The mend names version 3 in words: a reader
+- *  taught a newer one changes both.) */
++ *  One newer than NPM_LOCK_NEWEST, or one that is no whole number, is refused whole, so nothing of it is read. An
++ *  older one, or none, is left to the "packages" each reader asks for. */
+ export function lockVersionFault(lock, name) {
+   const version = lock?.lockfileVersion;
+-  if (version === undefined || (Number.isInteger(version) && version >= 1 && version <= 3)) return null;
+-  return ownMend`${name}: its lockfileVersion is ${typeof version === "number" ? String(version) : "no number"}, and the newest npm's lock file this check reads is version 3, so nothing of it is read. Mend: write it anew at version 3 with npm, never by hand: its install, given --package-lock-only --lockfile-version 3; for the core to read the newer version, file it with the core, as its README's "Reporting to the core" says`;
++  if (version === undefined || (Number.isInteger(version) && version >= 1 && version <= NPM_LOCK_NEWEST)) return null;
++  const given = typeof version === "number" ? `version ${version}` : "no version number";
++  return ownMend`${logged(String(name))}: its lockfileVersion gives ${given}, and the core reads npm's lock files up to version ${NPM_LOCK_NEWEST} alone, so nothing of it is read: the npm that wrote it is newer than the core reads, or it was edited by hand. Mend: write it anew at version ${NPM_LOCK_NEWEST} with npm, never by hand: its install, given --package-lock-only --lockfile-version ${NPM_LOCK_NEWEST}; where that npm can no longer write version ${NPM_LOCK_NEWEST}, ask the core to read the newer one, as "Reporting to the core" in the core's README says, and until it does, keep the npm that writes version ${NPM_LOCK_NEWEST}`;
+ }
+diff --git a/scripts/packages.mjs b/scripts/packages.mjs
+index 646f433e..9345295b 100644
+--- a/scripts/packages.mjs
++++ b/scripts/packages.mjs
+@@ -26,6 +26,7 @@ import { coreText, readOwn } from "./own-read.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { MARK_FORM, own as ownMend } from "./own-mend.mjs";
+ import { opener, unmarked as quotedMarkers, withoutMark } from "./guards.mjs";
++import { NPM_LOCK_NEWEST } from "./npm-lock.mjs";
+ guardProcess();
+ export { opener };
+ /** A line of a script's output with the printer's mark taken off an opener at its start, where one stands. */
+@@ -195,12 +196,12 @@ function rootFaults(e, list) {
+     ...differ.map(f => `package-lock.json "": its ${f} not the package list's`)];
+ }
+ 
+-// The lock file's own form: npm's version 3, its entries under "packages" alone, since an older form's "dependencies"
+-// npm would read in their place.
++// The lock file's own form: npm's newest the core reads (NPM_LOCK_NEWEST), its entries under "packages" alone, since an
++// older form's "dependencies" npm would read in their place.
+ function formFaults(lock) {
+   const out = [], top = Object.keys(lock ?? {}).filter(k => !["name", "version", "lockfileVersion", "requires", "packages"].includes(k));
+-  if (lock?.lockfileVersion !== 3) out.push("package-lock.json: not npm's own form, version 3");
+-  if (top.length) out.push(`package-lock.json: the field${top.length === 1 ? "" : "s"} ${top.join(", ")}, which npm's own form, version 3, does not hold`);
++  if (lock?.lockfileVersion !== NPM_LOCK_NEWEST) out.push(`package-lock.json: not npm's own form, version ${NPM_LOCK_NEWEST}`);
++  if (top.length) out.push(`package-lock.json: the field${top.length === 1 ? "" : "s"} ${top.join(", ")}, which npm's own form, version ${NPM_LOCK_NEWEST}, does not hold`);
+   if (!lock?.packages || typeof lock.packages !== "object" || Array.isArray(lock.packages)) out.push("package-lock.json: no \"packages\" of npm's own form");
+   // (npm writes the root entry "" in every lock of its own form: one without it would hold the package list to nothing)
+   else if (!Object.hasOwn(lock.packages, "")) out.push("package-lock.json: no root entry \"\" of npm's own form, which holds the package list's packages");
+diff --git a/scripts/toolchain.mjs b/scripts/toolchain.mjs
+index f12c5e6b..1d481452 100644
+--- a/scripts/toolchain.mjs
++++ b/scripts/toolchain.mjs
+@@ -31,6 +31,7 @@ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { liesOutside, parseBounded } from "./guards.mjs";
+ import { NPM_KEYLESS, before, npmIgnores } from "./npm-reads.mjs";
++import { NPM_LOCK_NEWEST } from "./npm-lock.mjs";
+ import { MIB, inputText, ownText, readOwn } from "./own-read.mjs";
+ import { started } from "./started.mjs";
+ import { guardProcess } from "./revision.mjs";
+@@ -216,9 +217,9 @@ export function npmLocked(folder = NPM_LOCK) {
+   };
+   let list, lock;
+   try { [list, lock] = [read("package.json"), read("package-lock.json")]; } catch (e) { return { wrong: `its lock file could not be read: ${e.message}` }; }
+-  // (npm's version 3 alone, as the core holds each of its own lock files (packages.mjs, formFaults): a newer one is not
+-  // read as if it were 3; #663)
+-  if (lock?.lockfileVersion !== 3) return { wrong: "its lock file is not npm's version 3, the one the core reads" };
++  // (the newest version the core reads alone, as packages.mjs holds each of the core's own lock files: a newer one is
++  // not read as if it were that one, and an older one is not npm's form the core writes its own in; #663)
++  if (lock?.lockfileVersion !== NPM_LOCK_NEWEST) return { wrong: `its lock file is not npm's version ${NPM_LOCK_NEWEST}, the one the core reads and writes its own in` };
+   const deps = Object.entries(list?.dependencies ?? {});
+   if (deps.length !== 1 || Object.keys(list).some(k => /dependencies$/iu.test(k) && k !== "dependencies")) return { wrong: "its package list names not exactly one package, in its dependencies alone" };
+   const [[name, wanted]] = deps;
+diff --git a/tests/copies-tests-test.mjs b/tests/copies-tests-test.mjs
+index 2b93b55d..35c00478 100644
+--- a/tests/copies-tests-test.mjs
++++ b/tests/copies-tests-test.mjs
+@@ -47,7 +47,7 @@ try {
+   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
+   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
+-  for (const f of ["copies.mjs", "copies-values.mjs", "copies-tests.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
++  for (const f of ["copies.mjs", "copies-values.mjs", "copies-tests.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "npm-lock.mjs", "schemas.mjs", "core-owned.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
+   fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
+   fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
+   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore"));
+diff --git a/tests/copies-tools-test.mjs b/tests/copies-tools-test.mjs
+index aa3a88fa..86a78a3d 100644
+--- a/tests/copies-tools-test.mjs
++++ b/tests/copies-tools-test.mjs
+@@ -24,7 +24,7 @@ try {
+   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
+   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
+-  for (const f of ["copies.mjs", "copies-tests.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs", "copies-values.mjs", "code-shape-lexer.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
++  for (const f of ["copies.mjs", "copies-tests.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "npm-lock.mjs", "schemas.mjs", "core-owned.mjs", "copies-values.mjs", "code-shape-lexer.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
+   fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
+   fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
+   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore")); // (the copy's own: the installed packages, each install's, are no file of the project's)
+diff --git a/tests/copies-values-list-test.mjs b/tests/copies-values-list-test.mjs
+index 84597d44..1d979357 100644
+--- a/tests/copies-values-list-test.mjs
++++ b/tests/copies-values-list-test.mjs
+@@ -16,7 +16,7 @@ const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"}
+ // (made-up values of each form: no real pin)
+ const made = (seed, n) => Array.from({ length: n }, (_, i) => "0123456789abcdef"[(seed * 7 + i * 5) % 16]).join("");
+ const [SHA, DIGEST, OTHER] = [made(1, 40), made(2, 64), made(3, 40)];
+-const SCRIPTS = ["copies.mjs", "copies-tests.mjs", "copies-values.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs"];
++const SCRIPTS = ["copies.mjs", "copies-tests.mjs", "copies-values.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "npm-lock.mjs", "schemas.mjs", "core-owned.mjs"];
+ const core = fileURLToPath(new URL("../", import.meta.url));
+ const dir = scratchDir("copies-values-list-test-");
+ const BASELINE = "checks/copies-baseline.json";
+diff --git a/tests/copies-values-test.mjs b/tests/copies-values-test.mjs
+index 71404d56..f72fa6d8 100644
+--- a/tests/copies-values-test.mjs
++++ b/tests/copies-values-test.mjs
+@@ -57,7 +57,7 @@ try {
+   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
+   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
+-  for (const f of ["copies.mjs", "copies-tests.mjs", "copies-values.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
++  for (const f of ["copies.mjs", "copies-tests.mjs", "copies-values.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "npm-lock.mjs", "schemas.mjs", "core-owned.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
+   fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
+   fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
+   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore"));
+diff --git a/tests/core-path-hooks-test.mjs b/tests/core-path-hooks-test.mjs
+index 3a7e268d..52202465 100644
+--- a/tests/core-path-hooks-test.mjs
++++ b/tests/core-path-hooks-test.mjs
+@@ -62,7 +62,7 @@ ok(usual.helper === kit.PreToolUse[0].hooks[0].command && usual.stop === kit.Sto
+   // that carries its scripts)
+   {
+     const lib2 = path.join(tmp, "a-library-with-scripts"), consumer = path.join(tmp, "a-consumer");
+-    for (const f of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) put(lib2, `core/scripts/${f}`, fs.readFileSync(fileURLToPath(new URL(`./${f}`, new URL("../scripts/", import.meta.url))), "utf8"));
++    for (const f of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "npm-lock.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) put(lib2, `core/scripts/${f}`, fs.readFileSync(fileURLToPath(new URL(`./${f}`, new URL("../scripts/", import.meta.url))), "utf8"));
+     // (and the package the check reads Markdown with, as the core's install leaves it: the lock file, npm's record of
+     // the install and the package)
+     for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(fileURLToPath(new URL(`../.packages/${f}`, import.meta.url)), path.join(lib2, "core/.packages", f), { recursive: true });
+diff --git a/tests/holders-test.mjs b/tests/holders-test.mjs
+index 56c172be..0373f0b4 100644
+--- a/tests/holders-test.mjs
++++ b/tests/holders-test.mjs
+@@ -142,7 +142,7 @@ ok(own.status === 0 && !own.stderr, "the core's own entries in scripts/holders/
+ const failing = project({ "tasks/x.md: Gone": "audit" });
+ fs.mkdirSync(path.join(failing, "scripts", "staged"));
+ fs.mkdirSync(path.join(failing, "scripts", "schemas"));
+-for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "own-mend.mjs", "holder-form.mjs", "hidden.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "revision.mjs", "git-entry.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
++for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "own-mend.mjs", "holder-form.mjs", "hidden.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "npm-lock.mjs", "reading.mjs", "revision.mjs", "git-entry.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
+ fs.writeFileSync(path.join(failing, "scripts", "staged.mjs"), "export const CASES = [];\n");
+ fs.writeFileSync(path.join(failing, "scripts", "outcomes.mjs"), "export const NUMBER = /^$/u;\n");
+ const run = spawnSync(process.execPath, [path.join(failing, "scripts", "holders.mjs")], { encoding: "utf8" });
+diff --git a/tests/hostile-build-files-test.mjs b/tests/hostile-build-files-test.mjs
+index 85111285..627c31a3 100644
+--- a/tests/hostile-build-files-test.mjs
++++ b/tests/hostile-build-files-test.mjs
+@@ -207,6 +207,10 @@ const tool = (e) => listed({ agentTools: [{ kind: "plugin", name: "p", publisher
+   ok([4, 1e308, -1, 0, 3.5, "3", null].every((v) => { const r = exactOn(later(v), { dependencies: { "moss-a": "^1.0.0" } }); return r.length === 1 && said(r) && r[0].includes("lockfileVersion"); }), "exact-versions refuses an npm lock file of a version it does not know (4, a large, negative or broken number, a string, null) whole, with its mend, and reads none of its packages");
+   ok([4, 1e308, "3"].every((v) => throwsMended(() => licences(fresh({ "package-lock.json": JSON.stringify(later(v)), "package.json": "{}" })))), "the licence check refuses an npm lock file of version 4, or of a version that is no whole number, whole, with its mend");
+   ok([2, 3].every((v) => exactOn(later(v), { dependencies: { "moss-a": "^1.0.0" } }).every((p) => !p.includes("lockfileVersion"))), "a lock file of npm's versions 2 and 3 is read as before");
++  const wrap = { "npm-shrinkwrap.json": JSON.stringify(later(4)), "package.json": JSON.stringify({ dependencies: { "moss-a": "^1.0.0" } }) };
++  const wrapped = exactCheck("npm-shrinkwrap.json", (p) => { if (!Object.hasOwn(wrap, p)) throw new Error(`no such file: ${p}`); return wrap[p]; });
++  ok(wrapped.length === 1 && said(wrapped) && wrapped[0].startsWith("npm-shrinkwrap.json: its lockfileVersion") && throwsMended(() => licenceCheck({ lockfiles: ["npm-shrinkwrap.json"], ships: [] }, fresh(wrap))),
++    "an npm-shrinkwrap.json of version 4 is refused as a package-lock.json is, by exact-versions and the licence check, with its mend", wrapped);
+   ok(said(tool({ version: "99999999999999999999.0.0" }).problems) && said(tool({ version: "-1" }).problems), "an agentTools version out of range is no exact version, with its mend");
+ }
+ 
+diff --git a/tests/links-test.mjs b/tests/links-test.mjs
+index 762b0096..237df930 100644
+--- a/tests/links-test.mjs
++++ b/tests/links-test.mjs
+@@ -69,7 +69,7 @@ console.log(JSON.stringify({ error_map: errors })); process.exit(Object.keys(err
+ `;
+ const carry = core => {
+   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
+-  for (const s of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(here, s), path.join(core, "scripts", s));
++  for (const s of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "npm-lock.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(here, s), path.join(core, "scripts", s));
+   for (const s of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", s), path.join(core, ".packages", s), { recursive: true });
+ };
+ const AGENTS = "# A project\n\n## Where things are\n\nIts rules: `SECURITY.md`, and [the developing notes](docs/developing.md#running-it).\n";
+diff --git a/tests/mutation-tools-test.mjs b/tests/mutation-tools-test.mjs
+index e467a2bf..a74f1b98 100644
+--- a/tests/mutation-tools-test.mjs
++++ b/tests/mutation-tools-test.mjs
+@@ -11,7 +11,7 @@ import { execFileSync, spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+-import { LIST, NO_TESTS, NPMRC, fillable, folderOf, leftFor, lineOf, named, packageList, readProject, rowFor, setUp, testRunner, written } from "../scripts/mutation-tools.mjs";
++import { LIST, NO_TESTS, NPMRC, fillable, folderOf, leftFor, lineOf, lockHolds, named, packageList, readProject, rowFor, setUp, testRunner, written } from "../scripts/mutation-tools.mjs";
+ import { scratch, scratchDir } from "../scripts/scratch-core.mjs";
+ import { licenceOk, policy } from "../scripts/licences.mjs";
+ import { CORE } from "../scripts/core-address.mjs";
+@@ -72,6 +72,13 @@ ok(vi.tool === "Stryker" && vi.command === "node core/scripts/stryker.mjs --tool
+   "tests vitest runs, the root's npm lock file holding vitest, name Stryker with its tests run by vitest, installed where the list says (#1274)");
+ ok(/^its tests run by `vitest` \(package\.json's test script\), and no package-lock\.json at the project's root holds vitest, which is read to know it is installed: .*commit the lock file/.test(unlocked ?? "") && fillable(MANIFEST(lineOf({ none: unlocked }))),
+   "where no npm lock file at the root shows vitest installed, none, saying what to commit, a reason filled again once it is", unlocked);
++// (a root lock file of a version the core does not read: nothing of it read, so the runner is not taken as installed
++// from it, and the row says so, a reason filled again once it is written anew; #663)
++const lockAt = v => JSON.stringify({ lockfileVersion: v, packages: { "": {}, "node_modules/vitest": { version: "3.2.4" } } });
++const newer = at({ code: ["src/a.ts"], tests: true, runner: "vitest", locked: lockHolds(lockAt(4), "vitest") }).none;
++ok([4, 1e308, "3", null].every(v => lockHolds(lockAt(v), "vitest") === null) && [2, 3].every(v => lockHolds(lockAt(v), "vitest") === true) && lockHolds("{", "vitest") === false
++  && /^its tests run by `vitest` \(package\.json's test script\), and the package-lock\.json at the project's root gives a lockfileVersion newer than 3, .*not read: write it anew at version 3/.test(newer ?? "") && fillable(MANIFEST(lineOf({ none: newer }))),
++  "a root npm lock file of version 4, or of a version that is no whole number, is not read for the runner, and the row's none says so with what to write, a reason filled again", newer);
+ ok(fillable(MANIFEST("| *mutation tool* | `none`: its tests run by `vitest` (package.json's test script), and the core runs Stryker only on tests run by `node <file>` (`core/scripts/stryker.mjs`) |"))
+   && /only on tests run by `node <file>` or `vitest run <file>`/.test(at({ code: ["a.js"], tests: true, runner: "jest" }).none ?? ""),
+   "the reason written before #1274 for a vitest project is filled again, and another runner's names both the core runs");
+diff --git a/tests/pointers-test.mjs b/tests/pointers-test.mjs
+index 810c1c8d..39bb77f4 100644
+--- a/tests/pointers-test.mjs
++++ b/tests/pointers-test.mjs
+@@ -18,7 +18,7 @@ const here = fileURLToPath(new URL("../scripts/", import.meta.url));
+ // record of the install and the package itself, from the core's own install, which its tests' job runs)
+ const carry = core => {
+   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
+-  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs", "hidden.mjs", "reading.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
++  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "npm-lock.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs", "hidden.mjs", "reading.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
+   for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", f), path.join(core, ".packages", f), { recursive: true });
+ };
+ const FILES = {
+-- 
+2.43.0
+
+
+From dc028f6d3eeb83b6a6b47e594198b43507a2d021 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 10:13:40 +0000
+Subject: [PATCH 2/2] npm's newest lock-file version stands in guards.mjs, so
+ packages.mjs gains no import
+
+packages.mjs is copied with a fixed list of the modules it loads by the start
+hook (work-saved.sh, which installs the core's packages from main's files) and
+by eight tests; an import of npm-lock.mjs there would have stopped that install
+in every project. NPM_LOCK_NEWEST moves to guards.mjs, which every one of those
+lists already carries, and the copy lists go back as they were.
+
+Next: the description (C3 and D3 said there), the reviews of this round, then ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ scripts/guards.mjs                |  6 ++++++
+ scripts/mutation-tools.mjs        |  4 ++--
+ scripts/npm-lock.mjs              | 12 ++++--------
+ scripts/packages.mjs              |  3 +--
+ scripts/toolchain.mjs             |  3 +--
+ tests/copies-tests-test.mjs       |  2 +-
+ tests/copies-tools-test.mjs       |  2 +-
+ tests/copies-values-list-test.mjs |  2 +-
+ tests/copies-values-test.mjs      |  2 +-
+ tests/core-path-hooks-test.mjs    |  2 +-
+ tests/holders-test.mjs            |  2 +-
+ tests/links-test.mjs              |  2 +-
+ tests/pointers-test.mjs           |  2 +-
+ 13 files changed, 22 insertions(+), 22 deletions(-)
+
+diff --git a/scripts/guards.mjs b/scripts/guards.mjs
+index c9f1f302..d726f8e3 100644
+--- a/scripts/guards.mjs
++++ b/scripts/guards.mjs
+@@ -455,6 +455,12 @@ export const loggedCause = value => {
+  *  config, manifest or lock file, and short of where reading it, or printing it, would run out of stack. */
+ export const DEEPEST = 200;
+ 
++/** The newest "lockfileVersion" of npm's lock file the core reads (npm-lock.mjs refuses a project's of a newer one),
++ *  and the one its own lock files are held to (packages.mjs, toolchain.mjs): a reader taught a newer one changes it here
++ *  alone. Here, since every script that reads a lock file of npm's loads this module, the start hook's copy of
++ *  packages.mjs among them (work-saved.sh); #663. */
++export const NPM_LOCK_NEWEST = 3;
++
+ /** Whether a value read from JSON nests deeper than `limit` objects and lists, counted without recursion. */
+ export function tooDeep(value, limit = DEEPEST) {
+   const stack = [[value, 0]];
+diff --git a/scripts/mutation-tools.mjs b/scripts/mutation-tools.mjs
+index 14198a2e..5c61c7d0 100644
+--- a/scripts/mutation-tools.mjs
++++ b/scripts/mutation-tools.mjs
+@@ -33,8 +33,8 @@ import { notLinked, parseConfig, where } from "./shape.mjs";
+ import { started } from "./started.mjs";
+ import { measuredCode, toolOf } from "./strength.mjs";
+ import { installIn } from "./stryker.mjs";
+-import { parseBounded } from "./guards.mjs";
+-import { NPM_LOCK_NEWEST, lockVersionFault } from "./npm-lock.mjs";
++import { NPM_LOCK_NEWEST, parseBounded } from "./guards.mjs";
++import { lockVersionFault } from "./npm-lock.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ 
+ export const LIST = parseBounded(coreText("scripts/mutation-tools.json"));
+diff --git a/scripts/npm-lock.mjs b/scripts/npm-lock.mjs
+index 57dffb54..bd7a142e 100644
+--- a/scripts/npm-lock.mjs
++++ b/scripts/npm-lock.mjs
+@@ -1,15 +1,11 @@
+-// What npm's lock file (package-lock.json, npm-shrinkwrap.json) says of its own version: the newest the core reads,
+-// and the fault of a project's lock file of one it does not know, which every reader of one asks before it reads
++// What npm's lock file (package-lock.json, npm-shrinkwrap.json) says of its own version: the fault of a project's lock
++// file of one the core does not read (guards.mjs, NPM_LOCK_NEWEST), which every reader of one asks before it reads
+ // anything else (floor/topics/input.md, "A reader refuses a version it does not know"; #663).
+ //
+-//   import { NPM_LOCK_NEWEST, lockVersionFault } from "./npm-lock.mjs";
+-import { logged } from "./guards.mjs";
++//   import { lockVersionFault } from "./npm-lock.mjs";
++import { NPM_LOCK_NEWEST, logged } from "./guards.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ 
+-/** The newest "lockfileVersion" the core reads, and the one its own lock files are held to (packages.mjs, toolchain.mjs):
+- *  a reader taught a newer one changes it here alone. */
+-export const NPM_LOCK_NEWEST = 3;
+-
+ /** What is wrong with the version the parsed lock file `lock`, read from `name`, gives in its "lockfileVersion", or null.
+  *  One newer than NPM_LOCK_NEWEST, or one that is no whole number, is refused whole, so nothing of it is read. An
+  *  older one, or none, is left to the "packages" each reader asks for. */
+diff --git a/scripts/packages.mjs b/scripts/packages.mjs
+index 9345295b..48ac522f 100644
+--- a/scripts/packages.mjs
++++ b/scripts/packages.mjs
+@@ -25,8 +25,7 @@ import { isMainThread } from "node:worker_threads";
+ import { coreText, readOwn } from "./own-read.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { MARK_FORM, own as ownMend } from "./own-mend.mjs";
+-import { opener, unmarked as quotedMarkers, withoutMark } from "./guards.mjs";
+-import { NPM_LOCK_NEWEST } from "./npm-lock.mjs";
++import { NPM_LOCK_NEWEST, opener, unmarked as quotedMarkers, withoutMark } from "./guards.mjs";
+ guardProcess();
+ export { opener };
+ /** A line of a script's output with the printer's mark taken off an opener at its start, where one stands. */
+diff --git a/scripts/toolchain.mjs b/scripts/toolchain.mjs
+index 1d481452..4a1ddb7b 100644
+--- a/scripts/toolchain.mjs
++++ b/scripts/toolchain.mjs
+@@ -29,9 +29,8 @@ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+-import { liesOutside, parseBounded } from "./guards.mjs";
++import { NPM_LOCK_NEWEST, liesOutside, parseBounded } from "./guards.mjs";
+ import { NPM_KEYLESS, before, npmIgnores } from "./npm-reads.mjs";
+-import { NPM_LOCK_NEWEST } from "./npm-lock.mjs";
+ import { MIB, inputText, ownText, readOwn } from "./own-read.mjs";
+ import { started } from "./started.mjs";
+ import { guardProcess } from "./revision.mjs";
+diff --git a/tests/copies-tests-test.mjs b/tests/copies-tests-test.mjs
+index 35c00478..2b93b55d 100644
+--- a/tests/copies-tests-test.mjs
++++ b/tests/copies-tests-test.mjs
+@@ -47,7 +47,7 @@ try {
+   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
+   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
+-  for (const f of ["copies.mjs", "copies-values.mjs", "copies-tests.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "npm-lock.mjs", "schemas.mjs", "core-owned.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
++  for (const f of ["copies.mjs", "copies-values.mjs", "copies-tests.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
+   fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
+   fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
+   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore"));
+diff --git a/tests/copies-tools-test.mjs b/tests/copies-tools-test.mjs
+index 86a78a3d..aa3a88fa 100644
+--- a/tests/copies-tools-test.mjs
++++ b/tests/copies-tools-test.mjs
+@@ -24,7 +24,7 @@ try {
+   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
+   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
+-  for (const f of ["copies.mjs", "copies-tests.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "npm-lock.mjs", "schemas.mjs", "core-owned.mjs", "copies-values.mjs", "code-shape-lexer.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
++  for (const f of ["copies.mjs", "copies-tests.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs", "copies-values.mjs", "code-shape-lexer.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
+   fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
+   fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
+   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore")); // (the copy's own: the installed packages, each install's, are no file of the project's)
+diff --git a/tests/copies-values-list-test.mjs b/tests/copies-values-list-test.mjs
+index 1d979357..84597d44 100644
+--- a/tests/copies-values-list-test.mjs
++++ b/tests/copies-values-list-test.mjs
+@@ -16,7 +16,7 @@ const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"}
+ // (made-up values of each form: no real pin)
+ const made = (seed, n) => Array.from({ length: n }, (_, i) => "0123456789abcdef"[(seed * 7 + i * 5) % 16]).join("");
+ const [SHA, DIGEST, OTHER] = [made(1, 40), made(2, 64), made(3, 40)];
+-const SCRIPTS = ["copies.mjs", "copies-tests.mjs", "copies-values.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "npm-lock.mjs", "schemas.mjs", "core-owned.mjs"];
++const SCRIPTS = ["copies.mjs", "copies-tests.mjs", "copies-values.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs"];
+ const core = fileURLToPath(new URL("../", import.meta.url));
+ const dir = scratchDir("copies-values-list-test-");
+ const BASELINE = "checks/copies-baseline.json";
+diff --git a/tests/copies-values-test.mjs b/tests/copies-values-test.mjs
+index f72fa6d8..71404d56 100644
+--- a/tests/copies-values-test.mjs
++++ b/tests/copies-values-test.mjs
+@@ -57,7 +57,7 @@ try {
+   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
+   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
+-  for (const f of ["copies.mjs", "copies-tests.mjs", "copies-values.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "npm-lock.mjs", "schemas.mjs", "core-owned.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
++  for (const f of ["copies.mjs", "copies-tests.mjs", "copies-values.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
+   fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
+   fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
+   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore"));
+diff --git a/tests/core-path-hooks-test.mjs b/tests/core-path-hooks-test.mjs
+index 52202465..3a7e268d 100644
+--- a/tests/core-path-hooks-test.mjs
++++ b/tests/core-path-hooks-test.mjs
+@@ -62,7 +62,7 @@ ok(usual.helper === kit.PreToolUse[0].hooks[0].command && usual.stop === kit.Sto
+   // that carries its scripts)
+   {
+     const lib2 = path.join(tmp, "a-library-with-scripts"), consumer = path.join(tmp, "a-consumer");
+-    for (const f of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "npm-lock.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) put(lib2, `core/scripts/${f}`, fs.readFileSync(fileURLToPath(new URL(`./${f}`, new URL("../scripts/", import.meta.url))), "utf8"));
++    for (const f of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) put(lib2, `core/scripts/${f}`, fs.readFileSync(fileURLToPath(new URL(`./${f}`, new URL("../scripts/", import.meta.url))), "utf8"));
+     // (and the package the check reads Markdown with, as the core's install leaves it: the lock file, npm's record of
+     // the install and the package)
+     for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(fileURLToPath(new URL(`../.packages/${f}`, import.meta.url)), path.join(lib2, "core/.packages", f), { recursive: true });
+diff --git a/tests/holders-test.mjs b/tests/holders-test.mjs
+index 0373f0b4..56c172be 100644
+--- a/tests/holders-test.mjs
++++ b/tests/holders-test.mjs
+@@ -142,7 +142,7 @@ ok(own.status === 0 && !own.stderr, "the core's own entries in scripts/holders/
+ const failing = project({ "tasks/x.md: Gone": "audit" });
+ fs.mkdirSync(path.join(failing, "scripts", "staged"));
+ fs.mkdirSync(path.join(failing, "scripts", "schemas"));
+-for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "own-mend.mjs", "holder-form.mjs", "hidden.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "npm-lock.mjs", "reading.mjs", "revision.mjs", "git-entry.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
++for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "own-mend.mjs", "holder-form.mjs", "hidden.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "revision.mjs", "git-entry.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
+ fs.writeFileSync(path.join(failing, "scripts", "staged.mjs"), "export const CASES = [];\n");
+ fs.writeFileSync(path.join(failing, "scripts", "outcomes.mjs"), "export const NUMBER = /^$/u;\n");
+ const run = spawnSync(process.execPath, [path.join(failing, "scripts", "holders.mjs")], { encoding: "utf8" });
+diff --git a/tests/links-test.mjs b/tests/links-test.mjs
+index 237df930..762b0096 100644
+--- a/tests/links-test.mjs
++++ b/tests/links-test.mjs
+@@ -69,7 +69,7 @@ console.log(JSON.stringify({ error_map: errors })); process.exit(Object.keys(err
+ `;
+ const carry = core => {
+   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
+-  for (const s of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "npm-lock.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(here, s), path.join(core, "scripts", s));
++  for (const s of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(here, s), path.join(core, "scripts", s));
+   for (const s of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", s), path.join(core, ".packages", s), { recursive: true });
+ };
+ const AGENTS = "# A project\n\n## Where things are\n\nIts rules: `SECURITY.md`, and [the developing notes](docs/developing.md#running-it).\n";
+diff --git a/tests/pointers-test.mjs b/tests/pointers-test.mjs
+index 39bb77f4..810c1c8d 100644
+--- a/tests/pointers-test.mjs
++++ b/tests/pointers-test.mjs
+@@ -18,7 +18,7 @@ const here = fileURLToPath(new URL("../scripts/", import.meta.url));
+ // record of the install and the package itself, from the core's own install, which its tests' job runs)
+ const carry = core => {
+   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
+-  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "npm-lock.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs", "hidden.mjs", "reading.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
++  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs", "hidden.mjs", "reading.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
+   for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", f), path.join(core, ".packages", f), { recursive: true });
+ };
+ const FILES = {
+-- 
+2.43.0
+
