@@ -3,7 +3,7 @@
 Read before a task changes the floor, the review guidelines or what runs with power, and by a security review: the
 kinds `rule`, `workflow` and `security-review`; the paths `SECURITY.md`, `floor/`, `.github/` and `.claude/`.
 
-**3. The protected files: changing one.**
+**3. The protected files.**
 - **The owner's yes in the PR** is needed only for a change to the floor or the review guidelines that alters what a
   session must or may do, what protects the owner or who decides (one that keeps the meaning, stated by a reviewer who
   did not write it: `roles/shared/review-guidelines.md`): the owner's word that asked for it, quoted there, is that yes

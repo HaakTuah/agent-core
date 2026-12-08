@@ -2,7 +2,7 @@
 
 Read by whoever reviews a PR or readies one, and by a security review: the kinds `review` and `security-review`.
 
-**8. Reviews: which a PR needs.**
+**8. Reviews look for breaks of any floor rule.**
 - One that changes a protected file also gets a code review.
 - A PR that `scripts/pure-sync.mjs`, `queue-only.mjs` or `pure-revert.mjs`, run from the core's `main`, proves one of
   these, merged only at the head checked, needs no review of its own, nor rule 3's two:

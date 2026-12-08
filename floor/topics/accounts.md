@@ -15,8 +15,8 @@ or a server of its own; whoever writes or changes code that touches them keeps w
   sign-in and no server, needs no access control. Reason: these are where the standard list of risks for web
   applications finds most breaks, and the floor was silent on them.
 
-**1. Nothing secret in the repository: variables.** Read before a task sets them.
+**1. Nothing secret in the repository.** Read before a task sets them.
 - No key or secret goes into a session's or a cloud environment's variables.
 
-**18. Where agents hold sign-ins: the owner's choice.** Read before a task sets up that machine.
+**18. Where agents hold sign-ins.** Read before a task sets up that machine.
 - What the owner chose for the machine where agents run side by side: `setup/server.md`.

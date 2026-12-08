@@ -29,7 +29,7 @@ person's or a company's name, and by a security review: the kinds `licence`, `up
     by the owner, is those terms. Reason: one reading took this line as standing against a licence file for a product
     that is sold.
 
-**11. Nothing personal, ever: the names allowed.** Read before a task writes a person's or a company's name.
+**11. Nothing personal, ever.** Read before a task writes a person's or a company's name.
 - Excepted: the GitHub account in the repository's own address; the name and address GitHub itself writes as the
   author of a commit it makes and signs (a merge, an edit on github.com), from the profile of the account that acts,
   where its owner keeps them there; the company name a project is sold under, naming no person; and, since an
