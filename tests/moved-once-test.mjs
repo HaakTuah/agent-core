@@ -43,6 +43,18 @@ ok(!/core[/\\]modules[/\\]\w/u.test(after) && !after.includes("the folder, is go
 put("notes/folder.md", "The files of `core/modules/` and of \"core/modules\" hold rules; `core/modules/*.md` is a glob.\n");
 gitSync(["add", "-A"], { cwd: dir });
 ok(movedPaths(project(dir))?.includes("`core/modules`, the folder, is gone") && movedPaths(project(dir)).includes("`notes/folder.md`"), "the folder named alone, which no one path replaces, is named in the mend and left as it stands", movedPaths(project(dir)) ?? "");
+put("notes/words.md", [
+  "See `core/modules/git.md` for branches and `core/modules/work-flow.md` for reviews.",
+  "`core/modules/git.md` (branches) and `core/modules/work-flow.md` (reviews).",
+  "## Claude reads", "- core/modules/inbox.md", "## Codex reads", "- core/modules/inbox.md", "",
+].join("\n"));
+put("notes/src.md", "The folder src/core/modules holds a project's own files.\n");
+gitSync(["add", "-A"], { cwd: dir });
+writeMoved(project(dir), new Set());
+const words = read("notes/words.md").split("\n");
+ok(words[0] === `See \`${NEW}\` for branches and \`${NEW}\` for reviews.` && words[1] === `\`${NEW}\` (branches) and \`${NEW}\` (reviews).`, "a repeat with words after it is left as it stands, not cut out of its sentence", words.slice(0, 2).join(" | "));
+ok(words[3] === "- core/roles/shared/inbox.md" && words[5] === "- core/roles/shared/inbox.md", "the same list item under another heading stays", words.slice(2).join(" | "));
+ok(!(movedPaths(project(dir)) ?? "").includes("notes/src.md"), "a folder of the project's own that ends in core/modules is not named as gone", movedPaths(project(dir)) ?? "");
 put("notes/long.md", `core/modules/git.md${" ".repeat(200000)}core/modules/work-flow.md\n`);
 gitSync(["add", "-A"], { cwd: dir });
 writeMoved(project(dir), new Set());

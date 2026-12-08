@@ -259,8 +259,10 @@ function movedIn(text, map, oldPath, part = [], f = "") {
   if (next === text) return text;
   const was = text.split("\n"), now = next.split("\n").map((l, i) => (was[i] === l ? l : onceInLine(l)));
   const twice = (l, i) => (now.indexOf(l) < i && !(was[i] === l && was.indexOf(l) < i)) || (was[i] !== l && part.includes(l.replace(/\r$/u, "")));
-  // (a pull-in, or a list item that is nothing but the path, which two old paths now leading to one make a second time)
-  return now.filter((l, i) => !(/^\s*(?:@|#\[\[file:|(?:[-*+]|\d+\.)\s+`?core[/\\][^\s`]+`?\s*$)/u.test(l) && twice(l, i))).join("\n");
+  // (a pull-in, or a list item that is nothing but the path, which two old paths now leading to one make a second time;
+  // an item only counts a second time where the same item stands earlier in the same unbroken list)
+  const item = /^\s*(?:[-*+]|\d+\.)\s/u, inList = (l, i) => { let j = i - 1; while (j >= 0 && item.test(now[j]) && now[j] !== l) j--; return j >= 0 && now[j] === l; };
+  return now.filter((l, i) => !(/^\s*(?:@|#\[\[file:|(?:[-*+]|\d+\.)\s+`?core[/\\][^\s`]+`?\s*$)/u.test(l) && twice(l, i) && (!item.test(l) || inList(l, i)))).join("\n");
 }
 
 // A line with each core path a move made it name twice named once, with the "," or "and" that led to the second left out:
@@ -271,6 +273,9 @@ function onceInLine(line) {
   const seen = new Set(), cut = [];
   for (const m of line.matchAll(/(`?)(?<![\w./\\-])(core(?:[/\\][\w.-]+)+\.md)\1(?![\w/\\-]|\.\w)/gu)) {
     if (!seen.has(m[2])) { seen.add(m[2]); continue; }
+    const after = /\s*(?:$|[,.;:!?)]|and\s)/uy;
+    after.lastIndex = m.index + m[0].length;
+    if (!after.test(line)) continue;
     const from = leadStart(line, m.index);
     if (from >= 0) cut.push([from, m.index + m[0].length]);
   }

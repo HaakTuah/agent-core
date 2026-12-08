@@ -115,7 +115,7 @@ function namedStill(p, map) {
   return found;
 }
 
-const FOLDER_NAMED = /(?<![\w-])core[/\\]modules(?:[/\\](?![\w*.{])|(?![\w/\\.*{-]))/u;
+const FOLDER_NAMED = /(?<![\w/\\-])core[/\\]modules(?:[/\\](?![\w*.{])|(?![\w/\\.*{-]))/u;
 
 // A copies config that reads the old folder and not yet each folder the rules stand in, however its patterns are laid out.
 // (the patterns as a project whose copy stands at `copy` holds them: #628)
@@ -138,7 +138,7 @@ export function movedPaths(p) {
   // (the folder named alone, `core/modules` or `core/modules/`, which the move split among several: no one path is its new one)
   const folder = Object.keys(map).length > 0 ? namers(p).filter(f => FOLDER_NAMED.test(ownText(f, p.read(f) ?? ""))) : [];
   if (folder.length) wrong.push(`\`core/modules\`, the folder, is gone, its files now in \`core/roles/\`, \`core/tasks/\`, \`core/tools/\` and \`core/floor/topics/\`: name the file or the folder each mention means (in ${said(folder)})`);
-  const at = copyAt(p), globs =Object.keys(map).length > 0 ? namers(p).filter(f => readsOldAlone(p, f, at)) : [];
+  const at = copyAt(p), globs = Object.keys(map).length > 0 ? namers(p).filter(f => readsOldAlone(p, f, at)) : [];
   if (globs.length) wrong.push(`after the pattern ${MOVED_GLOB} add the patterns ${MOVED_GLOBS}, leaving it where it is, since a copies config may read more and never less (in ${said(globs)})`);
   if (!/^Paths:.*\btasks\/.*\btools\//mu.test(p.manifest)) wrong.push('the "Paths:" line of `core-manifest.md` reads "one into floor/, roles/, tasks/, tools/, scripts/, setup/ or archive/ is under core/"');
   const named = [...new Set([...found.values()].flat())], written = new Set(sure(p, named)), unsure = named.filter(f => !written.has(f));
