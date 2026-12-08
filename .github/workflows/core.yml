@@ -13,7 +13,7 @@
 # data; a tool that never ran them has not passed), it fails a repository without its own copy of the floor ("Floor
 # copy:"), and a copy that differs from the floor at the pin.
 # A project calls it (workflow_call) on every pull request and push to main, docs-only changes included, pinned to a
-# full commit SHA, its call granting `contents: read` and `issues: read`. Its own check reads only, with no secret: it fetches this public repository at the pin it reads, which
+# full commit SHA. Its own check reads only, with no secret: it fetches this public repository at the pin it reads, which
 # must be a full commit SHA before it is used, and runs nothing from either repository. Its own shell is tested in the
 # core before any project runs it: tests/core-yml-test.mjs runs this job on scratch projects, and
 # tests/pure-sync-test.mjs on every way a copy can differ.
@@ -74,9 +74,6 @@ permissions:
 
 jobs:
   core:
-    permissions:
-      contents: read
-      issues: read # the issues a pull request queues or closes, for the description check: a private repository shows none to a token without it (#2275)
     runs-on: ubuntu-latest
     # (each part's own: this check 5 minutes, those of the copy's scripts 5, the code scan 5, each package check 10)
     timeout-minutes: ${{ (inputs.signatures != '' && inputs.nuget != '') && 35 || (inputs.signatures != '' || inputs.nuget != '') && 25 || (inputs.copies != '' || inputs.description) && 15 || 5 }}

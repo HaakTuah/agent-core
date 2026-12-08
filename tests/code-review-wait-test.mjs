@@ -63,10 +63,14 @@ const commit = (sha, ...parents) => ({ sha, parents: parents.map((p) => ({ sha: 
 const line = [commit(OLD, "8".repeat(40)), commit(HEAD, OLD)]; // OLD, then HEAD on it
 const code = [{ filename: "src/x.js", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }];
 const had = (comments, commits = line, files = code, p = pull, rules = [], bound = true, copy = null) => judge({ commits: commits.length, changed_files: files.length, ...p }, comments, commits, files, rules, bound, undefined, copy);
-ok(is(had([]), false, "no code review") && is(had([summary({ commit_sha: null, status: null })]), false, "a fresh reviewer opens"), "one that needs a code review and had none waits, and says how to mend it");
+ok(is(had([]), false, "no code review") && is(had([summary({ commit_sha: null, status: null })]), false, "new review comment opens"), "one that needs a code review and had none waits, and says how to mend it");
 ok(is(had([summary(done)]), true, "a code review has run") && is(had([said(`Code review: of ${HEAD}`)]), true, "a code review has run") && is(had([said(`**Code review:** of ${HEAD}`, "COLLABORATOR")]), true, "a code review has run"), "Codex's completed on the head, or one posted naming the head whole, settles it");
 ok(is(had([summary({ ...done, commit_sha: OLD })]), false, "no code review") && is(had([said(`Code review: of ${OLD}`)]), false, "no code review"), "one of an earlier commit with a commit of the builder's after it does not");
 ok(is(had([said(`Code review: of ${HEAD.slice(0, 39)}`)]), false, "no code review") && is(had([said(`Code review: of ${HEAD}`, "NONE")]), false, "no code review") && is(had([said(`Security review: of ${HEAD}`)]), false, "no code review"), "nor one naming part of the SHA, by another account, or that is no code review");
+// (#2287: a review edited to mend it, or opened by another line, never counted, and the mend did not say so)
+const NEW = "no code review. Mend: new review comment opens: Code review: <whole SHA>⏎";
+ok(is(had([{ ...said(`Code review: of ${HEAD}`), updated_at: "2026-11-14T12:00:00Z" }]), false, NEW) && is(had([said(`From a reviewer session, on #1:\nCode review: of ${HEAD}`)]), false, NEW)
+  && is(had([said(`Code review: of ${HEAD}`)]), true, "a code review has run"), "a code review edited after it was posted, or with a line before its own, counts for nothing, and the mend asks a new comment that opens with the form; one as first posted counts");
 const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD, M, "7".repeat(40))];
 // A review that found nothing blocking stands across the pull request's own commits after it that a review checked and
 // found nothing blocking in, each a fix its own finding's reviewer checks (#1134, point 1); across one no review
@@ -419,13 +423,13 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
 const proved = (comments, merges, commits = updated) => judge({ commits: commits.length, changed_files: 1, ...pull }, comments, commits, code, [], true, merges);
 const stopped = proved([summary({ ...done, commit_sha: OLD })], [HEAD]);
 ok(is(proved([summary({ ...done, commit_sha: OLD })], [HEAD, M]), true, "nothing but updates from main") && is(proved([said(`Code review: of ${M}`)], [HEAD]), true, "nothing but updates"), "a review stands across the merges proved the ones git makes, and a review of the merge where they stop stands too");
-ok(is(stopped, false, "merge eeeeeee unproved. Mend: another opens") && is(proved([said(`Code review: of ${OLD}`)], []), false, "merge ccccccc unproved") && is(proved([summary({ ...done, commit_sha: OLD })], {}), false, "merge ccccccc unproved")
+ok(is(stopped, false, "merge eeeeeee unproved. Mend: new comment opens") && is(proved([said(`Code review: of ${OLD}`)], []), false, "merge ccccccc unproved") && is(proved([summary({ ...done, commit_sha: OLD })], {}), false, "merge ccccccc unproved")
   && mended(`Waiting: ${stopped.why}`) && [`Waiting: ${stopped.why}`, `Advisory: ${stopped.why}`, `Advisory: ${proved([], []).why}`].every((d) => d.length <= 140), "one of an earlier commit with a merge not proved after it waits, naming that merge and the mend, within GitHub's 140 characters (a list that is no list proves none)");
 // (each mend names what the posted review carries: its kind and whole SHA, its two lines of counts and its score; #403, #710)
-ok(is(stopped, false, "Mend: another opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.") && is(proved([], []), false, "Mend: a fresh reviewer opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10."),
+ok(is(stopped, false, "Mend: new comment opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.") && is(proved([], []), false, "Mend: new review comment opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10."),
   "each mend names the posted review's form, its two lines of counts and its score");
 ok([stopped, proved([], [])].every((v) => [true, false].every((a) => status(v, a, undefined, CONTEXT).description === `${a ? "Advisory" : "Waiting"}: ${v.why}`)), "each mend stands whole in its status, advisory or not, within GitHub's 140 characters");
-ok(is(proved([], []), false, "no code review. Mend: a fresh reviewer opens") && is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but updates"), "with no review behind the merge it waits as before, and given no list of the merges proved (an older workflow) the parents alone are read, as before");
+ok(is(proved([], []), false, "no code review. Mend: new review comment opens") && is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but updates"), "with no review behind the merge it waits as before, and given no list of the merges proved (an older workflow) the parents alone are read, as before");
 const mixed = [commit(OLD, "8".repeat(40)), commit(F, OLD), commit(HEAD, F, MAIN)];
 const branch = [commit(OLD, "8".repeat(40)), commit(F, "6".repeat(40)), commit(HEAD, OLD, F)];
 ok(is(had([summary({ ...done, commit_sha: OLD })], mixed), false, "no code review") && is(had([summary({ ...done, commit_sha: OLD })], branch), false, "no code review") && is(had([summary({ ...done, commit_sha: OLD })], [commit(HEAD, "5".repeat(40), OLD)]), false, "no code review"), "not with a commit of the builder's among them, a merge of a branch of the pull request's own, or a merge whose first parent is not the pull request's");
