@@ -452,7 +452,7 @@ try {
   ok(JSON.stringify(run({ ...pull, draft: true }, [])) === "{}", "a draft prints nothing to mark");
   ok(run(pull, [[real(REAL_CLEAN.replace("codex-review-state:v1", "codex-review-state:v2"))]]).warning === UNREAD && run(pull, [[real(REAL_CLEAN)]]).warning === undefined, "run as the workflow runs it, it prints the warning beside the status, for the workflow to show");
   // ---- the code-review status's verdict folded in (#1339): the status a ruleset requires passes only where that one does ----
-  const NONE = "no code review. Mend: a fresh reviewer opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.";
+  const NONE = "no code review. Mend: new review comment opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.";
   const passed = { sha: HEAD, done: true, why: "a security review is posted" };
   const shortWhy = { sha: HEAD, done: false, why: "Codex's code review of aaaaaaa is still running. Mend: wait for it" };
   // (whys whose whole form, "code-review waits: " and all, is 112 and 127 characters: past the budget that leaves room for
