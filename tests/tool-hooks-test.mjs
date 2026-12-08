@@ -582,6 +582,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(ended.length === 4 && ended[0].status === 2 && /^The core's edit hook stopped on a fault of its own, so it could not check this call/u.test(ended[0].stderr) && ended[1].status === 0
     && ended[2].status === 2 && /^The core's commit hook ran past its 1 seconds, so it could not check this call/u.test(ended[2].stderr) && ended[3].status === 0,
     "a safety hook whose work throws, or runs past its budget, refuses once, then lets the same call through, made again with an id of its own, ended at its budget", `${ended.map(x => `${x.status} ${x.stderr}`).join(" / ")}`);
+  // (a long call an allowed entry's first words begin, which a padded call may make run past its budget, refused every
+  // time, as the allowed entry would run it without the classifier: #2259)
+  const padded = { session_id: `${id}-padded`, cwd: dir, tool_name: "Bash", tool_input: { command: `git commit -m ${"x".repeat(5000)}` } };
+  const held = looper ? [direct(looper, "commit", anew(padded, 5)), direct(looper, "commit", anew(padded, 6))] : [];
+  ok(held.length === 2 && held.every(x => x.status === 2 && /ran past its 1 seconds, on a command an entry the repository's settings allow/u.test(x.stderr)),
+    "a long call an allowed entry may match, which the commit hook could not check in its time, is refused every time, not once", held.map(x => `${x.status} ${x.stderr}`).join(" / "));
   const timeouts = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, tool[h].hooks?.[0]?.timeout ?? tool[h].timeout ?? tool[h].action?.timeout]));
   ok(timeouts.every(([h, s]) => Number.isFinite(s) && BUDGET[h] <= (s - 5) * 1000), "each safety hook's budget stands at least 5 seconds inside every tool's timeout for it", JSON.stringify(timeouts));
   const odd = [run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }), run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
@@ -2201,8 +2207,14 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "(( i = 1 )); g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main", "f() { :; }; git -C /x pu\"\"sh origin HEAD:main",
     "x='a[$(${a}t ${b}sh origin HEAD:main)]'; (( x ))", "python3 -c 'import os; os.system(\"git -C /x p\"+\"ush origin HEAD:main\")'",
     "printf 'g%st pu%sh origin HEAD:main' i s | sh", "echo abc | base64 -d | bash",
-    "awk -v p=pu 'BEGIN{system(\"git -C /x \" p \"sh origin HEAD:main\")}'"].filter(c => guardedPushOf(c, repo) === null);
-  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, or that may write and holds a word the shell builds, is refused, as is a push after a step that sets git's home or variables, written out or built, one a text a shell, an interpreter or awk runs names or a program it reads from its input may hold, and one beside an arithmetic expression and a kept text", calls.join(" | "));
+    "awk -v p=pu 'BEGIN{system(\"git -C /x \" p \"sh origin HEAD:main\")}'", "gh -X DELETE api repos/o/r/git/refs/heads/agents-stop",
+    "gh -f ref=refs/heads/agents-stop -f sha=1 api repos/o/r/git/refs", "gh -X DELETE api repos/o/r/git/refs/heads/main", "gh --input ref.json api repos/o/r/git/refs",
+    "gh -f query='mutation{createRef(input:{}){clientMutationId}}' api graphql", "gh issue develop 5 --name agents-stop --repo o/r",
+    "x='a[$(${a}t ${b}sh origin HEAD:main)]'; y=(1); echo \"${y[x]}\"", "x='a[$(${a}t ${b}sh origin HEAD:main)]'; s=abc; echo \"${s:x}\"",
+    "x='a[$(${a}t ${b}sh origin HEAD:main)]'; a[x]=1", "x='a[$(${a}t ${b}sh origin HEAD:main)]'; unset 'a[x]'", "x='a[$(${a}t ${b}sh origin HEAD:main)]'; [[ x -eq 1 ]]",
+    "git checkout -b agents-stop", "git branch -m x agents-stop", "git symbolic-ref HEAD refs/remotes/origin/main", "git update-ref refs/remotes/origin/main HEAD",
+    "git fetch . HEAD:refs/remotes/origin/main"].filter(c => guardedPushOf(c, repo) === null);
+  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, gh's options before `api` among them, or that may write and holds a word the shell builds, is refused, as is a gh step that names `agents-stop`, a git step that makes or switches to it or writes a remote's branch, a push after a step that sets git's home or variables, written out or built, one a text a shell, an interpreter or awk runs names or a program it reads from its input may hold, and one beside an arithmetic expression, a subscript or a substring among them, and a kept text", calls.join(" | "));
   const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main",
     "gh api repos/o/r/issues/1/comments -f body=:branch", "gh api repos/o/r/pulls -f head=claude/x -f base=main -f title=t",
     "gh api graphql -f query='query{viewer{login}}'", "gh api repos/o/r/issues/1/comments -F body=@body.md",
@@ -2213,8 +2225,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "grep GIT_DIR m.txt && git push -u origin claude/x", "(( i = 1 )); ls -la", "f() { ls; }; f",
     "for ((i=0; i<3; i++)); do echo \"$i\"; done", "for i in 1 2 3; do (( n += i )); done; echo $n", "echo $[1+2]", "f() { git log -1; }; f",
     "node scripts/x.mjs \"$F\"", "node --test tests/*.mjs", "python3 -c \"import json; print(json.load(open('a'))['x'])\"", "ls *.txt | xargs wc -l",
-    "find . -name '*.md' | xargs grep -n foo", "node -e 'console.log(1)' a"].filter(c => guardedPushOf(c, repo) !== null);
-  ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through, as do a loop's arithmetic, a function, a script run and a find piped to xargs", reads.join(" | "));
+    "find . -name '*.md' | xargs grep -n foo", "node -e 'console.log(1)' a", "git commit -F - <<'EOF'\nlet the check pass\nEOF", "git commit -m 'fix: let the $HOME check pass'",
+    "if [ $# -eq 0 ]; then awk '{print $1}' f; fi", "node -e 'let s = `${1}`'", "awk '/^commit/ {n++} END {print n}' log.txt", "git ls-remote origin refs/heads/agents-stop",
+    "echo \"${a[@]}\" '$z'", "echo ${s:-x} '$z'"].filter(c => guardedPushOf(c, repo) !== null);
+  ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through, as do a loop's arithmetic, a function, a script run, a find piped to xargs, a kept text beside a word `let` or a test's comparison, awk's text that runs no command and a read of `agents-stop`", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
   ok(!/with submodules/u.test(guardedPushOf("git -C /x push --no-recurse-submodules origin claude/x", repo) ?? ""), "a push whose option keeps its submodules unpushed is not refused for them");
   // (in no repository, where the hook's script is run as it stands, the class rule stands beside the guard, so a command
@@ -2249,7 +2263,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "grep -rn git --include=x.md .", "git -C /x --attr-source HEAD status", "git -C /x --shallow-file /dev/null log -1", "(( i = 1 )); ls -la", "f() { ls; }; f",
     "sh -c 'ls -la'", "bash scripts/x.sh", "python3 scripts/x.py",
     "git -C /x grep -n path", "git -C /x log -- home", "printenv PATH; git -C /x status", "git config --global user.name x", "git clone -ocustom /x /y",
-    "python3 - <<< 'print(1)'", "python3 x.py; echo $?", "for f in *.txt; do git -C /x add \"$f\"; done"].filter(c => hookAt(c).status !== 0);
+    "python3 - <<< 'print(1)'", "python3 x.py; echo $?", "for f in *.txt; do git -C /x add \"$f\"; done", "find . -name '*.sh' -exec bash -n {} \\;"].filter(c => hookAt(c).status !== 0);
   ok(!loose.length && !plain.length, "in no repository, a push or a host call whose command word the shell builds, or in a text another program runs, a text a shell or another program runs that may hide one, a git step not git's own, given a setting or git's variables, set by any step, or that runs a text, a remote helper by git's word, or an allowed step that writes a file, is refused, and a plain read goes through", [...loose, ...plain].join(" | "));
   const own = hookAt("git -C /x push -u origin claude/x").stderr;
   ok(!own.includes("not git's own"), "in no repository, a push is refused for its own reason, not as a step not git's own", own);
@@ -2278,6 +2292,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `gh api repos/${O}/r/issues/1/comments -f body='a coproc is refused'`,
     `gh api repos/${O}/r/pulls/1/reviews -f event=COMMENT -f 'comments[][path]=a.md' -F 'comments[][line]=1' -f 'comments[][body]=x' -f 'comments[][path]=b.md' -F 'comments[][line]=2' -f 'comments[][body]=y'`].filter(c => at(c) !== null);
   ok(plain.length === 0, "each allowed kind in its plain form, and a command no entry matches, goes through", plain.map(c => `${c}: ${at(c)}`).join(" | "));
+  // (the suite's own time bounds these: a match that grows with the square of the length took minutes on the longer)
+  const padded = [25000, 7000].map(n => at(`gh api repos/${O}/x -X PATCH -f private=false -f a=${"/pulls/x".repeat(n)}/pulls/1/comments/2/replies`));
+  ok(/past 64 KB/u.test(padded[0] ?? "") && padded[1] !== null, "a padded call an entry matches is refused, past 64 KB unread, and under it read in a time that grows with its length alone", padded.join(" | "));
   const odd = [`gh api repos/${O}/r/issues/1/comments -f body=hi -H X:y`, `gh api repos/${O}/r/issues/1/comments -f body=hi -f state=closed`,
     `gh api repos/${O}/r/issues/1/comments -f body=hi --hostname h`, `gh api repos/${O}/r/issues/1/comments -f body=hi repos/x/r/issues/1/comments`,
     `gh api repos/${O}/../x/issues/1/comments -f body=hi`, `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f event=APPROVE`,

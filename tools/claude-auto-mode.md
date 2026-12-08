@@ -34,7 +34,7 @@ the host calls in a repository of the owner's account, the commits and pushes in
 auto-merge; posting a comment, or a review that only comments; committing, and pushing to a branch other than `main`;
 editing the text or title of an issue, a pull request or a comment; and deleting a branch, which the push entries let
 through as `git push origin --delete`. The `deny` entries keep out a push to `main`, its deletion by a push or a host
-call, and any push or host call on `agents-stop`. Since every entry matches the command's words alone, the hook before a
+call, and any push on `agents-stop` or gh step that names it. Since every entry matches the command's words alone, the hook before a
 shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a push it can read that may write or delete either,
 however it is spelled and wherever it stands in a step, a host call whose route, fields or query, their escapes read,
 name either, any rulesets or a merge, and either whose target it cannot tell (a word the shell builds where the program
@@ -43,8 +43,12 @@ commit or a host call, in a repository or not, and a command it cannot read to i
 the shell builds; a push that git's settings or an option send on to submodules, the
 setting git reads last counting; a remote helper of git's, by its own name or by git's word for it, or a gh alias set,
 which run what it never reads; a git given an option before its command word that the hook does not know, as a step's
-program or before a push; an arithmetic expression beside a text the shell keeps as written, a shell, an interpreter or
-awk that reads its program from its input, and a text one of them runs that names git, its quotes taken out; in no
+program or before a push; an arithmetic expression (`((…))`, `$((…))`, `$[…]`, a `let`, a declaration of numbers,
+`[[`'s comparisons of numbers, a subscript or a substring) beside a text the shell keeps as written, a shell, an
+interpreter or awk that reads its program from its input, and a text one of them runs (awk's where it may run a command)
+that names git, a push, a commit or a host call, its quotes taken out; a gh step that names `agents-stop`, and a host
+call's options before `api`, read as gh reads them; a git step that makes, moves or switches to a branch named
+`agents-stop`, or writes a remote's branch; in no
 repository, a git step not git's own (an alias, or a program git finds by its name), given a setting, git's variables,
 an editor, a pager or the path, set by any step of the command or after a step of git's settings, or that runs a text
 or a program (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `clone
@@ -55,19 +59,21 @@ what it prints, any host call holding one the shell may split or builds where an
 file to a route of refs, branches or merges, whose route holds a `..`, whose field naming a branch is read from a file,
 or whose graphql query is sent from a file or names a mutation of refs, merges, a linked branch, a branch's commits, its
 protection or a ruleset); a workflow's start may name `main`, which it does not write. It reads the command's own words,
-and a step `find` runs as its own, not a file a step runs nor what a program builds or decodes as it runs: the host's
-own protection guards `main`. And a step an allow entry matches that is not its kind's plain
+and a step `find` runs as its own, not a file a step runs, what a program builds or decodes as it runs, nor arithmetic
+in other forms, and it runs as the repository last fetched it from `main`: the host's own protection guards `main`. And a step an allow entry matches that is not its kind's plain
 form: one with words before its program, or in a command that sends output to a file, a host call with a field, an
 option or a route its kind does not take, a text it sends (a route among them) or a commit's message that holds a secret
 or a personal term, or is sent while their file cannot be read, comes from a file outside the project and the temp
 folder, of git's own or named in a command with another step of git's own, one no entry matches or one that may change
 the folder or write a file, or comes from an input it cannot read or a here-document the shell expands, a push of a tag
 or with a push option, git's settings' among them, or in a command that may change the folder or git's settings, or a
-forced push to what is not plainly a branch. A command an entry matches whole may hold no step that no entry matches
+forced push to what is not plainly a branch. A command past 64 KB that holds an entry's first two words is refused,
+and a long one the hook could not check, every time. A command an entry matches whole may hold no step that no entry matches
 itself. The trigger is a session's call; the actor is the tool, which reads the settings, and no session adds or widens
 an entry (floor rule 3). It does not mean that a session reads an entry as leave beyond its kind: an entry matches the
 command's words, which can carry more than its kind, so the session writes each call as `tasks/github-calls.md` does,
-deletes a branch only once its pull request has merged, and edits a text without deleting it; nor that anything else
+deletes a branch only once its pull request has merged, edits a text without deleting it, and turns on auto-merge only
+for a pull request of its own, since the entry tells none from an outsider's (floor rule 4); nor that anything else
 that deletes on the host is allowed; nor that what guards a merge changes: the host's protection of `main` still guards
 every merge; nor that a session makes a folder trusted to load them, which is the owner's choice. Reason: on the night
 of 7 December 2026 auto mode held three routine steps for the owner, and each line stood still until the owner came

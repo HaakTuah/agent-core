@@ -694,7 +694,9 @@ function arithOf(st, w, skip) {
   st.arith = true;
   builtWord(w, false);
 }
-// (`${…}`: a plain name, or one with an operation whose words are read in turn)
+// (`${…}`: a plain name, or one with an operation whose words are read in turn; an array's subscript or a substring's
+// offset is arithmetic, which the shell reads as an expression)
+const SUBSCRIPTED = /^[#!]?(?:[A-Za-z_]\w*|\d+|[@*])(?:\[(?![@*]\])|(?:\[[@*]\])?:(?![-=?+]))/u;
 function paramOf(st, w, quoted) {
   const m = /^\$\{(?:[A-Za-z_]\w*|\d+|[@*#?$!-])\}/u.exec(st.s.slice(st.i, st.i + 256));
   if (m) { st.i += m[0].length; return builtWord(w, !quoted); }
@@ -704,6 +706,7 @@ function paramOf(st, w, quoted) {
 }
 function paramBody(st, w, quoted) {
   st.i += 2;
+  if (SUBSCRIPTED.test(st.s.slice(st.i, st.i + 260))) st.arith = true;
   for (let depth = 1; st.i < st.s.length && st.unsure === null;) {
     const c = st.s[st.i];
     if (c === "}" && --depth === 0) { st.i++; return builtWord(w, !quoted); }
@@ -1088,15 +1091,15 @@ function stepRead(cmd, found, written) {
 }
 // (a step read by its program: git's and gh's words, the command xargs or find runs, a text another program runs)
 function programRead(cmd, at, name, found, written) {
-  const { words } = cmd, p = { at };
-  if (name === "git") return gitRead(words, p.at, found);
-  if (name === "gh") return ghRead(words, p.at, found);
-  if (name === "xargs") return xargsRead(cmd, p.at, found, written);
-  if (name === "find") return findRead(cmd, p.at, found, written);
-  if (TEXT_RUNNERS.test(name)) return found.unread.push({ kind: "runs", why: `\`${name}\`, which runs text the hook does not read`, text: givenText(words, p.at + 1) });
-  if (INTERPS.test(name)) return interpRead(cmd, p.at, found, written);
-  if (/^[gmn]?awk$/u.test(name)) return awkRead(words, p.at, found);
-  if (/^g?sed$/u.test(name)) return sedRead(words, p.at, found);
+  const { words } = cmd;
+  if (name === "git") return gitRead(words, at, found);
+  if (name === "gh") return ghRead(words, at, found);
+  if (name === "xargs") return xargsRead(cmd, at, found, written);
+  if (name === "find") return findRead(cmd, at, found, written);
+  if (TEXT_RUNNERS.test(name)) return found.unread.push({ kind: "runs", why: `\`${name}\`, which runs text the hook does not read`, text: givenText(words, at + 1) });
+  if (INTERPS.test(name)) return interpRead(cmd, at, found, written);
+  if (/^[gmn]?awk$/u.test(name)) return awkRead(words, at, found);
+  if (/^g?sed$/u.test(name)) return sedRead(words, at, found);
 }
 // (`xargs`: its command, past its options, read with the words it is given as words the shell builds: at its end, or,
 // with a replace string, in each word that holds it; a git it runs, save one that only stages or reads, as one whose
@@ -1222,25 +1225,31 @@ const namesGit = text => { const bare = text.replace(/["']/gu, ""); return names
 const mayHide = text => HIDES.test(text) || namesGit(text);
 // (a text the shell reads as written but an arithmetic expression may run, as the shell reads a variable's value there
 // as an expression in turn: a `$` or a backtick in single quotes, escaped, in a `$'…'` quote with an escape or in a
-// here-document whose delimiter is quoted; and the arithmetic the scan does not mark, `let`, `[[`'s and test's
-// comparisons of numbers, and a declaration of numbers)
+// here-document whose delimiter is quoted)
 const ARITH_LITERAL = /'[^']*[$`]|\\[$`]|\$'[^']*\\|<<-?[ \t]*["'\\]/u;
-const ARITH_TEXT = /(?<![\w-])(?:let|-eq|-ne|-lt|-le|-gt|-ge)(?![\w-])|(?<![\w-])(?:declare|typeset|local)[ \t]+-\w*i/u;
+// (a step whose arithmetic the scan does not mark: a `let`, a declaration of numbers, `[[`'s comparisons of numbers, a
+// test of a variable's being set, or a name with a subscript that an assignment, a setter or `unset` takes)
+const SUBSCRIPT = /^[A-Za-z_]\w*\[(?![@*]\])/u;
+// (`[[`, a word of the shell's own, is no step's program, so its words are read)
+const arithStep = s => s.name === "let" || (DECLARES.test(s.name) && has(s, /^-\w*i/u)) || (has(s, /^\[\[$/u) && has(s, /^-(?:eq|ne|lt|le|gt|ge)$/u))
+  || (has(s, /^(?:\[\[|\[|test)$/u) && has(s, /^-v$/u))
+  || [...s.words.slice(0, s.at), ...setWords(s), ...(s.name === "unset" ? s.words.slice(s.at + 1) : [])].some(w => SUBSCRIPT.test((w.lit ?? w.raw).replace(/^-v/u, "")));
 const ARITH_RUN = "Not run: the command holds an arithmetic expression and a text the shell keeps as written, which the expression may run as it reads a variable's value, unread by the hook, so a push or a call to the host in it could write or delete `main` or `agents-stop` (floor rule 12). Run the arithmetic in a command of its own, with no such text.";
 // (a step that runs a text in a shell, an interpreter or awk: refused, in a repository or not, where it reads the text
 // from its input, a pipe, a file descriptor or a substitution, which the hook does not read, or where the text, written
-// in the command, names git, a push, a commit or a call to the host once its quotes are taken out; in no repository, a
+// in the command, names git, a push, a commit or a call to the host once its quotes are taken out, awk's only where it
+// may run a command (`system`, a pipe); in no repository, a
 // shell's text that holds a word the shell builds too. A file it runs, a script, the hook does not read, nor what a
 // program builds or decodes as it runs.)
 const SHELL_NAMES = /^(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|ash|hush|csh|tcsh)$/u, AWKS = /^[gmn]?awk$/u;
 const TEXT_INPUT = "Not run: the command runs a shell, an interpreter or awk on a program it reads from its input, a pipe or a file descriptor, which the hook does not read, so a push or a call to the host in it could write or delete `main` or `agents-stop` (floor rule 12). Write the program in the command, in a here-document or with `-c`, or save it to a file and run that.";
 const TEXT_NAMED = "Not run: the command runs a shell, an interpreter or awk on a text that names git, a push, a commit or a call to the host, or, in no repository, a shell's text that holds a word the shell builds, so the hook cannot read whether it writes or deletes `main` or `agents-stop` (floor rule 12). Take the git or gh step in a command of its own, with literal words.";
 function textRefused(cmd, outside) {
-  const p = programOf(cmd.words), name = p.at >= 0 ? progName(cmd.words[p.at].lit ?? "") : "";
-  if (!INTERPS.test(name) && !AWKS.test(name)) return null;
-  const run = AWKS.test(name) ? awkText(cmd.words, p.at) : programText(cmd, p.at, name);
+  const p = programOf(cmd.words), name = p.at >= 0 ? progName(cmd.words[p.at].lit ?? "") : "", awk = AWKS.test(name);
+  if (!INTERPS.test(name) && !awk) return null;
+  const run = awk ? awkText(cmd.words, p.at) : programText(cmd, p.at, name);
   if (run.input) return TEXT_INPUT;
-  return run.texts?.some(t => namesGit(t) || (outside && SHELL_NAMES.test(name) && HIDES.test(t))) ? TEXT_NAMED : null;
+  return run.texts?.some(t => (!awk || /system|\|/u.test(t)) && (namesGit(t) || (outside && SHELL_NAMES.test(name) && HIDES.test(t)))) ? TEXT_NAMED : null;
 }
 // (the program a shell or an interpreter runs as the command gives it: `texts`, written in it, its words from its first
 // option that gives one (`-c`, `-e`) on, or a here-document's or a here-string's text; `input`, read from its input or
@@ -1282,7 +1291,7 @@ function strayText({ words }) {
   const p = programOf(words);
   if (p.unread !== undefined || p.runs !== undefined || (p.at >= 0 && words[p.at].lit === null)) return TEXT_STRAY;
   const from = p.at >= 0 && TEXT_RUNNERS.test(progName(words[p.at].lit)) ? p.at : words.findIndex((w, i) => i !== p.at && w.lit !== null && SHELL_TEXT.test(progName(w.lit)));
-  return from >= 0 && mayHide(words.slice(from).map(w => w.raw).join(" ")) ? TEXT_STRAY : null;
+  return from >= 0 && mayHide(words.slice(from).map(w => w.raw).join(" ").replace(/\\;/gu, ";")) ? TEXT_STRAY : null;
 }
 // (the command's scan, or a fault's mark where the scanner fails, which each guard reads as a command not read)
 const scanned = text => { try { return scanOf(text); } catch { return { cmds: [], unsure: "a fault" }; } };
@@ -1296,7 +1305,7 @@ const scanned = text => { try { return scanOf(text); } catch { return { cmds: []
 export function guardedPushOf(text, at, outside = false) {
   const st = scanned(text);
   if (st.unsure !== null && mayHide(text)) return UNREAD_PUSH;
-  if ((st.arith || ARITH_TEXT.test(text)) && ARITH_LITERAL.test(text)) return ARITH_RUN;
+  if ((st.arith || st.cmds.some(c => arithStep(stepOfCmd(c)))) && ARITH_LITERAL.test(text)) return ARITH_RUN;
   const { moved, switched, setAny } = pushStepsOf(st.cmds), set = setAny || NAME_DEFAULT.test(text);
   const configAt = st.cmds.findIndex(c => { const p = programOf(c.words); return p.at >= 0 && progName(c.words[p.at].lit ?? "") === "git" && gitOf(c.words, p.at).sub === "config"; });
   for (const [i, cmd] of st.cmds.entries()) {
@@ -1319,20 +1328,39 @@ function stepRefused(cmd, at, outside, after, moves) {
 // (the refusal at word k: a word the shell builds before `api`, `graphql`, `push` or `send-pack`; a git given an option
 // before its command word that gitOf does not know, where git is the step's program (`prog`) or the option stands
 // before a push or a remote helper's word; a remote helper of git's, by its own name (a file's name, with an
-// extension, is none) or by git's word for it (`git remote-https`); a gh alias set or imported; or a gh api call the
-// guard holds)
+// extension, is none) or by git's word for it (`git remote-https`); a git step that makes, moves or switches to a branch
+// named `agents-stop`, or writes a remote's branch, which the hook's own copy is read from; a gh alias set or imported;
+// a gh step that names `agents-stop`; or a gh api call the guard holds, its options read wherever they stand before
+// `api`, as gh takes them)
 const unknownGit = (words, k, g, prog) => g.unknown !== undefined
   && (k === prog || words.slice(g.at + 1, g.at + 3).some(x => PUSHES.has(x.lit) || /^remote-/iu.test(x.lit ?? "")));
 function wordRefused(words, k, prog) {
   const w = words[k].lit, next = words[k + 1]?.lit;
   if (w === null) return /^(?:api|graphql|push|send-pack)$/u.test(next ?? "") ? UNREAD_PROGRAM : null;
+  return gitRefused(words, k, w, prog) ?? (GH(w) ? ghRefused(words, k, next) : null);
+}
+function gitRefused(words, k, w, prog) {
   const g = progName(w) === "git" ? gitOf(words, k) : {};
   if (unknownGit(words, k, g, prog)) return UNKNOWN_GIT;
   if (/^git-remote-[^.]*(?:\.exe)?$/iu.test(progName(w)) || /^remote-/iu.test(g.sub ?? "")) return REMOTE_HELPER;
-  if (!GH(w)) return null;
-  if (next === "alias" && /^(?:set|import)$/u.test(words[k + 2]?.lit ?? "")) return GH_ALIAS;
-  return next === "api" && guardedCall(apiOf(words.slice(k + 2))) ? GUARDED_CALL : null;
+  if (REF_STEPS.has(g.sub) && words.slice(g.from + 1).some(namesStop)) return STOP_BRANCH;
+  return /^(?:update-ref|symbolic-ref|fetch|pull)$/u.test(g.sub ?? "") && words.slice(g.from + 1).some(x => /(?:^|:)refs\/remotes\//u.test(x.lit ?? x.raw)) ? REMOTE_REF : null;
 }
+function ghRefused(words, k, next) {
+  if (next === "alias" && /^(?:set|import)$/u.test(words[k + 2]?.lit ?? "")) return GH_ALIAS;
+  if (words.slice(k + 1).some(namesStop)) return GUARDED_CALL;
+  const call = ghCall(words, k);
+  return call !== null && guardedCall(call) ? GUARDED_CALL : null;
+}
+const REF_STEPS = new Set([...BRANCH_SET, "worktree", "fetch", "pull"]);
+const namesStop = x => [x.lit, x.raw].some(v => typeof v === "string" && /agents-stop/iu.test(unescaped(percentOf(v))));
+// (the call gh's `api` makes: its word next to gh's, or past options gh takes before it; null where it runs none)
+const ghCall = (words, at) => {
+  const api = words[at + 1]?.lit === "api" ? at + 1 : /^-/u.test(words[at + 1]?.lit ?? "") ? words.findIndex((x, j) => j > at && x.lit === "api") : -1;
+  return api < 0 ? null : apiOf([...words.slice(at + 1, api), ...words.slice(api + 1)]);
+};
+const STOP_BRANCH = "Not run: the command takes a git step that makes, moves or switches to a branch named `agents-stop`, the owner's stop switch, which no session makes or deletes, and from which a push of `HEAD` would write it (roles/shared/work-flow.md; floor rule 12). Read it only with `git ls-remote origin refs/heads/agents-stop`.";
+const REMOTE_REF = "Not run: the command writes a remote's branch in the repository's copy (`refs/remotes/`), from which the core's hooks are read, so it may change what checks the next call (floor rule 3). Let `git fetch` keep it as the remote holds it.";
 // (in no repository, the refusal of a git step, a push aside, which pushRefused reads: one not git's own (an alias, of
 // the command or of the repository it names, or a program git finds by its name, `subtree` among them); one given a
 // setting or git's own folder of programs before its command word (`-c`, `--config-env`, `--exec-path`), or in a command
@@ -1501,21 +1529,42 @@ function guardedCall(call) {
 // entry of the project's settings matches, read from its program on and as a whole, runs past the classifier only
 // in its kind's plain form (formWhy); in any other it is refused, saying so, and written plainly it runs.
 const ALLOWED = "Not run: an entry the repository's settings allow (#2259) matches the command, which would run it without auto mode's classifier, and it holds a step";
-const entryRegex = body => new RegExp(`^${body.replace(/:\*$| \*$/u, "\u0001").split("*").map(s => s.replace(/[.+?^${}()|[\]\\]/gu, "\\$&")).join("[^]*").replace("\u0001", "(?: [^]*)?")}$`, "u");
+// (an entry's match, its pieces found left to right, in a time that grows with the command's length alone; a trailing
+// ` *` or `:*` matches its words alone or followed by a blank and anything)
+const entryMatch = body => {
+  const tail = /(?::\*| \*)$/u.test(body), parts = (tail ? body.slice(0, -2) : body).split("*"), first = parts[0], last = parts.at(-1);
+  return t => {
+    if (!t.startsWith(first)) return false;
+    if (parts.length === 1) return t === first || (tail && t[first.length] === " ");
+    let pos = first.length;
+    for (const piece of parts.slice(1, -1)) { const i = t.indexOf(piece, pos); if (i < 0) return false; pos = i + piece.length; }
+    if (!tail) return t.length - last.length >= pos && t.endsWith(last);
+    for (let i = t.indexOf(last, pos); i >= 0; i = t.indexOf(last, i + 1)) if (i + last.length === t.length || t[i + last.length] === " ") return true;
+    return false;
+  };
+};
+// (a command past 64 KB, or one the hook could not check, that holds an entry's first two words, each anywhere)
+const ALLOWED_BYTES = 64 * 1024;
+const headIn = (allowed, text) => allowed.heads.some(h => h.every(x => text.includes(x)));
+export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && headIn(a, text); };
+export const allowedFault = why => `Not run: the core's commit hook ${why}, on a command an entry the repository's settings allow (#2259) may match, which would run it without auto mode's classifier, so it refuses it every time (floor rule 12). Write it shorter, in its plain form, in a command of its own.`;
 function allowedOf(root) {
   let entries;
   try { entries = JSON.parse(fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8")).permissions?.allow; } catch { return null; }
   const bodies = (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
-  return bodies.length ? { forms: bodies.map(entryRegex), owners: new Set(bodies.flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? [])) } : null;
+  const heads = bodies.map(b => b.split(" ").slice(0, 2)).filter(h => h.length === 2 && h.every(x => x !== "" && !x.includes("*")));
+  return bodies.length ? { forms: bodies.map(entryMatch), heads, owners: new Set(bodies.flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? [])) } : null;
 }
+const stepLits = ({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; };
+const unreadMatch = (st, text, matches, any) => (st.unsure !== null && any) || bareMatch(st, text, matches);
 export function allowedCallOf(text, at, root) {
   const allowed = allowedOf(root);
   if (allowed === null) return null;
-  const matches = t => allowed.forms.some(f => f.test(t)), whole = matches(text.trim());
-  const st = scanned(text);
-  const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; });
+  if (text.length > ALLOWED_BYTES && headIn(allowed, text)) return `${ALLOWED} past 64 KB, which the hook does not read. Write it shorter, in its plain form, in a command of its own.`;
+  const matches = t => allowed.forms.some(f => f(t)), whole = matches(text.trim());
+  const st = scanned(text), steps = st.cmds.map(stepLits);
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
-  if ((st.unsure !== null && (whole || steps.some(s => matched(s.lits)))) || bareMatch(st, text, matches)) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
+  if (unreadMatch(st, text, matches, whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
   // (git's own steps run the repository's hooks, which may write a file another step sends, so any other step of git's
   // counts whatever the order: a commit's own hooks run before it reads its message, which leaves only with a push)
   const writes = st.cmds.some(c => c.redirs.some(writesFile)), written = writes || steps.some(s => !matched(s.lits));
@@ -1719,8 +1768,8 @@ function ghRead(words, at, found) {
   if (sub === undefined) return;
   if (sub.lit === null) return found.unread.push({ kind: "self", why: "gh's command word, which the shell builds" });
   if (sub.lit === "repo" && words[at + 2]?.lit === "create" && words.some(w => /^--push(?:=|$)/u.test(w.lit ?? w.pre))) { found.hosted = true; return; }
-  if (sub.lit !== "api") return;
-  const call = apiOf(words.slice(at + 2));
+  const call = ghCall(words, at);
+  if (call === null) return;
   if (call.unread) return found.unread.push({ kind: "self", why: `a gh api call holding ${call.unread}`, mend: call.unread === SPLIT_WORD ? "Quote the substitution or the variable (\"$(…)\"), so the shell keeps it one word." : "Write gh's options literally." });
   if (call.routeUnread && callWrites(call)) return found.unread.push({ kind: "self", why: "a gh api call that may write, whose route the shell builds", mend: "Write the route literally, its number typed out (`repos/o/r/issues/12/comments`)." });
   if (call.valueUnread && callWrites(call)) return found.unread.push({ kind: "self", why: "a gh api call that may write, holding an option's value the shell builds", mend: "Write that option's value literally." });
@@ -4270,10 +4319,15 @@ function callOf(bytes) {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return [sessionOf({}), createHash("sha256").update(bytes).digest("hex")];
   return [sessionOf(input), createHash("sha256").update(JSON.stringify([input.tool_name ?? null, input.tool_input ?? null])).digest("hex")];
 }
+const LONG_CALL = 4096;
 function guarded(which, bytes) {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
   const root = rootOf({}), why = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT" ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
+  // (a call an allowed entry may match runs without the classifier, so where the hook could not check a long one, which
+  // a padded call may make it, it is refused every time; a short one, where a slow repository or a fault of the hook's
+  // own is the likely cause, is asked once)
+  if (which === "commit" && (bytes?.length ?? 0) > LONG_CALL && allowedHeadIn(bytes.toString("utf8"), root)) return say(2, allowedFault(why));
   const [session, call] = callOf(bytes ?? Buffer.alloc(0));
   askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
@@ -4293,5 +4347,6 @@ if (which && which !== "stop" && !process.argv.includes("--within")) {
   else try { input = JSON.parse(raw); } catch {}
   if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
   else if (which === "stop") say(0, `Not run: the stop hook ${unread(why)}.`);
+  else if (which === "commit" && raw.length > LONG_CALL && allowedHeadIn(raw, rootOf({}))) say(2, allowedFault(unread(why)));
   else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook ${unread(why)}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
 }

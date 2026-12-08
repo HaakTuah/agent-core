@@ -33,8 +33,7 @@
       "Bash(git push * --all*)",
       "Bash(git push * --mirror*)",
       "Bash(git push *agents-stop*)",
-      "Bash(gh api *refs/heads/agents-stop*)",
-      "Bash(gh api *branches/agents-stop*)",
+      "Bash(gh *agents-stop*)",
       "Bash(gh api *DELETE*heads/main*)",
       "Bash(gh api *heads/main*DELETE*)"
     ]
