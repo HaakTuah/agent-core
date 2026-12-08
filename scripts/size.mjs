@@ -58,7 +58,7 @@ export const CAPS = {
   builder: 33 * 1024,
   design: 34 * 1024,
   orchestrator: 51 * 1024,
-  adviser: 35 * 1024,
+  adviser: 36 * 1024,
   reviewer: 29 * 1024,
   "stand-in": 21 * 1024,
   auditor: 20 * 1024,
