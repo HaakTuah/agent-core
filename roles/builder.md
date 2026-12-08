@@ -13,7 +13,8 @@ the adviser is the way of working the owner most likely wants. Held by nothing y
 **Read by task, twice.** By default the builder reads, at a task's start, what `scripts/reading.mjs builder --issue
 <its issue>` prints; before marking its PR ready it runs that with `--changed`, reads each file it adds, checks the
 work against it and lists it on the description's line `Read for it:`. It does not mean it opens no other file.
-Reason: a module the change called for can go unread. Held, in part, by the description check.
+Reason: a module the change called for can go unread. Held, in part, by the description check, which fails a line
+that leaves out a file the changed paths call for.
 
 **Points of one issue, built together** where no orchestrator hands them out, as `roles/orchestrator.md` says of small
 points that share a file.

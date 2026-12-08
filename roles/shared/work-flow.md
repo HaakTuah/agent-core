@@ -6,14 +6,14 @@ Read at the start of every task.
    - When the work is done, read the task's spec again: build what changed, or queue it if large.
    - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
    - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge (a sync or
-     pure revert is merged by hand: floor rule 8) and go on; where the host refuses, the PR already `clean` or
-     `unstable`, merge it yourself as floor rule 12 says. A check that then fails on `main` is yours while you run
-     (`tasks/tests.md`).
+     pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
+     the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
+     12 says. A check that then fails on `main` is yours while you run (`tasks/tests.md`).
    - A push after that turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
    - **Ready pull requests merge in a line.** By default only the first whose reviews answered, none blocking, is
-     brought up to date; one in a round of fixes lets the next go first. The orchestrator keeps the order; with none,
-     the oldest goes first, each builder bringing its own up to date once the one ahead merged; the host's merge queue,
-     where on, keeps the line (`tasks/hosts.md`). It does not mean a builder holds back its own fixes, nor that
+     brought up to date; one in a round of fixes keeps its place and lets the next go first. The orchestrator keeps the
+     order; with none, the oldest goes first, each builder bringing its own up to date once the one ahead merged; the
+     host's merge queue, where on, keeps the line (`tasks/hosts.md`). It does not mean a builder holds back its own fixes, nor that
      anything waits where no up-to-date branch is asked. Reason: each merge makes every open PR stale, and each brought
      up to date runs its tests again. Held by the state report's measure (`scripts/merge-line.mjs`).
 2. **The next task** goes on while this one is reviewed, save under an orchestrator; no lane is stacked on another's.
@@ -26,8 +26,8 @@ Read at the start of every task.
    - Finds come from every screen of the newest build, at each size it is used at; each is its own small PR, with a
      before-and-after picture and its behaviour proven unchanged.
 
-**The owner's stop switch:** the branch `agents-stop` on the project's own repository, which the owner creates to stop
-its agents and deletes to let them go on.
+**The owner's stop switch:** the branch `agents-stop` on the project's own repository, which the owner creates from any
+device to stop its agents and deletes to let them go on.
 - Every session reads it at its start and before each commit (`git ls-remote origin refs/heads/agents-stop`); where it
   stands, no task starts and a running one stops, saying so, save what the owner then asks a session for in person;
   where it cannot be read, the session says so.
@@ -43,7 +43,8 @@ its agents and deletes to let them go on.
   wait"), and the task goes on with what does not hang on it. It does not mean the whole suite. Reason: one that starts
   on a broken `main` cannot tell its own faults from those it inherited.
 - **A session condenses and goes on.** By default a builder or an orchestrator condenses where its project sets and
-  goes on, rereading its hand-off (`tasks/tools.md`) after each. The one condition that changes it: where
+  goes on, rereading its hand-off (`tasks/tools.md`) after each: an orchestrator its lease issue's current text, a
+  builder its PR's description and newest `Next:`. The one condition that changes it: where
   `core/scripts/session-cost.mjs --context` says to hand over, or one that condensed several times cannot pick up from
   its hand-off, it stops at its next passed gate (a builder's: checks green, a review answered; an orchestrator's: a
   wake's end), its hand-off current, for a fresh one. It does not mean it stops mid-step, nor that a builder no
@@ -72,8 +73,9 @@ The calls from a cloud session: `tasks/github-calls.md`.
 - **A description is written in as few edits as the work allows.** By default a builder opens its draft pull request
   with its first line and `Waits on:`, writes the full description in one edit after its last push, once
   `core/scripts/before-ready.mjs` passes on it, before marking it ready, and after that edits it only where what it
-  says changes, gathering changes that come together into one edit. It does not mean a description is left untrue to
-  save an edit. Reason: each edit starts the checks that read it again. Held by nothing yet.
+  says changes (a review's fix, what it waits on), gathering changes that come together into one edit. It does not
+  mean a description is left untrue to save an edit. Reason: each edit starts the checks that read it again. Held by
+  nothing yet.
 - **Push after every commit,** its message's line `Next:` naming the next step (`tasks/tools.md`), even before the PR
   opens; before pushing to a branch whose PR you opened, check whether it merged, and if so start a new branch and PR.
 - **Updates, Dependabot and CodeQL:** `tasks/updates.md`.
