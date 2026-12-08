@@ -28,5 +28,6 @@ getting the owner's likely answer, sure or unsure; to the design session, a rule
 the rule.
 
 **A builder reports its merge when it happens,** where an orchestrator started it, as its brief asks
-(`roles/orchestrator.md`, "Hands over, gets back"); one no orchestrator started stops as now. Reason: the lines behind
+(`roles/orchestrator.md`, "Hands over, gets back"), never by a wait on the owner's computer (floor rule 8); one no
+orchestrator started stops as now. Reason: the lines behind
 it wait for the word. Held by Claude's Stop hook, `scripts/merge-report.mjs`; elsewhere, by nothing yet.

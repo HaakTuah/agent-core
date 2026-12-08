@@ -17,7 +17,5 @@ The index, and how an item is written: `archive/instructions.md`.
      takes in "Each tool loads what a task needs" in `tasks/tools.md`. The stories and issue numbers it cut from the
      rules of `roles/builder.md`, `roles/shared/work-flow.md` and `roles/shared/inbox.md` stand in the items behind
      each, save these, which stood only in the rules: an exemption's mark came when the cost line stood on 58% to 74%
-     of pull requests, and nothing told one left out by a rule from one forgotten; each edit of a description started
-     two jobs in the core, about 76 an hour on 19 November 2026 (#820), holding runner slots and, on a private
-     repository's free plan, billing a whole minute each; and a correction built like any change vanished, so no one
-     could say whether a rule helped.
+     of pull requests, and nothing told one left out by a rule from one forgotten; and a correction built like any
+     change vanished, so no one could say whether a rule helped.
