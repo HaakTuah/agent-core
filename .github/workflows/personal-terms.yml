@@ -53,7 +53,9 @@ on:
     branches: ['**']
     tags: ['**']
   workflow_call:
-    # (set by no caller: it only tells a called run from this repository's own, so a project's runs group as before)
+    # (set by no caller: it only tells a called run from this repository's own, so a project's runs group as before
+    # and read each push themselves; the call expects its caller's push to be to the default branch, since a push to
+    # another branch of a private repository skips the job, as the job's condition says)
     inputs:
       called:
         type: boolean
@@ -94,7 +96,8 @@ jobs:
       # run reads nothing and says so; the pull requests are read with this run's token, a few tries over about 20 s
       # while GitHub works out whether that head merges; where they cannot be read, or the answer stays unsure, the push
       # is read here. A tag's push is read as a branch's, by its own run, since no pull request has a tag as its head,
-      # the tag's own name, and an annotated tag's message and tagger, its text)
+      # the tag's own name, and an annotated tag's message and tagger, its text; a project's call reads its push itself,
+      # since its pull request's runs give way to the newest)
       - name: What the push brings
         id: pushed
         if: ${{ github.event_name == 'push' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
@@ -106,6 +109,7 @@ jobs:
           REPO: ${{ github.repository }}
           API: ${{ github.api_url }}
           TOKEN: ${{ github.token }}
+          CALLED: ${{ inputs.called }}
         run: |
           main=$(git rev-parse -q --verify "refs/remotes/origin/$MAIN^{commit}" || git rev-parse -q --verify "refs/heads/$MAIN^{commit}") \
             || { echo "FAIL the default branch is not in the checkout, so what this push brings could not be told, and nothing was read. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; exit 1; }
@@ -117,6 +121,7 @@ jobs:
           fit() { [ "${#1}" -le 1048576 ] && jq -se 'length == 1 and ((.[0] | [paths | length] | max // 0) <= 200)' <<< "$1" > /dev/null 2>&1; }
           why="no open pull request from this branch into the default branch has it as its head" n=
           tries="1 2 3 4 5 6"; if [ "$KIND" = tag ]; then why="a tag is no pull request's head" tries=; fi
+          if [ "$CALLED" = true ]; then why="a project's call reads each push it is given itself" tries=; fi
           for try in $tries; do
             list=$(ask --get --data-urlencode state=open --data-urlencode "base=$MAIN" --data-urlencode "head=${REPO%%/*}:$BRANCH" "$API/repos/$REPO/pulls") && fit "$list" \
               && n=$(jq -r --arg repo "$REPO" --arg ref "$BRANCH" 'if type != "array" then error("no list") else [.[] | select(.head.repo.full_name == $repo and .head.ref == $ref)][0]

@@ -118,7 +118,7 @@ function pull(commits, onMain = []) {
 }
 // The check's verdict, with the pull request checked out as GitHub merges it into the base's tip; the event names
 // `eventBase`, the tip itself unless an older base is given, or a newer one (`newBase`, a commit of the branch's); `atHead`, the branch's own head checked out, with no merge.
-function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, newBase = null, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false, atHead = false, branchPush = null } = {}) {
+function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, newBase = null, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false, atHead = false, branchPush = null, called = false } = {}) {
   const tip = git(dir, ["rev-parse", "main"]);
   git(dir, ["checkout", "-q", "--detach", atHead || branchPush ? "change" : "main"]);
   if (!atHead && !branchPush) git(dir, ["merge", "-q", "--no-ff", "--no-edit", "change"], { ...GITHUB, ...(opener ? { GIT_AUTHOR_NAME: opener } : {}) });
@@ -146,7 +146,8 @@ function check({ dir, first }, { terms = TERMS, title = "A change", body = "Word
     : { event_name: "pull_request", repository: "someone/project", ref: "refs/pull/1/merge", event: { pull_request: { title, body, head: { ref: branch }, base: { sha: newBase ? git(dir, ["rev-parse", newBase]) : stale ? first : tip } }, repository: { private: isPrivate } } };
   const PATH = env.PATH ?? env.Path ?? "";
   const base = { ...env, ...ME, ...(locale ? { LC_ALL: locale } : {}), ...(store ? { TMPDIR: store } : {}), ...(fetchFails ? { FETCH_FAILS: "1" } : {}), ...answers, STAND_IN_KEY: key, PATH: `${more ? `${more}${path.delimiter}` : ""}${stubs}${path.delimiter}${PATH}` };
-  const [job] = runWorkflow(workflow, { github, secrets: { PERSONAL_TERMS: terms }, base, workspace: () => dir, uses: { "actions/checkout": () => {} }, temp: tmp });
+  // (`called`: true for a project's call; false for this repository's own run, whose inputs GitHub leaves empty)
+  const [job] = runWorkflow(workflow, { github, inputs: { called }, secrets: { PERSONAL_TERMS: terms }, base, workspace: () => dir, uses: { "actions/checkout": () => {} }, temp: tmp });
   return { passed: job.passed, out: job.steps.map(s => s.out).join(""), outputs: job.outputs };
 }
 const TOKEN = ["tok", "en", "-stand-in"].join("");
@@ -402,6 +403,7 @@ pushed("a term in a commit an earlier push brought is read again, as a pull requ
 pushed("a term in a commit a new branch's push brings fails, every commit not on main read", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`], [{ "c.md": "y\n" }]]), { branchPush: { none: true } }, failsHere);
 pushed("a branch that took in main, the merge its head, is read against main: a file main holds is no file of its own", pull([[{ "b.md": "x\n" }], [dir => git(dir, ["merge", "-q", "--no-ff", "--no-edit", "main"])]], [[{ "c.md": `${term}\n` }, {}, "on main"]]), { branchPush: { none: true } }, r => !r.passed && r.out.includes("this branch") && !listed(r.out).length && !r.out.includes("c.md"));
 pushed("a push whose head an open, mergeable pull request of the repository's own has reads nothing, saying so", pull([[{ "b.md": `x ${term}\n` }, {}, `fix for ${term}`]]), { branchPush: { pull: [true, true, true] } }, r => r.passed && r.out.includes(unread) && r.out.includes("#7"));
+pushed("called from a project, such a push is read by its own run, since a project's pull request's runs give way to the newest", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true] }, called: true }, r => failsHere(r) && r.out.includes("a project's call reads each push") && !r.out.includes(unread));
 pushed("one whose pull request GitHub says cannot merge is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, false] } }, r => failsHere(r) && r.out.includes("cannot be merged"));
 pushed("one whose only pull request is from a fork's branch of the same name is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [false, true, true] } }, failsHere);
 pushed("one where GitHub cannot be asked is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: {} }, r => failsHere(r) && r.out.includes("could not be read"));
