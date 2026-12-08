@@ -7,9 +7,10 @@
 // `.kiro/settings/mcp.json` ("Kiro <name>"); Codex's (#407), its hooks in `.codex/hooks.json` and inline in
 // `.codex/config.toml` ("Codex Stop: <command>"), the program config.toml's "notify" starts ("Codex notify: <its
 // words>"), and its tool servers there ("Codex <name>"; toml.mjs reads it); Copilot's (#2237), its hooks in each JSON
-// file directly under `.github/hooks` and in the "hooks" of `.github/copilot/settings.json` ("Copilot sessionStart:
-// <command>") and its tool servers in `.github/mcp.json` ("Copilot <name>"); and Antigravity's, its `.agents/hooks.json`
-// held whole. What a person or a machine configures outside the repository is no file of the project's (floor rule 18);
+// file directly under `.github/hooks` and in the "hooks" of `.github/copilot/settings.json` and a committed
+// `.github/copilot/settings.local.json` ("Copilot sessionStart: <command>") and its tool servers in `.github/mcp.json`
+// ("Copilot <name>"); and Antigravity's, its `.agents/hooks.json` and, in its older folder, `.agent/hooks.json`, each held
+// whole. What a person or a machine configures outside the repository is no file of the project's (floor rule 18);
 // another tool's settings (Kiro's agents under `.kiro/agents`, say, or the plug-ins and marketplaces a Codex config or
 // Copilot's settings name), and where a plug-in's marketplace or a tool server's command points, are the review's. Claude
 // Code's, and the dispatch to the others', are read here.

@@ -68,7 +68,8 @@ export function flagShape(state, file, what, form, value, mend = "write it as on
 // The hooks one settings file configures, into configured()'s `state`: Claude Code's, or, with `tool`, another tool's
 // written the same way (Codex's). A value in a shape the tool's hooks are not written in (an event's that is no list, a
 // group that is no object, a group's "hooks" that is no list or not there) is refused, never passed over unread; so is a "hooks" that
-// is no object in Claude Code's files (Codex's, `state.entries` refuses).
+// is no object in Claude Code's files (Codex's, `state.entries` refuses), and, there, a key of Copilot's own hooks on a
+// group or a hook (COPILOT), since Copilot reads Claude Code's files too and would run what this reading leaves out.
 export const given = v => v !== undefined && v !== null, object = v => v && typeof v === "object" && !Array.isArray(v);
 export function readHooks(state, file, settings, tool = "") {
   const all = settings?.hooks;
@@ -79,15 +80,23 @@ export function readHooks(state, file, settings, tool = "") {
   }
 }
 // One group of an event's hooks, its matcher and each hook, into configured()'s `state`, a part in the wrong shape refused.
+const COPILOT = ["bash", "powershell", "exec", "args", "cwd", "env"];
 function readGroup(state, file, tool, event, group) {
   if (!object(group)) return void flagShape(state, file, `a group of "hooks.${event}"`, "an object of a matcher and its hooks", group);
-  if (!Array.isArray(group.hooks)) flagShape(state, file, `the "hooks" of a group of "hooks.${event}"`, "a list of hooks", given(group.hooks) ? group.hooks : group);
+  if (!Array.isArray(group.hooks)) flagShape(state, file, `the "hooks" of a group of "hooks.${event}"`, "a list of hooks", given(group.hooks) ? group.hooks : group, "write it as one, as the tool that reads it takes it: a group of a \"matcher\" and its list of \"hooks\", each hook's command under \"command\"");
+  if (!tool) copilotKeys(state, file, `a group of "hooks.${event}"`, group);
   const matcher = typeof group.matcher === "string" && group.matcher ? group.matcher : "";
   for (const hook of Array.isArray(group.hooks) ? group.hooks : []) {
+    if (!tool && object(hook)) copilotKeys(state, file, `a hook of "hooks.${event}"`, hook);
     const { bad, ...read } = commandsOf(hook);
     for (const k of bad) flagShape(state, file, `the "${k}" of a hook of "hooks.${event}"`, "a text, the one command it runs", hook[k]);
     addHook(state, file, { tool, event, matcher, given: group.matcher, hook, ...read });
   }
+}
+// A key of Copilot's own hooks in Claude Code's settings, on a group or a hook, refused: Claude Code takes none of them,
+// and what Copilot would run by one is no command this reading names.
+function copilotKeys(state, file, where, part) {
+  for (const k of COPILOT.filter(k => Object.hasOwn(part, k))) flagShape(state, file, `the "${k}" of ${where}`, "a key Claude Code's hooks take", part[k], "take it out, and write a Copilot hook in a file of .github/hooks, where it is read as Copilot's");
 }
 // One hook, into configured()'s `state`: its name, as the list writes it, `tool`, `event`, `matcher` and `text`; its
 // id, all of it, and that id in its file; and the files of the project its `commands` take from the working tree.
