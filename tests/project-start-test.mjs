@@ -1,15 +1,11 @@
 // Tests of the measure of the core's part of a project builder's start (scripts/project-start.mjs; #2265, point 1;
 // #1909) and of size.mjs's mark on it: the files the templates import, the skills' list, the start hook's line as the
-// hook really prints it on a clean branch, a core it cannot count, and a change that grows the start past its mark.
-// Git and Node's own modules.
+// hook prints, a core it cannot count, and a change that grows the start past its mark. Git and Node's own modules.
 //
 //   node tests/project-start-test.mjs
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
 import { coreFiles, onNeed } from "../scripts/kit-skills.mjs";
 import { ownText } from "../scripts/own-read.mjs";
 import { HOOK, TEMPLATES, hookLine, projectStart } from "../scripts/project-start.mjs";
@@ -29,16 +25,9 @@ const listed = onNeed(core.list, core.read).map(m => `- ${m.name}: ${m.descripti
 ok(got.skills === Buffer.byteLength(listed) && got.skills > 0, "the skills' list is a line each, as Claude Code lists them, for a project that takes every module");
 ok(got.total <= PROJECT.mark, `it stands within its mark (${got.total} of ${PROJECT.mark})`);
 
-// the hook's line, as the hook prints it on a clean branch
-if (process.platform !== "win32") {
-  const clean = scratchDir("project-start-hook-");
-  try {
-    const repo = path.join(clean, "repo");
-    spawnSync("git", ["init", "-q", repo]);
-    const r = spawnSync("bash", [path.join(root, HOOK), "start"], { input: "{}", encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: repo } });
-    ok(r.status === 0 && got.hook > 0 && hookLine(core.read(HOOK)) === r.stdout, "the hook's line is what the start hook prints on a clean branch", JSON.stringify(r.stdout));
-  } finally { fs.rmSync(clean, { recursive: true, force: true }); }
-}
+// the hook's line (that the hook prints just this on a clean branch: tests/work-saved-test.mjs, which starts it)
+ok(got.hook > 0 && got.hook === Buffer.byteLength(hookLine(core.read(HOOK))) && /^Before your first change, run the quick check \(the \*quick check\*[^\n]*\n$/u.test(hookLine(core.read(HOOK))),
+  "the hook's line is its echo of the quick check, the slot's default in place of a manifest's command", hookLine(core.read(HOOK)));
 ok(hookLine("echo nothing\n") === "" && hookLine(null) === "", "a hook with no such line counts nothing");
 
 // a core it cannot count
