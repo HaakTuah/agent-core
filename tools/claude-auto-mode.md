@@ -40,9 +40,9 @@ delete either, however it is spelled, a host call whose route or fields, their e
 either whose target it cannot tell; and a step an allow entry matches that is not its kind's plain form: one with
 words before its program, a host call with a field, an option or a route its kind does not take, a text it sends or a
 commit's message that holds a secret, comes from a file outside the project and the temp folder, of git's own or named
-after a step that may change the folder, or comes from an input it cannot read, a push of a tag, or a forced push to
-what is not plainly a branch. A command an entry matches whole may hold, beside such steps, only steps that read. The trigger
-is a session's call; the actor is the tool, which reads the settings, and no session adds or widens an entry (floor
+in a command with a step that may change the folder or write a file, or comes from an input it cannot read or a
+here-document the shell expands, a push of a tag, or a forced push to what is not plainly a branch. A command an entry
+matches whole may hold no other step. The trigger is a session's call; the actor is the tool, which reads the settings, and no session adds or widens an entry (floor
 rule 3). It does not mean that a session reads an entry as leave beyond its kind: an entry matches the command's words,
 which can carry more than its kind, so the session writes each call as `tasks/github-calls.md` does, deletes a branch
 only once its pull request has merged, and edits a text without deleting it; nor that anything else that deletes on the

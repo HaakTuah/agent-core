@@ -1243,19 +1243,20 @@ export function allowedCallOf(text, at, root) {
   const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; });
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
   if (st.unsure !== null && (whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
-  const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved };
+  const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved, written: st.cmds.some(c => c.redirs.some(writesFile)) };
   for (const { lits, before, input } of steps) {
     const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, input }) : null;
     if (why) return why;
   }
   return null;
 }
-// (one step an entry matches, or that stands in a command an entry matches whole, `alone` where it matches none itself,
-// which passes where it only reads (ONLY_READS); `before` where words stand before its program, an assignment or a wrapper)
-const ONLY_READS = /^(?:cat|head|tail|jq|wc|grep|sort|uniq|echo|printf|true)$/u, GIT_READS = /^(?:log|status|show|diff|rev-parse)$/u;
+// (a redirection that may write a file: one opened to read and write, or any output but to `/dev/null` or onto another
+// of the command's own outputs)
+const writesFile = r => (r.op === "<>" || !r.input) && !(r.to.lit === "/dev/null" || (/^>&$/u.test(r.op) && /^(?:\d+|-)$/u.test(r.to.lit ?? "")));
+// (one step an entry matches, or that stands in a command an entry matches whole, `alone` where it matches none itself;
+// `before` where words stand before its program, an assignment or a wrapper)
 function stepWhy(lits, alone, before, ctx) {
   if (lits.some(l => l === null)) return `${ALLOWED} with words the shell builds. Write it with literal words.`;
-  if (alone && !before && (ONLY_READS.test(lits[0] ?? "") || (lits[0] === "git" && GIT_READS.test(lits[1] ?? "")))) return null;
   if (alone && !/^(?:gh|git)$/u.test(lits[0] ?? "")) return `${ALLOWED} \`${lits[0]}\`, which no entry allows, in a command an entry matches whole. Run it in a command of its own.`;
   if (before) return `${ALLOWED} with words before its program, a variable set or a program that runs it. Write it with none, in a command of its own.`;
   const why = formWhy(lits, ctx);
@@ -1332,7 +1333,7 @@ const heldWhy = (text, what) => { const kind = found(text, readTerms() ?? []); r
 function fileWhy(file, ctx, what) {
   const { at, root } = ctx;
   if (file === "-") return inputWhy(ctx, what);
-  if (ctx.moved) return `with ${what} from a file, after a step that may change the folder`;
+  if (ctx.moved || ctx.written) return `with ${what} from a file, in a command with a step that may change the folder or write a file`;
   const where = d => { try { return fs.realpathSync(d); } catch { return null; } };
   const real = where(path.resolve(at, file)), homes = [root, os.tmpdir()].map(where).filter(Boolean);
   if (real === null) return `with ${what} from a file the hook cannot read`;
@@ -1342,9 +1343,11 @@ function fileWhy(file, ctx, what) {
   return heldWhy(fs.readFileSync(real, "utf8"), what);
 }
 // (a step's input as fileWhy reads a file: a here-document's body or a here-string as heldWhy reads them, a file
-// by `<` as fileWhy does; any other, a pipe's among them, the hook does not read)
+// by `<` as fileWhy does; any other, a pipe's among them, the hook does not read, nor a here-document whose delimiter
+// is unquoted and whose body the shell may expand)
 function inputWhy(ctx, what) {
   const r = ctx.input;
+  if ((r?.op === "<<" || r?.op === "<<-") && !r.to.quoted && /[$`]/u.test(r.body ?? "")) return `with ${what} from a here-document the shell expands. Quote its delimiter (<<'EOF')`;
   if (r?.op === "<<" || r?.op === "<<-") return typeof r.body === "string" ? heldWhy(r.body, what) : `with ${what} from a here-document the hook cannot read`;
   if (r?.op === "<<<" && r.to.lit !== null) return heldWhy(r.to.lit, what);
   if (r?.op === "<" && r.to.lit !== null && r.to.lit !== "-") return fileWhy(r.to.lit, ctx, what);
@@ -1394,7 +1397,7 @@ function pushOptionsOf(args) {
   for (let k = 0; k < args.length; k++) {
     const a = args[k], long = a.startsWith("--");
     if (a === "--" || !a.startsWith("-")) { if (a !== "--") named.push(a); continue; }
-    if (long && startsOne(["tags", "follow-tags", "repo"], a)) return { why: `a push with \`${a}\`` };
+    if (long && startsOne(["tags", "follow-tags", "repo"], a)) return { why: `a push with \`${a}\``, named: [], deleting: false, forced: false };
     deleting ||= long ? startsOne(["delete"], a) : /^-[^-o]*d/u.test(a);
     forced ||= long ? startsOne(["force", "force-with-lease", "force-if-includes"], a) : /^-[^-o]*f/u.test(a);
     if (long ? !a.includes("=") && startsOne(PUSH_VALUED, a) : /^-[A-Za-z0-9]*o$/u.test(a)) k++;
