@@ -62,7 +62,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   named.
 - **The caps:** what a role reads at its start stays within that role's cap, which `scripts/size.mjs` sets (core archive
   164, 169, 171, 179, 181, 182, 187, 191, 201 and 234), checked on every PR here, so a new rule there replaces text
-  rather than adding to it (core archive 134); a file read only when a task calls for it is held by the reviews'
+  rather than adding to it (core archive 134); the core's part of a project builder's start (the core's files its entry
+  files import, the skills' descriptions and the start hook's line) stays within its own mark there (#2265, point 1); a file read only when a task calls for it is held by the reviews'
   "content put where its readers must read past it" (`roles/shared/review-guidelines.md`). What a cap decides, and when one
   may rise: `core-changes/rules.md`, "The size caps keep the rules lean and decide nothing else".
 - **What holds each rule:** a check that fails where it is broken, a staged case, or the scheduled audit
