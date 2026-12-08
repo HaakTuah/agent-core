@@ -888,8 +888,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   plain.push(...["git -c commit.gpgsign=false commit -qm x && git push", "git -c user.name=x commit -qm x && git push", "git commit --message=-e && git push"].map(c => [c, hook(c)]));
   // (a step that commits for itself, or one before a commit that may change what it runs: a checkout where the
   // repository's hooks' folder, or a file its configuration includes, lies in the work tree, or one a branch includes)
-  const steps = ["git merge -q --no-edit f && git push", "git cherry-pick f && git push", "git pull --no-rebase && git push", "git rebase main && git push"];
-  plain.push(...[...steps, "git checkout -q f && git commit -qm x && git push", "git status && git commit -qm x && git push"].map(c => [`${c} (nothing set up)`, hook(c)]));
+  const steps = ["git merge -q --no-edit f && git push", "git cherry-pick f && git push", "git pull --no-rebase && git push", "git rebase main && git push origin claude/x"];
+  plain.push(...[...steps, "git checkout -q f && git commit -qm x && git push origin f","git status && git commit -qm x && git push"].map(c => [`${c} (nothing set up)`, hook(c)]));
   const step = (r, what) => r.status === 2 && r.stderr.startsWith("Not run: the command takes a git step that may commit and pushes") && r.stderr.includes(what);
   // (each step with a hook it runs, and git's steps that make no commit with one of theirs; and with a commit's first
   // hook alone, steps that run none of it go through)
@@ -901,7 +901,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     runsOwn("git stash -k && git push", "post-checkout"), runsOwn("git stash branch b && git push", "post-checkout"),
     runsOwn("git describe --dirty && git push", "post-index-change")].filter(([, r]) => !step(r, "a hook"));
   fs.writeFileSync(path.join(hooks, "pre-commit"), "#!/bin/sh\n", { mode: 0o755 });
-  plain.push(...["git stash && git push", "git reset -q --hard && git push", "git checkout -q main && git push", "git pull -q --rebase && git push", "git add z && git push",
+  plain.push(...["git stash && git push", "git reset -q --hard && git push", "git checkout -q main && git push origin claude/x", "git pull -q --rebase && git push", "git add z && git push",
     "git branch -v && git push", "git tag && git push", "git log -p && git push", "git rev-parse HEAD && git push", "git revert --no-edit HEAD && git push"].map(c => [`${c} (a commit's first hook alone)`, hook(c)]));
   fs.rmSync(path.join(hooks, "pre-commit"));
   // (husky's way: the hooks' folder in the work tree, holding what husky writes; a step that reads or lists goes with
@@ -1025,7 +1025,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     "git -c push.recurseSubmodules=on-demand push", "git -c Submodule.Recurse checkout -q main && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
   set([["push.recurseSubmodules", "on-demand"]], () => { const r = hook("git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git push (submodules pushed)", r]); });
   set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git checkout (submodules followed)", r]); });
-  pass("git log -1 && git push", "a submodule's hook"); pass("git checkout -q main && git push", "a submodule's hook, submodules not followed");
+  pass("git log -1 && git push", "a submodule's hook"); pass("git checkout -q main && git push origin claude/x", "a submodule's hook, submodules not followed");
   fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true });
   // (a submodule whose git folder lies in the work tree, as `.gitmodules` places it, and one whose settings include a file)
   fs.writeFileSync(path.join(dir, ".gitmodules"), "[submodule \"s\"]\n\tpath = s\n\turl = ./s\n");
@@ -2075,7 +2075,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   g("init", "-q", "-b", "claude/x");
   const through = ["git push -u origin claude/x", "git push origin HEAD", "git push -q origin claude/x", "git push origin --delete claude/old", "git push origin :claude/old", "git push",
     "git push --force-with-lease origin claude/x", "git push -o ci.skip origin claude/x", "git status && git log", "git checkout -q main && git push origin claude/x",
-    "git add -A && git commit -qm x && git push", "GIT_TERMINAL_PROMPT=0 git push"].filter(c => guardedPushOf(c, repo) !== null);
+    "git add -A && git commit -qm x && git push", "GIT_TERMINAL_PROMPT=0 git push", "git branch -v && git push", "git stash && git push"].filter(c => guardedPushOf(c, repo) !== null);
   ok(through.length === 0, "a push to a branch of another name, named or the branch at hand, goes through", through.join(" | "));
   const passed = ["git push origin main", "git push origin \"ma\"in", "git push origin HEAD:'main'", "git push origin HEAD:heads/main", "git push origin HEAD:refs/heads/ma\\in",
     "git push origin :main", "git push origin --delete main", "git push origin -d Main", "git push origin --all", "git push origin --branches", "git push origin --mirror", "git push origin claude/x --prune",
@@ -2083,7 +2083,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git -c remote.origin.push=HEAD:main push", "cd .. && git push origin HEAD", "git -C . push origin HEAD", "git push origin  main", "git push origin\tmain", "git push origin +HEAD:Main",
     "git push -o x origin main", "git push -- origin main", "git send-pack origin main", "git status; git push origin main",
     "git checkout -q main && git push", "git switch main; git push origin HEAD", "GIT_DIR=../o/.git git push origin HEAD", "export GIT_WORK_TREE=..; git push",
-    "git config push.default matching && git push", "git -c alias.p='push origin main' push origin HEAD"].filter(c => guardedPushOf(c, repo) === null);
+    "git config push.default matching && git push", "git -c alias.p='push origin main' push origin HEAD", "git branch -m main && git push", "git branch -M main; git push origin HEAD",
+    "git stash branch main && git push"].filter(c => guardedPushOf(c, repo) === null);
   ok(passed.length === 0, "a push that may write or delete a guarded branch, in any spelling, or whose target the hook cannot tell, is refused", passed.join(" | "));
   ok(/no session pushes to either \(floor rule 12; .*git push -u origin <branch>/u.test(guardedPushOf("git push origin main", repo) ?? ""), "the refusal says the rule and the mend");
   g("symbolic-ref", "HEAD", "refs/heads/main");

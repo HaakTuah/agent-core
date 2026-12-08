@@ -1130,11 +1130,7 @@ export function guardedPushOf(text, at) {
   if (!/push|send-pack/u.test(text)) return null;
   let st;
   try { st = scanOf(text); } catch { return null; }
-  // (a step anywhere in the command that may change the folder, git's settings or its variables leaves an unnamed
-  // push's branch and settings untold; one that may change the branch at hand, the branch alone)
-  const steps = st.cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
-  const moved = steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub) || s.words.some(w => /^GIT_/iu.test(w.lit ?? "") && w.lit !== "GIT_TERMINAL_PROMPT=0"));
-  const switched = steps.some(s => BRANCH_SET.has(s.sub));
+  const { moved, switched } = pushStepsOf(st.cmds);
   for (const cmd of st.cmds) {
     const { words } = cmd, p = programOf(words);
     if (p.at < 0 || progName(words[p.at].lit) !== "git") continue;
@@ -1145,6 +1141,16 @@ export function guardedPushOf(text, at) {
     if (why) return `Not run: the command holds a push ${why}, which may write or delete \`main\` or \`agents-stop\`, and no session pushes to either (floor rule 12; tools/claude-auto-mode.md, "The repository's settings allow the routine host calls"). Push a branch of your own by its name, in a command of its own: \`git push -u origin <branch>\`.`;
   }
   return null;
+}
+// (a step anywhere in the command that may change the folder, git's settings or its variables leaves an unnamed push's
+// branch and settings untold, `moved`; one that may change the branch at hand, the branch alone, `switched`: a
+// `git branch` that renames, a `git stash branch`, or any other of BRANCH_SET)
+function pushStepsOf(cmds) {
+  const steps = cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
+  const has = (s, re) => s.words.some(w => re.test(w.lit ?? ""));
+  const moved = steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub) || s.words.some(w => /^GIT_/iu.test(w.lit ?? "") && w.lit !== "GIT_TERMINAL_PROMPT=0"));
+  const switched = steps.some(s => s.sub === "branch" ? has(s, /^(?:-[^-]*[mM]|--move)$/u) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
+  return { moved, switched };
 }
 // (what makes a push's target unsure or guarded, said as the refusal says it; null where every target is a branch of
 // another name)
