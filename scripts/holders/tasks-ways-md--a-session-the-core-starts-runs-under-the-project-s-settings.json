@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/ways.md: A session the core starts runs under the project's settings",
+  "behind": ["#2322"],
+  "number": "correction: rule missing; outcome: fast"
+}
