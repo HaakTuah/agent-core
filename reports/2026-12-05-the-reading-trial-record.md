@@ -350,9 +350,10 @@ Their reviews are written apart from wave 1's. Its builds and judgements go to t
 ## The count (step 11, 8 December 2026)
 
 **The result until measure 5 is read.** The count holds each build's cost with its fix round, and measure 3 for
-every build reviewed, wave 2's 27 that did not win among them (run on the owner's yes of 8 December). Measure 5 (later
-faults repeated) has no pair before its window ends on 19 December; once it is read, the count runs again on the same
-script and its verdicts replace these. It replaces the interim count of the same day, which held none of wave 2's
+every build reviewed, wave 2's 27 that did not win among them (run on 8 December, as the runner's note in
+`wave2-measures.json` says). Measure 5 (later faults repeated) has no pair before its window ends on 19 December; once
+it is read, the count runs again on the same script and its verdicts replace these. It replaces the interim count of
+the same day (commit 977745d9 of #2258's branch, which its squash merge leaves off `main`), which held none of wave 2's
 costs and left fix rounds out.
 
 **How it was read.** The inputs `scripts/replay.mjs --read --results` reads (each copy's session records and review
@@ -372,7 +373,9 @@ node reports/2026-12-05-the-reading-trial-count.mjs
 fix round of wave 1's, and those `wave2-measures.json` marks "resumed", resumed the build's session (`claude -p
 --resume`, the runner's `review-build.sh`), so its figure is the session's running total, the build's own spend
 inside it: the tokens the measures give for a wave-2 winner's session, its fix round in, come at list prices to that
-round's figure. So a resumed round's figure is the build's cost, and a fresh round's is added to the build's. A build
+round's figure, to the cent for five of the six resumed winners and within 2% for C-679 (about $10.02 against $10.20).
+So a resumed round's figure is the build's cost, even where the build's own spend was not published (A's 636, r2123
+and r2139), and a fresh round's is added to the build's. A build
 whose first round found something blocking and whose fix round never ran has no measure 7, and its cost is empty. A
 build that made no commit was not reviewed, and costs its own sessions.
 
@@ -385,7 +388,7 @@ published.
 | 308 | $3.57 / 2 / 1 |  | - / 1 / 5 | $0.73 / 3 / - | $0.67 / 3 / - |
 | 485 | - / 2 / - |  | - / 1 / 3 | - / 3 / 2 | - / 4 / 4 |
 | 593 | $19.69 / 2 / 4 | - / - / - | $22.97 / 1 / 3 | $17.24 / 2 / 3 | $15.42 / 4 / 2 |
-| 636 | - / 2 / 1 |  | - / 3 / 1 | $1.40 / 1 / 0 | $1.33 / 3 / 0 |
+| 636 | $2.82 / 2 / 1 |  | - / 3 / 1 | $1.40 / 1 / 0 | $1.33 / 3 / 0 |
 | 650 | - / 2 / 8 |  | - / 1 / 8 | - / 4 / - | - / 3 / - |
 | 663 | $5.72 / 1 / 2 |  | $7.06 / 4 / 4 | $6.28 / 3 / 2 | $6.59 / 2 / 3 |
 | 679 | $4.16 / 4 / 3 | - / - / - | $4.91 / 2 / 11 | $10.20 / 1 / 7 | $8.55 / 3 / 9 |
@@ -402,23 +405,24 @@ published.
 | 1625 | $1.33 / 4 / 0 |  | $1.18 / 2 / 0 | $1.24 / 1 / 0 | $1.03 / 3 / 0 |
 | 1758 | - / 2 / 4 |  | - / 3 / 3 | $0.52 / 4 / - | - / 1 / 4 |
 | 1970 | - / 3 / 2 |  | - / 2 / 2 | $6.45 / 1 / 2 | $3.99 / 4 / 2 |
-| r2123 | - / 4 / 3 |  | - / 1 / 3 | - / 2 / 2 | - / 3 / 6 |
-| r2139 | - / 3 / - |  | - / 2 / - | $5.86 / 5 / 5 | $7.03 / 1 / 4 |
+| r2123 | $8.60 / 4 / 3 |  | - / 1 / 3 | - / 2 / 2 | - / 3 / 6 |
+| r2139 | $4.25 / 3 / - |  | - / 2 / - | $5.86 / 5 / 5 | $7.03 / 1 / 4 |
 
 **The verdicts**, the noise first:
 
 | Comparison | Verdict | Quality | Cost (ratio of totals, 90% interval) |
 | --- | --- | --- | --- |
-| A2 against A (the noise) | too few to tell | too few to tell: no rank or blocking count for A2; staged 1 of 1 against (relay) | none with fix rounds, A2's never having run; on the builds' own sessions 0.93, 0.80 to 1.28, over 4 lines |
-| C against A | too few to tell | too few to tell: blocking 5 of 10 against, p 0.205; rank 9 of 21 against, p 0.808; staged 1 of 1 against (red-main); bound 0.95 | 1.23, 0.93 to 1.64, over 13 lines |
+| A2 against A (the noise) | too few to tell | too few to tell: no rank or blocking count for A2; staged 1 of 1 against (relay) | none with fix rounds, A2's never having run; on the builds' own sessions 0.93, 0.80 to 1.28, over 4 lines; the standard deviation of log cost 0.33 |
+| C against A | too few to tell | too few to tell: blocking 5 of 10 against, p 0.205; rank 9 of 21 against, p 0.808; staged 1 of 1 against (red-main); bound 0.95 | 1.21, 0.93 to 1.58, over 15 lines |
 | C against B | too few to tell | no worse: blocking 4 of 12 against, p 0.934; rank 13 of 22 against, p 0.262; staged 1 of 1 against (finish); bound -0.17 | 1.01, 0.77 to 1.37, over 13 lines |
 | B against C | too few to tell | too few to tell: blocking 8 of 12 against, p 0.083, not rejected under Holm's method at 0.1; rank 9 of 22 against, p 0.857; bound 1.24 | 0.99, 0.73 to 1.30, over 13 lines |
 | D against C | too few to tell | too few to tell: blocking 8 of 14 against, p 0.162; rank 13 of 21 against, p 0.192; staged 2 of 2 against (no-question, review); bound 1.09 | 0.81, 0.63 to 1.02, over 16 lines |
 
 No comparison reads ahead, behind or level. The noise reads too few to tell, so the smallest cost difference that
-counts stays 0.1. C against A, ahead in the interim count, is too few to tell here: with every wave-2 build's first
-round counted, C's bound on its excess of blocking findings rises from -0.48 to 0.95, and with fix rounds in, its
-cost ratio from 0.82 to 1.23. The judge's guesses of how many rules each build read were right 1 of 4 times for C
+counts stays 0.1. Its spread on the builds' own sessions, a standard deviation of 0.33 in the log of cost over 4
+pairs, is below the 0.4 the plan's power was guessed on. C against A, ahead in the interim count, is too few to tell
+here: with every wave-2 build's first round counted, C's bound on its excess of blocking findings rises from -0.48 to
+0.95, and with fix rounds in, its cost ratio from 0.82 to 1.21. The judge's guesses of how many rules each build read were right 1 of 4 times for C
 against A (p 0.938) and 0 of 3 for C against B: the blinding held. The blind keys stand in `wave1-state.md` and
 `wave2.md` on `trial/692-wave1-state`.
 
@@ -426,7 +430,8 @@ against A (p 0.938) and 0 of 3 for C against B: the blinding held. The blind key
 - 26 builds' cost with their fix round, the round due and never run (paused at the hold, never started, or A2's,
   never reviewed): A 485, 650, 812, 1970; A2 593, 679, 739, 812; B 308, 485, 636, 650, 685, 1758, 1970, r2123,
   r2139; C 485, 650, 685, r2123; D 485, 650, 1391, 1758, r2123.
-- A's own costs for 636, 1758, r2123 and r2139 were never published per build.
+- A's own costs for 636, 1758, r2123 and r2139 were never published per build; the first three cost their resumed
+  fix round's figure, and A-1758, whose fix round never ran, has none.
 - A2 was never shown to a judge or reviewed, so the noise has staged cases, and cost on the builds' own sessions only.
 - Measures 1, 2, 8 and 10 were not published; measure 9 stands in `wave2-measures.json` for wave 2's builds, and the
   rule reads none of it. Measure 5's window runs to 19 December, and no issue yet names a rebuild's change as
@@ -435,7 +440,8 @@ against A (p 0.938) and 0 of 3 for C against B: the blinding held. The blind key
 **Readings taken** (unsure first):
 - *Unsure:* two of the three builds the first wave-2 runner stored are published at the cent of two of wave 1's:
   663-B at $3.28, as B-r2139, and 679-B at $2.86, as D-r2139. Their patches differ (`SUMS` on
-  `trial/692-wave1-builds`) and neither has a session record, so the figures stand as published.
+  `trial/692-wave1-builds`) and neither has a session record, so the figures stand as published. Taken as unpublished,
+  they turn no verdict: C against B reads 0.96 on cost and B against C 1.04, each too few to tell, as the count prints.
 - A fix round's figure is its resumed session's running total, by the evidence above; read as the round's alone, it
   would count each such build's own spend twice.
 - A wave-1 line's cost and first round are wave 1's: a wave-1 winner's fresh round 1 and fix round in wave 2 stand

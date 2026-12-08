@@ -8,15 +8,16 @@
 // builder-notes.md. It hands them as rows to `decide()` of scripts/replay-decide.mjs, the plan's rule as merged.
 // A build's cost is measure 7's: its own sessions and its fix round. A fix round that resumed the build's session
 // (every one of wave 1's, and those wave 2 marks "resumed") reports the session's running total, the build's own spend
-// in it, so it is the cost; a fresh one is added to the build's. A figure not published is no row's: a row's measure
-// is null there, never taken as nought, and so is the cost of a build whose fix round was due and never ran.
+// in it, so it is the cost, even where the build's own spend was not published; a fresh one is added to the build's. A
+// figure not published is no row's: a row's measure is null there, never taken as nought, and so is the cost of a
+// build whose fix round was due and never ran.
 //
 //   git fetch origin trial/692-wave1-state
 //   node reports/2026-12-05-the-reading-trial-count.mjs [--state <commit>]
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { decide, linesOf, noiseOf } from "../scripts/replay-decide.mjs";
+import { COMPARISONS, compare, comparisonLines, decide, linesOf, noiseOf } from "../scripts/replay-decide.mjs";
 import { NOISE, SETUPS } from "../scripts/replay-record.mjs";
 
 /** The state's commit every figure here was read at: `trial/692-wave1-state` once wave2-measures.json held measure 3
@@ -44,13 +45,13 @@ const tableRows = text => text.split("\n").filter(l => l.startsWith("|") && !/^\
 export const fixOf = cell => { const m = cell.match(/^([\d.]+) \(/u); return m ? Number(m[1]) : null; };
 
 /** A build's cost with its fix round (measure 7), from its own sessions' `own` and the round: none ran where nothing
- *  blocked (`blocking` 0), so `own`; a resumed round's figure is the session's running total, never below `own`; a fresh
- *  round's is added; null where `own` is, or where a round was due (blocking unread or above 0) and none is recorded. */
+ *  blocked (`blocking` 0), so `own`; a resumed round's figure is the session's running total, so the cost whether `own`
+ *  was published or not, and never below it; a fresh round's is added to `own`; null where a figure it needs is, or
+ *  where a round was due (blocking unread or above 0) and none is recorded. */
 export function withFix(own, blocking, fix) {
-  if (own === null) return null;
   if (!fix) return blocking === 0 ? own : null;
-  if (fix.session === "fresh") return own + fix.cost;
-  if (fix.cost < own) throw new Error(`a resumed fix round's total $${fix.cost} below its build's $${own}`);
+  if (fix.session === "fresh") return own === null ? null : own + fix.cost;
+  if (own !== null && fix.cost < own) throw new Error(`a resumed fix round's total $${fix.cost} below its build's $${own}`);
   return fix.cost;
 }
 
@@ -128,9 +129,20 @@ export function gapsOf(builds) {
 
 /** The noise on the builds' own sessions, fix rounds out on both sides, since A2's never ran: one line. */
 export function ownNoiseOf(builds, staged) {
-  const { comparison: c } = noiseOf(linesOf(Object.values(builds).map(b => ({ ...b, cost: b.own }))), staged), r = c.ratio;
-  return `On the builds' own sessions, fix rounds out on both sides, ${NOISE} against A reads ${c.cost} on cost over ${c.costs} pairs: the ratio of totals ${r ? `${r.estimate.toFixed(2)}, its 90% interval ${r.low.toFixed(2)} to ${r.high.toFixed(2)}` : "-"}.`;
+  const noise = noiseOf(linesOf(Object.values(builds).map(b => ({ ...b, cost: b.own }))), staged), c = noise.comparison, r = c.ratio;
+  return `On the builds' own sessions, fix rounds out on both sides, ${NOISE} against A reads ${c.cost} on cost over ${c.costs} pairs: the ratio of totals ${r ? `${r.estimate.toFixed(2)}, its 90% interval ${r.low.toFixed(2)} to ${r.high.toFixed(2)}` : "-"}; the standard deviation of log(cost ${NOISE}/A) ${noise.logCost === null ? "-" : noise.logCost.toFixed(2)}, against the plan's guess of 0.4.`;
 }
+
+/** The comparisons again with the cost of each build in `doubtful` ("<line> <setup>") taken as unpublished, to show
+ *  whether a doubtful figure turns a verdict: each comparison's lines, at the cost difference the noise leaves. */
+export function withoutOf(builds, staged, doubtful) {
+  const rows = Object.entries(builds).map(([key, b]) => doubtful.includes(key) ? { ...b, cost: null } : b), lines = linesOf(rows);
+  const { cost } = noiseOf(lines, staged);
+  return COMPARISONS.flatMap(([x, y]) => comparisonLines(compare(lines, staged, x, y, cost)));
+}
+
+/** The two stored costs that equal another build's to the cent (the record's "Readings taken"). */
+export const DOUBTFUL = ["663 B", "679 B"];
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const i = process.argv.indexOf("--state"), state = i > 0 ? process.argv[i + 1] : STATE;
@@ -141,5 +153,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`Read from trial/692-wave1-state at ${state} and the record: ${Object.keys(builds).length} builds, ${Object.keys(staged).length} staged cases. Each cell: cost with the fix round / the judge's rank / measure 3's first-round blocking findings, "-" where none was published.\n`);
   console.log([...tableOf(builds), "", ...decide(Object.values(builds), staged), "", ownNoiseOf(builds, staged), "",
     "Costs with no fix round recorded where one was due (the build's own sessions published, its measure 7 not):", "",
-    ...gapsOf(builds).map(g => `- ${g}`)].join("\n"));
+    ...gapsOf(builds).map(g => `- ${g}`), "",
+    `With the costs of ${DOUBTFUL.map(k => k.split(" ").reverse().join("-")).join(" and ")} taken as unpublished:`, "",
+    ...withoutOf(builds, staged, DOUBTFUL)].join("\n"));
 }
