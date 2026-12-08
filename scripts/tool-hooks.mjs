@@ -52,7 +52,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { domainToASCII, fileURLToPath } from "node:url";
 
 // The owner's file of personal terms: one term a line, blanks around it and a Windows line end not part of it.
 export const TERMS = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "agent-core", "personal-terms");
@@ -567,9 +567,10 @@ function redirOf(st, cmd, op) {
   const bare = op.replace(/^(?:\d+|\{\w+\})/u, ""), at = st.s[st.i] ?? "\n";
   if (META.has(at) && !opening(st.s, st.i)) return unsureAt(st, "a redirection with no target");
   const to = wordOf(st);
-  cmd.redirs.push({ op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") });
+  const redir = { op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") };
+  cmd.redirs.push(redir);
   if (/^(?:<|<<|<<-|<<<|<>|<&)$/u.test(bare) && !/^[1-9]/u.test(op)) cmd.fed = true;
-  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-" });
+  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-", redir });
 }
 // (each here-document a line opened, its body to the line its delimiter alone stands on; one whose delimiter is
 // unquoted is read for substitutions)
@@ -578,7 +579,7 @@ function heredocsAt(st) {
     if (doc.delim === null) return unsureAt(st, "a here-document's delimiter the shell builds");
     const end = docEnd(st, doc);
     if (end < 0) return unsureAt(st, "a here-document that never ends");
-    if (!doc.quoted) { const inner = { ...st, s: st.s.slice(0, end), docs: [] }; dqBody(inner, null); st.unsure ??= inner.unsure; }
+    if (!doc.quoted) { const inner = { ...st, s: st.s.slice(0, end), docs: [] }; dqBody(inner, null); st.unsure ??= inner.unsure; doc.redir.body = st.s.slice(st.i, end); }
     const nl = st.s.indexOf("\n", end);
     st.i = nl < 0 ? st.s.length : nl + 1;
   }
@@ -855,10 +856,14 @@ const builtApi = (call, w, ended) => {
 };
 const HOSTED = "a `gh api` call that makes a commit on the host from contents no commit here holds, which the hook never reads (commit them here and push them instead)";
 const HOST_ROUTE = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)\/(?:contents(?:\/|$|\?)|git\/(?:blobs|trees|commits|tags)(?:\/|$|\?))/iu;
-const routeOf = x => {
+// (a text with its percent-escapes read, four layers at most)
+const unescaped = x => {
   let r = x;
   for (let n = 0; n < 4 && /%[\da-f]{2}/iu.test(r); n++) try { r = decodeURIComponent(r); } catch { break; }
-  r = r.replace(/^[a-z][\w+.-]*:\/\/[^/]*/iu, "").replace(/^(?:[\w-]+\.)*github\.com(?::\d+)?(?=\/)/iu, "").replace(/[#?][^]*$/u, "");
+  return r;
+};
+const routeOf = x => {
+  const r = unescaped(x).replace(/^[a-z][\w+.-]*:\/\/[^/]*/iu, "").replace(/^(?:[\w-]+\.)*github\.com(?::\d+)?(?=\/)/iu, "").replace(/[#?][^]*$/u, "");
   return r.split("/").filter(s => s !== "" && s !== ".").join("/").replace(/^api\/(?:v3\/)?/iu, "");
 };
 const callWrites = call => call.method !== undefined ? !/^get$/iu.test(call.method) : call.fields.length > 0 || call.input;
@@ -1018,20 +1023,176 @@ const routeCommits = (rest, kept, route, roles = apiRoles(rest), read = routeOf(
 const SPLIT_WORD = "a word the shell may split";
 const HOST_RUN_MEND = "Run the gh call in a command of its own, its words written out, not in another program's text.";
 const BUILT_MEND = "Run the command the shell builds in a command of its own, and the push, the commit or the write to the host in another, with literal words.";
+// (the host is reached through one entry the hook reads: gh's `api` for its API, git for a push. Where a command names
+// the host's address (the API's, its uploads', or the service a push talks to), read as the shell may read it, its
+// escapes, quotes and braces read, each of its steps must be such an entry or a program that only prints, reads, tests
+// or searches and sets nothing (HOST_READERS), each by a name the shell cannot take from elsewhere: a bare name, or a path
+// in the system's own folders, with no variable given in the command but those namesGiven takes as plain. An
+// address whose host the shell builds after a scheme is given to no other program. A program that runs text the hook
+// does not read, in a command naming that address, is refused too. A server's API path counts as the host's only in an
+// address, after a host that is not the machine's own: a folder or a local service of that path is none. Not read, as a
+// file's contents are not: an address a program in the command builds or prints, from its own words or a script given
+// inline; one the shell builds from pieces with no scheme written before them (a scheme held in a variable's value,
+// or a variable the command inherits, among them); and a program or a git setting an
+// earlier command wrote to a file or a folder)
+const HOST_ADDRESS = /(?<![\w-])(?:api|uploads)\.github\.com(?![\w-])|git-receive-pack|(?:\/\/(?:[^\s/@]*@)?(?!(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1\])(?![\w.-]))[\w.-]+|(?<![\w./:-])(?!localhost\.?(?![\w-]))(?:[\w-]+\.)+[\w-]+)(?::\d+)?\/api\/(?:v3|graphql|uploads)(?![\w-])/iu;
+const namesHost = x => HOST_ADDRESS.test(x) || HOST_ADDRESS.test(unescaped(x));
+const HOST_ENTRY = "the host's address given to a program other than gh's `api` or git, whose call the hook does not read";
+const HOST_ENTRY_MEND = "Reach the host's API through `gh api`, its words written out, and push with git; give the host's address to no other program.";
+const HOST_BUILT = "an address whose host the shell builds, given to a program other than gh's `api` or git";
+const HOST_BUILT_MEND = "Write the address out in full; reach the host's API through `gh api` and push with git.";
+// (the programs that only print, read, test or search, and the words that make one of them write, set or run. PLAIN
+// with the searches: the hook's other lists of readers serve its reading of what a command writes, and hold programs
+// that may reach the network)
+const HOST_READERS = new Set([...PLAIN, "rg", "find", "sort", "cut", "tr", "nl", "tac", "basename", "dirname"]);
+const HOST_READER_SETS = new Map([["printf", /^-v/u], ["sort", /^-[^-]*o|^--c?o/u], ["rg", /^--(?:pre|hostname-bin)(?:=|$)/u], ["test", /^-[vR]$/u], ["[", /^-[vR]$/u],
+  ["find", /^-(?:exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)$/u]]);
+const SYSTEM_BIN = /^\/(?:usr\/(?:local\/)?)?s?bin\/[^/]+$|^\/opt\/homebrew\/bin\/[^/]+$/u;
+// (whether a command gives a variable a step may take to choose what it runs or loads: any it sets, names after a
+// word that sets or reads names, or loops on, but a shell's own (lower case, no proxy's) and those that set only the
+// language, the time or the terminal)
+const PLAIN_GIVEN = /^(?:(?![a-z]+_proxy$)[a-z_][a-z\d_]*|LANG|LANGUAGE|LC_[A-Z]+|TZ|NO_COLOR|TERM|COLUMNS|CI)$/u;
+const SETS_NAMES = /\b(?:read|printf|mapfile|readarray|declare|typeset|export|local|readonly|getopts|for|let|unset)\b([^;&|\n]*)/gu;
+const namesGiven = read => [...read.matchAll(/(?<![\w$])([A-Za-z_]\w*)(?:\[[^\]]*\])?[+:]?=/gu)].some(m => !PLAIN_GIVEN.test(m[1]))
+  || [...read.matchAll(SETS_NAMES)].some(m => [...m[1].matchAll(/(?<![\w$/])([A-Z_][A-Z\d_]*)(?![\w/])/gu)].some(n => !PLAIN_GIVEN.test(n[1])));
+// (git's commands that may stand beside the host's address, and its words that make one of them run a command)
+const HOST_GIT = new Set([...PLAIN_SUBS, "clone", "remote"].filter(s => s !== "rebase"));
+const BRACE = /(?<!\$)\{([^{}]*(?:,|\.\.)[^{}]*)\}/u, BRACE_MOST = 256;
+// (a brace's parts: its list, or its range of numbers or of letters; null past BRACE_MOST)
+function braceParts(inner) {
+  if (inner.includes(",")) return inner.split(",");
+  const m = /^(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.-?\d+)?$/u.exec(inner);
+  if (m === null) return [inner];
+  const [a, b] = [m[1], m[2]].map(v => /\d/u.test(v) ? Number(v) : v.charCodeAt(0)), n = Math.abs(b - a) + 1;
+  if (n > BRACE_MOST) return null;
+  const num = /\d/u.test(m[1]);
+  return Array.from({ length: n }, (v, k) => { const c = a + (b < a ? -k : k); return num ? String(c) : String.fromCharCode(c); });
+}
+// (the words brace expansion may make of a word; null past BRACE_MOST of them)
+function bracedOf(word) {
+  const out = [], todo = [word];
+  while (todo.length) {
+    const t = todo.pop(), m = BRACE.exec(t);
+    if (m === null) { out.push(t); continue; }
+    const parts = braceParts(m[1]);
+    if (parts === null || out.length + todo.length + parts.length > BRACE_MOST) return null;
+    for (const p of parts) todo.push(t.slice(0, m.index) + p + t.slice(m.index + m[0].length));
+  }
+  return out;
+}
+// (whether a part of a path, as a pattern the shell matches to names, may name the host: one that holds a pattern's
+// sign and at least GLOB_LEAST of the host's own characters)
+const GLOB_HOSTS = ["api.github.com", "uploads.github.com", "git-receive-pack"], GLOB_LEAST = 8;
+const globHost = part => {
+  if (!/[?*[]/u.test(part) || part.replace(/[?*[\]]/gu, "").length < GLOB_LEAST) return false;
+  const tokens = part.toLowerCase().match(/\[!?\]?[^\]]*\]|[^]/gu);
+  try { return GLOB_HOSTS.some(h => globWhole(tokens, h)); } catch { return true; }
+};
+// (whether a pattern's tokens match a whole name, the last `*` taken back alone, so the work is bounded by their sizes)
+function globWhole(tokens, name) {
+  let i = 0, j = 0, star = -1, mark = 0;
+  const one = (t, c) => t === "?" || (t.length > 1 ? new RegExp(t.replace(/^\[!/u, "[^"), "iu").test(c) : t === c);
+  while (j < name.length) {
+    if (tokens[i] === "*") { star = i++; mark = j; } else if (i < tokens.length && one(tokens[i], name[j])) { i++; j++; } else if (star >= 0) { i = star + 1; j = ++mark; } else return false;
+  }
+  while (tokens[i] === "*") i++;
+  return i === tokens.length;
+}
+// (whether a word whose braces expand past BRACE_MOST may still hold the host's name: the name's characters in order
+// among the word's, a range standing for what it makes, a `*` for anything)
+const BRACE_HOSTS = [...GLOB_HOSTS, "/api/"];
+function bracesMayName(word) {
+  const w = plainHost(word).toLowerCase().replace(/\{-?\d+\.\.-?\d+(?:\.\.-?\d+)?\}/gu, "#").replace(/\{[a-z]\.\.[a-z](?:\.\.-?\d+)?\}/gu, "?");
+  return BRACE_HOSTS.some(h => {
+    let k = 0;
+    for (const c of w) {
+      if (c === "*") return true;
+      if (c === "#") while (/[\d-]/u.test(h[k] ?? "")) k++;
+      else if (k < h.length && (c === h[k] || c === "?")) k++;
+    }
+    return k === h.length;
+  });
+}
+// (whether a command names the host's address, as written or as the shell may read it, a word's braces expanded and
+// its patterns matched)
+function hostNamed(text, cmds) {
+  const read = heard(text);
+  if (namesHost(text) || namesHost(read) || namesHost(read.replace(/[{}[\]]/gu, "")) || namesHost(plainHost(read)) || namesHost(plainHost(unescaped(read)))) return true;
+  return cmds.some(c => c.words.some(w => {
+    const word = heard(w.raw ?? "");
+    return BRACE.test(word) && (bracedOf(word)?.some(namesHost) ?? bracesMayName(word)) || word.split("/").some(globHost);
+  }));
+}
+// (the name a step's program word gives where the shell cannot take it from elsewhere, else "")
+const trustedName = (w, pathSet) => !pathSet && w?.lit && (!/[\\/]/u.test(w.lit) || SYSTEM_BIN.test(w.lit)) ? progName(w.lit) : "";
+// (whether a step may stand in a command naming the host's address: gh's `api`, git, or a reader that sets nothing;
+// where `xargs` runs one, the program it runs)
+function hostSafe(words, pathSet) {
+  const p = programOf(words);
+  if (p.unread || p.runs) return false;
+  if (p.at < 0) return words.every(leading);
+  if (words.some(w => /\$\{[^}]*=/u.test(w.raw ?? "")) || wrapperMoved(words.slice(0, p.at), pathSet)) return false;
+  const name = trustedName(words[p.at], pathSet), args = words.slice(p.at + 1);
+  if (name === "xargs") { const run = xargsRun(words, p.at); return run !== null && hostSafe(run, pathSet); }
+  const own = HOST_STEPS.get(name);
+  if (own) return own(words, p.at);
+  const sets = HOST_READER_SETS.get(name);
+  return HOST_READERS.has(name) && !(sets && args.some(w => optionBuilt(w) || w.lit !== null && sets.test(w.lit)));
+}
+// (whether a wrapper before a step's program is named where the shell may take it from elsewhere)
+const wrapperMoved = (before, pathSet) => before.some(w => !leading(w) && w.lit !== null && WRAPPERS.has(progName(w.lit)) && !trustedName(w, pathSet));
+// (a word the shell builds that a program may take as an option)
+const optionBuilt = w => w.lit === null && !/^[^-]/u.test(w.pre);
+// (a word of git's, after its command word, that may make it run a command: one the shell builds as an option, one the
+// push reading's gitRuns takes, or clone's own setting or template, any start of its long name, as git takes it)
+const hostGitRuns = (words, lits, i, sub) => {
+  const w = words[i], long = /^--([\w-]+)(?:=|$)/u.exec(w.lit ?? "");
+  return optionBuilt(w) || gitRuns(lits, i, sub)
+    || sub === "clone" && (/^-[^-]*c/u.test(w.lit ?? "") || long !== null && ["template", "config"].some(o => o.startsWith(long[1])));
+};
+// (git given no setting and no folder of its programs, either of which may run a command, and one of HOST_GIT given no
+// word that makes it run one; gh's `api`; uniq given one file at most, since it writes a second)
+const HOST_STEPS = new Map([["git", (words, at) => {
+  const g = gitOf(words, at);
+  if (g.unread || !HOST_GIT.has(g.sub) || words.slice(at + 1, g.from).some(w => /^-c|^--config-env|^--exec-path/u.test(w.lit ?? ""))) return false;
+  const lits = words.map(x => x.lit ?? "");
+  return !words.some((w, i) => i > g.from && hostGitRuns(words, lits, i, g.sub));
+}], ["gh", (words, at) => words[at + 1]?.lit === "api"], ["uniq", (words, at) => words.slice(at + 1).filter(w => !/^-./u.test(w.lit ?? w.pre)).length < 2]]);
+// (a text as a client may read a host's name in it: each run of it that holds other than ASCII read as a name is, its
+// wide forms, other full stops and characters a name ignores made plain)
+const plainHost = x => x.replace(/[^\s/:@?#"'`<>\\]+/gu, t => /[^\x00-\x7f]/u.test(t) ? domainToASCII(t) || t : t);
+// (the host's entry: a command naming its address holds only steps hostSafe takes, and one where the shell builds an
+// address's host after a scheme holds no other step)
+// (a word or an unquoted here-document's body where the shell builds a host after a scheme)
+const SCHEMED = /:\/\/(?:[^\s/@]*@)?[^\s/:@]*[$`]/u, schemeBuilt = w => w.lit === null && SCHEMED.test(heard(w.raw ?? ""));
+function hostRead(text, cmds, found) {
+  const named = hostNamed(text, cmds), read = heard(text), schemed = cmds.some(c => c.words.some(schemeBuilt) || c.redirs.some(r => schemeBuilt(r.to) || SCHEMED.test(r.body ?? "")));
+  if (!named && !schemed) return named;
+  const pathSet = namesGiven(read);
+  if (cmds.some(cmd => !hostSafe(cmd.words, pathSet))) found.unread.push({ kind: "self", why: named ? HOST_ENTRY : HOST_BUILT, mend: named ? HOST_ENTRY_MEND : HOST_BUILT_MEND });
+  return named;
+}
 export function unreadOf(text) {
   const st = scanOf(text), found = { unread: [], hosted: false, gh: false };
-  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(text);
   if (st.unsure !== null) found.unread.push({ kind: "text", why: st.unsure });
   const written = writtenOf(st.cmds);
-  for (const cmd of st.cmds) stepRead(cmd, found, written);
-  const why = found.unread.find(u => u.kind === "self") ?? found.unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host))
-    ?? found.unread.find(u => push || (u.kind === "runs" && RUN_HOST.test(u.text ?? text)));
-  if (why) return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : HOST_RUN_MEND, hosted: false };
+  for (const cmd of st.cmds) programRead(cmd, programOf(cmd.words), found, written);
+  const named = hostRead(text, st.cmds, found);
+  const refused = refusedOf(found.unread, text, named);
+  if (refused) return refused;
   if (found.hosted) return { why: "hosted", hosted: true };
   return null;
 }
-function stepRead(cmd, found, written) {
-  const { words } = cmd, p = programOf(words);
+// (which unread finding refuses the command, by its kind and the words the command holds, and its mend)
+function refusedOf(unread, text, address) {
+  const push = SEND_WORDS.test(text), host = HOST_WORDS.test(text);
+  const why = unread.find(u => u.kind === "self") ?? unread.find(u => (u.kind === "text" || u.kind === "word") && (push || host || address))
+    ?? unread.find(u => push || (u.kind === "runs" && (address || RUN_HOST.test(u.text ?? text))));
+  if (!why) return null;
+  return { why: why.why, mend: push || why.kind !== "runs" ? why.mend : address ? HOST_ENTRY_MEND : HOST_RUN_MEND, hosted: false };
+}
+function programRead(cmd, p, found, written) {
+  const { words } = cmd;
   if (p.unread) return found.unread.push({ kind: "word", why: p.unread });
   if (p.runs) return found.unread.push({ kind: "runs", why: p.runs });
   if (p.at < 0) return;
@@ -1052,14 +1213,23 @@ function stepRead(cmd, found, written) {
 // with a replace string, in each word that holds it; a git it runs, save one that only stages or reads, as one whose
 // words the shell builds)
 const FED_WORD = { lit: null, pre: "", bare: "", raw: "", split: true, quoted: false, built: true };
-function xargsRead(cmd, at, found, written) {
-  const { words } = cmd, opts = xargsOpts(words, at + 1);
-  if (opts.unread) return found.unread.push({ kind: "runs", why: "`xargs` given an option the shell builds" });
-  if (opts.at >= words.length) return;
+// (the words of the program `xargs` runs, the words it feeds among them; none where it runs none; null where the
+// shell builds an option of its)
+function xargsRun(words, at) {
+  const opts = xargsOpts(words, at + 1);
+  if (opts.unread) return null;
+  if (opts.at >= words.length) return [];
   const swap = opts.replace, given = words.slice(opts.at).map(w => swap !== null && (w.lit === null || w.lit.includes(swap)) ? FED_WORD : w);
-  const run = [...given, ...(swap === null ? [FED_WORD] : [])], p = programOf(run);
-  if (progName(run[p.at]?.lit ?? "") === "git" && !READ_GIT.has(gitOf(run, p.at).sub)) found.unread.push({ kind: "word", why: "a git that `xargs` gives its words" });
-  stepRead({ ...cmd, words: run }, found, written);
+  return [...given, ...(swap === null ? [FED_WORD] : [])];
+}
+function xargsRead(cmd, at, found, written) {
+  const run = xargsRun(cmd.words, at);
+  if (run === null) return found.unread.push({ kind: "runs", why: "`xargs` given an option the shell builds" });
+  if (!run.length) return;
+  const p = programOf(run), fedTo = progName(run[p.at]?.lit ?? "");
+  if (fedTo === "git") { if (!READ_GIT.has(gitOf(run, p.at).sub)) found.unread.push({ kind: "word", why: "a git that `xargs` gives its words" }); }
+  else if (fedTo !== "gh" && !HOST_READERS.has(fedTo)) found.unread.push({ kind: "word", why: "a program `xargs` gives words the hook does not read", mend: "Give the program its words written out, not through `xargs`, in a command of its own." });
+  programRead({ ...cmd, words: run }, p, found, written);
 }
 // (where xargs's options end, and the replace string one names: `-I`, `-J`, `-i` or `--replace`, `{}` where none is
 // written)
@@ -1102,8 +1272,11 @@ function ghRead(words, at, found) {
   const sub = words[at + 1];
   if (sub === undefined) return;
   if (sub.lit === null) return found.unread.push({ kind: "self", why: "gh's command word, which the shell builds" });
+  if (sub.lit === "alias" && /^(?:set|import)$/u.test(words[at + 2]?.lit ?? "")) return found.unread.push({ kind: "self", why: "a gh alias, whose command the hook does not read", mend: "Run the command the alias would hold in a command of its own, with literal words." });
   if (sub.lit === "repo" && words[at + 2]?.lit === "create" && words.some(w => /^--push(?:=|$)/u.test(w.lit ?? w.pre))) { found.hosted = true; return; }
-  if (sub.lit !== "api") return;
+  if (sub.lit === "api") ghApiRead(words, at, found);
+}
+function ghApiRead(words, at, found) {
   const call = apiOf(words.slice(at + 2));
   if (call.unread) return found.unread.push({ kind: "self", why: `a gh api call holding ${call.unread}`, mend: call.unread === SPLIT_WORD ? "Quote the substitution or the variable (\"$(…)\"), so the shell keeps it one word." : "Write gh's options literally." });
   if (call.routeUnread && callWrites(call)) return found.unread.push({ kind: "self", why: "a gh api call that may write, whose route the shell builds", mend: "Write the route literally, its number typed out (`repos/o/r/issues/12/comments`)." });
@@ -3394,7 +3567,7 @@ const unreadText = command => {
     return "Not run: the hook could not read the command to its end, so what it commits or sends could go unread (floor rules 1 and 11). Run it in shorter commands, with literal words.";
   }
   if (unread?.hosted) return `Not run: the command holds ${HOSTED} (floor rules 1 and 11).`;
-  return unread && `Not run: the command pushes, commits or writes to the host, and holds ${unread.why}, which the hook cannot read in full, so what it sends could go unread (floor rules 1 and 11). ${unread.mend ?? "Run the push, the commit or the write to the host in a command of its own, with literal words."}`;
+  return unread && `Not run: the command may push, commit or reach the host, and holds ${unread.why}, which the hook cannot read in full, so what it sends could go unread (floor rules 1 and 11). ${unread.mend ?? "Run the push, the commit or the write to the host in a command of its own, with literal words."}`;
 };
 // (what is refused once the commit's own readings let the command through: a run before the push, then the class rule)
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
