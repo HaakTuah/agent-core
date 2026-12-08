@@ -98,21 +98,26 @@ export function faults(src, wanted = () => true) {
   return out;
 }
 
-// The files and lines named on the command line: a Map of file to a function of a line number, or null for every
+// The parts named on the command line, the arguments split at their commas, each <file>[:<first>-<last>]: { part, file,
+// first, last }, a part with no lines naming every line. This and stryker.mjs read them by it alone.
+export const partsOf = args => args.flatMap(a => a.split(",")).filter(Boolean).map(part => {
+  const m = /^(.+?)(?::(\d+)-(\d+))?$/u.exec(part);
+  return { part, file: m[1], first: Number(m[2] ?? 1), last: Number(m[3] ?? Infinity) };
+});
+
+// The files and lines named on the command line: a Map of file to a function of a line number; with none named, every
 // line of every file of the code. A file of a language the shape check knows that this tool puts no fault into (OTHER's
 // endings, which strength.mjs names to it beside the rest: #2280) is passed over; passedOver names those.
-const fileOf = part => /^(.+?)(?::\d+-\d+)?$/u.exec(part)[1], partsOf = args => args.flatMap(a => a.split(",")).filter(Boolean);
 const elsewhere = f => OTHER.includes(path.posix.extname(f));
-export const passedOver = args => [...new Set(partsOf(args).map(fileOf).filter(elsewhere))];
+export const passedOver = args => [...new Set(partsOf(args).map(p => p.file).filter(elsewhere))];
 export function wantedOf(args, code) {
   if (!args.length) return new Map(code.map(f => [f, () => true]));
   const out = new Map();
-  for (const part of partsOf(args)) {
-    const m = /^(.+?)(?::(\d+)-(\d+))?$/u.exec(part);
-    if (elsewhere(m[1])) continue;
-    if (!code.includes(m[1])) refuse(`${m[1]} is no file of the code the shape check's config reads`, "name a file of its \"code\" that is no test, with its lines as <file>:<first>-<last>");
-    const was = out.get(m[1]) ?? (() => false), first = Number(m[2] ?? 1), last = Number(m[3] ?? Infinity);
-    out.set(m[1], line => was(line) || (line >= first && line <= last));
+  for (const { file, first, last } of partsOf(args)) {
+    if (elsewhere(file)) continue;
+    if (!code.includes(file)) refuse(`${file} is no file of the code the shape check's config reads`, "name a file of its \"code\" that is no test, with its lines as <file>:<first>-<last>");
+    const was = out.get(file) ?? (() => false);
+    out.set(file, line => was(line) || (line >= first && line <= last));
   }
   return out;
 }
@@ -333,14 +338,25 @@ export function projectOf() {
   return { config, texts, tests, code, testTexts: Object.fromEntries([...tests].filter(t => t in texts).map(t => [t, texts[t]])) };
 }
 
+// The files named that this tool passes over, named; where no file named is left, the report written with none and
+// true returned, so that nothing more is done.
+function noneLeft(named, wanted, texts, out) {
+  const passed = passedOver(named);
+  if (passed.length) console.log(`left out, of languages this tool puts no fault into: ${passed.join(", ")}`);
+  if (!named.length || wanted.size) return false;
+  fs.writeFileSync(out, `${JSON.stringify(report(texts, []))}\n`);
+  console.log("mutate: no file of a language this tool puts faults into, so nothing was measured; the report is written");
+  return true;
+}
+
 async function main(argv) {
   const at = argv.indexOf("--report"), out = at >= 0 ? argv[at + 1] : null;
   const b = argv.indexOf("--budget"), budget = Number(b >= 0 ? argv[b + 1] : process.env.MUTATE_BUDGET || Infinity);
   if (!out || !(budget > 0)) refuse("the mutation tool was not told where to write its report, or its budget is no number of seconds", "run node scripts/mutate.mjs --report <file> [--budget <seconds>] [<file>[:<first>-<last>],...]");
   const every = argv.includes("--every"), named = argv.filter((a, i) => i !== at && i !== at + 1 && i !== b && i !== b + 1 && a !== "--every");
   const { config, texts, tests, code, testTexts } = projectOf();
-  const wanted = wantedOf(named, code), passed = passedOver(named);
-  if (passed.length) console.log(`left out, of languages this tool puts no fault into: ${passed.join(", ")}`);
+  const wanted = wantedOf(named, code);
+  if (noneLeft(named, wanted, texts, out)) return 0;
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mutate-")), copies = [];
   const stop = () => { stopAll(); takeAway(copies, scratch); process.exit(130); };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
