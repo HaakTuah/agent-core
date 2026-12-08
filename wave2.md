@@ -30,13 +30,16 @@ Each wave-2 build of this run: `claude -p` on Opus at high, `--max-budget-usd 40
 | C-line-707 | 23:48:09Z | 00:15:44Z | 0 (success) | $6.92 | 1 | 11f +346/-5 | 8 | e44e56a6 |
 | D-line-707 | 23:50:29Z | 00:44:15Z | 0 (success) | $6.82 | 2 | 9f +374/-7 | 11 | 066960ff |
 | A-line-1064 | 23:55:35Z | 00:40:20Z | 0 (success) | $6.84 | 1 | 18f +300/-261 | 0 | 463a3f6e |
-| B-line-1064 | 00:56:00Z | 01:27:37Z | 0 (success) | $5.01 | 1 | 13f +322/-293 | 0 | to send |
+| B-line-1064 | 00:56:00Z | 01:27:37Z | 0 (success) | $5.01 | 1 | 13f +322/-293 | 0 | 38e20f41 |
 | C-line-1064 | 00:15:48Z | 00:52:07Z | 0 (success) | $13.04 | 1 | 27f +547/-454 | 0 | 7b372a5d |
-| D-line-1064 | 00:56:00Z | 01:27:01Z | 0 (success) | $5.97 | 2 | 15f +315/-278 | 0 | to send |
+| D-line-1064 | 00:56:00Z | 01:27:01Z | 0 (success) | $5.97 | 2 | 15f +315/-278 | 0 | 8e026e01 |
 | A-line-1161 | 00:56:04Z | 01:21:14Z | 0 (success) | $3.55 | 1 | 3f +50/-16 | 0 | 4b8648b1 |
-| B-line-1161 | 00:56:09Z | running | | | | | 0 | |
+| B-line-1161 | 02:01:10Z | running | | | | | 0 | |
 | C-line-1161 | 00:56:13Z | 01:07:33Z | 0 (success) | $3.04 | 1 | 2f +37/-12 | 0 | c0d63693 |
-| D-line-1161 | 01:17:19Z | running | | | | | 0 | |
+| D-line-1161 | 02:01:10Z | 02:04:01Z | 0 (success) | $0.47 | 1 | 1f +2/-1 | 0 | fab11ffc |
+| A-line-1431 | 01:34:11Z | 01:47:50Z | 0 (success) | $2.88 | 1 | 11f +274/-264 | 0 | 5b00c62a |
+| B-line-1431 | 02:01:16Z | running | | | | | 0 | |
+| C-line-1431 | 01:47:52Z | running | | | | | 0 | |
 
 Stored before this run, from the first wave-2 runner: 679-B ($2.86), 663-D ($2.75), 663-B ($3.28).
 
@@ -59,13 +62,15 @@ Round 1 on a full tree (`read-tree` and `checkout-index`); a fix round where any
 |---|---|---|---|---|---|---|---|
 | 485 | B | 3/1/1 | 1.37 | 4.23 (1, fresh) | 3/1/1 | 1.34 |  |
 | r2139 | D | (wave 1: fix stored) | - | - | 2/0/1 | 1.70 | r2 only, over the stored fix round |
-| 663 | A | | | | | | under way: fix ended |
+| r2123 | B | 3/0/1 | 2.78 | 4.48 (1, fresh) | 1/1/1 | 1.37 |  |
+| 663 | A | 1/0/1 | 1.42 | 5.72 (1, resumed) | 1/1/0 | 1.16 |  |
+| 1326 | D | 2/0/1 | 1.37 | 3.19 (1, fresh) | 1/0/1 | 1.46 |  |
 | 685 | C | | | | | | under way: fix ended |
 | 650 | B | | | | | | under way: fix running |
-| r2123 | B | | | | | | under way: r2 running |
-| 1326 | D | | | | | | under way: fix ended |
-| 308 | B | | | | | | under way: r1 running |
-| 707 | B | | | | | | under way: r1 running |
+| 308 | B | | | | | | under way: fix running |
+| 707 | B | | | | | | under way: r2 running |
+| 1064 | D | | | | | | under way: r1 running |
+| 679 | C | | | | | | under way: r1 running |
 | 1758 | D | (wave 1: 2/1/1) | | | | | r2 not run: head tree not remade from GitHub (22ec55cd against cd73749a) |
 
 Measure 3 for builds that did not win runs only if the owner asks.
@@ -73,10 +78,10 @@ Measure 3 for builds that did not win runs only if the owner asks.
 ## Spend
 
 - Booked before wave 2: $720.66 (phase B to 12:03Z on 6 December).
-- wave2: $92.57 (the three stored before this run included: $8.89)
+- wave2: $95.93 (the three stored before this run included: $8.89)
 - judge: $2.21
-- review: $13.20
-- fix: $20.25
+- review: $20.46
+- fix: $51.42
 - cut-at-restart: $15.86
-- **Booked in all: $864.75**, against the stop at $1,700; no build starts once booked spend passes $1,380. Not booked: the window 19:30Z to 20:01Z (unknown), and runs still going.
+- **Booked in all: $936.39**, against the stop at $1,700; no build starts once booked spend passes $1,380. Not booked: the window 19:30Z to 20:01Z (unknown), and runs still going.
 
