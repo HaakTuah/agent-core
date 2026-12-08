@@ -75,7 +75,7 @@ export function sessionsIn(file) {
 // What each running session of `sessions` is past, at `now` (milliseconds) against `point`, the tokens the project sets
 // it to condense at (0 where it sets none: each session's hand-over mark): { named: [{ id, past: [...] }], unread: the
 // running sessions whose context, cost or time was not given }.
-export function watch(sessions, { now, point = 0 } = {}) {
+export function watch(sessions, { now, point = 0 }) {
   const named = [];
   let unread = 0;
   for (const s of sessions.filter(x => x.running)) {
@@ -112,12 +112,12 @@ export function lines({ named, unread }, total) {
 export function run(args, { now, set = 0 }) {
   if (args.length !== 2 || args[0] !== "--sessions") return { problem: ownMend`give the sessions' records, and nothing else: node core/scripts/session-watch.mjs --sessions <file>. Mend: write the records of the running sessions you started, as the session tool gives them, to a file and give its path` };
   const sessions = sessionsIn(path.resolve(args[1]));
-  if (sessions.problem) return sessions;
+  if (!Array.isArray(sessions)) return sessions;
   return { lines: lines(watch(sessions, { now, point: set }), sessions.filter(s => s.running).length) };
 }
 
 if (started(import.meta.url)) {
   const out = run(process.argv.slice(2), { now: Date.now(), set: setPoint() });
-  if (out.problem) { console.error(`FAIL: ${out.problem}`); process.exit(1); }
+  if ("problem" in out) { console.error(`FAIL: ${out.problem}`); process.exit(1); }
   for (const l of out.lines) console.log(l);
 }
