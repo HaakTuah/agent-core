@@ -35,8 +35,8 @@ const PIN_FALLBACK = ` \\|\\| \\{ s=\\$\\(git -C "\\$\\{CLAUDE_PROJECT_DIR:-\\.\
 // left to the script; `env` is what is set before it.
 const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f")${KIT_ARGS}|d=\\$\\(mktemp -d\\) \\|\\| exit 1; trap "rm -rf -- \\\\"\\\\\\$d\\\\"" EXIT; printf %s "\\$f" > "\\$d/(?<run>[\\w-][\\w.-]*)"; ${env}node "\\$d/\\k<run>"${KIT_ARGS})`;
 // The kit's form of a Codex hook's command on Windows ("commandWindows" in setup/template/codex-hooks.json.tmpl; #2277),
-// which needs no bash: a node -e program that starts git from node's own folder (never the project's, where Windows would
-// look for git first), runs nothing outside a repository whose root holds .codex/hooks.json, reads its script from main
+// which needs no bash: a node -e program that starts git from node's own folder, runs nothing outside a repository
+// whose root holds .codex/hooks.json, reads its script from main
 // as the second form above does, writes it to a new folder of its own and runs it, by node itself or, the work-saved
 // hook, by the Git Bash beside git (`git --exec-path`), the folder taken away when it ends. Where it cannot, it ends with
 // nothing run, perhaps after a line it prints: plain words in a quote of JavaScript's own that no mark of any shell's or

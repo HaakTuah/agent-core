@@ -4,7 +4,7 @@
 // Codex's documentation names no shell for it; elsewhere through sh, the same text. Codex itself runs on no runner here,
 // so whether it calls them is the owner's test (#2277, part 2). Where a hook cannot run (main's copy not fetched, no Git
 // Bash beside git), it stops nothing, and the start alone says so, once. The agent-tools check reads each as the kit's
-// form (scripts/hook-source.mjs) and no changed one, and a git in the project's folder is never the one started. Node's
+// form (scripts/hook-source.mjs) and no changed one, and the git started is the one on the path. Node's
 // own modules and git.
 //
 //   node tests/codex-windows-test.mjs
@@ -42,7 +42,7 @@ const changed = [
   [start, "('Not run:", "(require('child_process').execSync('x'),'Not run:"],
 ].map(([h, from, to]) => h.commandWindows.replace(from, to));
 ok(changed.every(c => fetchedBy(c) === null) && fetchedBy(`${edit.commandWindows} & x`) === null,
-  "and none changed: git started in the project's folder, another program, another spelling of the path, a shell, a line that runs or reads", changed.map(fetchedBy).join(", "));
+  "and none changed: git started from another folder, another program, another spelling of the path, a shell, a line that runs or reads", changed.map(fetchedBy).join(", "));
 
 // ---- run ----
 const tmp = scratchDir("codex-windows-test-");
@@ -107,12 +107,12 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   ok(folders() === before, `${shell}: each folder a hook wrote main's script in is gone when it ends`, `${folders()} ${before}`);
   r = run(start, { hook_event_name: "SessionStart" });
   ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: the start runs main's work-saved hook in Git Bash, reports and stops nothing`, both(r));
-  // (a git in the project's folder, where Windows looks for a program first, is never the one started: here, node as git)
+  // (the git started is the one on the path, not a file of the project's named git: here, node as git)
   const planted = path.join(dir, process.platform === "win32" ? "git.exe" : "git");
   fs.copyFileSync(process.execPath, planted);
   r = run(start, { hook_event_name: "SessionStart" });
   fs.rmSync(planted);
-  ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: a git in the project's folder is not the one the command starts`, both(r));
+  ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: the git started is the one on the path`, both(r));
   r = run(savedStop, { hook_event_name: "Stop", stop_hook_active: false });
   ok(r.status === 2 && /not committed/.test(r.stderr), `${shell}: the work-saved hook's stop keeps the reply going once while work is not committed`, both(r));
   r = run(savedStop, { hook_event_name: "Stop", stop_hook_active: true });
