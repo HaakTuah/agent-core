@@ -29,9 +29,9 @@ Each wave-2 build of this run: `claude -p` on Opus at high, `--max-budget-usd 40
 | B-line-707 | 23:17:30Z | 23:50:27Z | 0 (success) | $10.18 | 2 | 11f +355/-11 | 0 | 124ecc13 |
 | C-line-707 | 23:48:09Z | 00:15:44Z | 0 (success) | $6.92 | 1 | 11f +346/-5 | 8 | e44e56a6 |
 | D-line-707 | 23:50:29Z | 00:44:15Z | 0 (success) | $6.82 | 2 | 9f +374/-7 | 11 | 066960ff |
-| B-line-739 | 02:33:36Z | 02:48:16Z | 0 (success) | $3.61 | 2 | 12f +121/-0 | 0 | to send |
-| C-line-739 | 02:33:56Z | running | | | | | 34 | |
-| D-line-739 | 02:38:16Z | running | | | | | 0 | |
+| B-line-739 | 02:33:36Z | 02:48:16Z | 0 (success) | $3.61 | 2 | 12f +121/-0 | 0 | f5aad52f |
+| C-line-739 | 02:33:56Z | 02:49:16Z | 0 (success) | $5.06 | 2 | 13f +136/-0 | 34 | 8b496649 |
+| D-line-739 | 02:38:16Z | 03:11:29Z | 0 (success) | $3.47 | 1 | 12f +121/-0 | 109 | to send |
 | A-line-1064 | 23:55:35Z | 00:40:20Z | 0 (success) | $6.84 | 1 | 18f +300/-261 | 0 | 463a3f6e |
 | B-line-1064 | 00:56:00Z | 01:27:37Z | 0 (success) | $5.01 | 1 | 13f +322/-293 | 0 | 38e20f41 |
 | C-line-1064 | 00:15:48Z | 00:52:07Z | 0 (success) | $13.04 | 1 | 27f +547/-454 | 0 | 7b372a5d |
@@ -40,7 +40,7 @@ Each wave-2 build of this run: `claude -p` on Opus at high, `--max-budget-usd 40
 | B-line-1161 | 02:01:10Z | 02:36:19Z | 0 (success) | $3.36 | 1 | 3f +63/-15 | 0 | 52783527 |
 | C-line-1161 | 00:56:13Z | 01:07:33Z | 0 (success) | $3.04 | 1 | 2f +37/-12 | 0 | c0d63693 |
 | D-line-1161 | 02:01:10Z | 02:04:01Z | 0 (success) | $0.47 | 1 | 1f +2/-1 | 0 | fab11ffc |
-| D-line-1283 | 02:39:21Z | 02:48:00Z | 0 (success) | $2.82 | 1 | 9f +126/-68 | 0 | to send |
+| D-line-1283 | 02:39:21Z | 02:48:00Z | 0 (success) | $2.82 | 1 | 9f +126/-68 | 0 | f5aad52f |
 | A-line-1431 | 01:34:11Z | 01:47:50Z | 0 (success) | $2.88 | 1 | 11f +274/-264 | 0 | 5b00c62a |
 | B-line-1431 | 02:01:16Z | 02:10:46Z | 0 (success) | $3.00 | 1 | 12f +294/-280 | 0 | 167f1828 |
 | C-line-1431 | 02:12:19Z | 02:22:56Z | 0 (success) | $3.02 | 1 | 11f +294/-282 | 28 | 540def25 |
@@ -61,6 +61,7 @@ Each line judged once all four of its builds had exited, by one fresh judge on t
 | 663 | U=B V=D W=C X=A | A(1) D(2) C(3) B(4) | A | $0.50 | B:-/few/5 D:-/many/5 C:-/few/5 A:merged/many/5 |
 | 679 | U=B V=A W=D X=C | C(1) B(2) D(3) A(4) | C | $0.29 | B:-/many/6 A:-/few/7 D:-/few/6 C:merged/many/6 |
 | 707 | U=B V=C W=D X=A | B(1) C(2) A(3) D(4) | B | $0.88 | B:-/many/6 C:-/many/6 D:-/few/5 A:merged/many/4 |
+| 739 | U=C V=A W=D X=B | C(1) A(2) B(3) D(4) | C | $0.46 | C:merged/many/6 A:-/many/5 D:-/many/5 B:-/few/5 |
 | 1064 | U=C V=A W=B X=D | D(1) A(2) B(2) C(4) | D | $0.54 | C:-/many/5 A:-/many/4 B:-/few/4 D:merged/many/5 |
 | 1161 | U=B V=A W=D X=C | B(1) A(2) C(3) D(4) | B | $0.42 | B:merged/many/4 A:-/many/4 D:-/few/6 C:-/many/3 |
 | 1283 | U=C V=A W=D X=B | D(1) C(2) A(3) B(4) | D | $0.59 | C:-/many/6 A:-/many/5 D:merged/many/6 B:-/few/6 |
@@ -86,8 +87,8 @@ Round 1 on a full tree (`read-tree` and `checkout-index`); a fix round where any
 | 1625 | C | 0/0/0 | 0.83 | - | - | 0.00 |  |
 | 1431 | B | 0/0/0 | 1.65 | - | - | 0.00 |  |
 | 1161 | B | 1/0/0 | 1.04 | 4.17 (1, resumed) | 0/0/0 | 0.92 |  |
+| 1283 | D | 1/0/0 | 1.19 | 4.23 (1, resumed) | 0/0/0 | 0.92 |  |
 | 650 | B | | | | | | under way: fix running |
-| 1283 | D | | | | | | under way: r1 running |
 | 1758 | D | (wave 1: 2/1/1) | | | | | r2 not run: head tree not remade from GitHub (22ec55cd against cd73749a) |
 
 Measure 3 for builds that did not win runs only if the owner asks.
@@ -95,10 +96,11 @@ Measure 3 for builds that did not win runs only if the owner asks.
 ## Spend
 
 - Booked before wave 2: $720.66 (phase B to 12:03Z on 6 December).
-- wave2: $119.37 (the three stored before this run included: $8.89)
-- judge: $4.26
-- review: $33.98
-- fix: $68.24
+- wave2: $127.90 (the three stored before this run included: $8.89)
+- judge: $4.72
+- review: $36.09
+- fix: $72.47
+- staged: $0.23
 - cut-at-restart: $15.86
-- **Booked in all: $992.22**, against the stop at $1,700; no build starts once booked spend passes $1,380. Not booked: the window 19:30Z to 20:01Z (unknown), and runs still going.
+- **Booked in all: $1007.78**, against the stop at $1,700; no build starts once booked spend passes $1,380. Not booked: the window 19:30Z to 20:01Z (unknown), and runs still going.
 
