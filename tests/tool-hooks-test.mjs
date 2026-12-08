@@ -2109,6 +2109,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const fake = ["gh", "p_"].join("") + "A".repeat(36);
   fs.writeFileSync(path.join(repo, "body.md"), "a plain body\n");
   fs.writeFileSync(path.join(repo, "held.md"), `a body with ${fake}\n`);
+  fs.writeFileSync(path.join(repo, "long.md"), "x".repeat(1024 * 1024 + 1));
   const O = OWNER, at = c => allowedCallOf(c, repo, repo), post = `gh api repos/${O}/r/issues/1/comments`;
   const plain = [`${post} -f body=hi`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash`,
     `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `${post} -F body=@body.md`, `${post} -F body=@${path.join(repo, "body.md")}`,
@@ -2127,7 +2128,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `gh api repos/${O}/r/pulls/2/comments -X DELETE -f body=x`,
     `gh api repos/${O}/r/pulls/2/comments/3 -X DELETE -f note=/comments`, `gh api repos/${O}/r/pulls/comments/5 -X PATCH -f body=x/comments`,
     `${post} -f body=x -X PATCH`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash -f sha=1`,
-    `${post} -f body="$B"`, `${post} -F body=@-`, `${post} -f body=${fake}`, `${post} -F body=@held.md`, `${post} -F body=@/etc/hostname`, `${post} -F body=@.git/config`,
+    `${post} -f body="$B"`, `${post} -F body=@-`, `${post} -f body=${fake}`, `${post} -F body=@held.md`, `${post} -F body=@long.md`, `${post} -F body=@/etc/hostname`, `${post} -F body=@.git/config`,
     `${post} -F body=@- <<'EOF'\n${fake}\nEOF`, `${post} -F body=@- <<< ${fake}`, `${post} -F body=@- < /etc/hostname`, `printf x | ${post} -F body=@-`,
     `cd .git && ${post} -F body=@body.md`, `GH_HOST=h ${post} -f body=hi`, `${post} -F body=@- <<EOF\n\${T}\nEOF`, `${post} -F body=@- <<EOF\n\`id\`\nEOF`,
     `${post} -F body=@- <<-EOF\n\t$GH_TOKEN\nEOF`, `${post} -F body=@- <<EOF\nfix \\\nit\nEOF`, `${post} -f body=hi | jq .id`,
