@@ -1138,9 +1138,11 @@ function pushSetup(at) {
   const git = args => spawnSync("git", ["-C", at, ...args], { encoding: "utf8", timeout: 5000 });
   const head = git(["symbolic-ref", "-q", "--short", "HEAD"]);
   const branch = head.status === 0 ? head.stdout.trim() : null;
-  const set = git(["config", "--get-regexp", "^(remote\\..*\\.(push|mirror)|push\\.default|remote\\.pushdefault|branch\\..*\\.(merge|pushremote)|push\\.recursesubmodules|submodule\\.recurse)$"]);
+  const set = git(["config", "-z", "--get-regexp", "^(remote\\..*\\.(push|mirror)|push\\.default|remote\\.pushdefault|branch\\..*\\.(merge|pushremote)|push\\.recursesubmodules|submodule\\.recurse)$"]);
   if (set.status !== 0 && set.status !== 1) return { branch: null, maps: true, recurse: true };
-  const lines = set.stdout.split("\n").filter(Boolean).map(l => l.split(/\s+/u));
+  // (each setting ends in a NUL, its value after its key's first newline, so a value that holds a newline reads as
+  // one setting, not as more)
+  const lines = set.stdout.split("\0").filter(Boolean).map(r => r.includes("\n") ? [r.slice(0, r.indexOf("\n")), r.slice(r.indexOf("\n") + 1)] : [r]);
   // (a remote git reads from a file of its folder's `remotes` or `branches`, outside its settings, may map a push too)
   const dir = git(["rev-parse", "--git-common-dir"]), base = path.resolve(at, dir.stdout.trim());
   const filed = dir.status !== 0 || ["remotes", "branches"].some(d => { try { return fs.readdirSync(path.join(base, d)).length > 0; } catch (e) { return e.code !== "ENOENT"; } });
@@ -1149,13 +1151,13 @@ function pushSetup(at) {
   const maps = filed || lines.some(([key, value]) => /^remote\..*\.(?:push|mirror)$/iu.test(key) || (/^push\.default$/iu.test(key) && !/^(?:simple|current)$/iu.test(value ?? "")));
   return { branch, maps, recurse: recursesOf(lines) };
 }
-// (whether git's settings push submodules with a push: `push.recurseSubmodules` set to other than `no` or `check`, or,
-// where it is not set, `submodule.recurse` true; the last of each counts, as git reads them)
+// (whether git's settings push submodules with a push: of `push.recurseSubmodules` and `submodule.recurse`, the one git
+// reads last counts, as each sets what a push does where git meets it: the first set to other than `no` or `check`,
+// the second true)
 function recursesOf(lines) {
-  const last = re => lines.filter(([key]) => re.test(key)).at(-1);
-  const push = last(/^push\.recursesubmodules$/iu), sub = last(/^submodule\.recurse$/iu);
-  if (push) return !RECURSE_OFF.test(push[1] ?? "");
-  return sub !== undefined && !/^(?:false|no|off|0|)$/iu.test(sub[1] ?? "true");
+  const [key, value] = lines.filter(([k]) => /^(?:push\.recursesubmodules|submodule\.recurse)$/iu.test(k)).at(-1) ?? [];
+  if (key === undefined) return false;
+  return /^push\./iu.test(key) ? !RECURSE_OFF.test(value ?? "") : !/^(?:false|no|off|0|)$/iu.test(value ?? "true");
 }
 const RECURSE_OFF = /^(?:no|check|false|off|0)$/iu;
 // (the refusal of a push the hook can read that may write or delete a guarded branch, or whose target it cannot tell;
@@ -1163,35 +1165,46 @@ const RECURSE_OFF = /^(?:no|check|false|off|0)$/iu;
 const UNREAD_PUSH = "Not run: the hook could not read the command to its end, so a push or a call to the host in it could write or delete `main` or `agents-stop` unread (floor rule 12). Run it in shorter commands, with literal words.";
 const UNREAD_PROGRAM = "Not run: a word the shell builds stands where the program of a push or a call to the host would, so the hook cannot tell whether it writes or deletes `main` or `agents-stop` (floor rule 12). Write the program's name and path literally.";
 const GH_ALIAS = "Not run: the command sets a gh alias, which would later run, under a name the hook does not read, a call that may write or delete `main` or `agents-stop` (floor rule 12). Write the gh call out in full each time it runs.";
-const REMOTE_HELPER = "Not run: the command runs a remote helper of git's, which pushes what its input says, unread by the hook, so it may write or delete `main` or `agents-stop` (floor rule 12). Push a branch of your own by its name: `git push -u origin <branch>`.";
+const REMOTE_HELPER = "Not run: the command names a remote helper of git's, which pushes what its input says, unread by the hook, so it may write or delete `main` or `agents-stop` (floor rule 12). Push a branch of your own by its name: `git push -u origin <branch>`.";
 // (a command that names a push, a commit or a call to the host, as the class rule reads one: unreadOf)
 const namesSend = text => SEND_WORDS.test(text) || HOST_WORDS.test(text);
 // (the command's scan, or a fault's mark where the scanner fails, which each guard reads as a command not read)
 const scanned = text => { try { return scanOf(text); } catch { return { cmds: [], unsure: "a fault" }; } };
 // Each word of a step is read as one that may start a push or a host call, wherever it stands, since a program the hook
 // does not know may stand before it; what it cannot read (a command word the shell builds, a text another program runs)
-// the class rule refuses (unreadOf), in a repository or not.
-export function guardedPushOf(text, at) {
+// the class rule refuses (unreadOf), in a repository or not. `outside` where the hook runs in no repository, so the
+// commit's own readings, which refuse a git step not git's own, do not run.
+export function guardedPushOf(text, at, outside = false) {
   const st = scanned(text);
   if (st.unsure !== null && namesSend(text)) return UNREAD_PUSH;
   const { moved, switched } = pushStepsOf(st.cmds);
   for (const { words } of st.cmds) {
     for (let k = 0; k < words.length; k++) {
-      const refused = wordRefused(words, k) ?? pushRefused(words, k, at, { moved, switched });
+      const refused = wordRefused(words, k) ?? (outside ? strayRefused(words, k) : null) ?? pushRefused(words, k, at, { moved, switched });
       if (refused) return refused;
     }
   }
   return null;
 }
 // (the refusal at word k: a word the shell builds before `api`, `graphql`, `push` or `send-pack`; a remote helper of
-// git's; a gh alias set or imported; or a gh api call the guard holds)
+// git's, by its own name (a file's name, with an extension, is none) or by git's word for it (`git remote-https`); a
+// gh alias set or imported; or a gh api call the guard holds)
 function wordRefused(words, k) {
   const w = words[k].lit, next = words[k + 1]?.lit;
   if (w === null) return /^(?:api|graphql|push|send-pack)$/u.test(next ?? "") ? UNREAD_PROGRAM : null;
-  if (/^git-remote-/iu.test(progName(w))) return REMOTE_HELPER;
+  if (/^git-remote-[^.]*(?:\.exe)?$/iu.test(progName(w)) || (progName(w) === "git" && /^remote-/iu.test(gitOf(words, k).sub ?? ""))) return REMOTE_HELPER;
   if (!GH(w)) return null;
   if (next === "alias" && /^(?:set|import)$/u.test(words[k + 2]?.lit ?? "")) return GH_ALIAS;
   return next === "api" && guardedCall(apiOf(words.slice(k + 2))) ? GUARDED_CALL : null;
+}
+// (in no repository, the refusal of a git step not git's own (an alias, of the command or of the repository it names, or
+// a program git finds by its name, `subtree` among them) or of `submodule foreach`, which runs a text: either may push
+// to a target the hook does not read)
+const STRAY = "Not run: in no repository, the command takes a git step that is not git's own (an alias, or a program git finds by its name) or that runs a text (`submodule foreach`), which may push to a target the hook does not read, so it may write or delete `main` or `agents-stop` (floor rule 12). Run it from the project's own folder, or push a branch of your own by its name: `git push -u origin <branch>`.";
+function strayRefused(words, k) {
+  if (progName(words[k].lit ?? "") !== "git") return null;
+  const { sub, from } = gitOf(words, k);
+  return sub !== undefined && (!OWN.has(sub) || (sub === "submodule" && words.slice(from + 1).some(x => x.lit === "foreach"))) ? STRAY : null;
 }
 // (the refusal of a push at word k, git's own word or a helper named for the push, git-push, git-send-pack or
 // git-http-push, whose target may be a guarded branch or cannot be told)
@@ -1330,31 +1343,31 @@ export function allowedCallOf(text, at, root) {
   if (allowed === null) return null;
   const matches = t => allowed.forms.some(f => f.test(t)), whole = matches(text.trim());
   const st = scanned(text);
-  const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1), writes: redirs.some(writesFile) }; });
+  const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; });
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
   if (st.unsure !== null && (whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
   // (git's own steps run the repository's hooks, which may write a file another step sends, so any other step of git's
   // counts whatever the order: a commit's own hooks run before it reads its message, which leaves only with a push)
-  const written = st.cmds.some(c => c.redirs.some(writesFile)) || steps.some(s => !matched(s.lits));
+  const writes = st.cmds.some(c => c.redirs.some(writesFile)), written = writes || steps.some(s => !matched(s.lits));
   const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved };
-  for (const [i, { lits, before, input, writes }] of steps.entries()) {
+  for (const [i, { lits, before, input }] of steps.entries()) {
     const hooked = steps.some((s, j) => j !== i && s.lits[0] === "git");
     const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, written: written || hooked, input, writes }) : null;
     if (why) return why;
   }
   return null;
 }
-// (a redirection that may write a file: one opened to read and write, or any output but to `/dev/null` or onto another
-// of the command's own outputs)
-const writesFile = r => (r.op === "<>" || !r.input) && !(r.to.lit === "/dev/null" || (/^>&$/u.test(r.op) && /^(?:\d+|-)$/u.test(r.to.lit ?? "")));
+// (a redirection that may write a file: one opened to read and write, or any output but to `/dev/null`, `/dev/stdout`
+// or `/dev/stderr`, or onto, or closing, another of the command's own outputs)
+const writesFile = r => (r.op === "<>" || !r.input) && !(DEVICES.test(r.to.lit ?? "") || (/&$/u.test(r.op) && DESCRIPTOR.test(r.to.lit ?? "")));
 // (one step an entry matches, or that stands in a command an entry matches whole, `alone` where it matches none itself;
-// `before` where words stand before its program, an assignment or a wrapper; `ctx.writes` where it sends its output to
-// a file)
+// `before` where words stand before its program, an assignment or a wrapper; `ctx.writes` where any step of the command,
+// a group's or an `exec`'s among them, sends its output to a file)
 function stepWhy(lits, alone, before, ctx) {
   if (lits.some(l => l === null)) return `${ALLOWED} with words the shell builds. Write it with literal words.`;
   if (alone) return `${ALLOWED} \`${lits.slice(0, 2).join(" ")}\`, which no entry matches, in a command an entry matches whole. Run it in a command of its own.`;
   if (before) return `${ALLOWED} with words before its program, a variable set or a program that runs it. Write it with none, in a command of its own.`;
-  if (ctx.writes) return `${ALLOWED} with its output sent to a file, which may overwrite one the hook guards. Send it nowhere, or to \`/dev/null\`, in a command of its own.`;
+  if (ctx.writes) return `${ALLOWED} in a command that sends output to a file, which may overwrite one the hook guards. Send it nowhere, or to \`/dev/null\`, in a command of its own.`;
   const why = formWhy(lits, ctx);
   return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
 }
@@ -3113,9 +3126,10 @@ function record(dir, name, value) {
 }
 
 // The project's root: where the tool says it runs, else the folder git names.
+// (the project's folder, as the tool gives it, and the repository it stands in, or null where it stands in none)
+const fromOf = input => process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === "string" && input.cwd) || process.cwd();
 function rootOf(input) {
-  const from = process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === "string" && input.cwd) || process.cwd();
-  const top = git(from, ["rev-parse", "--show-toplevel"]);
+  const top = git(fromOf(input), ["rev-parse", "--show-toplevel"]);
   return top.status === 0 ? top.stdout.trim() : null;
 }
 
@@ -3834,8 +3848,8 @@ function commit(input) {
   commitChecks(input);
   const command = input.tool_input?.command;
   if (process.exitCode === 2 || typeof command !== "string") return;
-  const guarded = guardedPushOf(command, startOf(input)), root = rootOf(input);
-  const allowed = guarded || root === null ? null : allowedCallOf(command, startOf(input), root);
+  const root = rootOf(input), guarded = guardedPushOf(command, startOf(input), root === null);
+  const allowed = guarded ? null : allowedCallOf(command, startOf(input), root ?? fromOf(input));
   if (guarded || allowed) say(2, guarded || allowed);
 }
 function commitChecks(input) {

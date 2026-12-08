@@ -39,15 +39,17 @@ shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a push it can r
 however it is spelled and wherever it stands in a step, a host call whose route, fields or query, their escapes read,
 name either, any rulesets or a merge, and either whose target it cannot tell (a word the shell builds where the program
 of a push or a host call would stand, or a word or a program's text it cannot read, in a command that names a push, a
-commit or a host call, in a repository or not; a push that git's settings or an option send on to submodules; a remote
-helper of git's or a gh alias set, which run what it never reads; a host call that may write and holds a word the shell
-builds, save a value of `--jq` or `--template`, which only shapes what it prints, any host call holding one the shell
-may split or builds where an option may stand, or one that sends a file to a route of refs, branches or merges, whose
-route holds a `..`, whose field naming a branch is read from a file, or whose graphql query is sent from a file or names
-a mutation of refs, merges, a linked branch, a branch's commits, its protection or a ruleset); a workflow's start may
-name `main`, which it does not write. It reads the command's own words, not what a script or another program run from
-them does. And a step an allow entry matches that is not its kind's plain form: one with words before its program or its
-output sent to a file, a host call with a field, an option or a route its kind does not take, a text it sends (a route
+commit or a host call, in a repository or not; a push that git's settings or an option send on to submodules, the
+setting git reads last counting; a remote helper of git's, by its own name or by git's word for it, or a gh alias set,
+which run what it never reads; in no repository, a git step not git's own (an alias, or a program git finds by its name)
+or `submodule foreach`, which may push unread; a host call that may write and holds a word the shell builds, save a
+value of `--jq` or `--template`, which only shapes what it prints, any host call holding one the shell may split or
+builds where an option may stand, or one that sends a file to a route of refs, branches or merges, whose route holds a
+`..`, whose field naming a branch is read from a file, or whose graphql query is sent from a file or names a mutation of
+refs, merges, a linked branch, a branch's commits, its protection or a ruleset); a workflow's start may name `main`,
+which it does not write. It reads the command's own words, not what a script or another program run from them does. And
+a step an allow entry matches that is not its kind's plain form: one with words before its program, or in a command that
+sends output to a file, a host call with a field, an option or a route its kind does not take, a text it sends (a route
 among them) or a commit's message that holds a secret or a personal term, or is sent while their file cannot be read,
 comes from a file outside the project and the temp folder, of git's own or named in a command with another step of git's
 own, one no entry matches or one that may change the folder or write a file, or comes from an input it cannot read or a
