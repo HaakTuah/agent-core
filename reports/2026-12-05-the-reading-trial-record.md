@@ -282,8 +282,155 @@ on it:
   tests they run differ; each build's report counts its installs, so they are counted by setup;
 - #1064 and #1391 split neighbouring files of the checks from the same *S*.
 
+## Wave 1's state, kept on GitHub (6 December 2026)
+
+The owner's usage hold of 6 December stopped wave 1. The owner's word that day was that nothing of the trial may
+rest on a session, its container or one account. The trial's state therefore stands on two branches:
+- `trial/692-wave1-state`: each line's state, the judges' rankings with their blind keys, measure 3's counts, and
+  each build's cost and report. Its README says how a successor on another account sets up the trial's
+  environment again and replays.
+- `trial/692-wave1-builds`: each build as a patch, with its sums.
+
+The plan's line 220 ("kept as branches in no remote") gives way to these, a reading taken on the owner's word.
+No build or judge reads GitHub, so the published keys reach none of them.
+
+## Wave 1's results (7 December 2026)
+
+Wave 1 ran from 06:04Z to the hold at about 11:00Z on 6 December. Its last three builds (A-485, C-650, D-650) ended
+after the hold, and lines 485 and 650 were judged once they had. Each judge read the line's builds blind
+(`--read --blind`), its ranking decoded through the key kept apart from it.
+
+| Line | Ranking | Winner | Measure 3 (round 1, blocking code/security/design) | Its pull request |
+|---|---|---|---|---|
+| 308 | B first | B | 4/0/1; fix round paused at the hold | none yet |
+| 485 | B, A, C, D | B | 1/0/2; no fix round ran | #2231 |
+| 593 | B first | B | done: round 2 after its fix round | #2232 |
+| 636 | C first | C | done | #2204, merged |
+| 650 | B, A, D, C | B | 5/0/3; fix round under way in wave 2 | to come |
+| 685 | C first | C | 2/0/1; fix round paused at the hold | none yet |
+| 812 | B first | B | done | #2208, as a partial step |
+| 1326 | D first | D | 2/0/2; fix done, no round 2 | none yet |
+| 1391 | B first | B | done, 0/0/0 | #2209 |
+| 1758 | D first | D | 2/1/1; fix round paused; held as the trial's measure only | none, on the orchestrator's word |
+| 1970 | C first | C | done | #2210, merged |
+| r2123 (replay) | B first; the merged change 5th of 5 | B | - | - |
+| r2139 (replay) | D first; the merged change 4th of 5 | D | 3/0/1; fix done, no round 2 | - |
+
+By first place alone, B won six lines, C three and D two; A none. On the replays, B and D topped one each.
+
+A count of first places is not the plan's decision rule. That rule pairs every line built in two setups, takes its
+quality from four tests and its cost from the ratio of totals, with the seed 692. It is computed with wave 2's lines
+(`scripts/replay.mjs --read`, the plan's "The decision rule and the noise"), since the rule calls wave 2 where wave 1
+reads too few to tell.
+
+How the rule's runs go, as the orchestrator read them on 7 December:
+- **An interim run, now.** A wave-1 reading runs without the staged cases and is recorded as interim. Its folder holds
+  the judged lines, 485 and 650 among them, and the noise's A' builds, but not the check runs from before wave 1.
+- **The staged cases.** Measure 6 runs once per setup, at each setup's commit, after wave 2's builds. With the noise's
+  run it costs about $230, each case capped at $4, inside the stop.
+- **The counting run.** It runs after the staged cases, and its verdict is the result.
+
+Line 1283 built A, B and C; its D was stopped by the hold, so the line is judged in wave 2. The interim reading names it as left out. The full rankings, the
+blind keys, measure 3's counts per build and each build's cost stand in `wave1-state.md` and `addendum-485-650.md` on
+`trial/692-wave1-state`. Security findings stand there, as here, as counts only.
+
+**The spend:** $720.66 for phase B by 12:03Z on 6 December, against the phase's stop at $1,700. Of that, wave 1's
+builds from 06:04Z cost $279.61.
+
+**Owed:** the owner's account read, set beside the dollar figures. The plan prices usage in dollars, but on the owner's
+plan the cost is usage, which only the owner can see. It is asked of the owner through the adviser.
+
+**Wave 2** began at 19:30Z on 7 December with 31 builds:
+- lines 663, 707, 1064, 1161, 1431 and 1625, in all four setups;
+- 679 and 739, in B, C and D (each one's A from before wave 1 stands);
+- 1283's D.
+
+Their reviews are written apart from wave 1's. Its builds and judgements go to the two branches as each ends.
+
+## The count (step 11, 8 December 2026): interim until wave 2's costs land
+
+**Interim.** Wave 2's per-build costs and its measures 7 and 9 stand in `wave2-measures.json`, whose push to
+`trial/692-wave1-state` waits on the owner. Until it lands, the count below holds every published cost of wave 1 and
+none of wave 2's, so its cost verdicts rest on wave 1's lines alone. Once it lands the count runs again, on the same
+script, and its verdicts replace these. Nothing here is the trial's result yet.
+
+**How it was read.** The inputs `scripts/replay.mjs --read --results` reads (each copy's session records and review
+files) were lost with the first runner's container. The count reads instead the figures the trial published, by
+`reports/2026-12-05-the-reading-trial-count.mjs` beside this record, never by hand: `wave1-state.md`,
+`addendum-485-650.md`, `wave2.md` and `builder-notes.md` at `trial/692-wave1-state`'s commit 7c98cf4b, and this
+record's noise runs. It hands them as rows to `decide()` of `scripts/replay-decide.mjs`, the plan's rule as merged,
+unchanged. A figure not published is no row's: the measure stays empty, never nought. Anyone can run it again:
+
+```
+git fetch origin trial/692-wave1-state
+node reports/2026-12-05-the-reading-trial-count.mjs
+```
+
+**The rows.** 92 builds and 23 staged cases. Each cell: the build's cost / the judge's rank / measure 3's first-round
+blocking findings (code, security and design summed, counts only); "-" where none was published.
+
+| Line | A | A2 | B | C | D |
+| --- | --- | --- | --- | --- | --- |
+| 308 | $2.07 / 2 / 1 |  | $5.94 / 1 / 5 | $0.73 / 3 / - | $0.67 / 3 / - |
+| 485 | $14.08 / 2 / - |  | $7.02 / 1 / 3 | $6.10 / 3 / 2 | $8.58 / 4 / 4 |
+| 593 | $14.66 / 2 / 4 | $11.98 / - / - | $15.78 / 1 / 3 | $11.83 / 2 / 3 | $11.51 / 4 / 2 |
+| 636 | - / 2 / 1 |  | $1.70 / 3 / 1 | $1.40 / 1 / 0 | $1.33 / 3 / 0 |
+| 650 | $20.40 / 2 / 8 |  | $13.60 / 1 / 8 | $21.29 / 4 / - | $17.97 / 3 / - |
+| 663 | - / 1 / 2 |  | - / 4 / - | - / 3 / - | - / 2 / - |
+| 679 | $2.85 / 4 / - | $3.48 / - / - | - / 2 / - | - / 1 / 7 | - / 3 / - |
+| 685 | $4.32 / 4 / 3 |  | $5.42 / 3 / 4 | $3.38 / 1 / 3 | $4.93 / 2 / 4 |
+| 707 | - / 3 / - |  | - / 1 / 4 | - / 2 / - | - / 4 / - |
+| 739 | $3.59 / 2 / - | $5.11 / - / - | - / 3 / - | - / 1 / 2 | - / 4 / - |
+| 812 | $4.09 / 3 / 3 | $2.88 / - / - | $5.58 / 1 / 1 | $2.35 / 4 / - | $2.59 / 2 / 4 |
+| 1064 | - / 2 / - |  | - / 2 / - | - / 4 / - | - / 1 / 0 |
+| 1161 | - / 2 / - |  | - / 1 / 1 | - / 3 / - | - / 4 / - |
+| 1283 | $2.02 / 3 / - |  | $2.16 / 4 / - | $1.92 / 2 / - | - / 1 / 1 |
+| 1326 | $3.57 / 4 / 1 |  | $4.23 / 3 / 3 | $3.97 / 2 / 0 | $3.18 / 1 / 4 |
+| 1391 | $3.97 / 3 / 1 |  | $4.40 / 1 / 0 | $3.44 / 2 / 0 | $2.98 / 4 / 1 |
+| 1431 | - / 4 / - |  | - / 1 / 0 | - / 2 / - | - / 3 / - |
+| 1625 | - / 4 / - |  | - / 2 / - | - / 1 / 0 | - / 3 / - |
+| 1758 | - / 2 / 4 |  | $6.06 / 3 / 3 | $0.52 / 4 / - | $5.09 / 1 / 4 |
+| 1970 | $3.37 / 3 / 2 |  | $3.65 / 2 / 2 | $4.21 / 1 / 2 | $1.94 / 4 / 2 |
+| r2123 | - / 4 / 3 |  | $7.20 / 1 / 3 | $7.71 / 2 / 2 | $4.81 / 3 / 6 |
+| r2139 | - / 3 / - |  | $3.28 / 2 / - | $2.51 / 5 / 5 | $2.86 / 1 / 4 |
+
+**The verdicts**, the noise first:
+
+| Comparison | Verdict | Quality | Cost (ratio of totals, 90% interval) |
+| --- | --- | --- | --- |
+| A2 against A (the noise) | too few to tell | too few to tell: no rank or blocking count for A2; staged 1 of 1 against (relay) | 0.93, 0.80 to 1.28, over 4 lines |
+| C against A | **ahead** | no worse: blocking 0 of 5 against; rank 9 of 21 against, p 0.808; staged 1 of 1 against (red-main); bound -0.48 | lower: 0.82, 0.64 to 0.97 |
+| C against B | too few to tell | no worse: blocking 0 of 5 against; rank 13 of 22 against, p 0.262; staged 1 of 1 against (finish); bound -0.43 | 0.83, 0.59 to 1.06 |
+| B against C | too few to tell | too few to tell: blocking 5 of 5 against, p 0.031, not rejected under Holm's method at 0.1; bound 1.32 | 1.21, 0.94 to 1.69 |
+| D against C | too few to tell | too few to tell: blocking 5 of 7 against, p 0.094; rank 13 of 21 against, p 0.192; staged 2 of 2 against (no-question, review); bound 1.92 | level: 0.99, 0.85 to 1.24 |
+
+The noise reads too few to tell, so the smallest cost difference that counts stays 0.1; its standard deviation of
+log cost is 0.33 over 4 lines. The judge's guesses of how many rules each build read were right 1 of 4 times for C
+against A (p 0.938) and 0 of 3 for C against B: the blinding held. Later faults repeated (measure 5) have no pair yet.
+The blind keys stand in `wave1-state.md` and `wave2.md` on `trial/692-wave1-state`.
+
+**What has no data,** each left empty, not nought:
+- A's costs for 636, 1758, r2123 and r2139 were never published per build, and every cost of wave 2's builds waits on
+  `wave2-measures.json`.
+- A2 was never shown to a judge or reviewed, so the noise has cost and staged cases only.
+- Measure 3 for the three late builds (A-485, C-650, D-650) never ran, by the hold's order.
+- Measures 1, 2, 8, 9 and 10 for wave 1 were not published; measure 5's window runs to 19 December, and no issue yet
+  names a rebuild's change as "Brought in by".
+
+**Readings taken** (unsure first):
+- *Unsure:* a build's cost is its own session alone; its fix rounds are left out. Measure 3 and its fix rounds ran
+  unevenly (in wave 2 on the winners alone, in wave 1 some paused at the hold), so counting them would charge the
+  winners for winning. This departs from the orchestrator's earlier word that a fix round counts in a build's cost,
+  and is flagged to it.
+- *Unsure:* measure 3 counts the winners only in wave 2, as run. Whether the non-winners get it (about $270) is with
+  the owner; on a yes the count runs again.
+- The lost inputs are read from the published figures, on the orchestrator's correctable reading. Wave 1's
+  first-round counts are the full-tree reruns' where `wave1-state.md` gives one.
+- A wave-1 winner's first round in wave 2 stands apart (`wave2.md`), so each line's measure 3 is from the wave that
+  first judged it.
+
 ## Still to come
 
-- wave 2's lines, where called, named before its first build;
-- each build's measures, the blind keys after the verdicts, the noise's spread and each comparison's verdict with its
-  numbers (steps 10 and 11).
+- `wave2-measures.json` on `trial/692-wave1-state`, then the count run again with wave 2's costs and its verdicts in
+  place of the interim ones above (step 11);
+- measure 5, read after 19 December.
