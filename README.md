@@ -453,10 +453,11 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    - **The default branch is `main`,** which the hooks read their scripts from, letting every call through where there
      is none (`core.yml` fails another name).
    - **On Windows** Claude Code runs its hooks in Git Bash, and those of Node scripts need Node on the path (how a
-     machine is set up for them: "A Windows machine the sessions run on", below); where either is
-     missing, the hook stops nothing, and where Node is missing the work-saved hook says so in a line at the start,
-     with its mend; there it also names what the paths changed on the branch call for (`reading.mjs`, from the copy merged into `main`,
-     by `main`'s own roles and modules). The
+     machine is set up for them: "A Windows machine the sessions run on", below). Where Node is missing, those hooks
+     stop nothing, and the work-saved hook says so in a line at the start, with its mend; where Git Bash is missing,
+     Claude Code runs them in PowerShell, where they fail, and each that runs before a tool then refuses that tool's
+     calls. With Node there, the start also names what the paths changed on the branch call for (`reading.mjs`, from
+     the copy merged into `main`, by `main`'s own roles and modules). The
      core's own tests run the scripts and the hooks there once an hour where `main` moved, and in full before each
      release (`.github/workflows/tests.yml`; #733).
    - **Another tool's session** reads what `AGENTS.md` names through its own entry file, and runs the work-saved
@@ -717,7 +718,8 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
   terminal: `tasks/ways.md`.
 - A Windows machine the sessions run on (#2265, point 7), where the core's hooks are to run there: Git for Windows,
   2.31 or later, whose Git Bash runs them, since Claude Code runs a hook's command in Git Bash, and in PowerShell
-  where it finds none, where the kit's hooks stop nothing (its page on hooks, code.claude.com, read on 8 December 2026;
+  where it finds none, where the kit's hooks fail, and a hook before a tool that fails there refuses the call (its
+  page on hooks, code.claude.com, read on 8 December 2026;
   where Claude Code does not find Git Bash, its setting `CLAUDE_CODE_GIT_BASH_PATH` names it); and Node, at or above
   the major version the core's `.node-least` names (`core/.node-least` in a project), on the Windows path, which Git
   Bash takes: the long-term line from Node's own installer for Windows (nodejs.org), or `winget install

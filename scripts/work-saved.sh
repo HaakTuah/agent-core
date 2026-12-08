@@ -94,7 +94,7 @@ fi
 # (a note, never a block: the helper hook, the guards before an edit and a command, the stop's quick check and the
 # merge report are started by node, so without it there each stops nothing)
 if [ "$mode" = start ] && ! command -v node >/dev/null 2>&1; then
-  echo "The core's hooks that run on Node are off here: Node is not on the path, and the tool starts each with node (the helper's, the guards before an edit and a command, the quick check at a stop). Mend: put Node on the path this shell sees, then start the session again (the core's README.md, \"A Windows machine the sessions run on\")."
+  echo "The core's hooks that run on Node are off here: Node is not on the path, and the tool starts each with node, so none of them stops anything. Mend: put Node on the path this shell sees, then start the session again (on Windows: the core's README.md, \"A Windows machine the sessions run on\")."
 fi
 # What to read (the core's tasks/tools.md, "One script says what to read"): at the start, what the paths changed on
 # this branch call for, as the reading script says it, from its copy merged into main as this hook is (never the
