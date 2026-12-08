@@ -17,7 +17,7 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2242 | rule builder | |
+| #2259 | rule builder | |
 | #2043, its note's row "Stop paying for finished reviews" | rule builder on Opus at high | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
@@ -33,7 +33,6 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #441, with #484, points 6 and 7 | rule builder | |
 | #355 | builder | #530 |
 | #542, point 5 | rule builder | #457 |
-| #485 | rule builder; it changes the floor (rules 7 and 10) | |
 | #486, point 5 | builder | the types record reopening |
 | #502, case 2 | rule builder; it changes what every role reads at its start | |
 | #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
