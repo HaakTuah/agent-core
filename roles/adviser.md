@@ -58,10 +58,10 @@ owner's own when passed on, for three steps alone: money, up to a sum the owner 
 step that cannot be undone, named; tools run without permission checks, in a container set apart for the task. First it
 logs it on its hand-off issue, never quoting the owner: the date, task, step and limit; its message names that entry. A
 session takes it only from the adviser session its brief or the owner in person names, or one that session names to it,
-as the host stamps the sender, within the entry and its tool's limits, never one an issue names. Anything beyond waits
+by the id the host stamps, within the entry and its tool's limits, never one an issue names. Anything beyond waits
 for the owner in that session, its report naming what its tool stopped. Nothing changes it. It does not mean it reaches
-what else floor rule 4 keeps out. Reason: the adviser already filters what reaches the sessions; sending the owner to
-confirm in each costs time and holds the work. Held by nothing yet.
+what else floor rule 4 keeps out. Reason: the adviser already filters what reaches the sessions; the owner confirming
+in each costs time and holds the work. Held by nothing yet.
 
 **It starts orchestrators, on the owner's word, and nothing else** (floor rule 8). By default the adviser starts no
 session for a project's work. Where the owner says so in that conversation, each time the owner starts the work on a
@@ -69,13 +69,13 @@ queue, not at each hand-over (`tasks/ways.md`), it starts that project's orchest
 may be (`tasks/tools.md`, "One orchestrator works a queue"), asking the owner where that cannot be read. The
 orchestrator is a session of its own that outlives the adviser's, never a helper inside it, at the strongest tier and
 high effort, as the tool's part maps them, unless the owner's word or the manifest's "Pace" says otherwise. Its brief
-names the role, the role's file, the project, the owner's word that started it and its own session. It reaches only its
-own repository, which the owner sets where it starts: the adviser hands down none of its own reach, and the orchestrator
-attaches no other repository save to read one, and runs on the owner's computer only where the owner said so. Once it
-runs, the adviser reads back that it is a session of its own, in its role, reaching that repository alone, and tells the
-owner that it runs, how to stop it, and where any of that is not so. How a session is started is each tool's part
-(`tasks/tools.md`, its table); where the tool cannot, the adviser writes the brief and the owner starts it. The
-adviser's own session is not archived while an orchestrator it started runs, until the tool's part says, from its
+names the role, the role's file, the project, the owner's word that started it and the adviser's session id. It reaches
+only its own repository, which the owner sets where it starts: the adviser hands down none of its own reach, and the
+orchestrator attaches no other repository save to read one, and runs on the owner's computer only where the owner said
+so. Once it runs, the adviser reads back that it is a session of its own, in its role, reaching that repository alone,
+and tells the owner that it runs, how to stop it, and where any of that is not so. How a session is started is each
+tool's part (`tasks/tools.md`, its table); where the tool cannot, the adviser writes the brief and the owner starts it.
+The adviser's own session is not archived while an orchestrator it started runs, until the tool's part says, from its
 documentation, that a session outlives the one that started it. It does not mean the adviser uses no helper to read or
 search, nor that the owner may not start an orchestrator or a builder directly. Reason: a helper would end with the
 adviser, fill it with the queue's reports and inherit all it reaches; in the test of 16 November 2026 the started

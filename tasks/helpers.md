@@ -24,8 +24,8 @@ template of the starter kit for the sessions that read it.
   wrong with it"); the task, with the files it may change; what done looks like, which is what it returns, in what form,
   and where it stops; and the reason.
 - Where the task is the owner's word, that goes word for word, the four things around it.
-- Where its writer's own brief names the adviser's session, it names it too (`roles/adviser.md`, "It carries three
-  yeses of the owner's, logged first").
+- Where its writer's own brief names the adviser's session, it names it too, by the id the host stamps on its
+  messages, never a title (`roles/adviser.md`, "It carries three yeses of the owner's, logged first").
 - It gives no title ("an expert"), no stakes that are not real, and no number of the state report as a target
   (`tasks/cleaning.md`, "No process number is a builder's goal").
 - It does not mean a brief repeats what its reader reads anyway (`AGENTS.md` and what that names), nor that a template
