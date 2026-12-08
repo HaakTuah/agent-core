@@ -271,20 +271,20 @@ function onceInLine(line) {
   const seen = new Set(), cut = [];
   for (const m of line.matchAll(/(`?)(?<![\w./\\-])(core(?:[/\\][\w.-]+)+\.md)\1(?![\w/\\-]|\.\w)/gu)) {
     if (!seen.has(m[2])) { seen.add(m[2]); continue; }
-    let j = m.index;
-    while (j > 0 && /\s/u.test(line[j - 1])) j--;
-    const spaced = j < m.index;
-    if (line[j - 1] === ",") {
-      j--;
-      while (j > 0 && /\s/u.test(line[j - 1])) j--;
-    } else if (spaced && line.slice(0, j).endsWith("and") && j > 3 && /\s/u.test(line[j - 4])) {
-      j -= 3;
-      while (j > 0 && /\s/u.test(line[j - 1])) j--;
-      if (line[j - 1] === ",") { j--; while (j > 0 && /\s/u.test(line[j - 1])) j--; }
-    } else continue;
-    cut.push([j, m.index + m[0].length]);
+    const from = leadStart(line, m.index);
+    if (from >= 0) cut.push([from, m.index + m[0].length]);
   }
   return cut.reduceRight((l, [a, b]) => l.slice(0, a) + l.slice(b), line);
+}
+
+// Where the "," or "and" that leads to the path at `at` starts, the white space before it with it, or -1 where none leads.
+function leadStart(line, at) {
+  const back = j => { while (j > 0 && /\s/u.test(line[j - 1])) j--; return j; };
+  const j = back(at);
+  if (line[j - 1] === ",") return back(j - 1);
+  if (j === at || !line.slice(0, j).endsWith("and") || j <= 3 || !/\s/u.test(line[j - 4])) return -1;
+  const k = back(j - 3);
+  return line[k - 1] === "," ? back(k - 1) : k;
 }
 
 // The size marks' text with each file under "read" at an old path that leads to one file named as that file, two that
