@@ -28,10 +28,16 @@ put("notes/lists.md", [
   "",
 ].join("\n"));
 put("scripts/read.ps1", "Get-Content core\\modules\\git.md, core\\modules\\inbox.md\n# see core\\modules\\work-flow.md.\n");
+put("app/Paths.cs", 'var a = "core\\\\modules\\\\git.md"; var b = @"core\\modules\\inbox.md";\n');
+put("config/paths.json", '{ "rules": "core\\\\modules\\\\work-flow.md" }\n');
+put("tools/read.py", "open('C:\\\\core\\\\modules\\\\git.md')\n");
 gitSync(["add", "-A"], { cwd: dir });
 const before = movedPaths(project(dir)) ?? "";
 ok(before.includes("`core/modules/git.md`") && before.includes("`scripts/read.ps1`"), "the step names an old path spelled with a backslash as it names one with a slash", before);
+ok(["app/Paths.cs", "config/paths.json", "tools/read.py"].every(f => before.includes(`\`${f}\``)) && !before.includes("the folder, is gone"), "and one inside a string with each backslash doubled (C#, JSON, Python), never as the folder named alone", before);
 writeMoved(project(dir), new Set());
+ok(read("app/Paths.cs") === 'var a = "core\\\\roles\\\\shared\\\\work-flow.md"; var b = @"core\\roles\\shared\\inbox.md";\n' && read("config/paths.json") === '{ "rules": "core\\\\roles\\\\shared\\\\work-flow.md" }\n' && read("tools/read.py") === "open('C:\\\\core\\\\roles\\\\shared\\\\work-flow.md')\n",
+  "a path inside a string with each backslash doubled is written with each doubled", [read("app/Paths.cs"), read("config/paths.json"), read("tools/read.py")].join(""));
 const lists = read("notes/lists.md").split("\n");
 ok(lists[0] === `Said in \`${NEW}\`, and by \`core/roles/shared/inbox.md\`.`, "two old paths that became one, named in one line with 'and', are named once", lists[0]);
 ok(lists[1] === `Read ${NEW}, core/roles/shared/inbox.md.`, "and in a comma list", lists[1]);
@@ -71,6 +77,11 @@ put("app/plain.ts", "const base = 'core/modules';\n");
 gitSync(["add", "-A"], { cwd: dir });
 const folderMend = movedPaths(project(dir)) ?? "";
 ok(!folderMend.includes("`app/thing.ts`") && folderMend.includes("`app/rel.ts`") && folderMend.includes("`app/plain.ts`"), "the project's own folder `src/app/core/modules` is not named, `../core/modules` and `core/modules` still are", folderMend);
+put("app/dot.ts", "const base = 'src/app/./core/modules';\n");
+put("app/Doubled.cs", 'var dir = "core\\\\modules";\n');
+gitSync(["add", "-A"], { cwd: dir });
+const dotMend = movedPaths(project(dir)) ?? "";
+ok(!dotMend.includes("`app/dot.ts`") && dotMend.includes("`app/Doubled.cs`"), "nor `src/app/./core/modules`, while the folder in a string with its backslash doubled is", dotMend);
 put("notes/many.md", `${"core/modules/git.md, ".repeat(200000)}core/modules/work-flow.md.\n`);
 gitSync(["add", "-A"], { cwd: dir });
 writeMoved(project(dir), new Set());

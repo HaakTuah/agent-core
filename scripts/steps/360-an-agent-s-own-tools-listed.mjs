@@ -6,7 +6,7 @@ import { NOT_KIT_WHY, NO_COMMAND_WHY } from "../agent-tools-read.mjs";
 import { listing } from "../agent-tools-listing.mjs";
 import { fetchedBy, libraryOf } from "../hook-source.mjs";
 import { readProject } from "../agent-tools-project.mjs";
-import { installed } from "../packages.mjs";
+import { guardedStep, installed } from "../packages.mjs";
 import { calls, copyAt } from "../workflow-calls.mjs";
 import { licenceConfig } from "../check-configs.mjs";
 import { runFiles } from "../own-runs.mjs";
@@ -23,7 +23,7 @@ function reading(p) {
   const file = licenceConfig(p);
   let config = null;
   try { config = JSON.parse(p.read(file) ?? "null"); } catch { /* (read as no list, below) */ }
-  if (p.read(".codex/config.toml") !== null && !installed("smol-toml")) return { unread: `The core's packages are not installed, so \`.codex/config.toml\` could not be read for the tools it configures: run \`if [ -f ${copyAt(p)}scripts/install.mjs ]; then node ${copyAt(p)}scripts/install.mjs; fi\`, then \`node ${copyAt(p)}scripts/steps.mjs\` again.` };
+  if (p.read(".codex/config.toml") !== null && !installed("smol-toml")) return { unread: `The core's packages are not installed, so \`.codex/config.toml\` could not be read for the tools it configures: run ${guardedStep(`${copyAt(p)}scripts/install.mjs`)}, then \`node ${copyAt(p)}scripts/steps.mjs\` again.` };
   // (read as the commits stand now, as the check itself reads them, never as an earlier reading in this process saw "HEAD")
   afresh();
   const head = readProject(p.root), list = listed(config, file) ?? { keys: new Set(), problems: [] };
