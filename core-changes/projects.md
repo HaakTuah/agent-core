@@ -125,7 +125,7 @@ comes from".
   syncs to commit after the sync's merge, or says why it wrote nothing. The module lines (#1094): where the manifest's
   "Modules:" is a list, each module it neither takes nor leaves out is placed from what `scripts/manifest-reads.mjs`
   reads exactly (a tool's module by whether the project holds a file of that tool's folder besides those the kit writes:
-  Kiro's, Antigravity's, Copilot's; `teams.md` by how many people the host lets write, where that is read), and one no
+  Kiro's, Antigravity's, Copilot's; `teams.md` by how many people the host lets write, as the session passes it: `--writers <n>` to the sync or the steps' writers), and one no
   fact decides is taken, as the kit takes it, and named on the line "Modules to confirm:", which the owner answers once
   while nothing waits (#2265, point 2). An entry whose step asks nothing of what stands (`asks: "nothing"`)
   stays in the notes and leaves the report a sync prints. Each release says in one place what it asks and roughly what each ask costs (`scripts/release.mjs`); a project's

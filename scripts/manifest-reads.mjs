@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
 import { MODULES, listOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
 import { FILES as KIT_FILES } from "./kit-files.mjs";
+import { SKILLS } from "./core-owned.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
 import { movedModules } from "./step-checks-moved.mjs";
@@ -106,12 +107,20 @@ export const SCREEN_FILE = /\.(?:html?|jsx|tsx|vue|svelte|xaml|axaml|razor|cshtm
 // no such tool, and its sessions read nothing of it. The kit writes some of them in every project (kitWrites).
 export const TOOL_FOLDERS = { "kiro.md": [".kiro/"], "antigravity.md": [".agents/", ".agent/", "GEMINI.md"], "copilot.md": [".github/copilot-instructions.md", ".github/instructions/", ".github/agents/", ".github/prompts/", ".github/skills/"] };
 const kitFiles = new Set(KIT_FILES.map(([, to]) => to));
-const kitWrites = f => kitFiles.has(f) || /^\.(?:kiro|agents)\/skills\/core-[^/]+\/SKILL\.md$/u.test(f);
+const kitWrites = f => kitFiles.has(f) || SKILLS.test(f);
+// Antigravity reads GEMINI.md and its folders in each folder up to the root (tools/antigravity.md), so they count at any
+// depth, as path parts; the rest of the list stands at the root alone. The lists of other files naming tools' folders:
+// rule-files.mjs (FOLDERS, TOOL_FILES) and agent-tools-entries.mjs (SKILL_FOLDERS).
+const ANYWHERE = new Set(["antigravity.md"]);
+const holds = (n, f) => TOOL_FOLDERS[n].some(t => {
+  const at = ANYWHERE.has(n) ? ["", ...f.split("/").slice(0, -1).map((_, i, a) => `${a.slice(0, i + 1).join("/")}/`)] : [""];
+  return at.some(dir => t.endsWith("/") ? f.startsWith(dir + t) : f === dir + t);
+});
 export function factsOf({ manifest, files = [], gameSlots = [], writers = null }) {
   const slots = new Set(rows(section(String(manifest ?? "").split(/\r?\n/u), "## Slots")).flatMap(([first]) => italics(first)));
   const core = readCore(manifest);
   return { game: gameSlots.some(s => slots.has(plain(s))), oneRepository: core.wrong ? null : core.form === "copied" && core.path === "core/", screen: files.some(f => SCREEN_FILE.test(f)),
-    tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => files.some(f => !kitWrites(f) && TOOL_FOLDERS[n].some(t => t.endsWith("/") ? f.startsWith(t) : f === t)))), writers };
+    tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => files.some(f => !kitWrites(f) && holds(n, f)))), writers };
 }
 // One module's place from the facts: { take, why } where a fact decides it, { take: true, choice: true } where none does.
 export function placeOf(name, facts) {

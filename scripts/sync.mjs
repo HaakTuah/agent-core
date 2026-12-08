@@ -62,7 +62,7 @@ const fail = msg => { throw new Failure(msg); };
 // steps' writers wrote, set aside in a stash for a pull request of its own after the sync's, which stays pure (steps.mjs
 // --write --aside; #1091), and last the line attached.mjs prints.
 // (`old` null, where the pin before cannot be read: every setting only the owner gives, as at the first copy)
-const REPORTS = (kits, old) => [["steps.mjs"], ["fresh.mjs", "--older", kits], ["inbox.mjs"], ["labels.mjs"], ["host.mjs"], ["held.mjs"], ["owner-settings.mjs", ...(old ? ["--since", old, "--fetched", path.dirname(kits)] : []), "--report"], ["twice.mjs", "--fetched", path.dirname(kits), ...(old ? ["--since", old] : [])], ["history-addresses.mjs", ...(old ? ["--since", old, "--fetched", path.dirname(kits)] : [])], ["reading.mjs", "builder", "--changed", "HEAD", "--line"], ["steps.mjs", "--write", "--aside"], ["attached.mjs", "--line", "--fetched", path.dirname(kits)]];
+export const REPORTS = (kits, old, writers = []) => [["steps.mjs", ...writers], ["fresh.mjs", "--older", kits], ["inbox.mjs"], ["labels.mjs"], ["host.mjs"], ["held.mjs"], ["owner-settings.mjs", ...(old ? ["--since", old, "--fetched", path.dirname(kits)] : []), "--report"], ["twice.mjs", "--fetched", path.dirname(kits), ...(old ? ["--since", old] : [])], ["history-addresses.mjs", ...(old ? ["--since", old, "--fetched", path.dirname(kits)] : [])], ["reading.mjs", "builder", "--changed", "HEAD", "--line"], ["steps.mjs", "--write", "--aside", ...writers], ["attached.mjs", "--line", "--fetched", path.dirname(kits)]];
 
 // Where the copy stands, as the manifest's "Core:" line names it (tasks/repositories.md; core-path.mjs); null, said,
 // where a library carries the core, which is synced in the library's own repository.
@@ -81,11 +81,17 @@ function ownCopy(text) {
   return null;
 }
 
+// How many people the host lets write, where the session that syncs passed it (`--writers <n>`, after or without the
+// SHA), as the arguments the steps take, else none: the steps then ask where they cannot place teams.md (#2265, point 2).
+export const writersAsked = (argv = process.argv) => {
+  const at = argv.indexOf("--writers"), n = at < 0 ? "" : argv[at + 1] ?? "";
+  return /^[1-9]\d{0,5}$/u.test(n) ? ["--writers", n] : [];
+};
 // The commit the copy moves to and the release it is, if one (" (release-N)", or ""): the SHA given, the pin the
 // manifest names for the first copy, or the newest of what the project follows; null, said, where there is nothing to
 // sync.
 function targetOf({ manifest, text, old, first, at }, tmp) {
-  const arg = process.argv[2];
+  const arg = process.argv[2]?.startsWith("--") ? undefined : process.argv[2];
   if (arg && !/^[0-9a-f]{40}$/.test(arg)) fail(ownMend`the commit given is no full SHA. Mend: give the core's commit as its 40 hex characters (git rev-parse <it>), or give none to take what the manifest follows`);
   const pin = arg ?? (first ? old : null);
   if (pin) return { pin, release: "" };
@@ -205,7 +211,7 @@ function kitsOf(pins, tmp) {
 // labels and openers lack, as the new copy reads them, and then whether the core is attached (#1081); for the sync PR's description. (A copy from before these scripts has neither: nothing is said of them.)
 function report(at, dir, kits, old) {
   console.log("For the sync PR's description (each a task, none in this PR; nothing waits on them):");
-  for (const [script, ...args] of REPORTS(kits, old)) reportOf(at, dir, script, args);
+  for (const [script, ...args] of REPORTS(kits, old, writersAsked())) reportOf(at, dir, script, args);
 }
 
 // What one script of the new copy prints for the sync PR's description; nothing where the copy has no such script.

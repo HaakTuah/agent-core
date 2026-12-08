@@ -14,6 +14,7 @@ import { mended } from "../scripts/mend.mjs";
 import { places, rewritten, writersGiven } from "../scripts/step-checks-modules.mjs";
 import modules from "../scripts/steps/160-the-modules-a-project-takes.mjs";
 import { writable } from "../scripts/step-writers.mjs";
+import { REPORTS, writersAsked } from "../scripts/sync.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -76,12 +77,17 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   ok(kitOnly.tools.size === 0 && placeOf("kiro.md", kitOnly).take === false && !placeOf("kiro.md", kitOnly).choice && placeOf("copilot.md", kitOnly).take === false, "a project holding only the files the kit writes uses no tool: its tool modules are left out, never asked");
   const own = facts(kit("`a.md`"), [".kiro/specs/a.md", ".github/copilot-instructions.md", "GEMINI.md"]);
   ok(placeOf("kiro.md", own).take && placeOf("copilot.md", own).take && placeOf("antigravity.md", own).take && !placeOf("kiro.md", own).choice && [...facts(kit("`a.md`"), [".agents/skills/mine/SKILL.md"]).tools].join() === "antigravity.md", "a file of a tool's own folder takes its module, never asked");
+  const toolsOf = files => [...facts(kit("`a.md`"), files).tools].join();
+  ok(toolsOf(["app/GEMINI.md"]) === "antigravity.md" && toolsOf(["pkg/.agents/rules/a.md"]) === "antigravity.md" && toolsOf(["a/b/.agent/x.md"]) === "antigravity.md" && toolsOf([".kiro-x/a"]) === "" && toolsOf(["gemini.md"]) === "" && toolsOf(["src/.kiro/a.md"]) === "" && toolsOf([".kiro/skills/core-Foo/SKILL.md"]) === "kiro.md", "Antigravity's files count at any depth, as path parts; Kiro's and Copilot's at the root; a skill the kit does not write counts as the project's own");
   ok(placeOf("codex.md", kitOnly).choice === true && placeOf("teams.md", plain).choice === true && placeOf("teams.md", { ...plain, writers: 1 }).take === false && placeOf("teams.md", { ...plain, writers: 3 }).take === true && !placeOf("teams.md", { ...plain, writers: 3 }).choice, "teams.md is placed by who can write where that is read, else asked; a module no fact decides is asked as before");
   // (the count the sync session passes: --writers <n>, a whole number, else none, never guessed)
   ok(writersGiven(["--writers", "1"]) === 1 && writersGiven(["x", "--writers", "4"]) === 4 && writersGiven([]) === null && writersGiven(["--writers"]) === null && writersGiven(["--writers", "0"]) === null && writersGiven(["--writers", "two"]) === null, "the writers' count is read from --writers where it is a whole number, and is none otherwise");
   const teamsAt = argv => { const was = process.argv; process.argv = [...was, ...argv]; try { return places({ manifest: kit("`a.md`"), files: [] }, { only: ["teams.md"] }); } finally { process.argv = was; } };
   const asked = teamsAt([]), one = teamsAt(["--writers", "1"]), many = teamsAt(["--writers", "3"]);
   ok(asked.length === 1 && asked[0].choice === true && one[0].take === false && !one[0].choice && many[0].take === true && !many[0].choice, "the step places teams.md: one writer leaves it out, more than one takes it, and with no count it is asked");
+  // (the sync forwards the count to both runs of the steps, the report's and the writers', so the run that writes places teams.md)
+  const steps = list => list.filter(([s]) => s === "steps.mjs").map(a => a.slice(1).join(" "));
+  ok(writersAsked(["x", "--writers", "3"]).join() === "--writers,3" && !writersAsked(["x", "--writers", "0"]).length && !writersAsked([]).length && steps(REPORTS("k", null, writersAsked(["--writers", "3"]))).join("|") === "--writers 3|--write --aside --writers 3" && steps(REPORTS("k", null)).join("|") === "|--write --aside", "the sync passes --writers <n> to both runs of the steps, and nothing where no whole count is given");
   const names = ["a.md", "game-design.md", "planning.md", "repositories.md", "x.md"];
   const split = (list, more) => toPlace(kit(list, more), ["choices.md", "moves.md"], plain).map(l => `${l.name}:${l.take}:${!!l.choice}:${l.why}`).join();
   ok(split("`choices.md`") === "moves.md:true:false:split from choices.md, which it takes" && split("`a.md`", "Not taken: `choices.md`.\n") === "moves.md:false:false:split from choices.md, which it leaves out"

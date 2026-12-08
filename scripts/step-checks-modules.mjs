@@ -84,7 +84,7 @@ export const placing = opts => p => {
     take.length && `add ${named(take)} to the "Modules:" list, which what the project holds calls for (${take.map(l => `${l.name}: ${l.why}`).join("; ")});`,
     out.length && `add ${out.map(l => `\`${l.name}\` (${l.why})`).join(", ")} to the line "Not taken:";`,
     chosen.length && `add ${named(chosen)} to the "Modules:" list, as the starter kit takes them, and to the line "${CONFIRM}", which asks the owner once whether each fits.`,
-    chosen.some(l => l.name === "teams.md") && "`teams.md` is placed by how many people the host lets write: read the count as `tasks/github-calls.md`, \"who may write is read\" (`tasks/hosts.md` for another host), and run the step again with `--writers <n>`; one is not taken, more than one is.",
+    chosen.some(l => l.name === "teams.md") && "`teams.md` is placed by how many people the host lets write: read the count as `tasks/github-calls.md`, \"who may write is read\" (`tasks/hosts.md` for another host), and give it to the run that writes, `node core/scripts/steps.mjs --write --writers <n>` (a sync takes `--writers <n>` too, after its commit), before the manifest takes `teams.md`; one is not taken, more than one is.",
     moved.length && `The line then reads "${oneLine(line)}".`]
     .filter(Boolean).join(" ");
 };
