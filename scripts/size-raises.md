@@ -69,5 +69,6 @@ whole job": a fresh leanness check read both starts whole and found 55 bytes of 
 ("in its own words" in the new rule, which floor rule 4's "The owner's word" covers, and the list of an ordinary
 order's kinds, which floor rule 4 gives), both made, and none in the orchestrator's, for 1,333 over in the adviser's
 start once the rule was first written, shortened by its builder to fit, and 184 in the orchestrator's. The review's
-mends then left the adviser's start over again, trimmed from the rule and floor rule 4's exception, since the size check
-takes one step a pull request.
+mends then left the adviser's start over again, trimmed from the rule, floor rule 4's exception and the reason of "An
+order of the ordinary kind passes by message", which floor rule 4's gives, since the size check takes one step a pull
+request.
