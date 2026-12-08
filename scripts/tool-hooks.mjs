@@ -1146,12 +1146,13 @@ export function guardedPushOf(text, at) {
 }
 // (a step anywhere in the command that may change the folder, git's settings or its variables leaves an unnamed push's
 // branch and settings untold, `moved`; one that may change the branch at hand, the branch alone, `switched`: a
-// `git branch` that renames, a `git stash branch`, or any other of BRANCH_SET)
+// `git branch` that renames, by `-m`, `-M` or any start of `--move`, a `git stash branch`, or any other of BRANCH_SET)
 function pushStepsOf(cmds) {
   const steps = cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
   const has = (s, re) => s.words.some(w => re.test(w.lit ?? ""));
   const moved = steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub) || s.words.some(w => /^GIT_/iu.test(w.lit ?? "") && w.lit !== "GIT_TERMINAL_PROMPT=0"));
-  const switched = steps.some(s => s.sub === "branch" ? has(s, /^(?:-[^-]*[mM]|--move)$/u) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
+  const moves = s => s.words.some(w => /^-[^-]*[mM]$/u.test(w.lit ?? "") || (/^--/u.test(w.lit ?? "") && startsOne(["move"], w.lit)));
+  const switched = steps.some(s => s.sub === "branch" ? moves(s) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
   return { moved, switched };
 }
 // (what makes a push's target unsure or guarded, said as the refusal says it; null where every target is a branch of
