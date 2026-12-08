@@ -3,7 +3,7 @@
 // folder, asks it; it takes the project as steps.mjs's `project` reads it and returns the mend, or null where the step is
 // done. It reads only. Node's own modules.
 import path from "node:path";
-import { PROJECT_FILES } from "./step-checks.mjs";
+import { PROJECT_FILES, shown } from "./step-checks.mjs";
 import { copyAt, readable } from "./workflow-calls.mjs";
 import { labelsOf } from "./runners.mjs";
 
@@ -100,7 +100,7 @@ export function systemNamed(p) {
   const [only] = jobs.systems.size === 1 && !jobs.unknown ? [...jobs.systems] : [];
   const system = windows.length ? "windows" : only && only !== "linux" ? only : null;
   if (!system) return null;
-  const said = windows.length ? `the test project${windows.length > 1 ? "s" : ""} ${windows.map(f => `\`${f}\``).join(", ")} target${windows.length > 1 ? "" : "s"} it alone`
-    : `every job that runs them runs on it: ${jobs.files.map(f => `\`${f}\``).join(", ")}`;
+  const said = windows.length ? `the test project${windows.length > 1 ? "s" : ""} ${windows.map(f => `\`${shown(f)}\``).join(", ")} target${windows.length > 1 ? "" : "s"} it alone`
+    : `every job that runs them runs on it: ${jobs.files.map(f => `\`${shown(f)}\``).join(", ")}`;
   return `The project's tests run on ${WORDS[system]} alone (${said}), and its manifest has no row *test system*: write \`\`| *test system* | \`${system}\` |\`\` among its slots, so that no session or check on another system asks for a run that cannot happen there (\`core/tasks/tests.md\`, "Tests are asked only where they can run"); where they run on another system too, write \`any\` in its place, which asks nothing.`;
 }
