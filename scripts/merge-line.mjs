@@ -111,15 +111,15 @@ export function follows(f) {
   if (f.users === "releases") {
     const own = "Its users get a release: a pull request merges on its own green checks, up to date or not, while no check on the default branch's newest commit failed (floor rule 12; the core's tasks/hosts.md)." + red;
     if (f.upToDate === false) return `${own} No up-to-date branch is asked: the line has nothing to act on.`;
-    if (f.upToDate === null) return `${own} Whether the host asks an up-to-date branch was not read, so the line is kept by hand meanwhile, as the core's roles/shared/work-flow.md says.`;
-    return `${own} The host still asks an up-to-date branch, a setting of the default branch's rules only the owner changes: where no open issue names it, file one for the owner, labelled needs-owner, to switch it off, and nothing waits on it. Until then the line is kept${f.queue === "on" ? " by the host's merge queue" : " by hand, as the core's roles/shared/work-flow.md says"}.`;
+    if (f.upToDate === null) return `${own} Whether the host asks an up-to-date branch was not read, so the line is kept by hand meanwhile, as the core's tasks/hosts.md says.`;
+    return `${own} The host still asks an up-to-date branch, a setting of the default branch's rules only the owner changes: where no open issue names it, file one for the owner, labelled needs-owner, to switch it off, and nothing waits on it. Until then the line is kept${f.queue === "on" ? " by the host's merge queue" : " by hand, as the core's tasks/hosts.md says"}.`;
   }
   // (where users get each merge, its publishing waits on no green branch yet: the step of the sync notes makes it, and
   // the row *users get* then says releases; #733, point 8; a red default branch is fixed first all the same)
   const pub = "Its users get each merge, published on a merge alone: a pull request is brought up to date first, until its agents make its publishing wait on a green default branch, a step of the core's sync notes, and the manifest's row *users get* then says `releases` (floor rule 12; the core's tasks/hosts.md)." + red;
   if (f.upToDate === false) return `${pub} No up-to-date branch is asked before a merge: the line has nothing to act on, and nothing waits.`;
   if (f.queue === "on") return `${pub} The host's merge queue keeps the line: bringing branches up to date by hand has nothing to act on.`;
-  const line = `${pub} The line is kept by hand, as the core's roles/shared/work-flow.md says: only the first ready pull request is brought up to date.`;
+  const line = `${pub} The line is kept by hand, as the core's tasks/hosts.md says: only the first ready pull request is brought up to date.`;
   return f.queue === "offered" ? `${line} The host offers a merge queue for this repository, a setting of the default branch's rules only the owner makes, which would keep the line: where no open issue names it, file one for the owner, labelled needs-owner, and nothing waits on it. (A queue set in the branch's classic protection is not read here; the owner's settings show it.)` : line;
 }
 

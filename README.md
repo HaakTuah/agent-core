@@ -268,7 +268,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      past it and never a failure, holds the marks and a push's never worse, and reads the selection's lists from its
      config.
    - **The description check:** `pr-description.mjs`, which fails a pull request, once it is no draft, whose
-     description lacks one of the headings `roles/shared/work-flow.md` names (or those the project gives it), the line that says
+     description lacks one of the headings `tasks/reviews.md` names (or those the project gives it), the line that says
      what it waits on, or, on its line `Read for it:`, a file its changed paths call for (`reading.mjs`), or the cost
      line, or in its place "No cost line: the script printed none.", or, where it asks the part "What holds it", a
      line there "Number:" in its form, or, where it adds a line under the manifest's "Differences", the line "Reasons
