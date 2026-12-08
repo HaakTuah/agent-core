@@ -13,7 +13,7 @@ import { scratchDir } from "./scratch-core.mjs";
 const WORKFLOWS = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
 export const CALLED = fs.readdirSync(WORKFLOWS).filter(f => f !== "core.yml" && /\.ya?ml$/u.test(f)).filter(f => {
   const text = coreText(`.github/workflows/${f}`);
-  return /^ {2}workflow_call:/mu.test(text) && /^[^#\n]*(\bcore\/scripts\/|CORE_AT)/mu.test(text);
+  return /^ {2}workflow_call:/mu.test(text) && text.split("\n").some(l => !l.trimStart().startsWith("#") && /\bcore\/scripts\/|CORE_AT/u.test(l));
 }).sort();
 export const A = "a".repeat(40);
 export const copied = (at = "core/") => `# Core manifest\n\nCore: ${CORE} at ${A}, copied whole under ${at} (never edited here).\n`;
