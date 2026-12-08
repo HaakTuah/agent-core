@@ -1,7 +1,7 @@
 // A project's calls to the core's workflows, by the workflow's name (#366), and what each passes as an input: read
 // beside the config readers (check-configs.mjs) and the readers of a workflow's steps (own-runs.mjs). A workflow the
 // reader cannot read is a step that cannot be read (Unread), never one done or missing.
-import { installed } from "./packages.mjs";
+import { guardedStep, installed } from "./packages.mjs";
 import { corePath } from "./core-path.mjs";
 import { CORE } from "./core-address.mjs";
 
@@ -12,7 +12,7 @@ export class Unread extends Error {}
 export const readable = (p, mentions) => {
   const unread = Object.entries(p.workflows).filter(([, w]) => !w.yaml && mentions(w.text ?? "")).map(([f]) => `.github/workflows/${f}`);
   if (unread.length) throw new Unread(installed("yaml") ? `the core's reader cannot read ${unread.join(", ")}, in a form it does not know`
-    : `the core's packages are not installed, so ${unread.join(", ")} could not be read: run \`if [ -f ${corePath(p.root) || "core/"}scripts/install.mjs ]; then node ${corePath(p.root) || "core/"}scripts/install.mjs; fi\`, then this again`);
+    : `the core's packages are not installed, so ${unread.join(", ")} could not be read: run ${guardedStep(`${corePath(p.root) || "core/"}scripts/install.mjs`)}, then this again`);
 };
 // A project's calls to a workflow of the core's, by the workflow's name: each as [where, job] (its file and its job,
 // with uses and with); `calls` the jobs alone, and `call` the first.

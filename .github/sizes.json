@@ -11,10 +11,12 @@
     "tests/mutation/package-lock.json"
   ],
   "past": {
+    "scripts/step-writers.mjs": { "mark": 23303, "why": "#2265, point 4: the writers of the sync's steps; the move writers (writeMoved, movedIn, onceInLine, leadStart, marksMoved, pathsLine) share the move map and the line helpers of the rewrite, and a split that takes them out leaves a reader of the other writers about 5 KB less, which #2265's later points do not leave room for in this pull request; the file is 10% past the mark." },
     "tests/backtracking-test.mjs": { "mark": 46848, "why": "Its list LEFT, the patterns held until #2100 mends them, is more than half of it and shrinks with that issue; tests/ holds the core's tests alone (#614), so the list has no other home, and the reader of patterns and of their search is one job a reader takes in at once." },
     "core-changes/holders.md": { "mark": 22131, "why": "One reader's: whoever writes or changes a rule names in one step its holder, its archive item and, once #692's reading moves, its moment and how it is given. The archive's rules apart would spare only the taker of a state report or a pruning, while every writer of a rule would open both, and the reading script calls both for the same kinds and paths." },
     "scripts/fresh.mjs": { "mark": 24437, "why": "One reader's: what the starter kit writes against what a project holds, its kind, its units and each difference's mend read by their headings; no part of it stands alone for a reader of the rest, the mends being said once here for attached.mjs too." },
     "scripts/attached.mjs": { "mark": 21147, "why": "One verdict, each part read by its heading and run through the script that already reads it; none stands alone for a reader of the rest." },
+    "tests/bug-fails-first-test.mjs": { "mark": 21787, "why": "One script's cases (bug-fails-first.mjs), its --run cases on the one scratch repository they share; split, each file would build it again, adding to the suite's time (tasks/tests.md)." },
     "tests/steps-fresh-test.mjs": { "mark": 28238, "why": "One suite of fresh.mjs, its cases in order of what each reads; a reader of one difference reads that case by its comment, and a split would copy the scratch projects they share." },
     "scripts/workflow-run.mjs": {
       "mark": 22438,
@@ -114,8 +116,8 @@
       "why": "The start hook runs it from git with no file beside it, so it stands alone (its opening says so): no part can be moved to a file of its own."
     },
     "scripts/size.mjs": {
-      "mark": 22030,
-      "why": "#892: the record of its caps' raises stands apart in scripts/size-raises.md; what stands is the measure of each role's start, the check of a raise and the look's due, which call each other's readers (capsOf, counted, sizesAt), and the raise check runs from the base's own copy of this one file, so a split of it would put the check's text in a file the base's copy has not."
+      "mark": 29563,
+      "why": "#892: the record of its caps' raises stands apart in scripts/size-raises.md, and the count of a project builder's start in scripts/project-start.mjs (#2265, point 1); what stands is the measure of each role's start and of its marks, the check of a raise and the look's due, which call each other's readers (capsOf, counted, sizesAt), and the raise check runs from the base's own copy of this one file, so a split of it would put the check's text in a file the base's copy has not."
     },
     "scripts/security-review.mjs": {
       "mark": 25001,

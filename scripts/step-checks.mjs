@@ -53,5 +53,9 @@ export const everyPush = on => {
 
 export const onPullRequests = on => (typeof on === "string" ? on === "pull_request" : Array.isArray(on) ? on.includes("pull_request") : !!on && "pull_request" in on);
 
+// (a `permissions:` value that lets a job's token read issues: read-all, write-all, or `issues` read or write; none
+// written is GitHub's default, which no file says, so it is read as not granted)
+export const readsIssues = perms => perms === "read-all" || perms === "write-all" || (!!perms && typeof perms === "object" && ["read", "write"].includes(perms.issues));
+
 // (a file's name as the mend shows it: a control character or a backtick, which would bend a description, as "?")
 export const shown = f => String(f).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029`]/gu, "?");

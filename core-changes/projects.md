@@ -69,7 +69,8 @@ comes from".
   the install cannot be made (the registry does not answer, the installer is missing); the script then says, as a
   warning, that it did not run and why, with its mend, and fails nothing. The trigger is a check written or widened
   that a project's own job may run: whoever builds it has it take what it needs so, and every mend that names an
-  install gives the guarded form (`if [ -f core/scripts/install.mjs ]; then …; fi`). It does not mean that a project's
+  install gives the guarded form (`if [ -f core/scripts/install.mjs ]; then …; fi`, and in PowerShell
+  `if (Test-Path core/scripts/install.mjs) { … }`). It does not mean that a project's
   own workflow is rewritten by the core, nor that no step asks where its own lookup stands or what its own suites skip
   (#1093), nor that the core's own repository installs as it runs: its jobs name what
   they install, and a package not there fails there. Reason: #1079 turned a project's sync pull request red over
@@ -124,8 +125,10 @@ comes from".
   or baseline, a pointer's path or the manifest's module lines alone, lists it and sets it aside for the session that
   syncs to commit after the sync's merge, or says why it wrote nothing. The module lines (#1094): where the manifest's
   "Modules:" is a list, each module it neither takes nor leaves out is placed from what `scripts/manifest-reads.mjs`
-  reads exactly, and one no fact decides is taken, as the kit takes it, and named on the line "Modules to confirm:",
-  which the owner answers once while nothing waits. An entry whose step asks nothing of what stands (`asks: "nothing"`)
+  reads exactly (a tool's module by whether the project holds a file of that tool's folder besides those the kit writes:
+  Kiro's, Antigravity's, Copilot's; `teams.md` by how many people the host lets write, as the session passes it: `--writers <n>` to the sync or the steps' writers), and one no
+  fact decides is taken, as the kit takes it, and named on the line "Modules to confirm:", which the owner answers once
+  while nothing waits (#2265, point 2). An entry whose step asks nothing of what stands (`asks: "nothing"`)
   stays in the notes and leaves the report a sync prints. Each release says in one place what it asks and roughly what each ask costs (`scripts/release.mjs`); a project's
   owner may reorder or slow the asks. It does not mean that a sync pull request carries the steps beyond what the core writes (it stays pure), nor
   that a step not done fails or stops anything, nor that a step is told done that no check reads, nor that a step that needs judgement is written by a script, nor that a module the line "Not taken:" names is
@@ -161,7 +164,7 @@ comes from".
   shape check where its config is missing, its "code" and "tests" name no file of a language its readers know, or the
   manifest turns it off with `none` and the owner's reason, the tests' strength where the manifest names no *mutation
   tool*, or `none`, or Stryker from a folder that holds no lock file, or the shape check's config, whose files it
-  measures, is missing or names no file it measures, or the licence check where packages stand in a file it does not read (a package.json with no lock file, a yarn.lock, a pnpm-lock.yaml), or the run of a bug's test on its base where package.json's test script names a runner other than node or the shape check's config names under "tests" no file node runs by itself, or the type check where the project holds TypeScript or JavaScript of its own and no `.github/types.json`, or Python of its own and no `.github/types-python.json`. Then `scripts/read-nothing.mjs` names it, with the rules of the
+  measures, is missing or names no file it measures, or the licence check where packages stand in a file it does not read (a package.json with no lock file, a yarn.lock, a pnpm-lock.yaml), or the run of a bug's test on its base where package.json's test script names a runner other than node or the shape check's config names under "tests" no file node runs by itself, or the manifest's row *test system* names a system other than Linux, where that check runs, or the type check where the project holds TypeScript or JavaScript of its own and no `.github/types.json`, or Python of its own and no `.github/types-python.json`. Then `scripts/read-nothing.mjs` names it, with the rules of the
   modules the project takes that it holds, in the report every sync prints (`scripts/steps.mjs`), and where it cannot
   tell, the report says so. The trigger is such a check, written or widened: whoever builds it gives it its case in
   `read-nothing.mjs` in the same pull request. It does not mean that it fails anything. Reason: a check that passes on

@@ -62,6 +62,7 @@ const ELSEWHERE = {
   "code-scan.mjs": "a scan's files in a temporary folder", "hostile.mjs": "files in a temporary folder", "links.mjs": "a temporary folder",
   "workflows.mjs": "a temporary folder", "pure-sync.mjs": "the base it renders, in a temporary folder",
   "types.mjs": "Pyright's config of the check's own, in a temporary folder removed after the run",
+  "size.mjs": "a base's own count of a project's start, in a temporary folder removed after the run",
   "toolchain.mjs": "a toolchain for a release's trial, in a folder under the home folder outside every repository",
   "core-moved.mjs": "an issue's text, handed to gh", "helper-call.mjs": "a helper's mark, read by nothing of a project's", "tool-hooks.mjs": "a session's marks, in a private folder outside every repository, read by itself alone",
   "lint.mjs": "its own baseline, which the core's check alone reads: a project holds no linter",

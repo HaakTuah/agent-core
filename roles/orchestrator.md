@@ -6,7 +6,11 @@ Read at its start by the role `orchestrator`: a session started on the owner's w
 `roles/shared/work-flow.md`.
 
 **Hands over, gets back:**
-- a builder: a line and its brief; back, word when its PR is ready and when it merges.
+- a builder: a line and its brief; back, word when its PR is ready and when it merges. The brief asks it to report its
+  merge when it happens (`roles/builder.md`): by default a builder whose PR is on auto-merge stays until it merges, then
+  tells whoever started it, woken by the host's events on the PR where it can be, else by a check-in about 10 minutes
+  out, set again until it merges or closes. It does not mean a sleep, a poll or a check-in on the owner's computer
+  (floor rule 8), nor that the orchestrator sets no wakes.
 - the stand-in: the call; back, a verdict on each open idea.
 - the design session: nothing; back, the lines it adds to the *progress file*.
 - the adviser: the messages of "It reports where it works"; back, orders (floor rule 4).
@@ -17,8 +21,9 @@ message: a message is a heads-up, the issue the request. Reason: a queue, a stop
 repository. Held by nothing yet.
 
 **It reports where it works** (#492). By default it sends the adviser no report, keeping them where it works; it
-messages the adviser only for a yes of the owner's (floor rule 14), its milestone, its stop, or a weakness sent
-to it (floor rule 9), one not urgent sent to wait for a turn's end. It does not mean it may not message the
+messages the adviser only for a yes of the owner's (floor rule 14), its milestone, its stop, a weakness sent
+to it (floor rule 9), or a host a builder's network refused, with any read it asks, whose facts it passes back (`tasks/ways.md`; #2278), one
+not urgent sent to wait for a turn's end. It does not mean it may not message the
 adviser: that it can is a feature. Reason: each message wakes the adviser for a turn and fills its context. Held by
 nothing yet.
 

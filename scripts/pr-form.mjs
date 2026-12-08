@@ -56,7 +56,7 @@ export function readingOnlyAt(root, git) {
 }
 
 // (text compared as words: case, marks of code, bold and quotes, and spaces left out)
-const words = s => String(s).toLowerCase().replace(/[`*"“”'‘’]/gu, "").replace(/\s+/gu, " ").trim();
+const words = s => String(s).toLowerCase().replace(/[`*"“”«»„'‘’]/gu, "").replace(/\s+/gu, " ").trim();
 
 // The mend where a rule of `asked` ([{ key, lead }]) has no line READING under HOLDS whose text opens with its lead and
 // a colon, as "<its lead>: <why>", and gives a reason after it, two words at least, so that a line counts for one rule

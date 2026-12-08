@@ -1,4 +1,4 @@
-- `scripts/tool-hooks.mjs`: before an edit of a protected file, asks once a session whether it may change it; before a
+- `scripts/tool-hooks.mjs` (with `tests/codex-windows-test.mjs`, the Codex hooks' commands on Windows, #2277): before an edit of a protected file, asks once a session whether it may change it; before a
   commit, refuses a secret or a personal term from the owner's own file, and names once a commit made on any path that
   holds one, before the next command (#1861); at a stop after an edit, runs the *quick
   check* and keeps the session going while it fails (#1115). *Runs:* a session's hook, in Claude Code's, Codex's and

@@ -13,9 +13,8 @@ import { CORE, OWNER } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { aRepository, logged } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
-import { modulesOf } from "./manifest-reads.mjs";
 import { ownText } from "./own-read.mjs";
-import { MODULES } from "./reading.mjs";
+import { MODULES, leftOut } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
@@ -251,8 +250,7 @@ export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", "
 export function matters(file, manifest) {
   if (/^scripts\/[^/]+-test\.mjs$/.test(file) || file.startsWith("tests/") || file.startsWith(".github/ISSUE_TEMPLATE/") || OWN_FILES.includes(file)) return false;
   const module = MODULES.includes(file.slice(0, Math.max(0, file.lastIndexOf("/")))) && file.endsWith(".md") ? file.slice(file.lastIndexOf("/") + 1) : undefined;
-  const { taken, notTaken } = modulesOf(manifest);
-  return !(module && taken instanceof Set && !taken.has(module) && notTaken.has(module));
+  return !(module && leftOut(manifest).has(module));
 }
 
 // What of what the project takes changed from `old` to `pin` (each file, a removed or renamed one by both its names),

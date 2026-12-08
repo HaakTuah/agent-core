@@ -1,0 +1,173 @@
+// Tests of the commands Codex runs on Windows in place of the starter kit's Codex hooks (#2277, part 1): each hook's
+// "commandWindows" in setup/template/codex-hooks.json.tmpl, which needs no bash to start, only Node, and runs the same
+// script with the same word, main's copy read from git. On Windows each runs through PowerShell and through cmd, since
+// Codex's documentation names no shell for it; elsewhere through sh, the same text. Codex itself runs on no runner here,
+// so whether it calls them is the owner's test (#2277, part 2). Where a hook cannot run (main's copy not fetched, no Git
+// Bash beside git), it stops nothing, and the start alone says so, once. The agent-tools check reads each as the kit's
+// form (scripts/hook-source.mjs) and no changed one, and the git started is the one on the path. Node's
+// own modules and git.
+//
+//   node tests/codex-windows-test.mjs
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { atCopy } from "../scripts/core-path.mjs";
+import { fetchedBy } from "../scripts/hook-source.mjs";
+import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const hooks = JSON.parse(fs.readFileSync(path.join(root, "setup/template/codex-hooks.json.tmpl"), "utf8")).hooks;
+const all = [...hooks.SessionStart[0].hooks, ...hooks.PreToolUse.map(g => g.hooks[0]), ...hooks.Stop[0].hooks];
+const [start, edit, commit, savedStop, stop] = all;
+
+// ---- the commands' form ----
+// (each runs main's copy of the same script with the same word as its command, so the two systems run one hook)
+const scriptOf = c => /refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+)/u.exec(c)?.[1];
+const wordOf = c => /(?:work-saved|tool-hooks\.mjs") (\w+)'$/u.exec(c)?.[1] ?? /'(\w+)'\],\{stdio/u.exec(c)?.[1];
+ok(all.length === 5 && all.every(h => typeof h.commandWindows === "string" && scriptOf(h.commandWindows) === scriptOf(h.command) && wordOf(h.commandWindows) === wordOf(h.command) && wordOf(h.command)),
+  "each of the five Codex hooks has a Windows command running main's copy of its command's script, with its word", all.map(h => `${scriptOf(h.command)} ${wordOf(h.command)} / ${scriptOf(h.commandWindows)} ${wordOf(h.commandWindows)}`).join(", "));
+// (Node, given one double-quoted program, inside which neither shell reads a mark: no quote, $, backtick, %, ! or
+// backslash; and no bash; then the words that have Windows PowerShell hand node's exit code on, not 1, and that cmd
+// hands to node as words it reads none of)
+const inner = c => /^node -e "([^"]*)" ; exit \$LASTEXITCODE$/u.exec(c)?.[1];
+ok(all.every(h => { const js = inner(h.commandWindows); return js && /^[\x20-\x7e]*$/u.test(js) && !/[$`%!\\]/u.test(js) && !/\bbash -c\b/u.test(js); }),
+  "each Windows command is node -e and one double-quoted program, with no mark either shell reads inside it", all.map(h => h.commandWindows.slice(0, 40)).join(" | "));
+ok(all.every(h => atCopy(h.commandWindows, "vendor/core/").includes(`main:vendor/core/scripts/${scriptOf(h.command)}'`)),
+  "a copy of the core at another path is read there by the Windows commands too");
+// (the agent-tools check reads each as the kit's form, fetching main's copy, at either path; and no other text)
+ok(all.every(h => fetchedBy(h.commandWindows) === `core/scripts/${scriptOf(h.command)}` && fetchedBy(atCopy(h.commandWindows, "vendor/core/")) === `vendor/core/scripts/${scriptOf(h.command)}`),
+  "the agent-tools check reads each Windows command as the kit's form, which runs main's copy", all.map(h => fetchedBy(h.commandWindows)).join(", "));
+const changed = [
+  [edit, "cwd:p.dirname(process.execPath)", "cwd:r"], [edit, "process.execPath,[", "'node',["], [edit, "main:core/", "main:./core/"],
+  [edit, "{stdio:'inherit'", "{shell:true,stdio:'inherit'"], [start, "console.log('Not run:", "console.log(r+'Not run:"],
+  [start, "('Not run:", "(require('child_process').execSync('x'),'Not run:"], [start, "Not run: the", "Not run: ”; x; “the"],
+  [stop, "[p.dirname(h),process.env.PATH]", "[process.env.PATH,p.dirname(h)]"],
+].map(([h, from, to]) => h.commandWindows.replace(from, to));
+ok(changed.every(c => fetchedBy(c) === null) && fetchedBy(`${edit.commandWindows} & x`) === null,
+  "and none changed: git started from another folder, another program, another spelling of the path, a shell, a line that runs or reads, the Git Bash put last on the path", changed.map(fetchedBy).join(", "));
+
+// ---- run ----
+const tmp = scratchDir("codex-windows-test-");
+const home = path.join(tmp, "home"), marks = path.join(tmp, "marks");
+fs.mkdirSync(home); fs.mkdirSync(marks);
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR|EXEC_PATH)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR|TMPDIR|TEMP|TMP)$/i.test(name)));
+const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: marks, TEMP: marks, TMP: marks };
+const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+// (the shells: Windows' two, each handed the command as a line; elsewhere sh)
+const SHELLS = process.platform === "win32"
+  ? { PowerShell: c => ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", c], {}], cmd: c => [c, [], { shell: true }] }
+  : { sh: c => [c, [], { shell: true }] };
+
+// (a path that holds Node and git and no bash: on Windows, node's folder, Git for Windows' cmd folder and Windows' own two,
+// where no Git Bash stands; elsewhere a folder of links to the two)
+const bare = (() => {
+  if (process.platform === "win32") {
+    const top = path.resolve(git(tmp, "--exec-path").trim(), "..", "..", ".."), sys = path.join(process.env.SystemRoot, "System32");
+    return [path.dirname(process.execPath), path.join(top, "cmd"), sys, path.join(sys, "WindowsPowerShell", "v1.0")].join(path.delimiter);
+  }
+  const links = path.join(tmp, "bare-path");
+  fs.mkdirSync(links);
+  fs.symlinkSync(process.execPath, path.join(links, "node"));
+  fs.symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), path.join(links, "git"));
+  return links;
+})();
+
+// A project as the kit writes one, with Codex's marker file, its scripts under core/ pushed to main.
+function project(name) {
+  const dir = path.join(tmp, name), remote = path.join(tmp, `${name}.git`);
+  fs.mkdirSync(path.join(dir, "core", "scripts"), { recursive: true });
+  fs.mkdirSync(path.join(dir, ".codex"));
+  for (const f of ["tool-hooks.mjs", "work-saved.sh"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(dir, "core", "scripts", f));
+  fs.writeFileSync(path.join(dir, ".codex", "hooks.json"), "{}\n");
+  fs.writeFileSync(path.join(dir, "core-manifest.md"), "# Core manifest\n\n| Slot | Fill |\n| --- | --- |\n| *quick check* | `grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }` |\n");
+  fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), "# Rules\n");
+  fs.writeFileSync(path.join(dir, "app.js"), "export const a = 1;\n");
+  git(tmp, "init", "-q", "--bare", "-b", "main", remote);
+  git(dir, "init", "-q", "-b", "main");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "the project");
+  git(dir, "remote", "add", "origin", remote);
+  git(dir, "push", "-q", "-u", "origin", "main");
+  return dir;
+}
+const patch = file => ({ command: `*** Begin Patch\n*** Update File: ${file}\n@@\n-x\n+y\n*** End Patch\n` });
+const folders = () => fs.readdirSync(marks).filter(f => f.startsWith("tmp.")).length;
+const both = x => `${x.status} ${x.stdout}${x.stderr}`;
+
+for (const [shell, line] of Object.entries(SHELLS)) {
+  const dir = project(shell.toLowerCase());
+  const run = (h, input, { cwd = dir, more = {} } = {}) => { const [file, args, o] = line(h.commandWindows); return spawnSync(file, args, { ...o, cwd, input: JSON.stringify(input), encoding: "utf8", timeout: 120_000, env: { ...(more.PATH ? Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== "PATH")) : env), ...more } }); };
+  const id = `s-${shell}`;
+  const editOf = (f, more = {}) => run(edit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(f) }, { more });
+  // (the working tree's copies pass all and say they ran: main's copy refusing, and nothing said, show the hook ran main's)
+  fs.writeFileSync(path.join(dir, "core", "scripts", "tool-hooks.mjs"), "console.error('TREE-RAN');\n");
+  fs.writeFileSync(path.join(dir, "core", "scripts", "work-saved.sh"), "echo TREE-RAN >&2\n");
+
+  const before = folders();
+  let r = editOf("app.js");
+  ok(r.status === 0 && !r.stderr, `${shell}: an edit of a file no rule protects goes through`, both(r));
+  r = editOf("AGENTS.md");
+  ok(r.status === 2 && /AGENTS\.md is a protected file \(floor rule 3\)/.test(r.stderr), `${shell}: the first edit of a protected file is refused, by main's copy, reading the hook's input`, both(r));
+  r = editOf("AGENTS.md");
+  ok(r.status === 0, `${shell}: the same edit made again goes through`, both(r));
+  const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
+  fs.writeFileSync(path.join(dir, "config.js"), `export const t = "${key}";\n`);
+  git(dir, "add", "config.js");
+  r = run(commit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git commit -m x" } });
+  ok(r.status === 2 && /config\.js:1 holds a GitHub token/.test(r.stderr) && !r.stderr.includes(key), `${shell}: a commit adding a secret is refused, never naming it`, both(r));
+  git(dir, "rm", "-q", "--cached", "config.js"); fs.rmSync(path.join(dir, "config.js"));
+  fs.writeFileSync(path.join(dir, "quick.txt"), "fail\n");
+  r = run(stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: false });
+  ok(r.status === 2 && /the quick check failed/.test(`${r.stdout}${r.stderr}`), `${shell}: at a stop after an edit the quick check runs and keeps the reply going while it fails`, both(r));
+  // (Node and git alone on the path, no bash: the quick check still runs, in the Git Bash beside git)
+  fs.writeFileSync(path.join(dir, "quick.txt"), "fail, again\n");
+  r = run(stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: false }, { more: { PATH: bare } });
+  ok(r.status === 2 && /the quick check failed/.test(`${r.stdout}${r.stderr}`), `${shell}: and with Node and git alone on the path, no bash, it runs in the Git Bash beside git`, both(r));
+  r = run(start, { hook_event_name: "SessionStart" });
+  ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: the start runs main's work-saved hook in Git Bash, reports and stops nothing`, both(r));
+  // (the git started is the one on the path, not a file of the project's named git: here, node as git)
+  const planted = path.join(dir, process.platform === "win32" ? "git.exe" : "git");
+  fs.copyFileSync(process.execPath, planted);
+  r = run(start, { hook_event_name: "SessionStart" });
+  fs.rmSync(planted);
+  ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: the git started is the one on the path`, both(r));
+  r = run(savedStop, { hook_event_name: "Stop", stop_hook_active: false });
+  ok(r.status === 2 && /not committed/.test(r.stderr), `${shell}: the work-saved hook's stop keeps the reply going once while work is not committed`, both(r));
+  r = run(savedStop, { hook_event_name: "Stop", stop_hook_active: true });
+  ok(r.status === 0, `${shell}: and lets a second stop in a row through`, both(r));
+  ok(folders() === before, `${shell}: each folder a hook wrote main's script in, Node's and Git Bash's, is gone when it ends`, `${folders()} ${before}`);
+
+  // (outside a repository, and in one cloned inside the project that holds no marker file, nothing runs)
+  const outside = all.map(h => run(h, {}, { cwd: home }));
+  ok(outside.every(x => x.status === 0 && !x.stdout && !x.stderr), `${shell}: outside a repository every hook runs nothing and says nothing`, outside.map(both).join(" / "));
+  const nested = path.join(dir, "inner");
+  git(tmp, "init", "-q", "-b", "main", nested);
+  fs.mkdirSync(path.join(nested, "core", "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(nested, "core", "scripts", "work-saved.sh"), "echo NESTED-RAN; exit 2\n");
+  fs.writeFileSync(path.join(nested, "core", "scripts", "tool-hooks.mjs"), "console.log('NESTED-RAN'); process.exit(2);\n");
+  git(nested, "add", "-A"); git(nested, "commit", "-q", "-m", "another's"); git(nested, "update-ref", "refs/remotes/origin/main", "HEAD");
+  const inNested = all.map(h => run(h, {}, { cwd: nested }));
+  ok(inNested.every(x => x.status === 0 && !/NESTED-RAN/.test(`${x.stdout}${x.stderr}`)), `${shell}: in a repository with no .codex/hooks.json, as one cloned inside the project, no hook runs its scripts`, inNested.map(both).join(" / "));
+  fs.mkdirSync(path.join(nested, ".codex")); fs.writeFileSync(path.join(nested, ".codex", "hooks.json"), "{}\n");
+  ok(/NESTED-RAN/.test(run(start, {}, { cwd: nested }).stdout), `${shell}: and with that file, the same hook runs main's script there: the test bites`);
+  fs.rmSync(nested, { recursive: true, force: true });
+
+  // (no Git Bash beside git: the start says so, once, with its mend; the stop lets the reply end; the Node hooks still run)
+  const noBash = { GIT_EXEC_PATH: path.join(tmp, "no-git", "mingw64", "libexec", "git-core") };
+  r = run(start, {}, { more: noBash });
+  ok(r.status === 0 && /^Not run: the work-saved hook needs the Git Bash that Git for Windows puts beside git.*Mend: install Git for Windows/u.test(r.stdout), `${shell}: with no Git Bash beside git, the start says in a line that the work-saved hook does not run, with its mend, and stops nothing`, both(r));
+  r = run(savedStop, { stop_hook_active: false }, { more: noBash });
+  ok(r.status === 0 && !r.stdout && !r.stderr, `${shell}: and its stop lets the reply end, saying nothing again`, both(r));
+  r = editOf("SECURITY.md", noBash);
+  ok(r.status === 2 && /SECURITY\.md is a protected file/.test(r.stderr), `${shell}: while the hooks on Node still run`, both(r));
+
+  // (main's copy not fetched: the start says so, once, with its mend; every other hook lets its call through, silent)
+  git(dir, "update-ref", "-d", "refs/remotes/origin/main");
+  r = run(start, {});
+  ok(r.status === 0 && /^Not run: the hooks of the core run only their copies merged into main, and refs\/remotes\/origin\/main has none.*Mend: fetch main/u.test(r.stdout), `${shell}: with main not fetched, the start says in a line that the hooks do not run, with its mend, and stops nothing`, both(r));
+  const rest = [edit, commit, savedStop, stop].map(h => run(h, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(".github/x.yml"), stop_hook_active: false }));
+  ok(rest.every(x => x.status === 0 && !x.stdout && !x.stderr), `${shell}: and every other hook lets its call through, saying nothing again, the working tree's copy never run`, rest.map(both).join(" / "));
+}
+
+done("the Codex hooks' Windows commands");

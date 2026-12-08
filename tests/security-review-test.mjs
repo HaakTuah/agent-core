@@ -317,6 +317,13 @@ ok(is(saw(pushed, [summary(onOld), said(`Security review: the later commit check
 ok(is(saw(pushed, [summary(onOld), said(`Security review: on ${OLD}`)]), false, "Codex saw") && is(saw(pushed, [summary(onOld), said(`Security review: on ${HEAD.slice(0, 39)}`)]), false, "Codex saw") && is(saw(pushed, [summary(onOld), said(`Security review: on ${HEAD}0`)]), false, "Codex saw"), "one naming an earlier commit, part of the head's SHA, or a longer one, does not");
 ok(is(saw(pushed, [said(`Security review: on ${HEAD}`)]), true, "is posted on the pull request") && is(saw(updated, [said(`Security review: on ${OLD}`)]), true, "posted on an earlier commit, only updates from main since") && is(saw(pushed, [said(`Security review: on ${OLD}`)]), false, "review not on head. Mend:") && is(saw(pushed, [said("Security review: none needed")]), false, "not on head"), "with no review of Codex's: a posted one, or the note that none is needed, names the head, or a commit only updates from main follow");
 ok(is(saw(pushed, [said(`Security review: none is needed (floor rule 8: it touches no way in), on ${HEAD}`)]), true, "is posted on the pull request") && is(saw(pushed, [said(`Security review: none is needed (floor rule 8: it touches no way in), on ${OLD}`)]), false, "not on head"), "the note that none is needed, naming the head, counts as a posted review; naming an earlier commit after a push of its own, it does not");
+{
+  // a second round (#2291): an earlier commit's review counts, the head's was edited after it was posted
+  const first = said(`Security review: on ${OLD}`), redone = { ...said(`Security review: on ${HEAD}`), updated_at: "2026-11-12T12:00:00Z" };
+  ok(is(saw(pushed, [first, redone]), false, EDITED) && is(saw(pushed, [first, redone, said(`Security review: on ${HEAD}`)]), true, "is posted on the pull request")
+    && is(saw(pushed, [first, { ...first, updated_at: "2026-11-12T12:00:00Z" }]), false, "review not on head. Mend:") && is(saw(updated, [first, { ...said(`Security review: on ${HEAD}`), updated_at: "2026-11-12T12:00:00Z" }]), true, "posted on an earlier commit, only updates from main since"),
+  "an edited review of the head, where an earlier commit's counts, is named so and asks a new comment; one posted anew beside it counts; an edited one of an earlier commit gets the head's mend; where the earlier one stands for the head, nothing waits");
+}
 ok(is(saw([step(OLD, "e".repeat(40)), step(HEAD, OLD, OLD)], [summary(onOld)]), false, "Codex saw") && is(saw([step(OLD, "e".repeat(40)), step("f".repeat(40), OLD), step(HEAD, OLD, "f".repeat(40))], [summary(onOld)]), false, "Codex saw") && is(saw([step(HEAD, OLD, {})].map((c) => ({ ...c, parents: [{ sha: OLD }, {}] })), [summary(onOld)]), false, "Codex saw"), "a merge of a commit of the pull request's own, or of one not named, is no update from main");
 ok(is(judge({ ...pull, commits: 300 }, [summary(onOld)], [], updated), false, "Codex saw") && is(judge(pull, [summary(onOld)], [], updated), false, "Codex saw"), "a list of commits GitHub cut short, or with no count to hold it to, proves no update from main");
 ok([-1, -300, 1.5, "2"].every((commits) => is(judge({ ...pull, commits }, [summary(onOld)], [], updated), false, "Codex saw")), "a count of commits that is no whole number of at least none proves no update from main");
@@ -452,7 +459,7 @@ try {
   ok(JSON.stringify(run({ ...pull, draft: true }, [])) === "{}", "a draft prints nothing to mark");
   ok(run(pull, [[real(REAL_CLEAN.replace("codex-review-state:v1", "codex-review-state:v2"))]]).warning === UNREAD && run(pull, [[real(REAL_CLEAN)]]).warning === undefined, "run as the workflow runs it, it prints the warning beside the status, for the workflow to show");
   // ---- the code-review status's verdict folded in (#1339): the status a ruleset requires passes only where that one does ----
-  const NONE = "no code review. Mend: a fresh reviewer opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.";
+  const NONE = "no code review. Mend: new review comment opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.";
   const passed = { sha: HEAD, done: true, why: "a security review is posted" };
   const shortWhy = { sha: HEAD, done: false, why: "Codex's code review of aaaaaaa is still running. Mend: wait for it" };
   // (whys whose whole form, "code-review waits: " and all, is 112 and 127 characters: past the budget that leaves room for

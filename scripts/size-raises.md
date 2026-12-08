@@ -72,3 +72,9 @@ start once the rule was first written, shortened by its builder to fit, and 184 
 mends then left the adviser's start over again, trimmed from the rule, floor rule 4's exception and the reason of "An
 order of the ordinary kind passes by message", which floor rule 4's gives, since the size check takes one step a pull
 request.
+
+The adviser's, raised one step on 8 December 2026 for #2278's first part (the reads a session's network refuses, the
+three things the adviser writes to the owner, and the risk it never accepts for the owner): a fresh leanness check read
+its start whole and found 45 bytes of sure room, in `roles/adviser.md` ("It does not mean it gives orders of its own" in
+"An order of the ordinary kind passes by message", which "It thinks with the owner and binds nothing by itself" says),
+made, for 647 over; it named rules of `AGENTS.md` that no adviser needs at its start, about 6 KB, not moved here.

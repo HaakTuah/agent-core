@@ -12,7 +12,7 @@ import { ghStandIn, scratchDir } from "../scripts/scratch-core.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { onPath } from "../scripts/workflow-run.mjs";
 import { sizeOf } from "../scripts/file-size.mjs";
-import { AGENTS, CAPS, DUE_TITLE, QUEUE, answered, capsAt, capsOf, counted, due, judged, raised as raisedWith, rolesAt, whoseOf } from "../scripts/size.mjs";
+import { AGENTS, CAPS, DUE_TITLE, PROJECT, QUEUE, answered, capsAt, capsOf, counted, due, judged, raised as raisedWith, rolesAt, whoseOf } from "../scripts/size.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -95,7 +95,7 @@ ok(judged(past, { builder: 100 }).fail.length === 1 && !/this change's own/.test
 ok(eq(judged(past, { builder: 110 }).fail, []) && eq(judged(past, { builder: 120 }).fail, []) && /as it stood before this change/.test(judged(past, { builder: 120 }).task[0]), "one that does not grow it is a task");
 ok(judged(past, { builder: 110 }, { builder: 120 }).fail.length === 1 && /which this change lowers from 0\.1171875 KB to 0\.09765625 KB\. Mend: set it back to 0\.1171875 \* 1024, the base's cap/.test(judged(past, { builder: 110 }, { builder: 120 }).fail[0]) && eq(judged(past, { builder: 110 }, { builder: 100 }).fail, []) && eq(judged(past, { builder: 110 }, {}).fail, []), "a change that lowers a cap below what stands fails, where the base set a higher one (the design check of 9bfbe79)");
 { const lowered = [{ what: QUEUE.file, said: QUEUE.file, total: 6000, cap: 5 * 1024, kind: "queue" }], f = judged(lowered, { [QUEUE.file]: 6000 }, { [QUEUE.file]: 6 * 1024 }).fail[0];
-  ok(mended(`FAIL: ${f}`) && /over its mark, which this change lowers from 6 KB to 5 KB\. Mend: set it back to 6 \* 1024, the base's mark/.test(f) && eq(Object.keys(capsAt("HEAD")).sort(), [...Object.keys(CAPS), QUEUE.file].sort()) && Object.values(capsAt("HEAD")).every(b => b > 0 && b % 1024 === 0) && eq(capsAt("--output=x"), {}), "the queue's mark lowered below what stands fails with its mend, and capsAt reads a cap for each role and the mark a revision sets, in whole KB, whatever the working tree holds, and nothing from a revision it refuses (the fallback reviewer's check of 94d700d)"); }
+  ok(mended(`FAIL: ${f}`) && /over its mark, which this change lowers from 6 KB to 5 KB\. Mend: set it back to 6 \* 1024, the base's mark/.test(f) && eq(Object.keys(capsAt("HEAD")).sort(), [...Object.keys(CAPS), QUEUE.file, PROJECT.what].sort()) && Object.values(capsAt("HEAD")).every(b => b > 0 && b % 1024 === 0) && eq(capsAt("--output=x"), {}), "the queue's mark lowered below what stands fails with its mend, and capsAt reads a cap for each role and the marks a revision sets, in whole KB, whatever the working tree holds, and nothing from a revision it refuses (the fallback reviewer's check of 94d700d)"); }
 ok(due({ manifest: "a project's manifest" }) === null, "the scheduled look keeps no such issue in a project");
 const here = process.cwd(), empty = scratchDir("size-empty-");
 try { process.chdir(empty); ok(due({ manifest: null }) === null, "nor where no roles/ or queue stands to count"); } finally { process.chdir(here); fs.rmSync(empty, { recursive: true, force: true }); }
@@ -124,7 +124,7 @@ const over = put("over.mjs", caps({ ...kb, builder: kb.builder - 2 }));
 ok(run("--raise", over, one).status === 1 && /more than one step\. Mend: set it to /.test(run("--raise", over, one).out) && mended(run("--raise", over, one).out), "a raise of more than one step fails, saying the cap to set", run("--raise", over, one).out);
 // (a copy of the core whose script's real caps are not the ones its readable block says, run as itself; and one a
 // role's start has outgrown)
-for (const part of ["scripts", "roles", "tasks", "floor"]) fs.cpSync(path.join(root, part), path.join(tmp, part), { recursive: true });
+for (const part of ["scripts", "roles", "tasks", "floor", "tools", "setup/template"]) fs.cpSync(path.join(root, part), path.join(tmp, part), { recursive: true });
 fs.copyFileSync(queueFile, path.join(tmp, QUEUE.file));
 fs.copyFileSync(path.join(root, AGENTS.file), path.join(tmp, AGENTS.file));
 const standInCap = CAPS["stand-in"] + AGENTS.mark;

@@ -294,7 +294,7 @@ function main(argv) {
   // is no reason to refuse, so a project with no file a reader on the parser reads writes its own with the parser's
   // packages not installed)
   const skipped = unreachedReaders().filter(r => [...found.readers.values()].includes(r));
-  if (command && skipped.length) refuse(`the core's packages are not installed, so ${skipped.map(r => READERS[r]).join(", ")} cannot be read and a baseline written now would leave out what stands there`, `run \`${installStep("all")}\` until it installs them, then run this again`);
+  if (command && skipped.length) refuse(`the core's packages are not installed, so ${skipped.map(r => READERS[r]).join(", ")} cannot be read and a baseline written now would leave out what stands there`, `run ${installStep("all")} until it installs them, then run this again`);
   if (!command) return check(config, at, self, found, base, named);
   if (command === write && !fs.existsSync(config.baseline)) refuse(`there is no baseline at ${config.baseline}`, `write the project's first with node ${self} ${at} --first, and commit it`);
   return command(config, at, self, new Map([...found.entries].map(([id, e]) => [id, numbersOf(e.n)])), base, found, named);

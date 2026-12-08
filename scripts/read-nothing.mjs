@@ -7,7 +7,8 @@
 // measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
 // with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351); and the run of a bug's test on its
 // base (bug-fails-first.mjs), where package.json's test script names a runner other than node, whose tests it does not
-// run, or the shape check's config names under "tests" no file of those it runs (NODE_RUNS; #1807); and the type check
+// run, or the shape check's config names under "tests" no file of those it runs (NODE_RUNS; #1807), or the manifest's
+// row *test system* names a system other than Linux, where its job runs (#2265, point 5); and the type check
 // (types.mjs), where the project holds TypeScript or JavaScript of its own, outside its copy, and no config at
 // .github/types.json (DEFAULT) names it, or Python of its own and no .github/types-python.json (#1110). Each comes with the rules it holds, as scripts/holders/ says (one fact,
 // one place), so that a report can say those rules are held by nothing there: a check that passes on nothing makes its
@@ -28,6 +29,7 @@ import { join, posix } from "node:path";
 import { LOCKFILE } from "./licence-scan.mjs";
 import { ownText } from "./own-read.mjs";
 import { readsNone } from "./bug-fails-first.mjs";
+import { testsElsewhere } from "./tool-hooks.mjs";
 import { testsListed } from "./shape-files.mjs";
 import { CODE, DEFAULT as TYPES, PYTHON, PYTHON_DEFAULT } from "./types.mjs";
 
@@ -103,8 +105,11 @@ function seenOf(manifest, read) {
 }
 
 // Why the run of a bug's test on its base reads nothing, or null where it runs something (bug-fails-first.mjs,
-// readsNone): the shape check's config (`seen`) gives the test files.
-function bugWhy(root, read, { at, text, config }) {
+// readsNone): the shape check's config (`seen`) gives the test files; and where the manifest's row *test system* names
+// another system than the one its job runs on (Linux: own-description.yml's job bugs), it runs none (#2265, point 5).
+function bugWhy(root, manifest, read, { at, text, config }) {
+  const away = testsElsewhere(manifest, "linux");
+  if (away) return `the project's tests run on ${away} alone (its manifest's row *test system*), and it runs on Linux, so it runs none on the base: the run the bug's builder records on the pull request shows its test fail there`;
   if (text === null) return `the project holds no \`${at}\`, the shape check's config, whose "tests" give the files it runs`;
   let tests = [];
   try { tests = config ? testsListed(config, root) : []; } catch { /* (git refused its pathspecs: the shape check fails on it itself) */ }
@@ -125,14 +130,14 @@ function typesWhy(root, read) {
 
 // The same, of the project at `root` whose manifest's text is `manifest` (the sync's step 831 asks nothing where it
 // reads nothing).
-export const bugReadsNothing = (root, manifest, read) => bugWhy(root, read, seenOf(manifest, read));
+export const bugReadsNothing = (root, manifest, read) => bugWhy(root, manifest, read, seenOf(manifest, read));
 
 // Each check that read nothing in the project at `root` (its manifest's text `manifest`, a file read by `read`, null
 // where there is none): [{ script, check, holds, why }], `script` its path in the core (scripts/shape.mjs), `check` the
 // same as the project calls it (by its copy's path), `holds` the rules it holds.
 export function readNothing(root, manifest, read) {
   const seen = seenOf(manifest, read);
-  const found = [["scripts/shape.mjs", shapeWhy(manifest, root, seen)], ["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
+  const found = [["scripts/shape.mjs", shapeWhy(manifest, root, seen)], ["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, manifest, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
     .filter(([, why]) => why !== null).map(([script, why]) => ({ script, why }));
   if (!found.length) return [];
   const held = rulesHeldBy(manifest), copy = copyOf(root);

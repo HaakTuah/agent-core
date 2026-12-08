@@ -5,20 +5,16 @@ points of #460, #484, #486, #534 or #593 has its PR say "Part of" that issue, or
 
 ## In order
 
-Release 8 is these lines, the pull requests open now and the bugs found before its cut.
-
-| Issue | Who | Waits on |
-| --- | --- | --- |
-
-## After release 8
-
 Release 9's aim: #692's plan, #1118 its main line; its measure, #692's objective, the lowest total cost of a merged
 change at no loss of quality; the rules held whole by a check (`scripts/holders.mjs`) a diagnostic beside it (#2043).
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2242 | rule builder | |
+| #2259 | rule builder | |
 | #2043, its note's row "Stop paying for finished reviews" | rule builder on Opus at high | |
+| #2262 | rule builder | #2259 |
+| #2265, points 1 to 10, 1 with #1909 | each by its kind; 1 on Opus at high | 2: #2264 |
+| #2278 | rule builder | release 9's cut |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
@@ -33,7 +29,6 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #441, with #484, points 6 and 7 | rule builder | |
 | #355 | builder | #530 |
 | #542, point 5 | rule builder | #457 |
-| #485 | rule builder; it changes the floor (rules 7 and 10) | |
 | #486, point 5 | builder | the types record reopening |
 | #502, case 2 | rule builder; it changes what every role reads at its start | |
 | #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
