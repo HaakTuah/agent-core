@@ -2140,7 +2140,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "export HOME=\"$H\"; git push origin HEAD", "export \"$V\"; git push origin HEAD", "GIT_DIR+=x git push origin HEAD", "GIT_DIR=\"$D\" git push origin HEAD",
     "~/../../usr/bin/gh api -X DELETE repos/o/r/git/refs/heads/main", "~/../../usr/bin/git push origin claude/x:main", "\"$G\" push origin claude/x:main",
     "gh api graphql -f query='mutation{createLinkedBranch(input:{issueId:\"I\",oid:\"0\",name:\"x\"}){linkedBranch{id}}}'",
-    "gh api graphql -f query='mutation{x(input:{name:\"agents\\u002dstop\"}){id}}'",
+    "gh api graphql -f query='mutation{x(input:{name:\"agents\\u002dstop\"}){id}}'", "gh api graphql -f query='mutation{x(input:{name:\"agents\\u{000002d}stop\"}){id}}'",
+    "setpriv gh api -X DELETE repos/o/r/git/refs/heads/agents-stop", "strace -o /dev/null gh api -X DELETE repos/o/r/rulesets/1", "setpriv git push origin claude/x:main",
+    "setpriv \"$G\" api -X DELETE repos/o/r/git/refs/heads/main", "/usr/lib/git-core/git-push origin claude/x:main", "/usr/lib/git-core/git-remote-https origin u < c.txt",
+    "gh alias set d 'api -X DELETE repos/o/r/git/refs/heads/$1'",
     "gh api graphql -f query='mutation{createCommitOnBranch(input:{}){clientMutationId}}'", "gh api graphql -f query='mutation{deleteBranchProtectionRule(input:{}){clientMutationId}}'",
     "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -F ref=@r.txt", "gh api -X PATCH repos/o/r/git/refs/heads/x/../main -f sha=1",
     "gh api -Xdelet\"$E\" repos/o/r/git/refs/heads/x"].filter(c => guardedPushOf(c, repo) === null);
@@ -2153,6 +2156,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "\"$NODE\" scripts/x.mjs"].filter(c => guardedPushOf(c, repo) !== null);
   ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
+  // (in no repository, where the hook's script is run as it stands, the class rule stands beside the guard, so a command
+  // word the shell builds, or a text another program runs, is refused there too)
+  const bare = fs.mkdtempSync(path.join(tmp, "bare-")), script = fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url));
+  const hookAt = command => spawnSync(process.execPath, [script, "commit"], { cwd: bare, input: JSON.stringify({ session_id: "bare", cwd: bare, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: "" } });
+  const loose = ["gh \"$A\" -X DELETE repos/o/r/git/refs/heads/main", "git \"$S\" origin claude/x:main", "env -S 'git push origin claude/x:main'", "bash -c 'git push origin claude/x:main'"].filter(c => hookAt(c).status !== 2);
+  const plain = ["gh api repos/o/r/pulls/1", "echo ok"].filter(c => hookAt(c).status !== 0);
+  ok(!loose.length && !plain.length, "in no repository, a push or a host call whose command word the shell builds, or in a text another program runs, is refused, and a plain read goes through", [...loose, ...plain].join(" | "));
 }
 
 // A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read

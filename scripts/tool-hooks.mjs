@@ -1151,31 +1151,46 @@ function pushSetup(at) {
 // (the refusal of a push the hook can read that may write or delete a guarded branch, or whose target it cannot tell;
 // `at` is the shell's folder, where an unnamed push's branch and git's settings are read)
 const UNREAD_PUSH = "Not run: the hook could not read the command to its end, so a push or a call to the host in it could write or delete `main` or `agents-stop` unread (floor rule 12). Run it in shorter commands, with literal words.";
-const UNREAD_PROGRAM = "Not run: a step of the command runs a program whose name or wrapper the shell builds, in a command that names a push or a call to the host, so the hook cannot tell whether it writes or deletes `main` or `agents-stop` (floor rule 12). Write the program's name and path literally.";
-const PUSHY = /\b(?:push|send-pack|api)\b/u;
+const UNREAD_PROGRAM = "Not run: a word the shell builds stands where the program of a push or a call to the host would, so the hook cannot tell whether it writes or deletes `main` or `agents-stop` (floor rule 12). Write the program's name and path literally.";
+const GH_ALIAS = "Not run: the command sets a gh alias, which would later run, under a name the hook does not read, a call that may write or delete `main` or `agents-stop` (floor rule 12). Write the gh call out in full each time it runs.";
+const REMOTE_HELPER = "Not run: the command runs a remote helper of git's, which pushes what its input says, unread by the hook, so it may write or delete `main` or `agents-stop` (floor rule 12). Push a branch of your own by its name: `git push -u origin <branch>`.";
+// (a command that names a push, a commit or a call to the host, as the class rule reads one: unreadOf)
+const namesSend = text => SEND_WORDS.test(text) || HOST_WORDS.test(text);
 // (the command's scan, or a fault's mark where the scanner fails, which each guard reads as a command not read)
 const scanned = text => { try { return scanOf(text); } catch { return { cmds: [], unsure: "a fault" }; } };
-// (a step's refusal before any push in it is read: a program the hook cannot name, its word or a wrapper's built by the
-// shell, read as one that may push, or a gh api call the guard holds)
-function stepRefused(words, p, text) {
-  if ((p.unread !== undefined || words[p.at]?.lit === null) && PUSHY.test(text)) return UNREAD_PROGRAM;
-  return p.at >= 0 && GH(words[p.at].lit ?? "") && words[p.at + 1]?.lit === "api" && guardedCall(apiOf(words.slice(p.at + 2))) ? GUARDED_CALL : null;
-}
+// Each word of a step is read as one that may start a push or a host call, wherever it stands, since a program the hook
+// does not know may stand before it; what it cannot read (a command word the shell builds, a text another program runs)
+// the class rule refuses (unreadOf), in a repository or not.
 export function guardedPushOf(text, at) {
   const st = scanned(text);
-  if (st.unsure !== null && PUSHY.test(text)) return UNREAD_PUSH;
+  if (st.unsure !== null && namesSend(text)) return UNREAD_PUSH;
   const { moved, switched } = pushStepsOf(st.cmds);
-  for (const cmd of st.cmds) {
-    const { words } = cmd, p = programOf(words), refused = stepRefused(words, p, text);
-    if (refused !== null) return refused;
-    if (!(p.at >= 0) || progName(words[p.at].lit) !== "git") continue;
-    const g = gitOf(words, p.at);
-    if (!PUSHES.has(g.sub)) continue;
-    const away = moved || words.slice(p.at + 1, g.from).some(w => /^(?:-C|--git-dir(?:=|$)|--work-tree(?:=|$))/u.test(w.lit ?? ""));
-    const why = pushTargetOf(words, p.at, g.from, () => away ? { branch: null, maps: true } : switched ? { ...pushSetup(at), branch: null } : pushSetup(at));
-    if (why) return `Not run: the command holds a push ${why}, which may write or delete \`main\` or \`agents-stop\`, and no session pushes to either (floor rule 12; tools/claude-auto-mode.md, "The repository's settings allow the routine host calls"). Push a branch of your own by its name, in a command of its own: \`git push -u origin <branch>\`.`;
+  for (const { words } of st.cmds) {
+    for (let k = 0; k < words.length; k++) {
+      const refused = wordRefused(words, k) ?? pushRefused(words, k, at, { moved, switched });
+      if (refused) return refused;
+    }
   }
   return null;
+}
+// (the refusal at word k: a word the shell builds before `api`, `graphql`, `push` or `send-pack`; a remote helper of
+// git's; a gh alias set or imported; or a gh api call the guard holds)
+function wordRefused(words, k) {
+  const w = words[k].lit, next = words[k + 1]?.lit;
+  if (w === null) return /^(?:api|graphql|push|send-pack)$/u.test(next ?? "") ? UNREAD_PROGRAM : null;
+  if (/^git-remote-/iu.test(progName(w))) return REMOTE_HELPER;
+  if (!GH(w)) return null;
+  if (next === "alias" && /^(?:set|import)$/u.test(words[k + 2]?.lit ?? "")) return GH_ALIAS;
+  return next === "api" && guardedCall(apiOf(words.slice(k + 2))) ? GUARDED_CALL : null;
+}
+// (the refusal of a push at word k, git's own word or a helper named for the push, git-push, git-send-pack or
+// git-http-push, whose target may be a guarded branch or cannot be told)
+function pushRefused(words, k, at, { moved, switched }) {
+  const w = words[k].lit ?? "", g = progName(w) === "git" ? gitOf(words, k) : GIT_PUSH.test(w) ? { sub: "push", from: k } : {};
+  if (!PUSHES.has(g.sub)) return null;
+  const away = moved || words.slice(k + 1, g.from).some(x => /^(?:-C|--git-dir(?:=|$)|--work-tree(?:=|$))/u.test(x.lit ?? ""));
+  const why = pushTargetOf(words, k, g.from, () => away ? { branch: null, maps: true } : switched ? { ...pushSetup(at), branch: null } : pushSetup(at));
+  return why && `Not run: the command holds a push ${why}, which may write or delete \`main\` or \`agents-stop\`, and no session pushes to either (floor rule 12; tools/claude-auto-mode.md, "The repository's settings allow the routine host calls"). Push a branch of your own by its name, in a command of its own: \`git push -u origin <branch>\`.`;
 }
 // (a step anywhere in the command that may change the folder, git's settings or its variables, whether written out or
 // built by the shell, leaves an unnamed push's
@@ -1257,7 +1272,7 @@ const REF_MUTATION = /\b(?:createRef|updateRefs?|deleteRef|mergeBranch|mergePull
 const percentOf = x => { try { return decodeURIComponent(x); } catch { return x; } };
 const GH_BRANCH = /\{branch\}|:branch\b/iu;
 // (a field's text with graphql's and JSON's `\u` escapes decoded, as the host reads a query or a body)
-const unescaped = x => x.replace(/\\u\{?([\da-f]{1,6})\}?/giu, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch { return m; } });
+const unescaped = x => x.replace(/\\u(?:\{([\dA-Fa-f]+)\}|([\dA-Fa-f]{4}))/gu, (m, b, h) => { try { return String.fromCodePoint(parseInt(b ?? h, 16)); } catch { return m; } });
 function guardedCall(call) {
   if (call.unread !== null) return true;
   if (!callWrites(call)) return false;
@@ -3808,7 +3823,8 @@ function commitChecks(input) {
   const { away, folders } = placeOf(input, early, command);
   if (typeof command !== "string") return;
   const made = commitOf(command, away, startOf(input), early, folders), root = early;
-  if (root === null) return;
+  // (in no repository, the class rule alone: what the guard after it cannot read stays refused)
+  if (root === null) return refuse(unreadText(command));
   if (made?.pushed) {
     return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`);
   }
