@@ -1,0 +1,1491 @@
+From 294ebb459d9af59d74222b9abe694cab73318356 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 00:47:19 +0000
+Subject: [PATCH] Split checks.mjs, check.mjs and code-scan.mjs where a reader
+ reads less (#1064)
+
+checks.mjs's NuGet and npm parts now stand in checks-nuget.mjs and
+checks-npm.mjs, and what its parts share in checks-run.mjs. code-scan.mjs's
+run of the engine stands in code-scan-engine.mjs. check.mjs's environment,
+event file and context for the steps it runs stand in check-given.mjs.
+Each is a move, with behaviour unchanged. check.mjs's line under "past"
+gives why the rest stays whole; the other two are under the mark now.
+
+Next: check-test's run alone, then the reviews (two security reviews and
+a code review).
+
+Closes #1064
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ .github/licences-audit.json          |   4 +-
+ .github/sizes.json                   |   6 +-
+ .github/types-baseline.json          |   7 +-
+ inventory/checks/100-checks.md       |   2 +-
+ inventory/checks/180-signatures.md   |   2 +-
+ inventory/checks/190-nuget.md        |   2 +-
+ inventory/checks/255-code-scan.md    |   2 +-
+ scripts/check-given.mjs              |  66 +++++++
+ scripts/check.mjs                    |  67 +------
+ scripts/checks-npm.mjs               |  83 ++++++++
+ scripts/checks-nuget.mjs             | 137 ++++++++++++++
+ scripts/checks-run.mjs               |  75 ++++++++
+ scripts/checks.mjs                   | 270 ++-------------------------
+ scripts/code-scan-engine.mjs         | 106 +++++++++++
+ scripts/code-scan.mjs                | 109 ++---------
+ scripts/nuget-gate-scratch.mjs       |   2 +-
+ tests/check-test.mjs                 |   7 +-
+ tests/checks-test.mjs                |   5 +-
+ tests/code-scan-logic-test.mjs       |   7 +-
+ tests/code-scan-test.mjs             |   4 +-
+ tests/copy-left-out-test.mjs         |  12 +-
+ tests/licence-audit-fetches-test.mjs |   6 +-
+ tests/npm-mend-test.mjs              |   4 +-
+ tests/nuget-gate-test.mjs            |   4 +-
+ tests/packages-test.mjs              |   2 +-
+ tests/printer-test.mjs               |   7 +-
+ tests/round-trip-test.mjs            |   3 +-
+ 27 files changed, 547 insertions(+), 454 deletions(-)
+ create mode 100644 scripts/check-given.mjs
+ create mode 100644 scripts/checks-npm.mjs
+ create mode 100644 scripts/checks-nuget.mjs
+ create mode 100644 scripts/checks-run.mjs
+ create mode 100644 scripts/code-scan-engine.mjs
+
+diff --git a/.github/licences-audit.json b/.github/licences-audit.json
+index d06e8fdb..75521422 100644
+--- a/.github/licences-audit.json
++++ b/.github/licences-audit.json
+@@ -32,7 +32,7 @@
+     { "name": "The pinned fetches' test's stand-in for github.com", "kind": "data", "licence": "Apache-2.0", "ships": false, "fetches": {
+       "tests/pinned-fetch-test.mjs": ["execFile(\"curl\", [...fetch.options, \"--noproxy\", \"*\", \"--resolve\", `${fetch.host}:${port}:127.0.0.1`, \"--cacert\", cert, \"-o\", out, `https://${fetch.host}:${port}${url}`],"]
+     }, "used": "tests/pinned-fetch-test.mjs (#1881) runs curl with each pinned release fetch's own options against a server on the loopback that the test starts in github.com's place, under a certificate made for the run: what curl fetches is a few bytes the test writes itself, the core's own, no program, and nothing of it reaches the network or ships" },
+-    { "name": "Semgrep's engine", "version": "1.186.0", "kind": "tool", "licence": "LGPL-2.1-or-later", "files": [".packages/requirements.txt", "scripts/install.mjs", "scripts/code-scan.mjs", "scripts/test-downloads.sh"], "used": "scripts/test-downloads.sh also fetches its wheels, for the tests that run with the network cut off (#772; #1074). scripts/code-scan.mjs, the code scan of a private project (#546): semgrep-core and the libraries beside it, from the semgrep wheel for each system, which requirements.txt names by version and SHA-256 and scripts/install.mjs pypi installs with pip, no dependency and none of its code run, in the scan's own step (#654); run as osemgrep with no Python; a tool that only runs, nothing of which ships, so floor rule 10 allows its LGPL. Its rules are the core's own (scripts/code-scan.yml); none of Semgrep's rules, under the Semgrep Rules License, or Opengrep's, under the Commons Clause, is taken. The licence check reads no requirements file, so this entry holds it. Its wheels' PyPI attestation is published by GitHub, semgrep/semgrep-proprietary, workflow pro-release.yml, at 1.185.0, the baseline an update is held to (floor rule 7)" },
+-    { "name": "npm", "kind": "tool", "version": "11.15.0", "licence": "Artistic-2.0", "used": "bundled with Node: npm view in versions.mjs, npm pack in node.sh, npm ci and npm audit signatures in signatures.yml, npm ci in scripts/install.mjs, and npm audit signatures on the core's own packages in tests.yml. At 11.15.0, the least npm the signature check reads whole (scripts/npm-reads.mjs), which its mend installs, with its own bundled packages and no install script, into a folder of its own where a machine's npm is older (scripts/checks.mjs; tests/npm-mend-test.mjs installs it so, and no other version; #1262)" }
++    { "name": "Semgrep's engine", "version": "1.186.0", "kind": "tool", "licence": "LGPL-2.1-or-later", "files": [".packages/requirements.txt", "scripts/install.mjs", "scripts/code-scan.mjs", "scripts/code-scan-engine.mjs", "scripts/test-downloads.sh"], "used": "scripts/test-downloads.sh also fetches its wheels, for the tests that run with the network cut off (#772; #1074). scripts/code-scan.mjs, the code scan of a private project (#546): semgrep-core and the libraries beside it, from the semgrep wheel for each system, which requirements.txt names by version and SHA-256 and scripts/install.mjs pypi installs with pip, no dependency and none of its code run, in the scan's own step (#654); run as osemgrep with no Python, by scripts/code-scan-engine.mjs (#1064); a tool that only runs, nothing of which ships, so floor rule 10 allows its LGPL. Its rules are the core's own (scripts/code-scan.yml); none of Semgrep's rules, under the Semgrep Rules License, or Opengrep's, under the Commons Clause, is taken. The licence check reads no requirements file, so this entry holds it. Its wheels' PyPI attestation is published by GitHub, semgrep/semgrep-proprietary, workflow pro-release.yml, at 1.185.0, the baseline an update is held to (floor rule 7)" },
++    { "name": "npm", "kind": "tool", "version": "11.15.0", "licence": "Artistic-2.0", "used": "bundled with Node: npm view in versions.mjs, npm pack in node.sh, npm ci and npm audit signatures in signatures.yml, npm ci in scripts/install.mjs, and npm audit signatures on the core's own packages in tests.yml. At 11.15.0, the least npm the signature check reads whole (scripts/npm-reads.mjs), which its mend installs, with its own bundled packages and no install script, into a folder of its own where a machine's npm is older (scripts/checks-npm.mjs; tests/npm-mend-test.mjs installs it so, and no other version; #1262)" }
+   ]
+ }
+diff --git a/.github/sizes.json b/.github/sizes.json
+index e089729d..63015f99 100644
+--- a/.github/sizes.json
++++ b/.github/sizes.json
+@@ -41,7 +41,7 @@
+     "tests/exact-versions-test.mjs": { "mark": 20990, "why": "the question of a split is asked in #1151" },
+     "tasks/code-shape.md": { "mark": 28394, "why": "the question of a split is asked in #1853" },
+     "tasks/reviews.md": { "mark": 21736, "why": "the question of a split is asked in #1156" },
+-    ".github/sizes.json": { "mark": 21377, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
++    ".github/sizes.json": { "mark": 27226, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
+     ".github/workflows/security-review.yml": { "mark": 29919, "why": "One job that each project calls pinned, its shell inline so that nothing the pull request checks out runs with its token; a session reads the step it changes, found by its name, and a second called workflow would start a second job, billed a whole minute on a private repository's free plan" },
+     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
+     "scripts/init.mjs": { "mark": 23567, "why": "What it writes moved to kit-files.mjs (#1098); what stays is the run alone, its options, refusals, writing and what it says is left, which whoever changes how the kit runs reads in order, each step taking what the last one gave." },
+@@ -50,9 +50,7 @@
+     "tests/lookup-pypi-test.mjs": { "mark": 22191, "why": "the question of a split is asked in #1431" },
+     "tests/trial-test.mjs": { "mark": 21844, "why": "the question of a split is asked in #1391" },
+     "tests/check-test.mjs": { "mark": 31544, "why": "#1073: npm stand-in's test split off; the rest is one scratch project's cases, written again by a split" },
+-    "scripts/check.mjs": { "mark": 33867, "why": "the question of a split is asked in #1064" },
+-    "scripts/checks.mjs": { "mark": 24179, "why": "the question of a split is asked in #1064" },
+-    "scripts/code-scan.mjs": { "mark": 20998, "why": "the question of a split is asked in #1064" },
++    "scripts/check.mjs": { "mark": 31934, "why": "#1064: what the steps it runs are given (their environment, event file and context) stands in check-given.mjs, beside check-calls.mjs and check-actions.mjs; what is left is one run that whoever changes how a job runs from plain git reads in order: the project and its calls read at the base, the scratch clone and its merge, the runner of each job, its report, and the verdicts and stops all of them write into one record, each step taking what the one before gave, so a split would have that reader open each part." },
+     ".github/workflows/core.yml": {
+       "mark": 32543,
+       "why": "One job that each project calls pinned, holding the core's checks that need no secret as its steps (#376, #377): GitHub reads a job as one file, and a split into a second called workflow would start a second job, which bills a whole minute on a private repository's free plan"
+diff --git a/.github/types-baseline.json b/.github/types-baseline.json
+index cee1ea39..a80351d6 100644
+--- a/.github/types-baseline.json
++++ b/.github/types-baseline.json
+@@ -32,8 +32,11 @@
+     "TS2362": 1,
+     "TS2363": 1
+   },
+-  "scripts/checks.mjs": {
+-    "TS2353": 5
++  "scripts/checks-npm.mjs": {
++    "TS2353": 4
++  },
++  "scripts/checks-run.mjs": {
++    "TS2353": 1
+   },
+   "scripts/choices.mjs": {
+     "TS2339": 1,
+diff --git a/inventory/checks/100-checks.md b/inventory/checks/100-checks.md
+index e658a56d..aa364dc4 100644
+--- a/inventory/checks/100-checks.md
++++ b/inventory/checks/100-checks.md
+@@ -1,4 +1,4 @@
+-- `scripts/checks.mjs`, `scripts/check.mjs`, `scripts/check-calls.mjs`,
++- `scripts/checks.mjs`, `scripts/checks-run.mjs`, `scripts/check.mjs`, `scripts/check-given.mjs`, `scripts/check-calls.mjs`,
+   `scripts/check-actions.mjs`, `tests/trial-test.mjs`, `tests/trial-draft-test.mjs`, `tests/trial-draft-names-test.mjs`, `tests/trial-draft-host-test.mjs`, `tests/trial-draft-record-test.mjs`, `tests/unread-test.mjs`, `tests/check-sync-test.mjs`, `scripts/guards.mjs`, `tests/parse-errors-test.mjs`, `scripts/started.mjs`, `scripts/npm-once.mjs`, `scripts/printer.mjs`, `tests/printer-test.mjs`: runs
+   the checks that need no secret, part by part, as the workflows do and as a session may by hand. *Runs:* any session
+   and the runners. *Else:* a task runner (npm scripts, just, make), dropped on fact: a project in another stack has none
+diff --git a/inventory/checks/180-signatures.md b/inventory/checks/180-signatures.md
+index 850900e0..095afe8b 100644
+--- a/inventory/checks/180-signatures.md
++++ b/inventory/checks/180-signatures.md
+@@ -1,3 +1,3 @@
+-- `.github/workflows/signatures.yml`, `tests/npm-mend-test.mjs` (#1262): installs the packages with their scripts off, runs `npm audit signatures`, and
++- `.github/workflows/signatures.yml`, `scripts/checks-npm.mjs` (its steps, #1064), `tests/npm-mend-test.mjs` (#1262): installs the packages with their scripts off, runs `npm audit signatures`, and
+   reads each installed licence back; under an npm too old for its settings, it says the mend that installs one that reads them. *Runs:* the runners, and any session. *Else:* it is npm's own tool already.
+   *Bugs:* 1. **Keep:** the job is npm's; the core holds only its call.
+diff --git a/inventory/checks/190-nuget.md b/inventory/checks/190-nuget.md
+index 5c09b3f1..5d6191e1 100644
+--- a/inventory/checks/190-nuget.md
++++ b/inventory/checks/190-nuget.md
+@@ -1,4 +1,4 @@
+-- `scripts/nuget.mjs`, `scripts/nuget-fetch.mjs`, `scripts/nuget-look.sh`, `.github/workflows/nuget.yml`,
++- `scripts/nuget.mjs`, `scripts/nuget-fetch.mjs`, `scripts/nuget-look.sh`, `scripts/checks-nuget.mjs` (its steps, #1064), `.github/workflows/nuget.yml`,
+   `tests/nuget-gate-test.mjs`, `tests/nuget-gate-network-test.mjs`, `scripts/nuget-gate-scratch.mjs`: for a .NET project, every package one exact version under a licence on the list, each
+   read from a package fetched before the pull request's build files run. *Runs:* any session with the .NET SDK, and the
+   runners. *Else:* nuget-license (a .NET tool that holds packages to a list of licences), kept; `dotnet list package
+diff --git a/inventory/checks/255-code-scan.md b/inventory/checks/255-code-scan.md
+index f6d4b4b2..8277294c 100644
+--- a/inventory/checks/255-code-scan.md
++++ b/inventory/checks/255-code-scan.md
+@@ -1,4 +1,4 @@
+-- `scripts/code-scan.mjs`, `scripts/code-scan.yml`, `tests/code-scan-logic-test.mjs`: where no workflow calls `codeql.yml`, has Semgrep's engine
++- `scripts/code-scan.mjs`, `scripts/code-scan-engine.mjs` (the engine's run, #1064), `scripts/code-scan.yml`, `tests/code-scan-logic-test.mjs`: where no workflow calls `codeql.yml`, has Semgrep's engine
+   installed from `.packages/requirements.txt` (`scripts/install.mjs pypi`) and scans the code a pull request adds or
+   alters with the core's own rules, failing a finding its base did not hold. *Runs:* two steps of `core.yml`'s one job,
+   and any session that installs the engine. *Else:* argued in `CHOICES.md`, "Choice: a private project's code is
+diff --git a/scripts/check-given.mjs b/scripts/check-given.mjs
+new file mode 100644
+index 00000000..f49e2bc4
+--- /dev/null
++++ b/scripts/check-given.mjs
+@@ -0,0 +1,66 @@
++// What check.mjs runs with, and gives the steps of the workflows it runs as GitHub gives a job's (tasks/hosts.md, "One
++// layer knows no host"; #1064): the caller's environment its own git runs in (env, git), the environment each step runs
++// with (stepEnv), the event file the steps read (eventFile) and GitHub's context for the run (context). Node's own
++// modules and git, and gh where the manifest has no owner's row (releases.mjs, hostAccount).
++import fs from "node:fs";
++import path from "node:path";
++import { hostSaid, plainEnv } from "./releases.mjs";
++import { withAbsolutePath } from "./workflow-run.mjs";
++import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
++import { gitExec } from "./git-entry.mjs";
++guardProcess();
++
++// (the caller's environment, its PATH held to absolute folders: an empty or relative entry is the folder a program
++// starts in, which the change under check fills, on any system; #513)
++const env = withAbsolutePath(plainEnv());
++// What the steps run with, since they run the change's own code (its scripts, its packages' restore): only what a
++// program needs to start and reach the network, by name (on Windows ProgramFiles too, for NuGet; #1239), a scratch home
++// folder holding the user's folders and the machine's NuGet reads configs from, no system git settings, and of git's
++// settings only the rewrites of an address (url.*.insteadOf), so no token in this environment or in git's settings
++// reaches them, and after them the settings that run a command off (revision.mjs's guardedEnv). They still run as the
++// caller's user, so a pipeline runs this where no sign-in is held (tasks/hosts.md).
++const KEPT = /^(PATH|LANG|LC_[A-Z]+|TZ|TMPDIR|TEMP|TMP|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|PROGRAMFILES|HTTPS?_PROXY|NO_PROXY|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|GIT_ALLOW_PROTOCOL)$/i;
++export function stepEnv(home) {
++  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => KEPT.test(name)));
++  const rewrites = [];
++  for (let i = 0; i < Number(env.GIT_CONFIG_COUNT ?? 0); i++) {
++    const key = env[`GIT_CONFIG_KEY_${i}`] ?? "";
++    // (a rewrite that carries a sign-in, "url.https://user:token@host/.insteadOf", is left out, and so is one whose key
++    // holds a "=" or a space, which git's own environment cannot hand on as `git -c` does)
++    if (/^url\..+\.insteadof$/i.test(key) && !/:\/\/[^/]*@/.test(key) && !/[=\s]/u.test(key)) rewrites.push("-c", `${key}=${env[`GIT_CONFIG_VALUE_${i}`] ?? ""}`);
++  }
++  const own = { APPDATA: "Roaming", LOCALAPPDATA: "Local", ProgramData: "Data", "ProgramFiles(x86)": "x86", NUGET_COMMON_APPLICATION_DATA: "Common" };
++  for (const d in own) fs.mkdirSync(own[d] = path.join(home, own[d]), { recursive: true });
++  return guardedEnv({ ...kept, GIT_CONFIG_NOSYSTEM: "1", HOME: home, USERPROFILE: home, ...own }, [...rewrites, ...SAFE]);
++}
++// git in the caller's environment, its output trimmed.
++export const git = (cwd, ...a) => gitExec(a, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
++
++// The event file the core's workflows' steps read, written in `tmp` only with --own-repository (checks-nuget.mjs, ownCode):
++// its variable, or none. It holds only what that proof reads, a pull request's head repository, so no step reads the
++// rest of the stand-in event (whether the repository is private, which it does not know) as the host's word.
++export function eventFile(ownRepository, event, tmp) {
++  if (!ownRepository) return {};
++  const file = path.join(tmp, "event.json");
++  const head = event.pull_request?.head?.repo?.full_name;
++  fs.writeFileSync(file, JSON.stringify(head ? { pull_request: { head: { repo: { full_name: head } } } } : {}));
++  return { GITHUB_EVENT_PATH: file };
++}
++
++// GitHub's context for the run: a pull request numbered 0 from the branch "change" into main, or a push to main; `warn`
++// prints what the host said of whose account holds the repository.
++export function context(p, warn) {
++  const { root, head, base, owner, title, body } = p;
++  let defaultBranch = "main";
++  try { defaultBranch = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, ""); } catch { /* (none known: main) */ }
++  let repo = "local/project";
++  try { repo = /[:/]([^/:]+\/[^/]+?)(?:\.git)?$/.exec(git(root, "remote", "get-url", "origin"))?.[1] ?? repo; } catch { /* (no origin) */ }
++  // (whose account holds the repository, as the host says it, asked only where the manifest has no owner's row: core.yml
++  // reads it there, #481)
++  const held = owner ? null : hostSaid(warn)();
++  const repository = { default_branch: defaultBranch, private: false, full_name: repo, ...(held ? { owner: held } : {}) };
++  const pull = { number: 0, state: "open", draft: false, title, body, base: { sha: base, ref: "main" }, head: { sha: head, ref: p.branch, repo: { full_name: repo } }, user: { login: owner } };
++  return { event_name: p.event, repository: repo, repository_owner: held?.login ?? repo.split("/")[0], actor: owner, server_url: "https://github.com", run_id: "0", token: "", sha: head,
++    base_ref: base ? "main" : "", head_ref: base ? p.branch : "", ref: base ? "refs/pull/0/merge" : "refs/heads/main",
++    event: base ? { action: "synchronize", pull_request: pull, repository } : { ref: "refs/heads/main", before: "", after: head, repository } };
++}
+diff --git a/scripts/check.mjs b/scripts/check.mjs
+index 98a2fe0b..0734d608 100644
+--- a/scripts/check.mjs
++++ b/scripts/check.mjs
+@@ -12,7 +12,7 @@
+ // read from the core at the call's pin, fetched from the core's address by git, as GitHub reads it, never from the
+ // copy under core/, which the change may have edited; and a pipeline runs this script itself from a clone of the core,
+ // not from that copy (tasks/hosts.md). It runs in a scratch clone of the commit, removed at its end, so it changes
+-// nothing in the project. What its steps run with, as they run the change's own code: KEPT, below. What only the
++// nothing in the project. What its steps run with, as they run the change's own code: KEPT, in check-given.mjs. What only the
+ // host can do (a review app's status, the dependency review, code scanning, a job started by a schedule) is not run
+ // here and is named: that is the host's part, and where a host has none, what stands in is in its
+ // part (tasks/hosts.md). The personal-terms list is read from the environment (PERSONAL_TERMS), never from a file, as
+@@ -32,7 +32,7 @@
+ // --own-repository says the clone is of a branch of the owner's own project, as the daily try and a release's trial
+ // give it, never of another repository's change: the
+ // steps of the core's workflows then read an event file that names the pull request's head repository as this one, so
+-// the NuGet check may run a restore (checks.mjs, ownCode); without it they read none, and no restore runs.
++// the NuGet check may run a restore (checks-nuget.mjs, ownCode); without it they read none, and no restore runs.
+ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+@@ -42,15 +42,14 @@ import { standIns } from "./check-actions.mjs";
+ import { CORE, CORE_SOURCE } from "./core-address.mjs";
+ import { carriedAt, readCore } from "./core-path.mjs";
+ import { readOwn } from "./own-read.mjs";
+-import { hostSaid, plainEnv } from "./releases.mjs";
+ import { started } from "./started.mjs";
+ import { liesOutside } from "./guards.mjs";
+ import { installed, notInstalled } from "./packages.mjs";
+ import { parseYaml } from "./parse-yaml.mjs";
+ import { asLog } from "./printer.mjs";
+-import { evaluate, lookOnlyOnPath, runWorkflow, withAbsolutePath } from "./workflow-run.mjs";
+-import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
+-import { gitExec } from "./git-entry.mjs";
++import { evaluate, lookOnlyOnPath, runWorkflow } from "./workflow-run.mjs";
++import { context, eventFile, git, stepEnv } from "./check-given.mjs";
++import { guardProcess } from "./revision.mjs";
+ import { own as ownMend, ownParts } from "./own-mend.mjs";
+ guardProcess();
+ 
+@@ -73,32 +72,8 @@ export const STAND_IN = { name: "core-check", email: "core-check@users.noreply.g
+ // What --verdicts adds where this script lies outside the project (#1244): no job's place, which names a file.
+ export const RUN_FROM = "(run from)";
+ 
+-// (the caller's environment, its PATH held to absolute folders: an empty or relative entry is the folder a program
+-// starts in, which the change under check fills, on any system; #513)
+-const env = withAbsolutePath(plainEnv());
+-// What the steps run with, since they run the change's own code (its scripts, its packages' restore): only what a
+-// program needs to start and reach the network, by name (on Windows ProgramFiles too, for NuGet; #1239), a scratch home
+-// folder holding the user's folders and the machine's NuGet reads configs from, no system git settings, and of git's
+-// settings only the rewrites of an address (url.*.insteadOf), so no token in this environment or in git's settings
+-// reaches them, and after them the settings that run a command off (revision.mjs's guardedEnv). They still run as the
+-// caller's user, so a pipeline runs this where no sign-in is held (tasks/hosts.md).
+-const KEPT = /^(PATH|LANG|LC_[A-Z]+|TZ|TMPDIR|TEMP|TMP|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|PROGRAMFILES|HTTPS?_PROXY|NO_PROXY|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|GIT_ALLOW_PROTOCOL)$/i;
+-export function stepEnv(home) {
+-  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => KEPT.test(name)));
+-  const rewrites = [];
+-  for (let i = 0; i < Number(env.GIT_CONFIG_COUNT ?? 0); i++) {
+-    const key = env[`GIT_CONFIG_KEY_${i}`] ?? "";
+-    // (a rewrite that carries a sign-in, "url.https://user:token@host/.insteadOf", is left out, and so is one whose key
+-    // holds a "=" or a space, which git's own environment cannot hand on as `git -c` does)
+-    if (/^url\..+\.insteadof$/i.test(key) && !/:\/\/[^/]*@/.test(key) && !/[=\s]/u.test(key)) rewrites.push("-c", `${key}=${env[`GIT_CONFIG_VALUE_${i}`] ?? ""}`);
+-  }
+-  const own = { APPDATA: "Roaming", LOCALAPPDATA: "Local", ProgramData: "Data", "ProgramFiles(x86)": "x86", NUGET_COMMON_APPLICATION_DATA: "Common" };
+-  for (const d in own) fs.mkdirSync(own[d] = path.join(home, own[d]), { recursive: true });
+-  return guardedEnv({ ...kept, GIT_CONFIG_NOSYSTEM: "1", HOME: home, USERPROFILE: home, ...own }, [...rewrites, ...SAFE]);
+-}
+ let coreClone = null; // (the clone of the core's address, made at the first call: coreFile)
+ const verdicts = {}; // (each job's verdict that ran, by its place, for --verdicts)
+-const git = (cwd, ...a) => gitExec(a, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
+ // Every line printed, each term of the personal-terms list (PERSONAL_TERMS, the host's secret) printed as ***, in any
+ // letters' case, as the check matches it: a workflow's, a job's or a step's name too, not only what a step printed.
+ const TERMS = (process.env.PERSONAL_TERMS ?? "").split(/\r?\n/).map(t => t.trim()).filter(Boolean).sort((a, b) => b.length - a.length);
+@@ -109,7 +84,7 @@ const warn = text => console.error(asLog(mask(text)));
+ const fail = (what, mend) => { warn(ownMend`FAIL ${what} Mend: ${mend}`); process.exit(1); };
+ const call = new RegExp(`^${CORE_SOURCE}/\\.github/workflows/([\\w.-]+)@([0-9a-f]{40})$`, "i");
+ 
+-// It runs only as a command; tests import its HOST_OWN and stepEnv.
++// It runs only as a command; tests import its HOST_OWN and STAND_IN.
+ if (started(import.meta.url)) main();
+ 
+ function main() {
+@@ -267,34 +242,6 @@ function callers({ root, show, head, base }, tmp) {
+   return kit;
+ }
+ 
+-// The event file the core's workflows' steps read, written in `tmp` only with --own-repository (checks.mjs, ownCode):
+-// its variable, or none. It holds only what that proof reads, a pull request's head repository, so no step reads the
+-// rest of the stand-in event (whether the repository is private, which it does not know) as the host's word.
+-export function eventFile(ownRepository, event, tmp) {
+-  if (!ownRepository) return {};
+-  const file = path.join(tmp, "event.json");
+-  const head = event.pull_request?.head?.repo?.full_name;
+-  fs.writeFileSync(file, JSON.stringify(head ? { pull_request: { head: { repo: { full_name: head } } } } : {}));
+-  return { GITHUB_EVENT_PATH: file };
+-}
+-
+-// GitHub's context for the run: a pull request numbered 0 from the branch "change" into main, or a push to main.
+-export function context(p) {
+-  const { root, head, base, owner, title, body } = p;
+-  let defaultBranch = "main";
+-  try { defaultBranch = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, ""); } catch { /* (none known: main) */ }
+-  let repo = "local/project";
+-  try { repo = /[:/]([^/:]+\/[^/]+?)(?:\.git)?$/.exec(git(root, "remote", "get-url", "origin"))?.[1] ?? repo; } catch { /* (no origin) */ }
+-  // (whose account holds the repository, as the host says it, asked only where the manifest has no owner's row: core.yml
+-  // reads it there, #481)
+-  const held = owner ? null : hostSaid(warn)();
+-  const repository = { default_branch: defaultBranch, private: false, full_name: repo, ...(held ? { owner: held } : {}) };
+-  const pull = { number: 0, state: "open", draft: false, title, body, base: { sha: base, ref: "main" }, head: { sha: head, ref: p.branch, repo: { full_name: repo } }, user: { login: owner } };
+-  return { event_name: p.event, repository: repo, repository_owner: held?.login ?? repo.split("/")[0], actor: owner, server_url: "https://github.com", run_id: "0", token: "", sha: head,
+-    base_ref: base ? "main" : "", head_ref: base ? p.branch : "", ref: base ? "refs/pull/0/merge" : "refs/heads/main",
+-    event: base ? { action: "synchronize", pull_request: pull, repository } : { ref: "refs/heads/main", before: "", after: head, repository } };
+-}
+-
+ // What runs a job that calls a workflow of the core's, in a scratch clone of the commit (its base "main"; for a pull
+ // request, at the merge of the two), and gives how many of its jobs ran and failed.
+ function runner(p, tmp) {
+@@ -313,7 +260,7 @@ function runner(p, tmp) {
+     return ws;
+   };
+   const uses = standIns({ git, say, tmp });
+-  const github = context(p);
++  const github = context(p, warn);
+   const terms = process.env.PERSONAL_TERMS ?? "";
+   const home = path.join(tmp, "home");
+   fs.mkdirSync(home);
+diff --git a/scripts/checks-npm.mjs b/scripts/checks-npm.mjs
+new file mode 100644
+index 00000000..3289d868
+--- /dev/null
++++ b/scripts/checks-npm.mjs
+@@ -0,0 +1,83 @@
++// The part "signatures" of checks.mjs (#1064): npm's own install from the lock file and its own check of the registry's
++// signatures (.github/workflows/signatures.yml says what it holds and why), then each lock entry's licence read, where
++// the change touches what it reads. Run by checks.mjs alone, through what its parts share (checks-run.mjs). Node's own
++// modules, git and npm.
++import { spawnSync } from "node:child_process";
++import path from "node:path";
++import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
++import { asText } from "./guards.mjs";
++import { printedSync } from "./printer.mjs";
++import { baseCommit, begun, noFolder, run } from "./checks-run.mjs";
++import { guardProcess } from "./revision.mjs";
++import { gitExec } from "./git-entry.mjs";
++import { own as ownMend } from "./own-mend.mjs";
++guardProcess();
++
++// The registry's packages installed from the lock file, running no package's install script, and their signatures
++// checked: each written out whole through the printer, on Windows through its shell, where the program is a script. Whether each passed.
++// (Windows' shell, by the path the system names, never a cmd.exe the checked-out folder holds)
++const COMSPEC = process.env.ComSpec || "cmd.exe";
++// (the mend only where npm itself is not on this machine: not where the folder to run in is missing, which ENOENT says too, as
++// begun() tests; and not on Windows, where what fails to start is the shell, and a machine there with no npm gets no such mend,
++// a limit: the probe in unread() runs on other systems alone, as node.sh does; #1361, point 9; #1436)
++const passed = (r, cwd) => begun(r, "The package manager", cwd, process.platform === "win32" ? ""
++  : noFolder(r, cwd) ? "hand this check a folder that exists (the one it was given is not there), then run it again."
++    : r.error?.code === "ENOENT" ? "install npm beside Node (the script that fetches Node brings Node alone), then run this check again." : "");
++// (only under an npm that reads each setting that keeps the install to the registry: an older one, npm 10 that Node 22
++// brings among them, ignores them without a word and would fetch any git, web or file source the lock file names; #704)
++const ALLOWS = ["allow-git", "allow-remote", "allow-file"];
++function unread(cwd) {
++  const version = npmVersion(cwd);
++  // (a version not read where npm cannot be started at all is a machine that lacks npm, not one too old: #1361, point 9)
++  if (!version && process.platform !== "win32") { const at = spawnSync("npm", ["--version"], { cwd }); if (at.error) return !passed(at, cwd); }
++  const ignored = npmIgnores(version, ALLOWS);
++  if (!ignored.length) return false;
++  // (the mend's command names the least npm written out, so the licence scan reads it; checks-test.mjs holds it to `least`)
++  const least = npmReadsAll(ALLOWS);
++  console.log(ownMend`FAIL ${npmRefusal(version, ignored, least)} Mend: from a folder outside the repository, install the version the refusal names into a folder of its own, also outside the repository, running no install script: ${"`npm install --global --prefix=<its-folder> --ignore-scripts npm@11.15.0`"}; then put that folder's bin (on Windows, the folder itself) first on the PATH and run this check again`);
++  return true;
++}
++const install = cwd => !unread(cwd) && passed(process.platform === "win32"
++  ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none"], { cwd, outside: true })
++  : printedSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"], { cwd, outside: true }), cwd);
++const signed = cwd => passed(process.platform === "win32" ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm audit signatures"], { cwd, outside: true })
++  : printedSync("npm", ["audit", "signatures"], { cwd, outside: true }), cwd);
++
++// The part itself: never on the core's own package list, lock file and .npmrc in its copy's .packages/, which the core's
++// own repository checks (#654), and which a sync alone changes.
++export function signatures(o, { coreAt, check }) {
++  const dir = o.signatures || ".";
++  console.log("== Does the pull request change what this check reads?");
++  const look = changes(process.env.BASE_SHA || baseCommit(o.base), [":(glob)**/package.json", ":(glob)**/package-lock.json", ":(glob)**/npm-shrinkwrap.json",
++    ":(glob)**/.npmrc", `${coreAt}.node-version`, ".github/workflows/signatures.yml", ...caller(), ...["package.json", "package-lock.json", ".npmrc"].flatMap(f => [`:(exclude)${coreAt}.packages/${f}`, `:(exclude)${coreAt}.packages/parser/${f}`])],
++  "No package list, lock file, .npmrc, Node version or calling workflow changed: nothing to verify.");
++  if (!look) return;
++  if (!check("Install from the lock file, from the registry alone, running no package's install script",
++    () => install(dir))) return;
++  if (!check("The registry's signature on each installed name and version", () => signed(dir))) return;
++  check("Each lock entry's licence and version, as the installed package says them", () => run(process.execPath, [path.resolve(`${coreAt}scripts/licence-installed.mjs`), "."], { cwd: dir }));
++}
++
++// The calling workflow, by its own path, where the run says it (CALLER, GitHub's workflow_ref): a change to it is one the
++// package check reads.
++function caller() {
++  const ref = process.env.CALLER ?? "", repo = process.env.GITHUB_REPOSITORY ?? "";
++  const file = repo && ref.startsWith(`${repo}/`) ? ref.slice(repo.length + 1).split("@")[0] : "";
++  return file ? [`:(literal)${file}`] : [];
++}
++
++// Whether the change touches a path given, by git's own diff from the base: any doubt (no base, a base that is not here
++// and cannot be fetched, a git command that fails, a listed file that is a link to another) means it does. Says why.
++function changes(base, paths, none) {
++  const git = args => gitExec(args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
++  try {
++    if (!base) return true;
++    try { git(["cat-file", "-e", `${base}^{commit}`]); } catch { git(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", base]); }
++    const changed = git(["diff", "--no-renames", "--name-only", base, "HEAD", "--", ...paths]).split("\n").filter(Boolean);
++    // (each name behind a dash and as text alone, so none starts or holds a workflow command; #1348)
++    if (changed.length) { console.log(`Changed:\n${changed.map(f => `- ${asText(f)}`).join("\n")}`); return true; }
++    if (/^120000 /m.test(git(["ls-files", "-s", "--", ...paths]))) { console.log("A listed file is a link to another, whose changes this step would not see."); return true; }
++    console.log(none);
++    return false;
++  } catch { return true; }
++}
+diff --git a/scripts/checks-nuget.mjs b/scripts/checks-nuget.mjs
+new file mode 100644
+index 00000000..f4770135
+--- /dev/null
++++ b/scripts/checks-nuget.mjs
+@@ -0,0 +1,137 @@
++// The part "nuget" of checks.mjs (#1064): before any part runs, each NuGet call's lookup of the packages new to the
++// project (lookUp, lookup.mjs); then NuGet's restore from each lock file alone, and each package held to its list
++// (.github/workflows/nuget.yml says what it holds and why), where the change touches what NuGet reads
++// (scripts/nuget-look.sh), the restore only where the code is proven the repository's own (ownCode), since a restore
++// runs the change's own build files. Run by checks.mjs alone, through what its parts share (checks-run.mjs). Node's own
++// modules, bash and the .NET SDK.
++import { spawnSync } from "node:child_process";
++import fs from "node:fs";
++import path from "node:path";
++import { asText, withMark, withoutMark } from "./guards.mjs";
++import { MIB, readOwn } from "./own-read.mjs";
++import { asLog } from "./printer.mjs";
++import { SDK_BAND, baseCommit, lacking, node, run, starts } from "./checks-run.mjs";
++import { guardProcess } from "./revision.mjs";
++import { own as ownMend } from "./own-mend.mjs";
++guardProcess();
++
++// Where advisory, a failure said and passed.
++const advised = o => passed => { if (passed) return true; if (!o.advisory) return false; console.log("Advisory: nothing fails for it yet."); return true; };
++// Each package new to the project looked up in NuGet's registry (lookup.mjs, floor topic 15), for one NuGet call: run
++// for every call before any part restores, its verdict recorded, and the checks after it run on its failure too.
++export function lookUp(o, { coreAt, check }) {
++  check("Each package new to the project looked up in NuGet's registry (floor topic 15)", () => advised(o)(node(coreAt, "lookup.mjs", [o.nuget, "--nuget"],
++    { env: { LOOKUP_BASE: process.env.BASE_SHA || baseCommit(o.base) } })));
++}
++
++// (the host's words where the SDK band a project's global.json pins is not on this machine, and the program said lacking
++// for it, which the mend asks installed: #1361, point 10)
++const SDK_LACKING = /compatible .{0,20}SDK was not found|requested SDK version/iu;
++
++// The part itself, for one NuGet call.
++export function nuget(o, { coreAt, temp, check }) {
++  const dotnet = { DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1", EnableWindowsTargeting: "true" };
++  const output = path.join(temp, "look");
++  fs.writeFileSync(output, "");
++  const advisory = o.advisory ? ["--advisory"] : [], verdict = advised(o), own = ownCode(o);
++  // (the look runs a restore of its own only where the code is proven the repository's own: OWN)
++  const looked = check("Does the pull request change what NuGet reads?", () => run("bash", ["-e", `${coreAt}scripts/nuget-look.sh`], { env: {
++    BASE: process.env.BASE_SHA || baseCommit(o.base), CONFIG: o.nuget, CALLER: process.env.CALLER ?? "", CORE_AT: coreAt,
++    NUGET_PACKAGES: path.join(temp, "nuget-look"), GITHUB_OUTPUT: output, OWN: own ? "true" : "", ...dotnet }, outside: true }));
++  if (!looked) return;
++  const said = Object.fromEntries(readOwn(output, { root: temp }).split(/\r?\n/).filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
++  if (said.run === "false") return;
++  // (a restore runs the pull request's own build files: none runs unless the code is proven the repository's own)
++  if (!own) { check("Is the code the repository's own, so a restore may run its build files?", () => { console.log(`FAIL ${NOT_OWN}`); return false; }); return; }
++  // (before the restore, which runs the pull request's own build files: each package's file held to its lock file's
++  // content hash, and its licence read from it, and the project's files read as committed, whatever the look ran: it
++  // ran a build only where nothing it reads changed from the base, so the base's build files, which gain nothing the
++  // read judges by what else they run)
++  if (!check("Every locked package and tool, fetched before the restore and held to its list", () => {
++    const fetched = path.join(temp, "nuget-fetched");
++    const got = node(coreAt, "nuget-fetch.mjs", [o.nuget, "--into", fetched]);
++    return verdict(node(coreAt, "nuget.mjs", [o.nuget, "--packages", fetched, "--fetched", ...advisory]) && got);
++  })) return;
++  // (the reads after each project's restore, their verdict the next check's)
++  const each = { reads: true, restoredAny: false };
++  const readAfter = (folder, lock) => node(coreAt, "nuget.mjs", [o.nuget, "--packages", folder, "--restored", ...(lock ? ["--lock", lock] : []), ...advisory], { env: { NUGET_PACKAGES: folder } });
++  if (!check("Restore each project file from its lock file alone", () => {
++    // (the project files git knows, and where packages come from, each a line as the script lists them, the registry
++    // first: given to every restore, they overrule the sources any NuGet.Config names; without them nothing is restored)
++    const list = args => { const r = spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { env: withMark(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }); process.stderr.write(asLog(r.stderr ?? "")); return r; };
++    const projects = list(["--projects"]), sources = list([o.nuget, "--sources"]);
++    if (projects.status !== 0) return false;
++    let passed = sources.status === 0, restored = true;
++    const named = projects.stdout.split(/\r?\n/).filter(Boolean);
++    // (a machine without the SDK band the global.json pins that dotnet reads from the folder the restores run in, its
++    // rollForward allowing no other, restores nothing: the restores did not run, the machine's fault, not the change's,
++    // since their failure is no word on the lock files; asked once, as each restore would ask it; #1361, point 10)
++    const sdk = passed && named.length ? spawnSync("dotnet", ["--version"], { env: { ...withoutMark(), ...dotnet }, encoding: "utf8" }) : undefined;
++    if (sdk && !sdk.error && sdk.status !== 0 && SDK_LACKING.test(`${sdk.stdout}${sdk.stderr}`)) {
++      console.log("The restores could not run: this machine has no .NET SDK that the global.json here accepts.");
++      lacking.add(SDK_BAND); starts.lacked++; passed = false;
++    } else if (passed) {
++      const from = sources.stdout.split(/\r?\n/).filter(Boolean).flatMap(s => ["--source", s]);
++      if (!restoreEach(named, from, { temp, dotnet, readAfter, each })) passed = restored = false;
++    }
++    if ((sources.status !== 0 || !restored) && !lacking.has("dotnet")) console.log(ownMend`FAIL A restore from a lock file failed (dotnet's errors above): the lock file is not what the project file asks for, a package is not what its lock file names or comes from no source named here (floor rules 7 and 15), or the config names its sources wrongly. Mend: where the project file changed, write its lock file anew (dotnet restore --force-evaluate) and commit it, never to take in a package whose content differs from what its lock file names; take out a package no source named in the config serves; or correct the config's sources.`);
++    return verdict(passed);
++  })) return;
++  // (after the restore, nothing of git's is read for the base, which the restore could have rewritten: each comparison
++  // with it was made before, by the read above, whose base is the merge's first parent (none on a head alone). That is
++  // the look's base (BASE_SHA, else --base) only where it is HEAD^1, as the workflows give it on a pull request; not
++  // where the look has none, as on their other events, nor where a run by hand gives another; with no project to
++  // restore, one read of an empty folder)
++  check("Every package one exact version, and under a licence on its list", () => {
++    if (each.restoredAny) return each.reads;
++    const empty = fs.mkdtempSync(path.join(temp, "nuget-packages-"));
++    try { return readAfter(empty, null); } finally { fs.rmSync(empty, { recursive: true, force: true }); }
++  });
++}
++
++// Whether the code checked out is proven the repository's own, so that a restore may run its build files: in a workflow
++// (GITHUB_ACTIONS), where the event is a pull request whose event file names its head repository as this one (a missing
++// head repository, a fork's that was deleted, counting as another's), or a push, a schedule, a person's dispatch or a
++// pull request in the merge queue, whose code a writer accepts as the repository's own by queuing it to merge, with the
++// event file the runner writes (only a writer starts or merges any of these); any
++// other event (pull_request_target, workflow_run) proves nothing. Elsewhere only with --own-repository, which the daily
++// try and a release's trial give for the clones they make of the owner's own projects (check.mjs, which writes the
++// event file its steps read only then, so its push counts as the repository's own only with it), and another host's
++// pipeline on runs of the repository's own branches. A session's own environment, which could say anything here, is a
++// foothold this does not hold against.
++const OWN_EVENTS = ["push", "schedule", "workflow_dispatch", "merge_group"];
++export function ownCode(o, env = process.env) {
++  if (env.GITHUB_ACTIONS !== "true") return o.ownRepository === true;
++  if (!env.GITHUB_EVENT_PATH || !env.GITHUB_REPOSITORY) return false;
++  let event;
++  // (the host's event file, read where it stands, within 64 mebibytes: a push's event lists its commits, so it can be large)
++  try { event = JSON.parse(readOwn(env.GITHUB_EVENT_PATH, { root: path.dirname(env.GITHUB_EVENT_PATH), bound: 64 * MIB })); } catch { return false; }
++  if (event === null || typeof event !== "object") return false;
++  if (OWN_EVENTS.includes(env.GITHUB_EVENT_NAME)) return true;
++  const head = env.GITHUB_EVENT_NAME === "pull_request" ? event.pull_request?.head?.repo?.full_name : undefined;
++  return typeof head === "string" && head === env.GITHUB_REPOSITORY;
++}
++export const NOT_OWN = ownMend`this pull request comes from another repository, or nothing proves the code checked out is this repository's own, and it changes what NuGet reads; a restore runs its build files, so none ran. Mend: the owner brings the change into a branch of the repository, whose pull request runs the check whole (by hand, give --own-repository only on a clone of a branch of the owner's own project, never on another repository's change; on another host's pipeline, give it on runs of the repository's own branches, never on a merge request from a fork).`;
++
++// Each project file restored from its lock file alone into a folder of its own and read at once (readAfter, with
++// --restored and its lock file), before the next project's restore; the folder, with NuGet's caches of downloads and
++// plug-ins and its scratch folder beside it, taken out before that restore starts, whatever the restore or the read
++// did, so that no project's restore runs beside anything another's wrote: whether every restore passed, each read's
++// verdict and whether any restored written to `each`.
++function restoreEach(named, from, { temp, dotnet, readAfter, each }) {
++  let restored = true;
++  for (const project of named) {
++    const own = fs.mkdtempSync(path.join(temp, "nuget-restore-")), packages = path.join(own, "packages");
++    const caches = { NUGET_PACKAGES: packages, NUGET_HTTP_CACHE_PATH: path.join(own, "http-cache"), NUGET_PLUGINS_CACHE_PATH: path.join(own, "plugins-cache"), NUGET_SCRATCH: path.join(own, "scratch") };
++    try {
++      fs.mkdirSync(packages);
++      // (the two properties given here overrule a project's own: its packages go to the folder the check reads, and its
++      // lock file is the one beside it; each project named from the root, behind "./", so no name reads as an option)
++      if (!run("dotnet", ["restore", "--locked-mode", ...from, `-p:RestorePackagesPath=${packages}`, "-p:NuGetLockFilePath=", `./${project}`], { env: { ...caches, ...dotnet }, outside: true })) { restored = false; continue; }
++      each.restoredAny = true;
++      console.log(`-- What the restore of ${asText(project)} brought, read before the next restore`);
++      if (!readAfter(packages, path.posix.join(path.posix.dirname(project), "packages.lock.json"))) each.reads = false;
++    } finally { fs.rmSync(own, { recursive: true, force: true }); }
++  }
++  return restored;
++}
+diff --git a/scripts/checks-run.mjs b/scripts/checks-run.mjs
+new file mode 100644
+index 00000000..7e02bbe9
+--- /dev/null
++++ b/scripts/checks-run.mjs
+@@ -0,0 +1,75 @@
++// What the parts of checks.mjs share (#1064): a failure that stops the script, the base as a commit, and each program a
++// check starts, run through the printer, with what this machine lacked to start one, so that checks.mjs reads a check
++// that lacked a program and failed nothing as not run (#1361, point 19). Its parts: checks.mjs's own (copies,
++// description), checks-npm.mjs's (signatures) and checks-nuget.mjs's (nuget). Node's own modules and git.
++import fs from "node:fs";
++import { printedSync } from "./printer.mjs";
++import { guardProcess } from "./revision.mjs";
++import { gitCall, gitExec } from "./git-entry.mjs";
++import { own as ownMend } from "./own-mend.mjs";
++guardProcess();
++
++export function fail(what, mend) { console.log(ownMend`FAIL ${what} Mend: ${mend}`); process.exit(1); }
++
++// The base, as a commit: what --base names, fetched where it is origin/<branch> and not here yet (a clone that lacks
++// it; the core's workflows give HEAD^1, the merge's first parent, which their checkout holds, since their fetch has no
++// token to sign in with: #674); "" where none is given or it is given empty. Where it cannot be had, it fails, or, given
++// `exits` false, throws that failure's line.
++const gitOk = (args) => { try { gitExec(args, { stdio: "ignore" }); return true; } catch { return false; } };
++export function baseCommit(base, exits = true) {
++  if (!base) return "";
++  // (HEAD^1 is the base only as the first parent of a merge: on a head alone it is the change's own earlier commit)
++  if (base === "HEAD^1" && !gitOk(["rev-parse", "--verify", "-q", "HEAD^2^{commit}"])) {
++    const what = "--base HEAD^1 is given, and HEAD is no merge: HEAD^1 would be the change's own earlier commit, not its base.", mend = "check out the merge a pull request's run makes with `fetch-depth: 2`, or give the commit the change merges into, such as origin/main after a fetch.";
++    if (exits) fail(what, mend);
++    throw new Error(ownMend`FAIL ${what} Mend: ${mend}`);
++  }
++  const at = () => gitExec(["rev-parse", "--verify", "-q", `${base}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
++  try { return at(); } catch { /* (not here yet) */ }
++  const branch = /^origin\/([A-Za-z0-9._/-]+)$/.exec(base)?.[1];
++  if (branch) {
++    try { if (printedSync(...gitCall(["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`])).status === 0) return at(); } catch { /* (below) */ }
++  }
++  const what = `--base ${base} is no commit here, and could not be fetched.`, mend = "give the commit the change merges into, such as origin/main after a fetch.";
++  if (exits) fail(what, mend);
++  throw new Error(ownMend`FAIL ${what} Mend: ${mend}`);
++}
++
++// The programs a check could not start, since they are not on this machine, and how many times one was not found and
++// one started failed, so that a check is read as not run only where it lacked a program and nothing it started failed
++// (#1361, point 19).
++export const lacking = new Set(), starts = { lacked: 0, broke: 0 };
++// Whether a check that did not pass did not run: a program it started was not found, and none it started failed.
++export const notRun = (passed, before, after) => !passed && after.lacked > before.lacked && after.broke === before.broke;
++// (the program said lacking where the SDK band a project's global.json pins is not on this machine, which the mend asks
++// installed: #1361, point 10; checks-nuget.mjs reads the host's words for it)
++export const SDK_BAND = "the .NET SDK band the global.json names";
++// The mend for what this machine lacks (`wants`, joined): on the host's own runners the job is already where it is to be
++// run, so a .NET SDK band they lack is the pull request's own global.json pinning one they do not have, and whatever else
++// is lacking is still asked installed (#1435, point 2).
++export const unrunMend = (wants, env = process.env) => {
++  const install = (what, where = "or run the job where it is (the host's runners)") => `install ${what} on this machine, ${where}, and run this again.`;
++  const others = wants.split(", ").filter(w => w !== SDK_BAND).join(", ");
++  if (env.RUNNER_ENVIRONMENT !== "github-hosted" || others === wants) return install(wants);
++  return `this job already runs on the host's runners, so the likely cause is this pull request's own global.json, which pins a .NET SDK band they do not have: pin one they have (or have the workflow install the band), and run this again.${others && ` Also ${install(others, "or have the workflow install it")}`}`;
++};
++// Whether a program could not start for want of the folder to run in (Node says ENOENT for that too: no program lacking).
++export const noFolder = (r, cwd) => r.error?.code === "ENOENT" && Boolean(cwd) && !fs.existsSync(cwd);
++// Whether a program started and passed; one that could not be started is said so, with its mend where one is given, and
++// one not found noted as lacking (Node says ENOENT for a folder to run in that is not there too, which is no program
++// lacking).
++export function begun(r, what, cwd, mend = "") {
++  if (!r.error) { if (r.status !== 0) starts.broke++; return r.status === 0; }
++  console.log(`${what} could not be started (${r.error.message}).${mend && ownMend` Mend: ${mend}`}`);
++  if (r.error.code === "ENOENT" && !noFolder(r, cwd)) { lacking.add(String(r.error.path)); starts.lacked++; }
++  return false;
++}
++// A program run with the variables given added to this script's own, its output passed on through the printer, as
++// every program's here is (printer.mjs), given no mark where it runs code the core did not write (`outside`); whether it
++// passed.
++export function run(cmd, args, { env = {}, cwd = undefined, outside = false } = {}) {
++  const r = printedSync(cmd, args, { cwd, env: { ...process.env, ...env }, outside });
++  return begun(r, cmd, cwd);
++}
++// A script of the core's copy, `coreAt` its folder from the project's root, run so.
++export const node = (coreAt, script, args, opts) => run(process.execPath, [`${coreAt}scripts/${script}`, ...args], opts);
+diff --git a/scripts/checks.mjs b/scripts/checks.mjs
+index fde25335..252e523a 100644
+--- a/scripts/checks.mjs
++++ b/scripts/checks.mjs
+@@ -11,7 +11,9 @@
+ //   proven the repository's own (ownCode). Before any part, each NuGet call's
+ //   lookup of the packages new to the project (lookup.mjs), since a restore runs the change's own build files. They go last, and the job runs each in
+ //   a step of its own after the others; the NuGet restore runs the change's own build files, so it goes after all, and
+-//   nothing that runs after it reads what a build could have changed.
++//   nothing that runs after it reads what a build could have changed. Each stands in a file of its own, checks-npm.mjs
++//   and checks-nuget.mjs, and what every part shares (the base, how a program runs, what this machine lacked) in
++//   checks-run.mjs (#1064).
+ //
+ // Each check runs even where one before it failed, so every failure is said, each with its mend; within the package
+ // check a step runs only where the one before passed, as the steps of a job do. It exits 1 where any failed; where none
+@@ -35,8 +37,7 @@
+ // --from-calls runs only the parts named, each with the inputs the project's calls give it, as with no part named.
+ // --own-repository, outside a workflow alone, says the code checked out is the repository's own (a clone of a branch
+ // of the owner's own project, never another repository's change, as the daily try and a release's trial make): without it, there, the NuGet check runs no
+-// restore (ownCode, below).
+-import { spawnSync } from "node:child_process";
++// restore (ownCode, checks-nuget.mjs).
+ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+@@ -44,15 +45,15 @@ import { fileURLToPath } from "node:url";
+ import { CORE } from "./core-address.mjs";
+ import { UNRUN_WORDS, guard } from "./mend.mjs";
+ import { installStep, installed } from "./packages.mjs";
+-import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
+-import { asText, withMark, withoutMark } from "./guards.mjs";
+ import { parseYaml } from "./parse-yaml.mjs";
+ import { hostTime } from "./pr-waits.mjs";
+-import { MIB, readOwn } from "./own-read.mjs";
+-import { asLog, printedSync } from "./printer.mjs";
++import { readOwn } from "./own-read.mjs";
+ import { lookOnlyOnPath } from "./workflow-run.mjs";
++import { baseCommit, fail, lacking, node, notRun, starts, unrunMend } from "./checks-run.mjs";
++import { signatures } from "./checks-npm.mjs";
++import { lookUp, nuget } from "./checks-nuget.mjs";
+ import { guardProcess } from "./revision.mjs";
+-import { gitCall, gitExec } from "./git-entry.mjs";
++import { gitExec } from "./git-entry.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ guardProcess();
+ 
+@@ -74,8 +75,6 @@ export const COPIES = [
+   ["No new type error in the project's own code, and its baseline only shrinks", "types.mjs", null, "TYPES_BASE"],
+ ];
+ 
+-function fail(what, mend) { console.log(ownMend`FAIL ${what} Mend: ${mend}`); process.exit(1); }
+-
+ function main() {
+   // (no program is looked for in the folder a check runs in, which the change under check fills: neither by Node when it
+   // starts one nor by a shell it starts, on Windows by default and on any system by a relative entry on the PATH)
+@@ -194,106 +193,6 @@ function runsOf(o, part) {
+   return o.runs.filter(r => r.part === part).map(r => ({ ...r.settings, ...given, advisory: r.settings.advisory === true || o.advisory }));
+ }
+ 
+-// The base, as a commit: what --base names, fetched where it is origin/<branch> and not here yet (a clone that lacks
+-// it; the core's workflows give HEAD^1, the merge's first parent, which their checkout holds, since their fetch has no
+-// token to sign in with: #674); "" where none is given or it is given empty. Where it cannot be had, it fails, or, given
+-// `exits` false, throws that failure's line.
+-const gitOk = (args) => { try { gitExec(args, { stdio: "ignore" }); return true; } catch { return false; } };
+-function baseCommit(base, exits = true) {
+-  if (!base) return "";
+-  // (HEAD^1 is the base only as the first parent of a merge: on a head alone it is the change's own earlier commit)
+-  if (base === "HEAD^1" && !gitOk(["rev-parse", "--verify", "-q", "HEAD^2^{commit}"])) {
+-    const what = "--base HEAD^1 is given, and HEAD is no merge: HEAD^1 would be the change's own earlier commit, not its base.", mend = "check out the merge a pull request's run makes with `fetch-depth: 2`, or give the commit the change merges into, such as origin/main after a fetch.";
+-    if (exits) fail(what, mend);
+-    throw new Error(ownMend`FAIL ${what} Mend: ${mend}`);
+-  }
+-  const at = () => gitExec(["rev-parse", "--verify", "-q", `${base}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+-  try { return at(); } catch { /* (not here yet) */ }
+-  const branch = /^origin\/([A-Za-z0-9._/-]+)$/.exec(base)?.[1];
+-  if (branch) {
+-    try { if (printedSync(...gitCall(["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`])).status === 0) return at(); } catch { /* (below) */ }
+-  }
+-  const what = `--base ${base} is no commit here, and could not be fetched.`, mend = "give the commit the change merges into, such as origin/main after a fetch.";
+-  if (exits) fail(what, mend);
+-  throw new Error(ownMend`FAIL ${what} Mend: ${mend}`);
+-}
+-
+-// The programs a check could not start, since they are not on this machine, and how many times one was not found and
+-// one started failed, so that a check is read as not run only where it lacked a program and nothing it started failed
+-// (#1361, point 19).
+-const lacking = new Set(), starts = { lacked: 0, broke: 0 };
+-// Whether a check that did not pass did not run: a program it started was not found, and none it started failed.
+-export const notRun = (passed, before, after) => !passed && after.lacked > before.lacked && after.broke === before.broke;
+-// (the host's words where the SDK band a project's global.json pins is not on this machine, and the program said lacking
+-// for it, which the mend asks installed: #1361, point 10)
+-const SDK_LACKING = /compatible .{0,20}SDK was not found|requested SDK version/iu, SDK_BAND = "the .NET SDK band the global.json names";
+-// The mend for what this machine lacks (`wants`, joined): on the host's own runners the job is already where it is to be
+-// run, so a .NET SDK band they lack is the pull request's own global.json pinning one they do not have, and whatever else
+-// is lacking is still asked installed (#1435, point 2).
+-export const unrunMend = (wants, env = process.env) => {
+-  const install = (what, where = "or run the job where it is (the host's runners)") => `install ${what} on this machine, ${where}, and run this again.`;
+-  const others = wants.split(", ").filter(w => w !== SDK_BAND).join(", ");
+-  if (env.RUNNER_ENVIRONMENT !== "github-hosted" || others === wants) return install(wants);
+-  return `this job already runs on the host's runners, so the likely cause is this pull request's own global.json, which pins a .NET SDK band they do not have: pin one they have (or have the workflow install the band), and run this again.${others && ` Also ${install(others, "or have the workflow install it")}`}`;
+-};
+-// Whether a program started and passed; one that could not be started is said so, with its mend where one is given, and
+-// one not found noted as lacking (Node says ENOENT for a folder to run in that is not there too, which is no program
+-// lacking).
+-// Whether a program could not start for want of the folder to run in (Node says ENOENT for that too: no program lacking).
+-const noFolder = (r, cwd) => r.error?.code === "ENOENT" && Boolean(cwd) && !fs.existsSync(cwd);
+-function begun(r, what, cwd, mend = "") {
+-  if (!r.error) { if (r.status !== 0) starts.broke++; return r.status === 0; }
+-  console.log(`${what} could not be started (${r.error.message}).${mend && ownMend` Mend: ${mend}`}`);
+-  if (r.error.code === "ENOENT" && !noFolder(r, cwd)) { lacking.add(String(r.error.path)); starts.lacked++; }
+-  return false;
+-}
+-// A program run with the variables given added to this script's own, its output passed on through the printer, as
+-// every program's here is (printer.mjs), given no mark where it runs code the core did not write (`outside`); whether it
+-// passed.
+-function run(cmd, args, { env = {}, cwd = undefined, outside = false } = {}) {
+-  const r = printedSync(cmd, args, { cwd, env: { ...process.env, ...env }, outside });
+-  return begun(r, cmd, cwd);
+-}
+-const node = (coreAt, script, args, opts) => run(process.execPath, [`${coreAt}scripts/${script}`, ...args], opts);
+-// The registry's packages installed from the lock file, running no package's install script, and their signatures
+-// checked: each written out whole through the printer, on Windows through its shell, where the program is a script. Whether each passed.
+-// (Windows' shell, by the path the system names, never a cmd.exe the checked-out folder holds)
+-const COMSPEC = process.env.ComSpec || "cmd.exe";
+-// (the mend only where npm itself is not on this machine: not where the folder to run in is missing, which ENOENT says too, as
+-// begun() tests; and not on Windows, where what fails to start is the shell, and a machine there with no npm gets no such mend,
+-// a limit: the probe in unread() runs on other systems alone, as node.sh does; #1361, point 9; #1436)
+-const passed = (r, cwd) => begun(r, "The package manager", cwd, process.platform === "win32" ? ""
+-  : noFolder(r, cwd) ? "hand this check a folder that exists (the one it was given is not there), then run it again."
+-    : r.error?.code === "ENOENT" ? "install npm beside Node (the script that fetches Node brings Node alone), then run this check again." : "");
+-// (only under an npm that reads each setting that keeps the install to the registry: an older one, npm 10 that Node 22
+-// brings among them, ignores them without a word and would fetch any git, web or file source the lock file names; #704)
+-const ALLOWS = ["allow-git", "allow-remote", "allow-file"];
+-function unread(cwd) {
+-  const version = npmVersion(cwd);
+-  // (a version not read where npm cannot be started at all is a machine that lacks npm, not one too old: #1361, point 9)
+-  if (!version && process.platform !== "win32") { const at = spawnSync("npm", ["--version"], { cwd }); if (at.error) return !passed(at, cwd); }
+-  const ignored = npmIgnores(version, ALLOWS);
+-  if (!ignored.length) return false;
+-  // (the mend's command names the least npm written out, so the licence scan reads it; checks-test.mjs holds it to `least`)
+-  const least = npmReadsAll(ALLOWS);
+-  console.log(ownMend`FAIL ${npmRefusal(version, ignored, least)} Mend: from a folder outside the repository, install the version the refusal names into a folder of its own, also outside the repository, running no install script: ${"`npm install --global --prefix=<its-folder> --ignore-scripts npm@11.15.0`"}; then put that folder's bin (on Windows, the folder itself) first on the PATH and run this check again`);
+-  return true;
+-}
+-const install = cwd => !unread(cwd) && passed(process.platform === "win32"
+-  ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none"], { cwd, outside: true })
+-  : printedSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"], { cwd, outside: true }), cwd);
+-const signed = cwd => passed(process.platform === "win32" ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm audit signatures"], { cwd, outside: true })
+-  : printedSync("npm", ["audit", "signatures"], { cwd, outside: true }), cwd);
+-
+-// Where advisory, a failure said and passed.
+-const advised = o => passed => { if (passed) return true; if (!o.advisory) return false; console.log("Advisory: nothing fails for it yet."); return true; };
+-// Each package new to the project looked up in NuGet's registry (lookup.mjs, floor topic 15), for one NuGet call: run
+-// for every call before any part restores, its verdict recorded, and the checks after it run on its failure too.
+-function lookUp(o, { coreAt, check }) {
+-  check("Each package new to the project looked up in NuGet's registry (floor topic 15)", () => advised(o)(node(coreAt, "lookup.mjs", [o.nuget, "--nuget"],
+-    { env: { LOOKUP_BASE: process.env.BASE_SHA || baseCommit(o.base) } })));
+-}
+-
+ const RUN = {
+   copies(o, { coreAt, check }) {
+     // (a base that cannot be had is a failure of its own, and every check still runs, each saying what it could not read;
+@@ -317,155 +216,10 @@ const RUN = {
+     check("The description has its parts", () => node(coreAt, "pr-description.mjs", [o.headings ?? ""], { env }));
+   },
+ 
+-  // npm's own install from the lock file and its own check of the registry's signatures (.github/workflows/signatures.yml
+-  // says what it holds and why), where the change touches what it reads: never the core's own package list, lock file
+-  // and .npmrc in its copy's .packages/, which the core's own repository checks (#654), and which a sync alone changes.
+-  signatures(o, { coreAt, check }) {
+-    const dir = o.signatures || ".";
+-    console.log("== Does the pull request change what this check reads?");
+-    const look = changes(process.env.BASE_SHA || baseCommit(o.base), [":(glob)**/package.json", ":(glob)**/package-lock.json", ":(glob)**/npm-shrinkwrap.json",
+-      ":(glob)**/.npmrc", `${coreAt}.node-version`, ".github/workflows/signatures.yml", ...caller(), ...["package.json", "package-lock.json", ".npmrc"].flatMap(f => [`:(exclude)${coreAt}.packages/${f}`, `:(exclude)${coreAt}.packages/parser/${f}`])],
+-    "No package list, lock file, .npmrc, Node version or calling workflow changed: nothing to verify.");
+-    if (!look) return;
+-    if (!check("Install from the lock file, from the registry alone, running no package's install script",
+-      () => install(dir))) return;
+-    if (!check("The registry's signature on each installed name and version", () => signed(dir))) return;
+-    check("Each lock entry's licence and version, as the installed package says them", () => run(process.execPath, [path.resolve(`${coreAt}scripts/licence-installed.mjs`), "."], { cwd: dir }));
+-  },
+-
+-  // NuGet's restore from each lock file alone, and each package held to its list (.github/workflows/nuget.yml says what
+-  // it holds and why), where the change touches what NuGet reads (scripts/nuget-look.sh).
+-  nuget(o, { coreAt, temp, check }) {
+-    const dotnet = { DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1", EnableWindowsTargeting: "true" };
+-    const output = path.join(temp, "look");
+-    fs.writeFileSync(output, "");
+-    const advisory = o.advisory ? ["--advisory"] : [], verdict = advised(o), own = ownCode(o);
+-    // (the look runs a restore of its own only where the code is proven the repository's own: OWN)
+-    const looked = check("Does the pull request change what NuGet reads?", () => run("bash", ["-e", `${coreAt}scripts/nuget-look.sh`], { env: {
+-      BASE: process.env.BASE_SHA || baseCommit(o.base), CONFIG: o.nuget, CALLER: process.env.CALLER ?? "", CORE_AT: coreAt,
+-      NUGET_PACKAGES: path.join(temp, "nuget-look"), GITHUB_OUTPUT: output, OWN: own ? "true" : "", ...dotnet }, outside: true }));
+-    if (!looked) return;
+-    const said = Object.fromEntries(readOwn(output, { root: temp }).split(/\r?\n/).filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+-    if (said.run === "false") return;
+-    // (a restore runs the pull request's own build files: none runs unless the code is proven the repository's own)
+-    if (!own) { check("Is the code the repository's own, so a restore may run its build files?", () => { console.log(`FAIL ${NOT_OWN}`); return false; }); return; }
+-    // (before the restore, which runs the pull request's own build files: each package's file held to its lock file's
+-    // content hash, and its licence read from it, and the project's files read as committed, whatever the look ran: it
+-    // ran a build only where nothing it reads changed from the base, so the base's build files, which gain nothing the
+-    // read judges by what else they run)
+-    if (!check("Every locked package and tool, fetched before the restore and held to its list", () => {
+-      const fetched = path.join(temp, "nuget-fetched");
+-      const got = node(coreAt, "nuget-fetch.mjs", [o.nuget, "--into", fetched]);
+-      return verdict(node(coreAt, "nuget.mjs", [o.nuget, "--packages", fetched, "--fetched", ...advisory]) && got);
+-    })) return;
+-    // (the reads after each project's restore, their verdict the next check's)
+-    const each = { reads: true, restoredAny: false };
+-    const readAfter = (folder, lock) => node(coreAt, "nuget.mjs", [o.nuget, "--packages", folder, "--restored", ...(lock ? ["--lock", lock] : []), ...advisory], { env: { NUGET_PACKAGES: folder } });
+-    if (!check("Restore each project file from its lock file alone", () => {
+-      // (the project files git knows, and where packages come from, each a line as the script lists them, the registry
+-      // first: given to every restore, they overrule the sources any NuGet.Config names; without them nothing is restored)
+-      const list = args => { const r = spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { env: withMark(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }); process.stderr.write(asLog(r.stderr ?? "")); return r; };
+-      const projects = list(["--projects"]), sources = list([o.nuget, "--sources"]);
+-      if (projects.status !== 0) return false;
+-      let passed = sources.status === 0, restored = true;
+-      const named = projects.stdout.split(/\r?\n/).filter(Boolean);
+-      // (a machine without the SDK band the global.json pins that dotnet reads from the folder the restores run in, its
+-      // rollForward allowing no other, restores nothing: the restores did not run, the machine's fault, not the change's,
+-      // since their failure is no word on the lock files; asked once, as each restore would ask it; #1361, point 10)
+-      const sdk = passed && named.length ? spawnSync("dotnet", ["--version"], { env: { ...withoutMark(), ...dotnet }, encoding: "utf8" }) : undefined;
+-      if (sdk && !sdk.error && sdk.status !== 0 && SDK_LACKING.test(`${sdk.stdout}${sdk.stderr}`)) {
+-        console.log("The restores could not run: this machine has no .NET SDK that the global.json here accepts.");
+-        lacking.add(SDK_BAND); starts.lacked++; passed = false;
+-      } else if (passed) {
+-        const from = sources.stdout.split(/\r?\n/).filter(Boolean).flatMap(s => ["--source", s]);
+-        if (!restoreEach(named, from, { temp, dotnet, readAfter, each })) passed = restored = false;
+-      }
+-      if ((sources.status !== 0 || !restored) && !lacking.has("dotnet")) console.log(ownMend`FAIL A restore from a lock file failed (dotnet's errors above): the lock file is not what the project file asks for, a package is not what its lock file names or comes from no source named here (floor rules 7 and 15), or the config names its sources wrongly. Mend: where the project file changed, write its lock file anew (dotnet restore --force-evaluate) and commit it, never to take in a package whose content differs from what its lock file names; take out a package no source named in the config serves; or correct the config's sources.`);
+-      return verdict(passed);
+-    })) return;
+-    // (after the restore, nothing of git's is read for the base, which the restore could have rewritten: each comparison
+-    // with it was made before, by the read above, whose base is the merge's first parent (none on a head alone). That is
+-    // the look's base (BASE_SHA, else --base) only where it is HEAD^1, as the workflows give it on a pull request; not
+-    // where the look has none, as on their other events, nor where a run by hand gives another; with no project to
+-    // restore, one read of an empty folder)
+-    check("Every package one exact version, and under a licence on its list", () => {
+-      if (each.restoredAny) return each.reads;
+-      const empty = fs.mkdtempSync(path.join(temp, "nuget-packages-"));
+-      try { return readAfter(empty, null); } finally { fs.rmSync(empty, { recursive: true, force: true }); }
+-    });
+-  },
++  // (the package checks, each in a file of its own: checks-npm.mjs and checks-nuget.mjs)
++  signatures,
++  nuget,
+ };
+ 
+-// Whether the code checked out is proven the repository's own, so that a restore may run its build files: in a workflow
+-// (GITHUB_ACTIONS), where the event is a pull request whose event file names its head repository as this one (a missing
+-// head repository, a fork's that was deleted, counting as another's), or a push, a schedule, a person's dispatch or a
+-// pull request in the merge queue, whose code a writer accepts as the repository's own by queuing it to merge, with the
+-// event file the runner writes (only a writer starts or merges any of these); any
+-// other event (pull_request_target, workflow_run) proves nothing. Elsewhere only with --own-repository, which the daily
+-// try and a release's trial give for the clones they make of the owner's own projects (check.mjs, which writes the
+-// event file its steps read only then, so its push counts as the repository's own only with it), and another host's
+-// pipeline on runs of the repository's own branches. A session's own environment, which could say anything here, is a
+-// foothold this does not hold against.
+-const OWN_EVENTS = ["push", "schedule", "workflow_dispatch", "merge_group"];
+-export function ownCode(o, env = process.env) {
+-  if (env.GITHUB_ACTIONS !== "true") return o.ownRepository === true;
+-  if (!env.GITHUB_EVENT_PATH || !env.GITHUB_REPOSITORY) return false;
+-  let event;
+-  // (the host's event file, read where it stands, within 64 mebibytes: a push's event lists its commits, so it can be large)
+-  try { event = JSON.parse(readOwn(env.GITHUB_EVENT_PATH, { root: path.dirname(env.GITHUB_EVENT_PATH), bound: 64 * MIB })); } catch { return false; }
+-  if (event === null || typeof event !== "object") return false;
+-  if (OWN_EVENTS.includes(env.GITHUB_EVENT_NAME)) return true;
+-  const head = env.GITHUB_EVENT_NAME === "pull_request" ? event.pull_request?.head?.repo?.full_name : undefined;
+-  return typeof head === "string" && head === env.GITHUB_REPOSITORY;
+-}
+-export const NOT_OWN = ownMend`this pull request comes from another repository, or nothing proves the code checked out is this repository's own, and it changes what NuGet reads; a restore runs its build files, so none ran. Mend: the owner brings the change into a branch of the repository, whose pull request runs the check whole (by hand, give --own-repository only on a clone of a branch of the owner's own project, never on another repository's change; on another host's pipeline, give it on runs of the repository's own branches, never on a merge request from a fork).`;
+-
+-// Each project file restored from its lock file alone into a folder of its own and read at once (readAfter, with
+-// --restored and its lock file), before the next project's restore; the folder, with NuGet's caches of downloads and
+-// plug-ins and its scratch folder beside it, taken out before that restore starts, whatever the restore or the read
+-// did, so that no project's restore runs beside anything another's wrote: whether every restore passed, each read's
+-// verdict and whether any restored written to `each`.
+-function restoreEach(named, from, { temp, dotnet, readAfter, each }) {
+-  let restored = true;
+-  for (const project of named) {
+-    const own = fs.mkdtempSync(path.join(temp, "nuget-restore-")), packages = path.join(own, "packages");
+-    const caches = { NUGET_PACKAGES: packages, NUGET_HTTP_CACHE_PATH: path.join(own, "http-cache"), NUGET_PLUGINS_CACHE_PATH: path.join(own, "plugins-cache"), NUGET_SCRATCH: path.join(own, "scratch") };
+-    try {
+-      fs.mkdirSync(packages);
+-      // (the two properties given here overrule a project's own: its packages go to the folder the check reads, and its
+-      // lock file is the one beside it; each project named from the root, behind "./", so no name reads as an option)
+-      if (!run("dotnet", ["restore", "--locked-mode", ...from, `-p:RestorePackagesPath=${packages}`, "-p:NuGetLockFilePath=", `./${project}`], { env: { ...caches, ...dotnet }, outside: true })) { restored = false; continue; }
+-      each.restoredAny = true;
+-      console.log(`-- What the restore of ${asText(project)} brought, read before the next restore`);
+-      if (!readAfter(packages, path.posix.join(path.posix.dirname(project), "packages.lock.json"))) each.reads = false;
+-    } finally { fs.rmSync(own, { recursive: true, force: true }); }
+-  }
+-  return restored;
+-}
+-
+-// The calling workflow, by its own path, where the run says it (CALLER, GitHub's workflow_ref): a change to it is one the
+-// package check reads.
+-function caller() {
+-  const ref = process.env.CALLER ?? "", repo = process.env.GITHUB_REPOSITORY ?? "";
+-  const file = repo && ref.startsWith(`${repo}/`) ? ref.slice(repo.length + 1).split("@")[0] : "";
+-  return file ? [`:(literal)${file}`] : [];
+-}
+-
+-// Whether the change touches a path given, by git's own diff from the base: any doubt (no base, a base that is not here
+-// and cannot be fetched, a git command that fails, a listed file that is a link to another) means it does. Says why.
+-function changes(base, paths, none) {
+-  const git = args => gitExec(args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+-  try {
+-    if (!base) return true;
+-    try { git(["cat-file", "-e", `${base}^{commit}`]); } catch { git(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", base]); }
+-    const changed = git(["diff", "--no-renames", "--name-only", base, "HEAD", "--", ...paths]).split("\n").filter(Boolean);
+-    // (each name behind a dash and as text alone, so none starts or holds a workflow command; #1348)
+-    if (changed.length) { console.log(`Changed:\n${changed.map(f => `- ${asText(f)}`).join("\n")}`); return true; }
+-    if (/^120000 /m.test(git(["ls-files", "-s", "--", ...paths]))) { console.log("A listed file is a link to another, whose changes this step would not see."); return true; }
+-    console.log(none);
+-    return false;
+-  } catch { return true; }
+-}
+-
+ // (last, so every part above is defined when it runs)
+ if (guard(import.meta.url)) main();
+diff --git a/scripts/code-scan-engine.mjs b/scripts/code-scan-engine.mjs
+new file mode 100644
+index 00000000..a0ccf541
+--- /dev/null
++++ b/scripts/code-scan-engine.mjs
+@@ -0,0 +1,106 @@
++// The run of Semgrep's engine for the code scan (code-scan.mjs, which judges what it finds; #546, #1064): where it is
++// installed, the files handed to it by name a batch at a time, and its answer read. The engine runs with no variable but
++// those a program needs to start and a home and temporary folder of its own, so no token reaches it, and with its
++// metrics off; a comment in the code that would silence a finding (`nosemgrep`) silences none, and the files are named
++// to it, so no ignore file of the project's leaves one out. Each file is handed to the engine past its own limits of
++// size and place, and the files it did not read whole are read from its answer (unreadOf). All its runs of one scan
++// take at most the time they are given together, a batch at most BATCH_TIME. Node's own modules and the engine.
++import { spawnSync } from "node:child_process";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { logged } from "./guards.mjs";
++import { pypiFile, pypiUnreached } from "./packages.mjs";
++import { coreText } from "./own-read.mjs";
++import { guardProcess } from "./revision.mjs";
++guardProcess();
++
++// The engine's version, as the core's .packages/requirements.txt names it: the one place it is written.
++export const VERSION = (() => {
++  try { return /^semgrep==(\S+)/mu.exec(coreText(".packages/requirements.txt"))?.[1]; } catch { return undefined; }
++})() ?? "(no version named)";
++const RULES = fileURLToPath(new URL("code-scan.yml", import.meta.url));
++const exe = (sys = process.platform) => (sys === "win32" ? ".exe" : "");
++
++/** The variables the engine runs with: what a program needs to start, and a home and temporary folder of its own. */
++function engineEnv(home) {
++  const env = { HOME: home, USERPROFILE: home, TMPDIR: home, TEMP: home, TMP: home, SEMGREP_SEND_METRICS: "off" };
++  for (const name of ["PATH", "Path", "SYSTEMROOT", "SystemRoot", "WINDIR", "LANG"]) if (process.env[name]) env[name] = process.env[name];
++  return env;
++}
++
++// The most time all the engine's runs of one scan with a base take together, the base's with the head's, so that no
++// change holds the job to its step's limit: past it, the scan fails closed, with its mend (code-scan.mjs). A batch is
++// given at most BATCH_TIME.
++export const MOST_TIME = 240000, BATCH_TIME = 900000;
++const LATE = { failed: `the engine ran past the ${MOST_TIME / 1000} s its runs have together`, late: true };
++
++/** Runs the engine on the files, a batch at a time, until the time `until` (Date.now()'s): { findings: [{ file, line,
++ *  rule, message }], errors }, or { failed } where it did not run, with `late` where the time ran out. */
++export function runEngine(dir, root, files, until = Infinity) {
++  const bin = path.join(dir, `semgrep-core${exe()}`);
++  const home = fs.mkdtempSync(path.join(os.tmpdir(), "code-scan-"));
++  const findings = [], errors = [], scanned = new Set();
++  try {
++    for (let i = 0; i < files.length; i += 200) {
++      const left = until - Date.now();
++      if (left <= 0) return LATE;
++      const r = spawnSync(bin, ["scan", "--experimental", "--metrics=off", "--disable-version-check", "--disable-nosem", "--max-target-bytes=0", "--timeout", "30", "--json", "-q", "--config", RULES, "--", ...files.slice(i, i + 200)],
++        { cwd: root, encoding: "utf8", env: engineEnv(home), maxBuffer: 1 << 30, timeout: Math.min(BATCH_TIME, left), argv0: `osemgrep${exe()}` });
++      if (r.error?.code === "ETIMEDOUT" && left < BATCH_TIME) return LATE;
++      let out;
++      try { out = JSON.parse(r.stdout); } catch { return { failed: `the engine gave no answer it could read (exit ${r.status ?? r.signal ?? r.error?.code}): ${logged(String(r.stderr ?? "").trim().split("\n").pop() ?? "")}` }; }
++      readAnswer(out, { findings, errors, scanned });
++    }
++  } finally { fs.rmSync(home, { recursive: true, force: true }); }
++  return { findings, errors, scanned };
++}
++
++const plain = p => String(p).replace(/\\/gu, "/").replace(/^\.\//u, "");
++
++/** One answer of the engine's, its findings, the files it scanned and its errors added to those given. */
++function readAnswer(out, { findings, errors, scanned }) {
++  for (const f of out.results ?? []) findings.push({ file: plain(f.path), line: f.start?.line, from: f.start?.offset, to: f.end?.offset, rule: String(f.check_id).split(".").pop(), message: f.extra?.message ?? "" });
++  for (const p of out.paths?.scanned ?? []) scanned.add(plain(p));
++  for (const e of out.errors ?? []) errors.push({ path: e.path ? plain(e.path) : null, partial: JSON.stringify(e.type ?? "").includes("PartialParsing"), what: String(e.message ?? e.type ?? "an error").split("\n")[0] });
++}
++
++/** The files the engine was given and did not read whole: { file, why } for each one it did not scan, and each it
++ *  stopped on (a rule's time run out, a file it could not parse at all); a file it parsed in part is read, and said. */
++export function unreadOf(files, { scanned, errors }) {
++  const out = [];
++  for (const file of files) {
++    const stopped = errors.find(e => e.path === file && !e.partial);
++    if (!scanned.has(file)) out.push({ file, why: "the engine did not scan it" });
++    else if (stopped) out.push({ file, why: `the engine stopped on it: ${logged(stopped.what)}` });
++  }
++  return out;
++}
++
++/** The engine's answer on the files: every one handed to it; where it gives none and the description lists files as
++ *  unread, each listed file is tried alone, and only one with which it still gives no answer is held back, the rest run
++ *  again together, a listed one it reads judged as any other. { got, held, read }. `run` is the engine's run, given
++ *  the time `until`; a run past it holds nothing back, and is the answer. */
++export function answer(dir, root, files, listed, run = runEngine, until = Infinity) {
++  const got = run(dir, root, files, until);
++  if (got.late || !got.failed || !listed.size) return { got, held: [], read: files };
++  const held = [];
++  for (const f of files.filter(f => listed.has(f))) {
++    const alone = run(dir, root, [f], until);
++    if (alone.late) return { got: alone, held: [], read: files };
++    if (alone.failed) held.push(f);
++  }
++  const read = files.filter(f => !held.includes(f));
++  return { got: read.length ? run(dir, root, read, until) : { findings: [], errors: [], scanned: new Set() }, held, read };
++}
++
++// (the engine's file, in the core's .packages/pypi/)
++export const engine = () => `semgrep/bin/semgrep-core${exe()}`;
++
++/** The folder of the installed engine; null where it could not be installed, the job's install not reaching the
++ *  registry or a copy's own install failing, so that the scan did not run, said as a warning, neither failed nor
++ *  passed (#654, point 4; #1093, point 1). */
++export function engineDir() {
++  return pypiUnreached(engine()) ? null : path.dirname(pypiFile(engine()));
++}
+diff --git a/scripts/code-scan.mjs b/scripts/code-scan.mjs
+index b51b175c..529f942c 100644
+--- a/scripts/code-scan.mjs
++++ b/scripts/code-scan.mjs
+@@ -15,14 +15,11 @@
+ // alters a file of the kinds the scan reads. The scan runs `semgrep-core` from there under the name `osemgrep`, by which
+ // it runs as a whole command with no Python. Where the engine is not installed, a copy's scan installs it first, and
+ // where it cannot, says so as a warning; in the core it fails, saying how to install it (packages.mjs).
+-// The engine runs with no variable but those a program needs to start and a home
+-// and temporary folder of its own, so no token reaches it, and with its metrics off; a comment in the code that would
+-// silence a finding (`nosemgrep`) silences none, and the files are named to it, so no ignore file of the project's
+-// leaves one out. Each file is handed to the engine past its own limits of size and place, and one it
+-// did not read whole fails as a finding does, unless the description lists it on a line "Scan unread: `<path>`", which
+-// excuses only a file the engine did not read, or one with which it gives no answer at all. A scan with a base reads at
+-// most MOST_FILES files, and all its runs of the engine take MOST_TIME together; past either it fails, saying its mend. It
+-// reads JavaScript and TypeScript, C# and Python; a file that is a link, or leads out of the
++// How the engine runs, and what it is handed, stands in code-scan-engine.mjs (#1064): this file judges its answer. A file
++// the engine did not read whole fails as a finding does, unless the description lists it on a line "Scan unread:
++// `<path>`", which excuses only a file the engine did not read, or one with which it gives no answer at all. A scan with
++// a base reads at most MOST_FILES files, and all its runs of the engine take MOST_TIME together; past either it fails,
++// saying its mend. It reads JavaScript and TypeScript, C# and Python; a file that is a link, or leads out of the
+ // project, is not read, nor the core's copy, whose code the host's CodeQL scans in the core's own public repository.
+ // Node's own modules, git, and the engine.
+ //
+@@ -38,29 +35,16 @@ import { CORE } from "./core-address.mjs";
+ import { copyAside, underCopy } from "./core-path.mjs";
+ import { leadsOut, logged, opener, withMark } from "./guards.mjs";
+ import { guard } from "./mend.mjs";
+-import { pypiFile, pypiNotInstalled, pypiUnreached } from "./packages.mjs";
++import { pypiNotInstalled } from "./packages.mjs";
+ import { parseYaml } from "./parse-yaml.mjs";
+-import { MIB, coreText, ownText, readOwn } from "./own-read.mjs";
++import { MIB, ownText, readOwn } from "./own-read.mjs";
++import { MOST_TIME, VERSION, answer, engine, engineDir, runEngine, unreadOf } from "./code-scan-engine.mjs";
+ import { guardProcess } from "./revision.mjs";
+ import { gitExec } from "./git-entry.mjs";
+ import { own } from "./own-mend.mjs";
+ guardProcess();
+ 
+-// The engine's version, as the core's .packages/requirements.txt names it: the one place it is written.
+-const VERSION = (() => {
+-  try { return /^semgrep==(\S+)/mu.exec(coreText(".packages/requirements.txt"))?.[1]; } catch { return undefined; }
+-})() ?? "(no version named)";
+ const KINDS = /\.(?:[cm]?js|jsx|ts|tsx|cs|py)$/u;
+-const RULES = fileURLToPath(new URL("code-scan.yml", import.meta.url));
+-const exe = (sys = process.platform) => (sys === "win32" ? ".exe" : "");
+-
+-/** The variables the engine runs with: what a program needs to start, and a home and temporary folder of its own. */
+-function engineEnv(home) {
+-  const env = { HOME: home, USERPROFILE: home, TMPDIR: home, TEMP: home, TMP: home, SEMGREP_SEND_METRICS: "off" };
+-  for (const name of ["PATH", "Path", "SYSTEMROOT", "SystemRoot", "WINDIR", "LANG"]) if (process.env[name]) env[name] = process.env[name];
+-  return env;
+-}
+-
+ // A call to the core's own codeql.yml, at a full commit: a call to another's, or at a branch, is no scan the core vouches for.
+ const CODEQL = new RegExp(`^${CORE.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/\\.github/workflows/codeql\\.yml@[0-9a-f]{40}$`, "iu");
+ 
+@@ -116,53 +100,9 @@ export function falseAlarms(text) {
+   return out;
+ }
+ 
+-// The most files a scan with a base reads, and the most time all the engine's runs of one scan take together, the base's
+-// with the head's, so that no change holds the job to its step's limit: past either, the scan fails closed, with its
+-// mend. A batch is given at most BATCH_TIME.
+-export const MOST_FILES = 2000, MOST_TIME = 240000, BATCH_TIME = 900000;
+-const LATE = { failed: `the engine ran past the ${MOST_TIME / 1000} s its runs have together`, late: true };
+-
+-/** Runs the engine on the files, a batch at a time, until the time `until` (Date.now()'s): { findings: [{ file, line,
+- *  rule, message }], errors }, or { failed } where it did not run, with `late` where the time ran out. */
+-export function runEngine(dir, root, files, until = Infinity) {
+-  const bin = path.join(dir, `semgrep-core${exe()}`);
+-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "code-scan-"));
+-  const findings = [], errors = [], scanned = new Set();
+-  try {
+-    for (let i = 0; i < files.length; i += 200) {
+-      const left = until - Date.now();
+-      if (left <= 0) return LATE;
+-      const r = spawnSync(bin, ["scan", "--experimental", "--metrics=off", "--disable-version-check", "--disable-nosem", "--max-target-bytes=0", "--timeout", "30", "--json", "-q", "--config", RULES, "--", ...files.slice(i, i + 200)],
+-        { cwd: root, encoding: "utf8", env: engineEnv(home), maxBuffer: 1 << 30, timeout: Math.min(BATCH_TIME, left), argv0: `osemgrep${exe()}` });
+-      if (r.error?.code === "ETIMEDOUT" && left < BATCH_TIME) return LATE;
+-      let out;
+-      try { out = JSON.parse(r.stdout); } catch { return { failed: `the engine gave no answer it could read (exit ${r.status ?? r.signal ?? r.error?.code}): ${logged(String(r.stderr ?? "").trim().split("\n").pop() ?? "")}` }; }
+-      readAnswer(out, { findings, errors, scanned });
+-    }
+-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+-  return { findings, errors, scanned };
+-}
+-
+-const plain = p => String(p).replace(/\\/gu, "/").replace(/^\.\//u, "");
+-
+-/** One answer of the engine's, its findings, the files it scanned and its errors added to those given. */
+-function readAnswer(out, { findings, errors, scanned }) {
+-  for (const f of out.results ?? []) findings.push({ file: plain(f.path), line: f.start?.line, from: f.start?.offset, to: f.end?.offset, rule: String(f.check_id).split(".").pop(), message: f.extra?.message ?? "" });
+-  for (const p of out.paths?.scanned ?? []) scanned.add(plain(p));
+-  for (const e of out.errors ?? []) errors.push({ path: e.path ? plain(e.path) : null, partial: JSON.stringify(e.type ?? "").includes("PartialParsing"), what: String(e.message ?? e.type ?? "an error").split("\n")[0] });
+-}
+-
+-/** The files the engine was given and did not read whole: { file, why } for each one it did not scan, and each it
+- *  stopped on (a rule's time run out, a file it could not parse at all); a file it parsed in part is read, and said. */
+-export function unreadOf(files, { scanned, errors }) {
+-  const out = [];
+-  for (const file of files) {
+-    const stopped = errors.find(e => e.path === file && !e.partial);
+-    if (!scanned.has(file)) out.push({ file, why: "the engine did not scan it" });
+-    else if (stopped) out.push({ file, why: `the engine stopped on it: ${logged(stopped.what)}` });
+-  }
+-  return out;
+-}
++// The most files a scan with a base reads, so that no change holds the job to its step's limit, as the most time its
++// runs of the engine take (code-scan-engine.mjs, MOST_TIME): past it, the scan fails closed, with its mend.
++export const MOST_FILES = 2000;
+ 
+ /** The files a description lists as ones the engine cannot read: Set(path). */
+ export function unreadListed(text) {
+@@ -247,23 +187,6 @@ export function unreadLines(files, got, { base, listed, held }) {
+   return [...out, ...got.errors.filter(e => e.partial).map(e => `- read in part: ${logged(e.path ?? "")}: ${logged(e.what)}`)];
+ }
+ 
+-/** The engine's answer on the files: every one handed to it; where it gives none and the description lists files as
+- *  unread, each listed file is tried alone, and only one with which it still gives no answer is held back, the rest run
+- *  again together, a listed one it reads judged as any other. { got, held, read }. `run` is the engine's run, given
+- *  the time `until`; a run past it holds nothing back, and is the answer. */
+-export function answer(dir, root, files, listed, run = runEngine, until = Infinity) {
+-  const got = run(dir, root, files, until);
+-  if (got.late || !got.failed || !listed.size) return { got, held: [], read: files };
+-  const held = [];
+-  for (const f of files.filter(f => listed.has(f))) {
+-    const alone = run(dir, root, [f], until);
+-    if (alone.late) return { got: alone, held: [], read: files };
+-    if (alone.failed) held.push(f);
+-  }
+-  const read = files.filter(f => !held.includes(f));
+-  return { got: read.length ? run(dir, root, read, until) : { findings: [], errors: [], scanned: new Set() }, held, read };
+-}
+-
+ /** Why the engine is not installed for this change, or null where it is: the host's CodeQL scans the project, or the
+  *  change adds or alters no file of the kinds the scan reads. */
+ export function installNot(root, base = null) {
+@@ -272,16 +195,6 @@ export function installNot(root, base = null) {
+   return null;
+ }
+ 
+-// (the engine's file, in the core's .packages/pypi/)
+-const engine = () => `semgrep/bin/semgrep-core${exe()}`;
+-
+-/** The folder of the installed engine; null where it could not be installed, the job's install not reaching the
+- *  registry or a copy's own install failing, so that the scan did not run, said as a warning, neither failed nor
+- *  passed (#654, point 4; #1093, point 1). */
+-function engineDir() {
+-  return pypiUnreached(engine()) ? null : path.dirname(pypiFile(engine()));
+-}
+-
+ /** What the scan says where it reads none of the files it found (none there, or with a base past the most it reads),
+  *  { lines, failed }; null where it reads them. */
+ function readsNone(files, base, most) {
+diff --git a/scripts/nuget-gate-scratch.mjs b/scripts/nuget-gate-scratch.mjs
+index 5f9c2b87..4dc5b150 100644
+--- a/scripts/nuget-gate-scratch.mjs
++++ b/scripts/nuget-gate-scratch.mjs
+@@ -51,7 +51,7 @@ export function nugetScratch(prefix) {
+     git(dir, "checkout", "-q", "--detach", baseSha);
+     git(dir, "merge", "-q", "--no-ff", "-m", "the merge", head);
+     const github = { event_name: "pull_request", repository: "someone/project", workflow_ref: "someone/project/.github/workflows/nuget.yml@refs/pull/1/merge", event: { pull_request: { base: { sha: baseSha }, head: { repo: { full_name: "someone/project" } } } } };
+-    // (the event file GitHub gives every step, which proves the code the repository's own: checks.mjs, ownCode)
++    // (the event file GitHub gives every step, which proves the code the repository's own: checks-nuget.mjs, ownCode)
+     const event = path.join(tmp, `event-${n}.json`);
+     fs.writeFileSync(event, JSON.stringify(github.event));
+     const [job] = runWorkflow(workflow, { inputs: { config: "checks/licences.json" }, github, base: { ...env, GITHUB_EVENT_PATH: event }, workspace: () => dir, uses: { "actions/checkout": () => {}, "actions/setup-node": () => {} }, temp: tmp });
+diff --git a/tests/check-test.mjs b/tests/check-test.mjs
+index 515b7056..318f18f7 100644
+--- a/tests/check-test.mjs
++++ b/tests/check-test.mjs
+@@ -12,8 +12,9 @@
+ import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+-import { HOST_OWN, STAND_IN, context, eventFile } from "../scripts/check.mjs";
+-import { ownCode } from "../scripts/checks.mjs";
++import { HOST_OWN, STAND_IN } from "../scripts/check.mjs";
++import { context, eventFile } from "../scripts/check-given.mjs";
++import { ownCode } from "../scripts/checks-nuget.mjs";
+ import { onPath } from "../scripts/workflow-run.mjs";
+ import { CORE } from "../scripts/core-address.mjs";
+ import { mended } from "../scripts/mend.mjs";
+@@ -68,7 +69,7 @@ ok(without.status === 0 && !/own\.yml/.test(without.out) && r.status === 1 && /o
+ ok(/host own\.yml\/deploy: it names an environment/.test(r.out) && !("own.yml/deploy" in verdicts) && verdicts["own.yml/secret"] === "passed",
+   "a job of its own that names an environment, which deploys, is the host's own and not run, and its own jobs are given no secret", r.out);
+ // (with --own-repository, and only with it, the core's workflows' steps read an event file that proves the code the
+-// repository's own, so the NuGet check may restore: checks.mjs, ownCode)
++// repository's own, so the NuGet check may restore: checks-nuget.mjs, ownCode)
+ {
+   const head = git(dir, "rev-parse", "HEAD"), github = context({ root: dir, head, base: head, owner: "someone", title: "t", body: "", branch: "change", event: "pull_request" });
+   const steps = given => ({ GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: github.event_name, GITHUB_REPOSITORY: github.repository, ...eventFile(given, github.event, tmp) });
+diff --git a/tests/checks-test.mjs b/tests/checks-test.mjs
+index 1200c849..41517c28 100644
+--- a/tests/checks-test.mjs
++++ b/tests/checks-test.mjs
+@@ -12,7 +12,8 @@ import { randomBytes } from "node:crypto";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { CORE } from "../scripts/core-address.mjs";
+-import { COPIES, notRun, unrunMend } from "../scripts/checks.mjs";
++import { COPIES } from "../scripts/checks.mjs";
++import { notRun, unrunMend } from "../scripts/checks-run.mjs";
+ import { mended } from "../scripts/mend.mjs";
+ import { npmRefused } from "../scripts/npm-reads.mjs";
+ import { unrunWhy } from "../scripts/check-calls.mjs";
+@@ -63,7 +64,7 @@ const run = (dir, args, extra = {}) => {
+   ok(/^ran copies\.mjs \[c\.json\] COPIES_BASE=(,|$)/m.test(none.out), "with the base given empty, as on a push to main, each check is given none", none.out);
+ }
+ // (a run in a workflow on a pull request whose event file names its head repository: this one by default, so the
+-// code is proven the repository's own, as checks.mjs's ownCode reads it)
++// code is proven the repository's own, as checks-nuget.mjs's ownCode reads it)
+ let events = 0;
+ const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
+   const file = path.join(tmp, `event-${++events}.json`);
+diff --git a/tests/code-scan-logic-test.mjs b/tests/code-scan-logic-test.mjs
+index 15494bab..fb842a82 100644
+--- a/tests/code-scan-logic-test.mjs
++++ b/tests/code-scan-logic-test.mjs
+@@ -1,5 +1,5 @@
+-// Tests of the code scan's own logic (code-scan.mjs), which need no engine: what a pull request's description lists as
+-// false alarms and as unread files, hostile descriptions (nothing, the wrong type, markup, a path, a number out of
++// Tests of the code scan's own logic (code-scan.mjs, and code-scan-engine.mjs's reading of an answer), which need no
++// engine: what a pull request's description lists as false alarms and as unread files, hostile descriptions (nothing, the wrong type, markup, a path, a number out of
+ // range, too long), the files the engine did not read whole, the verdicts on its findings, and whether a change needs
+ // the engine installed or the host's CodeQL scans the project. The engine's own cases, on samples, and the scan of a pull
+ // request in a scratch repository are tests/code-scan-test.mjs. Git and Node's own modules.
+@@ -14,7 +14,8 @@ import { mended } from "../scripts/mend.mjs";
+ import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+ import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
+ import { CORE } from "../scripts/core-address.mjs";
+-import { falseAlarms, hostScans, installNot, runEngine, scan, answer as engineAnswer, targets, verdicts, unreadLines, unreadListed, unreadOf } from "../scripts/code-scan.mjs";
++import { falseAlarms, hostScans, installNot, scan, targets, verdicts, unreadLines, unreadListed } from "../scripts/code-scan.mjs";
++import { runEngine, answer as engineAnswer, unreadOf } from "../scripts/code-scan-engine.mjs";
+ 
+ const { ok, done } = tally();
+ const tmp = scratchDir("code-scan-logic-test-");
+diff --git a/tests/code-scan-test.mjs b/tests/code-scan-test.mjs
+index b6c13fc9..0e1505e9 100644
+--- a/tests/code-scan-test.mjs
++++ b/tests/code-scan-test.mjs
+@@ -1,5 +1,5 @@
+-// Tests of the code scan (code-scan.mjs) with the engine: where the engine installs from the core's
+-// .packages/requirements.txt (`install.mjs pypi`, with Python's pip and PyPI reachable), the engine itself, on
++// Tests of the code scan (code-scan.mjs, its engine's run code-scan-engine.mjs) with the engine: where the engine
++// installs from the core's .packages/requirements.txt (`install.mjs pypi`, with Python's pip and PyPI reachable), the engine itself, on
+ // samples written here, each line a planted weakness (BAD) or a safe look-alike (SAFE), in JavaScript, TypeScript, C#
+ // and Python: every planted one found and no look-alike, by the core's own rules (code-scan.yml); then the scan of a
+ // pull request in a scratch repository, failing a finding on a line it adds with its mend, passing one its description
+diff --git a/tests/copy-left-out-test.mjs b/tests/copy-left-out-test.mjs
+index e178b9db..2bddea00 100644
+--- a/tests/copy-left-out-test.mjs
++++ b/tests/copy-left-out-test.mjs
+@@ -1,7 +1,8 @@
+ // Holds README.md's list "What a project's checks leave out for the core's copy" (#661, point 2) to what the checks do.
+ // It takes the checks from the source, as #593's point 1 asks: every script of the core's that a workflow the starter
+-// kit calls runs, and every script scripts/checks.mjs's parts run, each a row of the list or named below with why it is
+-// no check of the copy; so a check added later must join the list. Then, for each row, it stages the row's fault
++// kit calls runs, and every script scripts/checks.mjs's parts run (in it, checks-npm.mjs and checks-nuget.mjs), each a
++// row of the list or named below with why it is no check of the copy; so a check added later must join the list.
++// Then, for each row, it stages the row's fault
+ // inside the copy (core/) and the same fault outside it, and reads whether the check reports each: a row "left out" or
+ // "left out in part" holds only where the outside one is reported and the inside one is not (for "in part", the fault
+ // is of the part the row says is left out), and a row "read" only where both are. Three rows have no pair, each named
+@@ -61,8 +62,11 @@ const kit = path.join(root, "setup/template/workflows");
+ const workflows = new Set(fs.readdirSync(kit).flatMap(f => [...fs.readFileSync(path.join(kit, f), "utf8").matchAll(/\/\.github\/workflows\/([\w.-]+\.ya?ml)@/gu)].map(m => m[1])));
+ const scripts = new Map();
+ for (const w of workflows) for (const [, s] of live(fs.readFileSync(path.join(root, ".github/workflows", w), "utf8"), /^\s*#/u).matchAll(/scripts\/([\w.-]+\.(?:mjs|sh))\b/gu)) if (!scripts.has(s)) scripts.set(s, w);
+-for (const [, s] of live(fs.readFileSync(path.join(root, "scripts/checks.mjs"), "utf8"), /^\s*(?:\/\/|import\b)/u).matchAll(/(?:["'`]|scripts\/)([\w-]+\.(?:mjs|sh))\b/gu)) if (!scripts.has(s)) scripts.set(s, "scripts/checks.mjs");
+-held(workflows.has("core.yml") && scripts.has("copies.mjs") && scripts.has("pr-description.mjs"), "the starter kit's calls, their workflows' scripts and checks.mjs's parts are read",
++// (checks.mjs and each file of its parts it imports, checks-npm.mjs and checks-nuget.mjs among them: #1064)
++const checksText = fs.readFileSync(path.join(root, "scripts/checks.mjs"), "utf8");
++const partFiles = ["checks.mjs", ...[...checksText.matchAll(/^import\b.*["']\.\/(checks-[\w-]+\.mjs)["'];?$/gmu)].map(m => m[1])];
++for (const f of partFiles) for (const [, s] of live(fs.readFileSync(path.join(root, "scripts", f), "utf8"), /^\s*(?:\/\/|import\b)/u).matchAll(/(?:["'`]|scripts\/)([\w-]+\.(?:mjs|sh))\b/gu)) if (!scripts.has(s)) scripts.set(s, `scripts/${f}`);
++held(workflows.has("core.yml") && scripts.has("copies.mjs") && scripts.has("pr-description.mjs") && scripts.has("nuget-look.sh") && scripts.has("licence-installed.mjs"), "the starter kit's calls, their workflows' scripts and checks.mjs's parts are read",
+   "the test finds no call to core.yml in the starter kit's workflows, or no script of checks.mjs's parts", `read again how ${HERE} takes the checks from the source, and mend it to the form the files now take`);
+ 
+ // What is no check of the copy, each with why: a script or a workflow found above that is no row of the list.
+diff --git a/tests/licence-audit-fetches-test.mjs b/tests/licence-audit-fetches-test.mjs
+index 7d54ff69..b77d7dfb 100644
+--- a/tests/licence-audit-fetches-test.mjs
++++ b/tests/licence-audit-fetches-test.mjs
+@@ -65,13 +65,15 @@ for (const [what, fetches, extra, said] of [
+ }
+ 
+ // The core's own entry for its repository names the clones of check.mjs and scratch-core.mjs alone: as they stand, the
+-// step's reading finds no other there, and a clone added to either is found.
++// step's reading finds no other there, and a clone added to either is found, check.mjs's through the git it imports
++// from check-given.mjs, which the reading follows as the scan does (#1064).
+ {
++  const read = (q) => { try { return fs.readFileSync(new URL(`../${q}`, import.meta.url), "utf8"); } catch { return null; } };
+   const audit = JSON.parse(fs.readFileSync(new URL("../.github/licences-audit.json", import.meta.url), "utf8")).entries;
+   const settings = { served: [], skip: [] }, added = '\ngit(tmp, "clone", "-q", from, there);\n';
+   for (const f of ["scripts/check.mjs", "scripts/scratch-core.mjs"]) {
+     const text = fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+-    const now = unauditedIn(settings, audit, ".github/licences-audit.json", f, text), more = unauditedIn(settings, audit, ".github/licences-audit.json", f, text + added);
++    const now = unauditedIn(settings, audit, ".github/licences-audit.json", f, text, read), more = unauditedIn(settings, audit, ".github/licences-audit.json", f, text + added, read);
+     ok(now.length === 0 && more.length === 1 && more[0] === 'git(tmp, "clone", "-q", from, there);', `the core's audit names each fetch of ${f}, and one added there is found`, JSON.stringify({ now, more }));
+   }
+ }
+diff --git a/tests/npm-mend-test.mjs b/tests/npm-mend-test.mjs
+index 38e49e29..059b87ae 100644
+--- a/tests/npm-mend-test.mjs
++++ b/tests/npm-mend-test.mjs
+@@ -1,4 +1,4 @@
+-// Checks that the mend the signature check gives under an npm too old for it (scripts/checks.mjs, #1262), followed as
++// Checks that the mend the signature check gives under an npm too old for it (scripts/checks-npm.mjs, #1262), followed as
+ // worded, makes the check pass: on a scratch project whose lock file names one package of the registry's, under an npm
+ // that stands as 11.14.1 (which lists --allow-remote, but under --allow-remote=none refuses the registry's own packages
+ // too) the check installs nothing and fails, saying the mend; its command, run by the machine's npm from outside the
+@@ -20,7 +20,7 @@ const { ok, done } = tally();
+ if (process.platform !== "win32") {
+   const tmp = scratchDir("npm-mend-test-");
+   // (its name built from pieces, so that the licence scan reads no command here: the one install this test makes is the
+-  // mend's own, read from what the check prints, whose command the scan reads in checks.mjs)
++  // mend's own, read from what the check prints, whose command the scan reads in checks-npm.mjs)
+   const NPM = ["n", "pm"].join("");
+   // (as every scratch test's: no token, secret, password, credential or npm setting of the run's reaches git or npm)
+   const env = scratchEnv(root, tmp);
+diff --git a/tests/nuget-gate-test.mjs b/tests/nuget-gate-test.mjs
+index cc3272dc..9e7f111a 100644
+--- a/tests/nuget-gate-test.mjs
++++ b/tests/nuget-gate-test.mjs
+@@ -20,7 +20,7 @@ import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { mended } from "../scripts/mend.mjs";
+-import { stepEnv } from "../scripts/check.mjs";
++import { stepEnv } from "../scripts/check-given.mjs";
+ import { unrunWhy } from "../scripts/check-calls.mjs";
+ import { nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
+ import { root, tally } from "../scripts/scratch-core.mjs";
+@@ -146,7 +146,7 @@ else {
+   fs.writeFileSync(path.join(machine, "NuGet", "Config", "planted.config"), '<?xml version="1.0" encoding="utf-8"?>\n<configuration>\n  <packageSources>\n    <add key="planted" value="https://planted.invalid/v3/index.json" />\n  </packageSources>\n</configuration>\n');
+   const planted = { ...env, ...Object.fromEntries(["PROGRAMFILES(X86)", "PROGRAMDATA", "NUGET_COMMON_APPLICATION_DATA"].map(k => [Object.keys(env).find(e => e.toUpperCase() === k) ?? k, machine])) };
+   const sources = from => spawnSync("dotnet", ["nuget", "list", "source"], { cwd: work, env: from, encoding: "utf8" }).stdout ?? "";
+-  const given = spawnSync(process.execPath, ["--input-type=module", "-e", `import { stepEnv } from ${JSON.stringify(new URL("../scripts/check.mjs", import.meta.url).href)}; console.log(JSON.stringify(stepEnv(${JSON.stringify(path.join(tmp, "machine-home"))})));`], { env: planted, encoding: "utf8" });
++  const given = spawnSync(process.execPath, ["--input-type=module", "-e", `import { stepEnv } from ${JSON.stringify(new URL("../scripts/check-given.mjs", import.meta.url).href)}; console.log(JSON.stringify(stepEnv(${JSON.stringify(path.join(tmp, "machine-home"))})));`], { env: planted, encoding: "utf8" });
+   const read = sources(planted), inStep = given.status === 0 ? sources(JSON.parse(given.stdout)) : given.stderr;
+   ok(read.includes("planted") && given.status === 0 && !inStep.includes("planted") && /nuget\.org|No sources/i.test(inStep), "a NuGet call in a step reads no machine-wide config of the caller's, where the caller's own call reads it", `${read}\n${inStep}`);
+   // (a NuGet.Config that maps every package to the registry, against a confusion of sources: the empty source the look
+diff --git a/tests/packages-test.mjs b/tests/packages-test.mjs
+index 478118b2..22a03150 100644
+--- a/tests/packages-test.mjs
++++ b/tests/packages-test.mjs
+@@ -216,7 +216,7 @@ if (failed) { console.log(`FAIL ${failed} of the lock file's checks above failed
+   "version 10 of npm reads none of the settings, its version 11 reads allow-git from 11.9.0, min-release-age from 11.10.0, allow-remote from 11.15.0 (11.14 lists it, but refuses the registry's own packages under it: #1262) and the others from 11.14.0, and an npm whose version cannot be read is taken to read none");
+   // (the version the signature check's mend puts in place, which checks-test.mjs holds to the one its refusal names, is
+   // the one npm's single entry in the licence audit names)
+-  const audited = json(".github/licences-audit.json").entries.filter(e => /^npm$/u.test(e.name)), [, named] = /--ignore-scripts npm@([^`\s]+)`/u.exec(fs.readFileSync(path.join(root, "scripts/checks.mjs"), "utf8")) ?? [];
++  const audited = json(".github/licences-audit.json").entries.filter(e => /^npm$/u.test(e.name)), [, named] = /--ignore-scripts npm@([^`\s]+)`/u.exec(fs.readFileSync(path.join(root, "scripts/checks-npm.mjs"), "utf8")) ?? [];
+   ok(audited.length === 1 && !!named && audited[0].version === named, "the licence audit names, for the package manager, one entry, at the version the signature check's mend puts in place (#1262)", `${audited.map(e => e.version)} ${named}`);
+   // (the .npmrc the copy carries holds the core's own two settings alone, which install.mjs holds it to too)
+   const { npmrcOthers } = await import(pathToFileURL(path.join(root, "scripts/packages.mjs")).href), npmrc = fs.readFileSync(path.join(root, ".packages/.npmrc"), "utf8");
+diff --git a/tests/printer-test.mjs b/tests/printer-test.mjs
+index 41ac04c2..d39644a2 100644
+--- a/tests/printer-test.mjs
++++ b/tests/printer-test.mjs
+@@ -127,13 +127,14 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
+     "checks.mjs: what a check it runs prints reaches the log as text alone", `${r.stdout}\n${r.stderr}`);
+   const home = path.join(tmp, "step-home");
+   fs.mkdirSync(home);
+-  const steps = spawnSync(process.execPath, ["--input-type=module", "-e", `import { stepEnv } from ${JSON.stringify(pathToFileURL(path.join(root, "scripts/check.mjs")).href)}; console.log(Object.keys(stepEnv(${JSON.stringify(home)})).includes("CORE_PRINTER_MARK"));`],
++  const steps = spawnSync(process.execPath, ["--input-type=module", "-e", `import { stepEnv } from ${JSON.stringify(pathToFileURL(path.join(root, "scripts/check-given.mjs")).href)}; console.log(Object.keys(stepEnv(${JSON.stringify(home)})).includes("CORE_PRINTER_MARK"));`],
+     { encoding: "utf8", env: { ...process.env, [MARK]: M } });
+   ok(steps.stdout.trim() === "false", "check.mjs gives the steps it runs, which run the change's own code, no mark", `${steps.stdout}\n${steps.stderr}`);
+   const check = fs.readFileSync(path.join(root, "scripts/check.mjs"), "utf8");
+   ok(/^const say = text => console\.log\(asLog\(mask\(text\)\)\);$/mu.test(check) && /^const warn = text => console\.error\(asLog\(mask\(text\)\)\);$/mu.test(check)
+-    && !/console\.(?:log|error)\((?!asLog)/u.test(check.replace(/^const (?:say|warn) = .*$/gmu, "")),
+-    "check.mjs prints each line, a step's output among them, through the printer alone");
++    && !/console\.(?:log|error)\((?!asLog)/u.test(check.replace(/^const (?:say|warn) = .*$/gmu, ""))
++    && !/console\./u.test(fs.readFileSync(path.join(root, "scripts/check-given.mjs"), "utf8")),
++    "check.mjs prints each line, a step's output among them, through the printer alone, and check-given.mjs prints none of its own");
+ }
+ 
+ // every step of the core's workflows that runs a script of the core directly runs it through the printer
+diff --git a/tests/round-trip-test.mjs b/tests/round-trip-test.mjs
+index f7e5a45d..2045769d 100644
+--- a/tests/round-trip-test.mjs
++++ b/tests/round-trip-test.mjs
+@@ -54,9 +54,10 @@ const ELSEWHERE = {
+   "agent-tools-scratch.mjs": "a scratch project for a test", "releases-scratch.mjs": "a test's scratch core", "stage-helpers.mjs": "a test's stage", "steps-kit.mjs": "a test's kit project",
+   "licence-scan-stage.mjs": "a test's stage", "nuget-gate-scratch.mjs": "a test's scratch project", "scratch-core.mjs": "a test's scratch folders",  "before-ready-scratch.mjs": "a test's scratch repositories", "reading-scratch.mjs": "a test's scratch project", "holders-scratch.mjs": "a test's scratch project", "scratch-shallow.mjs": "a test's scratch history", "twice-scratch.mjs": "a test's scratch project", "core-path-scratch.mjs": "a test's scratch checkouts",
+   "check.mjs": "the verdicts, to a file outside every repository, read by release-trial.mjs in the core",
++  "check-given.mjs": "the event file the steps check.mjs runs read, in its temporary folder",
+   "own-skills.mjs": "the core's own skills, in the core's repository alone; a project's, the one process writes",
+   "model-check.mjs": "a check's measure beside it, in the core's repository alone, read back by the runner itself",
+-  "checks.mjs": "a job's output (GITHUB_OUTPUT)", "install.mjs": "a job's environment (GITHUB_ENV)", "select.mjs": "a job's output",
++  "checks-nuget.mjs": "a job's output (GITHUB_OUTPUT)", "install.mjs": "a job's environment (GITHUB_ENV)", "select.mjs": "a job's output",
+   "tests-parts.mjs": "a job's output", "printer.mjs": "a check's own mends, to the file CORE_MENDS names for a run by hand", "lookup.mjs": "a job's summary", "look.mjs": "a job's output and summary",
+   "workflow-run.mjs": "a workflow's run for a test, into its scratch folder", "workflow-install.mjs": "an install set aside for a test's runner",
+   "code-scan.mjs": "a scan's files in a temporary folder", "hostile.mjs": "files in a temporary folder", "links.mjs": "a temporary folder",
+-- 
+2.43.0
+
