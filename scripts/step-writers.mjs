@@ -251,11 +251,12 @@ function movedIn(text, map, oldPath, part = [], f = "") {
   const apart = moved.apart(), exact = old => !(apart[old]?.length);
   const led = Object.entries(apart).reduce((t, [old, parts]) => parts.reduce((u, a) => u.split(`\`core/${old}\`, "${a.lead}"`).join(`\`core/${a.to}\`, "${a.lead}"`), t), text);
   const write = sep => (all, old, at, whole) => {
-    const key = old.replaceAll("\\", "/");
+    const key = old.split(sep).join("/");
     return exact(key) && (sep === "/" ? !map[key].endsWith("/") || leadsAlone(f, whole, at, all.length) : !map[key].endsWith("/")) ? `core${sep}${map[key].replaceAll("/", sep)}` : all;
   };
-  // (a path spelled with "\\", as a Windows project writes one, is written with "\\")
-  const next = led.replace(oldPath, write("/")).replace(oldPathsIn(map, "\\"), write("\\"));
+  // (a path spelled with "\\", as a Windows project writes one, is written with "\\", and one inside a string with each
+  // backslash doubled, as C#, JSON or Python write it, with each doubled; #2265, point 4)
+  const next = led.replace(oldPath, write("/")).replace(oldPathsIn(map, "\\\\"), write("\\\\")).replace(oldPathsIn(map, "\\"), write("\\"));
   if (next === text) return text;
   const was = text.split("\n"), now = next.split("\n").map((l, i) => (was[i] === l ? l : onceInLine(l)));
   const twice = (l, i) => (now.indexOf(l) < i && !(was[i] === l && was.indexOf(l) < i)) || (was[i] !== l && part.includes(l.replace(/\r$/u, "")));
