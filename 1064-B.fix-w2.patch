@@ -1,0 +1,139 @@
+From 97f16b1dee80749658f8c301beb227eea0c561e4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 09:54:58 +0000
+Subject: [PATCH] The split alone: check.mjs and code-scan.mjs's lines go to a
+ pull request of their own; pointers and comments the move left untrue (#1064)
+
+Design check D1: a split goes in a pull request of its own, so this one now
+holds the split of checks.mjs and what it forces. The two lines that say why
+check.mjs and code-scan.mjs stay whole are back as they stood ("asked in
+#1064") and go in their own pull request. Also, from the code review:
+the npm mend's pointers in licences-audit.json and npm-mend-test.mjs name
+checks-packages.mjs (C2); the comment above noFolder is begun()'s again and
+the packages header says the order once (C4); copy-left-out-test.mjs names
+the file each script was found in (C6). sizes.json's own mark is its size.
+
+Part of #1064
+
+Next: the reviews of this round, then the stay-whole lines' own pull request.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ .github/licences-audit.json  | 2 +-
+ .github/sizes.json           | 6 +++---
+ scripts/checks-packages.mjs  | 9 ++++-----
+ scripts/checks-programs.mjs  | 4 ++--
+ tests/copy-left-out-test.mjs | 2 +-
+ tests/npm-mend-test.mjs      | 4 ++--
+ 6 files changed, 13 insertions(+), 14 deletions(-)
+
+diff --git a/.github/licences-audit.json b/.github/licences-audit.json
+index d06e8fdb..963a869d 100644
+--- a/.github/licences-audit.json
++++ b/.github/licences-audit.json
+@@ -33,6 +33,6 @@
+       "tests/pinned-fetch-test.mjs": ["execFile(\"curl\", [...fetch.options, \"--noproxy\", \"*\", \"--resolve\", `${fetch.host}:${port}:127.0.0.1`, \"--cacert\", cert, \"-o\", out, `https://${fetch.host}:${port}${url}`],"]
+     }, "used": "tests/pinned-fetch-test.mjs (#1881) runs curl with each pinned release fetch's own options against a server on the loopback that the test starts in github.com's place, under a certificate made for the run: what curl fetches is a few bytes the test writes itself, the core's own, no program, and nothing of it reaches the network or ships" },
+     { "name": "Semgrep's engine", "version": "1.186.0", "kind": "tool", "licence": "LGPL-2.1-or-later", "files": [".packages/requirements.txt", "scripts/install.mjs", "scripts/code-scan.mjs", "scripts/test-downloads.sh"], "used": "scripts/test-downloads.sh also fetches its wheels, for the tests that run with the network cut off (#772; #1074). scripts/code-scan.mjs, the code scan of a private project (#546): semgrep-core and the libraries beside it, from the semgrep wheel for each system, which requirements.txt names by version and SHA-256 and scripts/install.mjs pypi installs with pip, no dependency and none of its code run, in the scan's own step (#654); run as osemgrep with no Python; a tool that only runs, nothing of which ships, so floor rule 10 allows its LGPL. Its rules are the core's own (scripts/code-scan.yml); none of Semgrep's rules, under the Semgrep Rules License, or Opengrep's, under the Commons Clause, is taken. The licence check reads no requirements file, so this entry holds it. Its wheels' PyPI attestation is published by GitHub, semgrep/semgrep-proprietary, workflow pro-release.yml, at 1.185.0, the baseline an update is held to (floor rule 7)" },
+-    { "name": "npm", "kind": "tool", "version": "11.15.0", "licence": "Artistic-2.0", "used": "bundled with Node: npm view in versions.mjs, npm pack in node.sh, npm ci and npm audit signatures in signatures.yml, npm ci in scripts/install.mjs, and npm audit signatures on the core's own packages in tests.yml. At 11.15.0, the least npm the signature check reads whole (scripts/npm-reads.mjs), which its mend installs, with its own bundled packages and no install script, into a folder of its own where a machine's npm is older (scripts/checks.mjs; tests/npm-mend-test.mjs installs it so, and no other version; #1262)" }
++    { "name": "npm", "kind": "tool", "version": "11.15.0", "licence": "Artistic-2.0", "used": "bundled with Node: npm view in versions.mjs, npm pack in node.sh, npm ci and npm audit signatures in signatures.yml, npm ci in scripts/install.mjs, and npm audit signatures on the core's own packages in tests.yml. At 11.15.0, the least npm the signature check reads whole (scripts/npm-reads.mjs), which its mend installs (scripts/checks-packages.mjs), with its own bundled packages and no install script, into a folder of its own where a machine's npm is older (scripts/checks.mjs; tests/npm-mend-test.mjs installs it so, and no other version; #1262)" }
+   ]
+ }
+diff --git a/.github/sizes.json b/.github/sizes.json
+index 76de5e9d..11b30335 100644
+--- a/.github/sizes.json
++++ b/.github/sizes.json
+@@ -42,7 +42,7 @@
+     "tasks/cleaning.md": { "mark": 23083, "why": "the question of a split is asked in #1132" },
+     "tasks/code-shape.md": { "mark": 28394, "why": "the question of a split is asked in #1853" },
+     "tasks/reviews.md": { "mark": 21736, "why": "the question of a split is asked in #1156" },
+-    ".github/sizes.json": { "mark": 27910, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
++    ".github/sizes.json": { "mark": 26948, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
+     ".github/workflows/security-review.yml": { "mark": 29919, "why": "One job that each project calls pinned, its shell inline so that nothing the pull request checks out runs with its token; a session reads the step it changes, found by its name, and a second called workflow would start a second job, billed a whole minute on a private repository's free plan" },
+     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
+     "scripts/init.mjs": { "mark": 23567, "why": "What it writes moved to kit-files.mjs (#1098); what stays is the run alone, its options, refusals, writing and what it says is left, which whoever changes how the kit runs reads in order, each step taking what the last one gave." },
+@@ -51,8 +51,8 @@
+     "tests/lookup-pypi-test.mjs": { "mark": 22191, "why": "the question of a split is asked in #1431" },
+     "tests/trial-test.mjs": { "mark": 21844, "why": "the question of a split is asked in #1391" },
+     "tests/check-test.mjs": { "mark": 31544, "why": "#1073: npm stand-in's test split off; the rest is one scratch project's cases, written again by a split" },
+-    "scripts/check.mjs": { "mark": 36435, "why": "#1064: what reads alone stands in check-calls.mjs and check-actions.mjs already; what is left is one run in order, the change read (project, callers), its scratch merge, each job run (runner) and reported, each part taking what the one before gave, so whoever changes a part reads the run around it. What a step runs with (stepEnv, eventFile, context), the one part a security review would read alone, is set in runner too (the secrets it hands on, the event, a home of its own), so split off it would have that reader open both files." },
+-    "scripts/code-scan.mjs": { "mark": 24058, "why": "#1064: one check, its header saying it whole: what is scanned, the engine's runs, the findings that stood at the base and the verdict share the one time bound (MOST_TIME, until) and the engine's answer (readAnswer), which each reads; the engine's run apart, about 5 KB, would spare a reader of its flags alone, while a reader of the verdict or the time bound would open both, and of its last 15 changes none touched that run alone. Its pure readers' cases stand apart already (tests/code-scan-logic-test.mjs)." },
++    "scripts/check.mjs": { "mark": 33867, "why": "the question of a split is asked in #1064" },
++    "scripts/code-scan.mjs": { "mark": 20998, "why": "the question of a split is asked in #1064" },
+     ".github/workflows/core.yml": {
+       "mark": 32543,
+       "why": "One job that each project calls pinned, holding the core's checks that need no secret as its steps (#376, #377): GitHub reads a job as one file, and a split into a second called workflow would start a second job, which bills a whole minute on a private repository's free plan"
+diff --git a/scripts/checks-packages.mjs b/scripts/checks-packages.mjs
+index db21a52d..5b966081 100644
+--- a/scripts/checks-packages.mjs
++++ b/scripts/checks-packages.mjs
+@@ -1,11 +1,10 @@
+ // The package checks of checks.mjs, beside this file, which runs them as its parts signatures and nuget (#1064, split
+ // from it): first a look at whether the change touches what each reads, then npm's install and signature check, or
+ // NuGet's restore, each with its licence read, the restore only where the code is proven the repository's own
+-// (ownCode). Before any part, each NuGet call's lookup of the packages new to the project (lookUp, lookup.mjs), since a
+-// restore runs the change's own build files. They go last, and the job runs each in a step of its own after the others;
+-// the NuGet restore runs the change's own build files, so it goes after all, and nothing that runs after it reads what a
+-// build could have changed. Within a package check a step runs only where the one before passed, as the steps of a job
+-// do. By hand they work in the project's own folder, as the job does in its checkout: npm's install replaces
++// (ownCode). They go after the other parts, the job running each in a step of its own; the NuGet restore runs the
++// change's own build files, so it goes after all, nothing that runs after it reading what a build could have changed,
++// and before any part runs, each NuGet call's lookup of the packages new to the project (lookUp, lookup.mjs). Within a
++// package check a step runs only where the one before passed, as the steps of a job do. By hand they work in the project's own folder, as the job does in its checkout: npm's install replaces
+ // node_modules with packages whose install scripts never ran, and a restore writes obj/, so a session that needs its own
+ // build after them installs again, or runs them in a worktree of their own. Node's own modules, and npm, or bash, git,
+ // jq and the .NET SDK.
+diff --git a/scripts/checks-programs.mjs b/scripts/checks-programs.mjs
+index a162d290..6aec3898 100644
+--- a/scripts/checks-programs.mjs
++++ b/scripts/checks-programs.mjs
+@@ -53,11 +53,11 @@ export const unrunMend = (wants, env = process.env) => {
+   if (env.RUNNER_ENVIRONMENT !== "github-hosted" || others === wants) return install(wants);
+   return `this job already runs on the host's runners, so the likely cause is this pull request's own global.json, which pins a .NET SDK band they do not have: pin one they have (or have the workflow install the band), and run this again.${others && ` Also ${install(others, "or have the workflow install it")}`}`;
+ };
++// Whether a program could not start for want of the folder to run in (Node says ENOENT for that too: no program lacking).
++export const noFolder = (r, cwd) => r.error?.code === "ENOENT" && Boolean(cwd) && !fs.existsSync(cwd);
+ // Whether a program started and passed; one that could not be started is said so, with its mend where one is given, and
+ // one not found noted as lacking (Node says ENOENT for a folder to run in that is not there too, which is no program
+ // lacking).
+-// Whether a program could not start for want of the folder to run in (Node says ENOENT for that too: no program lacking).
+-export const noFolder = (r, cwd) => r.error?.code === "ENOENT" && Boolean(cwd) && !fs.existsSync(cwd);
+ export function begun(r, what, cwd, mend = "") {
+   if (!r.error) { if (r.status !== 0) starts.broke++; return r.status === 0; }
+   console.log(`${what} could not be started (${r.error.message}).${mend && ownMend` Mend: ${mend}`}`);
+diff --git a/tests/copy-left-out-test.mjs b/tests/copy-left-out-test.mjs
+index 3bbe73d1..02021e06 100644
+--- a/tests/copy-left-out-test.mjs
++++ b/tests/copy-left-out-test.mjs
+@@ -61,7 +61,7 @@ const kit = path.join(root, "setup/template/workflows");
+ const workflows = new Set(fs.readdirSync(kit).flatMap(f => [...fs.readFileSync(path.join(kit, f), "utf8").matchAll(/\/\.github\/workflows\/([\w.-]+\.ya?ml)@/gu)].map(m => m[1])));
+ const scripts = new Map();
+ for (const w of workflows) for (const [, s] of live(fs.readFileSync(path.join(root, ".github/workflows", w), "utf8"), /^\s*#/u).matchAll(/scripts\/([\w.-]+\.(?:mjs|sh))\b/gu)) if (!scripts.has(s)) scripts.set(s, w);
+-for (const part of ["scripts/checks.mjs", "scripts/checks-packages.mjs"]) for (const [, s] of live(fs.readFileSync(path.join(root, part), "utf8"), /^\s*(?:\/\/|import\b)/u).matchAll(/(?:["'`]|scripts\/)([\w-]+\.(?:mjs|sh))\b/gu)) if (!scripts.has(s)) scripts.set(s, "scripts/checks.mjs");
++for (const part of ["scripts/checks.mjs", "scripts/checks-packages.mjs"]) for (const [, s] of live(fs.readFileSync(path.join(root, part), "utf8"), /^\s*(?:\/\/|import\b)/u).matchAll(/(?:["'`]|scripts\/)([\w-]+\.(?:mjs|sh))\b/gu)) if (!scripts.has(s)) scripts.set(s, part);
+ held(workflows.has("core.yml") && scripts.has("copies.mjs") && scripts.has("pr-description.mjs"), "the starter kit's calls, their workflows' scripts and checks.mjs's parts are read",
+   "the test finds no call to core.yml in the starter kit's workflows, or no script of checks.mjs's parts", `read again how ${HERE} takes the checks from the source, and mend it to the form the files now take`);
+ 
+diff --git a/tests/npm-mend-test.mjs b/tests/npm-mend-test.mjs
+index 38e49e29..111f4b80 100644
+--- a/tests/npm-mend-test.mjs
++++ b/tests/npm-mend-test.mjs
+@@ -1,4 +1,4 @@
+-// Checks that the mend the signature check gives under an npm too old for it (scripts/checks.mjs, #1262), followed as
++// Checks that the mend the signature check gives under an npm too old for it (scripts/checks-packages.mjs, run by scripts/checks.mjs; #1262), followed as
+ // worded, makes the check pass: on a scratch project whose lock file names one package of the registry's, under an npm
+ // that stands as 11.14.1 (which lists --allow-remote, but under --allow-remote=none refuses the registry's own packages
+ // too) the check installs nothing and fails, saying the mend; its command, run by the machine's npm from outside the
+@@ -20,7 +20,7 @@ const { ok, done } = tally();
+ if (process.platform !== "win32") {
+   const tmp = scratchDir("npm-mend-test-");
+   // (its name built from pieces, so that the licence scan reads no command here: the one install this test makes is the
+-  // mend's own, read from what the check prints, whose command the scan reads in checks.mjs)
++  // mend's own, read from what the check prints, whose command the scan reads in checks-packages.mjs)
+   const NPM = ["n", "pm"].join("");
+   // (as every scratch test's: no token, secret, password, credential or npm setting of the run's reaches git or npm)
+   const env = scratchEnv(root, tmp);
+-- 
+2.43.0
+
