@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { STDIN } from "../scripts/own-read.mjs";
 import { hookLine } from "../scripts/project-start.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
+import { testsElsewhere } from "../scripts/tool-hooks.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -129,6 +130,38 @@ for (const [cell, named] of [["a \\| b | a third column", "a | b"], ["ends in a 
   git(project, "push", "-q", "origin", "main");
   r = hook("start", project);
   ok(r.stdout.includes(`run the quick check (${named}): `), `the cell ${JSON.stringify(cell)} is named ${JSON.stringify(named)}, its spaces trimmed`, r.stdout);
+}
+// (main's row *test system* naming another system than this one: the start says where the tests run and asks none run
+// here; naming this one, it asks the quick check as before: #2265, point 5)
+const here = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform], away = here === "windows" ? "linux" : "windows";
+for (const [system, elsewhere] of [[`\`${away}\``, true], ...(here ? [[here, false]] : [])]) {
+  fs.writeFileSync(path.join(project, "core-manifest.md"), `# Core manifest\n\n| *quick check* | \`npm run quick\` |\n| *test system* | ${system} |\n`);
+  git(project, "commit", "-q", "-am", "a test system");
+  git(project, "push", "-q", "origin", "main");
+  r = hook("start", project);
+  ok(elsewhere ? /^Not here: the project's tests run on (Windows|Linux) alone, in its CI on that system .*\(`npm run quick`\): run none of them here/m.test(r.stdout) && !/Before your first change/.test(r.stdout)
+    : /^Before your first change, run the quick check \(`npm run quick`\)/m.test(r.stdout) && !/Not here:/.test(r.stdout),
+    elsewhere ? "where main's manifest says the tests run on another system alone, the start names where they run and asks none here" : "where it names this system, the start asks the quick check as before", r.stdout);
+}
+// (the start hook reads the row as the stop hook's testsElsewhere does, cell for cell, on each system uname names: a
+// stub uname ahead on the path, save on Windows, where Git Bash's own is read)
+const unames = process.platform === "win32" ? [[null, "win32"]] : [["Linux", "linux"], ["Darwin", "darwin"], ["MINGW64_NT-10.0", "win32"], ["FreeBSD", "freebsd"]];
+const stub = path.join(tmp, "stub");
+fs.mkdirSync(stub);
+const cells = ["| *test system* | `windows` |", "| *test system* | `windows |", "| *test system* | windows` |", "| *test system* | ` windows ` |", " | *test system* | `windows` |",
+  "| *test system* | windows 11 |\n| *test system* | `windows` |", "| *test system* | `Windows` |", "|*test system*|macos|", "| *test system* | `linux` |", "| *test system* | `windows`",
+  "| *test system* | `win\\|dows` |", "| *test system* | `` |"];
+for (const row of cells) {
+  const manifest = `# Core manifest\n\n| *quick check* | \`npm run quick\` |\n${row}\n`;
+  fs.writeFileSync(path.join(project, "core-manifest.md"), manifest);
+  git(project, "commit", "-q", "-am", "a cell");
+  git(project, "push", "-q", "origin", "main");
+  for (const [name, platform] of unames) {
+    if (name) fs.writeFileSync(path.join(stub, "uname"), `#!/bin/sh\necho ${name}\n`, { mode: 0o755 });
+    const run = spawnSync("sh", ["-c", command("start")], { input: "{}", encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: project, PATH: name ? `${stub}${path.delimiter}${env.PATH}` : env.PATH } });
+    const said = /^Not here: the project's tests run on (\w+) alone/m.exec(run.stdout)?.[1] ?? null;
+    ok(said === testsElsewhere(manifest, platform), `the start hook reads ${JSON.stringify(row)} on ${name ?? platform} as the stop hook does (${testsElsewhere(manifest, platform) ?? "here"})`, run.stdout);
+  }
 }
 fs.writeFileSync(path.join(project, "core-manifest.md"), "# Core manifest\n");
 git(project, "commit", "-q", "-am", "no row");

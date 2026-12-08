@@ -148,8 +148,10 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      "Blocking findings: N." or "No blocking finding.", and "Other findings: M." or "No other finding.", and its score
      ("Every reviewer" in `roles/shared/review-guidelines.md`) on a third: "Score: S of 10.", S a whole number from 1 to
      10 (#710). Whoever posts it, session or reviewer, writes all three, the score as the next rule says. The review line
-     is the comment's very first line and its opener (`core/scripts/labels.json`); any other line follows it. The one
-     condition that changes it: a note that no review is needed ("Security review: none needed") declares nothing. It
+     is the comment's very first line and its opener (`core/scripts/labels.json`); any other line follows it. It is a
+     new comment holding the review's text, never a file's path (`gh api -F body=@<file>` reads the file; `-f` sends
+     the path), and is read as first posted: an edit counts for nothing, so a review is mended by posting it anew. The
+     one condition that changes it: a note that no review is needed ("Security review: none needed") declares nothing. It
      does not mean that the lines change what blocks or what a builder mends (point 5; #315), that they stand in for the
      findings written out, that Codex's own reviews, read by their badges, are asked anything, nor that a comment
      covering two kinds is read as both. Reason: run on 10 to 15 November 2026, the count of what the reviews find read
@@ -157,7 +159,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      #315 is decided; the score was written in as many forms, and no count read it. Held by the `code-review` status,
      which waits while the newest posted review of a kind declares no line, its score asked from 20 November
      (`core/scripts/review-marks.mjs`; #551); `core/scripts/review-record.mjs` counts one without its line as "not
-     read"; that the review line opens the comment, by `core/scripts/review-writers.mjs` and `review-comments.mjs`.
+     read"; that the review line opens the comment and is read as first posted, by `core/scripts/review-writers.mjs`
+     and `review-comments.mjs`.
    - **A routine pull request's reviews leave the score out, on trial** (#2043, point 2). By default a posted review
      declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
      routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves

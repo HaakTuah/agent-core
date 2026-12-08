@@ -33,7 +33,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { LONGEST, Refused, copyOf, limitOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
+import { LONGEST, Refused, copyOf, limitOf, partsOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
@@ -221,9 +221,9 @@ function said(report, { asIs, ended, files }) {
 // Stryker's, `named` is null: there is nothing to measure.
 const ENDINGS = parseBounded(coreText("scripts/mutation-tools.json")).languages.filter(l => l.tool === "Stryker").flatMap(l => l.endings);
 export function strykers(named, code, endings = ENDINGS) {
-  const fileOf = part => /^(.+?)(?::\d+-\d+)?$/u.exec(part)[1], ours = f => endings.includes(path.posix.extname(f));
-  const parts = named.flatMap(a => a.split(",")).filter(Boolean), mine = parts.filter(p => ours(fileOf(p)));
-  const left = [...new Set((parts.length ? parts.map(fileOf) : code).filter(f => !ours(f)))];
+  const ours = f => endings.includes(path.posix.extname(f));
+  const parts = partsOf(named), mine = parts.filter(p => ours(p.file)).map(p => p.part);
+  const left = [...new Set((parts.length ? parts.map(p => p.file) : code).filter(f => !ours(f)))];
   return { named: parts.length && !mine.length ? null : mine, code: code.filter(ours), left };
 }
 
