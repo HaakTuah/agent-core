@@ -1,9 +1,40 @@
 {
   "autoCompactWindow": 270000,
   "permissions": {
+    "allow": [
+      "Bash(gh api -X PUT repos/{{owner}}/*/pulls/*/ccr/auto_merge)",
+      "Bash(gh api -X PUT repos/{{owner}}/*/pulls/*/ccr/auto_merge -f merge_method=*)",
+      "Bash(gh api repos/{{owner}}/*/issues/*/comments -f body=*)",
+      "Bash(gh api repos/{{owner}}/*/issues/*/comments -F body=@*)",
+      "Bash(gh api repos/{{owner}}/*/pulls/*/reviews -f event=COMMENT *)",
+      "Bash(gh api repos/{{owner}}/*/pulls/*/comments *)",
+      "Bash(gh api repos/{{owner}}/*/pulls/*/comments/*/replies *)",
+      "Bash(git commit *)",
+      "Bash(git push -u origin *)",
+      "Bash(git push origin *)",
+      "Bash(gh api -X PATCH repos/{{owner}}/*/issues/* -f body=*)",
+      "Bash(gh api -X PATCH repos/{{owner}}/*/issues/* -F body=@*)",
+      "Bash(gh api -X PATCH repos/{{owner}}/*/issues/* -f title=*)",
+      "Bash(gh api -X PATCH repos/{{owner}}/*/pulls/* -f body=*)",
+      "Bash(gh api -X PATCH repos/{{owner}}/*/pulls/* -F body=@*)",
+      "Bash(gh api -X PATCH repos/{{owner}}/*/pulls/* -f title=*)"
+    ],
     "deny": [
       "Edit(//**/.git/**)",
-      "Edit(//**/.git)"
+      "Edit(//**/.git)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *+main)",
+      "Bash(git push *+main *)",
+      "Bash(git push *refs/heads/main)",
+      "Bash(git push *refs/heads/main *)",
+      "Bash(git push * --all*)",
+      "Bash(git push * --mirror*)",
+      "Bash(git push *agents-stop*)",
+      "Bash(gh api *refs/heads/agents-stop*)",
+      "Bash(gh api *branches/agents-stop*)"
     ]
   },
   "hooks": {

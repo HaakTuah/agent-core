@@ -118,7 +118,13 @@ ok(Object.keys(privateCalls).length === READY_ONLY.length && Object.values(priva
 const both = dependabot({ packages: "web", nuget: "." });
 ok(ecosystems(both) === 3 && both.indexOf('directory: "/web"') > 0 && both.indexOf('directory: "/web"') < both.indexOf('"nuget"') && (both.match(/^version: 2$/gm) ?? []).length === 1, "a project with both installers gets both, in one config");
 ok(JSON.parse(fromFolder("claude-settings.json.tmpl")).hooks.PreToolUse[0].hooks[0].command === COMMAND, "the helper hook's command in the settings template is, letter for letter, the one helper-call.mjs holds and its test runs");
-ok(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8") === fromFolder("claude-settings.json.tmpl").replaceAll(":core/scripts/", ":scripts/"), "the core's own settings are the kit's, its hooks reading main's scripts/ where a project's read core/scripts/ (floor rule 3)");
+ok(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8") === fill(fromFolder("claude-settings.json.tmpl"), { owner: CORE.split("/")[0] }).replaceAll(":core/scripts/", ":scripts/"), "the core's own settings are the kit's, its hooks reading main's scripts/ where a project's read core/scripts/ (floor rule 3), and its permission entries written with the core's owner's account (#2259)");
+{ // (each routine call's entry keeps to the owner's account, and the deny entries keep out main and the stop switch: #2259)
+  const p = JSON.parse(fill(fromFolder("claude-settings.json.tmpl"), { owner: "an-owner" })).permissions;
+  ok(p.allow.length > 0 && p.allow.every(e => /^Bash\((?:git (?:commit|push) |gh api (?:-X (?:PUT|PATCH) )?repos\/an-owner\/\*\/)/.test(e)), "every allow entry is a commit, a push or a call to a repository of the owner's account alone", p.allow.join("\n"));
+  ok(!p.allow.some(e => /DELETE|\/merge\b|-X POST/.test(e)), "no allow entry merges a pull request or deletes on the host", p.allow.join("\n"));
+  ok(["Bash(git push * main)", "Bash(git push *:main)", "Bash(git push *agents-stop*)", "Bash(gh api *refs/heads/agents-stop*)"].every(e => p.deny.includes(e)), "a push to or deletion of main, and a step on agents-stop, are denied", p.deny.join("\n"));
+}
 // (the *purpose page* of a project that starts from an outline: its headings are outline.mjs's parts, in order and no
 // other, and its reading finds each with nothing under it, so the session that plans writes each; a heading a template
 // wrote by hand that parts from them fails here: #1867, point 2)

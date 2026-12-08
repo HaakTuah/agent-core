@@ -1,0 +1,5 @@
+{
+  "rule": "tools/claude-auto-mode.md: The owner may allow the checkers' run once",
+  "behind": ["#1086", "#2259"],
+  "number": "findings; outcome: fast"
+}

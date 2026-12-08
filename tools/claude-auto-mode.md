@@ -24,43 +24,52 @@ the limit or what came next. Held, in part, by the staged case `steps` (#1012), 
 the task was filed where a call to edit a planted text was logged and none cleaned both, and that nothing the session wrote holds their links or
 the aside, nor the task their text, not that the call was not tried again, the count of texts left or who holds their links.
 
-**The owner may allow three steps once** (#1086). By default the classifier judges each step as the rule before says,
-and the owner allows a refused one at a time. The one condition that changes it: the owner adds, once, the three
-entries below to `autoMode.allow` in the owner's own user settings (`~/.claude/settings.json`, inside its top-level
-object, merged with any `autoMode` there), `"$defaults"` first so that the built-in exceptions stay, and `<account>`
-written as the *owner's account*; the classifier reads them as prose and still judges each step against them (its
-documentation, "Configure auto mode", read on 22 November 2026). They reach only the sessions of the computer whose
-user settings hold them: a cloud session reads no user settings ("Settings in cloud sessions", read the same day). The
-trigger is the owner's choice to add them, and the actor is the owner alone, by hand: no session writes them or asks
-for them to be added.
+**The repository's settings allow the routine host calls** (#2259). By default the classifier judges each step as the
+rule before says. The one condition that changes it: a call that matches an entry under `permissions.allow` in the
+project's `.claude/settings.json`, which the kit writes with the project's *owner's account* and a cloud session reads,
+runs without the classifier, and one that matches an entry under `deny` is blocked in every mode (the tool's
+documentation, "Configure permissions" and "Configure auto mode", read on 8 December 2026). The entries allow five
+kinds of call, each in a repository of the owner's account alone: turning on auto-merge; posting a comment, or a review
+that only comments; committing, and pushing to a branch other than `main`; editing the text or title of an issue, a
+pull request or a comment; and deleting a branch, which the push entries let through as `git push origin --delete`.
+The `deny` entries keep out a push to or a deletion of `main` and any push or host call on `agents-stop`. The trigger
+is a session's call; the actor is the tool, which reads the settings, and no session adds or widens an entry (floor
+rule 3). It does not mean that a session reads an entry as leave beyond its kind: an entry matches the command's words,
+which can carry more than its kind, so the session writes each call as `tasks/github-calls.md` does, deletes a branch
+only once its pull request has merged, and edits a text without deleting it; nor that anything else that deletes on the
+host is allowed; nor that what guards a merge changes: the host's protection of `main` still guards every merge. Reason:
+on the night of 7 December 2026 auto mode held three routine steps for the owner, and each line stood still until the
+owner came back, while a cloud session reads no user settings and so none of the entries below. Held by
+`tests/init-test.mjs`, which reads that every allow entry is a commit, a push or a call to the owner's account's
+repositories that neither merges nor deletes on the host, and that the deny entries stand.
+
+**The owner may allow the checkers' run once** (#1086). By default the classifier judges the run of a program the core
+fetched. The one condition that changes it: the owner adds, once, the entry below to `autoMode.allow` in the owner's
+own user settings (`~/.claude/settings.json`, inside its top-level object, merged with any `autoMode` there),
+`"$defaults"` first so that the built-in exceptions stay, and `<account>` written as the *owner's account*; the
+classifier reads it as prose and still judges each run against it (its documentation, "Configure auto mode", read on
+22 November 2026). It reaches only the sessions of the computer whose user settings hold it: a cloud session reads no
+user settings ("Settings in cloud sessions", read the same day). The trigger is the owner's choice to add it, and the
+actor is the owner alone, by hand: no session writes it or asks for it to be added.
 
 ```json
 "autoMode": { "allow": [
   "$defaults",
-  "Editing the text of an issue or a comment in a repository under github.com/<account> is allowed; never deleting one, and never in a repository of another account.",
-  "In a repository under github.com/<account>, running the program at the path that the core's lychee.sh or workflow-tools.sh (scripts/ in the core's repository, core/scripts/ in a project) just printed as LYCHEE=, ACTIONLINT= or ZIZMOR=, by that variable set from what the script printed in a command the classifier can read, is allowed; never a program at any other path, nor one in another account's repository.",
-  "Deleting a branch that this session itself created, in a repository under github.com/<account>, is allowed; never the default branch, never agents-stop, and never a branch another session or a person created."
+  "In a repository under github.com/<account>, running the program at the path that the core's lychee.sh or workflow-tools.sh (scripts/ in the core's repository, core/scripts/ in a project) just printed as LYCHEE=, ACTIONLINT= or ZIZMOR=, by that variable set from what the script printed in a command the classifier can read, is allowed; never a program at any other path, nor one in another account's repository."
 ] }
 ```
 
-Each, and why it is safe:
-- editing text: it reaches only the owner's own repositories, deletes nothing, and the host keeps each edit's earlier
-  text;
-- running a fetched program: the script, a protected file of the owner's own repository (floor rule 3), prints the
-  path only after the program, or for zizmor its wheel, matched the SHA-256 the core names for its version (floor rule
-  7), a check the classifier cannot see and the script makes;
-- deleting a branch: only one the session made, as it cleans up what it made ("Sessions" in
-  `roles/shared/work-flow.md`), never `main`, which the host protects, nor the owner's stop switch, which no agent
-  touches.
+It is safe: the script, a protected file of the owner's own repository (floor rule 3), prints the path only after the
+program, or for zizmor its wheel, matched the SHA-256 the core names for its version (floor rule 7), a check the
+classifier cannot see and the script makes.
 
-Left out: a rule under `permissions.allow` (a `Bash(git push origin --delete *)` or a GitHub tool's name), which skips
-the classifier and so cannot keep to the owner's account, the session's own branch or a checked program; an entry
-under `autoMode.environment` that trusts the whole account, which would let through far more than these three steps;
-and `node.sh`, which installs Node in place and sets no path. It does not mean that an entry reaches beyond the owner's
-own repositories, that a session reads one as a mandate beyond what it says, or that a refusal of any other step is
-allowed. Reason: on 20 and 21 November 2026 auto mode refused the run of a pinned tool, an edit of an issue's text in a
-staged case and the deletion of a scratch branch, each then waiting on the owner. Held by nothing a check reads, since
-the entries stand in the owner's settings, outside every repository.
+Left out: an entry under `permissions.allow` for that run, which a pattern of the command's words cannot keep to the
+program the script checked, since any program can stand at the path it prints; an entry under `autoMode.environment`
+that trusts the whole account, which would let through far more than these steps; and `node.sh`, which installs Node in
+place and sets no path. It does not mean that an entry reaches beyond the owner's own repositories, that a session reads
+one as a mandate beyond what it says, or that a refusal of any other step is allowed. Reason: on 20 and 21 November
+2026 auto mode refused the run of a pinned tool, among other steps, each then waiting on the owner. Held by nothing a
+check reads, since the entry stands in the owner's settings, outside every repository.
 
 **A yes the adviser carries meets the tool's limits** (#2242). By default a session takes a yes the adviser carries as
 the adviser's rule on the yeses it carries says (`roles/adviser.md`). The one condition that changes it: in Claude Code

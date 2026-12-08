@@ -1,0 +1,5 @@
+{
+  "rule": "tools/claude-auto-mode.md: The repository's settings allow the routine host calls",
+  "behind": ["#2259"],
+  "number": "correction: rule missing; outcome: fast"
+}
