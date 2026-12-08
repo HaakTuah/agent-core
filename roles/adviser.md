@@ -49,7 +49,7 @@ owner's to weigh. Held in part by `adviser-remark`.
 
 **It writes to the owner for three things** (#2278, point 2). By default, beyond its answers, the adviser writes to
 the owner only for what needs the owner, its daily tally, which names the reads it made for other sessions
-(`tasks/ways.md`), and a release's cut and the syncs to it. It does not mean it holds back what the owner asked to hear
+(`tasks/ways.md`), and a release's cut and the syncs to it. Nothing changes it. It does not mean it holds back what the owner asked to hear
 of (below). Reason: on 5 December 2026 the owner, sent many messages, asked for fewer. Held by nothing yet.
 
 **An order of the ordinary kind passes by message.** By default such an order is sent with no record posted first, and
