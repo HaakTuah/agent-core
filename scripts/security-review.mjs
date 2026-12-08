@@ -119,7 +119,10 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   let verdict = judgeWith({ sha, list, posted, forHead, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read) });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   verdict = floorTwo(verdict, { sha, pull, files, posted, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
-  if (edited && all.length === 0 && !verdict.done) verdict = { ...verdict, why: EDITED };
+  // (an edited review is named where none counts, or where one names a commit that stands for the head and none that
+  // counts does, so that a second round's edited review is not given the head's mend: #2291)
+  const forThis = (comment) => named(comment.body).some((at) => chain === undefined || chain.has(at));
+  if (edited && !verdict.done && (all.length === 0 || (!all.some(forThis) && theirs.some((comment) => !all.includes(comment) && forThis(comment))))) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
 }
