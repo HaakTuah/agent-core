@@ -2,7 +2,7 @@
 // backslash or a control character (a byte beyond ASCII as three octal digits, unless core.quotePath=false keeps it
 // plain), and ended by a tab where it holds a space. Its quotes and escapes undone, so the name is the file's own.
 // (scripts/strength.mjs, general.mjs and model-check.mjs read it here; scripts/tool-hooks.mjs holds a like function of its
-// own, as a hook that runs by itself and imports nothing of the core's.)
+// own: .claude/settings.json runs the hook alone from a temporary folder, so it cannot import this file; #2313 joins them.)
 const ESCAPES = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r" };
 
 export function gitPath(text) {

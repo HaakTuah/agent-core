@@ -127,7 +127,9 @@ ok(JSON.stringify(added) === JSON.stringify([{ file: "x.md", line: 2, text: "one
   "the added lines are read with their files and lines, one moved from elsewhere left out but a blank one, a quoted name read whole", JSON.stringify(added));
 const escaped = addedOf(["diff --git a/q.md b/q.md", "+++ \"b/q\\\"x\\\\y.md\"", "@@ -0,0 +1 @@", "+new"].join("\n"));
 ok(JSON.stringify(escaped) === JSON.stringify([{ file: "q\"x\\y.md", line: 1, text: "new" }]), "a name git writes with escapes (a double quote, a backslash) is read as the file's own name (#2304)", JSON.stringify(escaped));
-const ps = partsOf([...added,{ file: "skipped/a.json", line: 1, text: "x" }, { file: "LICENSE", line: 1, text: "x" }, { file: "w.md", line: 1, text: "a".repeat(CHUNK * 2) }, { file: "w.md", line: 2, text: "b" }], check.skip);
+const binaryEscaped = addedOf(["diff --git a/q.png b/q.png", "Binary files a/q.png and \"b/q\\\"x.png\" differ"].join("\n"));
+ok(JSON.stringify(binaryEscaped) === JSON.stringify([{ file: "q\"x.png", line: 0, binary: true }]), "a binary file whose name git writes with escapes is named as the file's own", JSON.stringify(binaryEscaped));
+const ps = partsOf([...added, { file: "skipped/a.json", line: 1, text: "x" }, { file: "LICENSE", line: 1, text: "x" }, { file: "w.md", line: 1, text: "a".repeat(CHUNK * 2) }, { file: "w.md", line: 2, text: "b" }], check.skip);
 const asked = ps.filter(p => p.file === "w.md").flatMap(p => p.lines).map(l => l.slice(l.indexOf(": ") + 2)).join("");
 ok(ps.length === 5 && ps[0].lines.length === 2 && JSON.stringify(ps[0].spans) === "[[2,2],[10,10]]" && !ps.some(p => p.file === "LICENSE" || p.file.startsWith("skipped/")) && ps.every(p => p.lines.join("\n").length <= CHUNK) && asked === "a".repeat(CHUNK * 2) + "b",
   "blank lines and the paths a check skips are left out, each part holds one file within its size, and a long line is split across parts, none of it left unasked", JSON.stringify(ps.map(p => [p.file, p.lines.length])));
