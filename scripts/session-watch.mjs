@@ -1,21 +1,21 @@
 // The sessions past their marks (tasks/ways.md, "A session the core starts runs under the project's settings"; #2322):
 // run by the orchestrator and the adviser at each wake, in a project's clone, on the records the session tool gives of
-// the running sessions the core started that they can read, it names each that is past the point the project sets to condense at, past $40,
-// or waiting on a person (blocked: a permission prompt or a question) for over 30 minutes, with its link, so whoever
-// runs it acts on it: the adviser brings one waiting to the owner. The records are a JSON array in a file, each a
-// session as the cloud's tool gives it (`get_session`), bare or under `ccr`, or only the fields read, at the same
-// paths: `id`, `session_status`, `status_bucket`, `updated_at`, `external_metadata.context_usage.used_tokens`,
-// `external_metadata.autocompact_state.threshold` and `external_metadata.usage.cost_usd`. It reads no title and no
-// message and prints only ids, links, sizes, costs and times; a session archived, completed or failed is no longer
-// running and is passed over. The point is the project's (session-cost.mjs, setPoint), else the core's hand-over mark,
-// read for each session from where its own tool condenses (session-cost.mjs, markOf), as session-cost.mjs reads its own.
-// It reads only, posts nothing, and exits 0 where it could read: what to do with a session named stays its starter's.
-// Node's own modules only.
+// the running sessions the core started that they can read, it names each that has no repository attached, condenses
+// above the point the project sets, is past that point, past $40, or waiting on a person (blocked: a permission prompt
+// or a question) for over 30 minutes, with its link, so whoever runs it acts on it: the adviser brings one waiting to
+// the owner. The records are a JSON array in a file, each a session as the cloud's tool gives it (`get_session`), bare
+// or under `ccr`, or only the fields read, at the same paths: `id`, `session_status`, `status_bucket`, `updated_at`,
+// `session_context.sources`, `external_metadata.context_usage.used_tokens`, `external_metadata.autocompact_state.threshold`
+// and `external_metadata.usage.cost_usd`. It reads no title and no message and prints only ids, links, sizes, costs and
+// times; a session archived, completed or failed is no longer running and is passed over. The point is the project's
+// (session-cost.mjs, setPoint), else the core's hand-over mark, read for each session from where its own tool condenses
+// (session-cost.mjs, markOf), as session-cost.mjs reads its own. It reads only, posts nothing, and exits 0 where it
+// could read: what to do with a session named stays its starter's. Node's own modules only.
 //
 //   node core/scripts/session-watch.mjs --sessions <file>
 import path from "node:path";
-import { parseBounded } from "./guards.mjs";
-import { readOwn } from "./own-read.mjs";
+import { jsonWithin } from "./guards.mjs";
+import { named, readOwn } from "./own-read.mjs";
 import { markOf, setPoint } from "./session-cost.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
@@ -23,27 +23,30 @@ import { guardProcess } from "./revision.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
-export const COST = 40, WAITED = 30, SESSIONS_MAX = 1 << 20;
+// The marks; how large a file of records may be; and the largest count of tokens and cost read, any larger taken as
+// not given, so that no figure past what a session holds is printed.
+export const COST = 40, WAITED = 30, SESSIONS_MAX = 1 << 20, TOKENS_MAX = 100_000_000, COST_MAX = 1_000_000;
 const ID = /^session_[0-9A-Za-z]{1,64}$/u;
 const n = v => v.toLocaleString("en-US");
-const plain = text => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/gu, " ");
 
 // A state the tool gives in either form ("SESSION_STATUS_BUCKET_BLOCKED" or "blocked"), as its last word, lower case.
 const word = v => (typeof v === "string" ? v.split("_").at(-1).toLowerCase() : "");
-const count = v => (Number.isSafeInteger(v) && v >= 0 ? v : null);
-const money = v => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+const count = v => (Number.isSafeInteger(v) && v >= 0 && v <= TOKENS_MAX ? v : null);
+const money = v => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= COST_MAX ? v : null);
+// Whether the session has a repository attached: true or false where its sources are given, null where not.
+const attached = sources => (Array.isArray(sources) ? sources.some(x => typeof x?.git_repository?.url === "string" && x.git_repository.url !== "") : null);
 
-// The sessions `text` gives, each { id, running, blocked, at, used, threshold, cost }, or { problem } with its mend.
+// The sessions `text` gives, each { id, running, blocked, at, used, threshold, cost, repository }, or { problem } with
+// its mend, which names a record refused by its place alone, so that nothing of it is printed.
 export function readSessions(text) {
   const mend = ownMend`Mend: write the file as one JSON array of the running sessions the core started that the session tool gives (get_session), each its record or only the fields this script reads, no larger than ${SESSIONS_MAX} bytes`;
-  if (typeof text !== "string" || text.length > SESSIONS_MAX) return { problem: `the sessions given are no text, or past ${SESSIONS_MAX} bytes. ${mend}` };
-  let value;
-  try { value = parseBounded(text); } catch (e) { return { problem: `the sessions given cannot be read as JSON (${plain(e.message).slice(0, 200)}). ${mend}` }; }
+  const { value, problem } = jsonWithin(text, { bound: SESSIONS_MAX, what: "the sessions given", mend });
+  if (problem) return { problem };
   if (!Array.isArray(value)) return { problem: `the sessions given are no JSON array. ${mend}` };
   const out = [];
-  for (const item of value) {
+  for (const [i, item] of value.entries()) {
     const s = item?.ccr && typeof item.ccr === "object" ? item.ccr : item;
-    if (!s || typeof s !== "object" || !ID.test(s.id ?? "")) return { problem: `a session given has no id of the form session_ and letters or digits: ${JSON.stringify(plain(s?.id ?? "(none)")).slice(0, 80)}. ${mend}` };
+    if (!s || typeof s !== "object" || typeof s.id !== "string" || !ID.test(s.id)) return { problem: `record ${i + 1} of the sessions given has no id of the form session_ and at most 64 letters or digits. ${mend}` };
     out.push(sessionOf(s));
   }
   return out;
@@ -60,14 +63,16 @@ function sessionOf(s) {
     used: count(meta.context_usage?.used_tokens),
     threshold: count(meta.autocompact_state?.threshold),
     cost: money(meta.usage?.cost_usd),
+    repository: attached(s.session_context?.sources),
   };
 }
 
-// The sessions in the file at `file`, as readSessions() reads them, or { problem } where it cannot be read.
+// The sessions in the file at `file`, as readSessions() reads them, or { problem } where it cannot be read, naming the
+// file from the folder the script runs in.
 export function sessionsIn(file) {
   let text;
   try { text = readOwn(file, { root: path.dirname(file), bound: SESSIONS_MAX }); } catch {
-    return { problem: ownMend`--sessions needs a file after it that can be read, of at most ${SESSIONS_MAX} bytes: ${plain(file ?? "(none)")}. Mend: give the path of the file the sessions' records were written to` };
+    return { problem: ownMend`--sessions needs a file after it that can be read, of at most ${SESSIONS_MAX} bytes: ${JSON.stringify(named(file ?? "(none)", process.cwd()))}. Mend: give the path of the file the sessions' records were written to` };
   }
   return readSessions(text);
 }
@@ -80,17 +85,18 @@ export function watch(sessions, { now, point = 0 }) {
   let unread = 0;
   for (const s of sessions.filter(x => x.running)) {
     if (s.used === null || s.cost === null || (s.blocked && s.at === null)) unread++;
-    const past = [contextPast(s, point), costPast(s), waitPast(s, now)].filter(Boolean);
+    const past = [s.repository === false ? "no repository attached" : "", abovePoint(s, point), contextPast(s, point), costPast(s), waitPast(s, now)].filter(Boolean);
     if (past.length) named.push({ id: s.id, past });
   }
   return { named, unread };
 }
 
 // What a session is past, one mark each, or "".
+const abovePoint = (s, point) => (point && s.threshold !== null && s.threshold > point ? `it condenses at ${n(s.threshold)}, above the project's point of ${n(point)}` : "");
 function contextPast(s, point) {
   const limit = point || markOf(s.threshold ?? undefined);
   if (s.used === null || s.used <= limit) return "";
-  const its = s.threshold !== null && s.threshold !== limit ? `; it condenses at ${n(s.threshold)}` : "";
+  const its = !point && s.threshold !== null && s.threshold !== limit ? `; it condenses at ${n(s.threshold)}` : "";
   return `context ${n(s.used)} tokens, past ${point ? "the project's point" : "the core's hand-over mark"} of ${n(limit)}${its}`;
 }
 const costPast = s => (s.cost !== null && s.cost > COST ? `cost $${s.cost.toFixed(2)}, past $${COST}` : "");

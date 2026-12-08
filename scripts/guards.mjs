@@ -548,6 +548,14 @@ function jsonFaultAt(text) {
   return lo - 1;
 }
 
+/** The JSON value `text` gives, where it is text of at most `bound` characters: { value }, or { problem } saying what is
+ *  wrong with `what` (how the script names what it was given: "the sessions given"), its `mend` after it. The fault it
+ *  names is parseBounded's, which quotes nothing of the text. */
+export function jsonWithin(text, { bound, what, mend }) {
+  if (typeof text !== "string" || text.length > bound) return { problem: `${what} are no text, or past ${bound} bytes. ${mend}` };
+  try { return { value: parseBounded(text) }; } catch (e) { return { problem: `${what} cannot be read as JSON (${asText(e.message).slice(0, 200)}). ${mend}` }; }
+}
+
 /** JSON's text parsed, as JSON.parse parses it, and refused, as text that is no JSON is, where it nests deeper than
  *  DEEPEST: what reads it after, by recursion or by printing it, then never runs out of stack. A text that is no JSON
  *  throws parseFault's form, never V8's own message, which quotes the text. */

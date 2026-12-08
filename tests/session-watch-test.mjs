@@ -26,8 +26,13 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
 // Each mark, at and past it.
 {
   const w = named([record("session_A1", { used: POINT }), record("session_B2", { used: POINT + 1, threshold: 784_000 })]);
-  ok(w.named.length === 1 && w.named[0].id === "session_B2" && /past the project's point of 200,000; it condenses at 784,000/.test(w.named[0].past[0]),
-    "a session past the project's point is named, with the point its own tool condenses at where that differs; one at the point is not", JSON.stringify(w));
+  ok(w.named.length === 1 && w.named[0].id === "session_B2" && /^context 200,001 tokens, past the project's point of 200,000$/.test(w.named[0].past[1])
+    && w.named[0].past[0] === "it condenses at 784,000, above the project's point of 200,000",
+    "a session past the project's point is named, and one whose own tool condenses above it; one at the point is not", JSON.stringify(w));
+  const above = named([record("session_B3", { used: 1, threshold: 784_000 }), record("session_B4", { used: 1, threshold: 150_000 })]);
+  ok(above.named.length === 1 && above.named[0].id === "session_B3" && above.named[0].past.length === 1
+    && named([record("session_B5", { used: 1, threshold: 784_000 })], { point: 0 }).named.length === 0,
+    "a session that condenses above the project's point is named before it reaches it; one that condenses below it, or any where the project sets no point, is not", JSON.stringify(above));
   const c = named([record("session_C3", { cost: COST }), record("session_D4", { cost: COST + 0.01 })]);
   ok(c.named.length === 1 && c.named[0].id === "session_D4" && /\$40\.01, past \$40/.test(c.named[0].past[0]), "a session past $40 is named; one at $40 is not", JSON.stringify(c));
   const b = named([record("session_E5", { bucket: "SESSION_STATUS_BUCKET_BLOCKED", at: ago(WAITED) }), record("session_F6", { bucket: "blocked", at: ago(WAITED + 1) }),
@@ -43,6 +48,15 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
     "where the project sets no point, each session's hand-over mark is read from where its own tool condenses, as session-cost.mjs reads it, the core's mark where it gives none; one at its mark is not named", JSON.stringify(mark));
 }
 
+// A session with no repository attached is named; one whose sources were not given is not.
+{
+  const sources = list => ({ session_context: { sources: list } });
+  const w = named([{ ...record("session_R1"), ...sources([]) }, { ...record("session_R2"), ...sources([{ git_repository: { url: "https://github.com/example/project" } }]) },
+    { ...record("session_R3"), ...sources([{ other: 1 }, { git_repository: { url: "" } }, { git_repository: { url: ["x"] } }]) }, record("session_R4"), { ...record("session_R5"), session_context: { sources: "x" } }]);
+  ok(w.named.map(s => s.id).join() === "session_R1,session_R3" && w.named.every(s => s.past[0] === "no repository attached"),
+    "a session whose sources hold no repository is named, as no repository attached; one with a repository, or whose sources were not given, is not", JSON.stringify(w));
+}
+
 // Only running sessions, and those whose figures were not given.
 {
   const big = { used: 900_000, cost: 99 };
@@ -53,6 +67,8 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
   ok(bare.unread === 2 && bare.named.length === 1 && bare.named[0].id === "session_O6", "a record under `ccr` is read; one without its context, cost or, blocked, its time counts as not read against every mark", JSON.stringify(bare));
   const odd = named([record("session_Q8", { used: -1, cost: "41", at: "yesterday", bucket: "blocked" })]);
   ok(odd.named.length === 0 && odd.unread === 1, "figures in no form read (a negative count, a cost as text, a time that is none) are taken as not given", JSON.stringify(odd));
+  const huge = named([record("session_Q9", { used: 2 ** 53 - 1, threshold: 2 ** 53 - 1, cost: 1e308 }), record("session_Q0", { used: 100_000_001, cost: 1_000_001 })]);
+  ok(huge.named.length === 0 && huge.unread === 2, "a count or cost past what a session holds (2^53 - 1 tokens, $1e308) is taken as not given, so never printed", JSON.stringify(huge));
 }
 
 // The printed lines: ids, links, figures; no title.
@@ -65,10 +81,15 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
 }
 
 // Records in no form read are refused, saying the mend.
-for (const bad of ["", "{", "{}", JSON.stringify([{ id: "abc" }]), JSON.stringify([{ id: "session_x y" }]), JSON.stringify([null]), JSON.stringify([{ id: "session_\u001b[31m" }]), "x".repeat((1 << 20) + 1)]) {
+const HOSTILE = ["session_\u001b[31m", "session_<b>", "session_../../x", "session_A\u202eB", "session_\u2028x", "session_" + "A".repeat(65)];
+for (const bad of ["", "{", "{}", JSON.stringify([{ id: "abc" }]), JSON.stringify([{ id: "session_x y" }]), JSON.stringify([null]), JSON.stringify([{ id: ["session_A1"] }]),
+  JSON.stringify([{ id: { toString: "session_A1" } }]), ...HOSTILE.map(id => JSON.stringify([record("session_OK1"), { id }])), "x".repeat((1 << 20) + 1)]) {
   const r = readSessions(bad);
-  ok(r.problem && mended(`FAIL: ${r.problem}`) && !/\u001b/.test(r.problem), `records in no form read are refused, saying the mend: ${JSON.stringify(bad).slice(0, 40)}`, r.problem);
+  ok(r.problem && mended(`FAIL: ${r.problem}`) && !/[\u0000-\u001f\u007f\u2028\u202e<]|\.\.\//u.test(r.problem) && !r.problem.includes("session_OK1"),
+    `records in no form read are refused, saying the mend and naming nothing of what was given: ${JSON.stringify(bad).slice(0, 40)}`, r.problem);
 }
+const second = readSessions(JSON.stringify([record("session_OK1"), { id: "session_<b>" }]));
+ok(/^record 2 of the sessions given has no id/.test(second.problem), "a record refused is named by its place alone", second.problem);
 const missing = sessionsIn(fileURLToPath(new URL("./no-such-sessions.json", import.meta.url)));
 ok(missing.problem && mended(`FAIL: ${missing.problem}`) && sessionsIn(fileURLToPath(new URL(".", import.meta.url))).problem, "a file that cannot be read, or a folder, is refused, saying the mend", missing.problem);
 
@@ -82,7 +103,8 @@ ok(missing.problem && mended(`FAIL: ${missing.problem}`) && sessionsIn(fileURLTo
   ok(mark.lines?.join("\n") === "session_V4 (https://claude.ai/code/session_V4): context 250,000 tokens, past the core's hand-over mark of 180,000; it condenses at 200,000.",
     "given a file, it names each session past a mark, against the core's mark where the project sets no point", JSON.stringify(mark));
   const set = run(["--sessions", file], { now: NOW, set: 160_000 });
-  ok(set.lines?.length === 2 && set.lines.every(l => /past the project's point of 160,000; it condenses at 200,000/.test(l)), "against the point the project sets where it sets one", JSON.stringify(set));
+  ok(set.lines?.length === 2 && set.lines.every(l => /: it condenses at 200,000, above the project's point of 160,000; context [\d,]+ tokens, past the project's point of 160,000\.$/.test(l)),
+    "against the point the project sets where it sets one", JSON.stringify(set));
   for (const args of [[], ["--sessions"], ["--sessions", file, "--more"], ["--other", file]]) {
     const r = run(args, { now: NOW });
     ok(r.problem && mended(`FAIL: ${r.problem}`), `arguments in no form read are refused, saying the mend: ${JSON.stringify(args).replace(dir, "<dir>")}`, r.problem);
@@ -90,6 +112,8 @@ ok(missing.problem && mended(`FAIL: ${missing.problem}`) && sessionsIn(fileURLTo
   fs.writeFileSync(file, "[1]");
   const bad = run(["--sessions", file], { now: NOW });
   ok(bad.problem && mended(`FAIL: ${bad.problem}`), "a file of records in no form read is refused, saying the mend", bad.problem);
+  const gone = run(["--sessions", path.join(dir, "none.json")], { now: NOW });
+  ok(gone.problem && !gone.problem.includes(dir), "a file that cannot be read is named from the folder the script runs in, never by its whole path out of it", gone.problem);
 }
 
 console.log(`\n${count - failed} of ${count} passed`);
