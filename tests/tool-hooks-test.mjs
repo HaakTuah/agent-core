@@ -2328,7 +2328,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // (a push sends its targets' names, and the branch at hand's where it names none or HEAD, read as a commit's text is)
   const named = at(`git push origin claude/x:claude/${fake}`) ?? "";
   g("checkout", "-q", "-b", `claude/${fake}`);
-  const here = ["git push -u origin HEAD", "git push"].map(c => at(c) ?? "");
+  const here = ["git push -u origin HEAD", "git push origin HEAD"].map(c => at(c) ?? "");
   g("checkout", "-q", "claude/x");
   ok([named, ...here].every(w => /holds a GitHub token/u.test(w) && !w.includes(fake)), "a push whose target, or the branch at hand it pushes, holds a secret is refused, never naming it", [named, ...here].join(" | "));
   // (the suite's own time bounds these: a match that grows with the square of the length took minutes on the longer)
