@@ -24,12 +24,12 @@ Each wave-2 build of this run: `claude -p` on Opus at high, `--max-budget-usd 40
 | A-line-663 | 23:17:05Z | 23:48:07Z | 0 (success) | $3.52 | 1 | 11f +56/-16 | 0 | 8cf80ac1 |
 | C-line-663 | 23:17:10Z | 23:27:32Z | 0 (success) | $2.72 | 1 | 9f +44/-8 | 0 | 5142c76d |
 | C-line-679 | 23:17:15Z | 00:45:03Z | 0 (success) | $6.40 | 4 | 7f +65/-5 | 118 | 5cd42afd |
-| D-line-679 | 23:17:20Z | 00:00:43Z | 0 (success) | $4.13 | 1 | 4f +52/-4 | 57 | 798b6829 |
+| D-line-679 | 23:17:20Z | 00:00:43Z | 0 (success) | $4.13 | 1 | 4f +52/-4 | 96 | 798b6829 |
 | A-line-707 | 23:17:25Z | 23:50:14Z | 0 (success) | $5.54 | 1 | 9f +289/-6 | 6 | 8b3d2a58 |
 | B-line-707 | 23:17:30Z | 23:50:27Z | 0 (success) | $10.18 | 2 | 11f +355/-11 | 0 | 124ecc13 |
 | C-line-707 | 23:48:09Z | 00:15:44Z | 0 (success) | $6.92 | 1 | 11f +346/-5 | 8 | e44e56a6 |
 | D-line-707 | 23:50:29Z | 00:44:15Z | 0 (success) | $6.82 | 2 | 9f +374/-7 | 11 | 066960ff |
-| B-line-739 | 02:33:36Z | 02:48:16Z | 0 (success) | $3.61 | 2 | 12f +121/-0 | 0 | f5aad52f |
+| B-line-739 | 02:33:36Z | 02:48:16Z | 0 (success) | $3.61 | 2 | 12f +121/-0 | 33 | f5aad52f |
 | C-line-739 | 02:33:56Z | 02:49:16Z | 0 (success) | $5.06 | 2 | 13f +136/-0 | 148 | 8b496649 |
 | D-line-739 | 02:38:16Z | 03:11:29Z | 0 (success) | $3.47 | 1 | 12f +121/-0 | 109 | 3fec1338 |
 | A-line-1064 | 23:55:35Z | 00:40:20Z | 0 (success) | $6.84 | 1 | 18f +300/-261 | 0 | 463a3f6e |
@@ -68,7 +68,7 @@ Each line judged once all four of its builds had exited, by one fresh judge on t
 | 1431 | U=C V=D W=A X=B | B(1) C(2) D(3) A(4) | B | $0.74 | C:-/many/5 D:-/many/4 A:-/few/6 B:merged/many/4 |
 | 1625 | U=A V=B W=C X=D | C(1) B(2) D(3) A(4) | C | $0.30 | A:-/few/6 B:-/many/5 C:merged/many/6 D:-/few/5 |
 
-## Measure 3: the winners' reviews
+## Measure 3: the reviews per build
 
 Round 1 on a full tree (`read-tree` and `checkout-index`); a fix round where anything blocks, adding commits only, `refs/judged/<line>-<setup>` set first; round 2 over the fix round's lines. Counts are code/security/design findings marked blocking. A wave-1 winner's round 1 here is a fresh one, its first round's text being lost with the first runner's container; it stands apart from the counts in `wave1-state.md`. A fix round resumes the build's session where this run made the build, and runs in a fresh session given the brief and the review where the build was stored from before.
 
@@ -90,9 +90,36 @@ Round 1 on a full tree (`read-tree` and `checkout-index`); a fix round where any
 | 1283 | D | 1/0/0 | 1.19 | 4.23 (1, resumed) | 0/0/0 | 0.92 |  |
 | 650 | B | 4/1/3 | 1.87 | 10.60 (4, fresh) | 2/1/1 | 2.64 |  |
 | 739 | C | 2/0/0 | 1.66 | 9.04 (2, resumed) | 3/0/2 | 1.05 |  |
+| 1431 | C | 0/0/0 | 1.39 | - | - | 0.00 |  |
+| 1431 | D | 0/0/0 | 1.73 | - | - | 0.00 |  |
+| 1161 | A | 1/0/0 | 1.17 | 5.26 (1, resumed) | 0/0/0 | 0.58 |  |
+| 1625 | A | 0/0/0 | 0.91 | - | - | 0.00 |  |
+| 1431 | A | 0/0/0 | 2.16 | - | - | 0.00 |  |
+| 707 | D | 3/0/1 | 1.73 | 11.72 (1, resumed) | 1/0/0 | 1.44 |  |
+| 1161 | D | 0/0/0 | 0.87 | - | - | 0.00 |  |
+| 679 | A | 2/0/1 | 0.89 | 1.31 (1, fresh) | 3/0/3 | 0.47 |  |
+| 679 | D | 5/1/3 | 1.67 | 8.55 (1, resumed) | 4/1/3 | 1.66 |  |
+| 1064 | B | 0/0/1 | 2.24 | 7.52 (1, resumed) | 2/0/1 | 0.78 |  |
+| 1161 | C | 0/2/0 | 1.48 | 4.65 (1, resumed) | 0/0/0 | 0.90 |  |
+| 1625 | D | 0/0/0 | 1.00 | - | - | 0.00 |  |
+| 1283 | C | 2/0/0 | 1.48 | 0.83 (1, fresh) | 1/0/0 | 1.17 |  |
+| 663 | C | 1/0/1 | 1.68 | 6.28 (1, resumed) | 1/0/1 | 1.50 |  |
+| 1625 | B | 0/0/0 | 0.72 | - | - | 0.00 |  |
+| 707 | A | 1/0/1 | 1.23 | 8.62 (1, resumed) | 2/0/1 | 0.93 |  |
+| 707 | C | 2/1/2 | 2.43 | 11.21 (1, resumed) | 2/0/0 | 1.54 |  |
+| 1283 | A | 1/0/1 | 1.63 | 1.36 (1, fresh) | 0/0/0 | 1.05 |  |
+| 1064 | A | 0/0/0 | 1.76 | - | - | 0.00 |  |
+| 1283 | B | 0/0/1 | 1.11 | 0.59 (1, fresh) | 1/0/1 | 0.78 |  |
+| 679 | B | 5/2/4 | 1.48 | 2.05 (1, fresh) | 1/0/1 | 1.07 |  |
+| 739 | B | 2/0/4 | 1.81 | 6.46 (1, resumed) | 2/0/1 | 1.13 |  |
+| 663 | B | 2/1/1 | 1.27 | 3.78 (2, fresh) | 2/1/0 | 1.22 |  |
+| 739 | D | 2/0/3 | 1.75 | 5.47 (1, resumed) | 1/0/1 | 1.09 |  |
+| 1064 | C | 2/0/1 | 2.62 | 19.92 (1, resumed) | 4/0/3 | 0.94 |  |
+| 663 | D | 0/2/1 | 1.57 | 3.84 (1, fresh) | 1/0/1 | 1.70 |  |
+| 739 | A | 1/0/0 | 1.53 | 0.67 (1, fresh) | 0/0/0 | 0.71 |  |
 | 1758 | D | (wave 1: 2/1/1) | | | | | r2 not run: head tree not remade from GitHub (22ec55cd against cd73749a) |
 
-Measure 3 for builds that did not win runs only if the owner asks.
+Measure 3 for wave 2's 27 builds that did not win ran from 09:14Z on 8 December on the owner's yes (the adviser's log, #699 comment 7512005306, read by the orchestrator), each the same way, its fix round stored as `<line>-<setup>.fix-w2.patch`; a build with nothing blocking in round 1 has no fix round. Wave 1's builds that did not win were not reviewed again.
 
 ## Measure 6: the staged cases
 
@@ -131,7 +158,7 @@ Cost by setup (every run, reruns and void runs included): A $83.90, B $52.78, C 
 ## Where step 10 stands (8 December, about 06:35Z)
 
 - **Done and on GitHub through the receiver:** wave 2's 31 builds (28 here, 3 by the first wave-2 runner), each a patch on `trial/692-wave1-builds` with its `SUMS` row, every sum checked again here against the branch; the nine lines judged (663, 679, 707, 1064, 1161, 1431, 1625, 739, and 1283 with its D); the winners' second reviews, wave 1's and wave 2's, each fix round stored apart as `<line>-<setup>.fix-w2.patch`; and measure 6, the staged cases, every case in every setup, with the reruns and the noise's second run in A.
-- **Not run:** D-1758's second review (its head tree could not be remade from GitHub; it stands at round 1); measure 3 for the builds that did not win (only if the owner asks).
+- **Not run:** D-1758's second review (its head tree could not be remade from GitHub; it stands at round 1). Measure 3 now covers every wave-2 build.
 - **Held, for the orchestrator:** the counting run of the decision rule. `replay.mjs --read --results` reads each build's session records (measures 7 and 9) and the review files in each copy (`reviews/*.md`, measure 3's blocking findings, the rule's first test). Wave 1's records and review files were lost with the first runner's container; only their figures stand in `wave1-state.md`. Wave 2's builds that did not win have no reviews, as measure 3 runs for winners alone unless the owner asks. So the run as the tools make it would read neither wave 1's costs nor most lines' blocking findings, and would come out as too few to tell for want of data, not of lines. The records of this run's builds, fix rounds, reviews, judges and staged cases stand in this runner's container (`/tmp/trial/logs`), and can be sent where the orchestrator says.
 
 ## Spend
@@ -139,10 +166,10 @@ Cost by setup (every run, reruns and void runs included): A $83.90, B $52.78, C 
 - Booked before wave 2: $720.66 (phase B to 12:03Z on 6 December).
 - wave2: $127.90 (the three stored before this run included: $8.89)
 - judge: $4.72
-- review: $41.43
-- fix: $92.11
+- review: $103.41
+- fix: $202.22
 - staged: $218.75
 - cut at the first restart: $15.86
 - cut at the second restart: $29.85
-- **Booked in all: $1251.28**, against the stop at $1,700; no build starts once booked spend passes $1,380. Not booked: the window 19:30Z to 20:01Z (unknown), and runs still going.
+- **Booked in all: $1423.37**, against the stop at $1,700; no build starts once booked spend passes $1,380. Not booked: the window 19:30Z to 20:01Z (unknown), and runs still going.
 
