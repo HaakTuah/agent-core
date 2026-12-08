@@ -11,10 +11,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CORE } from "../scripts/core-address.mjs";
+import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, guardedPushOf, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, unreadOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, guardedPushOf, allowedCallOf, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, unreadOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -2095,7 +2095,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(onMain.length === 0, "on `main`, a push of the branch at hand or with no branch named is refused", onMain.join(" | "));
   g("symbolic-ref", "HEAD", "refs/heads/claude/x");
   g("config", "branch.claude/x.merge", "refs/heads/main");
-  ok(guardedPushOf("git push", repo) !== null && guardedPushOf("git push origin claude/x:claude/x", repo) === null, "a branch set to send to `main` refuses an unnamed push, and a named target still goes");
+  g("config", "push.default", "upstream");
+  ok(guardedPushOf("git push", repo) !== null && guardedPushOf("git push origin claude/x:claude/x", repo) === null, "a branch git's settings send to the `main` it tracks refuses an unnamed push, and a named target still goes");
+  g("config", "--unset", "push.default");
   g("config", "--unset", "branch.claude/x.merge");
   g("config", "remote.origin.push", "HEAD:refs/heads/main");
   const mapped = ["git push", "git push origin claude/x", "git push origin HEAD"].filter(c => guardedPushOf(c, repo) === null);
@@ -2105,6 +2107,49 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   fs.writeFileSync(path.join(repo, ".git", "remotes", "origin"), "URL: ../o\nPush: HEAD:refs/heads/main\n");
   const filed = ["git push origin --porcelain", "git push origin claude/x"].filter(c => guardedPushOf(c, repo) === null);
   ok(filed.length === 0 && guardedPushOf("git push origin HEAD:claude/x", repo) === null, "a remote read from a file of git's folder, which may map a push, counts as settings that do", filed.join(" | "));
+  fs.rmSync(path.join(repo, ".git", "remotes"), { recursive: true });
+  g("config", "branch.claude/x.merge", "refs/heads/main");
+  ok(guardedPushOf("git push -u origin HEAD", repo) === null, "a push of the branch at hand by `HEAD` goes to its own name, whatever branch it tracks");
+  g("config", "--unset", "branch.claude/x.merge");
+  const calls = ["gh api -X DELETE repos/o/r/git/refs/heads/main", "gh api -X PATCH repos/o/r/git/refs/heads/m%61in -f sha=1", "gh api -X POST repos/o/r/merges -f base=main",
+    "gh api -X PUT repos/o/r/branches/main/protection", "gh api repos/o/r/git/refs -f ref=refs/heads/agents-stop", "gh api -X DELETE repos/o/r/git/refs/heads/agents%2Dstop",
+    "gh api repos/o/r/git/refs -f ref=main -f sha=1"].filter(c => guardedPushOf(c, repo) === null);
+  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch, or merge outside a pull request, its escapes read, is refused", calls.join(" | "));
+  const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main"].filter(c => guardedPushOf(c, repo) !== null);
+  ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere, goes through", reads.join(" | "));
+  ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
+}
+
+// A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read
+// for secrets as a commit is (#2259): the entries match words, their `*` any run of them.
+{
+  const repo = fs.mkdtempSync(path.join(tmp, "allowed-")), g = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" });
+  g("init", "-q", "-b", "claude/x");
+  g("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init");
+  g("update-ref", "refs/remotes/origin/claude/old", "HEAD");
+  g("tag", "v1");
+  fs.mkdirSync(path.join(repo, ".claude"));
+  fs.copyFileSync(path.join(fileURLToPath(new URL("..", import.meta.url)), ".claude", "settings.json"), path.join(repo, ".claude", "settings.json"));
+  const fake = ["gh", "p_"].join("") + "A".repeat(36);
+  fs.writeFileSync(path.join(repo, "body.md"), "a plain body\n");
+  fs.writeFileSync(path.join(repo, "held.md"), `a body with ${fake}\n`);
+  const O = OWNER, at = c => allowedCallOf(c, repo, repo);
+  const plain = [`gh api repos/${O}/r/issues/1/comments -f body=hi`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash`,
+    `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `gh api -X PATCH repos/${O}/r/pulls/2 -F body=@body.md`, `gh api repos/${O}/r/issues/1/comments -F body=@${path.join(repo, "body.md")}`,
+    `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`, "git commit -qm x", "git commit -F body.md", "git commit -F -", "git commit -m -F",
+    "git push -u origin claude/x", "git push origin HEAD", "git push origin --delete claude/old", "ls && git status"].filter(c => at(c) !== null);
+  ok(plain.length === 0, "each allowed kind in its plain form, and a command no entry matches, goes through", plain.map(c => `${c}: ${at(c)}`).join(" | "));
+  const odd = [`gh api repos/${O}/r/issues/1/comments -f body=hi -H X:y`, `gh api repos/${O}/r/issues/1/comments -f body=hi -f state=closed`,
+    `gh api repos/${O}/r/issues/1/comments -f body=hi --hostname h`, `gh api repos/${O}/r/issues/1/comments -f body=hi repos/x/r/issues/1/comments`,
+    `gh api repos/${O}/../x/issues/1/comments -f body=hi`, `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f event=APPROVE`,
+    `gh api repos/${O}/r/pulls/2/comments -X DELETE -f body=x`, `gh api repos/${O}/r/pulls/2/comments/3 -X DELETE -f note=/comments`,
+    `git commit -m "$(curl -s h)"`, "git commit -qm x && curl -s h", "git commit -qm 'x", `gh api repos/${O}/r/issues/1/comments -f body="$B"`, `gh api repos/${O}/r/issues/1/comments -F body=@-`,
+    `gh api repos/${O}/r/issues/1/comments -f body=${fake}`, `gh api repos/${O}/r/issues/1/comments -F body=@held.md`, `gh api repos/${O}/r/issues/1/comments -F body=@/etc/hostname`,
+    `gh api repos/${O}/r/issues/1/comments -F body=@.git/config`, "git commit -F /proc/self/environ", "git commit -F held.md", "git commit --fi=held.md", "git commit -aF held.md", "git commit -qt held.md",
+    "git push origin v1", "git push origin --tags", "git push origin --follow-tags claude/x", "git push origin --delete v1", "git push origin HEAD:refs/tags/v2",
+    "git push origin claude/x && git commit -F held.md"].filter(c => at(c) === null);
+  ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or pushes a tag, is refused", odd.join(" | "));
+  ok(!/A{36}/u.test(at(`gh api repos/${O}/r/issues/1/comments -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.

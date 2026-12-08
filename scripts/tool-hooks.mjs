@@ -23,7 +23,9 @@
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
 //   A push the hook can read that may write or delete `main` or `agents-stop`, however it is spelled, or whose target
-//   it cannot tell, is refused too (#2259; guardedPushOf).
+//   it cannot tell, is refused too, and so is a call to the host that may write either or merge outside a pull
+//   request (#2259; guardedPushOf); a step an entry of the project's allowed calls matches runs only in its kind's
+//   plain form, a file it sends read as a commit is (allowedCallOf).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -1125,20 +1127,25 @@ function pushSetup(at) {
   // (a remote git reads from a file of its folder's `remotes` or `branches`, outside its settings, may map a push too)
   const dir = git(["rev-parse", "--git-common-dir"]), base = path.resolve(at, dir.stdout.trim());
   const filed = dir.status !== 0 || ["remotes", "branches"].some(d => { try { return fs.readdirSync(path.join(base, d)).length > 0; } catch (e) { return e.code !== "ENOENT"; } });
+  // (under `simple` or `current`, git's default among them, a push by `HEAD` or by no name goes to the branch's own
+  // name, whatever branch it tracks)
   const maps = filed || lines.some(([key, value]) => /^remote\..*\.(?:push|mirror)$/iu.test(key) || (/^push\.default$/iu.test(key) && !/^(?:simple|current)$/iu.test(value ?? "")));
-  // (the branch at hand tracking a guarded one leaves untold where a push of it by `HEAD`, or by no name, goes)
-  const tracks = branch !== null && lines.some(([key, value]) => key.toLowerCase() === `branch.${branch.toLowerCase()}.merge` && guardedRef(value ?? ""));
-  return { branch: tracks ? null : branch, maps };
+  return { branch, maps };
 }
 // (the refusal of a push the hook can read that may write or delete a guarded branch, or whose target it cannot tell;
 // `at` is the shell's folder, where an unnamed push's branch and git's settings are read)
+const UNREAD_PUSH = "Not run: the hook could not read the command to its end, so a push or a call to the host in it could write or delete `main` or `agents-stop` unread (floor rule 12). Run it in shorter commands, with literal words.";
+// (the command's scan, or a fault's mark where the scanner fails, which each guard reads as a command not read)
+const scanned = text => { try { return scanOf(text); } catch { return { cmds: [], unsure: "a fault" }; } };
 export function guardedPushOf(text, at) {
-  let st;
-  try { st = scanOf(text); } catch { return null; }
+  const st = scanned(text);
+  if (st.unsure !== null && /\b(?:push|send-pack|api)\b/u.test(text)) return UNREAD_PUSH;
   const { moved, switched } = pushStepsOf(st.cmds);
   for (const cmd of st.cmds) {
     const { words } = cmd, p = programOf(words);
-    if (p.at < 0 || progName(words[p.at].lit) !== "git") continue;
+    if (!(p.at >= 0)) continue;
+    if (GH(words[p.at].lit ?? "") && words[p.at + 1]?.lit === "api" && guardedCall(apiOf(words.slice(p.at + 2)))) return GUARDED_CALL;
+    if (progName(words[p.at].lit) !== "git") continue;
     const g = gitOf(words, p.at);
     if (!PUSHES.has(g.sub)) continue;
     const away = moved || words.slice(p.at + 1, g.from).some(w => /^(?:-C|--git-dir|--work-tree)(?:=|$)/u.test(w.lit ?? ""));
@@ -1206,6 +1213,175 @@ function refspecWhy(spec, setupNow) {
   const name = /^(?:HEAD|@)$/u.test(src) ? s.branch : src;
   return name === null || guardedRef(name) ? `of \`${spec}\`, from a branch that is guarded or that the hook cannot tell` : null;
 }
+// (a gh api call that writes a guarded branch or its protection, the stop switch or a ref by its name, or merges
+// outside a pull request, its route read as the host reads it, its escapes decoded)
+const GUARDED_CALL = "Not run: the command holds a call to the host that may write or delete `main` or `agents-stop`, or merge outside a pull request, and no session does (floor rule 12; tools/claude-auto-mode.md, \"The repository's settings allow the routine host calls\").";
+const GUARDED_ROUTE = /(?:^|\/)(?:(?:git\/refs?\/heads|branches)\/(?:main|agents-stop)|merges)(?:\/|$)/iu;
+const percentOf = x => { try { return decodeURIComponent(x); } catch { return x; } };
+const guardedCall = call => callWrites(call) && (call.routes.some(r => GUARDED_ROUTE.test(routeOf(r)) || /agents-stop/iu.test(routeOf(r)))
+  || call.fields.some(f => /agents-stop/iu.test(percentOf(f)) || /^ref=(?:refs\/heads\/)?main$/iu.test(percentOf(f))));
+
+// The allowed calls (#2259): an entry under `permissions.allow` matches a command's words, its `*` any run of
+// characters, blanks among them, so a call that carries more than its kind can match one. A step of a command that an
+// entry of the project's settings matches, read from its program on and as a whole, runs past the classifier only
+// in its kind's plain form (formWhy); in any other it is refused, saying so, and written plainly it runs.
+const ALLOWED = "Not run: an entry the repository's settings allow (#2259) matches the command, which would run it without auto mode's classifier, and it holds a step";
+const entryRegex = body => new RegExp(`^${body.replace(/:\*$| \*$/u, "\u0001").split("*").map(s => s.replace(/[.+?^${}()|[\]\\]/gu, "\\$&")).join("[^]*").replace("\u0001", "(?: [^]*)?")}$`, "u");
+function allowedOf(root) {
+  let entries;
+  try { entries = JSON.parse(fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8")).permissions?.allow; } catch { return null; }
+  const bodies = (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
+  return bodies.length ? { forms: bodies.map(entryRegex), owners: new Set(bodies.flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? [])) } : null;
+}
+export function allowedCallOf(text, at, root) {
+  const allowed = allowedOf(root);
+  if (allowed === null) return null;
+  const matches = t => allowed.forms.some(f => f.test(t)), whole = matches(text.trim());
+  const st = scanned(text);
+  const steps = st.cmds.map(({ words }) => { const p = programOf(words); return words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit); });
+  const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
+  if (st.unsure !== null && (whole || steps.some(matched))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
+  for (const lits of steps) {
+    const why = whole || matched(lits) ? stepWhy(lits, whole && steps.length > 1 && !matched(lits), at, root, allowed.owners) : null;
+    if (why) return why;
+  }
+  return null;
+}
+// (one step an entry matches, or that stands in a command an entry matches whole, `alone` where it matches none itself)
+function stepWhy(lits, alone, at, root, owners) {
+  if (lits.some(l => l === null)) return `${ALLOWED} with words the shell builds. Write it with literal words.`;
+  if (alone && !/^(?:gh|git)$/u.test(lits[0] ?? "")) return `${ALLOWED} \`${lits[0]}\`, which no entry allows, in a command an entry matches whole. Run it in a command of its own.`;
+  const why = formWhy(lits, at, root, owners);
+  return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
+}
+// (why a step a matching entry would pass is not its kind's plain form, or null where it is, or is no host call,
+// commit or push, which the tool reads apart from the rest of a command)
+function formWhy(lits, at, root, owners) {
+  if (lits[0] === "gh" && lits[1] === "api") return apiFormWhy(lits.slice(2), at, root, owners);
+  if (lits[0] === "git" && lits[1] === "commit") return commitFormWhy(lits.slice(2), at, root);
+  if (lits[0] === "git" && lits[1] === "push") return pushFormWhy(lits.slice(2), at);
+  return /^(?:gh|git)$/u.test(progName(lits[0] ?? "")) ? `\`${lits.slice(0, 2).join(" ")}\` that is no plain host call, commit or push` : null;
+}
+// (each kind of host call an entry allows: its route past `repos/<owner>/<repository>/`, its method, the fields it
+// may take and those it must; a call that only reads, with no method but GET and no field, is any route's)
+const REVIEW_KEYS = ["path", "line", "side", "start_line", "start_side", "body"].map(k => `comments[][${k}]`);
+const API_KINDS = [
+  [/^issues\/\d+\/comments$/u, "POST", ["body"], ["body"]],
+  [/^pulls\/\d+\/reviews$/u, "POST", ["event", "body", "commit_id", ...REVIEW_KEYS], ["event"]],
+  [/^pulls\/\d+\/comments$/u, "POST", ["body", "commit_id", "path", "line", "side", "start_line", "start_side", "subject_type", "in_reply_to"], ["body"]],
+  [/^pulls\/\d+\/comments\/\d+\/replies$/u, "POST", ["body"], ["body"]],
+  [/^(?:issues|pulls)\/\d+$/u, "PATCH", ["body", "title"], []],
+  [/^(?:issues|pulls)\/comments\/\d+$/u, "PATCH", ["body"], ["body"]],
+  [/^pulls\/\d+\/ccr\/auto_merge$/u, "PUT", ["merge_method"], []],
+];
+const API_PLAIN = /^(?:(-X|-f|-F|-q)|--(method|raw-field|field|jq)(?:=([^]*))?)$/u;
+function apiArgsOf(args) {
+  const call = { method: null, fields: [], routes: [] };
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k], m = API_PLAIN.exec(a);
+    if (a === "--paginate" || a === "--silent") continue;
+    if (!a.startsWith("-")) { call.routes.push(a); continue; }
+    if (!m) return { why: `with \`${a}\`, which no plain host call takes` };
+    const value = m[3] ?? args[++k], kind = m[1] ?? { method: "-X", "raw-field": "-f", field: "-F", jq: "-q" }[m[2]];
+    if (value === undefined) return { why: `with \`${a}\` given no value` };
+    if (kind === "-X") call.method = value.toUpperCase();
+    else if (kind !== "-q") call.fields.push({ typed: kind === "-F", key: value.split("=")[0], value: value.slice(value.indexOf("=") + 1), has: value.includes("=") });
+  }
+  return call;
+}
+function apiFormWhy(args, at, root, owners) {
+  const call = apiArgsOf(args);
+  if (call.why) return call.why;
+  const m = call.routes.length === 1 ? /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]) : null;
+  if (m === null || !owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
+  if ((call.method === null || call.method === "GET") && !call.fields.length) return null;
+  return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, at, root);
+}
+// (whether a call's method and fields are those of a kind an entry allows)
+function kindWhy(call, route) {
+  const kind = API_KINDS.find(([r]) => r.test(route)), method = call.method ?? "POST";
+  if (!kind || kind[1] !== method) return `a host call, \`${method} ${route}\`, of no kind an entry allows`;
+  const keys = call.fields.map(f => f.key), wrong = call.fields.find(f => !f.has || !kind[2].includes(f.key));
+  if (wrong) return `a host call given the field \`${wrong.key}\`, which its kind does not take`;
+  if (new Set(keys).size !== keys.length || kind[3].some(k => !keys.includes(k)) || (method === "PATCH" && !keys.length)) return "a host call whose fields are not its kind's";
+  const event = call.fields.find(f => f.key === "event");
+  return event && event.value !== "COMMENT" ? "a review that does more than comment" : null;
+}
+// (each field's text as heldWhy reads it, a body from a file as fileWhy does; any other typed field a number)
+function fieldsWhy(fields, at, root) {
+  for (const f of fields) {
+    const file = f.typed && f.key === "body" && f.value.startsWith("@");
+    const why = !f.typed ? heldWhy(f.value, "a field") : file ? fileWhy(f.value.slice(1), at, root, "its body") : /^\d+$/u.test(f.value) ? null : `a typed field, \`${f.key}\`, that is no number nor a body from a file`;
+    if (why) return why;
+  }
+  return null;
+}
+// (what a text sent to the host holds that may not be sent: a secret, or a personal term, never named)
+const heldWhy = (text, what) => { const kind = found(text, readTerms() ?? []); return kind ? `with ${what} that holds ${kind}` : null; };
+// (a file whose text a step sends: a plain file of at most 1 MB in the project or the temp folder, none of git's own
+// files, nor one reached through a link that leads elsewhere, its text read as heldWhy reads it; `-` is the input)
+function fileWhy(file, at, root, what) {
+  if (file === "-") return `with ${what} from its input, which the hook does not read`;
+  const where = d => { try { return fs.realpathSync(d); } catch { return null; } };
+  const real = where(path.resolve(at, file)), homes = [root, os.tmpdir()].map(where).filter(Boolean);
+  if (real === null) return `with ${what} from a file the hook cannot read`;
+  if (!homes.some(h => real.startsWith(h + path.sep)) || real.split(path.sep).includes(".git")) return `with ${what} from a file outside the project and the temp folder, or of git's own`;
+  const stat = fs.statSync(real);
+  if (!stat.isFile() || stat.size > 1024 * 1024) return `with ${what} from what is no plain file of at most 1 MB`;
+  return heldWhy(fs.readFileSync(real, "utf8"), what);
+}
+// (a commit's message, or its template, from a file: by `-F`, `--file`, `-t` or `--template`, joined or apart, run
+// together with other short options, a long one by any start of its name, read as fileWhy reads it)
+const COMMIT_VALUED = ["message", "author", "date", "cleanup", "fixup", "squash", "reuse-message", "reedit-message", "trailer", "pathspec-from-file"];
+function commitFormWhy(args, at, root) {
+  for (let k = 0; k < args.length && args[k] !== "--"; k++) {
+    const { named, value, apart } = commitOption(args[k], args[k + 1]);
+    if (apart) k++;
+    if (!named || value === "-") continue;
+    const why = value === undefined ? "a commit with no file named for its message" : fileWhy(value, at, root, "its message");
+    if (why) return why;
+  }
+  return null;
+}
+// (one word of a commit's options: whether it names a file for the message, the value, and whether that is the next word)
+function commitOption(a, next) {
+  const short = /^-(?!-)[^FtmcC]*([FtmcC])([^]*)$/u.exec(a), long = /^--([\w-]+)(?:=([^]*))?$/u.exec(a);
+  if (short) return { named: /^[Ft]$/u.test(short[1]), value: short[2] || next, apart: short[2] === "" };
+  if (!long) return { named: false };
+  const named = startsOne(["file", "template"], a);
+  return { named, value: long[2] ?? next, apart: long[2] === undefined && (named || startsOne(COMMIT_VALUED, a)) };
+}
+// (a push whose every target is a branch: no tag pushed along (`--tags`, `--follow-tags`, git's push.followTags), no
+// ref outside `refs/heads/`, no source that is a tag, and a deletion only of a branch the remote's copy here holds)
+function pushFormWhy(args, at) {
+  const named = [], git = list => spawnSync("git", ["-C", at, ...list], { encoding: "utf8", timeout: 5000 });
+  let deleting = false;
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (a === "--" || !a.startsWith("-")) { if (a !== "--") named.push(a); continue; }
+    if (a.startsWith("--") ? startsOne(["tags", "follow-tags", "repo"], a) : false) return `a push with \`${a}\``;
+    deleting ||= a.startsWith("--") ? startsOne(["delete"], a) : /^-[^-o]*d/u.test(a);
+    if (a.startsWith("--") ? !a.includes("=") && startsOne(PUSH_VALUED, a) : /^-[A-Za-z0-9]*o$/u.test(a)) k++;
+  }
+  if (git(["config", "--type=bool", "--get", "push.followTags"]).stdout.trim() === "true") return "a push that git's settings make push tags along";
+  const has = ref => git(["show-ref", "--verify", "--quiet", ref]).status === 0;
+  for (const spec of named.slice(1)) {
+    const why = specFormWhy(spec, named[0], deleting, has);
+    if (why) return why;
+  }
+  return null;
+}
+function specFormWhy(spec, remote, deleting, has) {
+  const bare = spec.replace(/^\+/u, ""), cut = bare.indexOf(":");
+  const src = deleting ? "" : cut < 0 ? bare : bare.slice(0, cut), dst = bare.slice(cut + 1);
+  const branchAt = name => name.startsWith("refs/heads/") || has(`refs/remotes/${remote}/${name}`);
+  const toRef = dst.startsWith("refs/") ? !dst.startsWith("refs/heads/") : has(`refs/tags/${dst}`);
+  if ((deleting && cut >= 0) || toRef) return `a push of \`${spec}\` to what is no branch`;
+  if (src === "") return branchAt(dst) ? null : `a push deleting \`${dst}\`, which is no branch the remote's copy here holds`;
+  if (branchSource(src, has) || branchAt(dst)) return null;
+  return `a push of \`${spec}\`, whose source is no branch, to no branch the remote's copy here holds`;
+}
+const branchSource = (src, has) => /^(?:HEAD|@)$/u.test(src) || src.startsWith("refs/heads/") || (!src.startsWith("refs/") && has(`refs/heads/${src}`) && !has(`refs/tags/${src}`));
 function ghRead(words, at, found) {
   const sub = words[at + 1];
   if (sub === undefined) return;
@@ -3511,8 +3687,9 @@ function commit(input) {
   commitChecks(input);
   const command = input.tool_input?.command;
   if (process.exitCode === 2 || typeof command !== "string") return;
-  const guarded = guardedPushOf(command, startOf(input));
-  if (guarded) say(2, guarded);
+  const guarded = guardedPushOf(command, startOf(input)), root = rootOf(input);
+  const allowed = guarded || root === null ? null : allowedCallOf(command, startOf(input), root);
+  if (guarded || allowed) say(2, guarded || allowed);
 }
 function commitChecks(input) {
   const early = rootOf(input);
