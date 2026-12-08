@@ -70,6 +70,6 @@ Read at the start of every task.
   permission the owner gives any session that holds past its task or session is written into the core, as a rule or a
   record it reads, so every project, tool and fresh session works by it; until its line merges it may stand in a
   hand-off, the account's memory or a tool's settings. Of a setting only the owner can give, the core says what it is
-  and how it is given (`tools/claude-auto-mode.md`, `tasks/ways.md`). It does not mean an order for now becomes a rule,
-  nor that a session writes such a setting. Reason: the adviser's standing orders lived in its hand-off alone. Held by
-  nothing yet.
+  and how it is given (`tools/claude-auto-mode.md`, `tasks/ways.md`). Nothing changes it. It does not mean an order for
+  now becomes a rule, nor that a session writes such a setting. Reason: the adviser's standing orders lived in its
+  hand-off alone. Held by nothing yet.
