@@ -34,7 +34,9 @@ kinds of call, each in a repository of the owner's account alone: turning on aut
 that only comments; committing, and pushing to a branch other than `main`; editing the text or title of an issue, a
 pull request or a comment; and deleting a branch, which the push entries let through as `git push origin --delete`.
 The `deny` entries keep out a push to `main`, its deletion by a push or a host call, and any push or host call on
-`agents-stop`. The trigger
+`agents-stop`; since they match the command's words alone, the hook before a shell command (`scripts/tool-hooks.mjs`)
+refuses, in every mode, a push it can read that may write or delete either, however it is spelled, or whose target it
+cannot tell. The trigger
 is a session's call; the actor is the tool, which reads the settings, and no session adds or widens an entry (floor
 rule 3). It does not mean that a session reads an entry as leave beyond its kind: an entry matches the command's words,
 which can carry more than its kind, so the session writes each call as `tasks/github-calls.md` does, deletes a branch
@@ -44,7 +46,9 @@ that a session makes a folder trusted to load them, which is the owner's choice.
 on the night of 7 December 2026 auto mode held three routine steps for the owner, and each line stood still until the
 owner came back, while a cloud session reads no user settings and so none of the entries below. Held by
 `tests/init-test.mjs`, which reads that every allow entry is a commit, a push or a call to the owner's account's
-repositories that neither merges nor deletes on the host, and that the deny entries stand.
+repositories that neither merges nor deletes on the host, and that the deny entries stand, and by
+`tests/tool-hooks-test.mjs`, which reads that the hook refuses such a push in each spelling and lets one to another
+branch through.
 
 **The owner may allow the checkers' run once** (#1086). By default the classifier judges the run of a program the core
 fetched. The one condition that changes it: the owner adds, once, the entry below to `autoMode.allow` in the owner's

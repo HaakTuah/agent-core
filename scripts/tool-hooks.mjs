@@ -22,6 +22,8 @@
 //   only at the next command, a command that pushes and runs anything but git's own that stage, commit and push, a
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
+//   A push the hook can read that may write or delete `main` or `agents-stop`, however it is spelled, or whose target
+//   it cannot tell, is refused too (#2259; guardedPushOf).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -1097,6 +1099,90 @@ function gitRead(words, at, found) {
     const builtWord = words.slice(g.from + 1).some(w => w.lit === null && (w.split || w.pre === "" || w.pre.startsWith("-")));
     if (builtWord) found.unread.push({ kind: "self", why: "a push's option or target that the shell builds", mend: "Push with literal words: `git push -u origin HEAD` pushes the branch at hand." });
   }
+}
+
+// The guarded branches (#2259): the repository's settings let a push through without auto mode's classifier and keep
+// out `main` and `agents-stop` by their words alone, so the hook reads where each push it can read goes, as the shell
+// and git read it, and refuses one that may write or delete either, or whose target it cannot tell
+const GUARDED_REF = /^(?:main|agents-stop)$/iu;
+const PUSH_WIDE = /^--(?:all|branches|mirror|prune)$/u;
+const PUSH_VALUED = /^(?:--(?:repo|push-option|receive-pack|exec)|-[A-Za-z]*o)$/u;
+const SETTINGS_SET = new Set(["config", "remote", "init", "clone", "submodule", "worktree"]);
+const BRANCH_SET = new Set(["checkout", "switch", "symbolic-ref", "update-ref", "branch", "stash", "rebase", "bisect"]);
+// (a ref that may name a guarded branch: one of its parts, or a pattern)
+const guardedRef = ref => ref.split("/").some(part => GUARDED_REF.test(part)) || /[*?[\\]/u.test(ref);
+// (the branch at hand, and whether git's settings may send an unnamed push or a branch's push elsewhere than its name)
+function pushSetup(at) {
+  const git = args => spawnSync("git", ["-C", at, ...args], { encoding: "utf8", timeout: 5000 });
+  const head = git(["symbolic-ref", "-q", "--short", "HEAD"]);
+  const branch = head.status === 0 ? head.stdout.trim() : null;
+  const set = git(["config", "--get-regexp", "^(remote\\..*\\.(push|mirror)|push\\.default|remote\\.pushdefault|branch\\..*\\.(merge|pushremote))$"]);
+  if (set.status !== 0 && set.status !== 1) return { branch: null, maps: true };
+  const lines = set.stdout.split("\n").filter(Boolean).map(l => l.split(/\s+/u));
+  const maps = lines.some(([key, value]) => /^remote\..*\.(?:push|mirror)$/iu.test(key) || (/^push\.default$/iu.test(key) && !/^(?:simple|current)$/iu.test(value ?? ""))
+    || (branch !== null && key.toLowerCase() === `branch.${branch.toLowerCase()}.merge` && guardedRef(value ?? "")));
+  return { branch, maps };
+}
+// (the refusal of a push the hook can read that may write or delete a guarded branch, or whose target it cannot tell;
+// `at` is the shell's folder, where an unnamed push's branch and git's settings are read)
+export function guardedPushOf(text, at) {
+  if (!/push|send-pack/u.test(text)) return null;
+  let st;
+  try { st = scanOf(text); } catch { return null; }
+  // (a step anywhere in the command that may change the folder, git's settings or its variables leaves an unnamed
+  // push's branch and settings untold; one that may change the branch at hand, the branch alone)
+  const steps = st.cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
+  const moved = steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub) || s.words.some(w => /^GIT_/iu.test(w.lit ?? "") && w.lit !== "GIT_TERMINAL_PROMPT=0"));
+  const switched = steps.some(s => BRANCH_SET.has(s.sub));
+  for (const cmd of st.cmds) {
+    const { words } = cmd, p = programOf(words);
+    if (p.at < 0 || progName(words[p.at].lit) !== "git") continue;
+    const g = gitOf(words, p.at);
+    if (!PUSHES.has(g.sub)) continue;
+    const away = moved || words.slice(p.at + 1, g.from).some(w => /^(?:-C|--git-dir|--work-tree)(?:=|$)/u.test(w.lit ?? ""));
+    const why = pushTargetOf(words, p.at, g.from, () => away ? { branch: null, maps: true } : switched ? { ...pushSetup(at), branch: null } : pushSetup(at));
+    if (why) return `Not run: the command holds a push ${why}, which may write or delete \`main\` or \`agents-stop\`, and no session pushes to either (floor rule 12; tools/claude-auto-mode.md, "The repository's settings allow the routine host calls"). Push a branch of your own by its name, in a command of its own: \`git push -u origin <branch>\`.`;
+  }
+  return null;
+}
+// (what makes a push's target unsure or guarded, said as the refusal says it; null where every target is a branch of
+// another name)
+function pushTargetOf(words, at, from, setupOf) {
+  if (words.slice(at + 1, from).some(w => w.lit !== null && /^(?:--config-env|(?:remote|push|branch|alias|include|includeif|core)\.)/iu.test(w.lit))) return "with a setting of git's given on the command line";
+  const named = [];
+  for (let k = from + 1, ended = false; k < words.length; k++) {
+    const w = words[k];
+    if (w.lit === null) return "to a target the shell builds";
+    if (/agents-stop/iu.test(w.lit)) return "with a word naming `agents-stop`";
+    if (!ended && w.lit === "--") { ended = true; continue; }
+    if (!ended && w.lit.startsWith("-")) {
+      if (PUSH_WIDE.test(w.lit)) return `with \`${w.lit}\``;
+      if (PUSH_VALUED.test(w.lit)) k++;
+      continue;
+    }
+    named.push(w.lit);
+  }
+  if (named.length > 0 && guardedRef(named[0].replace(/\.git$/u, "").split(/[:/]/u).at(-1))) return "to a repository named as a guarded branch";
+  let setup = null;
+  const setupNow = () => (setup ??= setupOf());
+  if (named.length < 2) {
+    const s = setupNow();
+    if (s.maps || s.branch === null || guardedRef(s.branch)) return "with no branch named, from a branch or settings that may send it to a guarded one";
+  }
+  for (const spec of named.slice(1)) {
+    const bare = spec.replace(/^\+/u, ""), cut = bare.indexOf(":");
+    const src = cut < 0 ? bare : bare.slice(0, cut), dst = cut < 0 ? null : bare.slice(cut + 1);
+    if (dst === "" || bare === "") return `of \`${spec}\`, which pushes the matching branches`;
+    if (dst === null) {
+      const s = setupNow();
+      if (s.maps) return `of \`${spec}\`, which git's settings may send to another branch`;
+      const name = /^(?:HEAD|@)$/u.test(src) ? s.branch : src;
+      if (name === null || guardedRef(name)) return `of \`${spec}\`, from a branch that is guarded or that the hook cannot tell`;
+      continue;
+    }
+    if (guardedRef(dst)) return `to \`${dst}\``;
+  }
+  return null;
 }
 function ghRead(words, at, found) {
   const sub = words[at + 1];
@@ -3398,7 +3484,15 @@ const unreadText = command => {
 };
 // (what is refused once the commit's own readings let the command through: a run before the push, then the class rule)
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
+// (then, where nothing else refused it, a push that may write or delete a guarded branch: guardedPushOf)
 function commit(input) {
+  commitChecks(input);
+  const command = input.tool_input?.command;
+  if (process.exitCode === 2 || typeof command !== "string") return;
+  const guarded = guardedPushOf(command, startOf(input));
+  if (guarded) say(2, guarded);
+}
+function commitChecks(input) {
   const early = rootOf(input);
   if (early !== null && (madeOf(early, input), process.exitCode === 2)) return;
   const command = input.tool_input?.command;

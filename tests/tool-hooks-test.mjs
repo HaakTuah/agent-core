@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, unreadOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, guardedPushOf, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, unreadOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -762,9 +762,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
 {
   const dir = project("window"), t = TOOLS["Claude Code"];
   const hook = (cwd, command) => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd, input: JSON.stringify({ session_id: "window", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: cwd } });
-  const refused = ["bash s.sh && git push", "sh < s.sh; git push -u origin main", "sort --compress-program=sh f && git push", "f() { bash \"$@\"; }; f s.sh && git push",
-    "PATH=.:$PATH grep x && git push", "npm test && git push"].map(c => [c, hook(dir, c)]).filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes and runs .+push in the next/su.test(r.stderr)));
-  const passed = ["git push -u origin main", "git add -A && git commit -m x && git push -u origin main", "npm test", "bash s.sh"].map(c => [c, hook(dir, c)]).filter(([, r]) => r.status !== 0);
+  const refused = ["bash s.sh && git push origin claude/x", "sh < s.sh; git push -u origin claude/x", "sort --compress-program=sh f && git push origin claude/x", "f() { bash \"$@\"; }; f s.sh && git push origin claude/x",
+    "PATH=.:$PATH grep x && git push origin claude/x", "npm test && git push origin claude/x"].map(c => [c, hook(dir, c)]).filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes and runs .+push in the next/su.test(r.stderr)));
+  const passed = ["git push -u origin claude/x", "git add -A && git commit -m x && git push -u origin claude/x", "npm test", "bash s.sh"].map(c => [c, hook(dir, c)]).filter(([, r]) => r.status !== 0);
   ok(!refused.length && !passed.length, "a command that pushes and runs a shell's script the hook does not read, or a command under another's name, or a program, is refused, saying to push alone; a plain push, and a program or a script with no push, go through",
     [...refused, ...passed].map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
   // (a file written beside a push where the shell starts in git's folder, as an earlier command may leave it, is refused;
@@ -772,8 +772,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const from = (cwd, command) => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "window", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
   const nest = path.join(dir, ".git", "nest");
   fs.mkdirSync(nest); git(nest, "init", "-q"); fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
-  const inside = from(path.join(dir, ".git"), "echo x > notes.txt && git push"), tree = from(dir, "echo x > notes.txt && git push");
-  const nested = from(nest, "echo x > notes.txt && git push"), below = from(path.join(dir, "sub"), "echo x > notes.txt && git push");
+  const inside = from(path.join(dir, ".git"), "echo x > notes.txt && git push origin claude/x"), tree = from(dir, "echo x > notes.txt && git push origin claude/x");
+  const nested = from(nest, "echo x > notes.txt && git push origin claude/x"), below = from(path.join(dir, "sub"), "echo x > notes.txt && git push origin claude/x");
   fs.rmSync(nest, { recursive: true, force: true });
   ok([inside, nested].every(r => r.status === 2 && /^Not run: the command pushes/u.test(r.stderr)) && tree.status === 0 && below.status === 0,
     "a file written beside a push from inside git's folder, or from a repository made there, is refused, and from the work tree or a folder of it goes through",
@@ -2063,6 +2063,36 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const far = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${uncapped}.map(c => { const t = Date.now(), y = m.commitOf(c)?.named ?? null; return Date.now() - t < 2_000 && y === null; }).join()))`],
     { encoding: "utf8", timeout: 20_000 });
   ok(far.stdout === Array(forms.length).fill(true).join() && !far.signal, "each form, four times the longest the hook reads, with no commit, which no cap holds, is read in a moment", `${far.stdout} ${far.signal} ${far.stderr}`);
+}
+
+// A push that may write or delete `main` or `agents-stop` is refused however it is spelled, and one to a branch of
+// another name goes through (#2259): an unnamed push by the branch at hand and git's settings.
+{
+  const repo = fs.mkdtempSync(path.join(tmp, "guarded-")), g = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" });
+  g("init", "-q", "-b", "claude/x");
+  const through = ["git push -u origin claude/x", "git push origin HEAD", "git push -q origin claude/x", "git push origin --delete claude/old", "git push origin :claude/old", "git push",
+    "git push --force-with-lease origin claude/x", "git push -o ci.skip origin claude/x", "git status && git log", "git checkout -q main && git push origin claude/x",
+    "git add -A && git commit -qm x && git push", "GIT_TERMINAL_PROMPT=0 git push"].filter(c => guardedPushOf(c, repo) !== null);
+  ok(through.length === 0, "a push to a branch of another name, named or the branch at hand, goes through", through.join(" | "));
+  const passed = ["git push origin main", "git push origin \"ma\"in", "git push origin HEAD:'main'", "git push origin HEAD:heads/main", "git push origin HEAD:refs/heads/ma\\in",
+    "git push origin :main", "git push origin --delete main", "git push origin -d Main", "git push origin --all", "git push origin --branches", "git push origin --mirror", "git push origin claude/x --prune",
+    "git push origin :", "git push origin 'refs/heads/*:refs/heads/*'", "git push origin HEAD:agents-stop", "git push origin \"HEAD:$B\"", "git push origin \"$B\"",
+    "git -c remote.origin.push=HEAD:main push", "cd .. && git push origin HEAD", "git -C . push origin HEAD", "git push origin  main", "git push origin\tmain", "git push origin +HEAD:Main",
+    "git push -o x origin main", "git push -- origin main", "git send-pack origin main", "git status; git push origin main",
+    "git checkout -q main && git push", "git switch main; git push origin HEAD", "GIT_DIR=../o/.git git push origin HEAD", "export GIT_WORK_TREE=..; git push",
+    "git config push.default matching && git push", "git -c alias.p='push origin main' push origin HEAD"].filter(c => guardedPushOf(c, repo) === null);
+  ok(passed.length === 0, "a push that may write or delete a guarded branch, in any spelling, or whose target the hook cannot tell, is refused", passed.join(" | "));
+  ok(/no session pushes to either \(floor rule 12; .*git push -u origin <branch>/u.test(guardedPushOf("git push origin main", repo) ?? ""), "the refusal says the rule and the mend");
+  g("symbolic-ref", "HEAD", "refs/heads/main");
+  const onMain = ["git push origin HEAD", "git push", "git push -u origin @", "git push origin"].filter(c => guardedPushOf(c, repo) === null);
+  ok(onMain.length === 0, "on `main`, a push of the branch at hand or with no branch named is refused", onMain.join(" | "));
+  g("symbolic-ref", "HEAD", "refs/heads/claude/x");
+  g("config", "branch.claude/x.merge", "refs/heads/main");
+  ok(guardedPushOf("git push", repo) !== null && guardedPushOf("git push origin claude/x:claude/x", repo) === null, "a branch set to send to `main` refuses an unnamed push, and a named target still goes");
+  g("config", "--unset", "branch.claude/x.merge");
+  g("config", "remote.origin.push", "HEAD:refs/heads/main");
+  const mapped = ["git push", "git push origin claude/x", "git push origin HEAD"].filter(c => guardedPushOf(c, repo) === null);
+  ok(mapped.length === 0 && guardedPushOf("git push origin HEAD:claude/x", repo) === null, "where git's settings map a push, one without its target named is refused, and one that names it goes", mapped.join(" | "));
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.
