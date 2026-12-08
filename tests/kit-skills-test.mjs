@@ -1,11 +1,12 @@
 // Tests of each tool's file for a module read on need (scripts/kit-skills.mjs; #1116, point 1): one skill a module the
 // core reads on need, never one read at a role's start, one of the core's own rules or one the manifest leaves out (a
 // topic of the floor never is), in Claude Code's, the shared and Kiro's folders, each named as the shared format asks,
-// its description the module's opening within the format's 1,024 characters and its body a pointer to the module in the
-// copy; the core's whole files by their path; and, in a project the starter kit writes from a scratch copy of the core,
-// the skills written, the one process's plan with nothing more to write, and a skill whose module the manifest then
-// leaves out taken out, a project's own skill and one it changed kept; and the core's own (own-skills.mjs), its
-// AGENTS.md read with its part in the hidden place (#692, point 13's plan, step 4). Git and Node's own modules.
+// its description the first sentence of the module's opening within the format's 1,024 characters and its body a
+// pointer to the module in the copy; the core's whole files by their path; and, in a project the starter kit writes
+// from a scratch copy of the core, the skills written, the one process's plan with nothing more to write, and a skill
+// whose module the manifest then leaves out taken out, a project's own skill and one it changed kept; and the core's
+// own (own-skills.mjs), its AGENTS.md read with its part in the hidden place (#692, point 13's plan, step 4). Git and
+// Node's own modules.
 //
 //   node tests/kit-skills-test.mjs
 import fs from "node:fs";
@@ -47,6 +48,8 @@ const long = `# A module\n\nRead when ${"a task of one kind or another calls for
 const cut = describedBy(long);
 ok(cut.length <= 1024 && cut.endsWith(".") && cut.startsWith("Read when"), "an opening past 1,024 characters is cut at a sentence's end", `${cut.length}: …${cut.slice(-40)}`);
 ok(describedBy("# A module\n\nRead when it is asked.\n\n- **A point.** Text.\n") === "Read when it is asked.", "  the opening ends at its paragraph, never taking in a point");
+const trimmed = describedBy("# A module\n\nRead when a queue is planned (#322, `x.md`): the kind `planning`, a task that adds lines; and by a\nbuilder of steps (#1111): the kinds `stepped` and `step`; the paths `a.md`, `b/c.md`, whose pin a sync moves. Its\nsafety rules: floor rules 7 and 15.\n");
+ok(trimmed === "Read when a queue is planned, a task that adds lines; and by a builder of steps.", "  of it, the first sentence alone, with no aside and none of the kinds and paths the reading script matches (#2265, point 1)", trimmed);
 
 // ---- the files ----
 const one = modules.find(m => m.file === "tasks/reviews.md"), written = skillFiles([one]);
