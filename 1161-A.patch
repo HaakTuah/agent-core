@@ -1,0 +1,201 @@
+From 098d914627de5792bfebdc62a5387f7be6dd1ca8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 01:11:29 +0000
+Subject: [PATCH] SECURITY.md rule 5 names the code scan's two test files, the
+ readers of GitHub's answers and the selection's C# inputs (#1161, #1176,
+ #1178)
+
+- #1161: the code scan's line names tests/code-scan-logic-test.mjs for the
+  description's hostile cases beside tests/code-scan-test.mjs for the code's.
+- #1176: scripts/cited.mjs under the comments and reviews on a pull request,
+  scripts/reasons-said.mjs under issues, scripts/busy-records.mjs under what
+  GitHub's API answers, each with its limits and hostile tests.
+  tests/cited-test.mjs gains the hostile cases it lacked (nothing, the wrong
+  type, nesting, markup and a path); the wrong-type case found a body or time
+  of another type read as text, so cited.mjs reads such a field as none.
+- #1178: the selection's C# reads (what git holds beside, MSBuild's <Using>
+  items, the changed files of C# at the base), their 4,000,000 limits and the
+  tests that hold them.
+
+Next: the PR's description, before-ready.mjs on it, then the reviews.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ SECURITY.md          | 38 +++++++++++++++++++++++++++-----------
+ scripts/cited.mjs    | 14 +++++++++-----
+ tests/cited-test.mjs | 14 ++++++++++++++
+ 3 files changed, 50 insertions(+), 16 deletions(-)
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 488d4afd..4bfe4f7c 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -29,10 +29,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      (`scripts/tools-read.mjs`) and the order of checks and reviews through it (`scripts/stage-order.mjs`), and, of any
+      pull request's, by the scheduled look's reader of late review findings (`scripts/look.mjs`, its reader
+      `scripts/look-checks.mjs`, through
+-     `scripts/review-marks.mjs`), which puts a replier's login in a request's route; limits: 64 MB of an answer (256 MB
+-     for the look's and for the security-review check's and the code-review wait's), 20 pages of 100 for the tools reader and 50 for the look's, every page for the review checks,
++     `scripts/review-marks.mjs`), which puts a replier's login in a request's route, and, with the comments written in a
++     month on issues and on pull requests' lines, by the count of the rules each role cites (`scripts/cited.mjs`, its
++     `mergedIn` and `texts`, which print counts and the core's own rule names alone); limits: 64 MB of an answer (256 MB
++     for the look's, the count's and for the security-review check's and the code-review wait's), 20 pages of 100 for the tools reader and 50 for the look's and for the count's merged pull requests, 500 for each list of the count's comments, every page for the review checks,
+      whose jobs stop at 6 and 5 minutes; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
+-     line, `tests/tools-read-test.mjs`; and for the order's own reading of names and asks, `tests/stage-order-test.mjs`.
++     line, `tests/tools-read-test.mjs`; for the order's own reading of names and asks, `tests/stage-order-test.mjs`; and
++     for the count, `tests/cited-test.mjs`.
+    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
+      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
+      `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
+@@ -63,14 +66,20 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      without it; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
+      one file of JavaScript, TypeScript or Python it leaves as it was, 4,000,000 characters, 1.5 s to link the files and follow
+      the links from each test, a string a file that lists a folder holds past twice the longest path and 64 more read as naming none, and 3 s for the whole of it, the project's own files read too, past which the selection
+-     reads no more and runs the whole suite (`scripts/hurry.mjs`); and of the selection's rules file (the manifest, or `AGENTS.md`), 1,048,576 bytes of
++     reads no more and runs the whole suite (`scripts/hurry.mjs`); and, for C#, of the files of C# and MSBuild git holds
++     beside those the config reads (`scripts/select-csharp-project.mjs`, a link, a submodule or a name with a control
++     character among them leaving what they hold unknown), 4,000,000 bytes, of MSBuild's files read for their `<Using>`
++     items, 4,000,000 characters, and of the changed files of C# at the base, through `git show`
++     (`scripts/select-reach.mjs`), 4,000,000 characters, past each of which the selection runs the whole suite; and of the selection's rules file (the manifest, or `AGENTS.md`), 1,048,576 bytes of
+      a regular file, read by the manifest's reader (`scripts/core-path.mjs`), which here refuses a link where the
+      manifest's other readers follow one, past which, or where it is a link, it is read as no rules file; and of the
+      shape check's config it names, 1,048,576 bytes of a regular file reached through no link, past which, or where it is no
+      such file, the whole suite runs; and of the files of a ready pull request of the repository's own branches and of the open one ahead of it on its line, as GitHub lists them, which the look's reader
+      of two that change one file (`scripts/look-order.mjs`, which reads too the description of each open pull request of the repository's own branches, for the three issues it names at most, and the name of the branch each merges into, quoted and made plain too and never read, run or followed, and the default branch's, which it compares) takes as names alone, quoted and made plain and never read, run or followed, 256 MB of an
+      answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs` and `tests/hostile-pr-changes-reading-test.mjs`, for the
+-     rules file and the config `tests/select-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
++     rules file and the config `tests/select-test.mjs`, for C#'s `tests/select-csharp-held-test.mjs`,
++     `tests/select-csharp-msbuild-test.mjs`, `tests/select-csharp-slow-test.mjs` (timed) and
++     `tests/select-csharp-unsure-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
+      `tests/look-order-test.mjs`.
+    - a *progress file* as a pull request changes it, a fork's among them, the path a project's manifest gives it, and
+      GitHub's list of open issues: read by the queue's reader (`scripts/queue.mjs`), and by the scheduled look's reader
+@@ -86,7 +95,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      tests: `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
+    - issues, their comments and labels: read by the labels check (`scripts/labels.mjs`), the stand-in's and the reviews'
+      records (`scripts/stand-in-record.mjs`, `scripts/review-record.mjs`), the scheduled look (`scripts/look.mjs`,
+-     with `scripts/look-keep.mjs` and `scripts/look-pulls.mjs`), the
++     with `scripts/look-keep.mjs` and `scripts/look-pulls.mjs`, and, in the core's own repository, the reader of a rule's
++     reasons in the open issues the labels check gathers, `scripts/reasons-said.mjs`, line by line with no pattern that
++     backtracks far, which names an issue by its number alone), the
+      inbox (`scripts/inbox.mjs`, which sends GitHub GETs alone, and in a GitHub job reads its token's grant of issues
+      from the workflow that started it, at the commit GitHub names, through `scripts/parse-yaml.mjs`; #1363) and the
+      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
+@@ -101,7 +112,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      is said unread, a commit dated past the look's own time, which is not read, and 65,536 characters of a message,
+      past which it names no session;
+      hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
+-     `tests/lease-test.mjs`, and for the commits `tests/built-itself-test.mjs`.
++     `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs`, and for the reasons
++     `tests/reasons-said-test.mjs`.
+    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
+      and authors, and the bug issues' titles and authors: read by the daily reading of the alerts (`scripts/alerts.mjs`),
+      which counts a pull request only of Dependabot's own login and reads its description only ahead of the first
+@@ -129,7 +141,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      workflow's event too) and an account's rights to it: read by `scripts/core-moved.mjs`, `scripts/releases.mjs`,
+      `scripts/wait.mjs`, `scripts/stalled.mjs`, `scripts/core-cost.mjs`, `scripts/clean-merges.mjs`,
+      `scripts/security-review.mjs` with the five parts beside it (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, `scripts/runners.mjs`, `scripts/stage-order.mjs`,
+-     `scripts/tools-offer.mjs`, the owner's settings (`scripts/owner-settings.mjs`: a repository's settings, its default
++     `scripts/tools-offer.mjs`, the records two merged pull requests added to (`scripts/busy-records.mjs`: a
++     repository's default branch, its pull requests merged into it in the days read and the files each added lines to,
++     a name printed on one line), the owner's settings (`scripts/owner-settings.mjs`: a repository's settings, its default
+      branch's rules and its secrets' names, never a value) and the scheduled look's reader of the default branch's newest commit, read as a time
+      alone (`scripts/look.mjs`, in `scripts/look-pulls.mjs`), the scheduled look's reader of the core's own repository for its secret scanning and its push protection (`scripts/look-host.mjs`'s `scanningOf`, one read of the repository's answer through `ghAsk`, of which it takes the booleans `private` and `permissions.admin` and each scanning state, and nothing else), and
+      an account's rights by the code-review wait (`scripts/code-review-wait.mjs`), the scheduled look
+@@ -137,14 +151,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      (`scripts/size.mjs`, from `size.yml`) through `review-writers.mjs`'s
+      reader, and a pull request's one file and the issues its lines name, by `scripts/queue-only.mjs`; limits: 1 MB of
+      an answer to `core-moved.mjs`, `releases.mjs` and `tools-offer.mjs`, 64 MB or 256 MB to the others, 30 commits and
+-     30 s each for the green main of `releases.mjs`, 30 merged pull requests for the wait, 50 pages and, a lane, 11 commits for the
++     30 s each for the green main of `releases.mjs`, 30 merged pull requests for the wait, 3,650 days, 50 pages of 100
++     merged pull requests and 500 of each one's files for the busy records, 50 pages and, a lane, 11 commits for the
+      stalled look, 200 for the cost, 10 for the merge line, 20 s for the tools' offer, 30 s for the host's account, 16 MB and 30 s
+      each of at most five reads for the owner's settings and one for the look's read of the repository, a name it prints being text alone of at most 100 characters,
+      and 20 checks named, and for
+      `queue-only.mjs` 16 MB of an issue's answer and 3 pages of its notes, 12 issues, the pull request's answer, the
+      first page of its files and the comparison that gives them read whole, at GitHub's own size (its count of one
+      file read first), 1 MB of the progress file, 240 characters of a line it adds, 90 s and a job of 3 minutes;
+-     hostile tests: `tests/hostile-github-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, and for the last `tests/queue-only-test.mjs`.
++     hostile tests: `tests/hostile-github-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
+    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
+      a fork's among them: read by the check that a head comes from a branch of the repository itself
+      (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories
+@@ -251,7 +266,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      and one it parsed in part passing, said as read in part, 200 files to a run of the engine, 30 s for a rule on a
+      file, 900 s for a run, 2,000 files a scan with a base reads and 240 s for all its runs together, past either failing,
+      256 MB of git's diff of a file, 1 GB of the engine's answer, and the description whole as
+-     the host gives it, at most 65,536 characters; hostile tests: `tests/code-scan-test.mjs`.
++     the host gives it, at most 65,536 characters; hostile tests: for the code `tests/code-scan-test.mjs`, for the
++     description `tests/code-scan-logic-test.mjs`.
+    - the `global.json` of a project a release's trial runs on, and the .NET SDK it pins: read by `scripts/toolchain.mjs`,
+      which reads only the file at the project's root, a plain file not reached through a link out of the project,
+      fetches only a build its own list holds the SHA-512 of, checked before the archive is opened, and runs every
+diff --git a/scripts/cited.mjs b/scripts/cited.mjs
+index 37f0527d..6f60b2b2 100644
+--- a/scripts/cited.mjs
++++ b/scripts/cited.mjs
+@@ -95,7 +95,7 @@ export function mergedIn(repo, from, to, gh = ghApi) {
+   const out = [];
+   for (let page = 1; page <= 50; page++) {
+     const rows = parseBounded(gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`) || "[]");
+-    out.push(...rows.filter(p => p.merged_at && p.merged_at >= from && p.merged_at < to));
++    out.push(...rows.filter(p => typeof p.merged_at === "string" && p.merged_at >= from && p.merged_at < to));
+     if (rows.length < 100 || rows.every(p => String(p.updated_at) < from)) break;
+   }
+   return out;
+@@ -104,18 +104,22 @@ export function mergedIn(repo, from, to, gh = ghApi) {
+ // The month after a month ("2026-12" gives "2027-01").
+ export const after = month => { const [y, m] = month.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
+ 
++// A field of GitHub's answer as text: one of another type (a list, an object, a number) is none.
++const textOf = x => (typeof x === "string" ? x : "");
++
+ // What is read for `month` ("YYYY-MM"): [{ role, text }], with how many descriptions and comments were read.
+ export function texts(repo, month, gh = ghApi) {
+   const from = `${month}-01T00:00:00Z`, to = `${after(month)}-01T00:00:00Z`, items = [];
+   const pulls = mergedIn(repo, from, to, gh).filter(p => WRITING.has(p.author_association));
+-  for (const p of pulls) items.push({ role: "builder", text: p.body ?? "" });
++  for (const p of pulls) items.push({ role: "builder", text: textOf(p.body) });
+   let comments = 0;
+   for (const route of ["issues/comments", "pulls/comments"]) {
+     for (const c of pagesOf(`repos/${repo}/${route}?since=${from}&sort=created&direction=asc`, gh)) {
+-      if (!(c.created_at >= from && c.created_at < to)) continue;
++      const at = textOf(c.created_at);
++      if (!(at >= from && at < to)) continue;
+       // (Codex's findings are its comments on a pull request's lines; its receipts and summaries cite nothing)
+-      const role = codexs(c) ? (route === "pulls/comments" ? "reviewer" : null) : WRITING.has(c.author_association) ? roleOf(c.body) : null;
+-      if (role) { comments++; items.push({ role, text: c.body ?? "" }); }
++      const role = codexs(c) ? (route === "pulls/comments" ? "reviewer" : null) : WRITING.has(c.author_association) ? roleOf(textOf(c.body)) : null;
++      if (role) { comments++; items.push({ role, text: textOf(c.body) }); }
+     }
+   }
+   return { items, pulls: pulls.length, comments };
+diff --git a/tests/cited-test.mjs b/tests/cited-test.mjs
+index 60c4d12c..94b28d8d 100644
+--- a/tests/cited-test.mjs
++++ b/tests/cited-test.mjs
+@@ -91,6 +91,20 @@ ok(out[0].startsWith("- Read: the descriptions of 1 pull requests merged in 2026
+   && out.includes("- orchestrator: no text."), "the lines say, for each role, its texts, the rules cited, its start reading not cited and the most cited", out.join("\n"));
+ const notRead = report({ repo: "o/n", month: "2026-10", gh: () => { throw new Error("403"); } });
+ ok(notRead.length === 1 && /^- Not read: GitHub did not answer .* `pull-requests: read`/u.test(notRead[0]), "where GitHub does not answer, one line says so and why");
++// (hostile answers, SECURITY.md rule 5: nothing, the wrong type, nested past what the core reads, markup and a path;
++// each is read as no text or refused whole, in a moment, and nothing of a text but counts and rule names is printed)
++const answering = (pulls, comments = "[]") => route => (/[?&]page=1(?:&|$)/u.test(route) ? (route.includes("/pulls?") ? pulls : comments) : "[]");
++const hostileStart = Date.now();
++const refused = ['{"a":1}', '"x"', "[null]", `${"[".repeat(300)}${"]".repeat(300)}`].map(p => report({ repo: "o/n", month: "2026-10", gh: answering(p) }));
++ok(refused.every(r => r.length === 1 && r[0].startsWith("- Not read:")), "an answer that is no list, holds no pull request or nests past what the core reads is refused whole, as not answered", JSON.stringify(refused));
++const none = texts("o/n", "2026-10", answering(""));
++ok(none.pulls === 0 && none.comments === 0, "an answer of nothing is a month with nothing in it");
++const at = "2026-10-05T00:00:00Z", odd = texts("o/n", "2026-10", answering(JSON.stringify([{ ...pull(1, at, 42) }, { ...pull(2, [at], "Built under floor rule 4.") }]),
++  JSON.stringify([comment(at, ["Code review: floor rule 4"]), comment(at, { body: "Code review" }), { ...comment(at, "Code review: floor rule 4"), created_at: [at] }, { ...comment(at, "Code review: floor rule 4"), created_at: 1e15 }])));
++ok(odd.pulls === 1 && odd.items.length === 1 && odd.items[0].text === "" && odd.comments === 0,
++  "a description, a body or a time of the wrong type is no text: a pull request with no merge time is no merge, and a comment opens as no role", JSON.stringify(odd));
++const marked = report({ repo: "o/n", month: "2026-10", gh: answering(JSON.stringify([pull(1, at, "<script>alert(1)</script> [x](javascript:1) ../../etc/passwd, floor rule 4")])) }).join("\n");
++ok(/1 citing a rule/u.test(marked) && !/<|alert|javascript|passwd|\.\.\//u.test(marked) && Date.now() - hostileStart < 5000, "markup and a path in a text are counted as words, and none of them is printed", marked);
+ const core = rules(), start = startRules(core);
+ ok(ROLES.every(r => start.get(r).size > 0) && [...start.get("builder")].some(k => k.startsWith("floor/security.md: ")), "the core's roles each read rules at their start, the floor among them");
+ 
+-- 
+2.43.0
+
