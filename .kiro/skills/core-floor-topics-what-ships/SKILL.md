@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-what-ships
-description: "Read before a task adds or updates what ships, what builds it or a model's weights the product fetches, or takes up a package found bad, and by a security review."
+description: "Read before a task adds or updates what ships, what builds it or a model's weights the product fetches, or takes up a package found bad, publishes what users get or writes code that calls a model, and by a security review."
 ---
 # The core's `floor/topics/what-ships.md`
 

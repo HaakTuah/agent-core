@@ -1,7 +1,8 @@
 # The floor, by topic: licences
 
-Read before a task adds or updates a package, a font, an image, a sound, a data set or a model's weights, and by a
-security review: the kinds `licence`, `update`, `dependency` and `security-review`.
+Read before a task adds or updates a package, a font, an image, a sound, a data set or a model's weights, or writes a
+person's or a company's name, and by a security review: the kinds `licence`, `update`, `dependency` and
+`security-review`.
 
 **10. Licences: free to use, kept that way.**
 - What ships, or is built into it (every package, the ones it pulls in included, every font, image, sound and data
@@ -27,3 +28,11 @@ security review: the kinds `licence`, `update`, `dependency` and `security-revie
   - It does not mean that a product its owner sells may hold no file of the owner's own terms: such a file, asked for
     by the owner, is those terms. Reason: one reading took this line as standing against a licence file for a product
     that is sold.
+
+**11. Nothing personal, ever: the names allowed.** Read before a task writes a person's or a company's name.
+- Excepted: the GitHub account in the repository's own address; the name and address GitHub itself writes as the
+  author of a commit it makes and signs (a merge, an edit on github.com), from the profile of the account that acts,
+  where its owner keeps them there; the company name a project is sold under, naming no person; and, since an
+  account's name can change, a copyright holder's name, a person's or a company's, that the holder alone types into
+  `LICENSE` or `NOTICE` at a repository's root (a sync carries the core's into its copy), no session told it or
+  writing it otherwise, and nothing else there.

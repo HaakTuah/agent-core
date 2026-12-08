@@ -9,5 +9,6 @@ Read at its start by the adviser and the design session, and by any session befo
     standing rule to) keeps those that become standing rules, dated, in the project's archive, or, where one holds for
     every project, as an item of the core's that names the issue holding them, and writes each rule where it applies;
     only it writes rules from the owner's words.
+  - Of floor rule 11, nothing personal: the owner's archived words leave such details out as "[…]".
   - It does not mean the words are kept nowhere: the issue holds them, in its form. Reason: the same words kept twice
     drift.

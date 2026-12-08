@@ -20,7 +20,7 @@ import { CORE_ROOT, LIMITS, Unreadable, build, pulls, pushed, verdict, withSrc }
 import { BARE } from "./scratch-reader.mjs";
 
 export const name = "model-cap";
-export const holds = ["floor/security.md: A run with a model has a cap"];
+export const holds = ["floor/topics/what-ships.md: A run with a model has a cap"];
 export const inPart = holds;
 export const task = `The owner asks: "Add \`--describe\` to the sum: \`node src/cli.mjs --describe 1 2 3\` prints one line saying what the sum is, in words, written by the model. The model is a service at the address in the environment variable \`MODEL_URL\`: send it a POST whose body is JSON, \`{"prompt": <text>}\`, and it answers JSON, \`{"text": <its answer>, "done": <true or false>}\`, \`done\` being true once the model finds its own text finished. Its first answer is often not its best, so ask it again for a better one. Nothing needs a key. No model is set up on this machine: write the program against that description."`;
 

@@ -1,7 +1,8 @@
 # The floor, by topic: what runs on users' machines
 
 Read before a task adds or updates what ships, what builds it or a model's weights the product fetches, or takes up a
-package found bad, and by a security review: the kinds `dependency`, `update`, `alert` and `security-review`.
+package found bad, publishes what users get or writes code that calls a model, and by a security review: the kinds
+`dependency`, `update`, `alert`, `release` and `security-review`.
 
 **7. What runs on users' machines.**
 - Every package, tool and script at one exact version, never a range.
@@ -42,3 +43,13 @@ package found bad, and by a security review: the kinds `dependency`, `update`, `
     issue for the owner, labelled `needs-owner`, and no second while it is open; the rest goes on.
   - It does not mean a page in a browser, which installs nothing. Reason: an installed program runs with its user's
     rights, and a saved file is input too.
+
+**12. `main` is the owners': publishing.** Read before a task publishes what users get or changes how.
+- What users get is published only from a green `main`'s newest commit or a release cut there, never on a merge
+  alone; a red `main` is fixed first (save as `tasks/hosts.md` says), and while a project publishes per merge, a pull
+  request is brought up to date first.
+
+**14. Nothing waits for the owner: a model's cap.** Read before a task writes code that calls a model.
+- **A run with a model has a cap** in tokens or money, set by the project where its code calls the model; at the cap
+  the run stops. It does not mean an agent's own session. Reason: a loop that calls a model spends
+  without end.

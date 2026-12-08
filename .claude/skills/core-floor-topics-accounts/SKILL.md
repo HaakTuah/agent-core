@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-accounts
-description: "Read when its rule says, and by a security review."
+description: "Read when its rule says, before a task sets a session's or a cloud environment's variables or sets up the machine where agents run, and by a security review."
 ---
 # The core's `floor/topics/accounts.md`
 

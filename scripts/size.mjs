@@ -86,7 +86,7 @@ export const AGENTS = { file: "AGENTS.md", mark: 18 * 1024 };
 // 1; #1909): the owner's word sets it at 20 KB, which the pull requests of that point reach in steps, each setting it at
 // the whole KB next above what it leaves. A raise of it is read by the reviews, as the queue's is. A whole number of KB,
 // spelled exactly so.
-export const PROJECT = { what: "the core's part of a project builder's start", mark: 38 * 1024 };
+export const PROJECT = { what: "the core's part of a project builder's start", mark: 36 * 1024 };
 // A role's cap, its line in CAPS with AGENTS.md's share where its start counts that file.
 const capOf = (role, agents = true) => CAPS[role] === undefined ? undefined : CAPS[role] + (agents ? AGENTS.mark : 0);
 // What a cap is called in a failure: a role's, or AGENTS.md's share of every role's.
