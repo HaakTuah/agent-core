@@ -59,7 +59,7 @@ const rulesOf = p => {
 export function namers(p) {
   const rules = rulesOf(p);
   const at = copyAt(p);
-  const some = p.files.filter(f => !f.startsWith(at) && (rules.includes(f) || /^\.[^/]/u.test(f) || (/\.(?:md|json|ya?ml|mjs|cjs|js|ts|sh|txt|toml)$/u.test(f) && !dated(f))));
+  const some = p.files.filter(f => !f.startsWith(at) && (rules.includes(f) || /^\.[^/]/u.test(f) || (/\.(?:md|json|ya?ml|mjs|cjs|js|ts|sh|txt|toml|ps1|psm1|psd1|py|cs|csproj|props|targets|xml|cmd|bat)$/u.test(f) && !dated(f))));
   const { made } = attributed(p.root, some);
   return some.filter(f => rules.includes(f) || !made.has(f));
 }
@@ -109,10 +109,13 @@ export function sure(p, files) {
 
 // Of those, the files that name each old path outside the core's part: Map(old path -> [file]).
 function namedStill(p, map) {
-  const found = new Map(), old = new RegExp(`core/(${Object.keys(map).map(f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|")})(?![\\w/-])`, "gu");
-  for (const f of namers(p)) for (const m of ownText(f, p.read(f) ?? "").matchAll(old)) found.set(m[1], [...new Set([...(found.get(m[1]) ?? []), f])]);
+  // (a path spelled with "\\", as a Windows project writes one, is the same path)
+  const found = new Map(), old = new RegExp(`core[/\\\\](${Object.keys(map).map(f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("/", "[/\\\\]")).join("|")})(?![\\w/\\\\-])`, "gu");
+  for (const f of namers(p)) for (const m of ownText(f, p.read(f) ?? "").matchAll(old)) { const key = m[1].replaceAll("\\", "/"); found.set(key, [...new Set([...(found.get(key) ?? []), f])]); }
   return found;
 }
+
+const FOLDER_NAMED = /(?<![\w-])core[/\\]modules(?:[/\\](?![\w*.{])|(?![\w/\\.*{-]))/u;
 
 // A copies config that reads the old folder and not yet each folder the rules stand in, however its patterns are laid out.
 // (the patterns as a project whose copy stands at `copy` holds them: #628)
@@ -132,7 +135,10 @@ export function movedPaths(p) {
   const map = moved(), found = Object.keys(map).length > 0 ? namedStill(p, map) : new Map(), said = files => files.map(f => `\`${shown(f)}\``).join(", ");
   const apart = from => (moved.apart()[from] ?? []).map(a => `, but its "${a.lead}" is now in \`core/${a.to}\``).join("");
   const wrong = [...found].map(([from, files]) => `\`core/${from}\` is now \`core/${map[from]}\`${map[from].endsWith("/") ? ", a file a topic: name the topic's own file" : ""}${apart(from)} (in ${said(files)})`).concat(once(found, map));
-  const at = copyAt(p), globs = Object.keys(map).length > 0 ? namers(p).filter(f => readsOldAlone(p, f, at)) : [];
+  // (the folder named alone, `core/modules` or `core/modules/`, which the move split among several: no one path is its new one)
+  const folder = Object.keys(map).length > 0 ? namers(p).filter(f => FOLDER_NAMED.test(ownText(f, p.read(f) ?? ""))) : [];
+  if (folder.length) wrong.push(`\`core/modules\`, the folder, is gone, its files now in \`core/roles/\`, \`core/tasks/\`, \`core/tools/\` and \`core/floor/topics/\`: name the file or the folder each mention means (in ${said(folder)})`);
+  const at = copyAt(p), globs =Object.keys(map).length > 0 ? namers(p).filter(f => readsOldAlone(p, f, at)) : [];
   if (globs.length) wrong.push(`after the pattern ${MOVED_GLOB} add the patterns ${MOVED_GLOBS}, leaving it where it is, since a copies config may read more and never less (in ${said(globs)})`);
   if (!/^Paths:.*\btasks\/.*\btools\//mu.test(p.manifest)) wrong.push('the "Paths:" line of `core-manifest.md` reads "one into floor/, roles/, tasks/, tools/, scripts/, setup/ or archive/ is under core/"');
   const named = [...new Set([...found.values()].flat())], written = new Set(sure(p, named)), unsure = named.filter(f => !written.has(f));

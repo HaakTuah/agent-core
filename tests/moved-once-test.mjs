@@ -1,0 +1,46 @@
+// Tests that the rules' move writes each path of a file once where two old paths became one (core/modules/git.md and
+// core/modules/work-flow.md are now core/roles/shared/work-flow.md), and writes a path spelled with "\" (a Windows
+// project's PowerShell and .NET files) as the file it now is (#2265, point 4). Node's own modules.
+//
+//   node tests/moved-once-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { kitIn } from "../scripts/steps-kit.mjs";
+import { project } from "../scripts/steps.mjs";
+import { writeMoved } from "../scripts/step-writers.mjs";
+import { movedPaths } from "../scripts/step-checks-moved.mjs";
+import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const dir = kitIn(scratchDir("moved-once-"))("an-npm-project", { packages: "." });
+const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+const read = f => fs.readFileSync(path.join(dir, f), "utf8");
+const NEW = "core/roles/shared/work-flow.md";
+
+put(".gitattributes", "* -linguist-generated\n");
+put("notes/lists.md", [
+  "Said in `core/modules/git.md` and `core/modules/work-flow.md`, and by `core/modules/inbox.md`.",
+  "Read core/modules/git.md, core/modules/inbox.md, core/modules/work-flow.md.",
+  "- core/modules/git.md",
+  "- core/modules/work-flow.md",
+  "- core/modules/git.md, with its rules",
+  "",
+].join("\n"));
+put("scripts/read.ps1", "Get-Content core\\modules\\git.md, core\\modules\\inbox.md\n# see core\\modules\\work-flow.md.\n");
+execFileSync("git", ["add", "-A"], { cwd: dir });
+const before = movedPaths(project(dir)) ?? "";
+ok(before.includes("`core/modules/git.md`") && before.includes("`scripts/read.ps1`"), "the step names an old path spelled with a backslash as it names one with a slash", before);
+writeMoved(project(dir), new Set());
+const lists = read("notes/lists.md").split("\n");
+ok(lists[0] === `Said in \`${NEW}\`, and by \`core/roles/shared/inbox.md\`.`, "two old paths that became one, named in one line with 'and', are named once", lists[0]);
+ok(lists[1] === `Read ${NEW}, core/roles/shared/inbox.md.`, "and in a comma list", lists[1]);
+ok(lists.length === 5 && lists[2] === `- ${NEW}` && lists[3] === `- ${NEW}, with its rules`, "and a list item that is the path alone, a second time, goes; an item with more words stays", JSON.stringify(lists));
+ok(read("scripts/read.ps1") === "Get-Content core\\roles\\shared\\work-flow.md, core\\roles\\shared\\inbox.md\n# see core\\roles\\shared\\work-flow.md.\n",
+  "a path spelled with a backslash is written with one, and named once where two became one", read("scripts/read.ps1"));
+const after = movedPaths(project(dir)) ?? "";
+ok(!/core[/\\]modules[/\\]\w/u.test(after) && !after.includes("the folder, is gone"), "no old module path is left named after the write", after);
+put("notes/folder.md", "The files of `core/modules/` and of \"core/modules\" hold rules; `core/modules/*.md` is a glob.\n");
+execFileSync("git", ["add", "-A"], { cwd: dir });
+ok(movedPaths(project(dir))?.includes("`core/modules`, the folder, is gone") && movedPaths(project(dir)).includes("`notes/folder.md`"), "the folder named alone, which no one path replaces, is named in the mend and left as it stands", movedPaths(project(dir)) ?? "");
+done("moved-once");

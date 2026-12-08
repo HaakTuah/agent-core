@@ -223,7 +223,7 @@ export function writeBreaks(p, busy) {
 export const OLD_PATHS = "Paths: in the core's files, one into floor/, modules/, scripts/, setup/ or archive/ is under core/; any other is ours.";
 const quoted = f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 // The old paths of `map` as a pattern: `core/<old>` alone, never inside a longer name (`hardcore/`, `<old>.bak`).
-export const oldPathsIn = map => Object.keys(map).length ? new RegExp(`(?<![\\w-])core/(${Object.keys(map).map(quoted).join("|")})(?![\\w/-]|\\.\\w)`, "gu") : null;
+export const oldPathsIn = (map, sep = "/") => Object.keys(map).length ? new RegExp(`(?<![\\w-])core${quoted(sep)}(${Object.keys(map).map(k => quoted(k).replaceAll("/", quoted(sep))).join("|")})(?![\\w${quoted(sep)}-]|\\.\\w)`, "gu") : null;
 export function writeMoved(p, busy) {
   const map = moved(), copy = copyAt(p), writes = [];
   const oldPath = oldPathsIn(map);
@@ -250,11 +250,28 @@ function movedIn(text, map, oldPath, part = [], f = "") {
   if (!oldPath) return text;
   const apart = moved.apart(), exact = old => !(apart[old]?.length);
   const led = Object.entries(apart).reduce((t, [old, parts]) => parts.reduce((u, a) => u.split(`\`core/${old}\`, "${a.lead}"`).join(`\`core/${a.to}\`, "${a.lead}"`), t), text);
-  const next = led.replace(oldPath, (all, old, at, whole) => exact(old) && (!map[old].endsWith("/") || leadsAlone(f, whole, at, all.length)) ? `core/${map[old]}` : all);
+  const write = sep => (all, old, at, whole) => {
+    const key = old.replaceAll("\\", "/");
+    return exact(key) && (sep === "/" ? !map[key].endsWith("/") || leadsAlone(f, whole, at, all.length) : !map[key].endsWith("/")) ? `core${sep}${map[key].replaceAll("/", sep)}` : all;
+  };
+  // (a path spelled with "\\", as a Windows project writes one, is written with "\\")
+  const next = led.replace(oldPath, write("/")).replace(oldPathsIn(map, "\\"), write("\\"));
   if (next === text) return text;
-  const was = text.split("\n"), now = next.split("\n");
+  const was = text.split("\n"), now = next.split("\n").map((l, i) => (was[i] === l ? l : onceInLine(l)));
   const twice = (l, i) => (now.indexOf(l) < i && !(was[i] === l && was.indexOf(l) < i)) || (was[i] !== l && part.includes(l.replace(/\r$/u, "")));
-  return now.filter((l, i) => !(/^\s*(?:@|#\[\[file:)/u.test(l) && twice(l, i))).join("\n");
+  // (a pull-in, or a list item that is nothing but the path, which two old paths now leading to one make a second time)
+  return now.filter((l, i) => !(/^\s*(?:@|#\[\[file:|(?:[-*+]|\d+\.)\s+`?core[/\\][^\s`]+`?\s*$)/u.test(l) && twice(l, i))).join("\n");
+}
+
+// A line with each core path a move made it name twice named once, with the "," or "and" that led to the second left out:
+// "`core/a.md` and `core/a.md`" is "`core/a.md`".
+function onceInLine(line) {
+  const seen = new Set();
+  return line.replace(/(?:\s*,\s*(?:and\s+)?|\s+and\s+)?(`?)(?<![\w-])(core[/\\][^\s`,;:]*?\.md)\1(?![\w/\\-]|\.\w)/gu, (all, tick, path) => {
+    const lead = /^(?:\s*,\s*(?:and\s+)?|\s+and\s+)/u.test(all);
+    if (!seen.has(path)) { seen.add(path); return all; }
+    return lead ? "" : all;
+  });
 }
 
 // The size marks' text with each file under "read" at an old path that leads to one file named as that file, two that
