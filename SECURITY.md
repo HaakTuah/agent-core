@@ -11,7 +11,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
-   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-form.mjs`, which reads the line "Reading only:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
+   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-form.mjs`, which reads the lines "Reading only:" and "Reads from:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
      "Read for it:" by `scripts/reading.mjs`, and the line "Never needed:" by `scripts/read-total.mjs`, line by line);
      limits: none of its own on the text, which GitHub holds to 65,536 characters; 100 commits, one page; 8 s for the
      reading list's calls; hostile tests: `tests/hostile-pr-text-test.mjs`.
@@ -152,6 +152,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      by the host's number for each alone, says a pull request's number only where it is a number and no name the answer
      gives, and shows nothing where a field is missing or of another shape; limits: 64 MB of an answer, the pages none
      of their own, the 64 MB bounding them all, 60 s; hostile tests: `tests/pure-sync-test.mjs`.
+   - GitHub's answers on a branch's open pull requests into the default branch, the list and one pull request's state,
+     base, head commit and whether it merges, a fork's among them: read by the personal-terms check's step "What the
+     push brings" (`.github/workflows/personal-terms.yml`, through curl and jq), to tell whether a pull request's own run
+     reads the push; an answer that is not one JSON value of the shape read, a number no whole one from 1 to
+     999,999,999 or a mergeable no true, false or null, is refused and the push read there, never left to a pull
+     request; limits: 1 MB of each answer, nested 200 deep, 15 s a call, 6 tries 4 s apart, the job's 5 minutes; hostile tests:
+     `tests/personal-terms-test.mjs`.
    - a project's configs of the core's checks, its manifest and its `SECURITY.md`: read by the copies, shape, size,
      licence and manifest checks (`scripts/copies.mjs`, `scripts/shape.mjs`, `scripts/size.mjs`,
      `scripts/reading-size.mjs`, `scripts/licences.mjs`, `scripts/manifest-reads.mjs`), the sync and its steps

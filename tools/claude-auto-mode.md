@@ -1,8 +1,9 @@
 # Claude's part: auto mode
 
 Read by a session of Claude Code in auto mode before it edits on the host text that someone wrote, and once that mode
-refuses such an edit, the run of a program the core fetched or the deletion of a branch: the kinds `cloud` and `host`
-(what a tool's part says: `tasks/tools.md`, "Each tool's part").
+refuses such an edit, the run of a program the core fetched or the deletion of a branch, and by any session of Claude
+Code handed a yes the adviser carries (`roles/adviser.md`): the kinds `cloud` and `host` (what a tool's part says:
+`tasks/tools.md`, "Each tool's part").
 
 **Auto mode may refuse** (#990). By default a session of Claude Code makes the calls its task needs. The one condition
 that changes it: in auto mode a classifier reads each action before it runs and blocks what it takes for destructive,
@@ -60,3 +61,14 @@ own repositories, that a session reads one as a mandate beyond what it says, or 
 allowed. Reason: on 20 and 21 November 2026 auto mode refused the run of a pinned tool, an edit of an issue's text in a
 staged case and the deletion of a scratch branch, each then waiting on the owner. Held by nothing a check reads, since
 the entries stand in the owner's settings, outside every repository.
+
+**A yes the adviser carries meets the tool's limits** (#2242). By default a session takes a yes the adviser carries as
+the adviser's rule on the yeses it carries says (`roles/adviser.md`). The one condition that changes it: in Claude Code
+a message from another session arrives marked as a peer's, not typed by a person, and the session is told neither to
+change permission settings nor to take a new destructive action on it alone, while auto mode's classifier judges each
+step as the rules above say (the tool's description of its messages between sessions, read on 7 December 2026). Where
+either stops a step such a yes covers, the session goes by its tool: it neither tries the step again nor reaches it
+another way, the owner answers in that session, and its report says so. It does not mean that the session asks the
+adviser again, nor that a step the tool lets through waits for the owner. Reason: on 7 December 2026 release 9's trial
+held three steps the owner had agreed to with the adviser until the owner confirmed each in the trial's own session.
+Held by nothing yet.

@@ -1,7 +1,7 @@
 // Hostile tests for one input the core reads (floor topic 5, "Every named input has hostile tests"): a pull request's
 // description, its body, which anyone who opens a pull request writes. It is read by the description check
 // (pr-description.mjs: missing, asked, waitsOn, waitsMend, reasonsMend, and its run on PR_BODY; pr-obvious.mjs:
-// obviousMend; pr-form.mjs: formMend) and by the line
+// obviousMend; pr-form.mjs: formMend, readsFromMend) and by the line
 // "Read for it:" (reading.mjs: listed, lineMend) and the line "Never needed:" (read-total.mjs: neverNeeded, which the size
 // workflow hands it in PR_BODY); the description workflows (.github/workflows/pr-description.yml and
 // own-description.yml) hand it over in PR_BODY alone. Each case is refused: nothing of it is taken as a heading, a
@@ -18,8 +18,9 @@ import { lineMend, listed } from "../scripts/reading.mjs";
 import { neverNeeded } from "../scripts/read-total.mjs";
 import { SHOWN, headMends } from "../scripts/pr-head.mjs";
 import { obviousMend } from "../scripts/pr-obvious.mjs";
-import { formMend } from "../scripts/pr-form.mjs";
+import { formMend, readsFromMend } from "../scripts/pr-form.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+import { quick } from "../scripts/hostile.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -137,6 +138,19 @@ const refused = (r) => r.status === 1 && mended(r.stdout) && !/\n\s+at /u.test(r
     "formMend: a body of the wrong type holds no line; one that writes itself as text is read as that text");
   ok(["## Readings taken\nReading only: A rule: no check reads it\n", "## What holds it\nReading only: A rule: ... --- !!!\n", "## What holds it\nReading only A rule: no check reads it\n", "## What holds it\nReading only: a rul: no check reads it\n"].every(body => /held by a reading alone/u.test(formMend(body, r))),
     "formMend: a line outside its part, a reason of marks alone, a line without its colon and a lead misspelt pass nothing");
+}
+
+// the line "Reads from:" (pr-form.mjs, #593, point 11): too long, the wrong type, outside its part, an answer of marks
+// alone or misspelt; none passes a part naming a check the change touches without its line
+{
+  const c = ["scripts/a.mjs"], named = "## What holds it\nHeld by `scripts/a.mjs`.\n", right = `${named}Reads from: a source the files git tracks\n`, fails = body => /no line "Reads from:"/u.test(readsFromMend(body, c) ?? "");
+  ok(quick(() => fails(`${named}Reads from: a source${": .".repeat(400000)}`)) && quick(() => readsFromMend(`${named}${"Reads from: no full set exists, none defines it\n".repeat(200000)}`, c) === null)
+    && quick(() => fails(`## What holds it\n\`${"scripts/a.mjs ".repeat(400000)}\n`)) && quick(() => fails(`${named}${" ".repeat(5 * 1024 * 1024)}`)),
+    "readsFromMend: an answer with marks after it four hundred thousand times says nothing, a right line given two hundred thousand times passes, a backtick never closed is no line and five megabytes of blanks are none, each read in a few seconds");
+  ok([42, NaN, true, null, undefined, {}, []].every(b => readsFromMend(b, c) === null) && fails({ toString: () => named }) && readsFromMend({ toString: () => right }, c) === null,
+    "readsFromMend: a body of the wrong type holds no part, so is asked nothing; one that writes itself as text is read as that text");
+  ok([`${named}## Readings taken\nReads from: a source the files git tracks\n`, `${named}Reads from: a source ... --- !!!\n`, `${named}Reads from a source the files git tracks\n`, `${named}Reads from: a sauce the files git tracks\n`, `${named}\`Reads from: a source the files git tracks\`\n`].every(body => /no line "Reads from:"/u.test(readsFromMend(body, c) ?? "")),
+    "readsFromMend: a line outside its part, an answer of marks alone, a line without its colon, an answer misspelt and a line in code marks pass nothing");
 }
 
 // the line "Taken as obvious:" (pr-obvious.mjs, #1632): too long, the wrong type, markup, a path, a number out of

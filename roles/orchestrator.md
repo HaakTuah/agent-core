@@ -133,7 +133,7 @@ nothing yet.
   reports where it works, asking neither the owner nor the adviser. Nothing changes it. Before it reports anything as
   waiting on the owner, it checks GitHub: a yes already in the PR (the owner's or the design session's relay), a branch
   already deleted or a setting already made is never reported again. It does not mean a yes stretches to one floor rule
-  14 names, nor past the app's own permission prompts. Reason: the owner wants no question that is a pure formality.
+  14 names, save one the adviser carries (floor rule 4), nor past the app's own permission prompts. Reason: the owner wants no question that is a pure formality.
   Held by nothing yet.
 - **Where the agents run side by side** (floor rule 18), it starts every session through the tool that runs them, each
   in a clone of its own, and wakes when one's state changes.
