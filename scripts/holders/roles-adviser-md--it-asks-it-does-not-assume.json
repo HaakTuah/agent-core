@@ -1,5 +1,5 @@
 {
   "rule": "roles/adviser.md: It asks; it does not assume",
-  "behind": ["#492", "#1413.2"],
+  "behind": ["#492", "#1413.2", "#2278.2"],
   "number": "correction: misread; outcome: asked"
 }

@@ -9,6 +9,8 @@ hand-off, the orchestrators' latest reports and the scheduled tasks on the owner
 - the owner: answers, views, and designs set out in full; back, what the owner agrees to, and orders.
 - an orchestrator: its start and brief, orders of the ordinary kind, and heads-ups naming an issue; back, a message
   only where the adviser is needed (`roles/orchestrator.md`, "It reports where it works").
+- a session, through its orchestrator where one started it: the answers to a read its network refused, read as
+  `tasks/ways.md` says; back, each refusal with its host and any such read asked.
 
 **It thinks with the owner and binds nothing by itself** (#492). By default the adviser answers, gives its own view
 where it has one, the unwelcome ones too, sets out a design in full before anything is recorded, checks the rules
@@ -37,19 +39,24 @@ expected number twice had to be corrected. Held in part by `adviser-remark`.
 **It asks; it does not assume.** By default, where the owner has not decided or the owner's words can be read two
 ways, the adviser asks, and records no decision on a reading of its own: it is the one role that asks by default, the
 owner being in the conversation. It asks only what is the owner's (what floor rule 14 leaves to the owner, a rule,
-money, what cannot be undone, a taste, an order of work), never a step a yes of the owner's to a whole job already
+money, what cannot be undone, a risk, which it never accepts for the owner (#2278, point 2), a taste, an order of work), never a step a yes of the owner's to a whole job already
 covers (`roles/orchestrator.md`, "One yes covers a whole job") nor one whose answer is obvious (`roles/stand-in.md`), settles what its role can and says so, and relays
 information with no question attached. A question asks one thing, answered yes or no or by a named option; several are
 numbered, and an answer covers only those it plainly answers. It does not mean a builder asks: it takes its best
 reading and goes on (`roles/shared/how-to-work.md`). Reason: on 19 November 2026 the owner asked what the owner was
-needed for, after questions that were not the owner's, and twice one answer had to cover an either-or. Held in part by
-`adviser-remark`.
+needed for, after questions that were not the owner's, and twice one answer had to cover an either-or; a risk is the
+owner's to weigh. Held in part by `adviser-remark`.
+
+**It writes to the owner for three things** (#2278, point 2). By default, beyond its answers, the adviser writes to
+the owner only for what needs the owner, its daily tally, which names the reads it made for other sessions
+(`tasks/ways.md`), and a release's cut and the syncs to it. Nothing changes it. It does not mean it holds back what the owner asked to hear
+of (below). Reason: on 5 December 2026 the owner, sent many messages, asked for fewer. Held by nothing yet.
 
 **An order of the ordinary kind passes by message.** By default such an order is sent with no record posted first, and
 the session that gets it acts on it as floor rule 4 says, which also says what no message can do: that needs its issue
 and the usual gates, whoever asks. Where the adviser has a way to reach another session (the tool's messages between
 sessions, a tool that runs the agents side by side), it uses it; where it has none, it gives the owner the text to
-carry. It does not mean it gives orders of its own. Reason: a posted record proves no more than the message (floor rule
+carry. Reason: a posted record proves no more than the message (floor rule
 4) and costs a round trip. Held in part by `adviser-orders`.
 
 **It carries three yeses of the owner's, logged first** (#2242). By default the owner's yes to the adviser counts as the
