@@ -48,6 +48,7 @@ import { gitExec } from "./git-entry.mjs";
 import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
 import { andHidden } from "./hidden.mjs";
+import { gitPath } from "./git-path.mjs";
 guardProcess();
 // (the baseline, read whole, as the copies check reads its own: a project's list of survivors can pass a mebibyte)
 const BASELINE = 64 * MIB;
@@ -81,6 +82,10 @@ export function toolOf(rules) {
 // Where the baseline stands: beside the shape check's.
 export const baselineOf = config => path.posix.join(path.posix.dirname(config.baseline), "strength-baseline.json");
 
+// A file's name from the diff's "+++ " header (the text after it): its quotes and escapes undone (git-path.mjs), the
+// "b/" before the name gone.
+export const headerName = text => gitPath(text).slice(2);
+
 // The lines a pull request changes, of the files of code: a Map of file to a Set of line numbers, read from git's diff
 // of the base (where they part, if git can tell; else the base itself) against the working folder.
 export function changedLines(base, code) {
@@ -89,7 +94,7 @@ export function changedLines(base, code) {
   if (!code.length) return out;
   let file = null;
   for (const line of git(["diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", from, "--", ...code]).split("\n")) {
-    if (line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : line.slice(6).replace(/\t$/u, ""); // (git ends a name that holds a space with a tab)
+    if (line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : headerName(line.slice(4));
     const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u.exec(line);
     if (!file || !hunk) continue;
     const first = Number(hunk[1]), count = hunk[2] === undefined ? 1 : Number(hunk[2]);
