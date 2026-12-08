@@ -329,7 +329,8 @@ reads is the *shape check*'s config.
   does not mean that a pull request fails or merges past a gate for its time, that a review or a check is cut to meet
   the mark, that a bug's fix waits, nor that a builder holds back its own fixes. Reason: on 7 December 2026 the core's
   last 30 merged in a median of 1.3 hours from opening, while a project that takes it, 47 pull requests open, took
-  16.6, and nothing said so. Held by the scheduled look, and by the shape check as "wait" is.
+  16.6, and nothing said so. Held, in part, by the scheduled look and by the shape check, as "wait" is; that the
+  orchestrator starts no lane while the issue stands, by nothing yet.
 - **A long measurement runs outside the session.** By default a measurement that may run for "long" seconds or more
   (the config's, an hour where it gives none: a first guess) runs neither in a suite nor in the checks of a pull
   request, nor while a session waits on it. The trigger is such a run: its session starts it as a job of the

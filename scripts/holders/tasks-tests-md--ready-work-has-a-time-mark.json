@@ -1,4 +1,11 @@
 {
   "rule": "tasks/tests.md: Ready work has a time mark",
-  "holder": ["check: scripts/shape.mjs, in part", "check: scripts/look.mjs, in part"]
+  "behind": [
+    "#2217"
+  ],
+  "holder": [
+    "check: scripts/shape.mjs, in part",
+    "check: scripts/look.mjs, in part"
+  ],
+  "number": "findings; outcome: fast"
 }

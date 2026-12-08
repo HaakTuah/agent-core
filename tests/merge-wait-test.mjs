@@ -1,16 +1,18 @@
 // Tests the wait from ready to merge (scripts/merge-wait.mjs; #2217) through a stand-in for gh: the hours from each
 // merged pull request's last marking ready (or opening) to its merge, their median and 90th percentile, the open ones
 // ready and draft apart, the split of one's hours by what held it, each hour counted once in its order, the mark read
-// from the shape check's config, the look's issue opened past the mark and closed under it, left as it stands where
-// GitHub did not answer, and what GitHub answers in a hostile form read without a throw. Run by the core's tests
+// from the shape check's config, the reviews' answers read as the review rounds read them (the owner's posted reviews,
+// Codex's finds inline), each check's own run, the look's issue opened past the mark and closed under it, left as it
+// stands where GitHub did not answer, and what GitHub answers in a hostile form read without a throw. Run by the core's tests
 // workflow (.github/workflows/tests.yml).
 //
 //   node tests/merge-wait-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { checksSpan, dueIssue, heldBy, line, markOf, measure, medianOf, p90Of, split, TITLE } from "../scripts/merge-wait.mjs";
+import { checksSpans, dueIssue, heldBy, inlineOf, line, markOf, measure, medianOf, p90Of, reportLine, split, TITLE } from "../scripts/merge-wait.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { MERGE_WAIT } from "../scripts/shape-config.mjs";
+import { CODEX } from "../scripts/review-codex.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -53,28 +55,43 @@ ok(/names no repository\. Mend: name it as <owner>\/<name>$/.test(said), "a repo
 ok(/of the last 3 merged pull requests, a median of 6\.0 h and a 90th percentile of 10\.0 h .* against the mark of 8 h; open when read, 1 ready and 1 draft/.test(line(m, 8)) && /not read/.test(line({ read: 0 }, 8)), "the state report's line, and with nothing read, that", line(m, 8));
 
 // The split: ready at 0 and merged at 10 hours; the merge before it at 0.5; the label needs-owner from 1 to 2; a code
-// review with a blocking finding at 3, a push at 4 with its checks from 4 to 4.5, a review with none at 5.
+// review with a blocking finding at 3, a push at 4 with its checks from 4 to 4.5, a review with none at 5, each posted
+// by the owner's account "o".
 const review = n => `Code review: ${sha("a")}\n\nBlocking findings: ${n}.\n`;
+const owner = { login: "o", type: "User" };
 const one = { number: 7, ready: T0, merged: T0 + 10 * H, before: T0 + 0.5 * H, hours: 10, rows: [
   { event: "labeled", label: { name: "needs-owner" }, created_at: at(1) },
   { event: "unlabeled", label: { name: "needs-owner" }, created_at: at(2) },
-  { event: "commented", body: review(1), created_at: at(3) },
+  { event: "commented", user: owner, body: review(1), created_at: at(3) },
   { event: "committed", sha: sha("b"), committer: { date: at(4) } },
-  { event: "commented", body: review(0), created_at: at(5) },
+  { event: "commented", user: owner, body: review(0), created_at: at(5) },
   { event: "commented", body: "a word in passing", created_at: at(6) },
 ] };
-const spans = { [sha("b")]: [T0 + 4 * H, T0 + 4.5 * H] };
-let s = split(one, x => spans[x] ?? null);
+const spans = { [sha("b")]: [[T0 + 4 * H, T0 + 4.5 * H]] };
+let s = split(one, x => spans[x] ?? null, "o");
 ok(JSON.stringify(s) === JSON.stringify({ owner: 1, fixes: 1, reviews: 3, checks: 0, turn: 0, rest: 5 }), "each hour goes to the first that holds it: the owner, the fixes, the reviews, then the checks and the turn", JSON.stringify(s));
 // (no review: a commit's checks from before its marking ready to an hour after, its turn to 2 hours, the rest after)
 const quiet = { ...one, before: T0 + 2 * H, rows: [{ event: "committed", sha: sha("c"), committer: { date: at(-1) } }] };
-s = split(quiet, x => (x === sha("c") ? [T0 - 0.5 * H, T0 + H] : null));
+s = split(quiet, x => (x === sha("c") ? [[T0 - 0.5 * H, T0 + H]] : null), "o");
 ok(JSON.stringify(s) === JSON.stringify({ owner: 0, fixes: 0, reviews: 0, checks: 1, turn: 1, rest: 8 }), "a commit's checks before its turn, the turn to the merge before it, and the rest", JSON.stringify(s));
-// (a review that asks for changes is a round of fixes to the next push, or to the merge where none came)
-s = split({ ...quiet, before: null, rows: [{ event: "reviewed", state: "changes_requested", submitted_at: at(8) }] }, () => null);
-ok(s.reviews === 8 && s.fixes === 2 && s.rest === 0, "a review that asks for changes holds it in fixes to the merge where no push came", JSON.stringify(s));
+// (a find of Codex's, P1, inline, is a round of fixes to the next push, or to the merge where none came; a P2 is an
+// answer that does not block)
+const codex = { login: CODEX, type: "Bot" };
+const find = (badge, h) => ({ in_reply_to_id: null, at: at(h), user: codex, body: `**<sub><sub>![${badge} Badge](https://img.shields.io/badge/${badge}-orange)</sub></sub> A point**` });
+s = split({ ...quiet, before: null, rows: [], inline: [find("P1", 8)] }, () => null, "o");
+ok(s.reviews === 8 && s.fixes === 2 && s.rest === 0, "an inline P1 of Codex's holds it in fixes to the merge where no push came", JSON.stringify(s));
+s = split({ ...quiet, before: null, rows: [], inline: [find("P2", 8)] }, () => null, "o");
+ok(s.reviews === 8 && s.fixes === 0 && s.rest === 2, "an inline P2 of Codex's answers its reviews and starts no round", JSON.stringify(s));
+// (a posted review counts only from the owner's account; anyone else's is a word in passing, and so is a review on
+// GitHub's own form)
+s = split({ ...quiet, before: null, rows: [{ event: "commented", user: { login: "someone", type: "User" }, body: review(3), created_at: at(3) }, { event: "reviewed", state: "changes_requested", submitted_at: at(4) }] }, () => null, "o");
+ok(s.reviews === 0 && s.fixes === 0 && s.rest === 10, "another account's posted review, and a review on GitHub's own form, hold nothing", JSON.stringify(s));
+// (each check's own run: a check run again late, as the description's are on an edit, holds only its run, the turn
+// the hours between)
+s = split({ ...quiet, before: T0 + 9.5 * H }, x => (x === sha("c") ? [[T0, T0 + 0.2 * H], [T0 + 8.9 * H, T0 + 9 * H]] : null), "o");
+ok(s.checks === 0.3 && s.turn === 9.2 && s.rest === 0.5, "a check run again late holds only its own run", JSON.stringify(s));
 // (the label still on at the merge holds it to the merge)
-s = split({ ...quiet, before: null, rows: [{ event: "labeled", label: { name: "needs-owner" }, created_at: at(9) }] }, () => null);
+s = split({ ...quiet, before: null, rows: [{ event: "labeled", label: { name: "needs-owner" }, created_at: at(9) }] }, () => null, "o");
 ok(s.owner === 1 && s.rest === 9, "a needs-owner never taken off holds it to the merge", JSON.stringify(s));
 
 // (what GitHub answers in a hostile form: dates in no form, events of no kind, a sha in no form never asked, labels of
@@ -84,15 +101,21 @@ const hostile = { ...one, rows: [
   { event: "labeled", label: "needs-owner", created_at: at(1) }, { event: 42, created_at: "yesterday" },
   { event: "committed", sha: "../../x", committer: { date: at(4) } }, { event: "committed", sha: sha("d"), committer: "now" },
   { event: "commented", body: { toString: null }, created_at: at(2) }, { event: "reviewed", submitted_at: at(3) }, {},
-] };
+  { event: "commented", user: { login: { toString: null }, type: [] }, body: review(2), created_at: at(3) },
+], inline: [null, "x", { user: codex, body: 7, at: "soon" }, { ...find("P0", 1), at: "x" }] };
 let threw = null;
-try { s = split(hostile, x => { asked.push(x); return null; }); } catch (e) { threw = e; }
-ok(threw === null && asked.length === 0 && s.reviews === 3 && s.rest === 7, "a hostile timeline is read without a throw, no commit in no form asked for its checks", String(threw?.message ?? JSON.stringify(s)));
-ok(Object.values(heldBy(hostile, () => null)).every(Array.isArray), "the spans of a hostile timeline are lists");
+try { s = split(hostile, x => { asked.push(x); return null; }, "o"); } catch (e) { threw = e; }
+ok(threw === null && asked.length === 0 && s.reviews === 0 && s.turn === 0.5 && s.rest === 9.5, "a hostile timeline is read without a throw, no commit in no form asked for its checks", String(threw?.message ?? JSON.stringify(s)));
+ok(Object.values(heldBy(hostile, () => null, "o")).every(Array.isArray), "the spans of a hostile timeline are lists");
 const runs = { check_runs: [null, "x", { name: "a", app: { slug: "g" }, started_at: at(1), completed_at: at(2) }, { name: "a", app: { slug: "g" }, started_at: at(3), completed_at: at(4) },
   { name: "b", started_at: at(0), completed_at: at(5), conclusion: "skipped" }, { name: "c", started_at: "soon", completed_at: at(9) }] };
-ok(JSON.stringify(checksSpan("o/n", sha("e"), () => JSON.stringify(runs))) === JSON.stringify([T0 + 3 * H, T0 + 4 * H]), "a commit's checks span the latest of each that ran, rows in no form and skipped ones passed over");
-ok(checksSpan("o/n", sha("e"), () => JSON.stringify({ check_runs: "none" })) === null && checksSpan("o/n", sha("e"), () => "") === null, "no checks, or an answer in no form, give no span");
+ok(JSON.stringify(checksSpans("o/n", sha("e"), () => JSON.stringify(runs))) === JSON.stringify([[T0 + 3 * H, T0 + 4 * H]]), "a commit's checks are the latest run of each that ran, rows in no form and skipped ones passed over");
+ok(checksSpans("o/n", sha("e"), () => JSON.stringify({ check_runs: "none" })).length === 0 && checksSpans("o/n", sha("e"), () => "").length === 0, "no checks, or an answer in no form, give no span");
+// (the inline comments, in the form the review rounds read, of pages that end short, rows and fields in no form left out)
+const pages = [];
+const inl = inlineOf("o/n", 7, route => { pages.push(route); return JSON.stringify(route.endsWith("page=1") ? [...Array(99).fill(null), { in_reply_to_id: "x", created_at: 5, user: { login: [] }, body: null }, find("P1", 1)].slice(0, 100) : [{ ...find("P1", 2), created_at: at(2), in_reply_to_id: 4 }]); });
+ok(pages.length === 2 && pages[0] === "repos/o/n/pulls/7/comments?per_page=100&page=1" && inl.length === 2 && JSON.stringify(inl[0]) === JSON.stringify({ in_reply_to_id: null, at: "", user: { login: "", type: "" }, body: "" }) && inl[1].in_reply_to_id === 4 && inl[1].at === at(2), "the inline comments are read page by page, fields in no form made empty", JSON.stringify(inl));
+ok(inlineOf("o/n", 7, () => "{}").length === 0, "an answer in no form gives no inline comment");
 
 // The mark: the shape check's config's "merge-wait", else MERGE_WAIT.
 const project = mark => {
@@ -106,18 +129,26 @@ const project = mark => {
 const manifest = "| *shape check* | `scripts/shape.mjs` with `.github/shape.json` |\n";
 ok(markOf(project(), manifest) === MERGE_WAIT && MERGE_WAIT === 8, "with no config, the mark is 8 hours");
 ok(markOf(project(12), manifest) === 12, "the config's merge-wait is the mark", String(markOf(project(12), manifest)));
+const refused = reportLine("o/n", project(), manifest, () => { throw new Error("HTTP 403"); });
+ok(/^- the wait from ready to merge: not read \(GitHub did not answer .*`pull-requests: read`\)\.$/.test(refused), "where GitHub did not answer, the state report's line says not read, and what the look's job needs", refused);
 
 // The look's issue: closed under the mark, opened past it with what it holds back first, left as it stands where
 // GitHub did not answer, and none where no repository is named.
-const under = dueIssue({ repo: "o/n", manifest }, () => m, project(), () => null);
+const none = () => [];
+const under = dueIssue({ repo: "o/n", manifest }, () => m, project(), none, none);
 ok(under.title === TITLE && under.body === null && !under.unread, "under the mark (a median of 6 of 8 hours) the look closes its issue", JSON.stringify(under));
-const past = dueIssue({ repo: "o/n", manifest }, () => m, project(4), () => null);
+const past = dueIssue({ repo: "o/n", manifest }, () => m, project(4), none, none);
 ok(past.title === TITLE && past.owner === false && /^While this issue stands open, the orchestrator starts no new lane/.test(past.body), "past the mark (6 of 4 hours) it opens one, queued, whose first line says the orchestrator starts no new lane", JSON.stringify(past));
 ok(/the rest: 16 h/.test(past.body) && /The slowest:\n- #3: 10 h \(the rest 10 h\)\n- #2: 6 h/.test(past.body), "it gives where the hours of those past the mark went, and names the slowest first", past.body);
-const unread = dueIssue({ repo: "o/n", manifest }, () => { throw new Error("HTTP 403"); }, project(), () => null);
+const unread = dueIssue({ repo: "o/n", manifest }, () => { throw new Error("HTTP 403"); }, project(), none, none);
 ok(unread.title === TITLE && unread.body === null && /could not be read: HTTP 403/.test(unread.unread), "where GitHub did not answer, it leaves the issue as it stands", JSON.stringify(unread));
-const noChecks = dueIssue({ repo: "o/n", manifest }, () => ({ ...m, pulls: [{ ...one, hours: 10 }] }), project(4), () => { throw new Error("HTTP 502"); });
-ok(/checks .* could not be read: HTTP 502/.test(noChecks.unread ?? ""), "where a commit's checks could not be read, the same", JSON.stringify(noChecks));
+const noChecks = dueIssue({ repo: "o/n", manifest }, () => ({ ...m, pulls: [{ ...one, hours: 10 }] }), project(4), () => { throw new Error("HTTP 502"); }, none);
+ok(/checks or comments .* could not be read: HTTP 502/.test(noChecks.unread ?? ""), "where a commit's checks could not be read, the same", JSON.stringify(noChecks));
+const noInline = dueIssue({ repo: "o/n", manifest }, () => ({ ...m, pulls: [{ ...one, hours: 10 }] }), project(4), none, () => { throw new Error("HTTP 504"); });
+ok(/could not be read: HTTP 504/.test(noInline.unread ?? ""), "and where its inline comments could not be read", JSON.stringify(noInline));
+// (the reviews counted are the look's owner's, the repository's owner where none is named)
+const owned = (o, ctx) => dueIssue({ repo: "o/n", manifest, ...ctx }, () => ({ ...m, read: 1, median: 10, pulls: [{ ...one, rows: [{ event: "commented", user: { login: o, type: "User" }, body: review(1), created_at: at(3) }], hours: 10 }] }), project(4), none, none).body;
+ok(/rounds of fixes: 7 h/.test(owned("o", {})) && /rounds of fixes: 7 h/.test(owned("x", { owner: "x" })) && /rounds of fixes: 0 h/.test(owned("x", {})), "a posted review counts from the look's owner, else the repository's", owned("x", {}));
 ok(dueIssue({ manifest }, () => m) === null && dueIssue({ repo: "o/.." }, () => m) === null, "no repository named in its form, no issue");
 
 console.log(`\n${count - failed} of ${count} passed`);
