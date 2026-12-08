@@ -43,11 +43,18 @@ function unmoved(manifest, moved) {
 // The names of the manifest's "Modules:" list that the core moved out of its modules (`movedOn`),
 // which the step that places every module (no `only`) brings to where their text went (#1259, point 1).
 const movedIn = (p, known = moduleNames(HERE)) => movedOn(p.manifest, known, movedModules());
+// How many people the host lets write, as the session that syncs passes it (`--writers <n>`; read from the host as
+// tasks/github-calls.md, "who may write is read", and tasks/hosts.md for another host, say): a whole number of 1 or
+// more, else null, never guessed (#2265, point 2).
+export const writersGiven = (argv = process.argv) => {
+  const at = argv.indexOf("--writers"), n = at < 0 ? "" : argv[at + 1] ?? "";
+  return /^[1-9]\d{0,5}$/u.test(n) ? Number(n) : null;
+};
 // The modules of the core this script stands in (`only` of them, where given; those of `except` left aside) the project's
 // manifest neither takes nor leaves out, each with its place, read with each name the core moved where its text went;
 // Unread where its "Modules:" line cannot be read, naming each name on it that is no module.
 export function places(p, { only = null, except = [] } = {}) {
-  const facts = factsOf({ manifest: p.manifest, files: p.files, gameSlots: GAME_ROWS.map(([slot]) => slot) });
+  const facts = factsOf({ manifest: p.manifest, files: p.files, gameSlots: GAME_ROWS.map(([slot]) => slot), writers: writersGiven() });
   const known = moduleNames(HERE), manifest = unmoved(p.manifest, movedIn(p, known));
   const left = toPlace(manifest, known.filter(n => !except.includes(n)), facts, only, known);
   if (left === null) {
@@ -77,6 +84,7 @@ export const placing = opts => p => {
     take.length && `add ${named(take)} to the "Modules:" list, which what the project holds calls for (${take.map(l => `${l.name}: ${l.why}`).join("; ")});`,
     out.length && `add ${out.map(l => `\`${l.name}\` (${l.why})`).join(", ")} to the line "Not taken:";`,
     chosen.length && `add ${named(chosen)} to the "Modules:" list, as the starter kit takes them, and to the line "${CONFIRM}", which asks the owner once whether each fits.`,
+    chosen.some(l => l.name === "teams.md") && "`teams.md` is placed by how many people the host lets write: read the count as `tasks/github-calls.md`, \"who may write is read\" (`tasks/hosts.md` for another host), and run the step again with `--writers <n>`; one is not taken, more than one is.",
     moved.length && `The line then reads "${oneLine(line)}".`]
     .filter(Boolean).join(" ");
 };
