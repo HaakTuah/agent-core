@@ -119,12 +119,16 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   let verdict = judgeWith({ sha, list, posted, forHead, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read) });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   verdict = floorTwo(verdict, { sha, pull, files, posted, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
-  // (an edited review is named where none counts, or where one names a commit that stands for the head and none that
-  // counts does, so that a second round's edited review is not given the head's mend: #2291)
-  const forThis = (comment) => named(comment.body).some((at) => chain === undefined || chain.has(at));
-  if (edited && !verdict.done && (all.length === 0 || (!all.some(forThis) && theirs.some((comment) => !all.includes(comment) && forThis(comment))))) verdict = { ...verdict, why: EDITED };
+  if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
+}
+// whether a waiting status names an edited review (#2291): where none counts, or where one edited names a commit that
+// stands for the head (`chain`, or any where it is not known) and none that counts does, so that a second round's edited
+// review is not given the head's mend
+function editedForHead(all, theirs, chain) {
+  const forThis = (comment) => named(comment.body).some((at) => chain === undefined || chain.has(at));
+  return all.length === 0 || (!all.some(forThis) && theirs.some((comment) => !all.includes(comment) && forThis(comment)));
 }
 // a status that would pass waits where a posted security review that would count declares blocking findings, declares
 // no one count, or was edited since it was posted, and no later one of the commit it names or a later one declares none
