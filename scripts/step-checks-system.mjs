@@ -14,9 +14,21 @@ const TEST_RUN = /\b(dotnet\s+(test|vstest)|vstest\.console|(npm|pnpm|yarn|bun)\
 // test run is `node --test` runs tests only where such a file stands (the starter kit's `tests-pushed.yml` runs it on
 // Linux in every project, a .NET one too).
 const NODE_TEST_FILE = /(^|\/)(test\/(.*\/)?[^/]+|[^/]*[.\-_]test|test-[^/]*|test)\.[cm]?js$/u;
-// A run of `node --test` that names its files or patterns, after its flags: it runs those, whatever the defaults find
-// (a variable, as the kit's `$RUN`, is no name of a file, nor the shell's words that end a command).
-const NODE_NAMED = /\bnode\s+--test(?:\s+-\S+)*\s+(?![$;&|)]|(?:fi|then|else|done)\b)[^\s;&|]/u;
+// Node's options that take their value as the next word where no `=` joins it (`node --help`).
+const NODE_VALUED = /^(--test-(reporter(-destination)?|name-pattern|skip-pattern|concurrency|timeout|shard|isolation|global-setup|coverage-(in|ex)clude)|--(import|require|loader|experimental-loader|env-file|conditions)|-[rC])$/u;
+// Whether a run of `node --test` names its files or patterns, past its options and their values: it runs those,
+// whatever the defaults find (a variable, as the kit's `$RUN`, is no name of a file, nor the shell's words that end a
+// command).
+function firstNamed(words) {
+  for (let i = 0; i < words.length; i++) {
+    if (NODE_VALUED.test(words[i])) i++;
+    else if (!words[i].startsWith("-")) return words[i];
+  }
+  return null;
+}
+const nodeNamed = run => [...run.matchAll(/\bnode\s+--test\b([^\n;&|)]*)/gu)]
+  .map(m => firstNamed(m[1].trim().split(/\s+/u).filter(Boolean)))
+  .some(w => w !== null && !/^[$]|^(fi|then|else|done)$/u.test(w));
 const WORDS = { windows: "Windows", macos: "macOS", linux: "Linux" };
 
 // The system a runner's label names, by the host's own labels and the words a runner of the owner's own takes; null
@@ -31,7 +43,7 @@ function systemOf(label) {
 // standing outside the copy, says it finds one.
 function runsTests(run, nodeTests) {
   if (typeof run !== "string" || !TEST_RUN.test(run)) return false;
-  return nodeTests || NODE_NAMED.test(run) || TEST_RUN.test(run.replace(/\bnode\s+--test\b/giu, ""));
+  return nodeTests || nodeNamed(run) || TEST_RUN.test(run.replace(/\bnode\s+--test\b/giu, ""));
 }
 
 // The systems the project's test jobs run on: { systems, unknown, files }, a job whose runner names no system, or one

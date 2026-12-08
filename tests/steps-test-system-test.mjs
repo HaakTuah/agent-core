@@ -95,6 +95,10 @@ const nodeNamed = ["node --test spec/check.mjs", "node --test --test-reporter=sp
   put(NODE_FLOW, `name: node-tests\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${run}\n`);
   return fromJobs("windows-latest") !== null;
 });
+const nodeOptions = ["node --test --test-reporter=spec", "node --test --test-reporter spec", "node --test -r ./setup.cjs --test-timeout 5000"].filter(run => {
+  put(NODE_FLOW, `name: node-tests\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${run}\n`);
+  return fromJobs("windows-latest") === null;
+});
 put(NODE_FLOW, "name: node-tests\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n      - run: if [ \"$RUN\" = all ]; then node --test; fi\n");
 const nodeFiles = ["tests/app.test.mjs", "test/helpers.js", "scripts/build-test.cjs"].filter(f => { put(f, "\n"); const m = fromJobs("windows-latest"); drop(f); return m !== null; });
 put("core/tests/copy.test.mjs", "\n");
@@ -102,6 +106,7 @@ const inCopy = fromJobs("windows-latest");
 drop("core/tests/copy.test.mjs");
 drop(NODE_FLOW);
 ok(!nodeNamed.length, "a job on Linux whose `node --test` names its files or patterns runs tests there, whatever Node's defaults find", nodeNamed.join("; "));
+ok(!nodeOptions.length, "a `node --test` with options alone, a value joined by `=` or given as the next word, names no file", nodeOptions.join("; "));
 ok(nodeNone?.includes("Windows alone") && !nodeFiles.length && inCopy?.includes("Windows alone"),
   "a job on Linux that runs `node --test` alone is read as running tests only where a file Node's default patterns name stands outside the copy of the core", `${nodeNone}\n${nodeFiles.join("; ")}\n${inCopy}`);
 
