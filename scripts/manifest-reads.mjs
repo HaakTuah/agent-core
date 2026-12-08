@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
 import { MODULES, listOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
+import { FILES as KIT_FILES } from "./kit-files.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
 import { movedModules } from "./step-checks-moved.mjs";
@@ -96,19 +97,29 @@ export const differencesOf = manifest => (/^## Differences\r?\n([\s\S]*?)(?=^## 
 //
 // The facts (`factsOf`): `game`, the manifest's slots hold a game's row (one of `gameSlots`, the kit's rows for a game);
 // `oneRepository`, its "Core:" line has the copy whole under core/ (false where a library carries it or it stands
-// elsewhere, null where the line cannot be read); `screen`, the project holds a file a screen is made of (SCREEN_FILE).
+// elsewhere, null where the line cannot be read); `screen`, the project holds a file a screen is made of (SCREEN_FILE);
+// `tools`, the tool modules whose folder holds a file of the project's own, none the starter kit writes (TOOL_FOLDERS;
+// #2265, point 2); `writers`, how many people the host lets write, where the caller read it, else null.
 export const CONFIRM = "Modules to confirm:";
 export const SCREEN_FILE = /\.(?:html?|jsx|tsx|vue|svelte|xaml|axaml|razor|cshtml|storyboard|xib)$/iu;
-export function factsOf({ manifest, files = [], gameSlots = [] }) {
+// A tool's module and the places its files stand in (a folder ends in "/"): a project that holds none of its own uses
+// no such tool, and its sessions read nothing of it. The kit writes some of them in every project (kitWrites).
+export const TOOL_FOLDERS = { "kiro.md": [".kiro/"], "antigravity.md": [".agents/", ".agent/", "GEMINI.md"], "copilot.md": [".github/copilot-instructions.md", ".github/instructions/", ".github/agents/", ".github/prompts/", ".github/skills/"] };
+const kitFiles = new Set(KIT_FILES.map(([, to]) => to));
+const kitWrites = f => kitFiles.has(f) || /^\.(?:kiro|agents)\/skills\/core-[^/]+\/SKILL\.md$/u.test(f);
+export function factsOf({ manifest, files = [], gameSlots = [], writers = null }) {
   const slots = new Set(rows(section(String(manifest ?? "").split(/\r?\n/u), "## Slots")).flatMap(([first]) => italics(first)));
   const core = readCore(manifest);
-  return { game: gameSlots.some(s => slots.has(plain(s))), oneRepository: core.wrong ? null : core.form === "copied" && core.path === "core/", screen: files.some(f => SCREEN_FILE.test(f)) };
+  return { game: gameSlots.some(s => slots.has(plain(s))), oneRepository: core.wrong ? null : core.form === "copied" && core.path === "core/", screen: files.some(f => SCREEN_FILE.test(f)),
+    tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => files.some(f => !kitWrites(f) && TOOL_FOLDERS[n].some(t => t.endsWith("/") ? f.startsWith(t) : f === t)))), writers };
 }
 // One module's place from the facts: { take, why } where a fact decides it, { take: true, choice: true } where none does.
 export function placeOf(name, facts) {
   if (name === "game-design.md") return facts.game ? { take: true, why: "a game's row in the manifest" } : { take: false, why: "the project is no game: its manifest holds no game's row" };
   if (name === "repositories.md" && facts.oneRepository !== null) return facts.oneRepository ? { take: false, why: "one repository, which no library carries the core into" } : { take: true, why: "its \"Core:\" line names a library or a path other than core/" };
   if (name === "screens.md" && facts.screen) return { take: true, why: "the project holds a file a screen is made of" };
+  if (name in TOOL_FOLDERS && facts.tools) return facts.tools.has(name) ? { take: true, why: "a file of the tool's own folder" } : { take: false, why: "the project holds no file of the tool's own folder" };
+  if (name === "teams.md" && Number.isInteger(facts.writers)) return facts.writers > 1 ? { take: true, why: "the host lets more than one person write" } : { take: false, why: "the host lets one person write" };
   return { take: true, choice: true };
 }
 // The modules split from one a project already places, each with the one it came from (#913): a list that takes that

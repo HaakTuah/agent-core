@@ -124,8 +124,10 @@ comes from".
   or baseline, a pointer's path or the manifest's module lines alone, lists it and sets it aside for the session that
   syncs to commit after the sync's merge, or says why it wrote nothing. The module lines (#1094): where the manifest's
   "Modules:" is a list, each module it neither takes nor leaves out is placed from what `scripts/manifest-reads.mjs`
-  reads exactly, and one no fact decides is taken, as the kit takes it, and named on the line "Modules to confirm:",
-  which the owner answers once while nothing waits. An entry whose step asks nothing of what stands (`asks: "nothing"`)
+  reads exactly (a tool's module by whether the project holds a file of that tool's folder besides those the kit writes:
+  Kiro's, Antigravity's, Copilot's; `teams.md` by how many people the host lets write, where that is read), and one no
+  fact decides is taken, as the kit takes it, and named on the line "Modules to confirm:", which the owner answers once
+  while nothing waits (#2265, point 2). An entry whose step asks nothing of what stands (`asks: "nothing"`)
   stays in the notes and leaves the report a sync prints. Each release says in one place what it asks and roughly what each ask costs (`scripts/release.mjs`); a project's
   owner may reorder or slow the asks. It does not mean that a sync pull request carries the steps beyond what the core writes (it stays pure), nor
   that a step not done fails or stops anything, nor that a step is told done that no check reads, nor that a step that needs judgement is written by a script, nor that a module the line "Not taken:" names is
