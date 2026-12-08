@@ -49,7 +49,7 @@ const SAID = `(?:\\{console\\.log\\('[^'"$\`\\\\%!{}\\n\\r]*'\\);process\\.exit\
 const NODE_HEAD = esc("node -e \"const c=require\x28'child_process'),f=require('fs'),p=require('path'),o=require('os'),g=a=>c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)}),t=g(['-C',process.cwd(),'rev-parse','--show-toplevel']);if(t.status||t.error)process.exit(0);const r=String(t.stdout).trim();if(f.existsSync(p.join(r,'.codex','hooks.json'))===false)process.exit(0);const s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:")
   + `(?<fetched>${FETCHED})` + esc("']);if(s.status||s.error)");
 const GIT_BASH = esc("const e=g(['--exec-path']),w=String(e.stdout).trim(),b=p.join(w,'..','..','..','bin','bash'),h=[b+'.exe',b].find(q=>f.existsSync(q));if(e.status||e.error||p.isAbsolute(w)===false||h===undefined)");
-const nodeRun = program => esc("const d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));let x;try{f.writeFileSync\x28p.join(d,'") +"(?<run>[\\w-][\\w.-]*)"
+const nodeRun = program => esc("const d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));let x;try{f.writeFileSync\x28p.join(d,'") + "(?<run>[\\w-][\\w.-]*)"
   + esc(`'),s.stdout);x=c.spawnSync(${program},[p.join(d,'`) + "\\k<run>'\\)((?:,'[\\w.-]+')*)"
   + esc("],{stdio:'inherit',env:Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r})})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)\" ; exit $LASTEXITCODE");
 const KIT_FORMS = [
