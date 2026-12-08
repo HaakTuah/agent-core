@@ -79,24 +79,25 @@ export function readHooks(state, file, settings, tool = "") {
     for (const group of Array.isArray(groups) ? groups : []) readGroup(state, file, tool, event, group);
   }
 }
+const COPILOT = ["bash", "powershell", "exec", "args", "cwd", "env"], GROUP = ["matcher", "hooks"];
 // One group of an event's hooks, its matcher and each hook, into configured()'s `state`, a part in the wrong shape refused.
-const COPILOT = ["bash", "powershell", "exec", "args", "cwd", "env"];
 function readGroup(state, file, tool, event, group) {
   if (!object(group)) return void flagShape(state, file, `a group of "hooks.${event}"`, "an object of a matcher and its hooks", group);
   if (!Array.isArray(group.hooks)) flagShape(state, file, `the "hooks" of a group of "hooks.${event}"`, "a list of hooks", given(group.hooks) ? group.hooks : group, "write it as one, as the tool that reads it takes it: a group of a \"matcher\" and its list of \"hooks\", each hook's command under \"command\"");
-  if (!tool) copilotKeys(state, file, `a group of "hooks.${event}"`, group);
+  if (!tool) copilotKeys(state, file, `a group of "hooks.${event}"`, group, Object.keys(group).filter(k => !GROUP.includes(k)));
   const matcher = typeof group.matcher === "string" && group.matcher ? group.matcher : "";
   for (const hook of Array.isArray(group.hooks) ? group.hooks : []) {
-    if (!tool && object(hook)) copilotKeys(state, file, `a hook of "hooks.${event}"`, hook);
+    if (!tool && object(hook)) copilotKeys(state, file, `a hook of "hooks.${event}"`, hook, COPILOT.filter(k => Object.hasOwn(hook, k)));
     const { bad, ...read } = commandsOf(hook);
     for (const k of bad) flagShape(state, file, `the "${k}" of a hook of "hooks.${event}"`, "a text, the one command it runs", hook[k]);
     addHook(state, file, { tool, event, matcher, given: group.matcher, hook, ...read });
   }
 }
-// A key of Copilot's own hooks in Claude Code's settings, on a group or a hook, refused: Claude Code takes none of them,
-// and what Copilot would run by one is no command this reading names.
-function copilotKeys(state, file, where, part) {
-  for (const k of COPILOT.filter(k => Object.hasOwn(part, k))) flagShape(state, file, `the "${k}" of ${where}`, "a key Claude Code's hooks take", part[k], "take it out, and write a Copilot hook in a file of .github/hooks, where it is read as Copilot's");
+// In Claude Code's settings, a key of a group but its matcher and its hooks, and a key of Copilot's own on a hook,
+// refused: Claude Code takes none of them, and what Copilot, which reads these files too, would run by one is no command
+// this reading names.
+function copilotKeys(state, file, where, part, keys) {
+  for (const k of keys) flagShape(state, file, `the "${k}" of ${where}`, "a key Claude Code's hooks take", part[k], "take it out, and write a Copilot hook in a file of .github/hooks, where it is read as Copilot's");
 }
 // One hook, into configured()'s `state`: its name, as the list writes it, `tool`, `event`, `matcher` and `text`; its
 // id, all of it, and that id in its file; and the files of the project its `commands` take from the working tree.

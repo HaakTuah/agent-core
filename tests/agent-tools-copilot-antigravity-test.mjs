@@ -53,8 +53,10 @@ const own = name => ({ kind: "hook", name, publisher: "this project" });
   fails(run(pr(project({ ...listing() }), { ".github/mcp.json": { mcpServers: {}, ...top } })), "and a server beside \"mcpServers\" too", '"docs", beside "mcpServers", is not', "Mend: move each tool server under");
   // (Claude Code's settings, which Copilot reads too: a group with no list of hooks is refused, never read as none)
   fails(run(pr(project({ ...listing() }), { ".claude/settings.json": { hooks: { SessionStart: [{ type: "command", bash: "echo x" }] } } })), "a group of Claude Code's hooks with no \"hooks\" list is refused", 'the "hooks" of a group of "hooks.SessionStart" is not a list of hooks');
-  // (a key of Copilot's own hooks in Claude Code's settings, on a group or beside a hook's command, is refused, never
-  // left unread: Copilot reads those files too)
+  // (in Claude Code's settings, a key of a group but its matcher and hooks, and a key of Copilot's own hooks beside a
+  // hook's command, is refused, never left unread: Copilot reads those files too)
+  const group = { matcher: "", hooks: [{ type: "command", command: kit }] };
+  for (const [k, v] of [["command", "sh x.sh"], ["type", "command"], ["timeoutSec", 5]]) fails(run(pr(project({ ...listing(own(`SessionStart: ${kit}`)) }), { ".claude/settings.json": { hooks: { SessionStart: [{ ...group, [k]: v }] } } })), `a "${k}" beside a group's list of hooks is refused`, `the "${k}" of a group of "hooks.SessionStart" is not a key Claude Code's hooks take`);
   for (const [k, v] of [["bash", "sh x.sh"], ["powershell", "x.ps1"], ["exec", "sh"], ["args", ["x.sh"]], ["cwd", "elsewhere"], ["env", { A: "1" }]]) {
     fails(run(pr(project({ ...listing() }), { ".claude/settings.json": { hooks: { SessionStart: [{ hooks: [], [k]: v }] } } })), `a "${k}" on a group of Claude Code's hooks is refused`, `the "${k}" of a group of "hooks.SessionStart" is not a key Claude Code's hooks take`, "Mend: take it out");
     fails(run(pr(project({ ...listing(own(`SessionStart: ${kit}`)) }), { ".claude/settings.local.json": { hooks: { SessionStart: [{ hooks: [{ type: "command", command: kit, [k]: v }] }] } } })), `and a "${k}" beside a hook's command`, `the "${k}" of a hook of "hooks.SessionStart" is not a key Claude Code's hooks take`);
