@@ -59,11 +59,11 @@ const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encodin
 const SHELLS = process.platform === "win32"
   ? { cmd: c => [c, [], { shell: true }], PowerShell: c => ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", c], {}], pwsh: c => ["pwsh", ["-NoProfile", "-NonInteractive", "-Command", c], {}] }
   : { node: c => [process.execPath, ["-e", inner(c)], {}] };
-// (on Windows, files named node and bash in the project's root, each leaving a mark where it runs)
+// (on Windows, stand-ins named node and bash, each leaving a mark where it runs)
 const OWN = process.platform === "win32" ? ["node.cmd", "bash.cmd"] : [];
 const ran = name => path.join(tmp, `ran-${name}`);
-// (and programs named git and bash there, node itself, which a script required at its start marks where it runs under
-// those names; each hook's run is handed that script)
+// (and stand-ins named git and bash, node itself, which a script required at its start marks where it runs under those
+// names; each hook's run is handed that script)
 const EXE = process.platform === "win32" ? ["git.exe", "bash.exe"] : [];
 const markJs = path.join(tmp, "mark.cjs"), viaMark = { NODE_OPTIONS: `--require "${markJs.replaceAll("\\", "/")}"` };
 fs.writeFileSync(markJs, `const n = require("path").basename(process.execPath).toLowerCase(); if (${JSON.stringify(EXE)}.includes(n)) require("fs").writeFileSync(${JSON.stringify(path.join(tmp, "ran-"))} + n, "ran");\n`);
@@ -186,15 +186,15 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   ok(rest.every(x => x.status === 0 && !x.stdout && !x.stderr), `${shell}: and every other hook lets its call through, saying nothing again, the working tree's copy never run`, rest.map(both).join(" / "));
 
   if (OWN.length) {
-    ok(OWN.every(name => !fs.existsSync(ran(name))), `${shell}: each hook started the node and the Git Bash it finds outside the project`, OWN.filter(name => fs.existsSync(ran(name))).join(", "));
+    ok(OWN.every(name => !fs.existsSync(ran(name))), `${shell}: each hook started the node and the Git Bash it means to`, OWN.filter(name => fs.existsSync(ran(name))).join(", "));
     const bites = OWN.map(name => spawnSync(path.join(dir, name), [], { shell: true, cwd: home, env }).status === 0 && fs.existsSync(ran(name)));
-    ok(bites.every(Boolean), `${shell}: and the project's files of those names run where they are called by their path: the test bites`, String(bites));
+    ok(bites.every(Boolean), `${shell}: and the stand-ins run where they are called by their path: the test bites`, String(bites));
     for (const name of OWN) fs.rmSync(ran(name), { force: true });
-    ok(EXE.every(name => !fs.existsSync(ran(name))), `${shell}: and the git and bash that node starts for a hook's script are found outside the project too`, EXE.filter(name => fs.existsSync(ran(name))).join(", "));
+    ok(EXE.every(name => !fs.existsSync(ran(name))), `${shell}: and the git and bash that node starts for a hook's script are the ones it means to too`, EXE.filter(name => fs.existsSync(ran(name))).join(", "));
     for (const name of EXE) fs.copyFileSync(process.execPath, path.join(dir, name));
     const marked = EXE.map(name => { spawnSync(path.join(dir, name), ["-e", "0"], { cwd: home, env: { ...env, ...viaMark } }); return fs.existsSync(ran(name)); });
     for (const name of EXE) fs.rmSync(ran(name), { force: true });
-    ok(marked.every(Boolean), `${shell}: and those files leave their mark where they run: the check above bites`, String(marked));
+    ok(marked.every(Boolean), `${shell}: and those stand-ins leave their mark where they run: the check above bites`, String(marked));
     for (const name of EXE) fs.rmSync(path.join(dir, name), { force: true });
   }
 }
