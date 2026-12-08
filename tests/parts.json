@@ -244,6 +244,8 @@
     "tests/types-test.mjs": "writes",
     "tests/steps-write-tools-test.mjs": "writes",
     "tests/step-writers-crlf-test.mjs": "writes",
+    "tests/moved-once-test.mjs": "writes",
+    "tests/steps-other-languages-test.mjs": "writes",
     "tests/steps-run-configs-test.mjs": "writes",
     "tests/steps-run-wrappers-test.mjs": "writes",
     "tests/steps-run-words-test.mjs": "writes",
