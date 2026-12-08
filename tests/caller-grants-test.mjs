@@ -1,8 +1,9 @@
-// Tests of the rights the starter kit's calls give the core's workflows (#2275): the description check's jobs ask
-// `issues: read`, without which a private repository shows its token no issue and the check reads none of those a pull
-// request queues or closes; and each call a template makes grants every right its called workflow's jobs ask, since
-// GitHub starts none of a called workflow whose job asks more than its caller grants. The kit's templates and the
-// core's workflows, read as YAML. Node's own modules and the YAML package.
+// Tests of the rights the core's workflows ask of those who call them (#2275, #2289): the description check's jobs ask
+// no right beyond what GitHub's restricted default grants (`contents: read`), since a project's caller written by hand
+// before the kit wrote its grants grants that alone, its old sync moving only the pins, and GitHub starts none of a
+// called workflow whose job asks more than its caller grants; and each call a template makes grants every right its
+// called workflow's jobs ask. The kit's templates and the core's workflows, read as YAML. Node's own modules and the
+// YAML package.
 //
 //   node tests/caller-grants-test.mjs
 import fs from "node:fs";
@@ -49,11 +50,13 @@ ok(short(rightsOf({ contents: "read", issues: "read" }), { issues: 2 }).join() =
 ok(RIGHTS.every(r => asked({ permissions: "read-all", jobs: { a: {} } })[r] === LEVEL.read && asked({ jobs: { a: { permissions: "write-all" } } })[r] === LEVEL.write),
   "a called job's `read-all` or `write-all` asks every right at that level");
 
-// the description check's jobs, where it runs on its own and as a step of core.yml's one job
+// the description check's jobs, where it runs on its own and as a step of core.yml's one job: no more than an older
+// caller's default grant
+const DEFAULT_GRANT = rightsOf({ contents: "read", packages: "read" });
 for (const [file, job] of [[".github/workflows/core.yml", "core"], [".github/workflows/pr-description.yml", "pr-description"]]) {
-  const wf = read(file), p = wf.jobs?.[job]?.permissions ?? wf.permissions;
-  ok(rightsOf(p)?.("issues") === LEVEL.read && rightsOf(p)("contents") === LEVEL.read && Object.keys(p).length === 2,
-    `${file}'s job ${job}, which runs the description check, asks \`contents: read\` and \`issues: read\`, and nothing more`, JSON.stringify(p));
+  const wf = read(file), want = asked({ ...wf, jobs: { [job]: wf.jobs?.[job] } }), missing = short(DEFAULT_GRANT, want);
+  ok(want.contents === LEVEL.read && missing.length === 0,
+    `${file}'s job ${job}, which runs the description check, asks \`contents: read\` and nothing a caller's restricted default leaves out`, `beyond it: ${missing.join(", ")}`);
 }
 
 // each call of each template the kit writes, as GitHub starts it
