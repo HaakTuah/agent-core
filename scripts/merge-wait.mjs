@@ -20,7 +20,7 @@
 //       repository's owner where none is named); reads only.
 import path from "node:path";
 import fs from "node:fs";
-import { aCommit, aRepository } from "./guards.mjs";
+import { aCommit, aLogin, aRepository } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { ghApi } from "./labels.mjs";
 import { COUNT, lastMerged, latest } from "./wait.mjs";
@@ -119,10 +119,11 @@ function ownerSpans(rows, merged) {
 }
 
 // The reviews' answers, each blocking or not, as the review rounds read them (reviewEvents), oldest first: of the
-// timeline's comments and the pull request's inline ones, those with a time.
+// timeline's comments and the pull request's inline ones, those with a time; a comment with no login is no one's, and an
+// owner that is no account's login counts no posted review.
 function answersIn(rows, inline, owner) {
-  const comments = rows.filter(r => r.e.event === "commented").map(r => ({ at: text(r.e.created_at), user: who(r.e.user), body: text(r.e.body) }));
-  return reviewEvents(comments, (Array.isArray(inline) ? inline : []).filter(c => c && typeof c === "object").map(inlineRow), String(owner ?? "")).filter(x => x.answered && timeOf(x.at) !== null)
+  const comments = rows.filter(r => r.e.event === "commented").map(r => ({ at: text(r.e.created_at), user: who(r.e.user), body: text(r.e.body) })).filter(c => c.user.login);
+  return reviewEvents(comments, (Array.isArray(inline) ? inline : []).filter(c => c && typeof c === "object").map(inlineRow), aLogin(owner) ? owner : "").filter(x => x.answered && timeOf(x.at) !== null)
     .map(x => ({ t: timeOf(x.at), blocking: x.blocking })).sort((a, b) => a.t - b.t);
 }
 
@@ -216,7 +217,7 @@ export function dueIssue({ repo, manifest, owner }, read = r => measure({ repo: 
 function main(argv) {
   const opt = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const repo = opt("--repo"), count = Number(opt("--count") ?? COUNT), owner = opt("--owner") ?? String(repo).split("/")[0];
-  if (!aRepository(repo) || !(Number.isInteger(count) && count > 0)) refuse("no repository was named, or the count is no whole number", `run node ${asNamed(import.meta.url)} --repo <owner>/<name> [--count <n>]`);
+  if (!aRepository(repo) || !(Number.isInteger(count) && count > 0) || !aLogin(owner)) refuse("no repository was named, the count is no whole number, or the owner is no account's login", `run node ${asNamed(import.meta.url)} --repo <owner>/<name> [--count <n>] [--owner <account>]`);
   const m = measure({ repo, count }), mark = markOf(".", null);
   console.log(line(m, mark));
   for (const p of m.pulls.filter(x => x.hours > mark)) {

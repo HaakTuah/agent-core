@@ -29,7 +29,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      (`scripts/tools-read.mjs`) and the order of checks and reviews through it (`scripts/stage-order.mjs`), and, of any
      pull request's, by the scheduled look's reader of late review findings (`scripts/look.mjs`, its reader
      `scripts/look-checks.mjs`, through
-     `scripts/review-marks.mjs`), which puts a replier's login in a request's route; limits: 64 MB of an answer (256 MB
+     `scripts/review-marks.mjs`), which puts a replier's login in a request's route, and by the wait from ready to merge
+     (`scripts/merge-wait.mjs`, counting the owner's account's posted reviews and Codex's alone; its limits stand with
+     GitHub's API answers below); limits: 64 MB of an answer (256 MB
      for the look's and for the security-review check's and the code-review wait's), 20 pages of 100 for the tools reader and 50 for the look's, every page for the review checks,
      whose jobs stop at 6 and 5 minutes; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
      line, `tests/tools-read-test.mjs`; and for the order's own reading of names and asks, `tests/stage-order-test.mjs`.
@@ -139,7 +141,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      reader, and a pull request's one file and the issues its lines name, by `scripts/queue-only.mjs`; limits: 1 MB of
      an answer to `core-moved.mjs`, `releases.mjs` and `tools-offer.mjs`, 64 MB or 256 MB to the others, 30 commits and
      30 s each for the green main of `releases.mjs`, 30 merged pull requests for the wait, 50 pages and, a lane, 11 commits for the
-     stalled look, 200 for the cost, 10 for the merge line, and for the wait from ready to merge 31 merged pull requests, 10 pages of a timeline or of the open ones and 10 commits' checks a pull request, 20 s for the tools' offer, 30 s for the host's account, 16 MB and 30 s
+     stalled look, 200 for the cost, 10 for the merge line, and for the wait from ready to merge 31 merged pull requests, 10 pages of a timeline, of the open ones or of a pull request's inline comments and 10 commits' checks a pull request, 20 s for the tools' offer, 30 s for the host's account, 16 MB and 30 s
      each of at most five reads for the owner's settings and one for the look's read of the repository, a name it prints being text alone of at most 100 characters,
      and 20 checks named, and for
      `queue-only.mjs` 16 MB of an issue's answer and 3 pages of its notes, 12 issues, the pull request's answer, the

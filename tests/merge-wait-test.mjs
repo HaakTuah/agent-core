@@ -108,14 +108,20 @@ try { s = split(hostile, x => { asked.push(x); return null; }, "o"); } catch (e)
 ok(threw === null && asked.length === 0 && s.reviews === 0 && s.turn === 0.5 && s.rest === 9.5, "a hostile timeline is read without a throw, no commit in no form asked for its checks", String(threw?.message ?? JSON.stringify(s)));
 ok(Object.values(heldBy(hostile, () => null, "o")).every(Array.isArray), "the spans of a hostile timeline are lists");
 const runs = { check_runs: [null, "x", { name: "a", app: { slug: "g" }, started_at: at(1), completed_at: at(2) }, { name: "a", app: { slug: "g" }, started_at: at(3), completed_at: at(4) },
-  { name: "b", started_at: at(0), completed_at: at(5), conclusion: "skipped" }, { name: "c", started_at: "soon", completed_at: at(9) }] };
-ok(JSON.stringify(checksSpans("o/n", sha("e"), () => JSON.stringify(runs))) === JSON.stringify([[T0 + 3 * H, T0 + 4 * H]]), "a commit's checks are the latest run of each that ran, rows in no form and skipped ones passed over");
+  { name: "b", started_at: at(0), completed_at: at(5), conclusion: "skipped" }, { name: "c", started_at: "soon", completed_at: at(9) }, { name: "d", started_at: at(6), completed_at: at(7) }] };
+ok(JSON.stringify(checksSpans("o/n", sha("e"), () => JSON.stringify(runs))) === JSON.stringify([[T0 + 3 * H, T0 + 4 * H], [T0 + 6 * H, T0 + 7 * H]]), "a commit's checks are the latest run of each that ran, each its own, rows in no form and skipped ones passed over");
 ok(checksSpans("o/n", sha("e"), () => JSON.stringify({ check_runs: "none" })).length === 0 && checksSpans("o/n", sha("e"), () => "").length === 0, "no checks, or an answer in no form, give no span");
 // (the inline comments, in the form the review rounds read, of pages that end short, rows and fields in no form left out)
 const pages = [];
 const inl = inlineOf("o/n", 7, route => { pages.push(route); return JSON.stringify(route.endsWith("page=1") ? [...Array(99).fill(null), { in_reply_to_id: "x", created_at: 5, user: { login: [] }, body: null }, find("P1", 1)].slice(0, 100) : [{ ...find("P1", 2), created_at: at(2), in_reply_to_id: 4 }]); });
 ok(pages.length === 2 && pages[0] === "repos/o/n/pulls/7/comments?per_page=100&page=1" && inl.length === 2 && JSON.stringify(inl[0]) === JSON.stringify({ in_reply_to_id: null, at: "", user: { login: "", type: "" }, body: "" }) && inl[1].in_reply_to_id === 4 && inl[1].at === at(2), "the inline comments are read page by page, fields in no form made empty", JSON.stringify(inl));
 ok(inlineOf("o/n", 7, () => "{}").length === 0, "an answer in no form gives no inline comment");
+let asks = 0;
+const full = inlineOf("o/n", 7, () => { asks++; return JSON.stringify(Array(100).fill(find("P2", 1))); });
+ok(asks === 10 && full.length === 1000, "the inline comments are read to 10 pages and no further, every page full", String(asks));
+// (an owner that is no account's login counts no posted review, so a comment with no login is no one's)
+const loginless = { ...quiet, before: null, rows: [{ event: "commented", user: null, body: review(2), created_at: at(3) }] };
+ok(["", undefined, "a b"].every(o => split(loginless, () => null, o).fixes === 0), "with no owner's login, a comment with no login holds nothing");
 
 // The mark: the shape check's config's "merge-wait", else MERGE_WAIT.
 const project = mark => {

@@ -105,7 +105,7 @@ nothing yet.
   lane would speed things up, that a bug waits, nor that an entry the owner asked
   for waits for cleaning's share, a target the look shows. Reason: a PR opened behind a day of line cannot merge for a
   day, goes stale and starts runs that hold the front back; at a given pace of merging the wait grows with the work in
-  flight; a share nobody hands out is never got. Held, in part, by that measure and by the look's issue.
+  flight; a share nobody hands out is never got. Held, in part, by that measure; that no lane starts while the look's issue stands, by nothing yet.
 - **One queue-only pull request at a time** (#1413, point 7). By default the orchestrator keeps open at most one pull
   request that changes the *progress file* alone, adding each new line to it. Nothing changes it. It does not mean a
   line waits to gather others. Reason: 47 of the core's 392 pull requests merged from 19 to 26 November 2026 were such,
