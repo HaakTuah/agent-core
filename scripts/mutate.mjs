@@ -17,7 +17,8 @@
 //
 //   node core/scripts/mutate.mjs --report <file> [--budget <seconds>] [--every] [<file>[:<first>-<last>],...]
 //       the faults on those lines, or with no file named every file of the config's "code" that is no test (the
-//       whole run, outside the suite); the config is the one the shape check reads (shape.mjs, where()). The budget,
+//       whole run, outside the suite); the config is the one the shape check reads (shape.mjs, where()). A file named
+//       of another language the shape check knows is left out, and the run names it. The budget,
 //       where none is given, is MUTATE_BUDGET's, else none. Each fault caught names the tests that failed on it
 //       ("killedBy"); with --every, all of them, each fault run against every test that names its file, so that what
 //       a test alone catches can be counted (test-record.mjs; tasks/tests.md), at a cost of more runs.
@@ -26,7 +27,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { tokens } from "./code-shape.mjs";
+import { OTHER, tokens } from "./code-shape.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { andHidden } from "./hidden.mjs";
 import { links, reached } from "./select-reach.mjs";
@@ -98,12 +99,17 @@ export function faults(src, wanted = () => true) {
 }
 
 // The files and lines named on the command line: a Map of file to a function of a line number, or null for every
-// line of every file of the code.
+// line of every file of the code. A file of a language the shape check knows that this tool puts no fault into (OTHER's
+// endings, which strength.mjs names to it beside the rest: #2280) is passed over; passedOver names those.
+const fileOf = part => /^(.+?)(?::\d+-\d+)?$/u.exec(part)[1], partsOf = args => args.flatMap(a => a.split(",")).filter(Boolean);
+const elsewhere = f => OTHER.includes(path.posix.extname(f));
+export const passedOver = args => [...new Set(partsOf(args).map(fileOf).filter(elsewhere))];
 export function wantedOf(args, code) {
   if (!args.length) return new Map(code.map(f => [f, () => true]));
   const out = new Map();
-  for (const part of args.flatMap(a => a.split(",")).filter(Boolean)) {
+  for (const part of partsOf(args)) {
     const m = /^(.+?)(?::(\d+)-(\d+))?$/u.exec(part);
+    if (elsewhere(m[1])) continue;
     if (!code.includes(m[1])) refuse(`${m[1]} is no file of the code the shape check's config reads`, "name a file of its \"code\" that is no test, with its lines as <file>:<first>-<last>");
     const was = out.get(m[1]) ?? (() => false), first = Number(m[2] ?? 1), last = Number(m[3] ?? Infinity);
     out.set(m[1], line => was(line) || (line >= first && line <= last));
@@ -333,7 +339,8 @@ async function main(argv) {
   if (!out || !(budget > 0)) refuse("the mutation tool was not told where to write its report, or its budget is no number of seconds", "run node scripts/mutate.mjs --report <file> [--budget <seconds>] [<file>[:<first>-<last>],...]");
   const every = argv.includes("--every"), named = argv.filter((a, i) => i !== at && i !== at + 1 && i !== b && i !== b + 1 && a !== "--every");
   const { config, texts, tests, code, testTexts } = projectOf();
-  const wanted = wantedOf(named, code);
+  const wanted = wantedOf(named, code), passed = passedOver(named);
+  if (passed.length) console.log(`left out, of languages this tool puts no fault into: ${passed.join(", ")}`);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mutate-")), copies = [];
   const stop = () => { stopAll(); takeAway(copies, scratch); process.exit(130); };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
