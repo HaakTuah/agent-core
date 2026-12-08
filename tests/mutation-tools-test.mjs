@@ -218,6 +218,26 @@ try {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// ---- a project's own tool (#2265, point 6): in a project of C#, Python and PowerShell, the row's mend offers the
+// project's own tool and asks no chore of a tool the list gives none of; a command of its own stays under --write ----
+{
+  const own = scratchDir("mutation-tools-own-");
+  const ownPut = (f, t) => { fs.mkdirSync(path.dirname(path.join(own, f)), { recursive: true }); fs.writeFileSync(path.join(own, f), t); };
+  try {
+    execFileSync("git", ["-c", "core.fsmonitor=false", "init", "-q", "-b", "main"], { cwd: own, stdio: "ignore" });
+    for (const [f, t] of [["src/MainWindow.xaml.cs", "class MainWindow { }\n"], ["src/report.py", "def due(): return 1\n"], ["tools/Build.ps1", "param($x)\n"], ["tests/AppTests.cs", "public class AppTests { }\n"]]) ownPut(f, t);
+    ownPut("core-manifest.md", MANIFEST("| *mutation tool* | `none` |"));
+    const mend = named({ root: own, manifest: fs.readFileSync(path.join(own, "core-manifest.md"), "utf8") }) ?? "";
+    ok(/a mutation tool of the project's own, which stays \(`core\/scripts\/strength-report\.mjs` sets out the report it writes\)/u.test(mend) && !/checks\/mutation|lock file|install and strength step/u.test(mend),
+      "a row to fill in a project the list gives no tool for: its mend offers the project's own tool and asks no tool's lock file or job steps", mend);
+    const ownRow = MANIFEST("| *mutation tool* | `pwsh -File tools/Mutate.ps1 {lines} {report}` |");
+    ownPut("core-manifest.md", ownRow);
+    const r = spawnSync(process.execPath, [SCRIPT, "--write"], { cwd: own, encoding: "utf8" });
+    ok(r.status === 0 && fs.readFileSync(path.join(own, "core-manifest.md"), "utf8") === ownRow && named({ root: own, manifest: ownRow }) === null && !fs.existsSync(path.join(own, "checks/mutation")),
+      "a row that names the project's own tool stays under --write, and the step asks nothing of it", r.stdout + r.stderr);
+  } finally { fs.rmSync(own, { recursive: true, force: true }); }
+}
+
 // ---- the round trip (#1108): in a project the starter kit writes of each kind the upgrade test holds, once it holds code and
 // tests, what --write writes is read back by the strength check's reader and the step's ----
 {

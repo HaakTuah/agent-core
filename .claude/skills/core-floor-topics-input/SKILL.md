@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-input
-description: "Read before a task touches what anyone but the user at hand can shape, and by a security review: the kinds `input` and `security-review`."
+description: "Read before a task touches what anyone but the user at hand can shape, and by a security review."
 ---
 # The core's `floor/topics/input.md`
 

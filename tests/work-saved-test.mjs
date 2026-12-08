@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { STDIN } from "../scripts/own-read.mjs";
+import { hookLine } from "../scripts/project-start.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -32,7 +33,10 @@ git(project, "commit", "-q", "-m", "the hook");
 git(project, "remote", "add", "origin", remote);
 git(project, "push", "-q", "-u", "origin", "main");
 
-let r = hook("stop", project);
+let r = hook("start", project);
+ok(r.status === 0 && hookLine(fs.readFileSync(path.join(project, "core", "scripts", "work-saved.sh"), "utf8")) === r.stdout,
+  "on a clean branch the start prints only the line scripts/project-start.mjs counts in a project builder's start (#2265, point 1)", JSON.stringify(r.stdout));
+r = hook("stop", project);
 ok(r.status === 0 && !r.stderr, "all committed and pushed: the reply ends", r.stderr);
 fs.writeFileSync(path.join(project, "note.txt"), "x\n");
 r = hook("stop", project);
@@ -175,12 +179,12 @@ r = other(codexOf("Stop"), '{"stop_hook_active": true}');
 ok(r.status === 0, "Codex's stop hook lets a second stop in a row through", `${r.status} ${r.stderr}`);
 r = other(codexOf("SessionStart"));
 ok(r.status === 0 && /not committed/.test(r.stdout), "Codex's start hook reports and stops nothing", `${r.status} ${r.stdout}`);
-// with no node on the path, the start says in a line that the helper hook is off, and stops nothing
+// with no node on the path, the start says in a line that the core's hooks run on Node are off, with its mend, and stops nothing
 const noNode = (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(d => d && !["node", "node.exe"].some(n => fs.existsSync(path.join(d, n)))).join(path.delimiter);
 const pathKey = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
 const bare2 = spawnSync("sh", ["-c", command("start")], { input: "{}", encoding: "utf8", env: { ...env, [pathKey]: noNode, CLAUDE_PROJECT_DIR: project } });
-ok(bare2.status === 0 && /The helper hook is off here: Node is not on the path/.test(bare2.stdout) && /not committed/.test(bare2.stdout), "with no Node on the path, the start says in a line that the helper hook is off, beside what it reports, and stops nothing", `${bare2.status} ${bare2.stdout}${bare2.stderr}`);
-ok(!/helper hook is off/.test(r.stdout), "with Node on the path it says nothing of it", r.stdout);
+ok(bare2.status === 0 && /The core's hooks that run on Node are off here: Node is not on the path.*Mend: put Node on the path/.test(bare2.stdout) && /not committed/.test(bare2.stdout), "with no Node on the path, the start says in a line that the core's hooks run on Node are off, and its mend, beside what it reports, and stops nothing", `${bare2.status} ${bare2.stdout}${bare2.stderr}`);
+ok(!/hooks that run on Node are off/.test(r.stdout), "with Node on the path it says nothing of it", r.stdout);
 // the owner's stop switch: the branch agents-stop on origin, said at the start where it stands, and not where it is gone
 git(project, "push", "-q", "origin", "main:agents-stop");
 const stopped = hook("start", project);

@@ -1,7 +1,7 @@
 // Tests the strength check run on a project (scripts/strength.mjs; its report is tests/strength-report-test.mjs, its verdict tests/strength-verdict-test.mjs):
 // the row that names the tool, the lines a pull request changes and how the tool is told them, and whole runs in a
 // scratch repository with a tool of its own: reported only before the baseline, a survivor failed with its mend once it
-// stands, one listed passing, a tool that cannot run, `none`, and the whole run writing the baseline, and a cleaning
+// stands, one listed passing, a project's own tool on C# and Python, a tool that cannot run, `none` and no row said plainly, and the whole run writing the baseline, and a cleaning
 // task's run lowering it. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/strength-test.mjs
@@ -119,15 +119,23 @@ try {
   const refused = run(["--lower", "test/a.test.js"]);
   ok(r.status === 0 && Object.keys(lowered.listed).length === 0 && lowered.whole?.commit === written.whole.commit && refused.status === 1 && mended(refused.stderr), "a cleaning task's run lowers the file's entries to what survives, keeping the whole run's record; a file outside the code is refused", r.stdout + r.stderr + refused.stderr);
   sh("checkout", "--", "checks/strength-baseline.json");
+  // (a project's own tool fills the row, in a project of C# and Python, as one beside PowerShell, which the core's list gives no tool for:
+  // it is told the changed lines of each, and what it reports is held as the core's own tool's is; #2265, point 6)
+  write("src/MainWindow.xaml.cs", "class MainWindow { bool Shown(int x) { return x == 1; } }\n");
+  write("src/report.py", "def due(x):\n    return x == 1\n");
+  sh("add", "-A");
+  r = run([], { STRENGTH_BASE: "main" });
+  ok(r.status === 1 && mended(r.stderr) && ["src/MainWindow.xaml.cs:1", "src/report.py:2"].every(at => r.stderr.includes(at)), "a project's own tool is told the changed lines of C# and Python, and its survivors there fail with their mend", r.stdout + r.stderr);
+  sh("reset", "-q", "--hard"); sh("clean", "-qfd", "--", "src");
   write("core-manifest.md", MANIFEST("`node missing-tool.mjs {lines} {report}`"));
   r = run([], { STRENGTH_BASE: "main" });
   ok(r.status === 1 && mended(r.stdout + r.stderr), "once it stands, a tool that cannot run fails, saying the mend", r.stdout + r.stderr);
   write("core-manifest.md", MANIFEST("`none`: no tool reads our language"));
   r = run([], { STRENGTH_BASE: "main" });
-  ok(r.status === 0 && r.stdout.includes("left out") && r.stdout.includes("no tool reads our language"), "a row that says none leaves the measure out, saying why", r.stdout + r.stderr);
+  ok(r.status === 0 && r.stdout.includes("reads no mutation tool's report and measures nothing") && r.stdout.includes("no tool reads our language"), "a row that says none: the check says plainly it reads no report and measures nothing, and why", r.stdout + r.stderr);
   write("core-manifest.md", "# Core manifest\n");
   r = run([], { STRENGTH_BASE: "main" });
-  ok(r.status === 0 && r.stdout.includes("no row"), "a project with no row is told the step, and nothing fails", r.stdout + r.stderr);
+  ok(r.status === 0 && r.stdout.includes("reads no mutation tool's report and measures nothing") && r.stdout.includes("no row") && !/Stryker/u.test(r.stdout), "a project with no row: the check says plainly it reads no report, names no tool it must take, and fails nothing", r.stdout + r.stderr);
   write("core-manifest.md", MANIFEST("`node tool.mjs {lines} {report}`"));
   // (a file whose name holds a space: git ends its header with a tab, which is no part of the name)
   write("src/a b.js", "export const s = 1;\n"); sh("add", "src/a b.js");

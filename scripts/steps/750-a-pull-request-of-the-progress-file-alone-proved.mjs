@@ -2,7 +2,7 @@
 // of their names.
 import { readable } from "../workflow-calls.mjs";
 import { CORE } from "../core-address.mjs";
-import { COST, shown } from "../step-checks.mjs";
+import { COST, readsIssues, shown } from "../step-checks.mjs";
 import { topLevel, unwrapped } from "../step-checks-tests.mjs";
 
 // Where a workflow of the project's calls the core's security-review.yml without the proof that a pull request is
@@ -15,7 +15,6 @@ import { topLevel, unwrapped } from "../step-checks-tests.mjs";
 // excessive-permissions fails (#1273, point 1): the rights at job level, as the template has them.
 const coreUses = (job, name) => typeof job?.uses === "string" && job.uses.toLowerCase().startsWith(`${CORE}/.github/workflows/${name}@`.toLowerCase());
 const pinOf = job => job.uses.slice(job.uses.indexOf("@") + 1);
-const readsIssues = perms => perms === "read-all" || perms === "write-all" || (!!perms && typeof perms === "object" && ["read", "write"].includes(perms.issues));
 // (a right to write the workflow's own `permissions:` gives every job: write-all, or any right given "write")
 const writesAll = perms => perms === "write-all" || (!!perms && typeof perms === "object" && Object.values(perms).includes("write"));
 const runsOnSkip = cond => {
