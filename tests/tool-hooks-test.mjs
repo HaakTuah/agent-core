@@ -2160,8 +2160,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `git commit -qm x <>body.md && gh api repos/${O}/r/issues/1/comments -F body=@body.md`,
     `cp README.md body.md && gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "ln -sf README.md body.md; git commit -F body.md",
     `echo hi > body.md; gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git push ../elsewhere claude/x",
-    `git commit -qm x && gh api repos/${O}/r/issues/1`, `gh api repos/${O}/r/pulls/${fake}/comments`, "git push -o x origin claude/x",
-    "git push --push-option=x origin claude/x", "git commit -q -F - <<EOF\nfix \\\nit\nEOF", "git commit -q -F - <<-EOF\n\t$GH_TOKEN\nEOF"].filter(c => at(c) === null);
+    `git commit -qm x && gh api repos/${O}/r/issues/1`, `gh api repos/${O}/r/pulls/${fake}/comments`, "git push origin -o x claude/x",
+    "git push origin --push-option=x claude/x", "git commit -q -F - <<EOF\nfix \\\nit\nEOF", "git commit -q -F - <<-EOF\n\t$GH_TOKEN\nEOF"].filter(c => at(c) === null);
   ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or pushes a tag or forces a push to what may be none, is refused", odd.join(" | "));
   ok(!/A{36}/u.test(at(`gh api repos/${O}/r/issues/1/comments -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
 }
