@@ -6,7 +6,11 @@ Read at its start by the role `orchestrator`: a session started on the owner's w
 `roles/shared/work-flow.md`.
 
 **Hands over, gets back:**
-- a builder: a line and its brief; back, word when its PR is ready and when it merges.
+- a builder: a line and its brief; back, word when its PR is ready and when it merges. The brief asks it to report its
+  merge when it happens (`roles/builder.md`): by default a builder whose PR is on auto-merge stays until it merges, then
+  tells whoever started it, woken by the host's events on the PR where it can be, else by a check-in about 10 minutes
+  out, set again until it merges or closes. It does not mean a sleep, a poll or a check-in on the owner's computer
+  (floor rule 8), nor that the orchestrator sets no wakes.
 - the stand-in: the call; back, a verdict on each open idea.
 - the design session: nothing; back, the lines it adds to the *progress file*.
 - the adviser: the messages of "It reports where it works"; back, orders (floor rule 4).

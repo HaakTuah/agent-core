@@ -14,4 +14,8 @@ The index, and how an item is written: `archive/instructions.md`.
      three times what that project's sessions read, much of it about tools, roles and incidents not theirs. #1909, a
      measure of the skill descriptions beside the role caps, had waited on the owner's word for its cap, which this
      gives. It stands behind `PROJECT` in `scripts/size.mjs`, `scripts/project-start.mjs`, and the description a skill
-     takes in "Each tool loads what a task needs" in `tasks/tools.md`.
+     takes in "Each tool loads what a task needs" in `tasks/tools.md`. The stories and issue numbers it cut from the
+     rules of `roles/builder.md`, `roles/shared/work-flow.md` and `roles/shared/inbox.md` stand in the items behind
+     each, save these, which stood only in the rules: an exemption's mark came when the cost line stood on 58% to 74%
+     of pull requests, and nothing told one left out by a rule from one forgotten; and a correction built like any
+     change vanished, so no one could say whether a rule helped.
