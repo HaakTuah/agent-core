@@ -31,8 +31,8 @@ Empty: no block is a candidate, so nothing is asked of the owner.
 The same measure, taken for the blocks the move of "The list, for the owner's yes" of
 `reports/2026-11-30-the-floor-s-start-file-measured.md` leaves in `floor/security.md`: each pointer a moved block's
 rule keeps, so the rule binds as before wherever it is read, and the file's opening, which now names the two topics
-the move adds. A pointer states no rule of its own, so none is a candidate; the blocks it points to were measured in
-that record. This section moves nothing.
+the move adds. The three blocks that list sends outside `floor/topics/` stay, unchanged. A pointer states no rule of
+its own, so none is a candidate; the blocks it points to were measured in that record. This section moves nothing.
 
 | Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
 | --- | --- | --- | --- | --- | --- |
@@ -42,7 +42,6 @@ that record. This section moves nothing.
 | `73a0033679` | 58 | Dependabot's own PRs: floor/topics/dependencies.md.… | (a pointer) | none | stays |
 | `a1fe97a8a5` | 127 | Which PRs need a code review too or none, and Dependabo… | (a pointer) | none | stays |
 | `d8518e59f5` | 42 | Excepted: floor/topics/licences.md.… | (a pointer) | none | stays |
-| `0953d668da` | 79 | Archived words: roles/shared/records.md; the check: per… | (a pointer) | none | stays |
 | `221f6ad1fa` | 75 | What users get, and when it is published: floor/topics… | (a pointer) | none | stays |
-| `9a6fa3ae55` | 104 | A release of the core: core-changes/releases.md; a run… | (a pointer) | none | stays |
+| `f2bcc5fdc5` | 53 | A run with a model: floor/topics/what-ships.md.… | (a pointer) | none | stays |
 | `eaafdf7e3a` | 62 | The owner's machine for agents: floor/topics/accounts.md… | (a pointer) | none | stays |

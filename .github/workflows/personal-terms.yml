@@ -613,6 +613,5 @@ jobs:
           elif [ -n "$(of text)" ]; then
             echo "FAIL A personal term is in the PR's title, description or branch name. Mend: edit the title or the description; a branch's name is taken out by pushing its work to a branch of another name and opening the pull request from it."; found=1
           fi
-          if [ "$found" = 1 ]; then echo "(floor rule 11) The check personal-terms.yml fails a PR holding a term from the Actions secret PERSONAL_TERMS."; fi
           rm -rf "$work"
           exit "$found"

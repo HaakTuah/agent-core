@@ -4,8 +4,6 @@ Read in the core by whoever builds a release, its trial or a check of either, or
 report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `trial-*`, `daily-try*`, `toolchain.mjs`,
 `state-report.mjs`, `core-cost.mjs`, `evidence.mjs`, `staged-rates.mjs` and `EVIDENCE.md`.
 
-- Of floor rule 14, nothing waits for the owner: a release of the core is the core's owner's own choice, which no task
-  waits on.
 - **A release is cut on the owner's word:** another owner's project takes the core only from a release (`README.md`,
   "How a project takes the core", point 1), so one is cut when the owner says the core as it stands may be handed on,
   never by a session's own choice: the owner's standing word is that it may for each batch whose trial is due ("One

@@ -69,7 +69,8 @@ saved data; a weakened check).
   life, nor does any prompt or brief given to an agent: no names (only "the owner"), profession, employer or workplace,
   family, home, age, health, memberships or money, nor anything else about the owner's life outside the project.
   - Excepted: `floor/topics/licences.md`.
-- Archived words: `roles/shared/records.md`; the check: `personal-terms.yml`.
+- The owner's archived words leave such details out as "[…]".
+- The check `personal-terms.yml` fails a PR holding a term from the Actions secret `PERSONAL_TERMS`.
 
 **12. `main` is the owners'.**
 - It is never pushed to, and changes only by a merged pull request, its checks passed and the approvals the host asks
@@ -85,11 +86,12 @@ saved data; a weakened check).
   - rule 10's licence exception;
   - the approvals rule 12 names.
 - In a team, only an owner with the host's higher right gives the first three.
+- A release of the core is the core's owner's own choice, which no task waits on.
 - Everything else is done on the best reading, said in the PR, and stays correctable.
 - A failing check that guards against harm (agents' isolation, `main`, keys, spending) stops its step, and the owner is
   told.
 - A failing test is fixed, or its task marked blocked, and the work goes on.
-- A release of the core: `core-changes/releases.md`; a run with a model: `floor/topics/what-ships.md`.
+- A run with a model: `floor/topics/what-ships.md`.
 
 **18. Where agents hold sign-ins.**
 - How a machine is set up for agents is the owner's to decide, and no rule refuses work over it.
