@@ -132,8 +132,8 @@ reads is the *shape check*'s config.
   where it is paid for, in money or in a machine's hours; in the core Windows took 69% of the pull requests'
   job-minutes, where about three of its bugs were found by Windows alone, and five runs started by hand in full, each
   change needing one Windows part, took 38% of the runner minutes over 76 minutes. Held by `tests/runners-test.mjs`, for
-  what is read; in a project, by the sync's step "the project's tests at the pace of a release"
-  (`scripts/step-checks-batch.mjs`, `tests/steps-batch-test.mjs`), which reports each job on a pull request that runs
+  what is read; in a project, by the same step as "No test run on a draft" (`scripts/step-checks-batch.mjs`,
+  `tests/steps-batch-test.mjs`), which reports each job on a pull request that runs
   such a suite where users get a release, the rest left to the session that syncs; and in the core by its workflow's
   schedule and matrix, which the workflows test reads, and by `scripts/release.mjs` (`fullRun`), which reads no narrowed
   run as full; the parts a builder names, by none: read from the tests a change reaches, most changes would reach every
