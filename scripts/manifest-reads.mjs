@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
-import { MODULES, real, realFiles, regular } from "./reading.mjs";
+import { MODULES, listOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
 import { movedModules } from "./step-checks-moved.mjs";
@@ -81,49 +81,9 @@ export function markGaps(readme, stands) {
   return out;
 }
 
-// The modules the manifest's line "Not taken:" leaves out, each with its reason ("" where it names none).
-function notTakenOf(manifest) {
-  const notTaken = new Map(), nt = /^Not taken:\s*(?!\s)(.*)$/mu.exec(String(manifest))?.[1] ?? "";
-  for (const m of nt.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`(?:\s*\(([^)]*)\))?/gu)) notTaken.set(`${m[1]}.md`, (m[2] ?? "").trim());
-  return notTaken;
-}
-
-// What the manifest's "Modules:" line takes: "all", the names of a list, or null where it is neither. And the modules
-// it leaves out, each with its reason ("" where it names none), and the names its list holds, as written, that are
-// neither in `known` nor in `movedTo` (`unknown`). A list names its modules in backticks, with or without their folder
-// and ".md"; or bare, parted by commas, read only where each name is in `known` (the core's modules, as `<name>.md`) or
-// `movedTo` (the modules the core moved, by their old name: step-checks-moved.mjs, `movedModules`), so that a line of
-// words is never read as a list (#1248, point 1); in either form a name the core moved is read as one, and an empty
-// list as taking no module (#1259, point 1).
-export function modulesOf(manifest, known = null, movedTo = {}) {
-  const at = /\bModules:\s*([^\n]*)/u.exec(String(manifest)), line = at?.[1].trim() ?? "";
-  const names = text => [...text.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`);
-  const list = at ? listOf(`Modules: ${line}`) : null, items = list?.items ?? [], read = n => known?.includes(n) || Object.hasOwn(movedTo, n);
-  const bare = !line.includes("`") && known && list ? items.map(i => i.name) : null;
-  const taken = /^all\b/iu.test(line) ? "all" : names(line).length ? new Set(names(line))
-    : bare && bare.every(read) ? new Set(bare) : null;
-  return { taken, notTaken: notTakenOf(manifest), line, unknown: known ? items.filter(i => i.name && !read(i.name)).map(i => i.raw.trim()) : [] };
-}
 // The module that holds a moved module's text now (`to`, the path it went to), or null where it went to a file no
 // project takes as a module, a role's (#1259, point 1).
 export const heldIn = (to, known) => { const base = path.posix.basename(to); return MODULES.some(d => to === `${d}/${base}`) && known.includes(base) ? base : null; };
-// A "Modules:" line's list as it is written: the line's text before it (`head`) and after it (`tail`), and each name, as
-// written (`raw`) and as a module's file (`name`), with whether they stand in backticks; an empty list where the line
-// names nothing, as one a moved name's move empties (#1259, point 1); null where it holds no such list ("all", or a
-// bare name that is no plain name).
-const MODULE_NAME = /^(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?$/u;
-export function listOf(line) {
-  const [, head, body] = /^(.*?\bModules:\s*)(?!\s)(.*)$/u.exec(line) ?? [];
-  if (body === undefined || /^all\b/iu.test(body)) return null;
-  if (/^\.?\s*$/u.test(body)) return { head, list: "", tail: body, ticks: false, items: [] };
-  const ticks = body.includes("`");
-  // (the tail is a full stop and the blanks after the list, or the blanks alone; each blank read once)
-  const [, list, tail] = (ticks ? /^(.*`)([^`\n\r\u2028\u2029]*)$/u : /^((?:[^\S\n\r\u2028\u2029]*[^\s.]|[^\S\n\r\u2028\u2029]*\.(?!\s*$))*(?:[^\S\n\r\u2028\u2029]+(?=\.\s*$))?)(\.?\s*)$/u).exec(body);
-  const raws = ticks ? [...list.matchAll(/`([^`\n]*)`/gu)].map(m => m[1]) : list.split(/(?:(?<!\s)\s+)?,\s*(?:and\s+)?|(?<!\s)\s+and\s+/u);
-  const items = raws.map(raw => ({ raw, name: (m => m && `${m[1]}.md`)(MODULE_NAME.exec(raw.trim())) }));
-  return items.length && (ticks || items.every(i => i.name)) ? { head, list, tail, ticks, items } : null;
-}
-
 // The lines of the manifest's "Differences", each that holds more than space (steps.mjs and the description check,
 // beside this file, read them here).
 export const differencesOf = manifest => (/^## Differences\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/mu.exec(String(manifest ?? ""))?.[1] ?? "").split(/\r?\n/u).filter(l => l.trim());
@@ -165,7 +125,7 @@ export function toPlace(manifest, names, facts, only = null, known = names) {
   return [...names].sort().filter(n => (!only || only.includes(n)) && !taken.has(n) && !notTaken.has(n)).map(name => ({ name, ...(fromSplit(name) ?? placeOf(name, facts)) }));
 }
 // The modules the manifest's line "Modules to confirm:" names.
-export const toConfirm = manifest => new Set([...(new RegExp(`^${CONFIRM}\\s*(.*)$`, "mu").exec(String(manifest ?? ""))?.[1] ?? "").matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`));
+export const toConfirm = manifest => new Set(namesIn(new RegExp(`^${CONFIRM}\\s*(.*)$`, "mu").exec(String(manifest ?? ""))?.[1] ?? ""));
 // The manifest with each module of `places` in its place: added to the "Modules:" list, or to the line "Not taken:" with
 // its reason, and each taken by choice to the line "Modules to confirm:" too, a line made under the "Modules:" line
 // where it is not yet; the rest of the text as it stood. A name added to the list takes the form the names there take,
@@ -228,7 +188,8 @@ const mdIn = (home, dir) => {
 };
 const readDir = (home, dir) => Object.fromEntries(mdIn(home, dir).map(f => [f, regular(home, `${dir}/${f}`) ?? ""]));
 // The names of the modules of the core, or of a copy of it, at `home`.
-export const moduleNames = home => MODULES.flatMap(d => mdIn(home, d)).sort();
+export { listOf, modulesOf };
+export const moduleNames = home => { for (const d of MODULES) mdIn(home, d); return namesAt(home).sort(); };
 
 // The notes of the project at `root` whose copy is at `home`, read against the copy's modules (attached.mjs reads them
 // too); throws where either cannot be read.
