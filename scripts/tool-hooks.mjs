@@ -22,6 +22,8 @@
 //   only at the next command, a command that pushes and runs anything but git's own that stage, commit and push, a
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
+//   A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read as
+//   a commit is (#2259; allowedCallOf).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -569,9 +571,10 @@ function redirOf(st, cmd, op) {
   const bare = op.replace(/^(?:\d+|\{\w+\})/u, ""), at = st.s[st.i] ?? "\n";
   if (META.has(at) && !opening(st.s, st.i)) return unsureAt(st, "a redirection with no target");
   const to = wordOf(st);
-  cmd.redirs.push({ op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") });
+  const redir = { op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") };
+  cmd.redirs.push(redir);
   if (/^(?:<|<<|<<-|<<<|<>|<&)$/u.test(bare) && !/^[1-9]/u.test(op)) cmd.fed = true;
-  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-" });
+  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-", redir });
 }
 // (each here-document a line opened, its body to the line its delimiter alone stands on; one whose delimiter is
 // unquoted is read for substitutions)
@@ -580,6 +583,7 @@ function heredocsAt(st) {
     if (doc.delim === null) return unsureAt(st, "a here-document's delimiter the shell builds");
     const end = docEnd(st, doc);
     if (end < 0) return unsureAt(st, "a here-document that never ends");
+    doc.redir.body = st.s.slice(st.i, end);
     if (!doc.quoted) { const inner = { ...st, s: st.s.slice(0, end), docs: [] }; dqBody(inner, null); st.unsure ??= inner.unsure; }
     const nl = st.s.indexOf("\n", end);
     st.i = nl < 0 ? st.s.length : nl + 1;
@@ -615,7 +619,14 @@ function wordOf(st) {
   return w;
 }
 // (a character a word holds as written; a pattern's lets the shell split it)
-const plainOf = (st, w, c) => { if (/[*?[]/u.test(c) && patterned(st.s, st.i)) w.split = true; add(w, c, false); st.i++; };
+// (a character a word holds as written; a pattern's lets the shell split it, and a `~` the shell expands, at the word's
+// start or after an assignment's `=` or a `:` in one, as bash does in a command's words too, makes it a word it builds)
+const plainOf = (st, w, c) => {
+  if (/[*?[]/u.test(c) && patterned(st.s, st.i)) w.split = true;
+  add(w, c, false);
+  st.i++;
+  if (c === "~" && w.lit !== null && (w.lit === "~" ? !w.quoted : w.bare === w.lit && /^[A-Za-z_]\w*\+?=(?:[^]*:)?~$/u.test(w.lit))) builtWord(w, false);
+};
 const singleOf = (st, w) => {
   const e = st.s.indexOf("'", st.i + 1);
   if (e < 0) return unsureAt(st, "a quote that never closes");
@@ -775,7 +786,7 @@ const progName = w => (w ?? "").split(/[\\/]/u).at(-1).replace(/\.exe$/iu, "").t
 // the shell builds before it)
 function programOf(words) {
   let k = 0;
-  while (k < words.length && leading(words[k])) k++;
+  while (k < words.length && (leading(words[k]) || timeOpt(words, k))) k++;
   for (let n = 0; k < words.length && words[k].lit !== null && WRAPPERS.has(progName(words[k].lit)) && n < 8; n++) {
     const past = pastWrapper(words, k);
     if (typeof past !== "number") return past;
@@ -786,6 +797,8 @@ function programOf(words) {
 }
 // (a word before a command's program: an assignment, its value built or not, or a keyword)
 const leading = w => w.lit === null ? ASSIGNED.test(w.pre) : ASSIGNED.test(w.lit) || KEYS.has(w.lit);
+// (the shell's `time` keyword's own option, `-p`, or `--` after it)
+const timeOpt = (words, k) => k > 0 && /^(?:-p|--)$/u.test(words[k].lit ?? "") && /^(?:time|-p)$/u.test(words[k - 1].lit ?? "");
 // (where the words a wrapper takes, its options and their values, end; or what settles the command there)
 function pastWrapper(words, at) {
   const wrapper = progName(words[at].lit);
@@ -2683,10 +2696,179 @@ function record(dir, name, value) {
   try { fs.writeFileSync(fresh, value, { flag: "wx" }); fs.renameSync(fresh, path.join(dir, name)); } catch { try { fs.unlinkSync(fresh); } catch {} }
 }
 
+// (the command's scan, or a fault's mark where the scanner fails, read as a command not read)
+const scanned = text => { try { return scanOf(text); } catch { return { cmds: [], unsure: "a fault" }; } };
+// The allowed calls (#2259): an entry under `permissions.allow` matches a command's words, its `*` any run of
+// characters, blanks among them, so a call that carries more than its kind can match one. A step of a command that an
+// entry of the project's settings matches, read from its program on and as a whole, runs past the classifier only
+// in its kind's plain form (formWhy); in any other it is refused, saying so, and written plainly it runs.
+const ALLOWED = "Not run: an entry the repository's settings allow (#2259) matches the command, which would run it without auto mode's classifier, and it holds a step";
+// (an entry's match, its pieces found left to right, in a time that grows with the command's length alone; a trailing
+// ` *` or `:*` matches its words alone or followed by a blank and anything)
+const entryMatch = body => {
+  const tail = /(?::\*| \*)$/u.test(body), parts = (tail ? body.slice(0, -2) : body).split("*"), first = parts[0], last = parts.at(-1);
+  return t => {
+    if (!t.startsWith(first)) return false;
+    if (parts.length === 1) return t === first || (tail && t[first.length] === " ");
+    let pos = first.length;
+    for (const piece of parts.slice(1, -1)) { const i = t.indexOf(piece, pos); if (i < 0) return false; pos = i + piece.length; }
+    if (!tail) return t.length - last.length >= pos && t.endsWith(last);
+    for (let i = t.indexOf(last, pos); i >= 0; i = t.indexOf(last, i + 1)) if (i + last.length === t.length || t[i + last.length] === " ") return true;
+    return false;
+  };
+};
+// (a command past 64 KB, or one the hook could not check, that holds an entry's first two words, each anywhere, as
+// written or with its quotes and escapes taken out)
+const ALLOWED_BYTES = 64 * 1024;
+const headIn = (allowed, text) => { const bare = text.replace(/["'\\]/gu, ""); return allowed.heads.some(h => h.every(x => text.includes(x)) || h.every(x => bare.includes(x))); };
+export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && headIn(a, text); };
+export const allowedFault = why => `Not run: the core's commit hook ${why}, on a command an entry the repository's settings allow (#2259) may match, which would run it without auto mode's classifier, so it refuses it every time (floor rule 12). Write it shorter, in its plain form, in a command of its own.`;
+function allowedOf(root) {
+  let entries;
+  try { entries = JSON.parse(fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8")).permissions?.allow; } catch { return null; }
+  const bodies = (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
+  const heads = bodies.map(b => b.split(" ").slice(0, 2)).filter(h => h.length === 2 && h.every(x => x !== "" && !x.includes("*")));
+  return bodies.length ? { forms: bodies.map(entryMatch), heads, owners: new Set(bodies.flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? [])) } : null;
+}
+const stepLits = ({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; };
+const unreadMatch = (st, text, matches, any) => (st.unsure !== null && any) || bareMatch(st, text, matches);
+export function allowedCallOf(text, at, root) {
+  const allowed = allowedOf(root);
+  if (allowed === null) return null;
+  if (text.length > ALLOWED_BYTES && headIn(allowed, text)) return `${ALLOWED} past 64 KB, which the hook does not read. Write it shorter, in its plain form, in a command of its own.`;
+  const matches = t => allowed.forms.some(f => f(t)), whole = matches(text.trim());
+  const st = scanned(text), steps = st.cmds.map(stepLits);
+  const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
+  if (unreadMatch(st, text, matches, whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
+  // (a step no entry matches may change the folder or write a file another step sends, whatever the order)
+  const writes = st.cmds.some(c => c.redirs.some(writesFile)), written = writes || steps.some(s => !matched(s.lits));
+  const ctx = { at, root, owners: allowed.owners, written };
+  for (const { lits, before, input } of steps) {
+    const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, input, writes }) : null;
+    if (why) return why;
+  }
+  return null;
+}
+// (a command the scan cannot read (a function's definition, an arithmetic command among them) or holding a coproc, whose
+// steps and redirections it does not give in full, where any part of its text between the shell's separators an entry
+// matches)
+const coprocOf = st => st.cmds.some(c => { const p = programOf(c.words); return p.at >= 0 && c.words[p.at].lit === "coproc"; });
+const bareMatch = (st, text, matches) => (st.unsure !== null || coprocOf(st)) && text.split(/[;&|(){}\n]+/u).some(t => matches(t.trim()));
+// (a redirection that may write a file: one opened to read and write, or any output but to `/dev/null` or onto, or
+// closing, another of the command's own outputs; `/dev/stdout` and `/dev/stderr` open again, for writing, whatever an
+// earlier redirection pointed that output at, a file among them)
+const writesFile = r => (r.op === "<>" || !r.input) && !(/^\/dev\/null$/u.test(r.to.lit ?? "") || (/&$/u.test(r.op) && DESCRIPTOR.test(r.to.lit ?? "")));
+// (one step an entry matches, or that stands in a command an entry matches whole, `alone` where it matches none itself;
+// `before` where words stand before its program, an assignment or a wrapper; `ctx.writes` where any step of the command,
+// a group's or an `exec`'s among them, sends its output to a file)
+function stepWhy(lits, alone, before, ctx) {
+  if (lits.some(l => l === null)) return `${ALLOWED} with words the shell builds. Write it with literal words.`;
+  if (alone) return `${ALLOWED} \`${lits.slice(0, 2).join(" ")}\`, which no entry matches, in a command an entry matches whole. Run it in a command of its own.`;
+  if (before) return `${ALLOWED} with words before its program, a variable set or a program that runs it. Write it with none, in a command of its own.`;
+  if (ctx.writes) return `${ALLOWED} in a command that sends output to a file, which may overwrite one the hook guards. Send it nowhere, or to \`/dev/null\`, in a command of its own.`;
+  const why = formWhy(lits, ctx);
+  return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
+}
+// (why a step a matching entry would pass is not its kind's plain form, or null where it is or is no host call)
+function formWhy(lits, ctx) {
+  if (lits[0] === "gh" && lits[1] === "api") return apiFormWhy(lits.slice(2), ctx);
+  return progName(lits[0] ?? "") === "gh" ? `\`${lits.slice(0, 2).join(" ")}\` that is no plain host call` : null;
+}
+// (each kind of host call an entry allows: its route past `repos/<owner>/<repository>/`, its method, the fields it
+// may take and those it must; a call that only reads, with no method but GET and no field, is any route's)
+const REVIEW_KEYS = ["path", "line", "side", "start_line", "start_side", "body"].map(k => `comments[][${k}]`);
+const apiKind = (route, method, takes, needs) => ({ route, method, takes, needs });
+const API_KINDS = [
+  apiKind(/^issues\/\d+\/comments$/u, "POST", ["body"], ["body"]),
+  apiKind(/^pulls\/\d+\/reviews$/u, "POST", ["event", "body", "commit_id", ...REVIEW_KEYS], ["event"]),
+  apiKind(/^pulls\/\d+\/comments$/u, "POST", ["body", "commit_id", "path", "line", "side", "start_line", "start_side", "subject_type", "in_reply_to"], ["body"]),
+  apiKind(/^pulls\/\d+\/comments\/\d+\/replies$/u, "POST", ["body"], ["body"]),
+  apiKind(/^pulls\/\d+\/ccr\/auto_merge$/u, "PUT", ["merge_method"], []),
+];
+const API_PLAIN = /^(?:(-X|-f|-F|-q)|--(method|raw-field|field|jq)(?:=([^]*))?)$/u;
+function apiArgsOf(args) {
+  const call = { method: null, fields: [], routes: [] };
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k], m = API_PLAIN.exec(a);
+    if (a === "--paginate" || a === "--silent") continue;
+    if (!a.startsWith("-")) { call.routes.push(a); continue; }
+    if (!m) return { why: `with \`${a}\`, which no plain host call takes` };
+    const value = m[3] ?? args[++k], kind = m[1] ?? { method: "-X", "raw-field": "-f", field: "-F", jq: "-q" }[m[2]];
+    if (value === undefined) return { why: `with \`${a}\` given no value` };
+    if (kind === "-X") call.method = value.toUpperCase();
+    else if (kind !== "-q") call.fields.push({ typed: kind === "-F", key: value.split("=")[0], value: value.slice(value.indexOf("=") + 1), has: value.includes("=") });
+  }
+  return call;
+}
+function apiFormWhy(args, ctx) {
+  const call = apiArgsOf(args);
+  if (call.why) return call.why;
+  const m = call.routes.length === 1 ? /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]) : null;
+  if (m === null || !ctx.owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
+  const route = heldWhy(call.routes[0], "a route");
+  if (route !== null || ((call.method === null || call.method === "GET") && !call.fields.length)) return route;
+  return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, ctx);
+}
+// (whether a call's method and fields are those of a kind an entry allows, each field but an array's element once)
+function kindWhy(call, route) {
+  const kind = API_KINDS.find(k => k.route.test(route)), method = call.method ?? "POST";
+  if (!kind || kind.method !== method) return `a host call, \`${method} ${route}\`, of no kind an entry allows`;
+  const keys = call.fields.map(f => f.key), wrong = call.fields.find(f => !f.has || !kind.takes.includes(f.key));
+  if (wrong) return `a host call given the field \`${wrong.key}\`, which its kind does not take`;
+  const once = keys.filter(k => !k.includes("[]"));
+  if (new Set(once).size !== once.length || kind.needs.some(k => !keys.includes(k))) return "a host call whose fields are not its kind's";
+  const event = call.fields.find(f => f.key === "event");
+  return event && event.value !== "COMMENT" ? "a review that does more than comment" : null;
+}
+// (each field's text as heldWhy reads it, a body from a file as fileWhy does; any other typed field a number, read so too)
+function fieldsWhy(fields, ctx) {
+  for (const f of fields) {
+    const file = f.typed && f.key === "body" && f.value.startsWith("@");
+    const why = !f.typed ? heldWhy(f.value, "a field") : file ? fileWhy(f.value.slice(1), ctx, "its body") : /^\d+$/u.test(f.value) ? heldWhy(f.value, "a field") : `a typed field, \`${f.key}\`, that is no number nor a body from a file`;
+    if (why) return why;
+  }
+  return null;
+}
+// (what a text sent to the host holds that may not be sent: a secret, or a personal term, never named)
+const heldWhy = (text, what) => {
+  const terms = readTerms();
+  if (terms === null) return `with ${what} the hook cannot read for personal terms, their file unreadable`;
+  const kind = found(text, terms);
+  return kind ? `with ${what} that holds ${kind}` : null;
+};
+// (a file whose text a step sends: a plain file of at most 1 MB in the project or the temp folder, none of git's own
+// files, nor one reached through a link that leads elsewhere, its text read as heldWhy reads it; `-` is the input,
+// and beside a step that may change the folder or write a file (any step no entry matches), the hook cannot tell what
+// the file will hold)
+function fileWhy(file, ctx, what) {
+  const { at, root } = ctx;
+  if (file === "-") return inputWhy(ctx, what);
+  if (ctx.written) return `with ${what} from a file, in a command with another step no entry matches or that may write a file. Send it in a command of its own`;
+  const where = d => { try { return fs.realpathSync(d); } catch { return null; } };
+  const real = where(path.resolve(at, file)), homes = [root, os.tmpdir()].map(where).filter(Boolean);
+  if (real === null) return `with ${what} from a file the hook cannot read`;
+  if (!homes.some(h => real.startsWith(h + path.sep)) || real.split(path.sep).includes(".git")) return `with ${what} from a file outside the project and the temp folder, or of git's own`;
+  const stat = fs.statSync(real);
+  if (!stat.isFile() || stat.size > 1024 * 1024) return `with ${what} from what is no plain file of at most 1 MB`;
+  return heldWhy(fs.readFileSync(real, "utf8"), what);
+}
+// (a step's input as fileWhy reads a file: a here-document's body or a here-string as heldWhy reads them, a file
+// by `<` as fileWhy does; any other, a pipe's among them, the hook does not read, nor a here-document whose delimiter
+// is unquoted and whose body the shell may expand or join across a line's end)
+function inputWhy(ctx, what) {
+  const r = ctx.input;
+  if ((r?.op === "<<" || r?.op === "<<-") && !r.to.quoted && /[$`\\]/u.test(r.body ?? "")) return `with ${what} from a here-document the shell expands. Quote its delimiter (<<'EOF')`;
+  if (r?.op === "<<" || r?.op === "<<-") return typeof r.body === "string" ? heldWhy(r.body, what) : `with ${what} from a here-document the hook cannot read`;
+  if (r?.op === "<<<" && r.to.lit !== null) return heldWhy(r.to.lit, what);
+  if (r?.op === "<" && r.to.lit !== null && r.to.lit !== "-") return fileWhy(r.to.lit, ctx, what);
+  return `with ${what} from its input, which the hook does not read`;
+}
+
 // The project's root: where the tool says it runs, else the folder git names.
+// (the project's folder, as the tool gives it, and the repository it stands in, or null where it stands in none)
+const fromOf = input => process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === "string" && input.cwd) || process.cwd();
 function rootOf(input) {
-  const from = process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === "string" && input.cwd) || process.cwd();
-  const top = git(from, ["rev-parse", "--show-toplevel"]);
+  const top = git(fromOf(input), ["rev-parse", "--show-toplevel"]);
   return top.status === 0 ? top.stdout.trim() : null;
 }
 
@@ -3400,7 +3582,15 @@ const unreadText = command => {
 };
 // (what is refused once the commit's own readings let the command through: a run before the push, then the class rule)
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
+// (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf)
 function commit(input) {
+  commitChecks(input);
+  const command = input.tool_input?.command;
+  if (process.exitCode === 2 || typeof command !== "string") return;
+  const why = allowedCallOf(command, startOf(input), rootOf(input) ?? fromOf(input));
+  if (why) say(2, why);
+}
+function commitChecks(input) {
   const early = rootOf(input);
   if (early !== null && (madeOf(early, input), process.exitCode === 2)) return;
   const command = input.tool_input?.command;
@@ -3640,10 +3830,15 @@ function callOf(bytes) {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return [sessionOf({}), createHash("sha256").update(bytes).digest("hex")];
   return [sessionOf(input), createHash("sha256").update(JSON.stringify([input.tool_name ?? null, input.tool_input ?? null])).digest("hex")];
 }
+const LONG_CALL = 4096;
 function guarded(which, bytes) {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
   const root = rootOf({}), why = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT" ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
+  // (a call an allowed entry may match runs without the classifier, so where the hook could not check a long one, which
+  // a padded call may make it, it is refused every time; a short one, where a slow repository or a fault of the hook's
+  // own is the likely cause, is asked once)
+  if (which === "commit" && (bytes?.length ?? 0) > LONG_CALL && allowedHeadIn(bytes.toString("utf8"), root ?? fromOf({}))) return say(2, allowedFault(why));
   const [session, call] = callOf(bytes ?? Buffer.alloc(0));
   askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
@@ -3663,5 +3858,6 @@ if (which && which !== "stop" && !process.argv.includes("--within")) {
   else try { input = JSON.parse(raw); } catch {}
   if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
   else if (which === "stop") say(0, `Not run: the stop hook ${unread(why)}.`);
+  else if (which === "commit" && raw.length > LONG_CALL && allowedHeadIn(raw, rootOf({}) ?? fromOf({}))) say(2, allowedFault(unread(why)));
   else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook ${unread(why)}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
 }

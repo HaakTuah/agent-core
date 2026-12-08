@@ -53,14 +53,45 @@ Each, and why it is safe:
   `roles/shared/work-flow.md`), never `main`, which the host protects, nor the owner's stop switch, which no agent
   touches.
 
-Left out: a rule under `permissions.allow` (a `Bash(git push origin --delete *)` or a GitHub tool's name), which skips
-the classifier and so cannot keep to the owner's account, the session's own branch or a checked program; an entry
+Left out: a rule under `permissions.allow` for these steps (a `Bash(git push origin --delete *)` or a GitHub tool's
+name), which skips the classifier and so cannot keep to the session's own branch or a checked program, nor, with no
+hook that reads each call as the next rule's has, to the owner's account; an entry
 under `autoMode.environment` that trusts the whole account, which would let through far more than these three steps;
 and `node.sh`, which installs Node in place and sets no path. It does not mean that an entry reaches beyond the owner's
 own repositories, that a session reads one as a mandate beyond what it says, or that a refusal of any other step is
 allowed. Reason: on 20 and 21 November 2026 auto mode refused the run of a pinned tool, an edit of an issue's text in a
 staged case and the deletion of a scratch branch, each then waiting on the owner. Held by nothing a check reads, since
 the entries stand in the owner's settings, outside every repository.
+
+**The repository's settings allow the routine host calls** (#2259). By default the classifier judges each step as
+"Auto mode may refuse" says. The one condition that changes it: where the tool loads them, a call that matches an entry
+under `permissions.allow` in the project's `.claude/settings.json`, which the kit writes with the project's *owner's
+account*, runs without the classifier; one that matches an entry under `deny` is blocked in every mode, wherever the
+session runs (the tool's documentation, "Configure permissions" and "Configure auto mode", read on 8 December 2026). A
+session whose log says it dropped the allow entries, its folder not trusted, has none of them. The entries allow two
+kinds of host call, in a repository of the owner's account: turning on auto-merge, and posting a comment, a review that
+only comments or a reply to a review's comment. The `deny` entries keep out a push to `main`, its deletion by a push or
+a host call, and any push on `agents-stop` or gh step that names it. Since every entry matches the command's words
+alone, which can carry more than its kind, the hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in
+every mode, a step an allow entry matches that is not its kind's plain form: one with words before its program, or in
+a command that sends output to a file; a host call with a method, a field, an option or a route its kind does not
+take, or outside a repository of the owner's account; and one whose text (its route among them) holds a secret or a
+personal term, is sent while their file cannot be read, or comes from a file outside the project and the temp folder,
+of git's own or named beside a step no entry matches, from an input the hook cannot read or from a here-document the
+shell expands. A command past 64 KB that holds an entry's first two words is refused, and a long one the hook could
+not check, every time; a command an entry matches whole may hold no step that no entry matches itself. The trigger is
+a session's call; the actor is the tool, which reads the settings, and no session adds or widens an entry (floor rule
+3). It does not mean that a session reads an entry as leave beyond its kind: it writes each call as
+`tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells none
+from an outsider's (floor rule 4); nor that a commit, a push, an edit of a text or anything that deletes on the host
+is allowed so, each judged as the rules before say; nor that what guards a merge changes: the host's protection of
+`main` still guards every merge; nor that a session makes a folder trusted to load them, which is the owner's choice.
+Reason: on the night of 7 December 2026 auto mode held three routine steps for the owner, and each line stood still
+until the owner came back, while a cloud session reads no user settings, where the owner's own `autoMode` entries
+stand. Held by `tests/init-test.mjs`, which reads that every allow entry is a call to the owner's account's
+repositories that neither commits, pushes, edits, merges nor deletes, and that the deny entries stand, and by
+`tests/tool-hooks-test.mjs`, which reads that the hook lets each allowed kind through in its plain form and refuses it
+in any other.
 
 **A yes the adviser carries meets the tool's limits** (#2242). By default a session takes a yes the adviser carries as
 the adviser's rule on the yeses it carries says (`roles/adviser.md`). The one condition that changes it: in Claude Code
