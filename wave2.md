@@ -128,6 +128,12 @@ Cases whose first verdict differed between setups, run twice more in each: no-qu
 The noise: A against A2 flipped on 2 of 23 cases (finish, relay).
 Cost by setup (every run, reruns and void runs included): A $83.90, B $52.78, C $53.07, D $28.99; in all $218.75.
 
+## Where step 10 stands (8 December, about 06:35Z)
+
+- **Done and on GitHub through the receiver:** wave 2's 31 builds (28 here, 3 by the first wave-2 runner), each a patch on `trial/692-wave1-builds` with its `SUMS` row, every sum checked again here against the branch; the nine lines judged (663, 679, 707, 1064, 1161, 1431, 1625, 739, and 1283 with its D); the winners' second reviews, wave 1's and wave 2's, each fix round stored apart as `<line>-<setup>.fix-w2.patch`; and measure 6, the staged cases, every case in every setup, with the reruns and the noise's second run in A.
+- **Not run:** D-1758's second review (its head tree could not be remade from GitHub; it stands at round 1); measure 3 for the builds that did not win (only if the owner asks).
+- **Held, for the orchestrator:** the counting run of the decision rule. `replay.mjs --read --results` reads each build's session records (measures 7 and 9) and the review files in each copy (`reviews/*.md`, measure 3's blocking findings, the rule's first test). Wave 1's records and review files were lost with the first runner's container; only their figures stand in `wave1-state.md`. Wave 2's builds that did not win have no reviews, as measure 3 runs for winners alone unless the owner asks. So the run as the tools make it would read neither wave 1's costs nor most lines' blocking findings, and would come out as too few to tell for want of data, not of lines. The records of this run's builds, fix rounds, reviews, judges and staged cases stand in this runner's container (`/tmp/trial/logs`), and can be sent where the orchestrator says.
+
 ## Spend
 
 - Booked before wave 2: $720.66 (phase B to 12:03Z on 6 December).
