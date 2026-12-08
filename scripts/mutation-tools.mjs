@@ -229,7 +229,7 @@ export function readProject(root, manifest, read = ownReader(root)) {
   const code = measuredCode(config, root).filter(own);
   const tests = config.tests.length > 0 && measuredTests(config, root).some(own);
   const json = read("package.json"), runner = testRunner(json), how = LIST.tools.Stryker.runners[runner];
-  return { code, tests, runner, locked: Boolean(how?.locked) && lockHolds(read("package-lock.json"), how.locked), plain: !how?.plain || how.plain.includes(scriptOf(json)), copy };
+  return { code, tests, runner, packaged: json !== null, locked: Boolean(how?.locked) && lockHolds(read("package-lock.json"), how.locked), plain: !how?.plain || how.plain.includes(scriptOf(json)), copy };
 }
 
 // own-files.mjs's reader of the project at `root`; where git cannot list its files, one that reads nothing.
@@ -319,12 +319,20 @@ async function writeRow(manifest, row) {
   return 0;
 }
 
+// What the script says it read of the project `p` (readProject); one with no package.json, a .NET or Python one, is
+// told nothing of npm's test script (#2265, point 4).
+export function readOf(p) {
+  const languages = [...new Set(p.code.map(languageOf))].sort();
+  const ran = p.runner ? `, the tests run by ${p.runner}` : p.packaged ? ", the tests run by no script of package.json's" : "";
+  return `Read: ${p.code.length} files of code (${languages.join(", ") || "none"}), ${p.tests ? "tests" : "no tests"}${ran}.`;
+}
+
 async function main(argv) {
   const { fail, advice, manifest, project: p } = readHere(argv);
   if (fail) { console.error(`FAIL: ${fail}`); return 1; }
   if (advice) { console.log(`Not read, so no row is given and nothing written: ${advice}`); return 0; }
-  const row = rowFor(p), languages = [...new Set(p.code.map(languageOf))].sort();
-  console.log(`Read: ${p.code.length} files of code (${languages.join(", ") || "none"}), ${p.tests ? "tests" : "no tests"}, the tests run by ${p.runner ?? "no script of package.json's"}.`);
+  const row = rowFor(p);
+  console.log(readOf(p));
   console.log(`The list gives: ${lineOf(row)}`);
   const line = manifest.split(/\r?\n/u).find(l => l.includes(ROW));
   if (!fillable(manifest) && line !== lineOf(row)) console.log(`${MANIFEST}'s row is the project's own, and stays: ${line}`);
