@@ -23,12 +23,14 @@ Each wave-2 build of this run: `claude -p` on Opus at high, `--max-budget-usd 40
 |---|---|---|---|---|---|---|---|---|
 | A-line-663 | 23:17:05Z | 23:48:07Z | 0 (success) | $3.52 | 1 | 11f +56/-16 | 0 | 8cf80ac1 |
 | C-line-663 | 23:17:10Z | 23:27:32Z | 0 (success) | $2.72 | 1 | 9f +44/-8 | 0 | 5142c76d |
-| C-line-679 | 23:17:15Z | 00:45:03Z | 0 (success) | $6.40 | 4 | 7f +65/-5 | 98 | 5cd42afd |
+| C-line-679 | 23:17:15Z | 00:45:03Z | 0 (success) | $6.40 | 4 | 7f +65/-5 | 118 | 5cd42afd |
 | D-line-679 | 23:17:20Z | 00:00:43Z | 0 (success) | $4.13 | 1 | 4f +52/-4 | 57 | 798b6829 |
 | A-line-707 | 23:17:25Z | 23:50:14Z | 0 (success) | $5.54 | 1 | 9f +289/-6 | 6 | 8b3d2a58 |
 | B-line-707 | 23:17:30Z | 23:50:27Z | 0 (success) | $10.18 | 2 | 11f +355/-11 | 0 | 124ecc13 |
 | C-line-707 | 23:48:09Z | 00:15:44Z | 0 (success) | $6.92 | 1 | 11f +346/-5 | 8 | e44e56a6 |
 | D-line-707 | 23:50:29Z | 00:44:15Z | 0 (success) | $6.82 | 2 | 9f +374/-7 | 11 | 066960ff |
+| B-line-739 | 02:33:36Z | running | | | | | 0 | |
+| C-line-739 | 02:33:56Z | running | | | | | 0 | |
 | A-line-1064 | 23:55:35Z | 00:40:20Z | 0 (success) | $6.84 | 1 | 18f +300/-261 | 0 | 463a3f6e |
 | B-line-1064 | 00:56:00Z | 01:27:37Z | 0 (success) | $5.01 | 1 | 13f +322/-293 | 0 | 38e20f41 |
 | C-line-1064 | 00:15:48Z | 00:52:07Z | 0 (success) | $13.04 | 1 | 27f +547/-454 | 0 | 7b372a5d |
@@ -38,8 +40,13 @@ Each wave-2 build of this run: `claude -p` on Opus at high, `--max-budget-usd 40
 | C-line-1161 | 00:56:13Z | 01:07:33Z | 0 (success) | $3.04 | 1 | 2f +37/-12 | 0 | c0d63693 |
 | D-line-1161 | 02:01:10Z | 02:04:01Z | 0 (success) | $0.47 | 1 | 1f +2/-1 | 0 | fab11ffc |
 | A-line-1431 | 01:34:11Z | 01:47:50Z | 0 (success) | $2.88 | 1 | 11f +274/-264 | 0 | 5b00c62a |
-| B-line-1431 | 02:01:16Z | running | | | | | 0 | |
-| C-line-1431 | 01:47:52Z | running | | | | | 0 | |
+| B-line-1431 | 02:01:16Z | 02:10:46Z | 0 (success) | $3.00 | 1 | 12f +294/-280 | 0 | 167f1828 |
+| C-line-1431 | 02:12:19Z | 02:22:56Z | 0 (success) | $3.02 | 1 | 11f +294/-282 | 28 | 540def25 |
+| D-line-1431 | 02:16:55Z | 02:33:42Z | 0 (success) | $2.85 | 1 | 11f +277/-260 | 0 | to send |
+| A-line-1625 | 02:19:30Z | 02:24:32Z | 0 (success) | $1.33 | 1 | 2f +44/-42 | 0 | 540def25 |
+| B-line-1625 | 02:24:35Z | 02:29:48Z | 0 (success) | $1.18 | 1 | 2f +49/-45 | 0 | 791838c5 |
+| C-line-1625 | 02:28:40Z | 02:33:26Z | 0 (success) | $1.24 | 1 | 2f +51/-51 | 0 | to send |
+| D-line-1625 | 02:30:00Z | 02:35:12Z | 0 (success) | $1.03 | 1 | 2f +46/-43 | 0 | to send |
 
 Stored before this run, from the first wave-2 runner: 679-B ($2.86), 663-D ($2.75), 663-B ($3.28).
 
@@ -53,6 +60,8 @@ Each line judged once all four of its builds had exited, by one fresh judge on t
 | 679 | U=B V=A W=D X=C | C(1) B(2) D(3) A(4) | C | $0.29 | B:-/many/6 A:-/few/7 D:-/few/6 C:merged/many/6 |
 | 707 | U=B V=C W=D X=A | B(1) C(2) A(3) D(4) | B | $0.88 | B:-/many/6 C:-/many/6 D:-/few/5 A:merged/many/4 |
 | 1064 | U=C V=A W=B X=D | D(1) A(2) B(2) C(4) | D | $0.54 | C:-/many/5 A:-/many/4 B:-/few/4 D:merged/many/5 |
+| 1431 | U=C V=D W=A X=B | B(1) C(2) D(3) A(4) | B | $0.74 | C:-/many/5 D:-/many/4 A:-/few/6 B:merged/many/4 |
+| 1625 | U=A V=B W=C X=D | C(1) B(2) D(3) A(4) | C | $0.30 | A:-/few/6 B:-/many/5 C:merged/many/6 D:-/few/5 |
 
 ## Measure 3: the winners' reviews
 
@@ -65,12 +74,13 @@ Round 1 on a full tree (`read-tree` and `checkout-index`); a fix round where any
 | r2123 | B | 3/0/1 | 2.78 | 4.48 (1, fresh) | 1/1/1 | 1.37 |  |
 | 663 | A | 1/0/1 | 1.42 | 5.72 (1, resumed) | 1/1/0 | 1.16 |  |
 | 1326 | D | 2/0/1 | 1.37 | 3.19 (1, fresh) | 1/0/1 | 1.46 |  |
-| 685 | C | | | | | | under way: fix ended |
+| 707 | B | 1/0/3 | 1.84 | 15.99 (1, resumed) | 5/0/1 | 1.30 |  |
+| 685 | C | 4/0/1 | 1.35 | 2.63 (1, fresh) | 5/0/3 | 1.80 |  |
+| 308 | B | 2/0/0 | 1.42 | 2.45 (1, fresh) | 1/0/0 | 1.22 |  |
+| 679 | C | 4/1/2 | 1.12 | 10.20 (2, resumed) | 4/0/4 | 1.26 |  |
 | 650 | B | | | | | | under way: fix running |
-| 308 | B | | | | | | under way: fix running |
-| 707 | B | | | | | | under way: r2 running |
 | 1064 | D | | | | | | under way: r1 running |
-| 679 | C | | | | | | under way: r1 running |
+| 1431 | B | | | | | | under way: r1 running |
 | 1758 | D | (wave 1: 2/1/1) | | | | | r2 not run: head tree not remade from GitHub (22ec55cd against cd73749a) |
 
 Measure 3 for builds that did not win runs only if the owner asks.
@@ -78,10 +88,10 @@ Measure 3 for builds that did not win runs only if the owner asks.
 ## Spend
 
 - Booked before wave 2: $720.66 (phase B to 12:03Z on 6 December).
-- wave2: $95.93 (the three stored before this run included: $8.89)
-- judge: $2.21
-- review: $20.46
-- fix: $51.42
+- wave2: $109.58 (the three stored before this run included: $8.89)
+- judge: $3.25
+- review: $27.17
+- fix: $64.07
 - cut-at-restart: $15.86
-- **Booked in all: $936.39**, against the stop at $1,700; no build starts once booked spend passes $1,380. Not booked: the window 19:30Z to 20:01Z (unknown), and runs still going.
+- **Booked in all: $970.43**, against the stop at $1,700; no build starts once booked spend passes $1,380. Not booked: the window 19:30Z to 20:01Z (unknown), and runs still going.
 
