@@ -1,6 +1,6 @@
 - `scripts/agent-tools.mjs`, `scripts/agent-tools-entries.mjs`, `scripts/agent-tools-pins.mjs`, `scripts/agent-tools-read.mjs`,
   `scripts/agent-tools-configured.mjs`, `scripts/agent-tools-kiro.mjs`, `scripts/agent-tools-codex.mjs`, `scripts/agent-tools-copilot.mjs`,
-  `scripts/agent-tools-antigravity.mjs`,   `scripts/agent-tools-listing.mjs`, `scripts/agent-tools-links.mjs`, `scripts/agent-tools-project.mjs`,
+  `scripts/agent-tools-antigravity.mjs`, `scripts/agent-tools-plugins.mjs`, `scripts/agent-tools-listing.mjs`, `scripts/agent-tools-links.mjs`, `scripts/agent-tools-project.mjs`,
   `scripts/agent-tools-base.mjs`, `scripts/agent-tools-skills.mjs`, `scripts/agent-tools-scratch.mjs`, `tests/agent-tools-test.mjs`,
   `tests/agent-tools-skills-test.mjs`,
   `tests/agent-tools-list-test.mjs`, `tests/agent-tools-links-test.mjs`, `tests/agent-tools-pins-test.mjs`,
