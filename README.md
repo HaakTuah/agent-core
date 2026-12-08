@@ -452,9 +452,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      to give (floor rule 10).
    - **The default branch is `main`,** which the hooks read their scripts from, letting every call through where there
      is none (`core.yml` fails another name).
-   - **On Windows** Claude Code runs its hooks in Git Bash, and those of Node scripts need Node on the path; where either is
+   - **On Windows** Claude Code runs its hooks in Git Bash, and those of Node scripts need Node on the path (how a
+     machine is set up for them: "A Windows machine the sessions run on", below); where either is
      missing, the hook stops nothing, and where Node is missing the work-saved hook says so in a line at the start,
-     where it also names what the paths changed on the branch call for (`reading.mjs`, from the copy merged into `main`,
+     with its mend; there it also names what the paths changed on the branch call for (`reading.mjs`, from the copy merged into `main`,
      by `main`'s own roles and modules). The
      core's own tests run the scripts and the hooks there once an hour where `main` moved, and in full before each
      release (`.github/workflows/tests.yml`; #733).
@@ -714,6 +715,15 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
 - The machine where agents run side by side (floor rule 18): `setup/server.md`, read only when setting it up. How a
   session is handed work, read and reviewed in each way of running sessions, side by side, the cloud or a plain
   terminal: `tasks/ways.md`.
+- A Windows machine the sessions run on (#2265, point 7), where the core's hooks are to run there: Git for Windows,
+  2.31 or later, whose Git Bash runs them, since Claude Code runs a hook's command in Git Bash, and in PowerShell
+  where it finds none, where the kit's hooks stop nothing (its page on hooks, code.claude.com, read on 8 December 2026;
+  where Claude Code does not find Git Bash, its setting `CLAUDE_CODE_GIT_BASH_PATH` names it); and Node, at or above
+  the major version the core's `.node-least` names (`core/.node-least` in a project), on the Windows path, which Git
+  Bash takes: the long-term line from Node's own installer for Windows (nodejs.org), or `winget install
+  OpenJS.NodeJS.LTS`, each of which puts `node` and `npm` on that path. Then the tool is started again, so that it
+  reads the new path, and `node -v` in Git Bash shows the version; the work-saved hook says at each start where Node
+  is not there. `scripts/node.sh` fetches Linux's Node alone and is not for such a machine.
 - Any other machine the sessions run on is the owner's to set up (floor rule 18), who chooses knowing what a setup like
   `setup/server.md`'s buys: an account of the agents' own and a throwaway box for the project's code mean that
   an agent fooled by planted text (in a dependency, a web page, an issue) reaches only what that account holds and runs
