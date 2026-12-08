@@ -1132,13 +1132,14 @@ const SETTINGS_SET = new Set(["config", "remote", "init", "clone", "submodule", 
 const BRANCH_SET = new Set(["checkout", "switch", "symbolic-ref", "update-ref", "branch", "stash", "rebase", "bisect"]);
 // (a ref that may name a guarded branch: one of its parts, or a pattern)
 const guardedRef = ref => ref.split("/").some(part => GUARDED_REF.test(part)) || /[*?[\\]/u.test(ref);
-// (the branch at hand, and whether git's settings may send an unnamed push or a branch's push elsewhere than its name)
+// (the branch at hand, whether git's settings may send an unnamed push or a branch's push elsewhere than its name, and
+// whether they push a repository's submodules with it, `recurse`)
 function pushSetup(at) {
   const git = args => spawnSync("git", ["-C", at, ...args], { encoding: "utf8", timeout: 5000 });
   const head = git(["symbolic-ref", "-q", "--short", "HEAD"]);
   const branch = head.status === 0 ? head.stdout.trim() : null;
-  const set = git(["config", "--get-regexp", "^(remote\\..*\\.(push|mirror)|push\\.default|remote\\.pushdefault|branch\\..*\\.(merge|pushremote))$"]);
-  if (set.status !== 0 && set.status !== 1) return { branch: null, maps: true };
+  const set = git(["config", "--get-regexp", "^(remote\\..*\\.(push|mirror)|push\\.default|remote\\.pushdefault|branch\\..*\\.(merge|pushremote)|push\\.recursesubmodules|submodule\\.recurse)$"]);
+  if (set.status !== 0 && set.status !== 1) return { branch: null, maps: true, recurse: true };
   const lines = set.stdout.split("\n").filter(Boolean).map(l => l.split(/\s+/u));
   // (a remote git reads from a file of its folder's `remotes` or `branches`, outside its settings, may map a push too)
   const dir = git(["rev-parse", "--git-common-dir"]), base = path.resolve(at, dir.stdout.trim());
@@ -1146,8 +1147,17 @@ function pushSetup(at) {
   // (under `simple` or `current`, git's default among them, a push by `HEAD` or by no name goes to the branch's own
   // name, whatever branch it tracks)
   const maps = filed || lines.some(([key, value]) => /^remote\..*\.(?:push|mirror)$/iu.test(key) || (/^push\.default$/iu.test(key) && !/^(?:simple|current)$/iu.test(value ?? "")));
-  return { branch, maps };
+  return { branch, maps, recurse: recursesOf(lines) };
 }
+// (whether git's settings push submodules with a push: `push.recurseSubmodules` set to other than `no` or `check`, or,
+// where it is not set, `submodule.recurse` true; the last of each counts, as git reads them)
+function recursesOf(lines) {
+  const last = re => lines.filter(([key]) => re.test(key)).at(-1);
+  const push = last(/^push\.recursesubmodules$/iu), sub = last(/^submodule\.recurse$/iu);
+  if (push) return !RECURSE_OFF.test(push[1] ?? "");
+  return sub !== undefined && !/^(?:false|no|off|0|)$/iu.test(sub[1] ?? "true");
+}
+const RECURSE_OFF = /^(?:no|check|false|off|0)$/iu;
 // (the refusal of a push the hook can read that may write or delete a guarded branch, or whose target it cannot tell;
 // `at` is the shell's folder, where an unnamed push's branch and git's settings are read)
 const UNREAD_PUSH = "Not run: the hook could not read the command to its end, so a push or a call to the host in it could write or delete `main` or `agents-stop` unread (floor rule 12). Run it in shorter commands, with literal words.";
@@ -1189,7 +1199,7 @@ function pushRefused(words, k, at, { moved, switched }) {
   const w = words[k].lit ?? "", g = progName(w) === "git" ? gitOf(words, k) : GIT_PUSH.test(w) ? { sub: "push", from: k } : {};
   if (!PUSHES.has(g.sub)) return null;
   const away = moved || words.slice(k + 1, g.from).some(x => /^(?:-C|--git-dir(?:=|$)|--work-tree(?:=|$))/u.test(x.lit ?? ""));
-  const why = pushTargetOf(words, k, g.from, () => away ? { branch: null, maps: true } : switched ? { ...pushSetup(at), branch: null } : pushSetup(at));
+  const why = pushTargetOf(words, k, g.from, () => away ? { branch: null, maps: true, recurse: true } : switched ? { ...pushSetup(at), branch: null } : pushSetup(at));
   return why && `Not run: the command holds a push ${why}, which may write or delete \`main\` or \`agents-stop\`, and no session pushes to either (floor rule 12; tools/claude-auto-mode.md, "The repository's settings allow the routine host calls"). Push a branch of your own by its name, in a command of its own: \`git push -u origin <branch>\`.`;
 }
 // (a step anywhere in the command that may change the folder, git's settings or its variables, whether written out or
@@ -1208,12 +1218,13 @@ function pushStepsOf(cmds) {
 // (what makes a push's target unsure or guarded, said as the refusal says it; null where every target is a branch of
 // another name)
 function pushTargetOf(words, at, from, setupOf) {
-  if (words.slice(at + 1, from).some(w => w.lit !== null && /^(?:--config-env|(?:-c)?(?:remote|push|branch|alias|include|includeif|core)\.)/iu.test(w.lit))) return "with a setting of git's given on the command line";
-  const { why, named } = pushWordsOf(words, from);
+  if (words.slice(at + 1, from).some(w => w.lit !== null && /^(?:--config-env|(?:-c)?(?:remote|push|branch|alias|include|includeif|core|submodule)\.)/iu.test(w.lit))) return "with a setting of git's given on the command line";
+  const { why, named, recurseOff } = pushWordsOf(words, from);
   if (why) return why;
   if (named.length > 0 && guardedRef(named[0].replace(/\.git$/u, "").split(/[:/]/u).at(-1))) return "to a repository named as a guarded branch";
   let setup = null;
   const setupNow = () => (setup ??= setupOf());
+  if (!recurseOff && setupNow().recurse) return "with submodules that git's settings push too, whose targets the hook does not read";
   if (named.length < 2) {
     const s = setupNow();
     if (s.maps || s.branch === null || guardedRef(s.branch)) return "with no branch named, from a branch or settings that may send it to a guarded one";
@@ -1224,9 +1235,11 @@ function pushTargetOf(words, at, from, setupOf) {
   }
   return null;
 }
-// (the words a push names, the repository and its targets, its options passed over; or why its target is untold)
+// (the words a push names, the repository and its targets, its options passed over, and whether an option keeps its
+// submodules unpushed, `recurseOff`; or why its target is untold)
 function pushWordsOf(words, from) {
   const named = [];
+  let recurseOff = false;
   for (let k = from + 1, ended = false; k < words.length; k++) {
     const w = words[k];
     if (w.lit === null) return { why: "to a target the shell builds" };
@@ -1235,12 +1248,22 @@ function pushWordsOf(words, from) {
     if (!ended && w.lit.startsWith("-")) {
       const long = w.lit.startsWith("--");
       if (long && startsOne(PUSH_WIDE, w.lit)) return { why: `with \`${w.lit}\`` };
+      const recursing = long ? recursingOf(words, k) : null;
+      if (recursing === true) return { why: `with \`${w.lit}\`, which may push submodules to targets the hook does not read` };
+      if (recursing === false) recurseOff = true;
       if (long ? !w.lit.includes("=") && startsOne(PUSH_VALUED, w.lit) : SHORT_VALUED.test(w.lit)) k++;
       continue;
     }
     named.push(w.lit);
   }
-  return { named };
+  return { named, recurseOff };
+}
+// (whether the long option at word k pushes submodules, true, keeps them unpushed, false, or is another, null)
+function recursingOf(words, k) {
+  const lit = words[k].lit;
+  if (!startsOne(["recurse-submodules"], lit)) return null;
+  const value = lit.includes("=") ? lit.slice(lit.indexOf("=") + 1) : words[k + 1]?.lit;
+  return !RECURSE_OFF.test(value ?? "");
 }
 // (why one target may write or delete a guarded branch, or null: `src:dst`, `:dst`, `+…`, or a name that git's
 // settings or the branch at hand send on)
@@ -1307,16 +1330,16 @@ export function allowedCallOf(text, at, root) {
   if (allowed === null) return null;
   const matches = t => allowed.forms.some(f => f.test(t)), whole = matches(text.trim());
   const st = scanned(text);
-  const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; });
+  const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1), writes: redirs.some(writesFile) }; });
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
   if (st.unsure !== null && (whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
   // (git's own steps run the repository's hooks, which may write a file another step sends, so any other step of git's
   // counts whatever the order: a commit's own hooks run before it reads its message, which leaves only with a push)
   const written = st.cmds.some(c => c.redirs.some(writesFile)) || steps.some(s => !matched(s.lits));
   const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved };
-  for (const [i, { lits, before, input }] of steps.entries()) {
+  for (const [i, { lits, before, input, writes }] of steps.entries()) {
     const hooked = steps.some((s, j) => j !== i && s.lits[0] === "git");
-    const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, written: written || hooked, input }) : null;
+    const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, written: written || hooked, input, writes }) : null;
     if (why) return why;
   }
   return null;
@@ -1325,11 +1348,13 @@ export function allowedCallOf(text, at, root) {
 // of the command's own outputs)
 const writesFile = r => (r.op === "<>" || !r.input) && !(r.to.lit === "/dev/null" || (/^>&$/u.test(r.op) && /^(?:\d+|-)$/u.test(r.to.lit ?? "")));
 // (one step an entry matches, or that stands in a command an entry matches whole, `alone` where it matches none itself;
-// `before` where words stand before its program, an assignment or a wrapper)
+// `before` where words stand before its program, an assignment or a wrapper; `ctx.writes` where it sends its output to
+// a file)
 function stepWhy(lits, alone, before, ctx) {
   if (lits.some(l => l === null)) return `${ALLOWED} with words the shell builds. Write it with literal words.`;
   if (alone) return `${ALLOWED} \`${lits.slice(0, 2).join(" ")}\`, which no entry matches, in a command an entry matches whole. Run it in a command of its own.`;
   if (before) return `${ALLOWED} with words before its program, a variable set or a program that runs it. Write it with none, in a command of its own.`;
+  if (ctx.writes) return `${ALLOWED} with its output sent to a file, which may overwrite one the hook guards. Send it nowhere, or to \`/dev/null\`, in a command of its own.`;
   const why = formWhy(lits, ctx);
   return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
 }

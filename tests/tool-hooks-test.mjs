@@ -2089,7 +2089,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git config push.default matching && git push", "git -c alias.p='push origin main' push origin HEAD", "git branch -m main && git push", "git branch -M main; git push origin HEAD",
     "git stash branch main && git push", "git push origin --al", "git push --bra origin claude/x", "git push --mir origin", "git push origin claude/x --pru",
     "git branch --mov main && git push", "git branch --mo main; git push origin HEAD", "git branch -mv main && git push origin",
-    "git pu\\sh origin main", "git p''ush origin main", "git 'send-pack' origin main", "git send-\"pack\" origin main"].filter(c => guardedPushOf(c, repo) === null);
+    "git pu\\sh origin main", "git p''ush origin main", "git 'send-pack' origin main", "git send-\"pack\" origin main",
+    "git push --recurse-submodules=on-demand origin claude/x", "git push --recurse-submodules only origin claude/x", "git push --recurse origin claude/x",
+    "git -c submodule.recurse=true push origin claude/x"].filter(c => guardedPushOf(c, repo) === null);
   ok(passed.length === 0, "a push that may write or delete a guarded branch, in any spelling, or whose target the hook cannot tell, is refused", passed.join(" | "));
   ok(/no session pushes to either \(floor rule 12; .*git push -u origin <branch>/u.test(guardedPushOf("git push origin main", repo) ?? ""), "the refusal says the rule and the mend");
   g("symbolic-ref", "HEAD", "refs/heads/main");
@@ -2109,6 +2111,20 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const mapped = ["git push", "git push origin claude/x", "git push origin HEAD"].filter(c => guardedPushOf(c, repo) === null);
   ok(mapped.length === 0 && guardedPushOf("git push origin HEAD:claude/x", repo) === null, "where git's settings map a push, one without its target named is refused, and one that names it goes", mapped.join(" | "));
   g("config", "--unset", "remote.origin.push");
+  // (the settings this process's imports hand git, `submodule.recurse=false` among them, set aside, as the hook's own
+  // process has none)
+  const handed = process.env.GIT_CONFIG_PARAMETERS;
+  delete process.env.GIT_CONFIG_PARAMETERS;
+  g("config", "submodule.recurse", "true");
+  const recursed = ["git push origin claude/x:claude/x", "git push -u origin claude/x"].filter(c => guardedPushOf(c, repo) === null);
+  const unrecursed = guardedPushOf("git push --recurse-submodules=no origin claude/x:claude/x", repo);
+  g("config", "push.recurseSubmodules", "check");
+  ok(!recursed.length && unrecursed === null && guardedPushOf("git push -u origin claude/x", repo) === null, "where git's settings push submodules too, a push is refused, and one that keeps them unpushed goes", recursed.join(" | "));
+  g("config", "push.recurseSubmodules", "on-demand");
+  ok(guardedPushOf("git push origin claude/x:claude/x", repo) !== null, "a push git's settings send on to its submodules is refused");
+  g("config", "--unset", "push.recurseSubmodules");
+  g("config", "--unset", "submodule.recurse");
+  if (handed !== undefined) process.env.GIT_CONFIG_PARAMETERS = handed;
   fs.mkdirSync(path.join(repo, ".git", "remotes"), { recursive: true });
   fs.writeFileSync(path.join(repo, ".git", "remotes", "origin"), "URL: ../o\nPush: HEAD:refs/heads/main\n");
   const filed = ["git push origin --porcelain", "git push origin claude/x"].filter(c => guardedPushOf(c, repo) === null);
@@ -2183,7 +2199,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `gh api -X PATCH repos/${O}/r/pulls/2 -F body=@body.md`, `gh api repos/${O}/r/issues/1/comments -F body=@${path.join(repo, "body.md")}`,
     `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`, `gh api repos/${O}/r/issues/1/comments -f body='~'`, `gh api repos/${O}/r/issues/1/comments -f body=a~b`, "git commit -qm x", "git commit -F body.md", "git commit -q -F - <<'EOF'\nfix it\nEOF", "git commit -m -F",
     "git push -u origin claude/x", "git push origin HEAD", "git push origin --delete claude/old", "git push --force-with-lease origin claude/old", "ls && git status",
-    "git commit -qm x 2>&1", "git push origin claude/x 2>/dev/null", `git commit -F - <<EOF\nfix it\nEOF`,
+    "git commit -qm x 2>&1", "git push origin claude/x 2>/dev/null", `gh api repos/${O}/r/issues/1/comments -f body=hi > /dev/null 2>&1`, `git commit -F - <<EOF\nfix it\nEOF`,
     "git commit -q -F - <<'EOF'\nfix \\\nit\nEOF", "git commit -qm x && git push origin claude/x",
     `gh api repos/${O}/r/pulls/1/reviews -f event=COMMENT -f 'comments[][path]=a.md' -F 'comments[][line]=1' -f 'comments[][body]=x' -f 'comments[][path]=b.md' -F 'comments[][line]=2' -f 'comments[][body]=y'`].filter(c => at(c) !== null);
   ok(plain.length === 0, "each allowed kind in its plain form, and a command no entry matches, goes through", plain.map(c => `${c}: ${at(c)}`).join(" | "));
@@ -2209,7 +2225,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git push origin --push-option=x claude/x", "git commit -q -F - <<EOF\nfix \\\nit\nEOF", "git commit -q -F - <<-EOF\n\t$GH_TOKEN\nEOF",
     `git commit -qm x && gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git commit -F body.md",
     "cd sub && git push origin claude/x", `gh api repos/${O}/r/issues/1/comments -f body=~`, `gh api repos/${O}/r/issues/1/comments -f body=~/x`,
-    `gh api repos/${O}/r/issues/1/comments -f body=a:~`, `gh api repos/${O}/r/issues/1/comments -F body=@- <<< ~`].filter(c => at(c) === null);
+    `gh api repos/${O}/r/issues/1/comments -f body=a:~`, `gh api repos/${O}/r/issues/1/comments -F body=@- <<< ~`,
+    `gh api repos/${O}/r/issues/1/comments -f body=hi > .claude/settings.json`, "git push origin claude/x >> x.txt", `gh api repos/${O}/r/issues/1/comments -f body=hi 2>.git/config`].filter(c => at(c) === null);
   ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or pushes a tag or forces a push to what may be none, is refused", odd.join(" | "));
   ok(!/A{36}/u.test(at(`gh api repos/${O}/r/issues/1/comments -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
   ok(/no entry matches/u.test(at("git status && git commit -F body.md") ?? ""), "a file sent beside a step no entry matches is refused, the refusal naming that step's kind");
