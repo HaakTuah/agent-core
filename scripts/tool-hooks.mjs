@@ -549,15 +549,21 @@ function stepOf(st, fed) {
     else if (META.has(c)) break;
     else {
       cmd.words.push(wordOf(st));
-      const lit = cmd.words.at(-1).lit ?? "";
-      if (st.s[st.i] === "(" && /^[A-Za-z_]\w*\+?=$/u.test(lit)) arrayOf(st);
-      else if (cmd.words.length === 1 && lit === "for" && st.s.startsWith("((", st.i)) arithOf(st, NONE(), 0);
-      else if (cmd.words.length === 1 && FN_NAME.test(lit) && /^\([ \t]*\)/u.test(st.s.slice(st.i, st.i + 64))) return void (st.i = st.s.indexOf(")", st.i) + 1);
-      else if (st.s[st.i] === "(") unsureAt(st, "a function's definition, or a `(` within a word");
-      if (cmd.words.length === 1 && cmd.words[0].lit === "case") { st.cmds.push(cmd); return caseOf(st); }
+      const end = wordEnd(st, cmd);
+      if (end === "function") return;
+      if (end === "case") { st.cmds.push(cmd); return caseOf(st); }
     }
   }
   if (cmd.words.length || cmd.redirs.length) st.cmds.push(cmd);
+}
+// (what follows a plain word: an array's `(`, a loop's `((`, a function's `()`, which ends the step, or a `case`)
+function wordEnd(st, cmd) {
+  const lit = cmd.words.at(-1).lit ?? "", first = cmd.words.length === 1;
+  if (st.s[st.i] === "(" && /^[A-Za-z_]\w*\+?=$/u.test(lit)) arrayOf(st);
+  else if (first && lit === "for" && st.s.startsWith("((", st.i)) arithOf(st, NONE(), 0);
+  else if (first && FN_NAME.test(lit) && /^\([ \t]*\)/u.test(st.s.slice(st.i, st.i + 64))) { st.i = st.s.indexOf(")", st.i) + 1; return "function"; }
+  else if (st.s[st.i] === "(") unsureAt(st, "a function's definition, or a `(` within a word");
+  return first && lit === "case" ? "case" : null;
 }
 // (an array's assignment, `name=(…)`: its words, to its `)`, read for their substitutions)
 function arrayOf(st) {
@@ -1076,6 +1082,11 @@ function stepRead(cmd, found, written) {
   if (DATA_KEYS.has(w.lit)) return;
   const name = progName(w.lit);
   if (w.lit.includes("/") && wroteElse(written, progName(w.lit), w)) found.unread.push({ kind: "runs", why: "a file the command writes, moves, copies or links, then runs" });
+  programRead(cmd, p.at, name, found, written);
+}
+// (a step read by its program: git's and gh's words, the command xargs or find runs, a text another program runs)
+function programRead(cmd, at, name, found, written) {
+  const { words } = cmd, p = { at };
   if (name === "git") return gitRead(words, p.at, found);
   if (name === "gh") return ghRead(words, p.at, found);
   if (name === "xargs") return xargsRead(cmd, p.at, found, written);
@@ -1287,13 +1298,19 @@ export function guardedPushOf(text, at, outside = false) {
   const { moved, switched, setAny } = pushStepsOf(st.cmds), set = setAny || NAME_DEFAULT.test(text);
   const configAt = st.cmds.findIndex(c => { const p = programOf(c.words); return p.at >= 0 && progName(c.words[p.at].lit ?? "") === "git" && gitOf(c.words, p.at).sub === "config"; });
   for (const [i, cmd] of st.cmds.entries()) {
-    const { words } = cmd, prog = programOf(words).at, after = set || (configAt >= 0 && i > configAt);
-    const ran = textRefused(cmd, outside) ?? (outside ? strayText(cmd) : null);
-    if (ran) return ran;
-    for (let k = 0; k < words.length; k++) {
-      const refused = wordRefused(words, k, prog) ?? (outside ? strayRefused(words, k, after) : null) ?? pushRefused(words, k, at, { moved, switched });
-      if (refused) return refused;
-    }
+    const refused = stepRefused(cmd, at, outside, set || (configAt >= 0 && i > configAt), { moved, switched });
+    if (refused) return refused;
+  }
+  return null;
+}
+// (one step's refusal: a text it runs, then each of its words)
+function stepRefused(cmd, at, outside, after, moves) {
+  const { words } = cmd, prog = programOf(words).at;
+  const ran = textRefused(cmd, outside) ?? (outside ? strayText(cmd) : null);
+  if (ran) return ran;
+  for (let k = 0; k < words.length; k++) {
+    const refused = wordRefused(words, k, prog) ?? (outside ? strayRefused(words, k, after) : null) ?? pushRefused(words, k, at, moves);
+    if (refused) return refused;
   }
   return null;
 }
@@ -1361,17 +1378,19 @@ const NAME_DEFAULT = /\$\{(?:GIT_\w*|HOME|XDG_CONFIG_HOME|EDITOR|VISUAL|PAGER|PA
 // (the words of a step that name what it sets: each of a setter's, the one after `for` or `select`, printf's `-v` value)
 const setWords = s => NAME_SETTERS.test(s.name) ? s.words.slice(s.at + 1) : /^(?:for|select)$/u.test(s.name) ? s.words.slice(s.at + 1, s.at + 2)
   : s.name === "printf" ? s.words.slice(s.at + 1).filter((w, i, ws) => /^-v./u.test(w.lit ?? "") || ws[i - 1]?.lit === "-v") : [];
+const has = (s, re) => s.words.some(w => re.test(w.lit ?? ""));
+const named = (s, i) => { const t = s.words[i].lit ?? s.words[i].pre; return VARS_SET.test(t) && t !== "GIT_TERMINAL_PROMPT=0"; };
+const stepOfCmd = c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, at: p.at >= 0 ? p.at : c.words.length, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; };
+// (in no repository, any step that may set one: an assignment of one anywhere, its case ignored, as Windows reads a
+// variable's name; a word that names one, or that the shell builds, where a step takes the name it sets; a nameref)
+const assigns = (s, i) => named(s, i) && /=/u.test(s.words[i].lit ?? s.words[i].pre);
+const setsAny = s => s.words.some((w, i) => assigns(s, i)) || (DECLARES.test(s.name) && has(s, /^-\w*n/u))
+  || setWords(s).some(w => w.lit === null || w.split || VARS_SET.test(w.lit.replace(/^-v/u, "")));
 function pushStepsOf(cmds) {
-  const steps = cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, at: p.at >= 0 ? p.at : c.words.length, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
-  const has = (s, re) => s.words.some(w => re.test(w.lit ?? ""));
-  const named = (s, i) => { const t = s.words[i].lit ?? s.words[i].pre; return VARS_SET.test(t) && t !== "GIT_TERMINAL_PROMPT=0"; };
+  const steps = cmds.map(stepOfCmd);
   const declared = s => DECLARES.test(s.name) && s.words.some(w => w.lit === null);
   const set = steps.some(s => declared(s) || s.words.some((w, i) => (i < s.at || DECLARES.test(s.name)) && named(s, i)));
-  // (in no repository, any step that may set one: an assignment of one anywhere, its case ignored, as Windows reads a
-  // variable's name; a word that names one, or that the shell builds, where a step takes the name it sets; a nameref)
-  const assigns = (s, i) => named(s, i) && /=/u.test(s.words[i].lit ?? s.words[i].pre);
-  const setAny = set || steps.some(s => s.words.some((w, i) => assigns(s, i)) || (DECLARES.test(s.name) && has(s, /^-\w*n/u))
-    || setWords(s).some(w => w.lit === null || w.split || VARS_SET.test(w.lit.replace(/^-v/u, ""))));
+  const setAny = set || steps.some(setsAny);
   const moved = set || steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub));
   const switched = steps.some(s => s.sub === "branch" ? s.words.some(w => branchMoves(w.lit ?? "")) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
   return { moved, switched, set, setAny };

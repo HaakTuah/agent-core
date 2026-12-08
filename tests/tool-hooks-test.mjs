@@ -2176,9 +2176,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api -Xdelet\"$E\" repos/o/r/git/refs/heads/x", "f() { :; }; g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main",
     "(( i = 1 )); g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main", "f() { :; }; git -C /x pu\"\"sh origin HEAD:main",
     "x='a[$(${a}t ${b}sh origin HEAD:main)]'; (( x ))", "python3 -c 'import os; os.system(\"git -C /x p\"+\"ush origin HEAD:main\")'",
-    "printf 'g%st pu%sh origin HEAD:main' i s | sh", "echo abc | base64 -d | bash", "find api -maxdepth 0 -exec gh {} -X DELETE repos/o/r/git/refs/heads/agents-stop ';'",
+    "printf 'g%st pu%sh origin HEAD:main' i s | sh", "echo abc | base64 -d | bash",
     "awk -v p=pu 'BEGIN{system(\"git -C /x \" p \"sh origin HEAD:main\")}'"].filter(c => guardedPushOf(c, repo) === null);
-  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, or that may write and holds a word the shell builds, is refused, as is a push after a step that sets git's home or variables, written out or built, one a text a shell, an interpreter or awk runs names or a program it reads from its input may hold, one beside an arithmetic expression and a kept text, and a host call a step `find` runs", calls.join(" | "));
+  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, or that may write and holds a word the shell builds, is refused, as is a push after a step that sets git's home or variables, written out or built, one a text a shell, an interpreter or awk runs names or a program it reads from its input may hold, and one beside an arithmetic expression and a kept text", calls.join(" | "));
   const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main",
     "gh api repos/o/r/issues/1/comments -f body=:branch", "gh api repos/o/r/pulls -f head=claude/x -f base=main -f title=t",
     "gh api graphql -f query='query{viewer{login}}'", "gh api repos/o/r/issues/1/comments -F body=@body.md",
@@ -2218,7 +2218,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git -C /x archive --remote=. --e=./p.sh HEAD", "f() { :; }; g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main",
     "/bin/?ash -c 'g\"\"it -C /x pu\"\"sh origin HEAD:main'", "/bin/b{a,}sh -c 'ls'", "echo 'git push' | /bin/[bd]ash", "declare -n r=HOME; r=/tmp/e; git -C /x status",
     "v=HO; printf -v ${v}ME /tmp/e; git -C /x status", "read {HOME,Q} <<< 'a b'; git -C /x status", ": ${GIT_CONFIG_GLOBAL:=/tmp/c}; git -C /x status",
-    "git init -q --template=/tmp/t /y; git -C /y status", "git -C /x config core.hooksPath /tmp/h; git -C /x status", "git clone -qc core.x=1 /x /y"].filter(c => hookAt(c).status !== 2);
+    "git init -q --template=/tmp/t /y; git -C /y status", "git -C /x config core.hooksPath /tmp/h; git -C /x status", "git clone -qc core.x=1 /x /y",
+    "find api -maxdepth 0 -exec gh {} -X DELETE repos/o/r/git/refs/heads/agents-stop ';'"].filter(c => hookAt(c).status !== 2);
   const plain = ["gh api repos/o/r/pulls/1", "echo ok", "git -C /x status", "git -C /x log --oneline -3", "git --no-pager -C /x log -1", "git -C /x commit -m 'fix the push bug'", "cat git-remote-helpers.txt",
     "echo 'git push origin HEAD:main'", "grep -rn 'git push origin' tools", "printf '%s\\n' 'git push -u origin claude/x'", "find . -name git -type d",
     "grep -rn git --include=x.md .", "git -C /x --attr-source HEAD status", "git -C /x --shallow-file /dev/null log -1", "(( i = 1 )); ls -la", "f() { ls; }; f",
