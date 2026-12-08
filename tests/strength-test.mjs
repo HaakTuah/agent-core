@@ -145,7 +145,7 @@ try {
   ok(spaced.has("src/a b.js") && !spaced.has("src/a b.js\t"), "a changed file whose name holds a space is read by its name", JSON.stringify([...spaced.keys()]));
   sh("rm", "-q", "-f", "--cached", "src/a b.js"); fs.rmSync(path.join(dir, "src/a b.js"));
   // (a name git quotes in the header: a double quote, a backslash, a tab; #2285)
-  for (const name of ['src/q"x.js', "src/b\\x.js", "src/t\tx.js"]) {
+  for (const name of ['src/q"x.js', "src/b\\x.js", "src/t\tx.js", 'src/a b"x.js', 'src/\u{1F600}"y.js']) {
     write(name, "export const s = 1;\n"); sh("add", name);
     process.chdir(dir);
     let got;
