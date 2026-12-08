@@ -105,7 +105,7 @@ export const CONFIRM = "Modules to confirm:";
 export const SCREEN_FILE = /\.(?:html?|jsx|tsx|vue|svelte|xaml|axaml|razor|cshtml|storyboard|xib)$/iu;
 // A tool's module and the places its files stand in (a folder ends in "/"): a project that holds none of its own uses
 // no such tool, and its sessions read nothing of it. The kit writes some of them in every project (kitWrites).
-export const TOOL_FOLDERS = { "kiro.md": [".kiro/"], "antigravity.md": [".agents/", ".agent/", "GEMINI.md"], "copilot.md": [".github/copilot-instructions.md", ".github/instructions/", ".github/agents/", ".github/prompts/", ".github/skills/"] };
+export const TOOL_FOLDERS = { "kiro.md": [".kiro/"], "antigravity.md": [".agents/", ".agent/", "GEMINI.md"], "copilot.md": [".github/copilot-instructions.md", ".github/instructions/", ".github/agents/", ".github/prompts/", ".github/skills/", ".github/hooks/"] };
 const kitFiles = new Set(KIT_FILES.map(([, to]) => to));
 const kitWrites = f => kitFiles.has(f) || SKILLS.test(f);
 // Antigravity reads GEMINI.md and its folders in each folder up to the root (tools/antigravity.md), so they count at any
@@ -118,9 +118,9 @@ const holds = (n, f) => TOOL_FOLDERS[n].some(t => {
 });
 export function factsOf({ manifest, files = [], gameSlots = [], writers = null }) {
   const slots = new Set(rows(section(String(manifest ?? "").split(/\r?\n/u), "## Slots")).flatMap(([first]) => italics(first)));
-  const core = readCore(manifest);
+  const core = readCore(manifest), copyAt = core.wrong ? "core/" : `${core.path.replace(/\/*$/u, "")}/`; // (the core's own copy holds tools' files, no project's)
   return { game: gameSlots.some(s => slots.has(plain(s))), oneRepository: core.wrong ? null : core.form === "copied" && core.path === "core/", screen: files.some(f => SCREEN_FILE.test(f)),
-    tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => files.some(f => !kitWrites(f) && holds(n, f)))), writers };
+    tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => files.some(f => !f.startsWith(copyAt) && !kitWrites(f) && holds(n, f)))), writers };
 }
 // One module's place from the facts: { take, why } where a fact decides it, { take: true, choice: true } where none does.
 export function placeOf(name, facts) {
