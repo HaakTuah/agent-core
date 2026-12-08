@@ -52,7 +52,8 @@ ok(changed.every(c => fetchedBy(c) === null) && fetchedBy(`${edit.commandWindows
 const tmp = scratchDir("codex-windows-test-");
 const home = path.join(tmp, "home"), marks = path.join(tmp, "marks");
 fs.mkdirSync(home); fs.mkdirSync(marks);
-const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR|EXEC_PATH)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR|TMPDIR|TEMP|TMP)$/i.test(name)));
+// (NoDefaultCurrentDirectoryInExePath left out too: the runner that starts the suites sets it, and each command must set it itself)
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR|EXEC_PATH)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR|TMPDIR|TEMP|TMP|NoDefaultCurrentDirectoryInExePath)$/i.test(name)));
 const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: marks, TEMP: marks, TMP: marks };
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 // (the shells: Windows' three, each handed the command as a line; elsewhere none, node given the program alone; PowerShell 7 by its
@@ -205,8 +206,8 @@ for (const [shell, line] of Object.entries(SHELLS)) {
     const marked = EXE.map(name => { spawnSync(path.join(dir, name), ["-e", "0"], { cwd: home, env: { ...env, ...viaMark } }); return fs.existsSync(ran(name)); });
     for (const name of EXE) fs.rmSync(ran(name), { force: true });
     ok(marked.every(Boolean), `${shell}: and those stand-ins leave their mark where they run: the check above bites`, String(marked));
-    const started = EXE.map(name => spawnSync(process.execPath, ["-e", `process.stdout.write(String(require("child_process").spawnSync(${JSON.stringify(name.replace(".exe", ""))}, ["-e", "process.stdout.write('STANDIN')"], { cwd: process.argv[1], encoding: "utf8" }).stdout === "STANDIN"))`, dir], { cwd: home, env, encoding: "utf8" }).stdout === "true");
-    ok(started.every(s => !s), `${shell}: and node, asked for git or bash by name from the project's folder, starts neither stand-in`, String(started));
+    const started = EXE.map(name => spawnSync(process.execPath, ["-e", `process.stdout.write(String(require("child_process").spawnSync(${JSON.stringify(name.replace(".exe", ""))}, ["-e", "process.stdout.write('STANDIN')"], { cwd: process.argv[1], encoding: "utf8" }).stdout === "STANDIN"))`, dir], { cwd: home, env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" }, encoding: "utf8" }).stdout === "true");
+    ok(started.every(s => !s), `${shell}: and node, with the variable the command sets, asked for git or bash by name from the project's folder, starts neither stand-in`, String(started));
     for (const name of EXE) fs.rmSync(path.join(dir, name), { force: true });
   }
 }
