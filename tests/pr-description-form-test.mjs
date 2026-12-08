@@ -1,13 +1,17 @@
 // Checks the description check's line "Reading only:" (scripts/pr-form.mjs; #896, part 1): a rule a pull request adds
 // or whose own text it changes, held by a reading alone, is named on that line under "What holds it" with why, and the
-// rules it reads so from git, in a scratch repository whose rules and holders are made up when the test runs. Run by
-// the core's tests workflow (.github/workflows/tests.yml).
+// rules it reads so from git, in a scratch repository whose rules and holders are made up when the test runs; and the
+// line "Reads from:" (#593, point 11), asked where "What holds it" names a file of the core's checks the pull request
+// adds or changes, read from git end to end, and the day it is asked from (pr-description.mjs's readsFromAsked). Run by the core's tests
+// workflow (.github/workflows/tests.yml).
 //
 //   node tests/pr-description-form-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { formMend, fromBase, ownLines, readingOnly, readingOnlyAt } from "../scripts/pr-form.mjs";
+import { checksChanged, formMend, fromBase, ownLines, readingOnly, readingOnlyAt, readsFromMend } from "../scripts/pr-form.mjs";
+import { READS_FROM_SINCE, readsFromAsked } from "../scripts/pr-description.mjs";
+import { numberMend } from "../scripts/pr-number.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -39,6 +43,35 @@ ok(/^1 rule this pull request adds or changes is held by a reading alone, with n
 const outside = formMend(holds(), two), absent = formMend("## Readings taken\nReading only: Changed: why it is so here.\n", two);
 ok(/2 rules .* "tasks\/x\.md: Changed"; "tasks\/x\.md: New one"\. Mend: /u.test(outside ?? "") && /Mend: .*add the heading "## What holds it" and, under/u.test(absent ?? "") && !/add the heading/u.test(outside),
   "a line outside \"What holds it\" stands for nothing, and where the part is missing the mend says to add it", `${outside}\n${absent}`);
+
+// ---- the line "Reads from:" (#593, point 11) ----
+{
+  const changed = ["scripts/a.mjs", "tests/a-test.mjs"], part = (...lines) => `## What holds it\n${lines.join("\n")}\n## Readings taken\nReads from: a source outside the part, which counts for nothing\n`;
+  ok(["a source the files git tracks, `git ls-files` counts them", "**an authority** git itself, on the projects the upgrade test builds", "No full set exists: no one defines every phrase a rule may use"].every(l => readsFromMend(part("Held by `scripts/a.mjs`.", `- Reads from: ${l}`), changed) === null),
+    "a part naming a check the change touches passes with a line in each of the three forms, its answer then what or why, past a list's mark, bold or a capital");
+  ok(readsFromMend(part("None"), []) === null && readsFromMend("No part at all.", []) === null, "nothing is asked where no file of a check changed");
+  ok(readsFromMend(part("None"), changed) === null && readsFromMend(part("Held by `scripts/b.mjs`."), changed) === null && readsFromMend("## Readings taken\nNone\n", changed) === null,
+    "nothing is asked where the part names none of the checks the change touches, or is not there: the line is asked where the heading names a check");
+  // (the two lines of the part stand together: "None" with a line "Reads from:" asks no "Number:", and that line alone
+  // names no rule; a rule beside it still asks its number)
+  const together = "## What holds it\nNone\n- **Reads from:** a source the files git tracks, `git ls-files` counts them\n";
+  ok(numberMend(together) === null && readsFromMend(together.replace("None", "Held by `scripts/a.mjs`."), changed) === null && numberMend("## What holds it\nReads from: a source the files git tracks\n") === null
+    && /names no rule's number/u.test(numberMend("## What holds it\nReads from: a source the files git tracks\nA rule held by `scripts/a.mjs`.\n") ?? ""),
+    "\"None\" beside a line \"Reads from:\" passes \"Number:\", as the line alone does; a rule written beside it still asks its number");
+  const lacking = readsFromMend(part("- Held by `./scripts/a.mjs` and `tests/a-test.mjs`.", "Reads from: a source.", "Reads from: a sourced list of files", "Reads from: the files git tracks", "Reads from: no full set", "Reads from: no check written or widened: a comment alone"), changed);
+  ok(/^the part "What holds it" names 2 files of the core's checks that this pull request adds or changes \(scripts\/a\.mjs, tests\/a-test\.mjs\), and has no line "Reads from:" in its form\. Mend: under "What holds it", add a line /u.test(lacking ?? "") && mended(`FAIL ${lacking}`),
+    "named in any spelling, an answer with no what or why, a word that only opens with an answer's, a line that names none of the three, a fourth answer and lines cut short fail, naming the files, with the mend", String(lacking));
+  const seven = ["scripts/a.mjs", "scripts/b.mjs", "scripts/c.mjs", "scripts/d.mjs", "scripts/e.mjs", "scripts/f.mjs", "scripts/g.mjs"];
+  const many = readsFromMend(`## What holds it\n${seven.join(", ")}\n`, seven);
+  ok(/\(scripts\/a\.mjs, scripts\/b\.mjs, scripts\/c\.mjs, scripts\/d\.mjs, scripts\/e\.mjs and 2 more\)/u.test(many ?? ""), "past five files, the mend names five and counts the rest", String(many));
+  const git = r => args => (args[0] === "diff" ? r : { status: 1, stdout: "" });
+  ok(JSON.stringify(checksChanged(".", git({ status: 0, stdout: "scripts/a.mjs\0tasks/x.md\0scripts/holders/x.json\0.github/workflows/w.yml\0setup/s.tmpl\0tests/a-test.mjs\0.github/ISSUE_TEMPLATE/bug.md\0scripts/README.MD\0" }))) === JSON.stringify(["scripts/a.mjs", ".github/workflows/w.yml", "setup/s.tmpl", "tests/a-test.mjs"])
+    && checksChanged(".", git({ status: 128, stdout: "" })) === null,
+    "from git, the files of checks changed are the scripts, tests, workflows and setup files the change adds or changes; an entry of scripts/holders/, a Markdown file and a rule file are not; where git cannot read the change, null");
+  const base = "export const READS_FROM_SINCE = \"…\";";
+  ok(readsFromAsked(READS_FROM_SINCE, base) && readsFromAsked("2026-12-07T09:00:00Z", base) && !readsFromAsked("2026-12-05T23:59:59Z", base) && !readsFromAsked("2026-12-07T09:00:00Z", "the copy before the line came") && !readsFromAsked("2026-12-07T09:00:00Z", null),
+    "the line is asked of a pull request opened on or after its day whose base's copy held it, never of one opened before, nor where the base's copy lacked it or could not be read");
+}
 
 // ---- read from git: the merge commit against its base ----
 // (a stand-in for git that answers rev-parse, ls-tree and show over the base's files, as rulesAt asks them, so no process is
@@ -99,6 +132,20 @@ try {
     && !project.mends.length && project.said.length === 2 && project.said.every(l => /^ok {3}.*no core's own repository/u.test(l))
     && !ownLines(".", "", { entries: false, form: false }, gitOver([CORE_FILES])).mends.length,
     "the lines \"Number:\" and \"Reading only:\" each fail with its mend in a core of one commit, and are said unread in a project; neither is read where it is not asked", JSON.stringify({ one, project }));
+  const reads = { readsFrom: true }, short = ownLines(".", "## What holds it\nHeld by `scripts/a.mjs`.\n", reads, gitOver([CORE_FILES])), elsewhere = ownLines(".", "", reads, gitOver([PROJECT, PROJECT]));
+  ok(short.mends.length === 1 && /^the line "Reads from:" cannot be read in the core's own repository/u.test(short.mends[0]) && mended(`FAIL ${short.mends[0]}`) && !elsewhere.mends.length && /^ok {3}the line "Reads from:" is not asked here: .*no core's own repository/u.test(elsewhere.said.join("")),
+    "the line \"Reads from:\" fails with its mend in a core of one commit, and is said unread in a project, whose own checks are asked nothing", JSON.stringify({ short, elsewhere }));
+  // (end to end in a core of two: the base read, the change read from git's diff, the line asked where the part names a
+  // check the change touches)
+  const diffOf = paths => args => (args[0] === "diff" ? { status: 0, stdout: paths.map(p => `${p}\0`).join("") } : gitOver([CORE_FILES, CORE_FILES])(args));
+  const widened = ownLines(".", "## What holds it\nHeld by `scripts/nuget.mjs`.\n", reads, diffOf(["scripts/nuget.mjs", "tests/nuget-test.mjs"]));
+  const answered = ownLines(".", "## What holds it\nHeld by `scripts/nuget.mjs`.\nReads from: an authority the .NET SDK, on the projects the upgrade test builds\n", reads, diffOf(["scripts/nuget.mjs"]));
+  const unnamed = ownLines(".", "## Readings taken\nNone\n", reads, diffOf(["scripts/nuget.mjs"]));
+  const untouched = ownLines(".", "## Readings taken\nNone\n", reads, diffOf(["tasks/x.md"]));
+  ok(widened.mends.length === 1 && /^the part "What holds it" names a file of the core's checks that this pull request adds or changes \(scripts\/nuget\.mjs\), and has no line/u.test(widened.mends[0]) && mended(`FAIL ${widened.mends[0]}`)
+    && !answered.mends.length && /^ok {3}the line "Reads from:" stands in its form where "What holds it" names any of the 1 file of the core's checks/u.test(answered.said[0] ?? "")
+    && !unnamed.mends.length && !untouched.mends.length && /^ok {3}the line "Reads from:" is not asked: this pull request adds or changes no file of the core's checks/u.test(untouched.said[0] ?? ""),
+    "in a core of two, a part naming a check the change touches, with no line, fails with its mend; with its line it passes, saying so; one naming none is asked nothing; a change that touches no check's file is told it is not asked", JSON.stringify({ widened, answered, unnamed, untouched }));
 }
 
 console.log(failed ? `${failed} failed` : "all passed");

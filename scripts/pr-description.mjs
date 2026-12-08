@@ -35,7 +35,8 @@
 // It asks in the same way, of a pull request opened since the copy on its base held COST_SINCE, the line the cost script
 // prints (session-cost.mjs, beside this file), or in its place the mark NO_COST, so that a line left out by the rule can
 // be told from one forgotten ("An exemption leaves a mark" in roles/shared/work-flow.md; #302). And where the part
-// "What holds it" is asked and holds more than "None", of a pull request opened since the copy on its base held
+// "What holds it" is asked and holds more than "None" and lines "Reads from:", of a pull request opened since the copy
+// on its base held
 // NUMBER_SINCE, a line under it that names a rule's number in its form ("Number: findings; outcome: robust";
 // outcomes.mjs's NUMBER; #303), and, in the core's own repository since ENTRIES_SINCE, such lines in step with the
 // entries of scripts/holders/ whose number the pull request adds or changes (#1138, part 3). And, since YES_SINCE, the owner's yes where the core's floor or review guidelines change
@@ -51,8 +52,10 @@
 // ("No description left untrue" in roles/shared/how-to-work.md; #1136). And, of any, that each line "Taken as obvious:"
 // links a comment and stands in no pull request that changes a file asking the owner's yes (pr-obvious.mjs; #1632).
 // And, in the core's own repository, of one opened since the copy on its base held FORM_SINCE, a line "Reading only:"
-// under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1). These
-// two of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's ownLines; #1708).
+// under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1), and,
+// since READS_FROM_SINCE, the line "Reads from:" where that part names a file of a check it adds or changes (#593,
+// point 11). These three of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's
+// ownLines; #1708).
 // And, of one opened since the copy on its base held BUGS_SINCE that closes an issue labelled `bug`, the lines of a
 // bug's mend (pr-bugs.mjs; tasks/bugs.md; #308).
 // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the
@@ -120,6 +123,11 @@ export const YES_SINCE = "2026-11-18T00:00:00Z";
 // The day from which, in the core's own repository, a rule a pull request adds or changes that a reading alone holds is
 // asked its line "Reading only:" (pr-form.mjs, beside this file; #896, part 1), as the lines above are.
 export const FORM_SINCE = "2026-11-29T00:00:00Z";
+// The day from which, in the core's own repository, a pull request whose part "What holds it" names a file of a check
+// it adds or changes is asked the line "Reads from:" (pr-form.mjs; #593, point 11), as the lines above are, and whether
+// it is asked.
+export const READS_FROM_SINCE = "2026-12-06T00:00:00Z";
+export const readsFromAsked = (created, then) => String(created) >= READS_FROM_SINCE && Boolean(then?.includes("export const READS_FROM_SINCE"));
 
 // The day from which a description is asked to name no archive key its head does not hold and to leave no placeholder
 // in (pr-head.mjs, beside this file; #1136), as the lines above are, and whether it is asked.
@@ -252,12 +260,15 @@ if (guard(import.meta.url)) {
     // (asked only where the part is, which is where the rules change)
     if (parts.includes(HOLDS) && created >= NUMBER_SINCE && then?.includes("export const NUMBER_SINCE")) { const mend = numberMend(process.env.PR_BODY); if (mend) mends.push(mend); else console.log(`ok   the part "${HOLDS}" names a rule's number, or "None"`); }
     else if (parts.includes(HOLDS)) console.log(`ok   the number under "${HOLDS}" is not asked here: ${why}`);
-    // (the core's own repository alone, read from its base: pr-form.mjs's ownLines; the line "Reading only:" whatever parts
-    // are asked, since its AGENTS.md and core-changes/ hold rules too)
-    const own = { entries: parts.includes(HOLDS) && created >= ENTRIES_SINCE && Boolean(then?.includes("export const ENTRIES_SINCE")), form: created >= FORM_SINCE && Boolean(then?.includes("export const FORM_SINCE")) };
+    // (the core's own repository alone, read from its base: pr-form.mjs's ownLines; the lines "Reading only:" and "Reads
+    // from:" whatever parts are asked, since its AGENTS.md and core-changes/ hold rules too, and a description may give
+    // the part where the workflow asks none)
+    const own = { entries: parts.includes(HOLDS) && created >= ENTRIES_SINCE && Boolean(then?.includes("export const ENTRIES_SINCE")), form: created >= FORM_SINCE && Boolean(then?.includes("export const FORM_SINCE")),
+      readsFrom: readsFromAsked(created, then) };
     if (parts.includes(HOLDS) && !own.entries) console.log(`ok   the lines "Number:" are not held to the entries here: ${why}`);
     if (!own.form) console.log(`ok   the line "Reading only:" is not asked here: ${why}`);
-    if (own.entries || own.form) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); mends.push(...r.mends); for (const l of r.said) console.log(l); }
+    if (!own.readsFrom) console.log(`ok   the line "Reads from:" is not asked here: ${why}`);
+    if (own.entries || own.form || own.readsFrom) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); mends.push(...r.mends); for (const l of r.said) console.log(l); }
     if (created >= REASONS_SINCE && then?.includes("export const REASONS_SINCE")) {
       const added = differencesAdded(process.cwd()), mend = added === null ? null : reasonsMend(process.env.PR_BODY, added, here.at ?? "core/");
       if (mend) mends.push(mend);

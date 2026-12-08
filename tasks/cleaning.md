@@ -174,6 +174,15 @@ code is held to: `tasks/code-shape.md`.
   issue names, and nothing in the flow asks what the issue itself left out. Held, in part, where a check reads that the
   line is there, as the core's does of its own inventory; whether the challenge was made, no check can read, and
   `core/scripts/holders.mjs` counts it among the rules held in part.
+- **A pass is a sweep** (#593). By default a pass, a reading made once of each thing of a kind (the challenge above,
+  the first reading of a part for its whole input, `core/tasks/code-shape.md`, a reading of the open queue or of the
+  sweeps already built), is made by the session its task names, as that task says. Nothing changes it. The trigger is
+  its record written: that session names there the source the pass covers (the open queued issues, the closed sweeps,
+  an inventory's lines, a part's bugs) and the one command that counts it, or the check that holds the sweep, gives
+  each thing the source holds a line of its own, "nothing" where it found nothing, and sets the count the command gives
+  beside the count of its lines, on a line that opens `Both counts:`. It does not mean a script written for one pass
+  alone. Reason: a pass that skips is the fault "A sweep's scope is read, not listed" is about, one level up. Held by
+  nothing yet: the record's two counts, which a review reads.
 - **The state report leads with the outcomes** (#302). By default the monthly state report names the five outcomes the
   owner named, the product does what was asked, is fast, can be read and changed by a newcomer, can be used by a new
   user, does not break, each with its direct measure first or the words that it has none yet, every other number under
