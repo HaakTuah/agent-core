@@ -83,6 +83,9 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
   ok(g.some((m) => /Moss small: a model's weights name one exact version/u.test(m)) && mended(asOutput(g)), "fails a model entry a pull request changes that still lacks its version, saying its mend", g.join("\n") || "(it passed)");
   // (read at the audit's path as the base's config named it: an audit moved keeps what stood in it)
   const moved = (dir) => { fs.renameSync(path.join(dir, "audit.json"), path.join(dir, "moved-audit.json")); json("licences.json", (j) => { j.audit = "moved-audit.json"; })(dir); };
+  // (weights replaced under the entry that stood are new weights, which what stood does not cover)
+  const r = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), both);
+  ok(r.some((m) => /Moss small: a model's weights name one exact version/u.test(m)) && mended(asOutput(r)), "fails a model entry that stood so where the pull request replaces the weights it covers, saying its mend", r.join("\n") || "(it passed)");
   const h = run(moved, both, true);
   ok(h.length === 0 && h.reports.some((r) => /Moss small: a model's weights name one exact version.*stood so at the pull request's base/u.test(r)), "reports a model entry that stood so in an audit the pull request moves, and passes", h.join("\n") || h.reports.join("\n"));
 }
@@ -139,6 +142,9 @@ for (const [what, change, why] of [
   const f = run(toTool, forUsers, true);
   ok(f.some((m) => /load\.js reaches users and fetches a model's weights from .*only a tool fetches/u.test(m)) && mended(asOutput(f)), 'fails where a pull request says "fetched": false of weights a file reaching users fetched at the base, saying its mend', f.join("\n") || "(it passed)");
   const g = run(write("site/other.txt", "unrelated\n"), (dir) => { fetching(AT)(dir); entry(model({ licence: "GPL-3.0-only", fetched: false, address: AT }))(dir); }, true);
+  // (an entry that named its address before the list for what ships held weights fetched)
+  const u = run(write("site/other.txt", "unrelated\n"), (dir) => { fetching(AT)(dir); entry(model({ licence: "GPL-3.0-only", address: AT }))(dir); });
+  ok(u.length === 0 && u.reports.some((m) => /Moss small: GPL-3\.0-only is not on the list for what ships.*stood so at the pull request's base/u.test(m)), "reports a model entry with an address, under a licence off the list for what ships, that stood so at the base, and passes", u.join("\n") || u.reports.join("\n"));
   ok(g.length === 0 && g.reports.some((r) => /reaches users and fetches .*only a tool fetches.*stood so at the pull request's base/u.test(r)), 'reports a file reaching users whose weights the base\'s audit already said only a tool fetches, and passes', g.join("\n") || g.reports.join("\n"));
 }
 

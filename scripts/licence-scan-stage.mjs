@@ -59,7 +59,7 @@ export function run(change = () => {}, before = null, baseConfig = false) {
     }
     change(dir);
     gitExec(["add", "-A"], { cwd: dir });
-    const then = before && baseConfig ? JSON.parse(gitExec(["show", "HEAD:licences.json"], { cwd: dir, encoding: "utf8" })) : null;
+    const then = before && baseConfig ? parseBounded(gitExec(["show", "HEAD:licences.json"], { cwd: dir, encoding: "utf8" })) : null;
     const { failures, reports } = check(loadConfig(path.join(dir, "licences.json")), dir, before ? "HEAD" : null, then);
     return Object.assign(failures, { reports }); // (the reports ride on the list, for a test that reads them)
   } catch (e) {

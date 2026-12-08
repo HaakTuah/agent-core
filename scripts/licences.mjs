@@ -714,8 +714,15 @@ function heldInAudit(root, base, audit) {
   if (!Array.isArray(before)) before = [];
   const whole = new Set(before.map((b) => JSON.stringify(b)));
   const held = (e) => !base || before.some((b) => b && b.name === e.name && b.version === e.version && b.licence === e.licence && b.ships === true);
-  held.stood = (e) => Boolean(base) && whole.has(JSON.stringify(e));
+  held.stood = (e) => Boolean(base) && whole.has(JSON.stringify(e)) && unchangedAt(root, base, Array.isArray(e.files) ? e.files.filter((f) => typeof f === "string" && f) : []);
   return held;
+}
+
+// (whether the index holds each of `paths`, a file or a folder, as the commit `base` did: weights replaced under an
+// entry that stood are new weights, which what stood does not cover; read literally, so no path is a pattern)
+function unchangedAt(root, base, paths) {
+  if (!paths.length) return true;
+  try { gitExec(["--literal-pathspecs", "diff", "--cached", "--quiet", base, "--", ...paths], { cwd: root, stdio: "ignore" }); return true; } catch { return false; }
 }
 
 /** One entry of the audit, held to its shape, its list or the owner's yes, and, where it ships, its notice. */
@@ -766,8 +773,16 @@ function entryLicence(ctx, e, auditHeld) {
     if (a.licence !== e.licence) failures.push(ownMend`${config.audit}: ${e.name}: accepted under ${a.licence}, and recorded as under ${e.licence}, and another licence is another yes. Mend: replace it, or file an issue asking the owner's yes under ${e.licence}`);
     failures.push(...yesFaults(`${config.audit}: ${e.name}`, a, shipped, [e.licence], ctx.lists, null));
   }
-  else if (e.ships === true && movedOff(e.licence, ctx.lists.allowedFor(e.name, true, e.kind ?? null)) && auditHeld(e)) ctx.reports.push(movedOffReport(ctx.base, `${config.audit}: ${e.name}`, e.licence));
+  else if (standingOff(ctx, e, auditHeld, shipped)) ctx.reports.push(standingOff(ctx, e, auditHeld, shipped));
   else failures.push(ownMend`${config.audit}: ${e.name}: ${e.licence} is not on the list for ${shipped ? "what ships" : "tools that only run"}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`);
+}
+
+// (the report of an entry off its list that stood so, by a rule newer than it, or null: one that ships under a licence
+// moved off the list; or a model's weights held to the list for what ships only because the product fetches them, #485)
+function standingOff(ctx, e, auditHeld, shipped) {
+  const what = `${ctx.config.audit}: ${e.name}`;
+  if (e.ships === true) return movedOff(e.licence, ctx.lists.allowedFor(e.name, true, e.kind ?? null)) && auditHeld(e) ? movedOffReport(ctx.base, what, e.licence) : null;
+  return shipped && auditHeld.stood(e) ? `${what}: ${e.licence} is not on the list for what ships, which holds a model's weights the product fetches (floor rule 10); it stood so at the pull request's base, so it passes: replace them, write "fetched": false where only a tool, a test or a benchmark fetches them, or file an issue asking the owner's yes, as the sync's step asks` : null;
 }
 
 /** Each yes in "accepted" that nothing off its list stood on fails. */
