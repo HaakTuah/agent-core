@@ -1113,6 +1113,9 @@ const GUARDED_REF = /^(?:main|agents-stop)$/iu;
 // PUSH_WIDE, refused even where git would find it ambiguous; taking the next word where it may start only those of
 // PUSH_VALUED, which git, finding it ambiguous, refuses)
 const PUSH_WIDE = ["all", "branches", "mirror", "prune"], PUSH_VALUED = ["repo", "push-option", "receive-pack", "exec", "recurse-submodules"];
+// (a short option that takes a value, `-o`, takes the rest of its word where any follows, so the next word is its value
+// only where the first `o` of a run of short options ends it)
+const SHORT_VALUED = /^-[A-Za-np-z0-9]*o$/u;
 const startsOne = (names, lit) => { const name = lit.slice(2).split("=")[0]; return name !== "" && names.some(n => n.startsWith(name)); };
 const SETTINGS_SET = new Set(["config", "remote", "init", "clone", "submodule", "worktree"]);
 const BRANCH_SET = new Set(["checkout", "switch", "symbolic-ref", "update-ref", "branch", "stash", "rebase", "bisect"]);
@@ -1196,7 +1199,7 @@ function pushWordsOf(words, from) {
     if (!ended && w.lit.startsWith("-")) {
       const long = w.lit.startsWith("--");
       if (long && startsOne(PUSH_WIDE, w.lit)) return { why: `with \`${w.lit}\`` };
-      if (long ? !w.lit.includes("=") && startsOne(PUSH_VALUED, w.lit) : /^-[A-Za-z0-9]*o$/u.test(w.lit)) k++;
+      if (long ? !w.lit.includes("=") && startsOne(PUSH_VALUED, w.lit) : SHORT_VALUED.test(w.lit)) k++;
       continue;
     }
     named.push(w.lit);
@@ -1329,7 +1332,12 @@ function fieldsWhy(fields, ctx) {
   return null;
 }
 // (what a text sent to the host holds that may not be sent: a secret, or a personal term, never named)
-const heldWhy = (text, what) => { const kind = found(text, readTerms() ?? []); return kind ? `with ${what} that holds ${kind}` : null; };
+const heldWhy = (text, what) => {
+  const terms = readTerms();
+  if (terms === null) return `with ${what} the hook cannot read for personal terms, their file unreadable`;
+  const kind = found(text, terms);
+  return kind ? `with ${what} that holds ${kind}` : null;
+};
 // (a file whose text a step sends: a plain file of at most 1 MB in the project or the temp folder, none of git's own
 // files, nor one reached through a link that leads elsewhere, its text read as heldWhy reads it; `-` is the input,
 // and beside a step that may change the folder or write a file, any step no entry matches among them, the hook cannot
@@ -1405,7 +1413,7 @@ function pushOptionsOf(args) {
     if (long ? startsOne(["tags", "follow-tags", "repo", "push-option"], a) : a.includes("o")) return { why: `a push with \`${a}\``, named: [], deleting: false, forced: false };
     deleting ||= long ? startsOne(["delete"], a) : /^-[^-o]*d/u.test(a);
     forced ||= long ? startsOne(["force", "force-with-lease", "force-if-includes"], a) : /^-[^-o]*f/u.test(a);
-    if (long ? !a.includes("=") && startsOne(PUSH_VALUED, a) : /^-[A-Za-z0-9]*o$/u.test(a)) k++;
+    if (long ? !a.includes("=") && startsOne(PUSH_VALUED, a) : SHORT_VALUED.test(a)) k++;
   }
   return { named, deleting, forced };
 }

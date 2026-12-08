@@ -39,8 +39,9 @@ hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a
 delete either, however it is spelled, a host call whose route or fields, their escapes read, name either or merge, and
 either whose target it cannot tell; and a step an allow entry matches that is not its kind's plain form: one with
 words before its program, a host call with a field, an option or a route its kind does not take, a text it sends (a
-route among them) or a commit's message that holds a secret, comes from a file outside the project and the temp
-folder, of git's own or named in a command with a step no entry matches or that may change the folder or write a file,
+route among them) or a commit's message that holds a secret or a personal term, or is sent while their file cannot
+be read, comes from a file outside the project and the temp folder, of git's own or named in a command with a step
+no entry matches or that may change the folder or write a file,
 or comes from an input it cannot read or a here-document the shell expands, a push of a tag or with a push option, or
 a forced push to what is not plainly a branch. A command an entry matches whole may hold no step that no entry matches
 itself. The trigger is a session's call; the actor is the tool, which reads the settings, and no session adds or widens

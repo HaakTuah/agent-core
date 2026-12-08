@@ -2076,13 +2076,14 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const through = ["git push -u origin claude/x", "git push origin HEAD", "git push -q origin claude/x", "git push origin --delete claude/old", "git push origin :claude/old", "git push",
     "git push --force-with-lease origin claude/x", "git push -o ci.skip origin claude/x", "git status && git log", "git checkout -q main && git push origin claude/x",
     "git add -A && git commit -qm x && git push", "GIT_TERMINAL_PROMPT=0 git push", "git branch -v && git push", "git stash && git push",
-    "git push --porcelain origin claude/x", "git push --progress origin claude/x", "git push --rep origin claude/x", "git branch --merged && git push","git push --recurse-submodules check origin claude/x"].filter(c => guardedPushOf(c, repo) !== null);
+    "git push --porcelain origin claude/x", "git push --progress origin claude/x", "git push --rep origin claude/x", "git branch --merged && git push","git push --recurse-submodules check origin claude/x",
+    "git push -uo ci.skip origin claude/x", "git push -uox origin claude/x"].filter(c => guardedPushOf(c, repo) !== null);
   ok(through.length === 0, "a push to a branch of another name, named or the branch at hand, goes through", through.join(" | "));
   const passed = ["git push origin main", "git push origin \"ma\"in", "git push origin HEAD:'main'", "git push origin HEAD:heads/main", "git push origin HEAD:refs/heads/ma\\in",
     "git push origin :main", "git push origin --delete main", "git push origin -d Main", "git push origin --all", "git push origin --branches", "git push origin --mirror", "git push origin claude/x --prune",
     "git push origin :", "git push origin 'refs/heads/*:refs/heads/*'", "git push origin HEAD:agents-stop", "git push origin \"HEAD:$B\"", "git push origin \"$B\"",
     "git -c remote.origin.push=HEAD:main push", "cd .. && git push origin HEAD", "git -C . push origin HEAD", "git push origin  main", "git push origin\tmain", "git push origin +HEAD:Main",
-    "git push -o x origin main", "git push -- origin main", "git send-pack origin main", "git status; git push origin main",
+    "git push -o x origin main", "git push -oo origin main", "git push -uoo origin main", "git push -ox origin main", "git push -- origin main", "git send-pack origin main", "git status; git push origin main",
     "git checkout -q main && git push", "git switch main; git push origin HEAD", "GIT_DIR=../o/.git git push origin HEAD", "export GIT_WORK_TREE=..; git push",
     "git config push.default matching && git push", "git -c alias.p='push origin main' push origin HEAD", "git branch -m main && git push", "git branch -M main; git push origin HEAD",
     "git stash branch main && git push", "git push origin --al", "git push --bra origin claude/x", "git push --mir origin", "git push origin claude/x --pru",
@@ -2164,6 +2165,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git push origin --push-option=x claude/x", "git commit -q -F - <<EOF\nfix \\\nit\nEOF", "git commit -q -F - <<-EOF\n\t$GH_TOKEN\nEOF"].filter(c => at(c) === null);
   ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or pushes a tag or forces a push to what may be none, is refused", odd.join(" | "));
   ok(!/A{36}/u.test(at(`gh api repos/${O}/r/issues/1/comments -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
+  // (where the owner's terms cannot be read, a text an entry matches is not let through as if none were held)
+  const config = process.env.XDG_CONFIG_HOME, unread = fs.mkdtempSync(path.join(tmp, "unread-"));
+  fs.mkdirSync(path.join(unread, "agent-core", "personal-terms"), { recursive: true });
+  process.env.XDG_CONFIG_HOME = unread;
+  try {
+    ok(/cannot read for personal terms/u.test(at(`gh api repos/${O}/r/issues/1/comments -f body=hi`) ?? ""), "a text sent while the terms file cannot be read is refused, not read as holding none");
+  } finally { if (config === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = config; }
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.
