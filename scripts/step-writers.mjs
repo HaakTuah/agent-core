@@ -21,7 +21,7 @@ import { rewritten } from "./step-checks-modules.mjs";
 import { MANIFEST, pinsOnly } from "./sync-pins.mjs";
 import { plain, shown } from "./step-checks.mjs";
 import { Unread, copyAt } from "./workflow-calls.mjs";
-import { installed } from "./packages.mjs";
+import { guardedStep, installed } from "./packages.mjs";
 import { asLF, asMended, reads as workflowsRead } from "./workflows.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -201,7 +201,7 @@ export function writeHolders(p, busy) {
 export function writeBreaks(p, busy) {
   const found = workflowsRead(p.files, copyAt(p)).filter(f => /[\u0085\u2028\u2029]/u.test(p.read(f) ?? ""));
   if (!found.length) return [];
-  if (!installed("yaml")) throw new Unwritten(`the YAML package, which tells a break inside a double-quoted string, is not installed beside the copy: run node ${copyAt(p)}scripts/install.mjs all, then this again`);
+  if (!installed("yaml")) throw new Unwritten(`the YAML package, which tells a break inside a double-quoted string, is not installed beside the copy: run ${guardedStep(`${copyAt(p)}scripts/install.mjs`, "all")}, then this again`);
   const writes = found.map(f => {
     const text = p.read(f), mended = asMended(text).text;
     if (/[\u0085\u2028\u2029]/u.test(mended) || mended === asLF(text).text && /"[^"\n]*[\u0085\u2028\u2029]/u.test(text)) throw new Unwritten(`the workflow check could not cut \`${shown(f)}\` into its strings`);

@@ -404,7 +404,7 @@ ok(unguarded("FAIL x. Mend: run node core/scripts/install.mjs, then the check") 
 ok(unguarded("const mend = `run \\`node core/scripts/install.mjs types\\``", true) && !unguarded("const mend = `run \\`node core/scripts/install.mjs types\\``") && !unguarded("a `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs types; fi` b", true),
   "in a step, every line that names the installer is read as a mend, whether or not it says \"Mend\"");
 const openInstalls = (tracked ?? []).filter(f => /^scripts\/.*\.(?:mjs|sh)$/u.test(f))
-  .flatMap(f => fs.readFileSync(path.join(root, f), "utf8").split("\n").flatMap((l, i) => (unguarded(l, f.startsWith("scripts/steps/")) ? [`${f}:${i + 1}`] : [])));
+  .flatMap(f => fs.readFileSync(path.join(root, f), "utf8").split("\n").flatMap((l, i) => (unguarded(l, /^scripts\/(?:steps\/|step-writers\.mjs$)/u.test(f)) ? [`${f}:${i + 1}`] : [])));
 ok(openInstalls.length === 0, `every mend of the core's scripts that names the installer gives it guarded${openInstalls.length ? `: not so at ${openInstalls.join(", ")}. Mend: write it as \`if [ -f <the path> ]; then node <the path>; fi\` (in PowerShell, \`if (Test-Path <the path>) { node <the path> }\`), as installStep() of scripts/packages.mjs builds it` : ""}`);
 
 for (const [check, test] of Object.entries(CHECKS)) {

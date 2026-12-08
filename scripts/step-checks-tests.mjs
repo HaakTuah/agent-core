@@ -147,8 +147,8 @@ export function selectionRuns(p) {
 // false on "none" count, any other is reported: an `if:` whose parts joined by && at its top hold RUN in one part
 // alone, that part nothing but `env.RUN == 'all'` and `contains(env.RUN, ' <file> ')` joined by ||, each false for
 // "none"; or a run that is the line the mend gives, `if [ "$RUN" = all ]; then …; elif [ "$RUN" != none ]; then … $RUN; fi`,
-// under bash, which a Windows runner's step names with `shell: bash`; a step reads RUN through PowerShell's `$env:RUN` and `${env:RUN}`
-// too, so that one is never passed unread: #2265, point 4)
+// under bash, which a Windows runner's step names with `shell: bash`; a step reads RUN through PowerShell's
+// `$env:RUN` and `${env:RUN}` too, so that one is never passed unread: #2265, point 4)
 const passes = (job, SELECT_RUN) => (job?.steps ?? []).some(step => typeof step?.run === "string" && SELECT_RUN.test(step.run) && /(?<![\w-])--passed(?![\w-])/u.test(step.run));
 
 const RUN_IN_RUN = /\$\{?RUN\}?(?![\w])|\$(?:[Ee][Nn][Vv]:[Rr][Uu][Nn](?![\w])|\{[Ee][Nn][Vv]:[Rr][Uu][Nn]\})/u, RUN_IN_IF = /\benv\.RUN\b/u;
