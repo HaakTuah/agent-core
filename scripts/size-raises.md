@@ -68,7 +68,6 @@ owner's, logged first" in `roles/adviser.md`, with its exception in floor rule 4
 whole job": a fresh leanness check read both starts whole and found 55 bytes of sure room, both in `roles/adviser.md`
 ("in its own words" in the new rule, which floor rule 4's "The owner's word" covers, and the list of an ordinary
 order's kinds, which floor rule 4 gives), both made, and none in the orchestrator's, for 1,333 over in the adviser's
-start once the rule was first written, shortened by its builder to fit, and 184 in the orchestrator's. The adviser's
-was raised a second step in the same PR, to 36 KB, for 45 bytes over once the review's mends were written (floor rule
-4's exception held within the adviser's limits, and the hand-off issue known from the receiver's brief or the owner),
-the second step that leanness check named where the rule itself could not be shortened further.
+start once the rule was first written, shortened by its builder to fit, and 184 in the orchestrator's. The review's
+mends then left the adviser's start over again, trimmed from the rule and floor rule 4's exception, since the size check
+takes one step a pull request.
