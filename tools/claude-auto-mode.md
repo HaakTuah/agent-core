@@ -43,17 +43,20 @@ commit or a host call, in a repository or not, and a command it cannot read to i
 the shell builds; a push that git's settings or an option send on to submodules, the
 setting git reads last counting; a remote helper of git's, by its own name or by git's word for it, or a gh alias set,
 which run what it never reads; a git given an option before its command word that the hook does not know, as a step's
-program or before a push; in no repository, a git step not git's own (an alias, or a program git finds by its name),
-given a setting, git's variables, an editor, a pager or the path, set by any step of the command, or that runs a text
+program or before a push; an arithmetic expression beside a text the shell keeps as written, a shell, an interpreter or
+awk that reads its program from its input, and a text one of them runs that names git, its quotes taken out; in no
+repository, a git step not git's own (an alias, or a program git finds by its name), given a setting, git's variables,
+an editor, a pager or the path, set by any step of the command or after a step of git's settings, or that runs a text
 or a program (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `clone
---config`, `archive --exec`), a push in a text another program runs, and a text a shell or another program runs that
+--config`, `init --template`, `archive --exec`), a push in a text another program runs, and a text a shell or another program runs that
 names git, a push, a commit or a host call, or holds a word the shell builds, which may push unread; a
 host call that may write and holds a word the shell builds, save a value of `--jq` or `--template`, which only shapes
 what it prints, any host call holding one the shell may split or builds where an option may stand, or one that sends a
 file to a route of refs, branches or merges, whose route holds a `..`, whose field naming a branch is read from a file,
 or whose graphql query is sent from a file or names a mutation of refs, merges, a linked branch, a branch's commits, its
 protection or a ruleset); a workflow's start may name `main`, which it does not write. It reads the command's own words,
-not what a script or another program run from them does. And a step an allow entry matches that is not its kind's plain
+and a step `find` runs as its own, not a file a step runs nor what a program builds or decodes as it runs: the host's
+own protection guards `main`. And a step an allow entry matches that is not its kind's plain
 form: one with words before its program, or in a command that sends output to a file, a host call with a field, an
 option or a route its kind does not take, a text it sends (a route among them) or a commit's message that holds a secret
 or a personal term, or is sent while their file cannot be read, comes from a file outside the project and the temp

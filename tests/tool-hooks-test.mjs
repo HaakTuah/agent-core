@@ -2174,8 +2174,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api graphql -f query='mutation{createCommitOnBranch(input:{}){clientMutationId}}'", "gh api graphql -f query='mutation{deleteBranchProtectionRule(input:{}){clientMutationId}}'",
     "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -F ref=@r.txt", "gh api -X PATCH repos/o/r/git/refs/heads/x/../main -f sha=1",
     "gh api -Xdelet\"$E\" repos/o/r/git/refs/heads/x", "f() { :; }; g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main",
-    "(( i = 1 )); g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main", "f() { :; }; git -C /x pu\"\"sh origin HEAD:main"].filter(c => guardedPushOf(c, repo) === null);
-  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, or that may write and holds a word the shell builds, is refused, as is a push after a step that sets git's home or variables, written out or built", calls.join(" | "));
+    "(( i = 1 )); g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main", "f() { :; }; git -C /x pu\"\"sh origin HEAD:main",
+    "x='a[$(${a}t ${b}sh origin HEAD:main)]'; (( x ))", "python3 -c 'import os; os.system(\"git -C /x p\"+\"ush origin HEAD:main\")'",
+    "printf 'g%st pu%sh origin HEAD:main' i s | sh", "echo abc | base64 -d | bash", "find api -maxdepth 0 -exec gh {} -X DELETE repos/o/r/git/refs/heads/agents-stop ';'",
+    "awk -v p=pu 'BEGIN{system(\"git -C /x \" p \"sh origin HEAD:main\")}'"].filter(c => guardedPushOf(c, repo) === null);
+  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, or that may write and holds a word the shell builds, is refused, as is a push after a step that sets git's home or variables, written out or built, one a text a shell, an interpreter or awk runs names or a program it reads from its input may hold, one beside an arithmetic expression and a kept text, and a host call a step `find` runs", calls.join(" | "));
   const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main",
     "gh api repos/o/r/issues/1/comments -f body=:branch", "gh api repos/o/r/pulls -f head=claude/x -f base=main -f title=t",
     "gh api graphql -f query='query{viewer{login}}'", "gh api repos/o/r/issues/1/comments -F body=@body.md",
@@ -2183,8 +2186,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api repos/o/r/issues/1/comments -F body=@body.md -q .id", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x -q \"$Q\"",
     "\"$NODE\" scripts/x.mjs", "find . -name git -type d", "apt-get install git -y", "ls -la /usr/bin/git -d", "git log --author git -n 3",
     "git --no-literal-pathspecs status", "grep -rn git --include=x.md .", "git --attr-source HEAD status", "git --shallow-file /dev/null log -1",
-    "grep GIT_DIR m.txt && git push -u origin claude/x", "(( i = 1 )); ls -la", "f() { ls; }; f"].filter(c => guardedPushOf(c, repo) !== null);
-  ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through", reads.join(" | "));
+    "grep GIT_DIR m.txt && git push -u origin claude/x", "(( i = 1 )); ls -la", "f() { ls; }; f",
+    "for ((i=0; i<3; i++)); do echo \"$i\"; done", "for i in 1 2 3; do (( n += i )); done; echo $n", "echo $[1+2]", "f() { git log -1; }; f",
+    "node scripts/x.mjs \"$F\"", "node --test tests/*.mjs", "python3 -c \"import json; print(json.load(open('a'))['x'])\"", "ls *.txt | xargs wc -l",
+    "find . -name '*.md' | xargs grep -n foo", "node -e 'console.log(1)' a"].filter(c => guardedPushOf(c, repo) !== null);
+  ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through, as do a loop's arithmetic, a function, a script run and a find piped to xargs", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
   ok(!/with submodules/u.test(guardedPushOf("git -C /x push --no-recurse-submodules origin claude/x", repo) ?? ""), "a push whose option keeps its submodules unpushed is not refused for them");
   // (in no repository, where the hook's script is run as it stands, the class rule stands beside the guard, so a command
@@ -2209,11 +2215,16 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "find . -exec sh -c 'p=pu; git -C /p ${p}sh origin HEAD:main' \\;", "python3 -c 'import os; os.system(\"git -C /x p\"+\"ush origin HEAD:main\")'",
     "sudo HOME=/tmp/e git -C /x commit -m x", "read -r HOME < h.txt; git -C /x commit -m x", "for HOME in /tmp/e; do git -C /x commit -m x; done",
     "git ls-remote --u=./p.sh /x", "git ls-remote --e=./p.sh /x", "git clone --up ./p.sh /x /y", "git clone -c core.hooksPath=/tmp/h /x /y", "git clone --templ=/tmp/t /x /y",
-    "git -C /x archive --remote=. --e=./p.sh HEAD", "f() { :; }; g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main"].filter(c => hookAt(c).status !== 2);
+    "git -C /x archive --remote=. --e=./p.sh HEAD", "f() { :; }; g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main",
+    "/bin/?ash -c 'g\"\"it -C /x pu\"\"sh origin HEAD:main'", "/bin/b{a,}sh -c 'ls'", "echo 'git push' | /bin/[bd]ash", "declare -n r=HOME; r=/tmp/e; git -C /x status",
+    "v=HO; printf -v ${v}ME /tmp/e; git -C /x status", "read {HOME,Q} <<< 'a b'; git -C /x status", ": ${GIT_CONFIG_GLOBAL:=/tmp/c}; git -C /x status",
+    "git init -q --template=/tmp/t /y; git -C /y status", "git -C /x config core.hooksPath /tmp/h; git -C /x status", "git clone -qc core.x=1 /x /y"].filter(c => hookAt(c).status !== 2);
   const plain = ["gh api repos/o/r/pulls/1", "echo ok", "git -C /x status", "git -C /x log --oneline -3", "git --no-pager -C /x log -1", "git -C /x commit -m 'fix the push bug'", "cat git-remote-helpers.txt",
     "echo 'git push origin HEAD:main'", "grep -rn 'git push origin' tools", "printf '%s\\n' 'git push -u origin claude/x'", "find . -name git -type d",
     "grep -rn git --include=x.md .", "git -C /x --attr-source HEAD status", "git -C /x --shallow-file /dev/null log -1", "(( i = 1 )); ls -la", "f() { ls; }; f",
-    "sh -c 'ls -la'", "bash scripts/x.sh", "python3 scripts/x.py"].filter(c => hookAt(c).status !== 0);
+    "sh -c 'ls -la'", "bash scripts/x.sh", "python3 scripts/x.py",
+    "git -C /x grep -n path", "git -C /x log -- home", "printenv PATH; git -C /x status", "git config --global user.name x", "git clone -ocustom /x /y",
+    "python3 - <<< 'print(1)'", "python3 x.py; echo $?", "for f in *.txt; do git -C /x add \"$f\"; done"].filter(c => hookAt(c).status !== 0);
   ok(!loose.length && !plain.length, "in no repository, a push or a host call whose command word the shell builds, or in a text another program runs, a text a shell or another program runs that may hide one, a git step not git's own, given a setting or git's variables, set by any step, or that runs a text, a remote helper by git's word, or an allowed step that writes a file, is refused, and a plain read goes through", [...loose, ...plain].join(" | "));
   const own = hookAt("git -C /x push -u origin claude/x").stderr;
   ok(!own.includes("not git's own"), "in no repository, a push is refused for its own reason, not as a step not git's own", own);
