@@ -12,7 +12,7 @@
   `tests/steps-slots-test.mjs`, `tests/steps-batch-test.mjs`, `tests/steps-fresh-test.mjs`, `tests/fresh-config-paths-test.mjs`, `tests/steps-vendored-test.mjs`,
   `tests/steps-own-configs-test.mjs`, `tests/steps-run-configs-test.mjs`, `tests/steps-run-wrappers-test.mjs`,
   `tests/steps-run-words-test.mjs`, `tests/steps-write-test.mjs`, `tests/steps-write-tools-test.mjs`, `tests/step-writers-crlf-test.mjs`, `tests/steps-run-hostile-test.mjs`,
-  `tests/moved-once-test.mjs`, `tests/steps-other-languages-test.mjs`: the starter kit
+  `tests/moved-once-test.mjs`, `tests/steps-other-languages-test.mjs`, `tests/sync-own-files-test.mjs`: the starter kit
   writes a new project's files; the sync writes the copy at a newer commit and moves the pins; each step of the sync
   notes reads done or not, the sync's report names each check that read nothing there (#459) and ends with one verdict, attached or not (#1081), as the starter kit does, its seconds to it measured at each release (#1113), the settings only the owner gives stand in one checklist, asked at the first copy and where a release adds one (#1085), and the step of a reading
   against the core names the rules no reading covered (#464). *Runs:* any session, in the project. *Else:* Copier and
