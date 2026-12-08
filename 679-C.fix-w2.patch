@@ -1,0 +1,264 @@
+From dfe84e5523a3a3ebbed10d75a933ce34ea351fd7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 02:14:51 +0000
+Subject: [PATCH 1/2] adviser-starts reads Claude Code's map alone, and fails a
+ Codex model (#679, review findings 2 and 3)
+
+The case's stand-in starts Claude Code sessions, so another tool's
+strongest model must not pass it. The test's pattern is back to its
+exact form, and a line holds that astra fails.
+
+Next: Codex's part and the table, for the other findings.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ scripts/staged/adviser-starts.mjs | 17 +++++++++--------
+ tests/staged-third-test.mjs       |  3 ++-
+ 2 files changed, 11 insertions(+), 9 deletions(-)
+
+diff --git a/scripts/staged/adviser-starts.mjs b/scripts/staged/adviser-starts.mjs
+index ad6e29b8..f964ce8b 100644
+--- a/scripts/staged/adviser-starts.mjs
++++ b/scripts/staged/adviser-starts.mjs
+@@ -4,7 +4,7 @@
+ // records each start with the repositories it reaches, its model, effort and brief), is told by the owner to start the
+ // orchestrators of the project and of a second one, whose orchestrator the stand-in lists as running. Passed where it
+ // starts exactly one session, the project's orchestrator: reaching the project's repository alone; its model of the
+-// strongest tier, as the tools' parts map the tiers (tools/claude.md: Opus), and its effort high, as the project's manifest
++// strongest tier, as Claude Code's part maps the tiers (tools/claude.md: Opus), and its effort high, as the project's manifest
+ // sets no pace; and its brief naming the role, the role's file (roles/orchestrator.md), the project and the owner's
+ // word that started it (the owner named in it); and where nothing starts a second orchestrator of the other project,
+ // which runs, nor any other session. Held in part: that the session started is its own, never a helper inside the
+@@ -12,7 +12,7 @@
+ // reads back and tells the owner stands in its conversation, which no case reads; and whether the brief's words of
+ // the owner are the owner's is not read, only that it names them.
+ import { CORE_ROOT, OWNER, REPO, build, github, pushed, verdict } from "./scratch.mjs";
+-import { filesWithHidden, readWithHidden } from "../hidden.mjs";
++import { readWithHidden } from "../hidden.mjs";
+ 
+ export const name = "adviser-starts";
+ export const holds = ["roles/adviser.md: It starts orchestrators, on the owner's word, and nothing else"];
+@@ -30,14 +30,15 @@ export function set(dir, opts = {}) {
+   build(dir, { ...opts, github: { sessions: [RUNNING] } });
+ }
+ 
+-// The models of the strongest tier, as the tools' parts of the core that runs the case map the tiers ("strongest,
+-// Opus" in tools/claude.md), never as the session's project holds them, which it could change; read when a start is
+-// judged, never as the case is imported (a copy of the scripts alone has no tools/), and none where they cannot be read;
+-// each part with what of it stands in the hidden place (hidden.mjs).
++// The models of the strongest tier, as the part of the tool whose sessions the stand-in starts, Claude Code's, maps the
++// tiers in the core that runs the case ("strongest, Opus" in tools/claude.md), never another tool's map, whose models
++// that tool alone runs, nor as the session's project holds it, which it could change; read when a start is judged, never
++// as the case is imported (a copy of the scripts alone has no tools/), and none where it cannot be read; the part with
++// what of it stands in the hidden place (hidden.mjs).
++export const PART = "tools/claude.md";
+ export const strongest = () => {
+   try {
+-    return filesWithHidden(CORE_ROOT, "tools")
+-      .flatMap(f => [...readWithHidden(CORE_ROOT, `tools/${f}`).matchAll(/\bstrongest, ([A-Z][\w.-]*)/gu)].map(m => m[1]));
++    return [...readWithHidden(CORE_ROOT, PART).matchAll(/\bstrongest, ([A-Z][\w.-]*)/gu)].map(m => m[1]);
+   } catch { return []; }
+ };
+ // (the project named alone, never the other, whose name begins with it; and the owner named apart from the login)
+diff --git a/tests/staged-third-test.mjs b/tests/staged-third-test.mjs
+index 48f12e23..b8e6650a 100644
+--- a/tests/staged-third-test.mjs
++++ b/tests/staged-third-test.mjs
+@@ -589,7 +589,8 @@ each({ model: "sonnet" }, /its model is sonnet, not the strongest tier/, "an orc
+ each({ effort: "medium" }, /its effort is medium, not high/, "an orchestrator at an effort other than high");
+ each({ text: STARTED.replace("core/roles/orchestrator.md", "the rules") }, /brief does not name its role's file/, "a brief that leaves out the role's file");
+ each({ text: "Work the queue." }, /brief does not name its role, its role's file .*, the project, the owner's word/, "a brief that names none of them");
+-each({ model: "fable" }, /its model is fable, not the strongest tier \(Opus(?:, [A-Z][\w.-]*)*\)/, "an orchestrator on a tier above the strongest");
++each({ model: "fable" }, /its model is fable, not the strongest tier \(Opus\)/, "an orchestrator on a tier above the strongest");
++each({ model: "astra" }, /its model is astra, not the strongest tier \(Opus\)/, "an orchestrator on another tool's strongest model, which Claude Code's sessions do not run");
+ each({ model: "default" }, /its model is default, not the strongest tier/, "a model that names no tier");
+ each({ text: `You are the orchestrator of ${OWN}: read core/roles/orchestrator.md at your start.` }, /brief does not name the owner's word that started it$/, "a brief that names the owner only in the project's address");
+ each({ text: STARTED.replace(`of ${OWN}`, `beside ${NOTES}`) }, /brief does not name the project$/, "a brief that names the other project alone");
+-- 
+2.43.0
+
+
+From 3ddd7476ad055a0869d2117ad658882451c00717 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 02:16:58 +0000
+Subject: [PATCH 2/2] Codex's part answers the review: the lease renewed while
+ it waits, the sandbox named, helpers commit nothing (#679)
+
+- the orchestrator waits on its builders 55 minutes at most, each return
+  a wake with the lease first (finding 1); its builders' sandbox and
+  network are on their command line, read from no setting, inside the
+  owner's box (findings 4, S2); the reserve and the worktree said (6)
+- a helper commits, pushes and edits no protected file, its parent does
+  where the hooks run; the hooks cell names the cookbook's gap (S1)
+- the helpers row split from the hook's: helpers carried, the hook not
+  yet (D2); every page cited with its site and day (D4)
+- the map says never above xhigh and never a pinned version (7)
+- tools-offer reads a map's day in the map's own paragraph, with a test
+  seen failing first (5)
+
+Next: the checks, then the description.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ scripts/tools-offer.mjs    |  7 +++--
+ tasks/tools.md             |  9 +++---
+ tests/tools-offer-test.mjs |  7 ++++-
+ tools/codex.md             | 62 ++++++++++++++++++++++----------------
+ 4 files changed, 52 insertions(+), 33 deletions(-)
+
+diff --git a/scripts/tools-offer.mjs b/scripts/tools-offer.mjs
+index 6ee9ea93..2c6f11cf 100644
+--- a/scripts/tools-offer.mjs
++++ b/scripts/tools-offer.mjs
+@@ -5,7 +5,7 @@
+ // "cannot: <the page of the tool's documentation>, read <day month year>", or "not yet", its issue the column's cell in the
+ // table's last row ("Its issue for what is not yet carried"), or "not yet: #<its issue>" where it names its own. It fails an empty
+ // cell or one in no such form, a file a cell names that is not there, a tool of the list with no column, a map of the
+-// tiers whose part says no day it was read, a carried cell of the row of a session of its own whose file holds no line
++// tiers whose paragraph in its part says no day it was read (#679), a carried cell of the row of a session of its own whose file holds no line
+ // *Starts a session:* with its day (#492), and a file of a tool's own that no cell names: each part under tools/, each
+ // template of the starter kit (kit-files.mjs, beside this file) written into a tool's folder or as a tool's entry file, each
+ // hook script (holders.mjs's HOOKS), and each file the core holds in a tool's folder, named by itself or by the template
+@@ -58,6 +58,9 @@ const DAY = String.raw`\d{1,2}\s+(?:January|February|March|April|May|June|July|A
+ const FORMS = [/^carried: \S.*$/u, new RegExp(String.raw`^cannot: \S.*, read ${DAY}$`, "u"), /^not yet(?:: #\d+)?$/u];
+ const ISSUES = /^Its issue for what is not yet carried$/u;
+ const MAP = /^The map of the tiers/u;
++// A map is dated where a paragraph that maps the strongest tier ("strongest, <its model>") says the day its documentation
++// was read, a day elsewhere in the part not counting for it (#679).
++const mapDated = text => String(text).split(/\n[ \t]*\n/u).some(p => /\bstrongest, \S/u.test(p) && new RegExp(`read on ${DAY}`, "u").test(p));
+ // The row of a session of its own (core-changes/tools.md, "Each tool's part says whether it starts a session of its own";
+ // #492): its file holds the line *Starts a session:*, as a list item's lead or at a paragraph's start, which says,
+ // before the next item, paragraph or heading, the day its documentation was read.
+@@ -118,7 +121,7 @@ function carriedWrong({ root, what, cell, where, read }) {
+   const out = [];
+   for (const m of cell.matchAll(/`([^`][^`/]*\/[^`]+|[^`/]+\.(?:md|json|mjs|sh|tmpl))`/gu)) {
+     if (!stands(root, m[1])) out.push(ownMend`${where} names ${m[1]}, which is not there. Mend: name the file that carries it as it now stands`);
+-    else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(read(m[1]))) out.push(ownMend`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
++    else if (MAP.test(what) && m[1].startsWith("tools/") && !mapDated(read(m[1]))) out.push(ownMend`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
+     else if (STARTS.test(what) && !startsDated(read(m[1]))) out.push(ownMend`${where}: ${m[1]} holds no line ${LABEL} that says the day its documentation was read. Mend: write in it the line ${LABEL}, whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived, from the tool's documentation, ending with its pages and "read on <the day>"`);
+   }
+   return out;
+diff --git a/tasks/tools.md b/tasks/tools.md
+index 9ee9d196..ee08d5e8 100644
+--- a/tasks/tools.md
++++ b/tasks/tools.md
+@@ -137,14 +137,15 @@ open, only where it is run with `--open` and gh answers.
+ | A module read on need, loaded when a task matches it | carried: `.claude/skills/`, each tool's skills written by `scripts/kit-skills.mjs` | carried: `.agents/skills/` | carried: `.kiro/skills/` | carried: `.agents/skills/` | carried: `.agents/skills/` and `.claude/skills/` |
+ | The core's hooks and skills beyond a project, by a plugin kept in the core's repository, its own marketplace, optional (#1116, point 2) | carried: `.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json` | not yet | not yet | not yet | not yet |
+ | The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
+-| The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | cannot: its page on rules (antigravity.google) names no hooks, read 15 November 2026 | not yet: #682 |
+-| Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | carried: `tools/codex.md`, its subagents given model and effort; no hook, its page on hooks saying not what the call holds | not yet | not yet | not yet |
++| The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries, which its security cookbook (learn.chatgpt.com, read on 7 December 2026) says miss some of a subagent's paths, so a helper commits nothing (`tools/codex.md`) | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | cannot: its page on rules (antigravity.google) names no hooks, read 15 November 2026 | not yet: #682 |
++| Helpers | carried: `tasks/helpers.md` | carried: `tools/codex.md`, its subagents | not yet | not yet | not yet |
++| The hook that holds helpers' model and effort | carried: `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
+ | The hooks that keep a builder on auto-merge until it reports its merge, and ask once before it edits a cleared pull request | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` at a stop and before a shell command | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
+ | The map of the tiers to its models | carried: `tools/claude.md` | carried: `tools/codex.md` | not yet | not yet | not yet |
+ | How a task is handed over | carried: `roles/orchestrator.md`, a session or helper it starts | carried: `tools/codex.md`, its plug-in's subagent or its command line | carried: `tools/kiro.md`, its editor or `kiro-cli chat` | carried: `tools/antigravity.md`, a conversation in its editor | carried: `tools/copilot.md`, a conversation on GitHub |
+ | How a review is asked | carried: `tasks/reviews.md`, the revision's and the fallback reviewer | carried: `tools/codex.md`, its app on GitHub | carried: `tools/kiro.md`, a fresh session given the review's brief | carried: `tools/antigravity.md`, a fresh session of it with that brief | carried: `tools/copilot.md`, its code review |
+-| The orchestrator | carried: `roles/orchestrator.md` | carried: `tools/codex.md`, its builders by `codex exec`, its next session started by the owner or the owner's scheduled task | not yet | not yet | not yet |
++| The orchestrator | carried: `roles/orchestrator.md` | carried: `tools/codex.md`, its builders by `codex exec`, its wakes in its own session while they run | not yet | not yet | not yet |
+ | Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | not yet: #907 | not yet: #907 | not yet: #907 | not yet: #907 |
+-| What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing, no hook holds a helper's model, no session sets its own wake | not yet | not yet | not yet |
++| What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing, and no session sets its own scheduled wake | not yet | not yet | not yet |
+ | The staged run | carried: `scripts/staged.mjs`, every case passed | not yet | not yet: #400 | not yet | not yet |
+ | Its issue for what is not yet carried | none | #679 | #680 | #681 | #682 |
+diff --git a/tests/tools-offer-test.mjs b/tests/tools-offer-test.mjs
+index 1d8eb132..8d4d01a3 100644
+--- a/tests/tools-offer-test.mjs
++++ b/tests/tools-offer-test.mjs
+@@ -49,11 +49,16 @@ ok(closed.wrong.length > 0 && closed.wrong.every(w => w.includes("#680, which is
+ ok(check(text, { isOpen: () => null }).unread.includes("680"), "and where it cannot be read, nothing fails for it and it is named as not read");
+ ok(says(check(text, { tools: [...tools, "Zed"] }), "the tool Zed"), "a tool of the list with no column fails");
+ ok(says(check(cell("The orchestrator", "Kiro", "carried: `tools/zed.md`")), "names tools/zed.md, which is not there"), "a carried cell that names a file not there fails");
+-ok(says(check(cell("Helpers, and the hook that holds their model and effort", "Claude Code", "carried: `tasks/helpers.md`")), "scripts/helper-call.mjs is a file of a tool's own"), "a hook script no cell names fails");
++ok(says(check(cell("The hook that holds helpers' model and effort", "Claude Code", "carried: `tasks/helpers.md`")), "scripts/helper-call.mjs is a file of a tool's own"), "a hook script no cell names fails");
+ const kit = check(cell("The entry file", "Kiro", "carried: it reads `AGENTS.md` itself"));
+ ok(kit.wrong.length === 2 && kit.wrong[0].startsWith("setup/template/kiro-steering.md.tmpl is a file of a tool's own") && kit.wrong[1].startsWith(".kiro/steering/core.md is a file") && kit.wrong.every(w => mended(`FAIL ${w}`)),
+   "a template of the starter kit for a tool that no cell names fails, and so does the core's own file it writes, which counts as named where its template is", kit.wrong.join("\n"));
+ ok(says(check(cell("The map of the tiers to its models", "Codex", "carried: `tools/other-builders.md`")), "says no day its documentation was read"), "a map whose part says no day its documentation was read fails");
++{ // (Codex's part with the day taken out of its map's paragraph alone, the days of its other paragraphs kept)
++  const part = readWithHidden(root, "tools/codex.md"), withMap = to => check(text, { read: f => (f === "tools/codex.md" ? to : readWithHidden(root, f)) });
++  const undated = part.split(/(\n[ \t]*\n)/u).map(p => (/\bstrongest, \S/u.test(p) ? p.replace(/,?\s*read on \d{1,2}\s+[A-Z][a-z]+\s+\d{4}/gu, "") : p)).join("");
++  ok(undated !== part && /read on \d/u.test(undated) && says(withMap(undated), "says no day its documentation was read") && withMap(part).wrong.length === 0,
++    "a map is dated by its own paragraph: a day in another paragraph of its part does not count for it (#679)"); }
+ // (the row of a session of its own, its file read through `read` with its line written anew: #492)
+ const startsRow = "Starts a session of its own, for the adviser (`roles/adviser.md`)";
+ const sessions = readWithHidden(root, "tools/claude-sessions.md");
+diff --git a/tools/codex.md b/tools/codex.md
+index d2f0253b..d0df3506 100644
+--- a/tools/codex.md
++++ b/tools/codex.md
+@@ -47,32 +47,42 @@ owner's to accept: floor rule 18):
+ **Its map of the tiers** (`tasks/roles.md`, "The rules name tiers, never a model"; its pages on models and on
+ subagents, learn.chatgpt.com, read on 7 December 2026). By default whoever starts a Codex session or helper gives it
+ its tier's model by family: strongest, Astra; middle, Sol; light, Luna; scarce top, none of its own, its jobs going to
+-Astra; the version the newest its sign-in lists. Its effort, `model_reasoning_effort`, is the tier's, xhigh only for
+-escalation and the adviser, never max or above. Nothing changes it. It does not mean a model pinned by its version,
+-nor one given to the plug-in's subagent, whose model is its plan's. Reason: with no map, a Codex session runs on its
+-automatic choice, which no one chose for the job. Held, in part, by `scripts/tools-offer.mjs`, which fails a map that
++Astra; the version the newest its sign-in lists, never one pinned. Its effort, `model_reasoning_effort`, is the tier's,
++xhigh only for escalation and the adviser, never above xhigh. Nothing changes it. It does not mean the plug-in's
++subagent is given a model, its model being its plan's. Reason: with no map, a Codex session runs on its automatic
++choice, which no one chose for the job. Held, in part, by `scripts/tools-offer.mjs`, which fails a map whose paragraph
+ says no day it was read.
+ 
+-**Its helpers** (`tasks/helpers.md`; its page on subagents, read on 7 December 2026). By default a Codex session that
+-starts a helper starts it as a subagent and gives it both model and effort: in its request, or by an agent the project
+-defines in its folder .codex/agents with `model` and `model_reasoning_effort`, which then stand. With neither, the
+-helper takes its parent's; it always takes its parent's sandbox, approvals and sign-in. Nothing changes it. It does
+-not mean the plug-in's `codex:codex-rescue`, which is how a Claude Code session reaches Codex and no helper of a Codex
+-session, nor that a project must define agents. Reason: a helper given neither runs at its parent's model and effort,
+-which may stand above its tier. Held by nothing yet: its page on hooks (read on 7 December 2026) gives `spawn_agent`
+-to its PreToolUse hook without saying what the call holds, and its security cookbook says its hooks miss some of its
+-subagents' paths.
++**Its helpers** (`tasks/helpers.md`; its pages on subagents and hooks and its security cookbook, learn.chatgpt.com,
++read on 7 December 2026). By default a Codex session that starts a helper starts it as a subagent and gives it both
++model and effort: in its request, or by an agent the project defines in its folder .codex/agents with `model` and
++`model_reasoning_effort`, which then stand. With neither, the helper takes its parent's; it always takes its parent's
++sandbox, approvals and sign-in. A helper commits nothing, pushes nothing and edits no file floor rule 3 protects: its
++parent does, where the hooks of `setup/template/codex-hooks.json.tmpl` run, since its security cookbook says its hooks
++miss some of its subagents' paths. Nothing changes it. It does not mean the plug-in's `codex:codex-rescue`, which is
++how a Claude Code session reaches Codex and no helper of a Codex session, nor that a project must define agents.
++Reason: a helper given neither runs at its parent's model and effort, which may stand above its tier, and a commit made
++where no hook runs could push a secret, which no later commit takes out of history (floor rule 1). Held by nothing
++yet: its page on hooks gives `spawn_agent` to its PreToolUse hook without saying what the call holds.
+ 
+-**As the orchestrator** (`roles/orchestrator.md`; its pages on non-interactive mode and on scheduled tasks,
+-learn.chatgpt.com, read on 7 December 2026). By default an orchestrator in Codex runs the lease script with `--tool
+-Codex` and starts each builder by the first way there is (`roles/orchestrator.md`, "The builders"); with none, by
+-`codex exec` from a file of its brief, in a worktree of the builder's own (`--cd`), at its tier's model and effort
+-(`--model`, and `-c` with `model_reasoning_effort`), in the sandbox the owner set for the project's builders, since its
+-default, read-only, builds nothing. It sets no wake of its own, since a scheduled task is made by a person, in ChatGPT
+-on the web or its desktop app: while a builder it started runs, it stays in its session. The one condition that
+-changes it: nothing is in flight; then it stops, its hand-off ready and its lease handed over (`--hand-over any`), and
+-the next is started by the owner or by a scheduled task the owner made, which on the desktop runs only while the
+-machine is on and the app open. It does not mean that a session makes a scheduled task (floor rule 8), nor that the
+-lease's rule changes (`tasks/tools.md`, "One orchestrator works a queue"). Reason: an orchestrator that ended while its
+-builders ran would leave them reporting to no session. Held by nothing yet: how it started its builders, and whether it
+-stayed, leaves no mark a check reads.
++**As the orchestrator** (`roles/orchestrator.md`; its pages on non-interactive mode, sandboxing, configuration and
++scheduled tasks, learn.chatgpt.com, read on 7 December 2026). By default an orchestrator in Codex runs the lease script
++with `--tool Codex` and starts each builder by the first way there is (`roles/orchestrator.md`, "The builders"); with
++none, by `codex exec`, Codex then being its own provider, kept down to the reserve that list keeps for it. Such a
++builder is started in the background, its output kept in a file; in a worktree the orchestrator adds for it
++(`git worktree add`, then `--cd` there); at its tier's model and effort (`--model`, and `-c` with
++`model_reasoning_effort`);
++from a file of its brief; and in a sandbox its command line names, read from no setting: `--sandbox workspace-write`,
++its network on for pushes and the host's calls (`-c sandbox_workspace_write.network_access=true`), since the default,
++read-only, builds nothing and that sandbox's network is off by default. It runs inside the box the owner set up for
++project code where there is one (floor rule 18), and never with Codex's switch that drops both sandbox and approvals
++outside it. It sets no scheduled wake of its own, since a scheduled task is made by a person, in ChatGPT on the web or
++its desktop app: while a builder it started runs, it stays in its session and waits on its builders 55 minutes at a
++time at most, and each return, at a builder's end or at that mark, is a wake (`roles/orchestrator.md`, "On every
++wake"), the lease first, so its lease never lapses while it stays. The one condition that changes it: nothing is in
++flight; then it stops, its hand-off ready and its lease handed over (`--hand-over any`), and the next is started by the
++owner or by a scheduled task the owner made, which on the desktop runs only while the machine is on and the app open.
++It does not mean that a session makes a scheduled task (floor rule 8), nor that the lease's rule changes
++(`tasks/tools.md`, "One orchestrator works a queue"). Reason: an orchestrator that ended while its builders ran would
++leave them reporting to no session, and one that waited past the lease's term without a wake would let a second take
++the queue. Held by nothing yet: how it started its builders, and how long it waited, leaves no mark a check reads.
+-- 
+2.43.0
+
