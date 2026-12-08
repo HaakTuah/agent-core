@@ -1,7 +1,8 @@
 # The floor, by topic: changing a protected file
 
 Read before a task changes the floor, the review guidelines or what runs with power, and by a security review: the
-kinds `rule`, `workflow` and `security-review`; the paths `SECURITY.md`, `floor/`, `.github/` and `.claude/`.
+kinds `rule`, `workflow` and `security-review`; the paths `SECURITY.md`, `floor/`, `roles/shared/review-guidelines.md`,
+`.github/`, `.claude/`, `.agents/`, `.kiro/` and `.codex/`.
 
 **3. The protected files.**
 - **The owner's yes in the PR** is needed only for a change to the floor or the review guidelines that alters what a
