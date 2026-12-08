@@ -59,9 +59,9 @@ step that cannot be undone, named; tools run without permission checks, in a con
 logs it on its hand-off issue, never quoting the owner: the date, task, step and limit; its message names that entry. A
 session takes it only from the adviser session its brief or the owner in person names, or one that session names to it,
 as the host stamps the sender, within the entry and its tool's limits, never one an issue names. Anything beyond waits
-for the owner in that session, its report saying what stopped. Nothing changes it. It does not mean it reaches what else
-floor rule 4 keeps out. Reason: the adviser already filters what reaches the sessions; sending the owner to confirm in
-each costs time and holds the work. Held by nothing yet.
+for the owner in that session, its report naming what its tool stopped. Nothing changes it. It does not mean it reaches
+what else floor rule 4 keeps out. Reason: the adviser already filters what reaches the sessions; sending the owner to
+confirm in each costs time and holds the work. Held by nothing yet.
 
 **It starts orchestrators, on the owner's word, and nothing else** (floor rule 8). By default the adviser starts no
 session for a project's work. Where the owner says so in that conversation, each time the owner starts the work on a
