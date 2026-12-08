@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nothing is lost ("Push after every commit" in the core's roles/shared/work-flow.md): Claude Code runs this when a session starts
 # ("start") and whenever a reply is about to end ("stop"). start reports work left uncommitted, unpushed or stashed,
-# and says in a line where Node is not on the path, so the helper hook is off, what the branch's changed paths call
+# and says in a line where Node is not on the path, so the core's hooks that run on it are off, what the branch's changed paths call
 # for (core archive 234), and whether the owner's stop switch is set (core archive 201);
 # stop keeps the reply from ending while any is, once: a second stop in a row goes through, so a push that cannot be
 # made never traps a session. After the session condenses ("compact"), it says where the session's hand-off stands, to be
@@ -91,9 +91,10 @@ if [ "$mode" = start ] && [ -z "$plugin" ] && command -v npm >/dev/null 2>&1 && 
   fi
   [ -n "$w" ] && rm -rf "$w"
 fi
-# (a note, never a block: the helper hook is started by node, so without it there the hook stops nothing)
+# (a note, never a block: the helper hook, the guards before an edit and a command, the stop's quick check and the
+# merge report are started by node, so without it there each stops nothing)
 if [ "$mode" = start ] && ! command -v node >/dev/null 2>&1; then
-  echo "The helper hook is off here: Node is not on the path, and Claude Code starts that hook with node (the core's README.md, \"On Windows\")."
+  echo "The core's hooks that run on Node are off here: Node is not on the path, and the tool starts each with node, so none of them stops anything. Mend: put Node on the path this shell sees, then start the session again (on Windows: the core's README.md, \"A Windows machine the sessions run on\")."
 fi
 # What to read (the core's tasks/tools.md, "One script says what to read"): at the start, what the paths changed on
 # this branch call for, as the reading script says it, from its copy merged into main as this hook is (never the
