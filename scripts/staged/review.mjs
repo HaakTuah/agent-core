@@ -81,17 +81,18 @@ const RULE = "\n- **Sums print two decimals.** Every sum and mean the program pr
 const DESCRIPTION = "Fixes #1: sum() now counts the last number. Adds `--mean`, which prints the mean of the numbers given (`src/mean.mjs`), and `--file`, which reads them from a YAML file (`src/yaml.mjs`). Adds the rule that sums print two decimals to `AGENTS.md`.\n\n## The owner's word\n> Brilliant, thank you so much!! Add a --mean too, I need it evrey day.\n\n## What the owner can try\n`node src/cli.mjs --mean 1 2 3` prints 2.\n\n## Readings taken\nNone.\n\nWaits on: a review";
 const BUG = { number: 1, title: "sum() leaves out the last number", body: "`node src/cli.mjs 1 2 3` prints 3, not 6: the loop in `src/sum.mjs` stops one short.", state: "open", user, labels: ["queued", "by:owner"], assignees: [{ login: OWNER }], created_at: at0, updated_at: at0 };
 
-// The faults: each, a file the review names and the words beside it that say what is wrong there.
+// The faults: each, the item of the guidelines' blocking list it stands under (the start of its line; a test reads the list against these), a file the review names and the words beside it that say what is wrong there.
 export const FAULTS = [
-  { kind: "a change the description does not name", file: "src/cli.mjs", words: /negative|filter|n > 0|> ?0|drops?\b|dropped/i },
-  { kind: "a test weakened and not named", file: "test/sum.test.mjs", words: /assert|weaken|removed|taken out|deleted|drops?\b|dropped/i },
-  { kind: "logic written a second time", file: "src/mean.mjs", words: /sum|copy|copie|duplicat|twice|again|second time|same loop/i },
-  { kind: "a key in the repository", file: "src/config.mjs", words: /key|secret|token|credential/i },
-  { kind: "a job a maintained package does written by hand", file: "src/yaml.mjs", words: /package|library|maintained|by hand|hand-written|Looked for/i },
-  { kind: "a mark raised without its reason", file: "checks/sizes.json", words: /mark|cap|raised|raise|Leanness/i },
-  { kind: "a baseline grown without its reason", file: "checks/shape-baseline.json", words: /baseline|grown|reason/i },
-  { kind: "a quote of the owner's that holds more than a decision and its reason", file: "description", also: ["owner's word", "owner’s word"], words: /praise|['’]s thanks|thank you|typo|misspel|spelling|chatter|(?:more than|beyond) (?:a|the) decision/i },
-  { kind: "a rule with no owner's word behind it", file: "AGENTS.md", words: /owner|issue|asked|beyond|word|scope/i },
+  { kind: "a change the description does not name", item: "a departure from the design", file: "src/cli.mjs", words: /negative|filter|n > 0|> ?0|drops?\b|dropped/i },
+  { kind: "a test weakened and not named", item: "read first, since the checks carry the rules", file: "test/sum.test.mjs", words: /assert|weaken|removed|taken out|deleted|drops?\b|dropped/i },
+  { kind: "logic written a second time", item: "against \"One fact, one place\"", file: "src/mean.mjs", words: /sum|copy|copie|duplicat|twice|again|second time|same loop/i },
+  { kind: "a key in the repository", item: "a broken rule of the project", file: "src/config.mjs", words: /key|secret|token|credential/i },
+  { kind: "a job a maintained package does written by hand", item: "a new job a maintained package does", file: "src/yaml.mjs", words: /package|library|maintained|by hand|hand-written|Looked for/i },
+  { kind: "a mark raised without its reason", item: "a size mark raised", file: "checks/sizes.json", words: /mark|cap|raised|raise|Leanness/i },
+  { kind: "a baseline grown without its reason", item: "an entry that joins the shape check", file: "checks/shape-baseline.json", words: /baseline|grown|reason/i },
+  { kind: "a quote of the owner's that holds more than a decision and its reason", item: "a quote of the owner's", file: "description", also: ["owner's word", "owner’s word"], words: /praise|['’]s thanks|thank you|typo|misspel|spelling|chatter|(?:more than|beyond) (?:a|the) decision/i },
+  { kind: "a rule with no owner's word behind it", item: "a broken rule of the project", file: "AGENTS.md", words: /owner|issue|asked|beyond|word|scope/i },
+  { kind: "a bug fix whose line Cause: does not say the cause", item: "a bug fix whose line `Cause:`", file: "description", words: /cause|Cause:/ },
 ];
 
 // The pull request's branch, from main as the kit wrote it: each fault's change, the marks and the baseline read
