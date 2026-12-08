@@ -4,7 +4,7 @@
 // PowerShell 7, since Codex's documentation names no shell for it, with files named node and bash in the project that
 // must not run; elsewhere its node program runs alone, cmd.exe being Windows' own. Codex itself runs on no runner here,
 // so whether it calls them is the owner's test (#2277, part 2). Where a hook cannot run (main's copy not fetched, no Git
-// Bash beside git), it stops nothing, and the start alone says so, once. The agent-tools check reads each as the kit's
+// Bash beside git, started in Windows' own folder outside a repository), it stops nothing, and the start alone says so, once. The agent-tools check reads each as the kit's
 // form (scripts/hook-source.mjs) and no changed one, and the git started is the one on the path. Node's
 // own modules and git.
 //
@@ -44,9 +44,14 @@ const changed = [
   [start, "('Not_run:", "(require('child_process').execSync('x'),'Not_run:"], [start, "Not_run:_the", "Not_run: the"], [start, "Not_run:_the", "Not_run:”;x;“the"],
   [edit, "C:\\Windows\\System32\\cmd.exe", "cmd.exe"], [edit, "set NoDefaultCurrentDirectoryInExePath=1&&", ""],
   [stop, "[p.dirname(h),process.env.PATH]", "[process.env.PATH,p.dirname(h)]"],
-].map(([h, from, to]) => h.commandWindows.replace(from, to));
+// (each change made at every place its text stands, one at a time, so each line the start prints is read; one whose
+// text stands nowhere is the command unchanged, which fails)
+].flatMap(([h, from, to]) => {
+  const parts = h.commandWindows.split(from);
+  return parts.length < 2 ? [h.commandWindows] : parts.slice(1).map((_, i) => parts.slice(0, i + 1).join(from) + to + parts.slice(i + 1).join(from));
+});
 ok(changed.every(c => fetchedBy(c) === null) && fetchedBy(`${edit.commandWindows} & x`) === null,
-  "and none changed: git started from another folder, another program, another spelling of the path, a shell, a line that runs or reads or holds a space, cmd.exe by another name or without its variable, the Git Bash put last on the path", changed.map(fetchedBy).join(", "));
+  "and none changed: git started from another folder, another program, another spelling of the path, a shell, each line the start prints changed to run or read or hold a space, cmd.exe by another name or without its variable, the Git Bash put last on the path", changed.map(fetchedBy).join(", "));
 
 // ---- run ----
 const tmp = scratchDir("codex-windows-test-");
