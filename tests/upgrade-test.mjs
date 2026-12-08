@@ -238,7 +238,33 @@ const log = line => fs.appendFileSync(process.env.GH_LOG, line + "\\n");
 if (a[0] !== "api") { log(a.join(" ")); process.exit(0); }
 const takes = new Set(["-X", "--method", "--input", "--jq", "-q", "-f", "-F", "-H"]);
 let route = null; for (let i = 1; i < a.length; i++) { if (takes.has(a[i])) { i++; continue; } if (!a[i].startsWith("-")) { route = a[i]; break; } }
-const method = a.includes("-X") ? a[a.indexOf("-X") + 1] : "GET";
+const method = a.includes("-X") ? a[a.indexOf("-X") + 1] : a.includes("--method") ? a[a.indexOf("--method") + 1] : "GET";
+// (a private repository's API, as GitHub answers it, #2265, point 8: nothing without a token, and of the repository's
+// own routes only what the job's token was granted, the permission a route needs read from its path; another
+// repository's, the core's, is public, and answers any token)
+const own = process.env.GH_PRIVATE;
+if (own) {
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "";
+  if (!token) { console.error("gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable."); process.exit(4); }
+  const path = String(route).replace(/^\\//, "").split("?")[0], prefix = "repos/" + own.toLowerCase();
+  if (path.toLowerCase() === prefix || path.toLowerCase().startsWith(prefix + "/")) {
+    const rest = path.slice(prefix.length);
+    const needs = rest === "" ? ["metadata"]
+      : /^\\/(branches\\/.+\\/protection|rulesets|rules\\/)/.test(rest) ? ["administration"]
+      : /^\\/(issues|labels|milestones)(\\/|$)/.test(rest) ? ["issues", "pull-requests"]
+      : /^\\/pulls(\\/|$)/.test(rest) ? ["pull-requests"]
+      : /^\\/(commits\\/[^/]+\\/status(es)?|statuses)(\\/|$)/.test(rest) ? ["statuses"]
+      : /^\\/(commits\\/[^/]+\\/check-(runs|suites)|check-runs|check-suites)(\\/|$)/.test(rest) ? ["checks"]
+      : /^\\/(commits|contents|git|compare|branches|tags|releases|readme)(\\/|$)/.test(rest) ? ["contents"]
+      : /^\\/actions(\\/|$)/.test(rest) ? ["actions"]
+      : /^\\/(code-scanning|secret-scanning)(\\/|$)/.test(rest) ? ["security-events"]
+      : null;
+    if (!needs) { console.error("gh stand-in: no permission known for " + route + ": teach the stand-in which one GitHub asks"); process.exit(1); }
+    const granted = Object.fromEntries(token.replace(/^test-token:/, "").split(",").filter(Boolean).map(p => p.split("=")));
+    const level = method === "GET" ? ["read", "write"] : ["write"];
+    if (needs[0] !== "metadata" && !needs.some(n => level.includes(granted[n]))) { console.error("gh: Resource not accessible by integration (HTTP 403)"); process.exit(1); }
+  }
+}
 if (method !== "GET") { log(method + " " + route + " " + fs.readFileSync(0, "utf8").replace(/\\s+/g, " ")); console.log("{}"); process.exit(0); }
 if (a.includes("--jq") || a.includes("-q")) process.exit(0);
 const found = Object.entries(data).find(([pattern]) => new RegExp(pattern).test(route));
@@ -411,11 +437,31 @@ function reviewed(w, ws, baseSha) {
   });
   if (refused.length) throw new Error(`the dependency review refuses ${refused.join(", ")}`);
 }
+// A job's token's permissions, as GitHub gives them (#2265, point 8): what `perms` names, a permission it does not name
+// being none, read-all and write-all each of them all, and `fallback` where it names none (GitHub's restricted default
+// for a repository's token, DEFAULT_GRANT, or a called job's caller's); a called job that asks more than its caller
+// grants starts no job on GitHub, so it stops the test, with where.
+const SCOPES = ["actions", "checks", "contents", "deployments", "issues", "packages", "pull-requests", "security-events", "statuses"];
+const RANK = { none: 0, read: 1, write: 2 };
+const DEFAULT_GRANT = { contents: "read", packages: "read" };
+const granted = (perms, fallback) => perms === undefined || perms === null ? fallback
+  : typeof perms === "string" ? Object.fromEntries(SCOPES.map(s => [s, { "read-all": "read", "write-all": "write" }[perms] ?? "none"]))
+  : Object.fromEntries(Object.entries(perms).filter(([, v]) => RANK[v] > 0));
+function capped(ask, grant, where) {
+  const over = Object.entries(ask).filter(([k, v]) => RANK[v] > (RANK[grant[k]] ?? 0));
+  if (over.length) throw new Error(`${where}: a called job asks ${over.map(([k, v]) => `${k}: ${v}`).join(", ")}, more than its caller grants, so GitHub would start none of it`);
+  return ask;
+}
 // Every workflow of the project's that one event starts, and in it each call to a workflow of the core's, as GitHub
 // would run it on the commit `sha` (a pull request: the head, against `baseSha`, pushed to, or as `action` says, a
 // draft where `draft`). Each result: [file/job, result].
 function checks(p, event, sha, { baseSha = "", title = "A change", body = BODY, dry = false, only = null, ownToo = false, action = "synchronize", draft = false } = {}) {
   const repository = { default_branch: "main", private: p.isPrivate, full_name: p.repo };
+  // (in a private project, GitHub's API as its private repository answers it: the stand-in told which repository is
+  // private, and each job's token holding its permissions, a called job's within its caller's; #2265, point 8)
+  const hidden = p.isPrivate ? { GH_PRIVATE: p.repo } : {};
+  const tokenFor = (grant, caller = null) => !p.isPrivate ? null
+    : ask => `test-token:${Object.entries(caller ? capped(granted(ask, grant), grant, caller) : granted(ask, grant)).map(([k, v]) => `${k}=${v}`).join(",")}`;
   const pull = { number: 1, state: "open", draft, title, body, base: { sha: baseSha, ref: "main" }, head: { sha, ref: "change", repo: { full_name: p.repo } }, user: { login: p.owner } };
   const github = { event_name: event, repository: p.repo, actor: p.owner, server_url: "https://github.com", run_id: "1", token: "", sha,
     base_ref: event === "pull_request" ? "main" : "", head_ref: event === "pull_request" ? "change" : "", ref: event === "pull_request" ? "refs/pull/1/merge" : "refs/heads/main",
@@ -440,7 +486,12 @@ function checks(p, event, sha, { baseSha = "", title = "A change", body = BODY, 
         const to = path.join(ws, w.path || ".");
         execFileSync("git", ["clone", "-q", "--no-checkout", "--", ".", to], { cwd: theCore, stdio: ["ignore", "pipe", "pipe"] });
         git(to, "checkout", "-q", "--detach", w.ref || "main");
-      } else if (w.ref) git(ws, "checkout", "-q", "--detach", git(ws, "rev-parse", `origin/${w.ref}`));
+      } else {
+        if (w.ref) git(ws, "checkout", "-q", "--detach", git(ws, "rev-parse", `origin/${w.ref}`));
+        // (a private repository answers no fetch to a checkout that kept no token, as the one that failed a private
+        // project's earlier copies check, #674: its origin here is a place no fetch reaches; #2265, point 8)
+        if (p.isPrivate && String(w["persist-credentials"]) === "false") git(ws, "remote", "set-url", "origin", path.join(tmp, "a-private-origin-without-the-token"));
+      }
     },
     "actions/setup-node": () => {}, // (the Node this test runs on is the core's own, in CI)
     "actions/dependency-review-action": (w, ws) => reviewed(w, ws, baseSha),
@@ -466,7 +517,7 @@ function checks(p, event, sha, { baseSha = "", title = "A change", body = BODY, 
     // (a workflow of the project's own that calls none of the core's, run as GitHub would where asked: its steps run the
     // project's copy of the core's scripts)
     if (ownToo && Object.values(wf.jobs ?? {}).every(job => !String(job?.uses ?? "").toLowerCase().startsWith(`${CORE.toLowerCase()}/`))) {
-      for (const r of runWorkflow(git(p.dir, "show", `${sha}:.github/workflows/${file}`), { github, base: { ...base, ...sdkEnv, ...own }, workspace, uses, dry, temp: tmp })) out.push([`${file}/${r.job}`, { ...r, own: true }]);
+      for (const r of runWorkflow(git(p.dir, "show", `${sha}:.github/workflows/${file}`), { github, base: { ...base, ...sdkEnv, ...own, ...hidden }, workspace, uses, dry, temp: tmp, token: tokenFor(DEFAULT_GRANT) })) out.push([`${file}/${r.job}`, { ...r, own: true }]);
       continue;
     }
     // (each call's outputs, as its workflow's `workflow_call` names them from its jobs' own, empty where a job was
@@ -485,7 +536,7 @@ function checks(p, event, sha, { baseSha = "", title = "A change", body = BODY, 
       const inputs = Object.fromEntries(Object.entries(job.with ?? {}).map(([k, v]) => [k, typeof v === "string" && v.includes("${{") ? evaluate(v.replace(/^\$\{\{|\}\}$/g, ""), callerCtx) : v]));
       const secrets = job.secrets === "inherit" ? { PERSONAL_TERMS: terms } : Object.fromEntries(Object.entries(job.secrets ?? {}).map(([k, v]) => [k, evaluate(String(v).replace(/^\$\{\{|\}\}$/g, ""), callerCtx)]));
       const caller = { ...github, workflow_ref: `${p.repo}/.github/workflows/${file}@${github.ref}` };
-      const called = parseYaml(text), ran = runWorkflow(text, { inputs, secrets, github: caller, base: { ...base, ...sdkEnv, ...own }, workspace, uses, dry, temp: tmp, once: fetchedOnce, installed: installedOnce });
+      const called = parseYaml(text), ran = runWorkflow(text, { inputs, secrets, github: caller, base: { ...base, ...sdkEnv, ...own, ...hidden }, workspace, uses, dry, temp: tmp, once: fetchedOnce, installed: installedOnce, token: tokenFor(granted(job.permissions ?? wf.permissions, DEFAULT_GRANT), `${file}/${id}`) });
       for (const r of ran) out.push([`${file}/${id}/${r.job}`, r]);
       const jobs = Object.fromEntries(ran.map(r => [r.job, { outputs: Object.fromEntries(Object.entries(called.jobs?.[r.job]?.outputs ?? {})
         .map(([k, v]) => [k, evaluate(String(v).trim().replace(/^\$\{\{|\}\}$/g, ""), { steps: r.outputs ?? {} }) ?? ""])) }]));
