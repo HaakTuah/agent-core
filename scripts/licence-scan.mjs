@@ -33,7 +33,7 @@
 //     "model" covering it, or the owner's own ("own") for weights the owner made, one that stood without at the pull
 //     request's base reported; and each address of weights a file writes out named as the "address" of such an
 //     entry, at no branch's newest, and, in a file that reaches users, of one that does not say only a tool fetches
-//     them ("fetched": false), each address that stood so at the base reported;
+//     them ("fetched": false), each such fault the base gave too, by its own audit and config, reported;
 //   - what lies under "served" but not "tools" reaches users, so every entry covering it there ships.
 // The owner's own work (kind "own") covers only files it names one by one, never a file carrying someone's licence
 // notice, an action or a package. Each "files" path, and each path of "scan", must name a tracked file or a folder
@@ -103,7 +103,7 @@ function linesIn(json, f, byHand, fail) {
 }
 
 /** The failures of the scan of the project at `root`, against its audit's `entries` (read from `auditPath`). */
-export function scan(settings, root, entries, auditPath, lockfiles = [], base = null, baseAudit = null, baseLockfiles = []) {
+export function scan(settings, root, entries, auditPath, lockfiles = [], base = null, baseAudit = null, baseLockfiles = [], baseSettings = null) {
   const failures = [], reports = [];
   const fail = (m) => { if (!failures.includes(m)) failures.push(m); };
   const git = (...args) => gitExec(args, { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
@@ -112,7 +112,7 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base = 
   const files = tracked.filter((f) => !underCopy(f, copy) && !under(f, settings.skip));
   const binary = new Set(git("ls-files", "--eol", "-z").split("\0").filter((l) => /^i\/-text\s/u.test(l)).map((l) => l.slice(l.indexOf("\t") + 1)));
   // (what the scan's parts share: scanned, below)
-  const c = { settings, root, entries, auditPath, lockfiles, tracked, files, binary, fail, reports, base, baseAudit, baseLockfiles };
+  const c = { settings, root, entries, auditPath, lockfiles, tracked, files, binary, fail, reports, base, baseAudit, baseLockfiles, baseSettings: settingsRead(baseSettings) ?? settings };
 
   for (const key of ["served", "tools", "skip"]) for (const p of settings[key] ?? []) if (p !== "" && !tracked.some((f) => holds(p, f))) fail(ownMend`the config's "scan.${key}": ${p} names no tracked file. Mend: correct the path, a folder ending in "/", or take it out`);
   for (const e of entries) entryFaults(c, e);
@@ -123,6 +123,10 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base = 
 
 const holds = (p, f) => typeof p === "string" && (p === "" || p === f || (p.endsWith("/") && f.startsWith(p)));
 const under = (f, paths) => (paths ?? []).some((p) => holds(p, f));
+// (the scan's settings as the base's config held them, what reached users there, or null where it held none read as
+// lists of paths, so the scan reads the base by the head's)
+const pathsRead = (v) => v === undefined || (Array.isArray(v) && v.every((p) => typeof p === "string"));
+const settingsRead = (s) => (s && typeof s === "object" && pathsRead(s.served) && pathsRead(s.tools) ? s : null);
 // Whether the file `f` reaches users, by the config's "scan" (`settings`); the sync's step reads it so too.
 export const servedIn = (settings, f) => under(f, settings?.served) && !under(f, settings?.tools);
 const served = (c, f) => servedIn(c.settings, f);
@@ -343,17 +347,18 @@ function sameBlob(c, f) {
 
 /** Each address of a model's weights the file `f`, holding `text`, writes out (weightsAddresses, licence-models.mjs) is
  *  the "address" of an entry of kind "model", and takes no branch's newest (floor rule 7; #485): where it is not, it
- *  fails, but where the pull request's base held that address in that file, or there is no base, it is reported. */
+ *  fails, but where the pull request's base gave the same fault, or there is no base, it is reported. */
 function weightsFetched(c, f, text) {
   const faults = addressFaults(c.entries, c.auditPath, f, text, served(c, f));
   if (!faults.length) return;
-  // (an address stood so where the base's file wrote it and, for one no entry names, the base's own audit named it in
-  // none either: a pull request that takes away the entry of an address it still fetches fails, as weightsNamed reads)
-  // (the base's addresses read whole, as the head's are: one a pull request cuts its query from is another address)
-  const was = c.base ? new Set(weightsAddresses(atBase(c, f) ?? "")) : null, named = c.base ? new Set(baseEntries(c).flatMap(addressesOf)) : null;
+  // (a fault stood so where the base's file, read by the base's own audit and served setting, gave it too, its address
+  // read whole, as the head's is: a pull request that takes away the entry of an address it still fetches fails, as
+  // weightsNamed reads, and so does one that says "fetched": false of weights a file reaching users fetched for them)
+  const was = c.base ? atBase(c, f) : null, baseText = was !== null && !was.includes("\0") ? was : null;
+  const stood = c.base ? new Set(addressFaults(baseEntries(c), c.baseAudit ?? c.auditPath, f, baseText, servedIn(c.baseSettings, f)).map((b) => `${b.kind} ${b.address}`)) : null;
   for (const { address, kind, said, mend } of faults) {
     if (!c.base) c.reports.push(`${said}; there is no base to read it against, so it passes: ${mend}`);
-    else if (was.has(address) && !(kind === "unnamed" && named.has(address))) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
+    else if (stood.has(`${kind} ${address}`)) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
     else c.fail(ownMend`${said}. Mend: ${mend}`);
   }
 }

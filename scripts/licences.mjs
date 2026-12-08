@@ -591,7 +591,7 @@ export function check(config, root, base = null, baseConfig = null) {
   for (const p of packages) checkPackage(ctx, p);
   const entries = config.audit ? checkAudit(ctx) : [];
   unneededYeses(ctx);
-  const scanned = config.scan ? scan(config.scan, root, entries, config.audit, config.lockfiles ?? [], base, auditOf(ctx.then), lockfilesOf(ctx.then)) : undefined;
+  const scanned = config.scan ? scan(config.scan, root, entries, config.audit, config.lockfiles ?? [], base, auditOf(ctx.then), lockfilesOf(ctx.then), ctx.then.scan ?? null) : undefined;
   if (scanned) failures.push(...scanned.failures);
   failures.push(...npmrcFailures(root));
   failures.push(...scriptsFaults(root, config.ignoreScriptsIn ?? []));
@@ -685,7 +685,8 @@ function offList(p) {
 function checkAudit(ctx) {
   const { config, root, base } = ctx;
   const entries = auditEntries(root, config.audit);
-  const auditHeld = heldInAudit(root, base, config.audit);
+  // (read at the audit's path as the base's config named it, so an audit moved keeps what stood in it)
+  const auditHeld = heldInAudit(root, base, auditOf(ctx.then) ?? config.audit);
   // (the notices file the config names; null where it names none there, or one not read, which fails once, not for
   // every entry)
   const read = config.notices === undefined ? undefined : ownRead(root, config.notices), notices = read && (read.text ?? null);

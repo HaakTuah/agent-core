@@ -6,6 +6,8 @@
 // tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/licence-models-test.mjs
+import fs from "node:fs";
+import path from "node:path";
 import { asOutput, done, entry, json, ok, run, write } from "../scripts/licence-scan-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { weightsAddresses } from "../scripts/licence-models.mjs";
@@ -79,6 +81,10 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
   ok(f.length === 0 && f.reports.some((r) => /Moss small: a model's weights name one exact version.*stood so at the pull request's base/u.test(r)), "reports a model entry that stood so at the base, lacking its version, publisher and digest, and passes", f.join("\n") || f.reports.join("\n"));
   const g = run(json("audit.json", (j) => { j.entries.find((e) => e.kind === "model").notice = "Moss small, Apache 2.0."; }), both);
   ok(g.some((m) => /Moss small: a model's weights name one exact version/u.test(m)) && mended(asOutput(g)), "fails a model entry a pull request changes that still lacks its version, saying its mend", g.join("\n") || "(it passed)");
+  // (read at the audit's path as the base's config named it: an audit moved keeps what stood in it)
+  const moved = (dir) => { fs.renameSync(path.join(dir, "audit.json"), path.join(dir, "moved-audit.json")); json("licences.json", (j) => { j.audit = "moved-audit.json"; })(dir); };
+  const h = run(moved, both, true);
+  ok(h.length === 0 && h.reports.some((r) => /Moss small: a model's weights name one exact version.*stood so at the pull request's base/u.test(r)), "reports a model entry that stood so in an audit the pull request moves, and passes", h.join("\n") || h.reports.join("\n"));
 }
 
 // (an address of weights a file writes out: named as the "address" of an entry of kind model, never a branch's newest)
@@ -124,6 +130,16 @@ for (const [what, change, why] of [
   // (an address is read whole at the base too: one a pull request cuts its query from is another, which may serve other weights)
   const f = run(fetching(AT), fetching(`${AT}?version=1.2.0`));
   ok(f.some((m) => /load\.js fetches a model's weights from https:\/\/models\.example\.org\/mossgrip\/moss-small-1\.2\.0\.gguf, and no entry/u.test(m)) && mended(asOutput(f)), "fails on an address the base wrote only with a query the pull request cuts, saying its mend", f.join("\n") || "(it passed)");
+}
+{
+  // (a fault stands only where the base's audit gave it too: weights a file reaching users fetched for them, which a
+  // pull request now says only a tool fetches, fail, whatever stood of the address)
+  const forUsers = (dir) => { fetching(AT)(dir); entry(model({ fetched: true, address: AT }))(dir); };
+  const toTool = json("audit.json", (j) => { Object.assign(j.entries.find((e) => e.kind === "model"), { fetched: false, licence: "GPL-3.0-only" }); });
+  const f = run(toTool, forUsers, true);
+  ok(f.some((m) => /load\.js reaches users and fetches a model's weights from .*only a tool fetches/u.test(m)) && mended(asOutput(f)), 'fails where a pull request says "fetched": false of weights a file reaching users fetched at the base, saying its mend', f.join("\n") || "(it passed)");
+  const g = run(write("site/other.txt", "unrelated\n"), (dir) => { fetching(AT)(dir); entry(model({ licence: "GPL-3.0-only", fetched: false, address: AT }))(dir); }, true);
+  ok(g.length === 0 && g.reports.some((r) => /reaches users and fetches .*only a tool fetches.*stood so at the pull request's base/u.test(r)), 'reports a file reaching users whose weights the base\'s audit already said only a tool fetches, and passes', g.join("\n") || g.reports.join("\n"));
 }
 
 // (the reader of addresses: marks around an address, and a hostile text read in time linear in its length)
