@@ -696,7 +696,7 @@ function arithOf(st, w, skip) {
 }
 // (`${…}`: a plain name, or one with an operation whose words are read in turn; an array's subscript or a substring's
 // offset is arithmetic, which the shell reads as an expression)
-const SUBSCRIPTED = /^[#!]?(?:[A-Za-z_]\w*|\d+|[@*])(?:\[(?![@*]\])|(?:\[[@*]\])?:(?![-=?+]))/u;
+const SUBSCRIPTED = /^[#!]?(?:[A-Za-z_]\w*|\d+|[@*])(?:\[(?![@*]\]|\d+\])|(?:\[(?:[@*]|\d+)\])?:(?![-=?+]|\d+(?::\d+)?\}))/u;
 function paramOf(st, w, quoted) {
   const m = /^\$\{(?:[A-Za-z_]\w*|\d+|[@*#?$!-])\}/u.exec(st.s.slice(st.i, st.i + 256));
   if (m) { st.i += m[0].length; return builtWord(w, !quoted); }
@@ -1227,18 +1227,34 @@ const mayHide = text => HIDES.test(text) || namesGit(text);
 // as an expression in turn: a `$` or a backtick in single quotes, escaped, in a `$'…'` quote with an escape or in a
 // here-document whose delimiter is quoted)
 const ARITH_LITERAL = /'[^']*[$`]|\\[$`]|\$'[^']*\\|<<-?[ \t]*["'\\]/u;
-// (a step whose arithmetic the scan does not mark: a `let`, a declaration of numbers, `[[`'s comparisons of numbers, a
-// test of a variable's being set, or a name with a subscript that an assignment, a setter or `unset` takes)
-const SUBSCRIPT = /^[A-Za-z_]\w*\[(?![@*]\])/u;
+// (a step whose arithmetic the scan does not mark: a `let`, a declaration of numbers or of a name's reference, `[[`'s
+// comparisons of numbers, a test of a variable's being set, or a name with a subscript, not a number alone, that an
+// assignment, a setter or `unset` takes)
+const SUBSCRIPT = /^[A-Za-z_]\w*\[(?![@*]\]|\d+\])/u;
 // (`[[`, a word of the shell's own, is no step's program, so its words are read)
-const arithStep = s => s.name === "let" || (DECLARES.test(s.name) && has(s, /^-\w*i/u)) || (has(s, /^\[\[$/u) && has(s, /^-(?:eq|ne|lt|le|gt|ge)$/u))
+const arithStep = s => s.name === "let" || (DECLARES.test(s.name) && has(s, /^-\w*[in]/u)) || (has(s, /^\[\[$/u) && has(s, /^-(?:eq|ne|lt|le|gt|ge)$/u))
   || (has(s, /^(?:\[\[|\[|test)$/u) && has(s, /^-v$/u))
   || [...s.words.slice(0, s.at), ...setWords(s), ...(s.name === "unset" ? s.words.slice(s.at + 1) : [])].some(w => SUBSCRIPT.test((w.lit ?? w.raw).replace(/^-v/u, "")));
+// (a command's arithmetic: a step's, `[[`'s comparisons in any of its steps, which `&&` and `||` split, or a text
+// a shell runs with `-c`, read as a command in turn, three deep)
+const COMPARES = /^-(?:eq|ne|lt|le|gt|ge|v)$/u;
+function arithIn(st, depth = 0) {
+  const steps = st.cmds.map(stepOfCmd);
+  if (st.arith || steps.some(arithStep) || (steps.some(s => has(s, /^\[\[$/u)) && steps.some(s => has(s, COMPARES)))) return true;
+  return depth < 3 && st.cmds.some(c => shellTexts(c).some(t => arithIn(scanned(t), depth + 1)));
+}
+const shellTexts = c => {
+  const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : "";
+  if (!SHELL_NAMES.test(name)) return [];
+  const k = c.words.findIndex((w, j) => j > p.at && shortHas(w.lit, "c"));
+  const t = k < 0 ? null : c.words[k + 1]?.lit;
+  return typeof t === "string" ? [t] : [];
+};
 const ARITH_RUN = "Not run: the command holds an arithmetic expression and a text the shell keeps as written, which the expression may run as it reads a variable's value, unread by the hook, so a push or a call to the host in it could write or delete `main` or `agents-stop` (floor rule 12). Run the arithmetic in a command of its own, with no such text.";
 // (a step that runs a text in a shell, an interpreter or awk: refused, in a repository or not, where it reads the text
 // from its input, a pipe, a file descriptor or a substitution, which the hook does not read, or where the text, written
 // in the command, names git, a push, a commit or a call to the host once its quotes are taken out, awk's only where it
-// may run a command (`system`, a pipe); in no repository, a
+// may run a command (`system`, a pipe, an indirect call); in no repository, a
 // shell's text that holds a word the shell builds too. A file it runs, a script, the hook does not read, nor what a
 // program builds or decodes as it runs.)
 const SHELL_NAMES = /^(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|ash|hush|csh|tcsh)$/u, AWKS = /^[gmn]?awk$/u;
@@ -1249,7 +1265,7 @@ function textRefused(cmd, outside) {
   if (!INTERPS.test(name) && !awk) return null;
   const run = awk ? awkText(cmd.words, p.at) : programText(cmd, p.at, name);
   if (run.input) return TEXT_INPUT;
-  return run.texts?.some(t => (!awk || /system|\|/u.test(t)) && (namesGit(t) || (outside && SHELL_NAMES.test(name) && HIDES.test(t)))) ? TEXT_NAMED : null;
+  return run.texts?.some(t => (!awk || /system|\||@/u.test(t)) && (namesGit(t) || (outside && SHELL_NAMES.test(name) && HIDES.test(t)))) ? TEXT_NAMED : null;
 }
 // (the program a shell or an interpreter runs as the command gives it: `texts`, written in it, its words from its first
 // option that gives one (`-c`, `-e`) on, or a here-document's or a here-string's text; `input`, read from its input or
@@ -1305,7 +1321,7 @@ const scanned = text => { try { return scanOf(text); } catch { return { cmds: []
 export function guardedPushOf(text, at, outside = false) {
   const st = scanned(text);
   if (st.unsure !== null && mayHide(text)) return UNREAD_PUSH;
-  if ((st.arith || st.cmds.some(c => arithStep(stepOfCmd(c)))) && ARITH_LITERAL.test(text)) return ARITH_RUN;
+  if (ARITH_LITERAL.test(text) && arithIn(st)) return ARITH_RUN;
   const { moved, switched, setAny } = pushStepsOf(st.cmds), set = setAny || NAME_DEFAULT.test(text);
   const configAt = st.cmds.findIndex(c => { const p = programOf(c.words); return p.at >= 0 && progName(c.words[p.at].lit ?? "") === "git" && gitOf(c.words, p.at).sub === "config"; });
   for (const [i, cmd] of st.cmds.entries()) {
@@ -1314,10 +1330,11 @@ export function guardedPushOf(text, at, outside = false) {
   }
   return null;
 }
-// (one step's refusal: a text it runs, then each of its words)
+// (one step's refusal: a text it runs, a write to git's own files of a remote's branches or settings, then each of its
+// words)
 function stepRefused(cmd, at, outside, after, moves) {
   const { words } = cmd, prog = programOf(words).at;
-  const ran = textRefused(cmd, outside) ?? (outside ? strayText(cmd) : null);
+  const ran = textRefused(cmd, outside) ?? (outside ? strayText(cmd) : null) ?? remoteFileRefused(cmd, prog);
   if (ran) return ran;
   for (let k = 0; k < words.length; k++) {
     const refused = wordRefused(words, k, prog) ?? (outside ? strayRefused(words, k, after) : null) ?? pushRefused(words, k, at, moves);
@@ -1329,9 +1346,10 @@ function stepRefused(cmd, at, outside, after, moves) {
 // before its command word that gitOf does not know, where git is the step's program (`prog`) or the option stands
 // before a push or a remote helper's word; a remote helper of git's, by its own name (a file's name, with an
 // extension, is none) or by git's word for it (`git remote-https`); a git step that makes, moves or switches to a branch
-// named `agents-stop`, or writes a remote's branch, which the hook's own copy is read from; a gh alias set or imported;
-// a gh step that names `agents-stop`; or a gh api call the guard holds, its options read wherever they stand before
-// `api`, as gh takes them)
+// named `agents-stop`, or writes a remote's branch or a remote's settings, which the hook's own copy is read from; a
+// gh alias set or imported; a gh step that names `agents-stop`, or whose command word the shell may build; or a gh api
+// call the guard holds, its options read wherever they stand before `api`, each `api` past them read as gh's command
+// word)
 const unknownGit = (words, k, g, prog) => g.unknown !== undefined
   && (k === prog || words.slice(g.at + 1, g.at + 3).some(x => PUSHES.has(x.lit) || /^remote-/iu.test(x.lit ?? "")));
 function wordRefused(words, k, prog) {
@@ -1343,24 +1361,76 @@ function gitRefused(words, k, w, prog) {
   const g = progName(w) === "git" ? gitOf(words, k) : {};
   if (unknownGit(words, k, g, prog)) return UNKNOWN_GIT;
   if (/^git-remote-[^.]*(?:\.exe)?$/iu.test(progName(w)) || /^remote-/iu.test(g.sub ?? "")) return REMOTE_HELPER;
-  if (REF_STEPS.has(g.sub) && words.slice(g.from + 1).some(namesStop)) return STOP_BRANCH;
-  return /^(?:update-ref|symbolic-ref|fetch|pull)$/u.test(g.sub ?? "") && words.slice(g.from + 1).some(x => /(?:^|:)refs\/remotes\//u.test(x.lit ?? x.raw)) ? REMOTE_REF : null;
+  if (REF_STEPS.has(g.sub) && lastOf(words, "stop", namesStop) > g.from) return STOP_BRANCH;
+  return g.sub !== undefined && remoteWrite(words, k, g) ? REMOTE_REF : null;
+}
+// (a git step that writes a remote's branch or its settings: a `refs/remotes/` or `packed-refs` named to a step that
+// writes refs, or fetches, or a ref written from its input or under a name the shell builds; a remote's branch
+// deleted, moved or copied; a remote removed, renamed or sent elsewhere; a setting of a remote, of a URL's rewriting or
+// of an included file set or edited, in git's settings or before its command word)
+const REMOTE_NAMED = x => /(?:^|:)refs\/remotes(?:\/|$)|(?:^|\/)packed-refs$/u.test(x.lit ?? x.raw);
+const REMOTE_KEY = /^(?:remote|url|include|includeif)\./iu;
+const remoteKeyed = x => REMOTE_KEY.test(x.lit ?? x.raw);
+const shortHas = (x, letters) => /^-[A-Za-z]+$/u.test(x ?? "") && [...letters].some(c => x.includes(c));
+const remoteOptions = (words, k, from) => words.slice(k + 1, from).some((x, j) => /^--config-env(?:=|$)/u.test(x.lit ?? "") || (x.lit === "-c" && remoteKeyed(words[k + 2 + j])));
+const refWrite = (words, past) => past(lastOf(words, "remote", REMOTE_NAMED)) || past(lastOf(words, "built", x => x.lit === null)) || past(lastOf(words, "stdin", x => x.lit === "--stdin"));
+const fetchWrite = (words, past) => past(lastOf(words, "remote", REMOTE_NAMED));
+const branchWrite = (words, past) => past(lastOf(words, "remotes", x => shortHas(x.lit, "ra") || /^--(?:remotes|all)$/u.test(x.lit ?? "")))
+  && past(lastOf(words, "moves", x => shortHas(x.lit, "dDmMcC") || /^--(?:delete|move|copy)$/u.test(x.lit ?? "")));
+const remoteSet = (words, past, from) => words.slice(from + 1, from + 4).some(x => x.lit === null || /^(?:remove|rm|rename|set-url|set-branches)$/u.test(x.lit));
+const configWrite = (words, past) => past(lastOf(words, "edits", x => /^(?:-e|--edit|edit)$/u.test(x.lit ?? "")))
+  || (past(lastOf(words, "keyed", remoteKeyed)) && !past(lastOf(words, "reads", x => /^(?:--get|--get-all|--get-regexp|--get-urlmatch|--list|-l|get|list)$/u.test(x.lit ?? ""))));
+const REMOTE_STEPS = new Map([["update-ref", refWrite], ["symbolic-ref", refWrite], ["fetch", fetchWrite], ["pull", fetchWrite], ["branch", branchWrite], ["remote", remoteSet], ["config", configWrite]]);
+const remoteWrite = (words, k, g) => remoteOptions(words, k, g.from) || (REMOTE_STEPS.get(g.sub)?.(words, j => j > g.from, g.from) ?? false);
+// (the last of a step's words a test holds, found once a step, so a long command's many programs read it in a time that
+// grows with its length alone)
+const LAST_OF = new WeakMap();
+function lastOf(words, key, test) {
+  let seen = LAST_OF.get(words);
+  if (seen === undefined) LAST_OF.set(words, seen = new Map());
+  if (!seen.has(key)) { let j = words.length - 1; while (j >= 0 && !test(words[j])) j--; seen.set(key, j); }
+  return seen.get(key);
 }
 function ghRefused(words, k, next) {
   if (next === "alias" && /^(?:set|import)$/u.test(words[k + 2]?.lit ?? "")) return GH_ALIAS;
-  if (words.slice(k + 1).some(namesStop)) return GUARDED_CALL;
-  const call = ghCall(words, k);
-  return call !== null && guardedCall(call) ? GUARDED_CALL : null;
+  if (lastOf(words, "stop", namesStop) > k) return GUARDED_CALL;
+  const calls = ghCalls(words, k);
+  return calls === null ? GH_UNREAD : calls.some(guardedCall) ? GUARDED_CALL : null;
 }
 const REF_STEPS = new Set([...BRANCH_SET, "worktree", "fetch", "pull"]);
 const namesStop = x => [x.lit, x.raw].some(v => typeof v === "string" && /agents-stop/iu.test(unescaped(percentOf(v))));
-// (the call gh's `api` makes: its word next to gh's, or past options gh takes before it; null where it runs none)
-const ghCall = (words, at) => {
-  const api = words[at + 1]?.lit === "api" ? at + 1 : /^-/u.test(words[at + 1]?.lit ?? "") ? words.findIndex((x, j) => j > at && x.lit === "api") : -1;
-  return api < 0 ? null : apiOf([...words.slice(at + 1, api), ...words.slice(api + 1)]);
-};
+// (the calls gh's `api` may make: its word next to gh's, or, past options gh takes before it, any of which may take the
+// next word as its value, each `api` read as the command word in turn; null where gh's command word, or a word past an
+// option before it, is one the shell builds, or more than 8 stand there)
+const API_WORDS = new WeakMap();
+function ghCalls(words, at) {
+  const first = words[at + 1];
+  if (first === undefined) return [];
+  if (first.lit === null) return null;
+  if (first.lit === "api") return [apiOf(words.slice(at + 2))];
+  if (!first.lit.startsWith("-")) return [];
+  if (lastOf(words, "built", x => x.lit === null) > at) return null;
+  if (!API_WORDS.has(words)) API_WORDS.set(words, words.flatMap((x, j) => x.lit === "api" ? [j] : []));
+  const all = API_WORDS.get(words);
+  let lo = 0;
+  for (let hi = all.length; lo < hi;) { const m = (lo + hi) >> 1; if (all[m] > at) hi = m; else lo = m + 1; }
+  const apis = all.slice(lo, lo + 9);
+  return apis.length > 8 ? null : apis.map(api => apiOf([...words.slice(at + 1, api), ...words.slice(api + 1)]));
+}
+const GH_UNREAD = "Not run: gh's command word, or a word past an option gh is given before it, is one the shell builds, or many stand there, so the hook cannot read whether it calls the host to write or delete `main` or `agents-stop` (floor rule 12). Write gh's command word first, literally.";
+// (a step that writes, or may write, git's refs, a remote's branches, its packed refs or its
+// settings: a redirection to one, or a program not git's nor one that only reads given one, its spelling as the
+// command holds it; a path the shell builds is not read)
+const REMOTE_FILE = /(?:^|\/)\.git\/(?:refs(?:\/remotes(?:\/.*)?)?|packed-refs|config)\/?$|(?:^|\/)refs\/remotes(?:\/|$)/u;
+const ONLY_READS = /^(?:cat|head|tail|less|more|grep|egrep|fgrep|rg|ls|stat|wc|file|diff|cmp|od|xxd|hexdump|test|\[|echo|printf|git)$/u;
+function remoteFileRefused(cmd, prog) {
+  const named = w => REMOTE_FILE.test(w.lit ?? w.raw);
+  if (cmd.redirs.some(r => !r.input && named(r.to))) return REMOTE_REF;
+  const name = prog >= 0 ? progName(cmd.words[prog].lit ?? "") : "";
+  return prog >= 0 && !ONLY_READS.test(name) && cmd.words.slice(prog + 1).some(named) ? REMOTE_REF : null;
+}
 const STOP_BRANCH = "Not run: the command takes a git step that makes, moves or switches to a branch named `agents-stop`, the owner's stop switch, which no session makes or deletes, and from which a push of `HEAD` would write it (roles/shared/work-flow.md; floor rule 12). Read it only with `git ls-remote origin refs/heads/agents-stop`.";
-const REMOTE_REF = "Not run: the command writes a remote's branch in the repository's copy (`refs/remotes/`), from which the core's hooks are read, so it may change what checks the next call (floor rule 3). Let `git fetch` keep it as the remote holds it.";
+const REMOTE_REF = "Not run: the command writes, or may write, a remote's branch in the repository's copy (`refs/remotes/`) or a remote's settings, from which the core's hooks are read, so it may change what checks the next call (floor rule 3). Let `git fetch` keep the remote's branches as the remote holds them, and leave its settings as they are.";
 // (in no repository, the refusal of a git step, a push aside, which pushRefused reads: one not git's own (an alias, of
 // the command or of the repository it names, or a program git finds by its name, `subtree` among them); one given a
 // setting or git's own folder of programs before its command word (`-c`, `--config-env`, `--exec-path`), or in a command
@@ -1543,9 +1613,10 @@ const entryMatch = body => {
     return false;
   };
 };
-// (a command past 64 KB, or one the hook could not check, that holds an entry's first two words, each anywhere)
+// (a command past 64 KB, or one the hook could not check, that holds an entry's first two words, each anywhere, as
+// written or with its quotes and escapes taken out)
 const ALLOWED_BYTES = 64 * 1024;
-const headIn = (allowed, text) => allowed.heads.some(h => h.every(x => text.includes(x)));
+const headIn = (allowed, text) => { const bare = text.replace(/["'\\]/gu, ""); return allowed.heads.some(h => h.every(x => text.includes(x)) || h.every(x => bare.includes(x))); };
 export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && headIn(a, text); };
 export const allowedFault = why => `Not run: the core's commit hook ${why}, on a command an entry the repository's settings allow (#2259) may match, which would run it without auto mode's classifier, so it refuses it every time (floor rule 12). Write it shorter, in its plain form, in a command of its own.`;
 function allowedOf(root) {
@@ -1768,8 +1839,11 @@ function ghRead(words, at, found) {
   if (sub === undefined) return;
   if (sub.lit === null) return found.unread.push({ kind: "self", why: "gh's command word, which the shell builds" });
   if (sub.lit === "repo" && words[at + 2]?.lit === "create" && words.some(w => /^--push(?:=|$)/u.test(w.lit ?? w.pre))) { found.hosted = true; return; }
-  const call = ghCall(words, at);
-  if (call === null) return;
+  const calls = ghCalls(words, at);
+  if (calls === null) return found.unread.push({ kind: "self", why: "gh's command word past its options, or a word there, which the shell builds", mend: "Write gh's command word first, literally." });
+  for (const call of calls) ghCallRead(call, found);
+}
+function ghCallRead(call, found) {
   if (call.unread) return found.unread.push({ kind: "self", why: `a gh api call holding ${call.unread}`, mend: call.unread === SPLIT_WORD ? "Quote the substitution or the variable (\"$(…)\"), so the shell keeps it one word." : "Write gh's options literally." });
   if (call.routeUnread && callWrites(call)) return found.unread.push({ kind: "self", why: "a gh api call that may write, whose route the shell builds", mend: "Write the route literally, its number typed out (`repos/o/r/issues/12/comments`)." });
   if (call.valueUnread && callWrites(call)) return found.unread.push({ kind: "self", why: "a gh api call that may write, holding an option's value the shell builds", mend: "Write that option's value literally." });

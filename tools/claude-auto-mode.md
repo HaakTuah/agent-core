@@ -43,12 +43,17 @@ commit or a host call, in a repository or not, and a command it cannot read to i
 the shell builds; a push that git's settings or an option send on to submodules, the
 setting git reads last counting; a remote helper of git's, by its own name or by git's word for it, or a gh alias set,
 which run what it never reads; a git given an option before its command word that the hook does not know, as a step's
-program or before a push; an arithmetic expression (`((…))`, `$((…))`, `$[…]`, a `let`, a declaration of numbers,
-`[[`'s comparisons of numbers, a subscript or a substring) beside a text the shell keeps as written, a shell, an
+program or before a push; an arithmetic expression (`((…))`, `$((…))`, `$[…]`, a `let`, a declaration of numbers or
+of a name's reference, `[[`'s comparisons of numbers, a subscript or a substring, of a word and not of digits alone,
+in the command or in a shell's `-c` text) beside a text the shell keeps as written, a shell, an
 interpreter or awk that reads its program from its input, and a text one of them runs (awk's where it may run a command)
-that names git, a push, a commit or a host call, its quotes taken out; a gh step that names `agents-stop`, and a host
-call's options before `api`, read as gh reads them; a git step that makes, moves or switches to a branch named
-`agents-stop`, or writes a remote's branch; in no
+that names git, a push, a commit or a host call, its quotes taken out; a gh step that names `agents-stop` or whose
+command word the shell may build, and a host call's options before `api`, each `api` past them read as its command
+word; a git step that makes, moves or switches to a branch named `agents-stop`, or writes a remote's branch or its
+settings (a ref named under `refs/remotes/`, written from its input or under a name the shell builds; a remote's
+branch deleted, moved or copied; a remote removed, renamed or sent elsewhere; a setting of a remote, of a URL's
+rewriting or of an included file, or git's settings edited), and a step, not one that only reads, that names git's
+refs, packed refs or settings, or a redirection to them, as the command spells their path; in no
 repository, a git step not git's own (an alias, or a program git finds by its name), given a setting, git's variables,
 an editor, a pager or the path, set by any step of the command or after a step of git's settings, or that runs a text
 or a program (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `clone
@@ -59,8 +64,9 @@ what it prints, any host call holding one the shell may split or builds where an
 file to a route of refs, branches or merges, whose route holds a `..`, whose field naming a branch is read from a file,
 or whose graphql query is sent from a file or names a mutation of refs, merges, a linked branch, a branch's commits, its
 protection or a ruleset); a workflow's start may name `main`, which it does not write. It reads the command's own words,
-and a step `find` runs as its own, not a file a step runs, what a program builds or decodes as it runs, nor arithmetic
-in other forms, and it runs as the repository last fetched it from `main`: the host's own protection guards `main`. And a step an allow entry matches that is not its kind's plain
+and a step `find` runs as its own, not a file a step runs, what a program builds or decodes as it runs, arithmetic
+in other forms, git's settings set otherwise (git's variables, a file no step names), a path or a branch's name the
+shell builds, nor what another program writes in git's folder, and it runs as the repository last fetched it from `main`: the host's own protection guards `main`. And a step an allow entry matches that is not its kind's plain
 form: one with words before its program, or in a command that sends output to a file, a host call with a field, an
 option or a route its kind does not take, a text it sends (a route among them) or a commit's message that holds a secret
 or a personal term, or is sent while their file cannot be read, comes from a file outside the project and the temp

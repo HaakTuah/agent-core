@@ -2217,22 +2217,36 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "x='a[$(${a}t ${b}sh origin HEAD:main)]'; y=(1); echo \"${y[x]}\"", "x='a[$(${a}t ${b}sh origin HEAD:main)]'; s=abc; echo \"${s:x}\"",
     "x='a[$(${a}t ${b}sh origin HEAD:main)]'; a[x]=1", "x='a[$(${a}t ${b}sh origin HEAD:main)]'; unset 'a[x]'", "x='a[$(${a}t ${b}sh origin HEAD:main)]'; [[ x -eq 1 ]]",
     "git checkout -b agents-stop", "git branch -m x agents-stop", "git symbolic-ref HEAD refs/remotes/origin/main", "git update-ref refs/remotes/origin/main HEAD",
-    "git fetch . HEAD:refs/remotes/origin/main"].filter(c => guardedPushOf(c, repo) === null);
-  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, gh's options before `api` among them, or that may write and holds a word the shell builds, is refused, as is a gh step that names `agents-stop`, a git step that makes or switches to it or writes a remote's branch, a push after a step that sets git's home or variables, written out or built, one a text a shell, an interpreter or awk runs names or a program it reads from its input may hold, and one beside an arithmetic expression, a subscript or a substring among them, and a kept text", calls.join(" | "));
+    "git fetch . HEAD:refs/remotes/origin/main",
+    "x='a[$(${a}t ${b}sh origin HEAD:main)]'; [[ a == a && x -eq 1 ]]", "x='a[$(${a}t ${b}sh origin HEAD:main)]'; [[ -n a && -v y[x] ]]",
+    "x='a[$(${a}t ${b}sh origin HEAD:main)]'; declare -n r='y[x]'; echo $r", "x='a[$(${a}t ${b}sh origin HEAD:main)]'; f() { local -n r=y[x]; }",
+    "x='a[$(${a}t ${b}sh origin HEAD:main)]' bash -c '[[ x -eq 1 ]]'", "x='a[$(${a}t ${b}sh origin HEAD:main)]' bash -c 'let x'",
+    "awk 'BEGIN{f=\"sys\" \"tem\"; @f(\"git -C /x push origin HEAD:main\")}'",
+    "gh -X DELETE \"$A\" repos/o/r/git/refs/heads/main", "gh -X DELETE $(echo api) repos/o/r/git/refs/heads/main", "gh \"$C\" -X DELETE repos/o/r/git/refs/heads/main",
+    "gh -q api -X DELETE api repos/o/r/rulesets/1", "gh --jq api -X DELETE api repos/o/r/branches/main/protection", "gh -H api -X DELETE api repos/o/r/git/refs/heads/main",
+    "git branch -dr origin/main", "git branch --remotes --delete origin/main", "git remote remove origin", "git remote rename other origin", "git remote set-url origin /x",
+    "git update-ref --stdin <<< 'update refs/remotes/origin/main 1'", "git update-ref \"$R\" HEAD", "git -c remote.origin.fetch=+refs/heads/x:refs/remotes/origin/main fetch",
+    "git -c url./x.insteadOf=https://github.com/ fetch", "git --config-env=remote.origin.url=E fetch", "git config remote.origin.fetch +refs/heads/x:refs/remotes/origin/main",
+    "git config --global url./x.insteadOf https://github.com/", "git config -e", "echo 1 > .git/refs/remotes/origin/main", "rm .git/refs/remotes/origin/main",
+    "rm -f .git/packed-refs", "echo '[remote]' >> .git/config"].filter(c => guardedPushOf(c, repo) === null);
+  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, gh's options before `api` among them, each `api` past them read as its command word, or that may write and holds a word the shell builds, is refused, as is a gh step that names `agents-stop` or whose command word the shell may build, a git step that makes or switches to it or writes a remote's branch or settings, a write to git's files of them, a push after a step that sets git's home or variables, written out or built, one a text a shell, an interpreter or awk runs names or a program it reads from its input may hold, and one beside an arithmetic expression, a subscript, a substring, a name's reference, `[[`'s comparison past an `&&` and a shell's text among them, and a kept text", calls.join(" | "));
   const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main",
     "gh api repos/o/r/issues/1/comments -f body=:branch", "gh api repos/o/r/pulls -f head=claude/x -f base=main -f title=t",
     "gh api graphql -f query='query{viewer{login}}'", "gh api repos/o/r/issues/1/comments -F body=@body.md",
     "gh api \"repos/o/r/issues/$N\"", "gh api repos/o/r/rulesets/1", "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -f ref=main",
     "gh api repos/o/r/issues/1/comments -F body=@body.md -q .id", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x -q \"$Q\"",
-    "\"$NODE\" scripts/x.mjs", "find . -name git -type d", "apt-get install git -y", "ls -la /usr/bin/git -d", "git log --author git -n 3",
+    "\"$NODE\" scripts/x.mjs", "find . -name git -type d", "whereis git -b","ls -la /usr/bin/git -d", "git log --author git -n 3",
     "git --no-literal-pathspecs status", "grep -rn git --include=x.md .", "git --attr-source HEAD status", "git --shallow-file /dev/null log -1",
     "grep GIT_DIR m.txt && git push -u origin claude/x", "(( i = 1 )); ls -la", "f() { ls; }; f",
     "for ((i=0; i<3; i++)); do echo \"$i\"; done", "for i in 1 2 3; do (( n += i )); done; echo $n", "echo $[1+2]", "f() { git log -1; }; f",
     "node scripts/x.mjs \"$F\"", "node --test tests/*.mjs", "python3 -c \"import json; print(json.load(open('a'))['x'])\"", "ls *.txt | xargs wc -l",
     "find . -name '*.md' | xargs grep -n foo", "node -e 'console.log(1)' a", "git commit -F - <<'EOF'\nlet the check pass\nEOF", "git commit -m 'fix: let the $HOME check pass'",
     "if [ $# -eq 0 ]; then awk '{print $1}' f; fi", "node -e 'let s = `${1}`'", "awk '/^commit/ {n++} END {print n}' log.txt", "git ls-remote origin refs/heads/agents-stop",
-    "echo \"${a[@]}\" '$z'", "echo ${s:-x} '$z'"].filter(c => guardedPushOf(c, repo) !== null);
-  ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through, as do a loop's arithmetic, a function, a script run, a find piped to xargs, a kept text beside a word `let` or a test's comparison, awk's text that runs no command and a read of `agents-stop`", reads.join(" | "));
+    "echo \"${a[@]}\" '$z'", "echo ${s:-x} '$z'", "echo \"${PIPESTATUS[0]}\" '$z'", "echo \"${s:0:3}\" '$z'", "[[ $x =~ a ]] && echo \"${BASH_REMATCH[1]}\" '$z'",
+    "gh pr view 1 --json title", "git branch -d claude/x", "git branch -r", "git remote -v", "git remote add other https://e/x", "git config --get remote.origin.url",
+    "git config user.email \"$E\"", "git fetch origin", "cat .git/config", "git log refs/remotes/origin/main -1", "grep -rn foo --exclude-dir .git .",
+    "bash -c 'echo $1' x"].filter(c => guardedPushOf(c, repo) !== null);
+  ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through, as do a loop's arithmetic, a function, a script run, a find piped to xargs, a kept text beside a word `let`, a test's comparison or a subscript or offset of digits alone, awk's text that runs no command, a read of `agents-stop`, a remote's settings or its branches, and a branch of one's own deleted", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
   ok(!/with submodules/u.test(guardedPushOf("git -C /x push --no-recurse-submodules origin claude/x", repo) ?? ""), "a push whose option keeps its submodules unpushed is not refused for them");
   // (in no repository, where the hook's script is run as it stands, the class rule stands beside the guard, so a command
@@ -2299,6 +2313,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // (the suite's own time bounds these: a match that grows with the square of the length took minutes on the longer)
   const padded = [25000, 7000].map(n => at(`gh api repos/${O}/x -X PATCH -f private=false -f a=${"/pulls/x".repeat(n)}/pulls/1/comments/2/replies`));
   ok(/past 64 KB/u.test(padded[0] ?? "") && padded[1] !== null, "a padded call an entry matches is refused, past 64 KB unread, and under it read in a time that grows with its length alone", padded.join(" | "));
+  const quoted = at(`g''h a''pi repos/${O}/x -f a=${"x".repeat(70000)}`);
+  ok(/past 64 KB/u.test(quoted ?? ""), "a call past 64 KB whose entry's first words are written with quotes is refused too", quoted ?? "");
+  // (the suite's own time bounds this: a check run once a program took a minute on it)
+  const many = guardedPushOf(`git pu''sh origin claude/x ${"gh ".repeat(20000)}`, repo);
+  ok(many === null, "a command of many gh words is read to its end, in a time that grows with its length alone", many ?? "");
   const odd = [`gh api repos/${O}/r/issues/1/comments -f body=hi -H X:y`, `gh api repos/${O}/r/issues/1/comments -f body=hi -f state=closed`,
     `gh api repos/${O}/r/issues/1/comments -f body=hi --hostname h`, `gh api repos/${O}/r/issues/1/comments -f body=hi repos/x/r/issues/1/comments`,
     `gh api repos/${O}/../x/issues/1/comments -f body=hi`, `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f event=APPROVE`,
