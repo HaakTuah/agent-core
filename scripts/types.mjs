@@ -202,7 +202,7 @@ const lines = (by, worse) => worse.flatMap(w => by[w.file][w.rule].map(e => `  $
 // A Failed where something kept errors out of the count: an error of the checker's setup, a file it was given and did
 // not list as read, or a line that turns it off.
 function unhidden(real, { files, hits }, { bare, listed }, language) {
-  if (bare.length) fail(ownMend`${language.name} refused its setup, so its count cannot be read: ${bare.map(b => b.message).join("; ")}. Mend: install it again (${installStep("types")}); where it still refuses, mend ${language.settings} in scripts/types.mjs to what the pinned checker takes, in a pull request of its own`);
+  if (bare.length) fail(ownMend`${language.name} refused its setup, so its count cannot be read: ${bare.map(b => b.message).join("; ")}. Mend: install it again, ${installStep("types")}; where it still refuses, mend ${language.settings} in scripts/types.mjs to what the pinned checker takes, in a pull request of its own`);
   const unread = files.filter(f => !listed.has(path.resolve(real, f)));
   if (unread.length) fail(ownMend`${language.name} did not read ${unread.length} of the ${files.length} files it was given, so its count is not the walk's: ${unread.join(", ")}. Mend: write each as UTF-8 text ${language.name} reads, in a pull request of its own`);
   if (hits.length) fail(ownMend`${hits.length} ${language.off(hits.length)} the type checker off, which keeps errors out of its count: ${hits.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each out and mend the error it hid, in a pull request of its own`);

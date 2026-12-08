@@ -5,7 +5,7 @@ import path from "node:path";
 import { textAt, objectAt as objectIn } from "./git-objects.mjs";
 import { canonical, show, markOf, fold, describe, SKILL_FOLDERS } from "./agent-tools-entries.mjs";
 import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
-import { whereToolsRead, TOOL_FILES, READS, OPENAI, PLUGIN_AT, nestedSkill, startingWith } from "./agent-tools-links.mjs";
+import { whereToolsRead, TOOL_FILES, READS, OPENAI, PLUGIN_AT, SERVER_WAY, SERVER_FILE, nestedSkill, startingWith } from "./agent-tools-links.mjs";
 import { agentFile, readProject } from "./agent-tools-project.mjs";
 import { parseBounded } from "./guards.mjs";
 import { asNote } from "./mend.mjs";
@@ -24,7 +24,8 @@ export function configAtBase(root, base, file) {
 }
 // What stood before the check read more, which is noted, not failed, where a list stands and a base is read (never in
 // the core's own repository): a tool the base held as it stands, which its list did not name either, and a tool's
-// file's problem the base held, the file's text the same letter for letter (Kiro's and Codex's files are read since #407).
+// file's problem the base held, the file's text the same letter for letter (Kiro's and Codex's files are read since #407,
+// Copilot's and Antigravity's since #2237).
 export function heldBefore(checked, { head, baseProject, baseList, held, core, mended = null }) {
   if (core || !baseProject) return new Set();
   // (a file's problem as the base held it, or as it held it with a link's files read in the link's place: mendedBase()),
@@ -117,7 +118,10 @@ export function mendedBase(root, base) {
   if (!mended.length) return null;
   const alias = f => { const m = mended.find(([at]) => f === at || f.startsWith(`${at}/`)); return m ? `${m[1]}${f.slice(m[0].length)}` : f; };
   const { blobs } = listing(root, base);
-  alias.markdown = mended.flatMap(([at, to]) => [...blobs].filter(b => b === to || b.startsWith(`${to}/`)).map(b => `${at}${b.slice(to.length)}`)).filter(agentFile);
+  // (each file a link's files put in its place, its Markdown files and its tool servers' files read as at their new paths)
+  const placed = mended.flatMap(([at, to]) => [...blobs].filter(b => b === to || b.startsWith(`${to}/`)).map(b => `${at}${b.slice(to.length)}`));
+  alias.markdown = placed.filter(agentFile);
+  alias.servers = placed.filter(f => SERVER_FILE.test(f));
   return readProject(root, base, () => false, alias);
 }
 // Each tool's id a project as read() gives it configures.
@@ -155,6 +159,9 @@ export function sortBehind(root, base, fail, notes) {
 // (each stands in a folder of skills, so through a link that stands in none and holds none, a path names no such folder)
 const wholeOf = p => [PLUGIN_AT.exec(p)?.[1], nestedSkill(p)].filter(Boolean);
 const nearSkills = p => SKILL_FOLDERS.some(d => p === d || p.startsWith(`${d}/`) || d.startsWith(`${p}/`));
+// Whether a tool reads the path `low`, folded, as a file of its own: a tool's file, one a tool's folder holds that it
+// reads, a Codex skill's agents/openai.yaml, or Copilot's tool servers in any folder.
+const readHere = low => TOOL_FILES.includes(low) || READS.test(low) || OPENAI.test(low) || SERVER_WAY.test(low);
 // One such link `at`, by the way `way` its text names, as sortBehind() reads it.
 function behindOne(at, way, { was, now, raw, changed, holds, sorted, wholeAt }, fail, notes) {
   const odd = m => m === "120000" || m === "160000";
@@ -168,7 +175,7 @@ function behindOne(at, way, { was, now, raw, changed, holds, sorted, wholeAt }, 
   const through = nearSkills(fold(at)) ? startingWith(sorted, below).map(low => `${fold(at)}/${low.slice(below.length)}`) : [];
   const whole = new Set(through.flatMap(wholeOf));
   const inWhole = low => low.split("/").some((_, i, parts) => { const p = parts.slice(0, i + 1).join("/"); return wholeAt.has(p) || whole.has(p); });
-  const reads = low => TOOL_FILES.includes(low) || READS.test(low) || OPENAI.test(low) || inWhole(low);
+  const reads = low => readHere(low) || inWhole(low);
   const unread = steps.some(p => was.linked.has(p) || now.linked.has(p));
   // (an entry changed on the way, at a step a ".." steps back out of, or where the way ends, a link put there among them,
   // fails; and below where it ends, a link or submodule, or a file a tool reads there through the link)

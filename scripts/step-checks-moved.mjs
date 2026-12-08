@@ -107,15 +107,21 @@ export function sure(p, files) {
   return files.filter(f => rules.has(f) || /(?:^|\/)(?:AGENTS|CLAUDE|GEMINI)\.md$/u.test(f) || /^\.[^/]/u.test(f) || configured.has(f) || own.has(f));
 }
 
+// A path's separator as a pattern: "/", "\" or "\\" (a backslash doubled inside a string).
+const SEP = String.raw`(?:/|\\{1,2})`;
+
 // Of those, the files that name each old path outside the core's part: Map(old path -> [file]).
 function namedStill(p, map) {
-  // (a path spelled with "\\", as a Windows project writes one, is the same path)
-  const found = new Map(), old = new RegExp(`core[/\\\\](${Object.keys(map).map(f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("/", "[/\\\\]")).join("|")})(?![\\w/\\\\-])`, "gu");
-  for (const f of namers(p)) for (const m of ownText(f, p.read(f) ?? "").matchAll(old)) { const key = m[1].replaceAll("\\", "/"); found.set(key, [...new Set([...(found.get(key) ?? []), f])]); }
+  // (a path spelled with "\\", as a Windows project writes one, is the same path, and so is one inside a string with each
+  // backslash doubled, as C#, JSON or Python write it; #2265, point 4)
+  const found = new Map(), old = new RegExp(`core${SEP}(${Object.keys(map).map(f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("/", SEP)).join("|")})(?![\\w/\\\\-])`, "gu");
+  for (const f of namers(p)) for (const m of ownText(f, p.read(f) ?? "").matchAll(old)) { const key = m[1].replace(/\\{1,2}/gu, "/"); found.set(key, [...new Set([...(found.get(key) ?? []), f])]); }
   return found;
 }
 
-const FOLDER_NAMED = /(?<![\w-]|[\w-][/\\])core[/\\]modules(?:[/\\](?![\w*.{])|(?![\w/\\.*{-]))/u;
+// (the folder named alone, by the core's own path: never a project's own folder of the name, `app/core/modules` or
+// `app/./core/modules`, nor a file under it, whatever the separator)
+const FOLDER_NAMED = new RegExp(String.raw`(?<![\w-]|[\w-]${SEP}(?:\.${SEP})*)core${SEP}modules(?:${SEP}(?![\w*.{\\])|(?![\w/\\.*{-]))`, "u");
 
 // A copies config that reads the old folder and not yet each folder the rules stand in, however its patterns are laid out.
 // (the patterns as a project whose copy stands at `copy` holds them: #628)
