@@ -1,0 +1,97 @@
+From ef2be5e22617e6eb5abad1caacf27aed427ac971 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 09:54:12 +0000
+Subject: [PATCH] Rule 5's new limits read as the code reads: pages of 100,
+ Codex's findings, every C# reader (#1176, #1178)
+
+The review's two blocking findings: busy-records.mjs and cited.mjs read through pagesOf, 500 pages of 100, not 500
+rows. With them: cited.mjs counts Codex's findings on a pull request's lines whatever the account's tie; the C# entry
+names select-csharp-text.mjs, -delegates.mjs and -compiles.mjs and wraps as its neighbours; the test of MSBuild's
+files past 4,000,000 characters gives b.props a <Using> the reader returns null on, so a check moved after the reading
+fails it, and the msbuild test points to it.
+
+Next: update the description, ask the reviews of this commit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ SECURITY.md                          | 20 +++++++++++---------
+ tests/select-csharp-msbuild-test.mjs |  2 +-
+ tests/select-csharp-unsure-test.mjs  |  3 ++-
+ 3 files changed, 14 insertions(+), 11 deletions(-)
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 36ac899f..6f2c1c88 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -31,19 +31,21 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      `scripts/look-checks.mjs`, through
+      `scripts/review-marks.mjs`), which puts a replier's login in a request's route, and, with the comments of a month on
+      issues and on a pull request's lines, by the count of the rules each role cites for the state report
+-     (`scripts/cited.mjs`), which leaves out a text by an account the host does not let write and reads a line as a
+-     heading only to 300 characters; limits: 64 MB of an answer (256 MB
++     (`scripts/cited.mjs`), which leaves out a text by an account the host does not let write, save Codex's findings on
++     a pull request's lines, known by its bot's login, and reads a line as a heading only to 300 characters; limits: 64 MB of an answer (256 MB
+      for the look's and for the security-review check's and the code-review wait's), 20 pages of 100 for the tools reader and 50 for the look's, every page for the review checks,
+-     whose jobs stop at 6 and 5 minutes, and for the count 256 MB of an answer, 50 pages of 100 pull requests and 500 of
+-     each kind of comment; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the count, `tests/cited-test.mjs`;
++     whose jobs stop at 6 and 5 minutes, and for the count 256 MB of an answer, 50 pages of 100 pull requests and 500
++     pages of 100 of each kind of comment; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the count, `tests/cited-test.mjs`;
+      for the closing attribution
+      line, `tests/tools-read-test.mjs`; and for the order's own reading of names and asks, `tests/stage-order-test.mjs`.
+    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
+      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
+      `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
+-     the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and `scripts/select-copy.mjs`, its reader of the folders a file lists `scripts/select-folders.mjs`, and its readers of C#, `scripts/select-csharp.mjs` with
+-     `scripts/select-csharp-project.mjs` for MSBuild's `<Using>` items and the files of C# and MSBuild git holds beside
+-     those the config reads), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
++     the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and `scripts/select-copy.mjs`, its reader of the folders a file lists `scripts/select-folders.mjs`,
++     and its readers of C#, `scripts/select-csharp.mjs` with `scripts/select-csharp-text.mjs` and
++     `scripts/select-csharp-delegates.mjs`, and `scripts/select-csharp-project.mjs` with
++     `scripts/select-csharp-compiles.mjs` for MSBuild's files, their `<Using>` items among them, and the files of C# and
++     MSBuild git holds beside those the config reads), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
+      a pull request adds under its manifest's "Differences" (`scripts/pr-reasons.mjs`), the numbers of the entries of
+      `scripts/holders/` it adds or changes (`scripts/pr-number.mjs`, which reads a tree's regular files alone in four
+      calls of git whatever their count, a link or a submodule refused with its mend), the rule files a checkout
+@@ -156,8 +158,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      30 s each for the green main of `releases.mjs`, 30 merged pull requests for the wait, 50 pages and, a lane, 11 commits for the
+      stalled look, 200 for the cost, 10 for the merge line, 20 s for the tools' offer, 30 s for the host's account, 16 MB and 30 s
+      each of at most five reads for the owner's settings and one for the look's read of the repository, a name it prints being text alone of at most 100 characters,
+-     and 20 checks named, for `busy-records.mjs` 3,650 days, 50 pages of 100 pull requests and 500 of a pull request's
+-     files, a file's name printed on one line, and for
++     and 20 checks named, for `busy-records.mjs` 3,650 days, 50 pages of 100 pull requests and 500 pages of
++     100 of a pull request's files, a file's name printed on one line, and for
+      `queue-only.mjs` 16 MB of an issue's answer and 3 pages of its notes, 12 issues, the pull request's answer, the
+      first page of its files and the comparison that gives them read whole, at GitHub's own size (its count of one
+      file read first), 1 MB of the progress file, 240 characters of a line it adds, 90 s and a job of 3 minutes;
+diff --git a/tests/select-csharp-msbuild-test.mjs b/tests/select-csharp-msbuild-test.mjs
+index 961a8415..835e2785 100644
+--- a/tests/select-csharp-msbuild-test.mjs
++++ b/tests/select-csharp-msbuild-test.mjs
+@@ -108,7 +108,7 @@ ok(!unread.length && rooted("", { "Directory.Build.props": group("<RootNamespace
+ 
+ 
+ // (what git holds beside the texts, the files it lists written in a scratch folder: within CHARACTERS bytes, read; past
+-// it, Late before a file is read whole)
++// it, Late before a file is read whole; MSBuild's files past it: select-csharp-unsure-test.mjs)
+ {
+   const here = process.cwd(), dir = scratchDir("held-"), files = [];
+   const add = (f, text) => { fs.writeFileSync(path.join(dir, f), text); files.push(f); };
+diff --git a/tests/select-csharp-unsure-test.mjs b/tests/select-csharp-unsure-test.mjs
+index dbc6882c..26c9e9b6 100644
+--- a/tests/select-csharp-unsure-test.mjs
++++ b/tests/select-csharp-unsure-test.mjs
+@@ -94,8 +94,9 @@ const deep = Array.from({ length: 400 }, (_, k) => `N${k}`).join(".");
+ let asked = 0, stopped = false;
+ try { csharpReach({ "src/App.csproj": PROJ, "src/X.cs": `using System;\nnamespace ${deep};\nclass Y { }\n` }, () => { if (++asked > 50) throw new Error("late"); }, nothing); } catch { stopped = true; }
+ ok(stopped, "the budget is asked inside the expansion of a deep namespace, so a file of one cannot outlast it", `asked ${asked}`);
++// (b.props holds a <Using> the reader cannot tell, null were it read: the check comes before any is read)
+ let past, pastAsked = 0;
+-try { msbuildUsings([["a.props", "<Project />"], ["b.props", `<Project>${" ".repeat(4_000_000)}</Project>`]], () => pastAsked++); } catch (e) { past = e; }
++try { msbuildUsings([["a.props", "<Project />"], ["b.props", `<Project><ItemGroup><Using Include="$(X)" /></ItemGroup>${" ".repeat(4_000_000)}</Project>`]], () => pastAsked++); } catch (e) { past = e; }
+ ok(past instanceof Late && /MSBuild files hold 4,000,0\d\d characters, past the 4,000,000/u.test(past.message) && pastAsked < 100,
+   "past 4,000,000 characters of MSBuild's files together, the selection is late before it reads their <Using> items, and runs the whole suite", String(past));
+ 
+-- 
+2.43.0
+
