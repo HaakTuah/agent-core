@@ -2371,6 +2371,14 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   process.env.XDG_CONFIG_HOME = unread;
   try {
     ok(/cannot read for personal terms/u.test(at(`gh api repos/${O}/r/issues/1/comments -f body=hi`) ?? ""), "a text sent while the terms file cannot be read is refused, not read as holding none");
+    // (a term of digits alone, sent as a number's typed field, is read as any field's text is)
+    const digits = String(4000000 + Math.floor(Math.random() * 999999)), held = fs.mkdtempSync(path.join(tmp, "digits-"));
+    fs.mkdirSync(path.join(held, "agent-core"));
+    fs.writeFileSync(path.join(held, "agent-core", "personal-terms"), `${digits}\n`);
+    process.env.XDG_CONFIG_HOME = held;
+    const numeric = at(`gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=${digits}`) ?? "";
+    ok(/holds a personal term/u.test(numeric) && !numeric.includes(digits) && at(`gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=1`) === null,
+      "a typed number that is a personal term is refused, never naming it, and another goes through", numeric);
   } finally { if (config === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = config; }
 }
 

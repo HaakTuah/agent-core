@@ -51,11 +51,11 @@ interpreter or awk that reads its program from its input, and a text one of them
 that names git, a push, a commit or a host call, its quotes taken out; a gh step that names `agents-stop` or whose
 command word the shell may build, and a host call's options before `api`, each `api` past them read as its command
 word, and a step that gives `api` more than 8 times; a git step that makes, moves or switches to a branch named `agents-stop`, or writes a remote's branch or its
-settings (a ref named under `refs/remotes/` or, as git takes it, `remotes/`, written from its input or under a name the shell builds; a remote's
+settings (a ref named under refs/remotes, or under remotes as git takes it, written from its input or under a name the shell builds; a remote's
 branch deleted, moved or copied; a remote removed, renamed or sent elsewhere; a setting of a remote, of a URL's
 rewriting or of an included file, or one whose key the shell builds, or git's settings edited; a long option by any beginning git takes as it), and a step, not one that only reads, that names git's
-refs, packed refs or settings, or a redirection to them, as the command spells their path or as `//`, `/./` and `..`
-are read; in no
+refs, packed refs or settings, or a redirection to them, as the command spells their path or as git reads it, a
+doubled slash, a `.` or a `..` read; in no
 repository, a git step not git's own (an alias, or a program git finds by its name), given a setting, git's variables,
 an editor, a pager or the path, set by any step of the command or after a step of git's settings, or that runs a text
 or a program (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `clone

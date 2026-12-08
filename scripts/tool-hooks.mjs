@@ -1768,11 +1768,11 @@ function kindWhy(call, route) {
   const event = call.fields.find(f => f.key === "event");
   return event && event.value !== "COMMENT" ? "a review that does more than comment" : null;
 }
-// (each field's text as heldWhy reads it, a body from a file as fileWhy does; any other typed field a number)
+// (each field's text as heldWhy reads it, a body from a file as fileWhy does; any other typed field a number, read so too)
 function fieldsWhy(fields, ctx) {
   for (const f of fields) {
     const file = f.typed && f.key === "body" && f.value.startsWith("@");
-    const why = !f.typed ? heldWhy(f.value, "a field") : file ? fileWhy(f.value.slice(1), ctx, "its body") : /^\d+$/u.test(f.value) ? null : `a typed field, \`${f.key}\`, that is no number nor a body from a file`;
+    const why = !f.typed ? heldWhy(f.value, "a field") : file ? fileWhy(f.value.slice(1), ctx, "its body") : /^\d+$/u.test(f.value) ? heldWhy(f.value, "a field") : `a typed field, \`${f.key}\`, that is no number nor a body from a file`;
     if (why) return why;
   }
   return null;
