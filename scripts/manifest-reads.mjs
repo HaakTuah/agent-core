@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
-import { MODULES, listOf, modulesOf, real, realFiles, regular } from "./reading.mjs";
+import { MODULES, listOf, modulesOf, namesIn, real, realFiles, regular } from "./reading.mjs";
 export { listOf, modulesOf };
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
@@ -126,7 +126,7 @@ export function toPlace(manifest, names, facts, only = null, known = names) {
   return [...names].sort().filter(n => (!only || only.includes(n)) && !taken.has(n) && !notTaken.has(n)).map(name => ({ name, ...(fromSplit(name) ?? placeOf(name, facts)) }));
 }
 // The modules the manifest's line "Modules to confirm:" names.
-export const toConfirm = manifest => new Set([...(new RegExp(`^${CONFIRM}\\s*(.*)$`, "mu").exec(String(manifest ?? ""))?.[1] ?? "").matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`));
+export const toConfirm = manifest => new Set(namesIn(new RegExp(`^${CONFIRM}\\s*(.*)$`, "mu").exec(String(manifest ?? ""))?.[1] ?? ""));
 // The manifest with each module of `places` in its place: added to the "Modules:" list, or to the line "Not taken:" with
 // its reason, and each taken by choice to the line "Modules to confirm:" too, a line made under the "Modules:" line
 // where it is not yet; the rest of the text as it stood. A name added to the list takes the form the names there take,

@@ -277,9 +277,11 @@ function notTakenOf(manifest) {
 // `movedTo` (the modules the core moved, by their old name: step-checks-moved.mjs, `movedModules`), so that a line of
 // words is never read as a list (#1248, point 1); in either form a name the core moved is read as one, and an empty
 // list as taking no module (#1259, point 1).
+// The modules a text names in backticks, as `<name>.md`.
+export const namesIn = text => [...text.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`);
 export function modulesOf(manifest, known = null, movedTo = {}) {
   const at = /\bModules:\s*([^\n]*)/u.exec(String(manifest)), line = at?.[1].trim() ?? "";
-  const names = text => [...text.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`);
+  const names = namesIn;
   const list = at ? listOf(`Modules: ${line}`) : null, items = list?.items ?? [], read = n => known?.includes(n) || Object.hasOwn(movedTo, n);
   const bare = !line.includes("`") && known && list ? items.map(i => i.name) : null;
   const taken = /^all\b/iu.test(line) ? "all" : names(line).length ? new Set(names(line))
