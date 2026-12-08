@@ -69,7 +69,8 @@ comes from".
   the install cannot be made (the registry does not answer, the installer is missing); the script then says, as a
   warning, that it did not run and why, with its mend, and fails nothing. The trigger is a check written or widened
   that a project's own job may run: whoever builds it has it take what it needs so, and every mend that names an
-  install gives the guarded form (`if [ -f core/scripts/install.mjs ]; then …; fi`). It does not mean that a project's
+  install gives the guarded form (`if [ -f core/scripts/install.mjs ]; then …; fi`, and in PowerShell
+  `if (Test-Path core/scripts/install.mjs) { … }`). It does not mean that a project's
   own workflow is rewritten by the core, nor that no step asks where its own lookup stands or what its own suites skip
   (#1093), nor that the core's own repository installs as it runs: its jobs name what
   they install, and a package not there fails there. Reason: #1079 turned a project's sync pull request red over
