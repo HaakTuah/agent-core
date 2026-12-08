@@ -27,16 +27,22 @@ function systemOf(label) {
   return /^windows\b/u.test(l) ? "windows" : /^macos\b|^osx\b/u.test(l) ? "macos" : /^(ubuntu|linux)\b/u.test(l) ? "linux" : null;
 }
 
+// Whether a step's script runs tests: a bare `node --test` only where `nodeTests`, a file of Node's default patterns
+// standing outside the copy, says it finds one.
+function runsTests(run, nodeTests) {
+  if (typeof run !== "string" || !TEST_RUN.test(run)) return false;
+  return nodeTests || NODE_NAMED.test(run) || TEST_RUN.test(run.replace(/\bnode\s+--test\b/giu, ""));
+}
+
 // The systems the project's test jobs run on: { systems, unknown, files }, a job whose runner names no system, or one
 // not read, making it unknown.
 function jobsSay(p) {
   readable(p, text => TEST_RUN.test(text));
   const out = { systems: new Set(), unknown: false, files: [] };
   const copy = copyAt(p), nodeTests = p.files.some(f => !f.startsWith(copy) && !/(^|\/)node_modules\//u.test(f) && NODE_TEST_FILE.test(f));
-  const runsTests = run => typeof run === "string" && TEST_RUN.test(run) && (nodeTests || NODE_NAMED.test(run) || TEST_RUN.test(run.replace(/\bnode\s+--test\b/giu, "")));
   for (const [f, { yaml }] of Object.entries(p.workflows)) {
     for (const job of Object.values(yaml?.jobs && typeof yaml.jobs === "object" ? yaml.jobs : {})) {
-      if (!(Array.isArray(job?.steps) ? job.steps : []).some(st => runsTests(st?.run))) continue;
+      if (!(Array.isArray(job?.steps) ? job.steps : []).some(st => runsTests(st?.run, nodeTests))) continue;
       const named = labelsOf(job).labels.map(systemOf);
       if (named.includes(undefined) || !named.some(Boolean)) out.unknown = true;
       for (const s of named.filter(Boolean)) out.systems.add(s);
