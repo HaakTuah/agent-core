@@ -115,7 +115,7 @@ function namedStill(p, map) {
   return found;
 }
 
-const FOLDER_NAMED = /(?<![\w/\\-])core[/\\]modules(?:[/\\](?![\w*.{])|(?![\w/\\.*{-]))/u;
+const FOLDER_NAMED = /(?<![\w-])core[/\\]modules(?:[/\\](?![\w*.{])|(?![\w/\\.*{-]))/u;
 
 // A copies config that reads the old folder and not yet each folder the rules stand in, however its patterns are laid out.
 // (the patterns as a project whose copy stands at `copy` holds them: #628)

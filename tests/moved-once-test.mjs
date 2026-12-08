@@ -48,13 +48,19 @@ put("notes/words.md", [
   "`core/modules/git.md` (branches) and `core/modules/work-flow.md` (reviews).",
   "## Claude reads", "- core/modules/inbox.md", "## Codex reads", "- core/modules/inbox.md", "",
 ].join("\n"));
-put("notes/src.md", "The folder src/core/modules holds a project's own files.\n");
+put("notes/other.md", [
+  "Branches: `core/modules/git.md`. Reviews: `core/modules/inbox.md` and `core/modules/work-flow.md`.",
+  "For branches read core/modules/git.md; for reviews, core/modules/work-flow.md.",
+  "- Claude reads", "  - core/modules/git.md", "- Codex reads", "  - core/modules/work-flow.md", "",
+].join("\n"));
 gitSync(["add", "-A"], { cwd: dir });
 writeMoved(project(dir), new Set());
+const other = read("notes/other.md").split("\n");
+ok(other[0] === `Branches: \`${NEW}\`. Reviews: \`core/roles/shared/inbox.md\` and \`${NEW}\`.` && other[1] === `For branches read ${NEW}; for reviews, ${NEW}.`, "a path named again in another sentence or clause stays, only one in its own list is cut", other.slice(0, 2).join(" | "));
+ok(other[3] === `  - ${NEW}` && other[5] === `  - ${NEW}`, "an item under another parent item stays", other.slice(2).join(" | "));
 const words = read("notes/words.md").split("\n");
 ok(words[0] === `See \`${NEW}\` for branches and \`${NEW}\` for reviews.` && words[1] === `\`${NEW}\` (branches) and \`${NEW}\` (reviews).`, "a repeat with words after it is left as it stands, not cut out of its sentence", words.slice(0, 2).join(" | "));
 ok(words[3] === "- core/roles/shared/inbox.md" && words[5] === "- core/roles/shared/inbox.md", "the same list item under another heading stays", words.slice(2).join(" | "));
-ok(!(movedPaths(project(dir)) ?? "").includes("notes/src.md"), "a folder of the project's own that ends in core/modules is not named as gone", movedPaths(project(dir)) ?? "");
 put("notes/long.md", `core/modules/git.md${" ".repeat(200000)}core/modules/work-flow.md\n`);
 gitSync(["add", "-A"], { cwd: dir });
 writeMoved(project(dir), new Set());

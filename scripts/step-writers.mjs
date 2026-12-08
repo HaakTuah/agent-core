@@ -259,10 +259,25 @@ function movedIn(text, map, oldPath, part = [], f = "") {
   if (next === text) return text;
   const was = text.split("\n"), now = next.split("\n").map((l, i) => (was[i] === l ? l : onceInLine(l)));
   const twice = (l, i) => (now.indexOf(l) < i && !(was[i] === l && was.indexOf(l) < i)) || (was[i] !== l && part.includes(l.replace(/\r$/u, "")));
-  // (a pull-in, or a list item that is nothing but the path, which two old paths now leading to one make a second time;
-  // an item only counts a second time where the same item stands earlier in the same unbroken list)
-  const item = /^\s*(?:[-*+]|\d+\.)\s/u, inList = (l, i) => { let j = i - 1; while (j >= 0 && item.test(now[j]) && now[j] !== l) j--; return j >= 0 && now[j] === l; };
-  return now.filter((l, i) => !(/^\s*(?:@|#\[\[file:|(?:[-*+]|\d+\.)\s+`?core[/\\][^\s`]+`?\s*$)/u.test(l) && twice(l, i) && (!item.test(l) || inList(l, i)))).join("\n");
+  // (a pull-in, or a list item that is nothing but the path, which two old paths now leading to one make a second time)
+  const again = repeatedItems(now);
+  return now.filter((l, i) => !(/^\s*(?:@|#\[\[file:)/u.test(l) && twice(l, i)) && !(again.has(i) && twice(l, i))).join("\n");
+}
+
+// The lines that are a list item naming nothing but a core path, which an earlier item of the same list, at the same depth
+// under the same parent, names too: one pass, each depth's items kept until a line that is no item, or an item of a
+// shallower depth, ends that list.
+function repeatedItems(lines) {
+  const out = new Set(), lists = new Map();
+  lines.forEach((l, i) => {
+    const m = /^([ \t]*)(?:[-*+]|\d+\.)[ \t]+(?![ \t])(.*)$/u.exec(l);
+    if (!m) { if (l.trim() !== "") lists.clear(); return; }
+    for (const d of [...lists.keys()]) if (d > m[1].length) lists.delete(d);
+    const items = lists.get(m[1].length) ?? lists.set(m[1].length, new Set()).get(m[1].length);
+    if (/^`?core[/\\][^\s`]+`?\s*$/u.test(m[2]) && items.has(l)) out.add(i);
+    items.add(l);
+  });
+  return out;
 }
 
 // A line with each core path a move made it name twice named once, with the "," or "and" that led to the second left out:
@@ -270,9 +285,13 @@ function movedIn(text, map, oldPath, part = [], f = "") {
 // The path is found alone and its lead is read backwards from it, one step a character, so no text makes the search
 // take time out of step with its length.
 function onceInLine(line) {
-  const seen = new Set(), cut = [];
+  // (a repeat counts only inside the list of its first mention: the paths named with nothing but "," and "and" between)
+  let chain = new Set(), end = -1;
+  const cut = [], only = /^(?:\s|,|and(?=\s))*$/u;
   for (const m of line.matchAll(/(`?)(?<![\w./\\-])(core(?:[/\\][\w.-]+)+\.md)\1(?![\w/\\-]|\.\w)/gu)) {
-    if (!seen.has(m[2])) { seen.add(m[2]); continue; }
+    if (end < 0 || !only.test(line.slice(end, m.index))) chain = new Set();
+    end = m.index + m[0].length;
+    if (!chain.has(m[2])) { chain.add(m[2]); continue; }
     const after = /\s*(?:$|[,.;:!?)]|and\s)/uy;
     after.lastIndex = m.index + m[0].length;
     if (!after.test(line)) continue;
