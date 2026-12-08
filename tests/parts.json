@@ -236,6 +236,7 @@
     "tests/history-addresses-test.mjs": "third",
     "tests/steps-test.mjs": "steps",
     "tests/steps-slots-test.mjs": "steps",
+    "tests/steps-batch-test.mjs": "steps",
     "tests/steps-fresh-test.mjs": "fresh",
     "tests/fresh-config-paths-test.mjs": "fresh",
     "tests/steps-vendored-test.mjs": "fresh",
