@@ -3454,7 +3454,7 @@ export function quickOf(manifest, agents) {
 }
 
 // The systems a project's tests may run on alone, as its manifest's row *test system* names each: Node's name for it
-// and the name said (tasks/tests.md, "No rule or check asks a session for tests that cannot run where it runs").
+// and the name said (tasks/tests.md, "Tests are asked only where they can run").
 export const SYSTEMS = { windows: ["win32", "Windows"], macos: ["darwin", "macOS"], linux: ["linux", "Linux"] };
 
 // The system, by the name said ("Windows"), that the project's tests run on alone, where the manifest's text

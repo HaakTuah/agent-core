@@ -273,7 +273,7 @@ reads is the *shape check*'s config.
   reason. Reason: a test that finds nothing it needs and passes reads as a guard where none ran. Held, in part, by the
   shape check, which reads a string that opens `not run:` and the skip marks, not such a line built another way, and
   by the record.
-- **No rule or check asks a session for tests that cannot run where it runs** (#2265, point 5). By default what a rule
+- **Tests are asked only where they can run** (#2265, point 5). By default what a rule
   asks run of a project's tests (the *quick check*, the *other builders' checks*, the *major version checks*, a bug's
   test on its base: `tasks/bugs.md`) runs where the session or check runs. The one condition that changes it: the
   project's tests run on one system alone, which its manifest's row *test system* names, and the session or check runs

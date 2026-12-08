@@ -1,5 +1,5 @@
 {
-  "rule": "tasks/tests.md: No rule or check asks a session for tests that cannot run where it runs",
+  "rule": "tasks/tests.md: Tests are asked only where they can run",
   "holder": ["check: tests/tool-hooks-test.mjs, in part", "check: tests/work-saved-test.mjs, in part", "check: tests/bug-fails-first-test.mjs, in part"],
   "behind": ["#2265.5"],
   "number": "check fires; outcome: fast"
