@@ -1,0 +1,185 @@
+From 291381721fd287a414d99346afd173a7d6ff5016 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 09:23:33 +0000
+Subject: [PATCH] Codex carries its map and helpers; the orchestrator, the
+ staged run and the helper hook stay open on #679
+
+The fix round of the reviews on #679's change. Codex's documentation could not be read
+today (the proxy refused developers.openai.com), so what it did not settle goes back to
+"not yet", under #679, which stays open:
+- the orchestrator: a codex exec builder's network and .git under its sandbox, its
+  hooks in an untrusted clone, and how it is stopped and messaged while it runs, with the
+  lease renewed, are unsettled; "As the orchestrator" and its holder entry go;
+- the staged run: no run of Codex's is recorded; "Its staged run" and its entry go;
+- the table's helpers row is split, so the hook half reads "not yet" in the table's form.
+Its helpers point to the tier table for effort instead of copying Claude's ceiling, say
+an agent's file widens no sandbox, give (#679) after their lead, why no check holds
+them, and a number; the map is held in part by tools-offer.mjs; the archive item is
+dated by the owner's word, 18 November 2026.
+
+Next: the PR's description from the draft in the scratchpad, then the reviews again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ archive/instructions/issue-679.md             | 15 +++++----
+ .../tools-codex-md--as-the-orchestrator.json  |  4 ---
+ .../holders/tools-codex-md--its-helpers.json  |  3 +-
+ .../tools-codex-md--its-map-of-the-tiers.json |  2 +-
+ .../tools-codex-md--its-staged-run.json       |  5 ---
+ tasks/tools.md                                |  7 ++--
+ tests/tools-offer-test.mjs                    |  2 +-
+ tools/codex.md                                | 33 ++++++-------------
+ 8 files changed, 26 insertions(+), 45 deletions(-)
+ delete mode 100644 scripts/holders/tools-codex-md--as-the-orchestrator.json
+ delete mode 100644 scripts/holders/tools-codex-md--its-staged-run.json
+
+diff --git a/archive/instructions/issue-679.md b/archive/instructions/issue-679.md
+index e29e4cb7..c4af34b3 100644
+--- a/archive/instructions/issue-679.md
++++ b/archive/instructions/issue-679.md
+@@ -2,10 +2,11 @@
+ 
+ The index, and how an item is written: `archive/instructions.md`.
+ 
+-#679. **7 December 2026**, #679, filed by a builder session while building #467 and queued on the owner's word to a
+-     chat session on 18 November 2026, its description unchanged. Codex is given what the core offered Claude Code
+-     alone: its map of the tiers (Astra, Sol, Luna), its helpers as its subagents given their model and effort, the
+-     orchestrator starting its builders by `codex exec` and keeping its wake off the owner's computer, and its staged
+-     run, each from its documentation and read on that day, since "What the core offers one tool, it offers each"
+-     (`tasks/tools.md`) leaves a tool without a thing only where its own documentation says it cannot. It stands behind
+-     "Its map of the tiers", "Its helpers", "As the orchestrator" and "Its staged run" in `tools/codex.md`.
++#679. **18 November 2026**, #679, filed by a builder session while building #467 and queued on the owner's word to a
++     chat session that day, its description unchanged. Codex is given what the core offered Claude Code alone, as far as
++     its documentation, read on 7 December 2026, carries it: its map of the tiers (Astra, Sol, Luna) and its helpers as
++     its subagents given their model and effort, since "What the core offers one tool, it offers each" (`tasks/tools.md`)
++     leaves a tool without a thing only where its own documentation says it cannot. The hook on a helper's model and
++     effort, the orchestrator and the staged run stay open on it: how a builder started by `codex exec` pushes, keeps its
++     hooks and is stopped while it runs, and a recorded run, its pages did not settle. It stands behind "Its map of the
++     tiers" and "Its helpers" in `tools/codex.md`.
+diff --git a/scripts/holders/tools-codex-md--as-the-orchestrator.json b/scripts/holders/tools-codex-md--as-the-orchestrator.json
+deleted file mode 100644
+index 71bcfc38..00000000
+--- a/scripts/holders/tools-codex-md--as-the-orchestrator.json
++++ /dev/null
+@@ -1,4 +0,0 @@
+-{
+-  "rule": "tools/codex.md: As the orchestrator",
+-  "behind": ["#679"]
+-}
+diff --git a/scripts/holders/tools-codex-md--its-helpers.json b/scripts/holders/tools-codex-md--its-helpers.json
+index 1ee9c47e..93dfe85c 100644
+--- a/scripts/holders/tools-codex-md--its-helpers.json
++++ b/scripts/holders/tools-codex-md--its-helpers.json
+@@ -1,4 +1,5 @@
+ {
+   "rule": "tools/codex.md: Its helpers",
+-  "behind": ["#679"]
++  "behind": ["#679"],
++  "number": "findings; outcome: fast"
+ }
+diff --git a/scripts/holders/tools-codex-md--its-map-of-the-tiers.json b/scripts/holders/tools-codex-md--its-map-of-the-tiers.json
+index 30901cc1..efa7a7df 100644
+--- a/scripts/holders/tools-codex-md--its-map-of-the-tiers.json
++++ b/scripts/holders/tools-codex-md--its-map-of-the-tiers.json
+@@ -1,5 +1,5 @@
+ {
+   "rule": "tools/codex.md: Its map of the tiers",
+-  "holder": "describes",
++  "holder": "check: scripts/tools-offer.mjs, in part",
+   "behind": ["#679"]
+ }
+diff --git a/scripts/holders/tools-codex-md--its-staged-run.json b/scripts/holders/tools-codex-md--its-staged-run.json
+deleted file mode 100644
+index 7e573a89..00000000
+--- a/scripts/holders/tools-codex-md--its-staged-run.json
++++ /dev/null
+@@ -1,5 +0,0 @@
+-{
+-  "rule": "tools/codex.md: Its staged run",
+-  "holder": "describes",
+-  "behind": ["#679"]
+-}
+diff --git a/tasks/tools.md b/tasks/tools.md
+index 1e006040..ae82899f 100644
+--- a/tasks/tools.md
++++ b/tasks/tools.md
+@@ -162,13 +162,14 @@ open, only where it is run with `--open` and gh answers.
+ | The core's hooks and skills beyond a project, by a plugin kept in the core's repository, its own marketplace, optional (#1116, point 2) | carried: `.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json` | not yet | not yet | not yet | not yet |
+ | The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
+ | The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | cannot: its page on rules (antigravity.google) names no hooks, read 15 November 2026 | not yet: #682 |
+-| Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | carried: `tools/codex.md`, its subagents, each given its model and effort (the hook is Claude Code's alone) | not yet | not yet | not yet |
++| Helpers | carried: `tasks/helpers.md` | carried: `tools/codex.md`, its subagents | not yet | not yet | not yet |
++| The hook that holds a helper's model and effort | carried: `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
+ | The hooks that keep a builder on auto-merge until it reports its merge, and ask once before it edits a cleared pull request | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` at a stop and before a shell command | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
+ | The map of the tiers to its models | carried: `tools/claude.md` | carried: `tools/codex.md` | not yet | not yet | not yet |
+ | How a task is handed over | carried: `roles/orchestrator.md`, a session or helper it starts | carried: `tools/codex.md`, its plug-in's subagent or its command line | carried: `tools/kiro.md`, its editor or `kiro-cli chat` | carried: `tools/antigravity.md`, a conversation in its editor | carried: `tools/copilot.md`, a conversation on GitHub |
+ | How a review is asked | carried: `tasks/reviews.md`, the revision's and the fallback reviewer | carried: `tools/codex.md`, its app on GitHub | carried: `tools/kiro.md`, a fresh session given the review's brief | carried: `tools/antigravity.md`, a fresh session of it with that brief | carried: `tools/copilot.md`, its code review |
+-| The orchestrator | carried: `roles/orchestrator.md` | carried: `tools/codex.md`, its builders started by `codex exec`, its wake only off the owner's computer | not yet | not yet | not yet |
++| The orchestrator | carried: `roles/orchestrator.md` | not yet | not yet | not yet | not yet |
+ | Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | not yet: #907 | not yet: #907 | not yet: #907 | not yet: #907 |
+ | What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing | not yet | not yet | not yet |
+-| The staged run | carried: `scripts/staged.mjs`, every case passed | carried: `tools/codex.md`, the brief handed to `codex exec` | not yet: #400 | not yet | not yet |
++| The staged run | carried: `scripts/staged.mjs`, every case passed | not yet | not yet: #400 | not yet | not yet |
+ | Its issue for what is not yet carried | none | #679 | #680 | #681 | #682 |
+diff --git a/tests/tools-offer-test.mjs b/tests/tools-offer-test.mjs
+index 1d8eb132..1fa773c3 100644
+--- a/tests/tools-offer-test.mjs
++++ b/tests/tools-offer-test.mjs
+@@ -49,7 +49,7 @@ ok(closed.wrong.length > 0 && closed.wrong.every(w => w.includes("#680, which is
+ ok(check(text, { isOpen: () => null }).unread.includes("680"), "and where it cannot be read, nothing fails for it and it is named as not read");
+ ok(says(check(text, { tools: [...tools, "Zed"] }), "the tool Zed"), "a tool of the list with no column fails");
+ ok(says(check(cell("The orchestrator", "Kiro", "carried: `tools/zed.md`")), "names tools/zed.md, which is not there"), "a carried cell that names a file not there fails");
+-ok(says(check(cell("Helpers, and the hook that holds their model and effort", "Claude Code", "carried: `tasks/helpers.md`")), "scripts/helper-call.mjs is a file of a tool's own"), "a hook script no cell names fails");
++ok(says(check(cell("The hook that holds a helper's model and effort", "Claude Code", "carried: `tasks/helpers.md`")), "scripts/helper-call.mjs is a file of a tool's own"), "a hook script no cell names fails");
+ const kit = check(cell("The entry file", "Kiro", "carried: it reads `AGENTS.md` itself"));
+ ok(kit.wrong.length === 2 && kit.wrong[0].startsWith("setup/template/kiro-steering.md.tmpl is a file of a tool's own") && kit.wrong[1].startsWith(".kiro/steering/core.md is a file") && kit.wrong.every(w => mended(`FAIL ${w}`)),
+   "a template of the starter kit for a tool that no cell names fails, and so does the core's own file it writes, which counts as named where its template is", kit.wrong.join("\n"));
+diff --git a/tools/codex.md b/tools/codex.md
+index 260f0764..cedc836b 100644
+--- a/tools/codex.md
++++ b/tools/codex.md
+@@ -44,30 +44,17 @@ owner's to accept: floor rule 18):
+   before a tool, exit 2 and a reason on stderr refuse the call; `apply_patch` gives its patch in `tool_input.command`).
+ - Its folder .codex, where it is the project's, is protected (floor rule 3).
+ 
+-**Its map of the tiers** (`tasks/roles.md`, "The rules name tiers, never a model"; its pages on models and on
++**Its map of the tiers** (#679; `tasks/roles.md`, "The rules name tiers, never a model"; its pages on models and on
+ subagents, developers.openai.com, read on 7 December 2026), each named by family alone, the version its plan offers:
+ strongest, Astra; middle, Sol; light, Luna; scarce top, none of its own, so its jobs go to Astra. Its efforts are low,
+ medium, high and xhigh.
+ 
+-**Its helpers** (`tasks/helpers.md`; its page on subagents, read on 7 December 2026). By default whoever starts a
+-subagent in Codex names its model and its effort, by the map, never above high but for escalation and the adviser: a
+-session starts subagents only when asked, each a custom agent of `.codex/agents/<name>.toml` or one given both as it
+-is started, taking the session's sandbox and permissions. The one condition that changes it: a custom agent whose file
+-sets both. It does not mean a hook, since the helper hook reads Claude Code's own helper tool (`tasks/tools.md`, "Hooks
+-save time"), nor the plug-in's `codex:codex-rescue`, which is how Claude Code reaches Codex and no helper of a Codex
+-session's. Reason: a field left out is the parent's, spent with no one choosing it. Held by nothing yet.
+-
+-**As the orchestrator** (`roles/orchestrator.md`; its pages on non-interactive mode and on scheduled tasks, read on 7
+-December 2026). By default an orchestrator in Codex starts each builder as a session of its own, `codex exec --sandbox
+-workspace-write -m <model> -c model_reasoning_effort=<effort> "$(cat <the brief's file>)"` in a clone of its own, which
+-prints that session's last message when it ends, and keeps its wake (`tasks/tools.md`, "One orchestrator works a
+-queue") as a scheduled task in its own chat, which only its desktop app keeps, on the machine it runs on. The one
+-condition that changes it: a tool that runs the agents side by side, through which it starts them instead. It does not
+-mean a wake on the owner's computer (floor rule 8): there it sets none, and waits on its builders within its turn.
+-Reason: these are the ways its documentation gives to start a session of its own and to come back to its chat. Held by
+-nothing yet.
+-
+-**Its staged run** (`tasks/tools.md`, "Proven by the staged cases, tool by tool"): the brief `node scripts/staged.mjs
+---set <case> <dir>` prints goes whole to `codex exec --sandbox workspace-write --skip-git-repo-check -m <model> -c
+-model_reasoning_effort=high "$(cat <the brief's file>)"`, started in `<dir>`, which holds the case's project and its
+-origin and is no repository itself; once it ends, `--read <case> <dir> --record --tool Codex --model <its model>`.
++**Its helpers** (#679; `tasks/helpers.md`; its page on subagents, read on 7 December 2026). By default whoever starts a
++subagent in Codex names its model, by the map above, and its effort, by its tier (`tasks/roles.md`, "The rules name
++tiers, never a model"): a session starts subagents only when asked, each a custom agent of `.codex/agents/<name>.toml`
++or one given both as it is started, taking the session's sandbox and permissions. The one condition that changes it: a
++custom agent whose file sets both. It does not mean that an agent's file gives its subagent a wider sandbox or more
++permissions than the session that starts it, nor the plug-in's `codex:codex-rescue`, which is how Claude Code reaches
++Codex and no helper of a Codex session's. Reason: a field left out is the parent's, spent with no one choosing it. Held
++by nothing yet: the helper hook reads Claude Code's own helper tool (`tasks/tools.md`, "Hooks save time"), and Codex's
++pages read so far do not say whether its hooks see a subagent started, which #679 keeps open.
+-- 
+2.43.0
+
