@@ -41,9 +41,11 @@ name either, any rulesets or a merge, and either whose target it cannot tell (a 
 of a push or a host call would stand, or a word or a program's text it cannot read, in a command that names a push, a
 commit or a host call, in a repository or not; a push that git's settings or an option send on to submodules, the
 setting git reads last counting; a remote helper of git's, by its own name or by git's word for it, or a gh alias set,
-which run what it never reads; a git given an option before its command word that the hook does not know; in no
-repository, a git step not git's own (an alias, or a program git finds by its name), given a setting or git's variables,
-or that runs a text (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`), which may push unread; a
+which run what it never reads; a git given an option before its command word that the hook does not know, as a step's
+program or before a push; in no repository, a git step not git's own (an alias, or a program git finds by its name),
+given a setting, git's variables, an editor, a pager or the path, or that runs a text (`submodule foreach`, `rebase
+--exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `archive --exec`), and a push in a text another program
+runs, which may push unread; a
 host call that may write and holds a word the shell builds, save a value of `--jq` or `--template`, which only shapes
 what it prints, any host call holding one the shell may split or builds where an option may stand, or one that sends a
 file to a route of refs, branches or merges, whose route holds a `..`, whose field naming a branch is read from a file,

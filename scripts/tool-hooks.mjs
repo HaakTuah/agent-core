@@ -815,19 +815,20 @@ function pastWrapper(words, at) {
 // (a word a wrapper takes as its own: an option, env's assignment, or a time or a number)
 const wrapperWord = (wrapper, x) => /^-/u.test(x) || (wrapper === "env" && ASSIGNED.test(x))
   || (/^(?:timeout|nice|chrt|taskset)$/u.test(wrapper) && /^[\d.]+[smhd]?$|^0x[\da-f]+$|^-?\d+$|^\d[\d,-]*$/iu.test(x));
-// (git's command word, past its own options, as git 2.43 reads them, each by its whole name; `unread` where one of them,
-// or the command word, the shell builds; `unknown` where an option stands that git's list here does not hold, which may
-// take the next word as its value, so the command word after it cannot be told)
-const GIT_VALUED = "git-dir|work-tree|namespace|super-prefix|config-env|exec-path|shallow-file|attr-source|list-cmds";
+// (git's command word, past its own options, each by its whole name, as git's versions from 2.43 on read them (one a
+// version lacks, that version refuses itself); `unread` where one of them, or the command word, the shell builds;
+// `unknown`, at word `at`, where an option stands that the list here does not hold, which may take the next word as its
+// value, so the command word after it cannot be told)
+const GIT_VALUED = "git-dir|work-tree|namespace|super-prefix|config-env|shallow-file|attr-source";
 const GIT_TAKES = new RegExp(`^(?:-[cC]|--(?:${GIT_VALUED}))$`, "u");
-const GIT_FLAG = new RegExp(`^(?:-[pPhv]|--(?:paginate|no-pager|no-replace-objects|no-lazy-fetch|no-optional-locks|no-advice|bare|literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs|version|help|html-path|man-path|info-path)|--(?:${GIT_VALUED})=.*)$`, "su");
+const GIT_FLAG = new RegExp(`^(?:-[pPhv]|--(?:paginate|no-pager|no-replace-objects|no-lazy-fetch|no-optional-locks|no-advice|bare|literal-pathspecs|no-literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs|version|help|exec-path|html-path|man-path|info-path)|--(?:${GIT_VALUED}|exec-path|list-cmds)=.*)$`, "su");
 function gitOf(words, at) {
   for (let k = at + 1; k < words.length; k++) {
     const w = words[k];
     if (w.lit === null) return { unread: "git's command word, or an option before it, that the shell builds" };
     if (GIT_TAKES.test(w.lit)) { k++; if (words[k]?.lit === null) return { unread: "an option of git's that the shell builds" }; continue; }
     if (GIT_FLAG.test(w.lit)) continue;
-    if (w.lit.startsWith("-")) return { sub: undefined, unknown: w.lit };
+    if (w.lit.startsWith("-")) return { sub: undefined, unknown: w.lit, at: k };
     return { sub: w.lit, from: k };
   }
   return { sub: undefined };
@@ -1180,28 +1181,33 @@ const scanned = text => { try { return scanOf(text); } catch { return { cmds: []
 // Each word of a step is read as one that may start a push or a host call, wherever it stands, since a program the hook
 // does not know may stand before it; what it cannot read (a command word the shell builds, a text another program runs)
 // the class rule refuses (unreadOf), in a repository or not. `outside` where the hook runs in no repository, so the
-// commit's own readings, which refuse a git step not git's own, do not run.
+// commit's own readings, which refuse a git step not git's own, do not run; a push in a text another program runs the
+// commit's reading refuses there before (commitChecks).
 export function guardedPushOf(text, at, outside = false) {
   const st = scanned(text);
   if (st.unsure !== null && namesSend(text)) return UNREAD_PUSH;
   const { moved, switched, set } = pushStepsOf(st.cmds);
   for (const { words } of st.cmds) {
+    const prog = programOf(words).at;
     for (let k = 0; k < words.length; k++) {
-      const refused = wordRefused(words, k) ?? (outside ? strayRefused(words, k, set) : null) ?? pushRefused(words, k, at, { moved, switched });
+      const refused = wordRefused(words, k, prog) ?? (outside ? strayRefused(words, k, set) : null) ?? pushRefused(words, k, at, { moved, switched });
       if (refused) return refused;
     }
   }
-  return outside && stepsIn(text).pushes ? STRAY : null;
+  return null;
 }
 // (the refusal at word k: a word the shell builds before `api`, `graphql`, `push` or `send-pack`; a git given an option
-// before its command word that gitOf does not know; a remote helper of git's, by its own name (a file's name, with an
+// before its command word that gitOf does not know, where git is the step's program (`prog`) or the option stands
+// before a push or a remote helper's word; a remote helper of git's, by its own name (a file's name, with an
 // extension, is none) or by git's word for it (`git remote-https`); a gh alias set or imported; or a gh api call the
 // guard holds)
-function wordRefused(words, k) {
+const unknownGit = (words, k, g, prog) => g.unknown !== undefined
+  && (k === prog || words.slice(g.at + 1, g.at + 3).some(x => PUSHES.has(x.lit) || /^remote-/iu.test(x.lit ?? "")));
+function wordRefused(words, k, prog) {
   const w = words[k].lit, next = words[k + 1]?.lit;
   if (w === null) return /^(?:api|graphql|push|send-pack)$/u.test(next ?? "") ? UNREAD_PROGRAM : null;
   const g = progName(w) === "git" ? gitOf(words, k) : {};
-  if (g.unknown !== undefined) return UNKNOWN_GIT;
+  if (unknownGit(words, k, g, prog)) return UNKNOWN_GIT;
   if (/^git-remote-[^.]*(?:\.exe)?$/iu.test(progName(w)) || /^remote-/iu.test(g.sub ?? "")) return REMOTE_HELPER;
   if (!GH(w)) return null;
   if (next === "alias" && /^(?:set|import)$/u.test(words[k + 2]?.lit ?? "")) return GH_ALIAS;
@@ -1210,18 +1216,22 @@ function wordRefused(words, k) {
 // (in no repository, the refusal of a git step, a push aside, which pushRefused reads: one not git's own (an alias, of
 // the command or of the repository it names, or a program git finds by its name, `subtree` among them); one given a
 // setting or git's own folder of programs before its command word (`-c`, `--config-env`, `--exec-path`), or in a command
-// that sets git's variables or its home (`set`), which may name a program it runs; or one that runs a text by its own
-// words (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`): each may push to a target the hook
-// does not read. What the commit's readings refuse in a repository as a push in a text (stepsIn) guardedPushOf refuses
-// after it.)
-const STRAY = "Not run: in no repository, the command takes a git step that is not git's own (an alias, or a program git finds by its name), that is given a setting or git's variables, or that runs a text (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`), which may push to a target the hook does not read, so it may write or delete `main` or `agents-stop` (floor rule 12). Run it from the project's own folder, or push a branch of your own by its name: `git push -u origin <branch>`.";
-const RUNS_TEXT = new Map([["submodule", /^foreach$/u], ["rebase", /^(?:-[A-Za-z]*x.*|--exec(?:=.*)?)$/u], ["bisect", /^run$/u], ["difftool", /^(?:-[A-Za-z]*x.*|--extcmd(?:=.*)?)$/u]]);
+// that sets git's variables, its home, an editor, a pager or the path (`set`), which may name a program it runs; or one
+// that runs a text by its own words (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`,
+// `--upload-pack`, `archive --exec`), a long option by any beginning of its name git takes as it: each may push to a
+// target the hook does not read)
+const STRAY = "Not run: in no repository, the command takes a git step that is not git's own (an alias, or a program git finds by its name), that is given a setting, git's variables, an editor, a pager or the path, or that runs a text (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `archive --exec`), which may push to a target the hook does not read, so it may write or delete `main` or `agents-stop` (floor rule 12). Run it from the project's own folder, or push a branch of your own by its name: `git push -u origin <branch>`.";
+const longOf = (full, least) => w => { const o = w.split("=")[0]; return o.length >= least && full.startsWith(o); };
+const UPLOADS = longOf("--upload-pack", 5), EXEC_TEXT = longOf("--exec", 4);
+const RUNS_TEXT = new Map([["submodule", w => w === "foreach"], ["rebase", w => /^-[A-Za-z]*x/u.test(w) || EXEC_TEXT(w)], ["bisect", w => w === "run"],
+  ["difftool", w => /^-[A-Za-z]*x/u.test(w) || /^--extcmd(?:=|$)/u.test(w)], ["fetch", UPLOADS], ["pull", UPLOADS], ["ls-remote", UPLOADS],
+  ["clone", w => /^-[A-Za-z]*u/u.test(w) || UPLOADS(w)], ["archive", EXEC_TEXT]]);
 function strayRefused(words, k, set) {
   if (progName(words[k].lit ?? "") !== "git") return null;
   const { sub, from } = gitOf(words, k);
   if (sub === undefined || PUSHES.has(sub)) return null;
   const given = words.slice(k + 1, from).some(x => x.lit === null || /^(?:-c|--config-env|--exec-path)/u.test(x.lit));
-  return set || given || !OWN.has(sub) || words.slice(from + 1).some(x => RUNS_TEXT.get(sub)?.test(x.lit ?? "")) ? STRAY : null;
+  return set || given || !OWN.has(sub) || words.slice(from + 1).some(x => RUNS_TEXT.get(sub)?.(x.lit ?? "")) ? STRAY : null;
 }
 // (the refusal of a push at word k, git's own word or a helper named for the push, git-push, git-send-pack or
 // git-http-push, whose target may be a guarded branch or cannot be told)
@@ -1236,12 +1246,15 @@ function pushRefused(words, k, at, { moved, switched }) {
 // built by the shell, leaves an unnamed push's
 // branch and settings untold, `moved`; one that may change the branch at hand, the branch alone, `switched`: a
 // `git branch` that renames or copies (branchMoves), a `git stash branch`, or any other of BRANCH_SET; one that may set
-// git's variables or its home, `set`, which may name a program git runs)
+// git's variables, its home, an editor, a pager or the path, `set`, by an assignment before a program or a word a
+// declaration takes, which may name a program git runs)
+const DECLARES = /^(?:export|declare|typeset|readonly|local)$/u;
+const VARS_SET = /^(?:GIT_\w*|HOME|XDG_CONFIG_HOME|EDITOR|VISUAL|PAGER|PATH)(?:\+?=|$)/iu;
 function pushStepsOf(cmds) {
-  const steps = cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
+  const steps = cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, at: p.at >= 0 ? p.at : c.words.length, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
   const has = (s, re) => s.words.some(w => re.test(w.lit ?? ""));
-  const set = steps.some(s => (/^(?:export|declare|typeset|readonly|local)$/u.test(s.name) && s.words.some(w => w.lit === null))
-    || s.words.some(w => { const t = w.lit ?? w.pre; return (/^GIT_/iu.test(t) && t !== "GIT_TERMINAL_PROMPT=0") || /^(?:HOME|XDG_CONFIG_HOME)(?:\+?=|$)/u.test(t); }));
+  const set = steps.some(s => (DECLARES.test(s.name) && s.words.some(w => w.lit === null))
+    || s.words.some((w, i) => { const t = w.lit ?? w.pre; return (i < s.at || DECLARES.test(s.name)) && VARS_SET.test(t) && t !== "GIT_TERMINAL_PROMPT=0"; }));
   const moved = set || steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub));
   const switched = steps.some(s => s.sub === "branch" ? s.words.some(w => branchMoves(w.lit ?? "")) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
   return { moved, switched, set };
@@ -1292,6 +1305,7 @@ function pushWordsOf(words, from) {
 // (whether the long option at word k pushes submodules, true, keeps them unpushed, false, or is another, null)
 function recursingOf(words, k) {
   const lit = words[k].lit;
+  if (startsOne(["no-recurse-submodules"], lit)) return false;
   if (!startsOne(["recurse-submodules"], lit)) return null;
   const value = lit.includes("=") ? lit.slice(lit.indexOf("=") + 1) : words[k + 1]?.lit;
   return !RECURSE_OFF.test(value ?? "");
@@ -1378,8 +1392,8 @@ export function allowedCallOf(text, at, root) {
 // (a command the scan cannot read (a function's definition, an arithmetic command among them) or holding a coproc, whose
 // steps and redirections it does not give in full, where any part of its text between the shell's separators an entry
 // matches)
-const BARE_FORMS = /\bcoproc\b/u;
-const bareMatch = (st, text, matches) => (st.unsure !== null || BARE_FORMS.test(text)) && text.split(/[;&|(){}\n]+/u).some(t => matches(t.trim()));
+const coprocOf = st => st.cmds.some(c => { const p = programOf(c.words); return p.at >= 0 && c.words[p.at].lit === "coproc"; });
+const bareMatch = (st, text, matches) => (st.unsure !== null || coprocOf(st)) && text.split(/[;&|(){}\n]+/u).some(t => matches(t.trim()));
 // (a redirection that may write a file: one opened to read and write, or any output but to `/dev/null` or onto, or
 // closing, another of the command's own outputs; `/dev/stdout` and `/dev/stderr` open again, for writing, whatever an
 // earlier redirection pointed that output at, a file among them)
@@ -1436,7 +1450,8 @@ function apiFormWhy(args, ctx) {
   if (call.why) return call.why;
   const m = call.routes.length === 1 ? /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]) : null;
   if (m === null || !ctx.owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
-  if ((call.method === null || call.method === "GET") && !call.fields.length) return heldWhy(call.routes[0], "a route");
+  const route = heldWhy(call.routes[0], "a route");
+  if (route !== null || ((call.method === null || call.method === "GET") && !call.fields.length)) return route;
   return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, ctx);
 }
 // (whether a call's method and fields are those of a kind an entry allows, each field but an array's element once)
@@ -3886,11 +3901,11 @@ function commitChecks(input) {
   const { away, folders } = placeOf(input, early, command);
   if (typeof command !== "string") return;
   const made = commitOf(command, away, startOf(input), early, folders), root = early;
-  // (in no repository, the class rule alone: what the guard after it cannot read stays refused)
-  if (root === null) return refuse(unreadText(command));
   if (made?.pushed) {
     return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`);
   }
+  // (in no repository, beside that, the class rule alone: what the guard after it cannot read stays refused)
+  if (root === null) return refuse(unreadText(command));
   if (made === null) return refuse(laterOf(root, null, command, input));
   // (the folders each commit runs in on its way: the shell's own, then each the command moves to; one that is not there,
   // or names a home or a variable the hook does not read, is in no repository)

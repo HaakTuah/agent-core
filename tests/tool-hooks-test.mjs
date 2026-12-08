@@ -2180,9 +2180,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api graphql -f query='query{viewer{login}}'", "gh api repos/o/r/issues/1/comments -F body=@body.md",
     "gh api \"repos/o/r/issues/$N\"", "gh api repos/o/r/rulesets/1", "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -f ref=main",
     "gh api repos/o/r/issues/1/comments -F body=@body.md -q .id", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x -q \"$Q\"",
-    "\"$NODE\" scripts/x.mjs"].filter(c => guardedPushOf(c, repo) !== null);
+    "\"$NODE\" scripts/x.mjs", "find . -name git -type d", "apt-get install git -y", "ls -la /usr/bin/git -d", "git log --author git -n 3",
+    "git --no-literal-pathspecs status", "grep -rn git --include=x.md .", "git --attr-source HEAD status", "git --shallow-file /dev/null log -1",
+    "grep GIT_DIR m.txt && git push -u origin claude/x"].filter(c => guardedPushOf(c, repo) !== null);
   ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
+  ok(!/with submodules/u.test(guardedPushOf("git -C /x push --no-recurse-submodules origin claude/x", repo) ?? ""), "a push whose option keeps its submodules unpushed is not refused for them");
   // (in no repository, where the hook's script is run as it stands, the class rule stands beside the guard, so a command
   // word the shell builds, or a text another program runs, is refused there too)
   const bare = fs.mkdtempSync(path.join(tmp, "bare-")), script = fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url));
@@ -2196,8 +2199,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git -C /x difftool -x 'git push origin HEAD:main'", "git -C /x -c core.editor='git push origin HEAD:main' commit", "git -C /x -c core.hooksPath=/tmp/h commit -m x",
     "git -C /x --config-env=core.sshCommand=E fetch", "git --exec-path=/tmp/x -C /x status", "GIT_EDITOR='git push origin HEAD:main' git -C /x commit",
     "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/h git -C /x commit -m x",
-    "git -C /x --shallow-file log push origin claude/x:main"].filter(c => hookAt(c).status !== 2);
-  const plain = ["gh api repos/o/r/pulls/1", "echo ok", "git -C /x status", "git -C /x log --oneline -3", "git --no-pager -C /x log -1", "git -C /x commit -m 'fix the push bug'", "cat git-remote-helpers.txt"].filter(c => hookAt(c).status !== 0);
+    "git -C /x --shallow-file log push origin claude/x:main", "git -C /x rebase --ex ./p.sh --root", "git -C /x rebase --exe=./p.sh --root",
+    "EDITOR=./p.sh git -C /x commit", "VISUAL=./p.sh git -C /x commit", "git -C /x fetch --upload-pack='git push origin HEAD:main; git-upload-pack' .",
+    "git -C /x fetch --upl=./p.sh .", "git clone -u ./p.sh /x /y", "git -C /x archive --remote=. --exec=./p.sh HEAD",
+    "sh -c 'g\"\"it -C /x pu\"\"sh -q origin HEAD:main'", "sh -c 'g\"\"it -C /x pu\"\"sh -q origin :agents-stop'"].filter(c => hookAt(c).status !== 2);
+  const plain = ["gh api repos/o/r/pulls/1", "echo ok", "git -C /x status", "git -C /x log --oneline -3", "git --no-pager -C /x log -1", "git -C /x commit -m 'fix the push bug'", "cat git-remote-helpers.txt",
+    "echo 'git push origin HEAD:main'", "grep -rn 'git push origin' tools", "printf '%s\\n' 'git push -u origin claude/x'", "find . -name git -type d",
+    "grep -rn git --include=x.md .", "git -C /x --attr-source HEAD status", "git -C /x --shallow-file /dev/null log -1"].filter(c => hookAt(c).status !== 0);
   ok(!loose.length && !plain.length, "in no repository, a push or a host call whose command word the shell builds, or in a text another program runs, a git step not git's own, given a setting or git's variables or that runs a text, a remote helper by git's word, or an allowed step that writes a file, is refused, and a plain read goes through", [...loose, ...plain].join(" | "));
   const own = hookAt("git -C /x push -u origin claude/x").stderr;
   ok(!own.includes("not git's own"), "in no repository, a push is refused for its own reason, not as a step not git's own", own);
@@ -2222,7 +2230,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`, `gh api repos/${O}/r/issues/1/comments -f body='~'`, `gh api repos/${O}/r/issues/1/comments -f body=a~b`, "git commit -qm x", "git commit -F body.md", "git commit -q -F - <<'EOF'\nfix it\nEOF", "git commit -m -F",
     "git push -u origin claude/x", "git push origin HEAD", "git push origin --delete claude/old", "git push --force-with-lease origin claude/old", "ls && git status",
     "git commit -qm x 2>&1", "git push origin claude/x 2>/dev/null", `gh api repos/${O}/r/issues/1/comments -f body=hi > /dev/null 2>&1`, `git commit -F - <<EOF\nfix it\nEOF`, "git commit -qm x >&2 2>&-",
-    "git commit -q -F - <<'EOF'\nfix \\\nit\nEOF", "git commit -qm x && git push origin claude/x",
+    "git commit -q -F - <<'EOF'\nfix \\\nit\nEOF", "git commit -qm x && git push origin claude/x", "git commit -qm 'Read coproc forms in the hook'",
+    `gh api repos/${O}/r/issues/1/comments -f body='a coproc is refused'`,
     `gh api repos/${O}/r/pulls/1/reviews -f event=COMMENT -f 'comments[][path]=a.md' -F 'comments[][line]=1' -f 'comments[][body]=x' -f 'comments[][path]=b.md' -F 'comments[][line]=2' -f 'comments[][body]=y'`].filter(c => at(c) !== null);
   ok(plain.length === 0, "each allowed kind in its plain form, and a command no entry matches, goes through", plain.map(c => `${c}: ${at(c)}`).join(" | "));
   const odd = [`gh api repos/${O}/r/issues/1/comments -f body=hi -H X:y`, `gh api repos/${O}/r/issues/1/comments -f body=hi -f state=closed`,
@@ -2243,7 +2252,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `git commit -qm x <>body.md && gh api repos/${O}/r/issues/1/comments -F body=@body.md`,
     `cp README.md body.md && gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "ln -sf README.md body.md; git commit -F body.md",
     `echo hi > body.md; gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git push ../elsewhere claude/x",
-    `git commit -qm x && gh api repos/${O}/r/issues/1`, `gh api repos/${O}/r/pulls/${fake}/comments`, "git push origin -o x claude/x",
+    `git commit -qm x && gh api repos/${O}/r/issues/1`, `gh api repos/${O}/r/pulls/${fake}/comments`, `gh api repos/${O}/${fake}/issues/1/comments -f body=hi`,
+    `gh api -X PATCH repos/${O}/${fake}/pulls/1 -f body=hi`,"git push origin -o x claude/x",
     "git push origin --push-option=x claude/x", "git commit -q -F - <<EOF\nfix \\\nit\nEOF", "git commit -q -F - <<-EOF\n\t$GH_TOKEN\nEOF",
     `git commit -qm x && gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git commit -F body.md",
     "cd sub && git push origin claude/x", `gh api repos/${O}/r/issues/1/comments -f body=~`, `gh api repos/${O}/r/issues/1/comments -f body=~/x`,
