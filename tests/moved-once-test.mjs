@@ -5,7 +5,7 @@
 //   node tests/moved-once-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { gitSync } from "../scripts/git-entry.mjs";
 import { kitIn } from "../scripts/steps-kit.mjs";
 import { project } from "../scripts/steps.mjs";
 import { writeMoved } from "../scripts/step-writers.mjs";
@@ -28,7 +28,7 @@ put("notes/lists.md", [
   "",
 ].join("\n"));
 put("scripts/read.ps1", "Get-Content core\\modules\\git.md, core\\modules\\inbox.md\n# see core\\modules\\work-flow.md.\n");
-execFileSync("git", ["add", "-A"], { cwd: dir });
+gitSync(["add", "-A"], { cwd: dir });
 const before = movedPaths(project(dir)) ?? "";
 ok(before.includes("`core/modules/git.md`") && before.includes("`scripts/read.ps1`"), "the step names an old path spelled with a backslash as it names one with a slash", before);
 writeMoved(project(dir), new Set());
@@ -41,6 +41,6 @@ ok(read("scripts/read.ps1") === "Get-Content core\\roles\\shared\\work-flow.md, 
 const after = movedPaths(project(dir)) ?? "";
 ok(!/core[/\\]modules[/\\]\w/u.test(after) && !after.includes("the folder, is gone"), "no old module path is left named after the write", after);
 put("notes/folder.md", "The files of `core/modules/` and of \"core/modules\" hold rules; `core/modules/*.md` is a glob.\n");
-execFileSync("git", ["add", "-A"], { cwd: dir });
+gitSync(["add", "-A"], { cwd: dir });
 ok(movedPaths(project(dir))?.includes("`core/modules`, the folder, is gone") && movedPaths(project(dir)).includes("`notes/folder.md`"), "the folder named alone, which no one path replaces, is named in the mend and left as it stands", movedPaths(project(dir)) ?? "");
 done("moved-once");
