@@ -37,6 +37,7 @@ import { everyInstall } from "./packages.mjs";
 import { started } from "./started.mjs";
 import { NOTES, asksLeft, fetchCore, followsOf, greenMain, hostSaid, inBare, jumped, newestRelease, past, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
 import { FOLDER } from "./sync-notes.mjs";
+import { writersGiven } from "./step-checks-modules.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -84,14 +85,15 @@ function ownCopy(text) {
 // How many people the host lets write, where the session that syncs passed it (`--writers <n>`, after or without the
 // SHA), as the arguments the steps take, else none: the steps then ask where they cannot place teams.md (#2265, point 2).
 export const writersAsked = (argv = process.argv) => {
-  const at = argv.indexOf("--writers"), n = at < 0 ? "" : argv[at + 1] ?? "";
-  return /^[1-9]\d{0,5}$/u.test(n) ? ["--writers", n] : [];
+  const n = writersGiven(argv);
+  return n === null ? [] : ["--writers", String(n)];
 };
 // The commit the copy moves to and the release it is, if one (" (release-N)", or ""): the SHA given, the pin the
 // manifest names for the first copy, or the newest of what the project follows; null, said, where there is nothing to
 // sync.
 function targetOf({ manifest, text, old, first, at }, tmp) {
-  const arg = process.argv[2]?.startsWith("--") ? undefined : process.argv[2];
+  const given = process.argv.slice(2), w = given.indexOf("--writers");
+  const arg = (w < 0 ? given : given.filter((_, i) => i !== w && i !== w + 1))[0];
   if (arg && !/^[0-9a-f]{40}$/.test(arg)) fail(ownMend`the commit given is no full SHA. Mend: give the core's commit as its 40 hex characters (git rev-parse <it>), or give none to take what the manifest follows`);
   const pin = arg ?? (first ? old : null);
   if (pin) return { pin, release: "" };
