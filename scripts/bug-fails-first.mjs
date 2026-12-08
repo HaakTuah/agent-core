@@ -24,7 +24,9 @@
 //            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its
 //            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each, until one
 //            fails; a test stopped at its limit counts as no failure, and a test file that is a link in HEAD is named
-//            and not run. BUGS, the line --bugs wrote, names the issues in what it says.
+//            and not run. Where the base's manifest names in its row *test system* a system other than the one this
+//            runs on (tool-hooks.mjs, testsElsewhere), none is run: it says the tests run in the project's CI there and
+//            passes (tasks/tests.md, "No rule or check asks a session for tests that cannot run where it runs"). BUGS, the line --bugs wrote, names the issues in what it says.
 // How a test file runs is read, never guessed (core-changes/rules.md, "What can be read is never asked or declared"):
 // from the test script of the package.json at the base's root, as mutation-tools.mjs's testRunner reads it for the
 // *mutation tool*, as it stood before the pull request. Where it names no runner or node itself, each file ending .js,
@@ -52,6 +54,8 @@ import { guard } from "./mend.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own } from "./own-mend.mjs";
+import { MANIFEST } from "./core-path.mjs";
+import { ranOn, testsElsewhere } from "./tool-hooks.mjs";
 guardProcess();
 
 // The seconds a test file may run on the base: past them it is stopped, and counts as no failure.
@@ -186,6 +190,9 @@ async function runEach(copy, wanted) {
 async function runAll(root) {
   const bugs = BUGS.test(String(process.env.BUGS ?? "")) ? `${process.env.BUGS}` : "the issue it closes";
   const base = baseOf(root);
+  // (where the base's manifest says the tests run on another system alone, none is run here, and it says where they run)
+  const elsewhere = base ? testsElsewhere(gitIn(root)("show", `${base}:${MANIFEST}`)) : null;
+  if (elsewhere) return console.log(`ok   no test file is run on its base here: ${ranOn(elsewhere)}, a bug's test seen to fail first there (tasks/tests.md, "No rule or check asks a session for tests that cannot run where it runs")`);
   const files = base ? testFiles(root, base, { kept: true }) : null;
   if (files === null) return console.log("ok   the test files it changes could not be read against a base, so none is run there");
   if (!files.length) return console.log("ok   it adds or changes no test file, so none is run on its base (the description check asks the line \"No test:\" in its place)");

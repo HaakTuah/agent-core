@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, unreadOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -728,6 +728,19 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   quick("| *quick check* | `exit 1` |\n");
   const kept = [1, 2, 3].map(n => { change(n + 10); return stop(true); });
   ok(kept[0].status === 2 && kept[1].status === 2 && kept[2].status === 0 && /kept going twice/.test(kept[2].stdout), "a third stop in a row the tool kept going goes through, saying why", kept.map(x => `${x.status} ${x.stdout}`).join(" / "));
+  // (main's row *test system* naming another system than this one: the quick check is not run, and where the tests run is
+  // said; naming this one, it runs as before: #2265, point 5)
+  const here = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform], away = here === "windows" ? "linux" : "windows";
+  quick(`| *quick check* | \`touch ELSEWHERE-RAN; exit 1\` |\n| *test system* | \`${away}\` |\n`);
+  change(20);
+  r = stop();
+  ok(r.status === 0 && /Not run here: the project's tests run on (Windows|Linux) alone, in its CI on that system/.test(r.stdout) && !fs.existsSync(path.join(dir, "ELSEWHERE-RAN")), "where main's manifest says the tests run on another system alone, the stop hook runs no quick check and says where they run", `${r.status} ${r.stdout} ${r.stderr}`);
+  if (here) {
+    quick(`| *quick check* | \`exit 1\` |\n| *test system* | ${here} |\n`);
+    change(21);
+    r = stop();
+    ok(r.status === 2, "where it names the system the hook runs on, the quick check runs as before", `${r.status} ${r.stdout} ${r.stderr}`);
+  }
 }
 
 // The limits on what a commit adds, as SECURITY.md's rule 5 names them: git's output past 64 MB is a diff the hook
@@ -1071,6 +1084,10 @@ ok(heldLine("LICENSE", `${C} 2026 Some Holder`, "core/") && heldLine("lib/core/N
 ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
   && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");
+ok(testsElsewhere("| *test system* | `windows` |\n", "linux") === "Windows" && testsElsewhere("| *test system* | MacOS |\n", "win32") === "macOS" && testsElsewhere("| *test system* | `linux` |\n", "darwin") === "Linux"
+  && testsElsewhere("| *test system* | `windows` |\n", "win32") === null && testsElsewhere("| *test system* | `constructor` |\n", "linux") === null && testsElsewhere("| *test system* | windows 11 |\n", "linux") === null
+  && testsElsewhere(null, "linux") === null && testsElsewhere("| *quick check* | `windows` |\n", "linux") === null,
+  "the system the tests run on alone is read from the row *test system*, one of three words, and named only where this runs on another");
 ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothing here", ["a b"]) === null && found(["-----BEGIN ", "RSA PRIVATE KEY-----"].join(""), []) === "a private key",
   "the terms read as the secret is; a key's published form found");
 

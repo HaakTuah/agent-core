@@ -57,7 +57,8 @@ each tool whose documentation gives the events, three hooks of `scripts/tool-hoo
 rule 3 protects, asking once whether the session may change it; before a commit, refusing a secret or a personal term
 (floor rules 1 and 11), and before every shell command and at a stop, naming once a commit not yet on `main` that holds
 one, on whatever path git was reached (#1861); and at a stop after an edit, running the *quick check* and keeping the session going while it
-fails. A safety hook (the first two) fails closed, the same call made again going through; a hook of quality fails open
+fails, save where the tests run on another system alone (`tasks/tests.md`, "No rule or check asks a session for tests
+that cannot run where it runs"). A safety hook (the first two) fails closed, the same call made again going through; a hook of quality fails open
 where the fault is the core's, saying why where the tool shows a hook's words (in Claude Code, its transcript view).
 Nothing changes it. It does not mean a hook decides who may change a protected file. Reason:
 what must happen every time belongs in a hook, not in an instruction a model may decide does not apply. Held by

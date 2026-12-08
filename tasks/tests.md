@@ -273,6 +273,18 @@ reads is the *shape check*'s config.
   reason. Reason: a test that finds nothing it needs and passes reads as a guard where none ran. Held, in part, by the
   shape check, which reads a string that opens `not run:` and the skip marks, not such a line built another way, and
   by the record.
+- **No rule or check asks a session for tests that cannot run where it runs** (#2265, point 5). By default what a rule
+  asks run of a project's tests (the *quick check*, the *other builders' checks*, the *major version checks*, a bug's
+  test on its base: `tasks/bugs.md`) runs where the session or check runs. The one condition that changes it: the
+  project's tests run on one system alone, which its manifest's row *test system* names, and the session or check runs
+  on another. The trigger is that row on the default branch: the session or check runs none of those tests, says they
+  run in the project's CI on that system, whose run on the pull request stands for its own, and passes on that; the
+  stop hook runs no quick check, the start hook names where they run in its place, and `scripts/bug-fails-first.mjs`
+  runs no test file on its base. It does not mean a test is left unrun where it can run, that a pull request merges
+  with that CI failed, nor that a project whose tests run anywhere writes the row. Reason: a session in the cloud cannot
+  run tests that run on Windows alone, and a rule that asked it to could only fail or be passed in silence. Held by
+  `tests/tool-hooks-test.mjs`, `tests/work-saved-test.mjs` and `tests/bug-fails-first-test.mjs`; for the *other
+  builders' checks* and the *major version checks*, which a session runs by hand, by nothing yet.
 - **A tree that passed is not run again.** By default, where a pull request's head was up to date with the default
   branch and its whole suite passed on that tree, the run on the default branch for the same tree runs no test again:
   whoever writes a job of tests that a pull request and a push both run gives its selection, on a push, `--passed` with

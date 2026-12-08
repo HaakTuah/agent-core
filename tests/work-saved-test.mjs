@@ -126,6 +126,18 @@ for (const [cell, named] of [["a \\| b | a third column", "a | b"], ["ends in a 
   r = hook("start", project);
   ok(r.stdout.includes(`run the quick check (${named}): `), `the cell ${JSON.stringify(cell)} is named ${JSON.stringify(named)}, its spaces trimmed`, r.stdout);
 }
+// (main's row *test system* naming another system than this one: the start says where the tests run and asks none run
+// here; naming this one, it asks the quick check as before: #2265, point 5)
+const here = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform], away = here === "windows" ? "linux" : "windows";
+for (const [system, elsewhere] of [[`\`${away}\``, true], ...(here ? [[here, false]] : [])]) {
+  fs.writeFileSync(path.join(project, "core-manifest.md"), `# Core manifest\n\n| *quick check* | \`npm run quick\` |\n| *test system* | ${system} |\n`);
+  git(project, "commit", "-q", "-am", "a test system");
+  git(project, "push", "-q", "origin", "main");
+  r = hook("start", project);
+  ok(elsewhere ? /^Not here: the project's tests run on (Windows|Linux) alone, in its CI on that system .*\(`npm run quick`\): run none of them here/m.test(r.stdout) && !/Before your first change/.test(r.stdout)
+    : /^Before your first change, run the quick check \(`npm run quick`\)/m.test(r.stdout) && !/Not here:/.test(r.stdout),
+    elsewhere ? "where main's manifest says the tests run on another system alone, the start names where they run and asks none here" : "where it names this system, the start asks the quick check as before", r.stdout);
+}
 fs.writeFileSync(path.join(project, "core-manifest.md"), "# Core manifest\n");
 git(project, "commit", "-q", "-am", "no row");
 git(project, "push", "-q", "origin", "main");

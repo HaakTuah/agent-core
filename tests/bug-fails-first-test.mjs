@@ -2,7 +2,8 @@
 // to happen before it is mended"; #1807): which issues it reads as bugs, how it reads what runs a test file, its verdict,
 // and runs of its --run step on a merge commit in a scratch repository: a test that fails on the base passes it, the
 // first such deciding, one that passes there fails it with its mend, and a file node does not run by itself, a link in
-// the pull request or a project whose tests another runner runs asks nothing; the copy's links taken away though it was
+// the pull request, a project whose tests another runner runs or one whose manifest says they run on another system
+// alone (#2265, point 5) asks nothing; the copy's links taken away though it was
 // never finished; and its --bugs step through a stand-in gh, writing the bugs to its output, and with them a feature's
 // issue whose "Done when" names a test written first as its proof (tasks/done-when.md; #1109), and a bug left unasked
 // where the change is of test files alone and its description holds the line "No test:" (#2205). Node's own modules and
@@ -106,6 +107,19 @@ ok(r.status === 0 && /not run here: test\/sum_test\.py/u.test(r.out) && /no test
 merged("no-test", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); });
 r = runIt();
 ok(r.status === 0 && /adds or changes no test file/u.test(r.out), "a change with no test runs nothing, the line \"No test:\" asked by the description check", r.out);
+
+// (where the base's manifest names in its row *test system* another system than this one, none is run and where the
+// tests run is said; where it names this one, they run as before: #2265, point 5)
+const here = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform], other = here === "windows" ? "linux" : "windows";
+const manifestWith = system => { git("checkout", "-q", "main"); put("core-manifest.md", `# Core manifest\n\n| *shape check* | \`checks/shape.json\` |\n${system ? `| *test system* | \`${system}\` |\n` : ""}`); git("add", "-A"); git("commit", "-q", "-m", `tests on ${system}`); };
+for (const system of [other, here].filter(Boolean)) {
+  manifestWith(system);
+  merged(`on-${system}`, () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); put("test/s.test.mjs", test("sum([1, 2]) !== 3")); });
+  r = runIt();
+  if (system === other) ok(r.status === 0 && /no test file is run on its base here: the project's tests run on (Windows|Linux) alone, in its CI on that system/u.test(r.out) && !/ on the base: /u.test(r.out), "where the base's manifest says the tests run on another system alone, none is run, it says where they run, and it passes", r.out);
+  else ok(r.status === 0 && /test\/s\.test\.mjs on the base: failed/u.test(r.out), "where it names the system this runs on, the tests run as before", r.out);
+}
+manifestWith(null);
 
 // (a workspace's own package, linked from node_modules as npm links one: the test imports the base's, never HEAD's)
 git("checkout", "-q", "main"); put(".gitignore", "node_modules\n"); put("package.json", JSON.stringify({ scripts: { test: "node --test" } }));

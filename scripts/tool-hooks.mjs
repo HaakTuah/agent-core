@@ -26,7 +26,9 @@
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
 //   work differs from the last the quick check passed on, the quick check runs, the command as main's manifest gives it in its row *quick
-//   check* (or, in the core, its AGENTS.md's slot), never the branch's; while it fails, the session is kept going, the
+//   check* (or, in the core, its AGENTS.md's slot), never the branch's, save where main's manifest's row *test system*
+//   names another system than this one: it says the tests run in the project's CI there and lets the reply end
+//   (testsElsewhere); while it fails, the session is kept going, the
 //   failure's last lines given; ending again with nothing changed since the check ran goes through, and so does a third
 //   stop in a row the tool says it kept going, so a failure the session cannot mend (one main has too) never traps it.
 //   What the check starts goes with it. It runs the project's code as the session's own commands do, through the same path, so
@@ -3451,6 +3453,22 @@ export function quickOf(manifest, agents) {
   return command && !/^\*|^the /u.test(command) ? command : null;
 }
 
+// The systems a project's tests may run on alone, as its manifest's row *test system* names each: Node's name for it
+// and the name said (tasks/tests.md, "No rule or check asks a session for tests that cannot run where it runs").
+export const SYSTEMS = { windows: ["win32", "Windows"], macos: ["darwin", "macOS"], linux: ["linux", "Linux"] };
+
+// The system, by the name said ("Windows"), that the project's tests run on alone, where the manifest's text
+// `manifest` names one in its row *test system* (`windows`, `macos` or `linux`, its backticks taken off) and this runs
+// on another (`platform`, Node's name for it); else null: no such row, a word none of those, or this system.
+export function testsElsewhere(manifest, platform = process.platform) {
+  const cell = (manifest ?? "").split("\n").map(cellsOf).find(c => c[0] === "*test system*")?.[1] ?? "";
+  const word = cell.replace(/^`(.*)`$/u, "$1").trim().toLowerCase();
+  return Object.hasOwn(SYSTEMS, word) && SYSTEMS[word][0] !== platform ? SYSTEMS[word][1] : null;
+}
+
+// What is said where they do: where those tests run, which stands for a run of them here.
+export const ranOn = name => `the project's tests run on ${name} alone, in its CI on that system (its manifest's row *test system*), whose run on the pull request stands for one here`;
+
 // What the session's work stands at: the commit, the changes to it and the files git does not track yet.
 function standing(root) {
   const head = git(root, ["rev-parse", "-q", "--verify", "HEAD"]).stdout ?? "";
@@ -3568,7 +3586,9 @@ async function stop(input) {
   // (kept going twice in a row already, by the tool's own word: the third stop goes through, so nothing traps a session)
   const kept = input.stop_hook_active === true ? Number(recordOf(dir, ids.streak)) || 0 : 0;
   if (kept >= 2) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails after the session was kept going twice, so the stop hook let the reply end."); }
-  const command = quickOf(mainFile(root, "core-manifest.md"), mainFile(root, "AGENTS.md"));
+  const manifest = mainFile(root, "core-manifest.md"), elsewhere = testsElsewhere(manifest);
+  if (elsewhere) return say(0, `Not run here: ${ranOn(elsewhere)}, so the stop hook let the reply end.`);
+  const command = quickOf(manifest, mainFile(root, "AGENTS.md"));
   if (command === null) return say(0, "Not run: main names no quick check (its manifest's row *quick check*), so the stop hook let the reply end.");
   answer(root, dir, ids, command, await runQuick(root, command), kept);
 }
