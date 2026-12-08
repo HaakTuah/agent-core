@@ -35,6 +35,11 @@
 //   stop in a row the tool says it kept going, so a failure the session cannot mend (one main has too) never traps it.
 //   What the check starts goes with it. It runs the project's code as the session's own commands do, through the same path, so
 //   on the machine where agents run side by side the wrappers put it in the test box (setup/server.md, point 7).
+// - message (before a call that sends another session a message; a hook of cost: #2323): a message whose text is past
+//   MESSAGE_BYTES is refused, every time, naming its size and saying to push the text to a branch and send the
+//   branch's name and paths (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a
+//   message"); the text is counted, never kept or quoted. It reads the calls of MESSAGE_FIELDS alone, and lets any
+//   other call, and an input it cannot read, go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
 // where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault or runs
@@ -51,6 +56,7 @@
 //   echo '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"AGENTS.md"}}' | node core/scripts/tool-hooks.mjs edit
 //   echo '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' | node core/scripts/tool-hooks.mjs commit
 //   echo '{"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false}' | node core/scripts/tool-hooks.mjs stop
+//   echo '{"session_id":"s1","tool_name":"SendMessage","tool_input":{"to":"a","message":"see the branch x"}}' | node core/scripts/tool-hooks.mjs message
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -3853,11 +3859,37 @@ function guarded(which, bytes) {
   askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
 
-const HOOKS = { edit, commit, stop };
+// The message hook (#2323): the calls of Claude Code that carry text to another session, by the tool's name, and the
+// fields of each that carry it: its own SendMessage, and the cloud's send_message and create_session (the new
+// session's first message, and what it adds to that session's prompt).
+export const MESSAGE_BYTES = 8 * 1024;
+export const MESSAGE_FIELDS = Object.freeze({
+  SendMessage: ["message"],
+  "mcp__claude-code-remote__send_message": ["message"],
+  "mcp__claude-code-remote__create_session": ["prompt", "append_system_prompt"],
+});
+// (the bytes of text a call carries to another session, a field's string as UTF-8 and any other value as its JSON; null
+// for a call of no tool MESSAGE_FIELDS names)
+export function messageBytes(input) {
+  const name = input?.tool_name, given = input?.tool_input;
+  if (typeof name !== "string" || !Object.hasOwn(MESSAGE_FIELDS, name)) return null;
+  if (given === null || typeof given !== "object") return 0;
+  return MESSAGE_FIELDS[name].reduce((n, f) => {
+    const v = Object.hasOwn(given, f) ? given[f] : undefined;
+    return v === undefined || v === null ? n : n + Buffer.byteLength(typeof v === "string" ? v : JSON.stringify(v) ?? "");
+  }, 0);
+}
+function message(input) {
+  const n = messageBytes(input);
+  if (n === null || n <= MESSAGE_BYTES) return;
+  say(2, `The core's message hook refused this message to another session: its text is ${(Math.ceil(n / 102.4) / 10).toFixed(1)} KB (${n} bytes), past the ${MESSAGE_BYTES / 1024} KB a message carries (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a message"). Push the text to a branch, then send the branch's name and the paths instead; where you cannot push, say so in a short message, and whoever started you sees to the repository.`);
+}
+
+const HOOKS = { edit, commit, stop, message };
 // (only where this file was started itself, as every hook's command starts it, by its own name: a script that imports
 // it, as bug-fails-first.mjs does, starts no hook, whatever its own arguments)
 const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? process.argv.slice(2).find(a => Object.hasOwn(HOOKS, a)) : undefined;
-if (which && which !== "stop" && !process.argv.includes("--within")) {
+if (which && Object.hasOwn(BUDGET, which) && !process.argv.includes("--within")) {
   try { guarded(which, inputBytes()); }
   catch { say(2, `The core's ${which} hook stopped on a fault of its own outside its work, where it can keep no mark, so it could not check this call and refuses it every time (floor rules 1, 3 and 11): check it yourself and say so to whoever started you, who reports the fault to the core`); }
 } else if (which) {
@@ -3867,7 +3899,7 @@ if (which && which !== "stop" && !process.argv.includes("--within")) {
   else if (bytes !== null && tooDeep(bytes)) why = "one nested past 200 deep";
   else try { input = JSON.parse(raw); } catch {}
   if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
-  else if (which === "stop") say(0, `Not run: the stop hook ${unread(why)}.`);
+  else if (!Object.hasOwn(BUDGET, which)) say(0, `Not run: the ${which} hook ${unread(why)}.`);
   else if (which === "commit" && raw.length > LONG_CALL && allowedHeadIn(raw, rootOf({}) ?? fromOf({}))) say(2, allowedFault(unread(why)));
   else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook ${unread(why)}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
 }

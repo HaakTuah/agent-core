@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -2171,6 +2171,31 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ok(/holds a personal term/u.test(numeric) && !numeric.includes(digits) && at(`gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=1`) === null,
       "a typed number that is a personal term is refused, never naming it, and another goes through", numeric);
   } finally { if (config === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = config; }
+}
+
+// The message hook (#2323), Claude Code's alone: a message to another session past MESSAGE_BYTES of text is refused,
+// every time, naming its size and the branch to push to, never quoting the text; at the bound, another tool's call and
+// an input it cannot read go on.
+{
+  const dir = project("message"), h = claude.PreToolUse[3];
+  const raw = text => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: text, encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const send = (tool_name, tool_input) => raw(JSON.stringify({ session_id: "message", cwd: dir, hook_event_name: "PreToolUse", tool_name, tool_input }));
+  const matcher = new RegExp(`^(?:${h.matcher})$`);
+  ok(["SendMessage", "mcp__claude-code-remote__send_message", "mcp__claude-code-remote__create_session"].every(n => matcher.test(n)) && !matcher.test("Bash") && !matcher.test("Edit"),
+    "the message hook's matcher matches each call that sends another session text, and no other", h.matcher);
+  const marker = "QZXV", text = n => `${marker}${"a".repeat(n - marker.length)}`;
+  const at = send("SendMessage", { to: "a", message: text(MESSAGE_BYTES) }), past = [1, 2].map(() => send("SendMessage", { to: "a", message: text(MESSAGE_BYTES + 1) }));
+  ok(MESSAGE_BYTES === 8192 && at.status === 0 && past.every(r => r.status === 2 && /8\.1 KB \(8193 bytes\)/.test(r.stderr) && /Push the text to a branch/.test(r.stderr) && !r.stderr.includes(marker) && !r.stdout.includes(marker)),
+    "a message of 8 KB goes on; one a byte past it is refused every time, naming its size and the branch, never quoting it", [at, ...past].map(r => `${r.status} ${r.stderr}`).join(" / "));
+  // (bytes, not characters: 2731 three-byte characters are 8193 bytes)
+  const wide = send("mcp__claude-code-remote__send_message", { session_id: "x", message: "€".repeat(2731) });
+  ok(wide.status === 2 && /8193 bytes/.test(wide.stderr), "the text is counted in bytes, so many-byte characters count for each", `${wide.status} ${wide.stderr}`);
+  // (a new session's prompt and the text added to its system prompt count together)
+  const half = "a".repeat(MESSAGE_BYTES / 2), started = [send("mcp__claude-code-remote__create_session", { prompt: half, append_system_prompt: half }), send("mcp__claude-code-remote__create_session", { prompt: half, append_system_prompt: `${half}a` })];
+  ok(started[0].status === 0 && started[1].status === 2 && /8193 bytes/.test(started[1].stderr), "a new session's prompt and added system prompt are counted together", started.map(r => `${r.status} ${r.stderr}`).join(" / "));
+  const other = send("Bash", { command: `echo ${"a".repeat(MESSAGE_BYTES * 2)}` }), unread = raw("not json");
+  ok(other.status === 0 && unread.status === 0 && /Not run: the message hook could not read what the tool passed it/.test(unread.stdout) && messageBytes({ tool_name: "SendMessage", tool_input: { message: 5 } }) === 1,
+    "any other call goes on, and so does an input the hook cannot read, saying it did not run", `${other.status} ${other.stderr} / ${unread.status} ${unread.stdout}`);
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.
