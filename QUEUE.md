@@ -19,6 +19,7 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | --- | --- | --- |
 | #2259 | rule builder | |
 | #2043, its note's row "Stop paying for finished reviews" | rule builder on Opus at high | |
+| #2262 | rule builder | #2259 |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
