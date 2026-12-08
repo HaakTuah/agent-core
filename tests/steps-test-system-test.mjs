@@ -42,9 +42,10 @@ const notAsked = [
   ["one of Windows beside one of any system", "<TargetFrameworks>net8.0;net8.0-windows</TargetFrameworks>"],
   ["a property", "<TargetFramework>$(AppFramework)</TargetFramework>"],
   ["Windows in a comment alone", "<!-- <TargetFramework>net8.0-windows</TargetFramework> --><TargetFramework>net8.0</TargetFramework>"],
+  ["Windows in a comment never closed", "<!-- <TargetFramework>net8.0-windows</TargetFramework>"],
   ["a project that is no test project", "<TargetFramework>net8.0-windows</TargetFramework>", "<PackageReference Include=\"Newtonsoft.Json\" Version=\"13.0.3\" />"],
 ].filter(([, props, refs]) => fromBuild(props, refs) !== null).map(([what]) => what);
-ok(!notAsked.length, "a test project of any system, of a Windows framework beside one of any system, of a property, with Windows in a comment alone, and a project that is no test project, read done", notAsked.join("; "));
+ok(!notAsked.length, "a test project of any system, of a Windows framework beside one of any system, of a property, with Windows in a comment alone or in one never closed, and a project that is no test project, read done", notAsked.join("; "));
 put("tests/Directory.Build.props", "<Project>\n  <PropertyGroup>\n    <TargetFramework>net8.0-windows</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
 const fromProps = fromBuild("<Nullable>enable</Nullable>");
 drop("tests/Directory.Build.props");

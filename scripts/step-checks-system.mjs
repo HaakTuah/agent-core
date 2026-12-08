@@ -43,8 +43,8 @@ function jobsSay(p) {
   return out;
 }
 
-// A build file's text, its comments taken out.
-const plain = text => (text ?? "").replace(/<!--[\s\S]*?-->/gu, "");
+// A build file's text, its comments taken out, and all after a comment that is never closed (XML's comments do not nest).
+const plain = text => (text ?? "").split("<!--").map((part, i) => (i === 0 ? part : part.includes("-->") ? part.slice(part.indexOf("-->") + 3) : "")).join("");
 
 // Whether a .NET project file builds tests: the test platform or a test framework referenced, or marked so.
 const isTests = text => /<PackageReference\b[^>]*\bInclude\s*=\s*"(Microsoft\.NET\.Test\.Sdk|xunit(\.v3)?|NUnit|MSTest(\.TestFramework)?|TUnit)"/iu.test(text)
