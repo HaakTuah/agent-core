@@ -88,6 +88,7 @@
     "tests/strength-test.mjs": "rest",
     "tests/strength-report-test.mjs": "rest",
     "tests/strength-verdict-test.mjs": "rest",
+    "tests/git-path-test.mjs": "rest",
     "tests/mutation-tools-test.mjs": "rest",
     "tests/lint-test.mjs": "rest",
     "tests/unused-test.mjs": "rest",

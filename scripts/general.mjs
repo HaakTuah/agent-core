@@ -31,6 +31,7 @@ import { real, regular } from "./reading.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { gitPath } from "./git-path.mjs";
 import { own } from "./own-mend.mjs";
 guardProcess();
 
@@ -77,7 +78,7 @@ function addedLines(where) {
     }
     const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
     if (hunk) { minus = hunk[1] === undefined ? 1 : Number(hunk[1]); line = Number(hunk[2]); plus = hunk[3] === undefined ? 1 : Number(hunk[3]); continue; }
-    if (l.startsWith("+++ ")) file = l.slice(4).replace(/\t$/, "").replace(/^"?b\//, "").replace(/"$/, "");
+    if (l.startsWith("+++ ")) file = gitPath(l.slice(4)).replace(/^b\//, "");
   }
   return added.filter(a => { if (!removed.get(a.text)) return true; removed.set(a.text, removed.get(a.text) - 1); return false; });
 }

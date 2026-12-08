@@ -144,6 +144,15 @@ try {
   try { spaced = changedLines("HEAD", ["src/a b.js"]); } finally { process.chdir(here); }
   ok(spaced.has("src/a b.js") && !spaced.has("src/a b.js\t"), "a changed file whose name holds a space is read by its name", JSON.stringify([...spaced.keys()]));
   sh("rm", "-q", "-f", "--cached", "src/a b.js"); fs.rmSync(path.join(dir, "src/a b.js"));
+  // (a line added whose text starts with "++ " shows in the diff as "+++ ...", and is no header; a hunk after it still
+  // belongs to its own file; #2305)
+  write("src/m.js", "a1\na2\na3\na4\na5\na6\na7\n"); sh("add", "src/m.js"); sh("commit", "-qm", "m");
+  write("src/m.js", "++ /dev/null\na2\na3\na4\n++ b/src/other.js\na6\nchanged\n"); sh("add", "src/m.js");
+  process.chdir(dir);
+  let forged;
+  try { forged = changedLines("HEAD", ["src/m.js"]); } finally { process.chdir(here); }
+  ok(same([...forged.keys()], ["src/m.js"]) && same([...forged.get("src/m.js")], [1, 5, 7]), "a line added that starts with \"++ \" is read as a line, never as a file's header: the hunks after it keep their file", JSON.stringify([...forged].map(([f, s]) => [f, [...s]])));
+  sh("reset", "-q", "--hard", "HEAD~1");
   // (a name git quotes in the header: a double quote, a backslash, a tab; #2285)
   // (the files are made where the system allows such names; Windows forbids a quote, a backslash and a tab in one, so
   // there the header's text, as git writes it, is read directly)

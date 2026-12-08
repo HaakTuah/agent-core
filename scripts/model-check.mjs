@@ -19,6 +19,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { gitSync } from "./git-entry.mjs";
+import { gitPath } from "./git-path.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { CORE_ROOT, coreText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
@@ -197,11 +198,11 @@ export function addedOf(diff) {
       else if (l.startsWith("-") && minus) { removed.set(l.slice(1), (removed.get(l.slice(1)) ?? 0) + 1); minus--; }
       continue;
     }
-    const binary = /^Binary files .* and "?b\/(.+?)"? differ$/u.exec(l);
-    if (binary) { added.push({ file: binary[1], line: 0, binary: true }); continue; }
+    const binary = /^Binary files .* and ("?b\/.+?"?) differ$/u.exec(l);
+    if (binary) { added.push({ file: gitPath(binary[1]).replace(/^b\//u, ""), line: 0, binary: true }); continue; }
     const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(l);
     if (hunk) { minus = hunk[1] === undefined ? 1 : Number(hunk[1]); line = Number(hunk[2]); plus = hunk[3] === undefined ? 1 : Number(hunk[3]); continue; }
-    if (l.startsWith("+++ ")) file = l.slice(4).replace(/\t$/u, "").replace(/^"?b\//u, "").replace(/"$/u, "");
+    if (l.startsWith("+++ ")) file = gitPath(l.slice(4)).replace(/^b\//u, "");
   }
   return added.filter(a => { if (a.binary || !a.text.trim() || !removed.get(a.text)) return true; removed.set(a.text, removed.get(a.text) - 1); return false; });
 }
