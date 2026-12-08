@@ -1,0 +1,365 @@
+From e82af3f9581cb2b383a7c47d52cc4e2bd605fbc3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 02:47:39 +0000
+Subject: [PATCH] Split the one process's check and key merge out of
+ converge-test.mjs (#1283)
+
+tests/converge-test.mjs stood at 24,853 bytes, past the split mark of 20,480.
+"Size asks; a reader who reads less answers" (tasks/cleaning.md) found two
+ways a reader reads less, so the file is split along both:
+
+- tests/converge-check-test.mjs: the --check run on a pull request
+  (check, judged, atBase in scripts/converge.mjs, and CONVERGE_BASE as the
+  copies part of checks.mjs runs it). Whoever changes the check reads 6 KB
+  in place of 25 KB.
+- tests/converge-merge-test.mjs: the key merge of the checks' configs
+  (merged, with requiredOf of scripts/schemas.mjs; #1095, point 5). It
+  already had its own scratch project. Whoever changes the merge reads
+  2.7 KB.
+- tests/converge-test.mjs keeps the writing (plan, kits, core-owned's
+  parts and stubs, values held to their form, the kind, paths outside the
+  project): 19,183 bytes. Its reader no longer reads the other two.
+
+No reader needs another part every time: the check reads a pull request's
+diff, the merge reads configs, and the writing reads neither. The kind
+cases stay with the writing, because they test its refusal to write.
+
+Behaviour is unchanged. The 40 assertions moved word for word (30 + 7 + 3),
+and the check file adds one that the kit wrote its project. Its first case
+now runs on a new kit project, not on the one the writing's cases had left.
+The final reset and checkout went: they only tidied up before the cases
+that came next. Its "past" line in .github/sizes.json is removed, since the
+file is under the mark.
+
+Also updated: tests/parts.json (both files in part "converge"), the
+shape baseline (the check file's process import, with its reason under
+"grown", as earlier splits did), the rule's holders entry and its "Held
+by" line in hidden/core-changes/projects.md (meaning unchanged), and
+copy-left-out-test.mjs's NO_PAIR, which names where the check's fault is
+staged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ .github/shape-baseline.json                   |  2 +
+ .github/sizes.json                            |  1 -
+ hidden/core-changes/projects.md               |  3 +-
+ ...cts-md--one-process-takes-the-core-in.json |  2 +
+ tests/converge-check-test.mjs                 | 72 +++++++++++++++++++
+ tests/converge-merge-test.mjs                 | 39 ++++++++++
+ tests/converge-test.mjs                       | 71 ++----------------
+ tests/copy-left-out-test.mjs                  |  2 +-
+ tests/parts.json                              |  2 +
+ 9 files changed, 126 insertions(+), 68 deletions(-)
+ create mode 100644 tests/converge-check-test.mjs
+ create mode 100644 tests/converge-merge-test.mjs
+
+diff --git a/.github/shape-baseline.json b/.github/shape-baseline.json
+index 0e6c0bef..1425ff8e 100644
+--- a/.github/shape-baseline.json
++++ b/.github/shape-baseline.json
+@@ -83,6 +83,7 @@
+     "process: tests/copies-tests-test.mjs -> node:child_process": "The part reads a pull request's files from git against its base (#460, point 3): what a scratch project commits and what its work tree holds are git's, and the check is run as its job runs it, its exit code and what it prints with its mend being what the cases guard.",
+     "process: tests/host-test.mjs -> node:child_process": "The steps read a project through git's list of its files (own-files.mjs; #1092), so each case's scratch project is a git repository, which only git writes; nothing else is started, the host being a stand-in called in the test itself.",
+     "process: tests/twice-test.mjs -> node:child_process": "What it guards is read from git (#1087): an earlier copy's files and the paths the core renamed between two commits come from a scratch core's history, which only git writes; one case runs the script as the sync runs it, for what it prints from a project's root.",
++    "process: tests/converge-check-test.mjs -> node:child_process": "Split from tests/converge-test.mjs, which starts the process too (#1283): the check is run as a project's job runs it, against bases git reads in a scratch project the starter kit writes and git commits, and once with its base in CONVERGE_BASE, as the copies part of checks.mjs runs it, its exit code and what it prints with its mend being what the cases guard.",
+     "process: tests/converge-test.mjs -> node:child_process": "The one process is run as a project runs it (#1083): from a scratch project's root, which the starter kit writes and git commits, its exit code, what it prints with its mend and what it wrote are what the cases guard, and the check reads the paths a pull request changed from git against its base.",
+     "process: tests/own-description-test.mjs -> node:child_process": "The description check's own shell (#809) is run as GitHub runs it, in bash on a scratch pull request whose merge commit git writes, since it reads the changed paths with git diff against HEAD^1: the step's exit code and what it prints on a draft and a ready pull request are what the cases guard.",
+     "process: tests/offline-test.mjs -> node:child_process": "The step's shell with the network cut off (#770) is a bash script: it is run as a step's shell is, with stand-ins for sudo, unshare, setpriv and ip, and its exit code, what it prints and whether the step's script ran are what the cases guard.",
+@@ -243,6 +244,7 @@
+     "process: tests/code-shape-test.mjs -> node:child_process": true,
+     "process: tests/comment-only-run-test.mjs -> node:child_process": true,
+     "process: tests/comment-only-test.mjs -> node:child_process": true,
++    "process: tests/converge-check-test.mjs -> node:child_process": true,
+     "process: tests/converge-test.mjs -> node:child_process": true,
+     "process: tests/copies-tests-test.mjs -> node:child_process": true,
+     "process: tests/copies-tools-test.mjs -> node:child_process": true,
+diff --git a/.github/sizes.json b/.github/sizes.json
+index 17c6c217..c0ad1f54 100644
+--- a/.github/sizes.json
++++ b/.github/sizes.json
+@@ -26,7 +26,6 @@
+     "tests/nuget-gate-test.mjs": { "mark": 21798, "why": "the question of a split is asked in #1326" },
+     "tests/steps-write-test.mjs": { "mark": 27675, "why": "the question of a split is asked in #1253" },
+     "tests/stryker-test.mjs": { "mark": 24074, "why": "One script's tests, read by their headings (---- … ----) and found by searching; the runs with Stryker itself share the scratch repository the cases beside them build, so a split would have a reader open two files where one does now" },
+-    "tests/converge-test.mjs": { "mark": 22202, "why": "the question of a split is asked in #1283" },
+     "scripts/job-holds.mjs": { "mark": 24745, "why": "a split by meaning, the reading of what a job holds apart from the rules that keep a project's code from it, goes in a pull request of its own, asked in #2034" },
+     "scripts/types.mjs": { "mark": 26321, "why": "a split by meaning, Python's part of the check apart from what both languages share, goes in a pull request of its own, asked in #2079" },
+     "tests/types-test.mjs": { "mark": 46349, "why": "a split by meaning, the tests of Pyright and of the checkers' wrapper apart from the rest, goes in a pull request of its own, asked in #2079" },
+diff --git a/hidden/core-changes/projects.md b/hidden/core-changes/projects.md
+index 3acd2bb5..355d1b95 100644
+--- a/hidden/core-changes/projects.md
++++ b/hidden/core-changes/projects.md
+@@ -49,7 +49,8 @@
+   reads nothing (an empty list, mapping or text, false or null) and whose absence fails no check (a missing "ships" does), which the
+   steps' writers add after the sync with every value of the project's kept (#1095, point 5). Reason: a release asked 63 things of each project, 19 of them workflow changes each with two security
+   reviews, built by hand from the notes, and a project of another owner held 25 differences from what the kit writes
+-  for a new one. Held by `tests/converge-test.mjs` and `tests/pure-sync-test.mjs` (a render that differs, a word outside
++  for a new one. Held by `tests/converge-test.mjs` (its check's cases and its key merge's in
++  `tests/converge-check-test.mjs` and `tests/converge-merge-test.mjs`) and `tests/pure-sync-test.mjs` (a render that differs, a word outside
+   the core's part changed, a value out of its form, a deletion the one job does not cover, each refused), by `tests/upgrade-test.mjs`, which takes
+   projects of the last two releases through the process and finds the core's files and parts as the kit writes them in
+   a new repository set up as the project is, and by the copies part's check of
+diff --git a/scripts/holders/core-changes-projects-md--one-process-takes-the-core-in.json b/scripts/holders/core-changes-projects-md--one-process-takes-the-core-in.json
+index d14fbc6b..43e2d6da 100644
+--- a/scripts/holders/core-changes-projects-md--one-process-takes-the-core-in.json
++++ b/scripts/holders/core-changes-projects-md--one-process-takes-the-core-in.json
+@@ -2,6 +2,8 @@
+   "rule": "core-changes/projects.md: One process takes the core in",
+   "holder": [
+     "check: tests/converge-test.mjs",
++    "check: tests/converge-check-test.mjs",
++    "check: tests/converge-merge-test.mjs",
+     "check: tests/pure-sync-test.mjs, in part",
+     "check: tests/upgrade-test.mjs, in part",
+     "check: scripts/converge.mjs, in part",
+diff --git a/tests/converge-check-test.mjs b/tests/converge-check-test.mjs
+new file mode 100644
+index 00000000..a890830f
+--- /dev/null
++++ b/tests/converge-check-test.mjs
+@@ -0,0 +1,72 @@
++// Tests of the check of the one process that takes the core into a repository (scripts/converge.mjs, --check; #1083),
++// split from tests/converge-test.mjs (#1283), whose cases the writing's reader reads: run as a project's job runs it,
++// in a project the starter kit writes from a scratch copy of the core, it fails a pull request that makes a file or
++// part the core marks other than the core writes it, a skill of the kit's in any tool's folder among them, with its
++// mend; passes one that changes only what is the project's, or a marked file in its line ends alone; reports, and
++// passes, one whose base already held the part or the file otherwise; and with no base, as on a push to main, reads
++// nothing. Git and Node's own modules.
++//
++//   node tests/converge-check-test.mjs
++import { spawnSync } from "node:child_process";
++import fs from "node:fs";
++import path from "node:path";
++import { mended } from "../scripts/mend.mjs";
++import { scratch, projectOf, tally } from "../scripts/scratch-core.mjs";
++
++const { ok, done } = tally();
++const { tmp, env, git, project } = scratch("converge-check-test-");
++const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
++const write = (dir, f, t) => fs.writeFileSync(path.join(dir, f), t);
++const converge = (dir, ...args) => { const r = spawnSync(process.execPath, ["core/scripts/converge.mjs", ...args], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
++const commit = (dir, m) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", m); };
++
++try {
++  const p = project("a-check-project", "--owner", "the-owner", "--npm", ".");
++  ok(p.status === 0, "the starter kit writes a new project", p.out);
++  commit(p.dir, "the kit");
++
++  // ---- the check, on a pull request ----
++  git(p.dir, "branch", "-f", "base");
++  const check = () => converge(p.dir, "--check", "--base", "base");
++  write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace("## Commands", "## Commands, worded again"));
++  commit(p.dir, "outside the part");
++  const outside = check();
++  ok(outside.status === 0, "the check passes a pull request that changes only what is the project's", outside.out);
++  write(p.dir, ".github/workflows/core.yml", read(p.dir, ".github/workflows/core.yml").replace(/\n/g, "\r\n"));
++  commit(p.dir, "line ends alone");
++  const ends = check();
++  ok(ends.status === 0, "  and one that changes a file the core marks in its line ends alone (CRLF, as a checkout on Windows holds it)", ends.out);
++  git(p.dir, "branch", "-f", "base"); // (the base now holds core.yml with CRLF line ends: a change past them is still the pull request's)
++  write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace("@core/roles/builder.md\n", ""));
++  write(p.dir, ".github/workflows/core.yml", `${read(p.dir, ".github/workflows/core.yml")}# more\n`);
++  commit(p.dir, "inside the part, and a marked workflow");
++  const inside = check();
++  ok(inside.status === 1 && /FAIL AGENTS\.md: the core's part of it/.test(inside.out) && /FAIL \.github\/workflows\/core\.yml: the core's file/.test(inside.out) && mended(inside.out, { from: projectOf() }),
++    "  and fails one that makes a file or part the core marks other than the core writes it, with its mend", inside.out);
++  // (main's part, or a marked file, already stale: a pull request that leaves the part as it was, or does not bring the
++  // file back, is not failed for what stood before it; it is reported with the mend)
++  git(p.dir, "branch", "-f", "stale");
++  write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace("## Commands, worded again", "## Commands, worded a third time"));
++  write(p.dir, ".github/workflows/core.yml", `${read(p.dir, ".github/workflows/core.yml")}# and more\n`);
++  commit(p.dir, "outside the stale part, and the stale workflow again");
++  const stood = converge(p.dir, "--check", "--base", "stale");
++  ok(stood.status === 0 && /AGENTS\.md: the core's part of it stood otherwise[^\n]*reported, not failed\. Mend/.test(stood.out) && /\.github\/workflows\/core\.yml: the core's file stood otherwise/.test(stood.out),
++    "  and passes, reporting it, one whose base already held the part or the file otherwise, where the part is left as it was", stood.out);
++  git(p.dir, "reset", "-q", "--hard", "stale");
++  const env2 = spawnSync(process.execPath, ["core/scripts/converge.mjs"], { cwd: p.dir, env: { ...env, CONVERGE_BASE: "base" }, encoding: "utf8" });
++  ok(env2.status === 1, "  as the copies part of checks.mjs runs it, its base in CONVERGE_BASE", `${env2.stdout}${env2.stderr}`);
++  const noBase = spawnSync(process.execPath, ["core/scripts/converge.mjs"], { cwd: p.dir, env: { ...env, CONVERGE_BASE: "" }, encoding: "utf8" });
++  ok(noBase.status === 0 && noBase.stdout.includes("on a pull request alone"), "  with no base (a push to main), it reads nothing and fails nothing", noBase.stdout);
++  // (a skill of the kit's is held whatever it holds, its mark kept or taken out, in every tool's folder: #1116)
++  git(p.dir, "branch", "-f", "skills");
++  const skill = folder => `${folder}/skills/core-tasks-reviews/SKILL.md`;
++  write(p.dir, skill(".agents"), read(p.dir, skill(".agents")).replace(/Read `core\/tasks\/reviews\.md` whole[^\n]*/u, "Other words."));
++  write(p.dir, skill(".kiro"), "---\nname: core-tasks-reviews\ndescription: \"Other words.\"\n---\nOther words.\n");
++  commit(p.dir, "a skill's body, and one with no mark");
++  const skills = converge(p.dir, "--check", "--base", "skills");
++  ok(skills.status === 1 && [".agents", ".kiro"].every(f => skills.out.includes(`FAIL ${skill(f)}: the core's file`)) && /name the file in core-manifest\.md's "Differences"/u.test(skills.out) && !/take out its first line[^\n]*\n?[^\n]*skills/u.test(skills.out),
++    "  and fails a skill of the kit's changed in any tool's folder, its mark kept or not, its mend naming \"Differences\"", skills.out);
++} finally {
++  fs.rmSync(tmp, { recursive: true, force: true });
++}
++done("the one process's check");
+diff --git a/tests/converge-merge-test.mjs b/tests/converge-merge-test.mjs
+new file mode 100644
+index 00000000..d60108f0
+--- /dev/null
++++ b/tests/converge-merge-test.mjs
+@@ -0,0 +1,39 @@
++// Tests of the key merge of the one process that takes the core into a repository (scripts/converge.mjs's `merged`;
++// #1095, point 5), split from tests/converge-test.mjs (#1283), whose cases the writing's reader reads: in a project the
++// starter kit writes from a scratch copy of the core, a key whose absence its check fails is never added, a path two
++// checks' configs name is merged by neither, the report saying why once, and the keys a check asks are read from its
++// schema (scripts/schemas.mjs). Git and Node's own modules.
++//
++//   node tests/converge-merge-test.mjs
++import fs from "node:fs";
++import path from "node:path";
++import { merged } from "../scripts/converge.mjs";
++import { requiredOf } from "../scripts/schemas.mjs";
++import { scratch, tally } from "../scripts/scratch-core.mjs";
++
++const { ok, done } = tally();
++const { tmp, git, project } = scratch("converge-merge-test-");
++const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
++const write = (dir, f, t) => fs.writeFileSync(path.join(dir, f), t);
++const commit = (dir, m) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", m); };
++
++try {
++  // ---- the key merge (`merged`; #1095, point 5): a key whose absence its check fails is never added, and a path two
++  // checks' configs name is merged by neither ----
++  const m = project("a-merge-project", "--owner", "the-owner", "--npm", "."), lic = JSON.parse(read(m.dir, "checks/licences.json"));
++  write(m.dir, "checks/licences-audit.json", "{}\n");
++  commit(m.dir, "an audit with no entries");
++  ok(!merged(m.dir, new Set()).some(r => r.wrote) && read(m.dir, "checks/licences-audit.json") === "{}\n", "the key merge never adds the audit's \"entries\", whose absence its check fails");
++  delete lic.ships;
++  delete lic.scan.served;
++  write(m.dir, "checks/licences.json", JSON.stringify({ ...lic, audit: "checks/licences.json" }));
++  commit(m.dir, "the licences file named as its own audit");
++  const both = merged(m.dir, new Set());
++  ok(!both.some(r => r.wrote) && both.filter(r => r.why?.includes("`checks/licences.json` is named as the config of two checks")).length === 1 && !("ships" in JSON.parse(read(m.dir, "checks/licences.json"))),
++    "  and a file named as the licence config and its audit is left as it is, the report saying why once", JSON.stringify(both));
++  const asks = requiredOf("licences");
++  ok(asks.required.includes("ships") && asks.required.includes("audit") && asks.keys.scan.required.includes("served"), "  the keys a check asks are read from its schema, at each depth and from its dependencies", JSON.stringify(asks));
++} finally {
++  fs.rmSync(tmp, { recursive: true, force: true });
++}
++done("the key merge");
+diff --git a/tests/converge-test.mjs b/tests/converge-test.mjs
+index 2d675d49..dd103ed6 100644
+--- a/tests/converge-test.mjs
++++ b/tests/converge-test.mjs
+@@ -6,21 +6,21 @@
+ // names and a rule file's own lines in a run of imports that holds one are never written over;
+ // a value out of its form writes nothing and says the mend; the kind is read from the host (whether the repository is
+ // private: from GitHub's event in a job, from gh, or GitHub's API with no sign-in, in a session: host-private-test.mjs),
+-// never from the workflows that stand, and with no answer the process writes nothing and says the mend; and the check fails a pull request that makes a file or
+-// part the core marks other than the core writes it, with its mend, and passes one that changes only what is the
+-// project's. Git and Node's own modules.
++// never from the workflows that stand, and with no answer the process writes nothing and says the mend; and a file the
++// manifest places outside the project is never written. The process's check on a pull request has its cases in
++// converge-check-test.mjs, and its key merge of the checks' configs in converge-merge-test.mjs, each read alone (#1283).
++// Git and Node's own modules.
+ //
+ //   node tests/converge-test.mjs
+ import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { BEGIN, END, converged, partIn, stubOf } from "../scripts/core-owned.mjs";
+-import { kits, merged, plan } from "../scripts/converge.mjs";
++import { kits, plan } from "../scripts/converge.mjs";
+ import { kind } from "../scripts/fresh.mjs";
+ import { privateOf } from "../scripts/host-private.mjs";
+ import { mended } from "../scripts/mend.mjs";
+-import { requiredOf } from "../scripts/schemas.mjs";
+-import { scratch, projectOf } from "../scripts/scratch-core.mjs";
++import { scratch } from "../scripts/scratch-core.mjs";
+ import { project as held } from "../scripts/steps.mjs";
+ 
+ let failed = 0, count = 0;
+@@ -178,65 +178,6 @@ try {
+   const escaped = converge(p.dir, "--write");
+   ok(read(p.dir, "core-manifest.md").includes("../escaped-shape.json") && !fs.existsSync(path.join(p.dir, "..", "escaped-shape.json")) && escaped.status === 1 && /FAIL \.\.\/escaped-shape\.json, where core-manifest\.md places a file the kit writes, lies outside the project/.test(escaped.out) && mended(escaped.out),
+     "a file the manifest places outside the project is never written: the process writes nothing and says the mend", escaped.out);
+-  git(p.dir, "checkout", "-q", "--", ".");
+-
+-  // ---- the check, on a pull request ----
+-  git(p.dir, "branch", "-f", "base");
+-  const check = () => converge(p.dir, "--check", "--base", "base");
+-  write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace("## Commands", "## Commands, worded again"));
+-  commit(p.dir, "outside the part");
+-  const outside = check();
+-  ok(outside.status === 0, "the check passes a pull request that changes only what is the project's", outside.out);
+-  write(p.dir, ".github/workflows/core.yml", read(p.dir, ".github/workflows/core.yml").replace(/\n/g, "\r\n"));
+-  commit(p.dir, "line ends alone");
+-  const ends = check();
+-  ok(ends.status === 0, "  and one that changes a file the core marks in its line ends alone (CRLF, as a checkout on Windows holds it)", ends.out);
+-  git(p.dir, "branch", "-f", "base"); // (the base now holds core.yml with CRLF line ends: a change past them is still the pull request's)
+-  write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace("@core/roles/builder.md\n", ""));
+-  write(p.dir, ".github/workflows/core.yml", `${read(p.dir, ".github/workflows/core.yml")}# more\n`);
+-  commit(p.dir, "inside the part, and a marked workflow");
+-  const inside = check();
+-  ok(inside.status === 1 && /FAIL AGENTS\.md: the core's part of it/.test(inside.out) && /FAIL \.github\/workflows\/core\.yml: the core's file/.test(inside.out) && mended(inside.out, { from: projectOf() }),
+-    "  and fails one that makes a file or part the core marks other than the core writes it, with its mend", inside.out);
+-  // (main's part, or a marked file, already stale: a pull request that leaves the part as it was, or does not bring the
+-  // file back, is not failed for what stood before it; it is reported with the mend)
+-  git(p.dir, "branch", "-f", "stale");
+-  write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace("## Commands, worded again", "## Commands, worded a third time"));
+-  write(p.dir, ".github/workflows/core.yml", `${read(p.dir, ".github/workflows/core.yml")}# and more\n`);
+-  commit(p.dir, "outside the stale part, and the stale workflow again");
+-  const stood = converge(p.dir, "--check", "--base", "stale");
+-  ok(stood.status === 0 && /AGENTS\.md: the core's part of it stood otherwise[^\n]*reported, not failed\. Mend/.test(stood.out) && /\.github\/workflows\/core\.yml: the core's file stood otherwise/.test(stood.out),
+-    "  and passes, reporting it, one whose base already held the part or the file otherwise, where the part is left as it was", stood.out);
+-  git(p.dir, "reset", "-q", "--hard", "stale");
+-  const env2 = spawnSync(process.execPath, ["core/scripts/converge.mjs"], { cwd: p.dir, env: { ...env, CONVERGE_BASE: "base" }, encoding: "utf8" });
+-  ok(env2.status === 1, "  as the copies part of checks.mjs runs it, its base in CONVERGE_BASE", `${env2.stdout}${env2.stderr}`);
+-  const noBase = spawnSync(process.execPath, ["core/scripts/converge.mjs"], { cwd: p.dir, env: { ...env, CONVERGE_BASE: "" }, encoding: "utf8" });
+-  ok(noBase.status === 0 && noBase.stdout.includes("on a pull request alone"), "  with no base (a push to main), it reads nothing and fails nothing", noBase.stdout);
+-  // (a skill of the kit's is held whatever it holds, its mark kept or taken out, in every tool's folder: #1116)
+-  git(p.dir, "branch", "-f", "skills");
+-  const skill = folder => `${folder}/skills/core-tasks-reviews/SKILL.md`;
+-  write(p.dir, skill(".agents"), read(p.dir, skill(".agents")).replace(/Read `core\/tasks\/reviews\.md` whole[^\n]*/u, "Other words."));
+-  write(p.dir, skill(".kiro"), "---\nname: core-tasks-reviews\ndescription: \"Other words.\"\n---\nOther words.\n");
+-  commit(p.dir, "a skill's body, and one with no mark");
+-  const skills = converge(p.dir, "--check", "--base", "skills");
+-  ok(skills.status === 1 && [".agents", ".kiro"].every(f => skills.out.includes(`FAIL ${skill(f)}: the core's file`)) && /name the file in core-manifest\.md's "Differences"/u.test(skills.out) && !/take out its first line[^\n]*\n?[^\n]*skills/u.test(skills.out),
+-    "  and fails a skill of the kit's changed in any tool's folder, its mark kept or not, its mend naming \"Differences\"", skills.out);
+-  git(p.dir, "reset", "-q", "--hard", "skills");
+-  // ---- the key merge (`merged`; #1095, point 5): a key whose absence its check fails is never added, and a path two
+-  // checks' configs name is merged by neither ----
+-  const m = project("a-merge-project", "--owner", "the-owner", "--npm", "."), lic = JSON.parse(read(m.dir, "checks/licences.json"));
+-  write(m.dir, "checks/licences-audit.json", "{}\n");
+-  commit(m.dir, "an audit with no entries");
+-  ok(!merged(m.dir, new Set()).some(r => r.wrote) && read(m.dir, "checks/licences-audit.json") === "{}\n", "the key merge never adds the audit's \"entries\", whose absence its check fails");
+-  delete lic.ships;
+-  delete lic.scan.served;
+-  write(m.dir, "checks/licences.json", JSON.stringify({ ...lic, audit: "checks/licences.json" }));
+-  commit(m.dir, "the licences file named as its own audit");
+-  const both = merged(m.dir, new Set());
+-  ok(!both.some(r => r.wrote) && both.filter(r => r.why?.includes("`checks/licences.json` is named as the config of two checks")).length === 1 && !("ships" in JSON.parse(read(m.dir, "checks/licences.json"))),
+-    "  and a file named as the licence config and its audit is left as it is, the report saying why once", JSON.stringify(both));
+-  const asks = requiredOf("licences");
+-  ok(asks.required.includes("ships") && asks.required.includes("audit") && asks.keys.scan.required.includes("served"), "  the keys a check asks are read from its schema, at each depth and from its dependencies", JSON.stringify(asks));
+ } finally {
+   fs.rmSync(tmp, { recursive: true, force: true });
+ }
+diff --git a/tests/copy-left-out-test.mjs b/tests/copy-left-out-test.mjs
+index e178b9db..8be8071c 100644
+--- a/tests/copy-left-out-test.mjs
++++ b/tests/copy-left-out-test.mjs
+@@ -115,7 +115,7 @@ for (const name of Object.keys(NOT_CHECKS)) {
+ const NO_PAIR = {
+   "core.yml": ["it is the copy's proof: the fault inside the copy is what it fails, so there is no copy for it to leave out", "tests/core-yml-test.mjs"],
+   "pure-sync.mjs": ["it judges the shape of a pull request's diff (only the copy, its pins and what the kit renders moved), not a fault in a file", "tests/pure-sync-test.mjs"],
+-  "converge.mjs": ["it reads only the project's own files and parts the core marks, never a file of the copy, so there is no fault inside the copy for it to leave out; the fault outside is staged there", "tests/converge-test.mjs"],
++  "converge.mjs": ["it reads only the project's own files and parts the core marks, never a file of the copy, so there is no fault inside the copy for it to leave out; the fault outside is staged there", "tests/converge-check-test.mjs"],
+   "types.mjs": ["it reads only the paths the project's config names, which the sync's step writes as the project's own code and never the copy's, so there is no fault inside the copy for it to leave out; the core's own scripts are held to their baseline in the core", "tests/types-test.mjs"],
+   "codeql.yml": ["code scanning is the host's own and cannot run here; scripts/check.mjs names it so (HOST_OWN)", "tests/check-test.mjs"],
+ };
+diff --git a/tests/parts.json b/tests/parts.json
+index eb30497b..7eacef3b 100644
+--- a/tests/parts.json
++++ b/tests/parts.json
+@@ -204,6 +204,8 @@
+     "tests/copy-left-out-test.mjs": "hostile",
+     "tests/pure-sync-test.mjs": "sync",
+     "tests/converge-test.mjs": "converge",
++    "tests/converge-check-test.mjs": "converge",
++    "tests/converge-merge-test.mjs": "converge",
+     "tests/round-trip-test.mjs": "converge",
+     "tests/comment-only-test.mjs": "third",
+     "tests/comment-only-run-test.mjs": "third",
+-- 
+2.43.0
+
