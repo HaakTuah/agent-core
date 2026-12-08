@@ -38,7 +38,8 @@ const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f
 // which needs no bash: a node -e program that starts git from node's own folder, runs nothing outside a repository
 // whose root holds .codex/hooks.json, reads its script from main
 // as the second form above does, writes it to a new folder of its own and runs it, by node itself or, the work-saved
-// hook, by the Git Bash beside git (`git --exec-path`), the folder taken away when it ends. Where it cannot, it ends with
+// hook, by the Git Bash beside git (`git --exec-path`), the folder taken away when it ends; where node runs a script that
+// starts bash (the quick check's stop), that Git Bash, if there is one, goes first on its path. Where it cannot, it ends with
 // nothing run, perhaps after a line it prints: plain words in a quote of JavaScript's own, letters, digits, spaces and
 // a few marks of punctuation alone. It ends by handing node's exit code on, which Windows PowerShell's -Command would otherwise give
 // as 1 (cmd hands those words to node, which reads none of them). Only the path fetched, the file's name, the words
@@ -49,13 +50,15 @@ const SAID = "(?:\\{console\\.log\\('[\\w .,:;/()-]*'\\);process\\.exit\\(0\\)\\
 const NODE_HEAD = esc("node -e \"const c=require\x28'child_process'),f=require('fs'),p=require('path'),o=require('os'),g=a=>c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)}),t=g(['-C',process.cwd(),'rev-parse','--show-toplevel']);if(t.status||t.error)process.exit(0);const r=String(t.stdout).trim();if(f.existsSync(p.join(r,'.codex','hooks.json'))===false)process.exit(0);const s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:")
   + `(?<fetched>${FETCHED})` + esc("']);if(s.status||s.error)");
 const GIT_BASH = esc("const e=g(['--exec-path']),w=String(e.stdout).trim(),b=p.join(w,'..','..','..','bin','bash'),h=[b+'.exe',b].find(q=>f.existsSync(q));if(e.status||e.error||p.isAbsolute(w)===false||h===undefined)");
-const nodeRun = program => esc("const d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));let x;try{f.writeFileSync\x28p.join(d,'") + "(?<run>[\\w-][\\w.-]*)"
+const ON_PATH = esc("const e=g(['--exec-path']),w=String(e.stdout).trim(),b=p.join(w,'..','..','..','bin','bash'),h=[b+'.exe',b].find(q=>f.existsSync(q)),v=Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r});if(e.status===0&&p.isAbsolute(w)&&h){for(const k in v)if(k.toUpperCase()==='PATH')delete v[k];v.PATH=[p.dirname(h),process.env.PATH].filter(Boolean).join(p.delimiter)}");
+const nodeRun = (program, env = "Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r})") => esc("const d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));let x;try{f.writeFileSync\x28p.join(d,'") + "(?<run>[\\w-][\\w.-]*)"
   + esc(`'),s.stdout);x=c.spawnSync(${program},[p.join(d,'`) + "\\k<run>'\\)((?:,'[\\w.-]+')*)"
-  + esc("],{stdio:'inherit',env:Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r})})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)\" ; exit $LASTEXITCODE");
+  + esc(`],{stdio:'inherit',env:${env}})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)\" ; exit $LASTEXITCODE`);
 const KIT_FORMS = [
   new RegExp(`^bash -c '(?:${FLOOR_TEST})?${kitFetch("\\$\\{CLAUDE_PROJECT_DIR:-\\.\\}", `(?:${PIN_FALLBACK})?`)} \\|\\| (?:exit 0|\\{ echo "[^"'$\`\\\\]*"; exit 0; \\}); ${RUN("")}'$`, "u"),
   new RegExp(`^bash -c 'r=\\$\\(git rev-parse --show-toplevel 2>/dev/null\\) \\|\\| exit 0; (?:\\[ (?:! )?-f "\\$r/${KIT_PATH}" \\] \\|\\| exit 0; )+${kitFetch("\\$r")} \\|\\| exit 0; ${RUN('CLAUDE_PROJECT_DIR="\\$r" ')}'$`, "u"),
   new RegExp(`^${NODE_HEAD}${esc("process.exit(0);")}${nodeRun("process.execPath")}$`, "u"),
+  new RegExp(`^${NODE_HEAD}${esc("process.exit(0);")}${ON_PATH}${nodeRun("process.execPath", "v")}$`, "u"),
   new RegExp(`^${NODE_HEAD}${SAID}${GIT_BASH}${SAID}${nodeRun("h")}$`, "u"),
 ];
 

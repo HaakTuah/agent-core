@@ -41,9 +41,10 @@ const changed = [
   [edit, "cwd:p.dirname(process.execPath)", "cwd:r"], [edit, "process.execPath,[", "'node',["], [edit, "main:core/", "main:./core/"],
   [edit, "{stdio:'inherit'", "{shell:true,stdio:'inherit'"], [start, "console.log('Not run:", "console.log(r+'Not run:"],
   [start, "('Not run:", "(require('child_process').execSync('x'),'Not run:"], [start, "Not run: the", "Not run: ”; x; “the"],
+  [stop, "[p.dirname(h),process.env.PATH]", "[process.env.PATH,p.dirname(h)]"],
 ].map(([h, from, to]) => h.commandWindows.replace(from, to));
 ok(changed.every(c => fetchedBy(c) === null) && fetchedBy(`${edit.commandWindows} & x`) === null,
-  "and none changed: git started from another folder, another program, another spelling of the path, a shell, a line that runs or reads", changed.map(fetchedBy).join(", "));
+  "and none changed: git started from another folder, another program, another spelling of the path, a shell, a line that runs or reads, the Git Bash put last on the path", changed.map(fetchedBy).join(", "));
 
 // ---- run ----
 const tmp = scratchDir("codex-windows-test-");
@@ -56,6 +57,20 @@ const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encodin
 const SHELLS = process.platform === "win32"
   ? { PowerShell: c => ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", c], {}], cmd: c => [c, [], { shell: true }] }
   : { sh: c => [c, [], { shell: true }] };
+
+// (a path that holds Node and git and no bash: on Windows, node's folder, Git for Windows' cmd folder and Windows' own two,
+// where no Git Bash stands; elsewhere a folder of links to the two)
+const bare = (() => {
+  if (process.platform === "win32") {
+    const top = path.resolve(git(tmp, "--exec-path").trim(), "..", "..", ".."), sys = path.join(process.env.SystemRoot, "System32");
+    return [path.dirname(process.execPath), path.join(top, "cmd"), sys, path.join(sys, "WindowsPowerShell", "v1.0")].join(path.delimiter);
+  }
+  const links = path.join(tmp, "bare-path");
+  fs.mkdirSync(links);
+  fs.symlinkSync(process.execPath, path.join(links, "node"));
+  fs.symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), path.join(links, "git"));
+  return links;
+})();
 
 // A project as the kit writes one, with Codex's marker file, its scripts under core/ pushed to main.
 function project(name) {
@@ -82,7 +97,7 @@ const both = x => `${x.status} ${x.stdout}${x.stderr}`;
 
 for (const [shell, line] of Object.entries(SHELLS)) {
   const dir = project(shell.toLowerCase());
-  const run = (h, input, { cwd = dir, more = {} } = {}) => { const [file, args, o] = line(h.commandWindows); return spawnSync(file, args, { ...o, cwd, input: JSON.stringify(input), encoding: "utf8", timeout: 120_000, env: { ...env, ...more } }); };
+  const run = (h, input, { cwd = dir, more = {} } = {}) => { const [file, args, o] = line(h.commandWindows); return spawnSync(file, args, { ...o, cwd, input: JSON.stringify(input), encoding: "utf8", timeout: 120_000, env: { ...(more.PATH ? Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== "PATH")) : env), ...more } }); };
   const id = `s-${shell}`;
   const editOf = (f, more = {}) => run(edit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(f) }, { more });
   // (the working tree's copies pass all and say they ran: main's copy refusing, and nothing said, show the hook ran main's)
@@ -105,6 +120,10 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   fs.writeFileSync(path.join(dir, "quick.txt"), "fail\n");
   r = run(stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: false });
   ok(r.status === 2 && /the quick check failed/.test(`${r.stdout}${r.stderr}`), `${shell}: at a stop after an edit the quick check runs and keeps the reply going while it fails`, both(r));
+  // (Node and git alone on the path, no bash: the quick check still runs, in the Git Bash beside git)
+  fs.writeFileSync(path.join(dir, "quick.txt"), "fail, again\n");
+  r = run(stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: false }, { more: { PATH: bare } });
+  ok(r.status === 2 && /the quick check failed/.test(`${r.stdout}${r.stderr}`), `${shell}: and with Node and git alone on the path, no bash, it runs in the Git Bash beside git`, both(r));
   r = run(start, { hook_event_name: "SessionStart" });
   ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: the start runs main's work-saved hook in Git Bash, reports and stops nothing`, both(r));
   // (the git started is the one on the path, not a file of the project's named git: here, node as git)
