@@ -7,7 +7,8 @@
 // paths: `id`, `session_status`, `status_bucket`, `updated_at`, `external_metadata.context_usage.used_tokens`,
 // `external_metadata.autocompact_state.threshold` and `external_metadata.usage.cost_usd`. It reads no title and no
 // message and prints only ids, links, sizes, costs and times; a session archived, completed or failed is no longer
-// running and is passed over. The point is the project's (session-cost.mjs, setPoint), else the core's hand-over mark.
+// running and is passed over. The point is the project's (session-cost.mjs, setPoint), else the core's hand-over mark,
+// read for each session from where its own tool condenses (session-cost.mjs, markOf), as session-cost.mjs reads its own.
 // It reads only, posts nothing, and exits 0 where it could read: what to do with a session named stays its starter's.
 // Node's own modules only.
 //
@@ -15,7 +16,7 @@
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
-import { MARK, setPoint } from "./session-cost.mjs";
+import { markOf, setPoint } from "./session-cost.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -71,24 +72,26 @@ export function sessionsIn(file) {
   return readSessions(text);
 }
 
-// What each running session of `sessions` is past, at `now` (milliseconds) against `point`, the tokens it should
-// condense at: { named: [{ id, past: [...] }], unread: the running sessions whose context, cost or time was not given }.
-export function watch(sessions, { now, point = MARK, own = true } = {}) {
+// What each running session of `sessions` is past, at `now` (milliseconds) against `point`, the tokens the project sets
+// it to condense at (0 where it sets none: each session's hand-over mark): { named: [{ id, past: [...] }], unread: the
+// running sessions whose context, cost or time was not given }.
+export function watch(sessions, { now, point = 0 } = {}) {
   const named = [];
   let unread = 0;
   for (const s of sessions.filter(x => x.running)) {
     if (s.used === null || s.cost === null || (s.blocked && s.at === null)) unread++;
-    const past = [contextPast(s, point, own), costPast(s), waitPast(s, now)].filter(Boolean);
+    const past = [contextPast(s, point), costPast(s), waitPast(s, now)].filter(Boolean);
     if (past.length) named.push({ id: s.id, past });
   }
   return { named, unread };
 }
 
 // What a session is past, one mark each, or "".
-function contextPast(s, point, own) {
-  if (s.used === null || s.used <= point) return "";
-  const its = s.threshold !== null && s.threshold !== point ? `; it condenses at ${n(s.threshold)}` : "";
-  return `context ${n(s.used)} tokens, past ${own ? "the project's point" : "the core's mark"} of ${n(point)}${its}`;
+function contextPast(s, point) {
+  const limit = point || markOf(s.threshold ?? undefined);
+  if (s.used === null || s.used <= limit) return "";
+  const its = s.threshold !== null && s.threshold !== limit ? `; it condenses at ${n(s.threshold)}` : "";
+  return `context ${n(s.used)} tokens, past ${point ? "the project's point" : "the core's hand-over mark"} of ${n(limit)}${its}`;
 }
 const costPast = s => (s.cost !== null && s.cost > COST ? `cost $${s.cost.toFixed(2)}, past $${COST}` : "");
 function waitPast(s, now) {
@@ -110,7 +113,7 @@ export function run(args, { now, set = 0 }) {
   if (args.length !== 2 || args[0] !== "--sessions") return { problem: ownMend`give the sessions' records, and nothing else: node core/scripts/session-watch.mjs --sessions <file>. Mend: write the records of the running sessions you started, as the session tool gives them, to a file and give its path` };
   const sessions = sessionsIn(path.resolve(args[1]));
   if (sessions.problem) return sessions;
-  return { lines: lines(watch(sessions, { now, point: set || MARK, own: Boolean(set) }), sessions.filter(s => s.running).length) };
+  return { lines: lines(watch(sessions, { now, point: set }), sessions.filter(s => s.running).length) };
 }
 
 if (started(import.meta.url)) {

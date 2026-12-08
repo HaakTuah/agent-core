@@ -36,8 +36,11 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
     "a session blocked over 30 minutes is named, in either form of the state; one blocked 30 minutes, or working however long since its last event, is not", JSON.stringify(b));
   const all = named([record("session_H8", { used: 600_000, cost: 136.58, bucket: "blocked", at: ago(45) })]);
   ok(all.named[0]?.past.length === 3, "a session past every mark names each", JSON.stringify(all));
-  const mark = named([record("session_I9", { used: POINT + 1 })], { own: false });
-  ok(/past the core's mark of 200,000/.test(mark.named[0]?.past[0]) && !/condenses at/.test(mark.named[0]?.past[0]), "where the project sets no point, the core's mark is named as the one passed", JSON.stringify(mark));
+  const mark = named([record("session_I9", { used: 140_000, threshold: 150_000 }), record("session_J0", { used: 130_000, threshold: 150_000 }),
+    record("session_K1", { used: 200_001, threshold: null }), record("session_L2", { used: 200_000, threshold: null })], { point: 0 });
+  ok(mark.named.length === 2 && /past the core's hand-over mark of 130,000; it condenses at 150,000/.test(mark.named[0]?.past[0])
+    && /past the core's hand-over mark of 200,000$/.test(mark.named[1]?.past[0]) && mark.named[1]?.id === "session_K1",
+    "where the project sets no point, each session's hand-over mark is read from where its own tool condenses, as session-cost.mjs reads it, the core's mark where it gives none; one at its mark is not named", JSON.stringify(mark));
 }
 
 // Only running sessions, and those whose figures were not given.
@@ -76,7 +79,7 @@ ok(missing.problem && mended(`FAIL: ${missing.problem}`) && sessionsIn(fileURLTo
   const file = path.join(dir, "sessions.json");
   fs.writeFileSync(file, JSON.stringify([record("session_V4", { used: 250_000 }), record("session_W5", { used: 180_000 })]));
   const mark = run(["--sessions", file], { now: NOW });
-  ok(mark.lines?.join("\n") === "session_V4 (https://claude.ai/code/session_V4): context 250,000 tokens, past the core's mark of 200,000.",
+  ok(mark.lines?.join("\n") === "session_V4 (https://claude.ai/code/session_V4): context 250,000 tokens, past the core's hand-over mark of 180,000; it condenses at 200,000.",
     "given a file, it names each session past a mark, against the core's mark where the project sets no point", JSON.stringify(mark));
   const set = run(["--sessions", file], { now: NOW, set: 160_000 });
   ok(set.lines?.length === 2 && set.lines.every(l => /past the project's point of 160,000; it condenses at 200,000/.test(l)), "against the point the project sets where it sets one", JSON.stringify(set));
