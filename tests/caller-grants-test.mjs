@@ -23,13 +23,15 @@ const rightsOf = p => {
   if (typeof p !== "object") return () => 0;
   return right => LEVEL[p[right]] ?? 0;
 };
+// (the rights GitHub grants a token by name, each of which `read-all` or `write-all` asks)
+const RIGHTS = ["actions", "attestations", "checks", "contents", "deployments", "discussions", "issues", "packages", "pages", "pull-requests", "security-events", "statuses"];
 // (the rights a workflow's jobs ask, as { right: level }: each job's own, else the workflow's)
 const asked = wf => {
   const want = {};
   for (const job of Object.values(wf.jobs ?? {})) {
     const p = job?.permissions ?? wf.permissions;
     if (p === undefined || p === null) continue;
-    const named = typeof p === "string" ? { contents: p.slice(0, -4) } : p;
+    const named = typeof p === "string" ? Object.fromEntries(RIGHTS.map(r => [r, p.slice(0, -4)])) : p;
     for (const [right, level] of Object.entries(named)) want[right] = Math.max(want[right] ?? 0, LEVEL[level] ?? 0);
   }
   return want;
