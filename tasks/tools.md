@@ -32,8 +32,8 @@ is read; that a session then opens what is printed, by nothing yet.
 **Each tool loads what a task needs** (#1116, points 1 and 3). By default the starter kit and the one process write,
 for each module of the copy read on need, a skill in each tool's own form (`scripts/kit-skills.mjs`): `.claude/skills/`
 for Claude Code, `.agents/skills/` in the shared skill format for Codex, Copilot and Antigravity, `.kiro/skills/` for
-Kiro; each is named `core-` and the module's path, its description the first sentence of the module's opening, its body
-a pointer to the module. The tool offers the description ahead of the work and opens the module once a task matches it;
+Kiro; each is named `core-` and the module's path, its description the first sentence of the module's opening, its
+asides and the kinds and paths the reading script gives left out, its body a pointer to the module. The tool offers the description ahead of the work and opens the module once a task matches it;
 the entry files above carry only what is read at the start, so no module is offered both by an entry file and as a
 skill. Whatever else the core carries to a tool (#679 to #682) goes the same way: in that tool's own form, written from
 the copy. The one condition that changes it: a skill the manifest names under "Differences" stands as the project writes

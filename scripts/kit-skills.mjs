@@ -1,7 +1,7 @@
 // What the starter kit and the one process (converge.mjs) write for each agent tool to load a module of the core when a
 // task needs it, and only then (#1116, point 1; #692): for each module of the core's copy read on need, never at a
 // role's start, a small file in each tool's own form, whose description is the first sentence of the module's opening
-// ("Read when ...") and whose body points to the module in the copy, the rule text staying the core's own (#1116, point
+// ("Read when ..."), its asides and the kinds and paths the reading script gives left out, and whose body points to the module in the copy, the rule text staying the core's own (#1116, point
 // 3). Each tool reads the description ahead of the work and the module once a task matches it (tasks/tools.md, "Each
 // tool loads what a task needs"). It reads the core's files only where `rendered` is asked and a project's only where
 // `gone` is, and writes none.
@@ -37,6 +37,18 @@ export const named = name => NAME.test(name) && name.length <= 64;
 // within 1024 characters, the shared format's bound.
 const LIST = "`[^`\\n]+`(?:(?:,? (?:and|or) |, )`[^`\\n]+`)*";
 const MATCHED = new RegExp(`(?:[:;,] )?(?:and )?the (?:kinds?|paths?) ${LIST}(?:, (?:which|whose) [^;.]*)?`, "gu");
+// A text with each bracketed aside taken out, a space before it with it, nested asides within it, in one pass; a bracket
+// left unclosed stays.
+function unbracketed(text) {
+  const open = [], edge = new Array(text.length + 1).fill(0);
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "(") open.push(i);
+    else if (text[i] === ")" && open.length) { const at = open.pop(); edge[at > 0 && text[at - 1] === " " ? at - 1 : at]++; edge[i + 1]--; }
+  }
+  let depth = 0, kept = "";
+  for (let i = 0; i < text.length; i++) { depth += edge[i]; if (!depth) kept += text[i]; }
+  return kept;
+}
 export function describedBy(text) {
   const lines = String(text ?? "").replace(/\r\n/gu, "\n").split("\n");
   let i = lines.findIndex(l => /^# /u.test(l)) + 1;
@@ -44,7 +56,7 @@ export function describedBy(text) {
   const said = [];
   for (; i < lines.length && lines[i].trim() && !/^\s*- /u.test(lines[i]); i++) said.push(lines[i].trim());
   let whole = said.join(" ").replace(/\s+/gu, " ");
-  for (let was; was !== whole;) { was = whole; whole = whole.replace(/ ?\([^()]*\)/gu, ""); }
+  whole = unbracketed(whole);
   whole = whole.replace(MATCHED, "").split(/(?<=\.)\s+(?=[A-Z`*])/u)[0].replace(/\s+/gu, " ");
   let kept = whole.length;
   while (kept > 0 && " :;,.".includes(whole[kept - 1])) kept--;
