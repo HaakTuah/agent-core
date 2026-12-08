@@ -43,10 +43,12 @@ export function describedBy(text) {
   while (i < lines.length && !lines[i].trim()) i++;
   const said = [];
   for (; i < lines.length && lines[i].trim() && !/^\s*- /u.test(lines[i]); i++) said.push(lines[i].trim());
-  let whole = said.join(" ");
-  for (let was; was !== whole;) { was = whole; whole = whole.replace(/\s*\([^()]*\)/gu, ""); }
-  whole = whole.replace(MATCHED, "").split(/(?<=\.)\s+(?=[A-Z`*])/u)[0];
-  whole = whole.replace(/^[\s:;,]+|[\s:;,.]+$/gu, "").replace(/\s+([,;:])/gu, "$1");
+  let whole = said.join(" ").replace(/\s+/gu, " ");
+  for (let was; was !== whole;) { was = whole; whole = whole.replace(/ ?\([^()]*\)/gu, ""); }
+  whole = whole.replace(MATCHED, "").split(/(?<=\.)\s+(?=[A-Z`*])/u)[0].replace(/\s+/gu, " ");
+  let kept = whole.length;
+  while (kept > 0 && " :;,.".includes(whole[kept - 1])) kept--;
+  whole = whole.slice(0, kept).replace(/^[ :;,]+/u, "").replace(/ ([,;:])/gu, "$1");
   if (whole) whole += ".";
   if (whole.length <= 1024) return whole;
   const cut = whole.slice(0, 1024), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf(": "));

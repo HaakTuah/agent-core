@@ -15,8 +15,8 @@ const bytes = text => Buffer.byteLength(String(text).replace(/\r\n/gu, "\n"));
 // The line the start hook prints on a clean branch, from its text: its echo of the quick check, with the slot's
 // default in place of the command a manifest names. "" where the hook holds no such line.
 export function hookLine(text) {
-  const said = /^\s*echo "(Before your first change, [^\n]*)"\r?$/mu.exec(String(text ?? ""));
-  const slot = /^\s*\[ -n "\$quick" \] \|\| quick="([^"\n]*)"\r?$/mu.exec(String(text ?? ""));
+  const said = /^[ \t]*echo "(Before your first change, [^\n\r\u2028\u2029]*)"\r?$/mu.exec(String(text ?? ""));
+  const slot = /^[ \t]*\[ -n "\$quick" \] \|\| quick="([^"\n]*)"\r?$/mu.exec(String(text ?? ""));
   if (!said) return "";
   return `${said[1].replaceAll("\\\"", "\"").replace("$quick", slot?.[1] ?? "")}\n`;
 }
