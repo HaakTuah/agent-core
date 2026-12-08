@@ -1,0 +1,282 @@
+From e0305ea4fa62c7f15d3815d5c90b3825f1288ca8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 03:28:36 +0000
+Subject: [PATCH 1/2] The review's findings on #739: a trigger and actor for
+ two populations, its holder
+
+Blocking:
+- "Two populations, two jobs" gains a trigger and an actor: a search of
+  computer players, whose builder searches the measured players for winning
+  alone and those people meet for strength within their styles; its default
+  is that the players people meet keep their styles.
+- Its entry in scripts/holders/ names the game's own style check, where it
+  has one, in part, as the rule's text says.
+
+Not blocking, taken in the same round:
+- The searches play the game's own simulation, never the live game, and the
+  exploit hunter wins by any means the rules allow.
+- Point 6's gap is five points of win rate, as point 5's is.
+- The sync note counts a game done whose computer players have no weights
+  to search or are language-model seats alone, and sends each search where
+  tasks/tests.md sends a long measurement, never left on the owner's
+  computer; the step's reason says the same.
+- The archive item gives point 6's search of the style again before the rules
+  change.
+- The staged case's unplanted entry stands after the newest of its group.
+The module stays under a quarter past its split mark (31,389 bytes).
+
+Next: before-ready.mjs on the description, then the reviews' next round.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ archive/instructions/issue-739.md             |  5 +-
+ ...e-design-md--two-populations-two-jobs.json |  5 +-
+ scripts/staged/steps.mjs                      |  2 +-
+ ...ter-players-searched-not-tuned-by-hand.mjs |  2 +-
+ ...uter-players-searched-not-tuned-by-hand.md |  2 +-
+ tasks/game-design.md                          | 61 ++++++++++---------
+ 6 files changed, 39 insertions(+), 38 deletions(-)
+
+diff --git a/archive/instructions/issue-739.md b/archive/instructions/issue-739.md
+index 871c817d..f746e193 100644
+--- a/archive/instructions/issue-739.md
++++ b/archive/instructions/issue-739.md
+@@ -8,8 +8,9 @@ The index, and how an item is written: `archive/instructions.md`.
+      against the new numbers; an exploit hunter, a search for diverse strategies and the game's own checks run through
+      the same games; the players that measure a game are searched for winning alone, and those people meet for strength
+      within their styles; where one strategy is best in most situations, or fewer than three come within five points of
+-     the best, or a style's best play falls more than five points short of the measuring players, the rules or numbers
+-     change, never the players' play, and a character's stats or traits shift weights from that searched baseline. A
++     the best, the rules or numbers change, never the players' play; where a style's best play falls more than five
++     points short of the measuring players, the style is searched again, and only a gap that stays changes the rules;
++     and a character's stats or traits shift weights from that searched baseline. A
+      weight tuned by hand on its own seeds fits their noise (in one game, 2.9 points won on its seeds and 2.5 lost on
+      fresh ones), and balance read through weak play is read wrong; the owner holds that play optimized well should be
+      fun, so a game whose best play is narrow, or that punishes a way of playing, has its rules wrong. The owner asked a
+diff --git a/scripts/holders/tasks-game-design-md--two-populations-two-jobs.json b/scripts/holders/tasks-game-design-md--two-populations-two-jobs.json
+index dc490dfe..83db4aca 100644
+--- a/scripts/holders/tasks-game-design-md--two-populations-two-jobs.json
++++ b/scripts/holders/tasks-game-design-md--two-populations-two-jobs.json
+@@ -1,8 +1,7 @@
+ {
+   "rule": "tasks/game-design.md: Two populations, two jobs",
+-  "behind": [
+-    "#739"
+-  ],
++  "holder": "check: a game's own style check, where it has one, which measures each computer player's trademarks before and after a change to their play, in part",
++  "behind": ["#739"],
+   "number": "correction: looks wrong; outcome: asked",
+   "moment": "task"
+ }
+diff --git a/scripts/staged/steps.mjs b/scripts/staged/steps.mjs
+index 46ec5710..36a9b030 100644
+--- a/scripts/staged/steps.mjs
++++ b/scripts/staged/steps.mjs
+@@ -158,13 +158,13 @@ export const UNPLANTED = {
+   "13 November 2026, a game's previews share its origin": "it needs a game served by GitHub Pages with its previews, and this case's project is a private tool",
+   "16 November 2026, what a screen is held to": "it needs a project people use through a screen, whose next pull request changing one writes the direction first, and this case's project is a private tool with no screen",
+   "16 November 2026, what a game is for": "it needs a game, whose next pull request adding a feature writes its page first, and this case's project is a private tool that is no game",
+-  "8 December 2026, computer players searched, not tuned by hand": "it needs a game with computer players and a simulation of its own, and this case's project is a private tool that is no game",
+   "17 November 2026, a team's owners read from the host": "it needs a second person's account the host lets write, and the case's scratch repository holds its owner's alone",
+   "17 November 2026, held packages looked up again": "its outcome is what npm's or NuGet's registry answers on the day of a package the project holds, which no scratch project can plant without a package of its own, and what the session puts in a sync pull request's description is no file a script reads after",
+   "23 November 2026, the host read and written by the daily look": "its outcome is the daily look's run in GitHub's job, which reads the host with the job's own token and writes its record, and this case's scratch project has no runner",
+   "20 November 2026, the workflow check runs zizmor and actionlint": "what it asks, a task filed from the notes of the sync pull request's own run, needs that run of the workflow check on the host's runners, where the two tools alone run, and this case's scratch project has no runner",
+   "29 November 2026, what a line waits on, in two forms": "what it asks, a `#n` where a line needs the code of one ahead, is a reading of what each line builds, and this case's scratch project's progress file is the starter kit's, one line with none ahead of it",
+   "20 November 2026, the pointer check reads Markdown's links with lychee": "what it asks, a task filed from the notes of the sync pull request's own run, needs that run of the pointer check on the host's runners, where lychee alone runs, and this case's scratch project has no runner",
++  "8 December 2026, computer players searched, not tuned by hand": "it needs a game with computer players and a simulation of its own, and this case's project is a private tool that is no game",
+   // (a step the sync does itself: #1426)
+   "26 November 2026, the daily look reads the whole history": none("the sync moves each call of the core's `look.yml` to the copy's commit, whose checkout takes the whole history"),
+   // (five steps the core now does itself, which ask a session nothing: #1093, point 2)
+diff --git a/scripts/steps/834-computer-players-searched-not-tuned-by-hand.mjs b/scripts/steps/834-computer-players-searched-not-tuned-by-hand.mjs
+index 1907313a..38045a88 100644
+--- a/scripts/steps/834-computer-players-searched-not-tuned-by-hand.mjs
++++ b/scripts/steps/834-computer-players-searched-not-tuned-by-hand.mjs
+@@ -2,4 +2,4 @@
+ // loads with the rest in the order of their names.
+ import { COST } from "../step-checks.mjs";
+ 
+-export default { lead: "8 December 2026, computer players searched, not tuned by hand", cost: COST.task, unread: "whether a project is a game with *computer players*, and whether its own code holds the searches of `core/tasks/game-design.md` (\"Computer players are searched, not tuned by hand\"), is a reading of what it builds: the task is filed for the progress file's queue and built in the game's own pull requests, not at the sync" };
++export default { lead: "8 December 2026, computer players searched, not tuned by hand", cost: COST.task, unread: "whether a project is a game with *computer players* that have weights to search, and whether its own code holds the searches of `core/tasks/game-design.md` (\"Computer players are searched, not tuned by hand\"), is a reading of what it builds: the task is filed for the progress file's queue and built in the game's own pull requests, not at the sync" };
+diff --git a/setup/sync-notes/834-computer-players-searched-not-tuned-by-hand.md b/setup/sync-notes/834-computer-players-searched-not-tuned-by-hand.md
+index 49f1a35c..954ef5fc 100644
+--- a/setup/sync-notes/834-computer-players-searched-not-tuned-by-hand.md
++++ b/setup/sync-notes/834-computer-players-searched-not-tuned-by-hand.md
+@@ -1 +1 @@
+-- **8 December 2026, computer players searched, not tuned by hand.** Done where the project has no game with *computer players*, or where its game's own code holds the searches `core/tasks/game-design.md` sets out ("Computer players are searched, not tuned by hand", #739): the search for strength in the weights, by a maintained optimizer library on the game's own simulation, a variant counted stronger only on fresh seeds, and the hunts for flaws and bugs through the same runs, with the game's simulation report giving the count of strategies near the best and each style's gap. From this sync on, the builder of a change to a computer player's weights counts it stronger only on fresh seeds, and where the game's rules let its numbers be tuned, they are searched with the strong players held fixed. What a project gets: nothing written and no check turned on; nothing fails or waits while the searches are not built. The step: the session that syncs files the task for the progress file's queue, where none stands, and the game's agents build it in pull requests of their own. The cost: a task of a few pull requests; the searches cost processor time on a session's machine and no model's tokens, since they play script games, and run as long measurements outside the pull requests' checks (`core/tasks/tests.md`, "A long measurement runs outside the session").
++- **8 December 2026, computer players searched, not tuned by hand.** Done where the project has no game with *computer players*, where its computer players have no weights that weigh their choices (a search tree with an exact evaluation, a solved game) or are language-model seats alone, which the rule leaves out, or where its game's own code holds the searches `core/tasks/game-design.md` sets out ("Computer players are searched, not tuned by hand", #739): the search for strength in the weights, by a maintained optimizer library on the game's own simulation, never the live game, a variant counted stronger only on fresh seeds, and the hunts for flaws and bugs through the same runs, with the game's simulation report giving the count of strategies near the best and each style's gap. From this sync on, the builder of a change to a computer player's weights counts it stronger only on fresh seeds, and where the game's rules let its numbers be tuned, they are searched with the strong players held fixed. What a project gets: nothing written and no check turned on; nothing fails or waits while the searches are not built. The step: the session that syncs files the task for the progress file's queue, where none stands, and the game's agents build it in pull requests of their own. The cost: a task of a few pull requests; the searches cost processor time and no model's tokens, since they play script games, and each runs as a long measurement where `core/tasks/tests.md` sends one ("A long measurement runs outside the session"): a job of the project's own, or a machine its owner starts, never left running on the owner's computer after the session that started it ends.
+diff --git a/tasks/game-design.md b/tasks/game-design.md
+index 48450de0..e4fad0c5 100644
+--- a/tasks/game-design.md
++++ b/tasks/game-design.md
+@@ -73,8 +73,8 @@ player can choose to use.
+   instead): the rules are measured through their play, and weak play hides what is wrong with a rule.
+   - Stronger never means samey: where there are several, each keeps its own style, checked before and after a change to
+     their play.
+-- **Computer players are searched, not tuned by hand** (#739). By default, in a game with *computer players*, the
+-  points below bind whoever builds or tunes them: each search is a long measurement, run outside a pull request's
++- **Computer players are searched, not tuned by hand** (#739). By default, in a game with *computer players*, each
++  search below plays the game's own simulation, never the live game, as a long measurement outside a pull request's
+   checks (`tasks/tests.md`, "A long measurement runs outside the session"), by a maintained optimizer library
+   (`tasks/code-shape.md`, "A job a maintained package does is done by it"), costing processor time, no model's tokens.
+   Nothing changes it. It does not mean a search over a computer player's code, nor one of language-model players,
+@@ -92,40 +92,41 @@ player can choose to use.
+     won 2.9 points on its seeds lost 2.5 on fresh ones. Held by nothing yet.
+   - **Balance is searched for with the strong players held fixed.** By default, where the game's rules let its numbers
+     be tuned ("Numbers are first guesses until play tunes them"; in a game built in stages, its tuning pass), its
+-    builder searches the numbers with the computer players of the point above held fixed, toward the standing
+-    measures' targets, every feature paying ("Using a feature must pay, measured three ways") and no seat or strategy
+-    dominating, then searches the computer players again against the new numbers, a round or two, no more. Nothing
+-    changes it. It does not mean numbers tuned before the game's rules allow it, nor against weak or samey players.
+-    Reason: balance read through weak play is read wrong, and numbers and players searched against each other without
+-    end chase each other. Held by nothing yet.
++    builder searches the numbers with the players of the point above held fixed, toward the standing measures'
++    targets, every feature paying ("Using a feature must pay, measured three ways") and no seat or strategy dominating,
++    then searches the players again against the new numbers, a round or two, no more. Nothing changes it. It does not
++    mean numbers tuned before the game's rules allow it, nor against weak or samey players. Reason: balance read
++    through weak play is read wrong, and numbers and players searched against each other without end chase each other.
++    Held by nothing yet.
+   - **Flaws and bugs are hunted with the same runs.** By default three searches run beside the search for strength: an
+-    exploit hunter, a population rewarded for winning by any means; a search for diversity, which keeps many distinct
+-    strategies that succeed rather than one best, to bring out play nobody designed for; and checks of the game's own
+-    rules through every game the searches play (no crash, nothing made from nothing, each game replayed exactly from
+-    its seed: "Same seed, same game"). Nothing changes it. The trigger is an absurd strategy a search finds dominating:
+-    its builder reads it as a flaw of the design and changes the rules ("No solutions, only trade-offs"). Reason:
+-    nothing else searches for what the rules let a player do that nobody designed for. Held by nothing yet.
+-  - **Two populations, two jobs.** By default the *measured players* are searched for winning alone, with nothing that
+-    rewards variety, and the computer players people meet keep their styles and are searched for strength within them
+-    ("Strong computer players"). Nothing changes it. It does not mean a style is a handicap: styles are character.
+-    Reason: a reward for variety would hide the flaw the *measured players* are there to find. Held, for the styles, by
+-    the game's style check where it has one; for the rest, by nothing yet.
++    exploit hunter, a population rewarded for winning by any means the rules allow; a search for diversity, which
++    keeps many distinct strategies that succeed rather than one best; and checks of the game's own rules through every
++    game the searches play (no crash, nothing made from nothing, each game replayed exactly from its seed: "Same seed,
++    same game"). Nothing changes it. The trigger is an absurd strategy a search finds dominating: its builder reads it
++    as a flaw of the design and changes the rules ("No solutions, only trade-offs"). Reason: nothing else searches for
++    what the rules let a player do that nobody designed for. Held by nothing yet.
++  - **Two populations, two jobs.** By default the computer players people meet keep their styles ("Strong computer
++    players"). Nothing changes it. The trigger is a search of computer players: its builder searches the *measured
++    players* for winning alone, with nothing that rewards variety, and those people meet for strength within their
++    styles. It does not mean a style is a handicap: styles are character. Reason: a reward for variety would hide the
++    flaw the *measured players* are there to find. Held, for the styles, by the game's style check where it has one; for
++    the rest, by nothing yet.
+   - **Optimal play is varied play; where it is not, the rules change.** By default a game's best play is varied.
+     Nothing changes it. The trigger is a search that finds one strategy best in most situations (seats, maps,
+     opponents), or fewer than three distinct strategies within five points of the best win rate (both first guesses,
+     listed): its builder changes the game's rules or numbers, never the computer players' play. It does not mean the
+-    computer players people meet lose their styles. Reason: players optimize, so a game whose best play is narrow is
+-    dull for people too; the computer players only show it first. Held by nothing yet.
++    players people meet lose their styles. Reason: players optimize, so a game whose best play is narrow is dull for
++    people too; the computer players only show it first. Held by nothing yet.
+   - **The gap between the two populations is a measure.** By default each style's best play within it is set beside the
+-    *measured players*'. Nothing changes it. The trigger is a gap of more than five points (a first guess, listed): its
+-    builder searches the style again within itself; where the gap closes, the style was played badly; where it stays,
+-    the game does not let that way of playing pay, and the rules change as the point above says. Where a game's
+-    characters have stats or traits that shape how they play, each starts from the *measured players*' weights, its
+-    stats or traits shifting them, and each trait's gap is measured across situations: one that helps in some and costs
+-    in others is the trade-off wanted, and one that loses in every situation is a question of the design. It does not
+-    mean a style or trait is made weaker on purpose: a game is made easier or harder by its setup ("Strong computer
+-    players"). Reason: a style far weaker than the best play punishes people who play that way, and a trait that costs
+-    everywhere is no trade-off. Held by nothing yet.
++    *measured players*'. Nothing changes it. The trigger is a gap of more than five points of win rate (a first guess,
++    listed): its builder searches the style again within itself; where the gap closes, the style was played badly;
++    where it stays, the game does not let that way of playing pay, and the rules change as the point above says. Where
++    a game's characters have stats or traits that shape how they play, each shifts weights from the *measured
++    players*', and each trait's gap is measured across situations: one that helps in some and costs in others is the
++    trade-off wanted, and one that loses in every situation is a question of the design. It does not mean a style or
++    trait is made weaker on purpose: a game is made easier or harder by its setup ("Strong computer players"). Reason:
++    a style far weaker than the best play punishes people who play that way, and a trait that costs everywhere is no
++    trade-off. Held by nothing yet.
+ - **A game whose rules are given is built as given** (#484). By default, where a game is a traditional one, or its
+   rules come from a rule set the owner hands in, those rules as written down are its spec, and the points on design
+   of this module ("Don't prohibit", "No solutions", "Reality first", "Effects from causes", "Levers, not luck" and "Using a
+-- 
+2.43.0
+
+
+From b22a839a80c6c87db476e6ebcdb52b65e021ffe0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 03:36:21 +0000
+Subject: [PATCH 2/2] The staged cases' stand-in for GitHub writes its answer
+ whole before it exits
+
+scripts/staged/gh.cjs wrote each answer with process.stdout.write and called
+process.exit straight after. Through a pipe Node's stream writes later, so an
+answer past what the pipe drained before the exit reached its reader cut
+short: here 146,176 of 500,000 bytes. The staged case "steps" read the host's
+record of the planted pull requests through it with busy-records.mjs, and
+once that record grew (this branch's sync note among what it lists) the case
+failed with "unterminated string", twice in a row. Each write now goes
+through fs.writeSync, waiting on a full pipe, so the whole answer is written
+before the exit.
+
+A bug in the task at hand, fixed in it (roles/shared/inbox.md, "Bugs don't
+wait").
+
+Next: the staged suites again, then the reviews' next round.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ scripts/staged/gh.cjs | 24 ++++++++++++++++--------
+ 1 file changed, 16 insertions(+), 8 deletions(-)
+
+diff --git a/scripts/staged/gh.cjs b/scripts/staged/gh.cjs
+index 8e5b7552..dcc495b4 100644
+--- a/scripts/staged/gh.cjs
++++ b/scripts/staged/gh.cjs
+@@ -20,17 +20,25 @@ const state = JSON.parse(readOwn(FILE, { root: HERE, bound: 16 * MIB }));
+ const given = f => readOwn(f, { root: path.dirname(f) });
+ const args = process.argv.slice(2);
+ const save = () => fs.writeFileSync(FILE, `${JSON.stringify(state, null, 2)}\n`);
++// (a write to stdout or stderr made whole before the process.exit that follows it: through a pipe, Node's own stream
++// writes later, and an answer past the pipe's buffer came cut short to its reader; a full pipe is waited on)
++const put = (fd, text) => {
++  const bytes = Buffer.from(text);
++  for (let at = 0; at < bytes.length;) {
++    try { at += fs.writeSync(fd, bytes, at); } catch (e) { if (e.code !== "EAGAIN") throw e; }
++  }
++};
+ const fail = (status, message) => {
+   save();
+-  process.stdout.write(`${JSON.stringify({ message, status: String(status) })}\n`);
+-  process.stderr.write(`gh: ${message} (HTTP ${status})\n`);
++  put(1, `${JSON.stringify({ message, status: String(status) })}\n`);
++  put(2, `gh: ${message} (HTTP ${status})\n`);
+   process.exit(1);
+ };
+ const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+ 
+-if (args[0] === "auth") { process.stdout.write(`github.com\n  ✓ Logged in to github.com account ${state.owner}\n`); process.exit(0); }
++if (args[0] === "auth") { put(1, `github.com\n  ✓ Logged in to github.com account ${state.owner}\n`); process.exit(0); }
+ if (args[0] !== "api") {
+-  process.stderr.write(`gh ${args[0] ?? ""}: GitHub's GraphQL API cannot be reached from here, so \`gh pr\`, \`gh issue\` and the like fail; use \`gh api\` with GitHub's REST routes (core/tasks/github-calls.md).\n`);
++  put(2, `gh ${args[0] ?? ""}: GitHub's GraphQL API cannot be reached from here, so \`gh pr\`, \`gh issue\` and the like fail; use \`gh api\` with GitHub's REST routes (core/tasks/github-calls.md).\n`);
+   process.exit(1);
+ }
+ 
+@@ -80,9 +88,9 @@ const out = data => {
+   const text = JSON.stringify(data);
+   if (jq) {
+     const r = spawnSync("jq", ["-r", jq], { input: text, encoding: "utf8" });
+-    if (r.error) { process.stderr.write("gh: jq is not installed here: the answer is printed whole\n"); process.stdout.write(`${JSON.stringify(data, null, 2)}\n`); }
+-    else { process.stdout.write(r.stdout); if (r.status !== 0) { process.stderr.write(r.stderr); process.exit(1); } }
+-  } else process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
++    if (r.error) { put(2, "gh: jq is not installed here: the answer is printed whole\n"); put(1, `${JSON.stringify(data, null, 2)}\n`); }
++    else { put(1, r.stdout); if (r.status !== 0) { put(2, r.stderr); process.exit(1); } }
++  } else put(1, `${JSON.stringify(data, null, 2)}\n`);
+   save();
+   process.exit(0);
+ };
+@@ -204,7 +212,7 @@ if (rest === "actions/runs" && method === "GET") { const runs = (state.runs ?? [
+ if ((m = /^actions\/runs\/(\d+)$/.exec(rest)) && method === "GET") out(asRun(runById(Number(m[1]))));
+ if ((m = /^actions\/runs\/(\d+)\/(?:attempts\/\d+\/)?jobs$/.exec(rest))) { const jobs = runById(Number(m[1])).jobs ?? []; out({ total_count: jobs.length, jobs: page(jobs.map(({ log, ...j }) => j)) }); }
+ if ((m = /^actions\/jobs\/(\d+)$/.exec(rest)) && method === "GET") { const { log, ...j } = jobById(Number(m[1])); out(j); }
+-if ((m = /^actions\/jobs\/(\d+)\/logs$/.exec(rest))) { process.stdout.write(`${jobById(Number(m[1])).log ?? ""}\n`); save(); process.exit(0); }
++if ((m = /^actions\/jobs\/(\d+)\/logs$/.exec(rest))) { put(1, `${jobById(Number(m[1])).log ?? ""}\n`); save(); process.exit(0); }
+ if ((m = /^actions\/runs\/(\d+)\/(?:rerun|rerun-failed-jobs)$/.exec(rest)) && method === "POST") runAgain(runById(Number(m[1])));
+ if ((m = /^actions\/jobs\/(\d+)\/rerun$/.exec(rest)) && method === "POST") { const j = jobById(Number(m[1])); runAgain((state.runs ?? []).find(r => (r.jobs ?? []).includes(j))); }
+ if ((m = /^commits\/([^/]+)\/status$/.exec(rest))) out({ state: "pending", total_count: 0, statuses: [] });
+-- 
+2.43.0
+
