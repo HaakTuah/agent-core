@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { STDIN } from "../scripts/own-read.mjs";
+import { hookLine } from "../scripts/project-start.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { testsElsewhere } from "../scripts/tool-hooks.mjs";
 
@@ -33,7 +34,10 @@ git(project, "commit", "-q", "-m", "the hook");
 git(project, "remote", "add", "origin", remote);
 git(project, "push", "-q", "-u", "origin", "main");
 
-let r = hook("stop", project);
+let r = hook("start", project);
+ok(r.status === 0 && hookLine(fs.readFileSync(path.join(project, "core", "scripts", "work-saved.sh"), "utf8")) === r.stdout,
+  "on a clean branch the start prints only the line scripts/project-start.mjs counts in a project builder's start (#2265, point 1)", JSON.stringify(r.stdout));
+r = hook("stop", project);
 ok(r.status === 0 && !r.stderr, "all committed and pushed: the reply ends", r.stderr);
 fs.writeFileSync(path.join(project, "note.txt"), "x\n");
 r = hook("stop", project);

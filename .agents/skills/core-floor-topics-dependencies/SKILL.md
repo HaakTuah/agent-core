@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-dependencies
-description: "Read before a task adds or updates a dependency or a tool of an agent's own, and by a security review: the kinds `dependency`, `update`, `tool` and `security-review`; the path `.github/dependabot.yml`."
+description: "Read before a task adds or updates a dependency or a tool of an agent's own, and by a security review."
 ---
 # The core's `floor/topics/dependencies.md`
 

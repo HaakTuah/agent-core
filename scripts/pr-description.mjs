@@ -84,7 +84,7 @@ import { calledFor, coreHere } from "./pr-reads.mjs";
 import { MANIFEST_MAX, REASONS, UNREADABLE, differencesAdded, reasonsMend } from "./pr-reasons.mjs";
 import { OBVIOUS, obviousMend } from "./pr-obvious.mjs";
 import { BASE_FORM, HOST_TIME, WAITS, heldAt, outOfForm, repoInForm, waitsMend, waitsOn } from "./pr-waits.mjs";
-import { asText, parseBounded } from "./guards.mjs";
+import { asText, logged, opener, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -176,6 +176,14 @@ export function missing(body, parts = PARTS) {
   return parts.filter(part => !headings.some(h => isPart(h, part)));
 }
 
+// The warning for the items, of those the run read, that none of its checks could read (as on a private repository every
+// issue, since the core's job asks `contents: read` alone, which an older caller grants: #2289), never passed in silence
+// (#2275); null where it read each one, or none. `seen` maps each item to what it read, null where it could not.
+export function unreadWarning(seen) {
+  const unread = [...seen].filter(([, got]) => got === null).map(([item]) => item);
+  return unread.length ? `${opener("warning")}${logged(ownMend`The description check could not read these items the description names, so it asked nothing of them: ${unread.join(", ")}. On a private repository its token, which reads contents alone, is shown no issue, and an issue that is not there reads the same. Mend: none in a session; the pull request's reviewer reads each of them against the description`)}` : null;
+}
+
 if (guard(import.meta.url)) {
   const parts = asked(process.argv[2]);
   const absent = missing(process.env.PR_BODY, parts);
@@ -245,6 +253,8 @@ if (guard(import.meta.url)) {
       if (bug.mends.length) mends.push(...bug.mends);
       else console.log(bug.bugs.length ? "ok   the bug it closes: the lines of tasks/bugs.md are there" : "ok   it closes no issue labelled `bug`");
     }
+    const unread = unreadWarning(seen);
+    if (unread) console.log(unread);
     if (created >= COST_SINCE && then?.includes("export const COST_SINCE")) { const mend = costMend(process.env.PR_BODY); if (mend) mends.push(mend); else console.log("ok   the description has its cost line, or the mark that the script printed none"); }
     else console.log(`ok   the cost line or its mark is not asked here: ${why}`);
     if (created >= CHANGED_SINCE && then?.includes("export const CHANGED_SINCE")) {

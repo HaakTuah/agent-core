@@ -115,8 +115,8 @@
       "why": "The start hook runs it from git with no file beside it, so it stands alone (its opening says so): no part can be moved to a file of its own."
     },
     "scripts/size.mjs": {
-      "mark": 22030,
-      "why": "#892: the record of its caps' raises stands apart in scripts/size-raises.md; what stands is the measure of each role's start, the check of a raise and the look's due, which call each other's readers (capsOf, counted, sizesAt), and the raise check runs from the base's own copy of this one file, so a split of it would put the check's text in a file the base's copy has not."
+      "mark": 29563,
+      "why": "#892: the record of its caps' raises stands apart in scripts/size-raises.md, and the count of a project builder's start in scripts/project-start.mjs (#2265, point 1); what stands is the measure of each role's start and of its marks, the check of a raise and the look's due, which call each other's readers (capsOf, counted, sizesAt), and the raise check runs from the base's own copy of this one file, so a split of it would put the check's text in a file the base's copy has not."
     },
     "scripts/security-review.mjs": {
       "mark": 25001,
