@@ -65,4 +65,14 @@ put("notes/long.md", `core/modules/git.md${" ".repeat(200000)}core/modules/work-
 gitSync(["add", "-A"], { cwd: dir });
 writeMoved(project(dir), new Set());
 ok(read("notes/long.md").startsWith("core/roles/shared/work-flow.md"), "a line of a long run of spaces is written, in time in step with its length (a quadratic search would not end)", read("notes/long.md").slice(0, 60));
+put("app/thing.ts", "const base = 'src/app/core/modules';\n");
+put("app/rel.ts", "const base = '../core/modules';\n");
+put("app/plain.ts", "const base = 'core/modules';\n");
+gitSync(["add", "-A"], { cwd: dir });
+const folderMend = movedPaths(project(dir)) ?? "";
+ok(!folderMend.includes("`app/thing.ts`") && folderMend.includes("`app/rel.ts`") && folderMend.includes("`app/plain.ts`"), "the project's own folder `src/app/core/modules` is not named, `../core/modules` and `core/modules` still are", folderMend);
+put("notes/many.md", `${"core/modules/git.md, ".repeat(200000)}core/modules/work-flow.md.\n`);
+gitSync(["add", "-A"], { cwd: dir });
+writeMoved(project(dir), new Set());
+ok(read("notes/many.md").trim().endsWith(".md.") && read("notes/many.md").length < 100, "a line of 200000 repeats is cut in time in step with its length (a quadratic cut would not end)", read("notes/many.md").slice(0, 80));
 done("moved-once");

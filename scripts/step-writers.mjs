@@ -298,7 +298,11 @@ function onceInLine(line) {
     const from = leadStart(line, m.index);
     if (from >= 0) cut.push([from, m.index + m[0].length]);
   }
-  return cut.reduceRight((l, [a, b]) => l.slice(0, a) + l.slice(b), line);
+  const kept = [];
+  let at = 0;
+  for (const [a, b] of cut) { kept.push(line.slice(at, a)); at = b; }
+  kept.push(line.slice(at));
+  return kept.join("");
 }
 
 // Where the "," or "and" that leads to the path at `at` starts, the white space before it with it, or -1 where none leads.
