@@ -92,10 +92,14 @@ export function changedLines(base, code) {
   const from = tolerant(() => git(["merge-base", base, "HEAD"]).trim()) || base;
   const out = new Map();
   if (!code.length) return out;
-  let file = null;
+  let file = null, head = false;
   for (const line of git(["diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", from, "--", ...code]).split("\n")) {
-    if (line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : headerName(line.slice(4));
+    // (a header is read only between a file's "diff" line and its first hunk: a line added that starts with "++ " shows
+    // as "+++ ", and is a line of text; #2305)
+    if (line.startsWith("diff --git ")) { head = true; file = null; }
+    else if (head && line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : headerName(line.slice(4));
     const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u.exec(line);
+    if (hunk) head = false;
     if (!file || !hunk) continue;
     const first = Number(hunk[1]), count = hunk[2] === undefined ? 1 : Number(hunk[2]);
     if (!out.has(file)) out.set(file, new Set());
