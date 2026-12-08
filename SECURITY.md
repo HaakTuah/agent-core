@@ -371,7 +371,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
      lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,
      with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE and the
-     owner's terms file are read for a secret or a personal term alone, nothing in them run or followed; where a command pushes,
+     owner's terms file are read for a secret or a personal term alone, nothing in them run or followed, and so is what a
+     step an entry under `permissions.allow` of the project's `.claude/settings.json` matches sends: its fields, its
+     input and a file it names in the project, none the project's git ignores, or the temporary folder, and the owner's
+     account in the entries of `main`'s copy of that file (#2259); where a command pushes,
      git's configuration (the hooks folder, the settings that run a program at a commit or beside it, and where the
      files it includes lie) and the hooks folder's entries, their modes and where each link on their way leads are read
      to tell what may run, as names and places alone, nothing in them run or opened, and the files a command writes are
@@ -382,7 +385,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      end; limits: 64 MB of the input
      (`HOOK_BYTES`, written again from the shared reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`),
      a test holding each in step, past either an input it cannot read; 64 KB of a command and 32 commits or folders on
-     its way (`LONGEST`, `FOLDERS`), a commit in a longer or wider command refused; 48 levels of nested substitutions and
+     its way (`LONGEST`, `FOLDERS`), a commit in a longer or wider command refused, and a step such an entry may match in
+     a command past 64 KB (`ALLOWED_BYTES`), or past 4 KB where the hook could not read the input (`LONG_CALL`); 1 MB of
+     a file such a step sends, past which it is refused; 48 levels of nested substitutions and
      expansions (`SCAN_DEEP`), past which a command that pushes, commits or writes to the host is refused; 64 MB of git's output, past which
      what it gives is unread; 4 MB of a file read beside git, no link, opened without waiting and checked as a regular
      file on the descriptor it is read through, no further than a byte past that (`heldText`), an untracked file past

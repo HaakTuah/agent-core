@@ -1,9 +1,32 @@
 {
   "autoCompactWindow": 270000,
   "permissions": {
+    "allow": [
+      "Bash(gh api -X PUT repos/{{owner}}/*/pulls/*/ccr/auto_merge)",
+      "Bash(gh api -X PUT repos/{{owner}}/*/pulls/*/ccr/auto_merge -f merge_method=*)",
+      "Bash(gh api repos/{{owner}}/*/issues/*/comments -f body=*)",
+      "Bash(gh api repos/{{owner}}/*/issues/*/comments -F body=@*)",
+      "Bash(gh api repos/{{owner}}/*/pulls/*/reviews -f event=COMMENT *)",
+      "Bash(gh api repos/{{owner}}/*/pulls/*/comments *)",
+      "Bash(gh api repos/{{owner}}/*/pulls/*/comments/*/replies *)"
+    ],
     "deny": [
       "Edit(//**/.git/**)",
-      "Edit(//**/.git)"
+      "Edit(//**/.git)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *+main)",
+      "Bash(git push *+main *)",
+      "Bash(git push *refs/heads/main)",
+      "Bash(git push *refs/heads/main *)",
+      "Bash(git push * --all*)",
+      "Bash(git push * --mirror*)",
+      "Bash(git push *agents-stop*)",
+      "Bash(gh *agents-stop*)",
+      "Bash(gh api *DELETE*heads/main*)",
+      "Bash(gh api *heads/main*DELETE*)"
     ]
   },
   "hooks": {
