@@ -27,7 +27,8 @@ and leaves the forms' heading on its reasons out or empty.
   says.
 - What it cannot see, listed where each is written, the core's versions workflow checks monthly, an `enhancement` issue
   for each one behind.
-- A new major version is its own PR, with the *major version checks*.
+- A new major version is its own PR, with the *major version checks*, run where the tests can run (`tasks/tests.md`,
+  "Tests are asked only where they can run").
 - One is held back only for a reason (it breaks something, runs worse, changes its licence, or its project is abandoned
   or changes hands), written in the closed PR and an open issue.
 
