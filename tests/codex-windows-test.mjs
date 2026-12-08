@@ -55,9 +55,11 @@ fs.mkdirSync(home); fs.mkdirSync(marks);
 const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR|EXEC_PATH)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR|TMPDIR|TEMP|TMP)$/i.test(name)));
 const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: marks, TEMP: marks, TMP: marks };
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-// (the shells: Windows' three, each handed the command as a line; elsewhere none, node given the program alone)
+// (the shells: Windows' three, each handed the command as a line; elsewhere none, node given the program alone; PowerShell 7 by its
+// full path, since a case hands the hook a path without it)
+const pwsh = process.platform === "win32" ? execFileSync("where.exe", ["pwsh"], { encoding: "utf8" }).split(/\r?\n/)[0].trim() : "";
 const SHELLS = process.platform === "win32"
-  ? { cmd: c => [c, [], { shell: true }], PowerShell: c => ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", c], {}], pwsh: c => ["pwsh", ["-NoProfile", "-NonInteractive", "-Command", c], {}] }
+  ? { cmd: c => [c, [], { shell: true }], PowerShell: c => ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", c], {}], pwsh: c => [pwsh, ["-NoProfile", "-NonInteractive", "-Command", c], {}] }
   : { node: c => [process.execPath, ["-e", inner(c)], {}] };
 // (on Windows, stand-ins named node and bash, each leaving a mark where it runs)
 const OWN = process.platform === "win32" ? ["node.cmd", "bash.cmd"] : [];
