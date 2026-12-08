@@ -1243,7 +1243,8 @@ export function allowedCallOf(text, at, root) {
   const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; });
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
   if (st.unsure !== null && (whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
-  const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved, written: st.cmds.some(c => c.redirs.some(writesFile)) };
+  const written = st.cmds.some(c => c.redirs.some(writesFile)) || steps.some(s => !matched(s.lits));
+  const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved, written };
   for (const { lits, before, input } of steps) {
     const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, input }) : null;
     if (why) return why;
@@ -1257,7 +1258,7 @@ const writesFile = r => (r.op === "<>" || !r.input) && !(r.to.lit === "/dev/null
 // `before` where words stand before its program, an assignment or a wrapper)
 function stepWhy(lits, alone, before, ctx) {
   if (lits.some(l => l === null)) return `${ALLOWED} with words the shell builds. Write it with literal words.`;
-  if (alone && !/^(?:gh|git)$/u.test(lits[0] ?? "")) return `${ALLOWED} \`${lits[0]}\`, which no entry allows, in a command an entry matches whole. Run it in a command of its own.`;
+  if (alone) return `${ALLOWED} \`${lits.slice(0, 2).join(" ")}\`, which no entry matches, in a command an entry matches whole. Run it in a command of its own.`;
   if (before) return `${ALLOWED} with words before its program, a variable set or a program that runs it. Write it with none, in a command of its own.`;
   const why = formWhy(lits, ctx);
   return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
@@ -1303,7 +1304,7 @@ function apiFormWhy(args, ctx) {
   if (call.why) return call.why;
   const m = call.routes.length === 1 ? /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]) : null;
   if (m === null || !ctx.owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
-  if ((call.method === null || call.method === "GET") && !call.fields.length) return null;
+  if ((call.method === null || call.method === "GET") && !call.fields.length) return heldWhy(call.routes[0], "a route");
   return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, ctx);
 }
 // (whether a call's method and fields are those of a kind an entry allows)
@@ -1329,7 +1330,8 @@ function fieldsWhy(fields, ctx) {
 const heldWhy = (text, what) => { const kind = found(text, readTerms() ?? []); return kind ? `with ${what} that holds ${kind}` : null; };
 // (a file whose text a step sends: a plain file of at most 1 MB in the project or the temp folder, none of git's own
 // files, nor one reached through a link that leads elsewhere, its text read as heldWhy reads it; `-` is the input,
-// and after a step that may change the folder the hook cannot tell which file is meant)
+// and beside a step that may change the folder or write a file, any step no entry matches among them, the hook cannot
+// tell what the file will hold)
 function fileWhy(file, ctx, what) {
   const { at, root } = ctx;
   if (file === "-") return inputWhy(ctx, what);
@@ -1344,10 +1346,10 @@ function fileWhy(file, ctx, what) {
 }
 // (a step's input as fileWhy reads a file: a here-document's body or a here-string as heldWhy reads them, a file
 // by `<` as fileWhy does; any other, a pipe's among them, the hook does not read, nor a here-document whose delimiter
-// is unquoted and whose body the shell may expand)
+// is unquoted and whose body the shell may expand or join across a line's end)
 function inputWhy(ctx, what) {
   const r = ctx.input;
-  if ((r?.op === "<<" || r?.op === "<<-") && !r.to.quoted && /[$`]/u.test(r.body ?? "")) return `with ${what} from a here-document the shell expands. Quote its delimiter (<<'EOF')`;
+  if ((r?.op === "<<" || r?.op === "<<-") && !r.to.quoted && /[$`\\]/u.test(r.body ?? "")) return `with ${what} from a here-document the shell expands. Quote its delimiter (<<'EOF')`;
   if (r?.op === "<<" || r?.op === "<<-") return typeof r.body === "string" ? heldWhy(r.body, what) : `with ${what} from a here-document the hook cannot read`;
   if (r?.op === "<<<" && r.to.lit !== null) return heldWhy(r.to.lit, what);
   if (r?.op === "<" && r.to.lit !== null && r.to.lit !== "-") return fileWhy(r.to.lit, ctx, what);
@@ -1390,14 +1392,15 @@ function pushFormWhy(args, at) {
   }
   return null;
 }
-// (a push's words: the repository and targets it names, whether it deletes or forces, or why it is no plain push)
+// (a push's words: the repository and targets it names, whether it deletes or forces, or why it is no plain push, a
+// push option's text, which goes to the host unread, among them)
 function pushOptionsOf(args) {
   const named = [];
   let deleting = false, forced = false;
   for (let k = 0; k < args.length; k++) {
     const a = args[k], long = a.startsWith("--");
     if (a === "--" || !a.startsWith("-")) { if (a !== "--") named.push(a); continue; }
-    if (long && startsOne(["tags", "follow-tags", "repo"], a)) return { why: `a push with \`${a}\``, named: [], deleting: false, forced: false };
+    if (long ? startsOne(["tags", "follow-tags", "repo", "push-option"], a) : a.includes("o")) return { why: `a push with \`${a}\``, named: [], deleting: false, forced: false };
     deleting ||= long ? startsOne(["delete"], a) : /^-[^-o]*d/u.test(a);
     forced ||= long ? startsOne(["force", "force-with-lease", "force-if-includes"], a) : /^-[^-o]*f/u.test(a);
     if (long ? !a.includes("=") && startsOne(PUSH_VALUED, a) : /^-[A-Za-z0-9]*o$/u.test(a)) k++;
