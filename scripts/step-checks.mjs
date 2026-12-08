@@ -2,7 +2,8 @@
 // them): the cost words, the copy's paths, and the words of an error with no path in it. The pieces that read a project
 // are in the files beside it, each named by what it reads, and each step names the file whose piece it needs:
 // step-checks-tests.mjs (the tests' strength, selection and run), step-checks-ready.mjs (when the checks run: a pull
-// request's draft and ready, the one job), step-checks-tool-files.mjs, step-checks-shape.mjs, step-checks-workflow-text.mjs,
+// request's draft and ready, the one job), step-checks-batch.mjs (the suites a pull request runs that a batch
+// takes), step-checks-tool-files.mjs, step-checks-shape.mjs, step-checks-workflow-text.mjs,
 // step-checks-jobs.mjs and step-checks-lookup.mjs (a workflow's jobs and what a job runs first), step-checks-hostile.mjs,
 // step-checks-moved.mjs and step-checks-packages.mjs.
 import os from "node:os";
