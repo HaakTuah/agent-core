@@ -1,4 +1,4 @@
-// The merge line (roles/shared/work-flow.md, "Ready pull requests merge in a line"; tasks/hosts.md; #702), read from
+// The merge line (tasks/hosts.md, "Ready pull requests merge in a line"; #702), read from
 // GitHub, for every project that takes the core. It reads three facts of the host, never declared: whether a branch
 // must be up to date with the default branch before it merges, whether the host offers a merge queue for the
 // repository and whether it is on, and whether the repository's runner minutes are billed, each following from who

@@ -1,4 +1,4 @@
-# The description check ("Each PR has the headings" in roles/shared/work-flow.md), for every project that takes the core: it fails
+# The description check ("Each PR has the headings" in tasks/reviews.md), for every project that takes the core: it fails
 # a pull request whose description lacks a heading for one of its parts, "What the owner can try" and "Readings taken",
 # or the parts the project names, and one opened since the copy on its base gained the line whose description does not
 # end saying what it waits on ("Nothing waits silently" in the core's roles/shared/work-flow.md), or does not list what its changed

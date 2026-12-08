@@ -2,20 +2,8 @@
 
 Read at the start of every task.
 
-1. **Review in the background.**
-   - When the work is done, read the task's spec again: build what changed, or queue it if large.
-   - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
-   - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge (a sync or
-     pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
-     the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
-     12 says. A check that then fails on `main` is yours while you run (`tasks/tests.md`).
-   - A push after that turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
-   - **Ready pull requests merge in a line.** By default only the first whose reviews answered, none blocking, is
-     brought up to date; one in a round of fixes keeps its place and lets the next go first. The orchestrator keeps the
-     order; with none, the oldest goes first, each builder bringing its own up to date once the one ahead merged; the
-     host's merge queue, where on, keeps the line (`tasks/hosts.md`). It does not mean a builder holds back its own
-     fixes, nor that anything waits where no up-to-date branch is asked. Reason: each merge makes every open PR stale,
-     and each brought up to date runs its tests again. Held by the state report's measure (`scripts/merge-line.mjs`).
+1. Once the work is done, its reviews and its merge: `tasks/reviews.md`, "Review in the background"; the line ready
+   pull requests merge in: `tasks/hosts.md`.
 2. **The next task** goes on while this one is reviewed, save under an orchestrator; no lane is stacked on another's.
 3. **Lanes beside the main lane:** independent work in different files from every open lane, with no shared
    measurement and no waiting on another's result; save *one at a time*, merged in order (`tasks/planning.md`).
@@ -62,11 +50,8 @@ device to stop its agents and deletes to let them go on.
 The calls from a cloud session: `tasks/github-calls.md`.
 
 - **Work from `main`:** each task on a branch of its own with a PR into `main` (floor rule 12).
-- **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken", and
-  ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
-- **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so what
-  is missing can be counted; where the cost script prints nothing, "No cost line: the script printed none." It does
-  not mean a thing left out is wrong. Reason: nothing else tells one left out by a rule from one forgotten.
+- A PR's headings, the line `scripts/session-cost.mjs` prints that ends it above its attribution line, and the mark an
+  exemption leaves: `tasks/reviews.md`, "Review in the background".
 - **Nothing waits silently:** above that line stands one that says what the PR waits on, `Waits on:` `nothing`,
   `a review`, `checks`, `[<owner>/<repo>]#<n>` or `the owner: <the question, in one sentence>?`, with the label
   `needs-owner` on the PR where it is the owner; its builder edits it whenever that changes. Reason: a finished draft

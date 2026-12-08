@@ -446,7 +446,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      "17 November 2026, the checks as one job"); and the core is synced once a day at
      most, a sync PR opened that day being the day's ("Sessions" in `roles/shared/work-flow.md`). On GitHub's free plan it
      has neither rulesets nor auto-merge: there the sessions alone keep floor rule 12 and merge by hand
-     (`roles/shared/work-flow.md`, point 1). The core's scripts read npm's lockfiles and NuGet's: what another installer
+     (`tasks/reviews.md`, "Review in the background"). The core's scripts read npm's lockfiles and NuGet's: what another installer
      holds, the project's own checks do.
    - **A project that is sold** carries its company's name where its buyers and its code need it, and its owner leaves
      that name off the list of personal terms; a person's name stays out all the same (floor rule 11), and where its

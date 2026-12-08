@@ -115,7 +115,7 @@ and by whoever builds a line in more than one pull request, or design-checks one
   built beside a line ahead of them and held back their shared edits until it merged; and with what a line waits on
   not saying which kind of wait it is, the number of builders was guessed, and the guess was taken as a cap. Held by
   `scripts/queue.mjs`, its test reading both forms; that lines merge in order, by "Ready pull requests merge in a line"
-  (`roles/shared/work-flow.md`, point 1) and its measure.
+  (`tasks/hosts.md`) and its measure.
 - **Every merge leaves `main` releasable** (#1111, point 3). By default, in a project whose *releasable main* is
   `yes`, whoever builds a line lands it on `main` whole in one pull request or in steps that each work by themselves
   (the new way added, then used, then the old taken out), a step that cannot work alone waiting on its branch for the

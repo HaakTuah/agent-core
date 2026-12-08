@@ -1,4 +1,4 @@
-// The merge line's measure (roles/shared/work-flow.md, "Ready pull requests merge in a line"; #702), which the
+// The merge line's measure (tasks/hosts.md, "Ready pull requests merge in a line"; #702), which the
 // monthly state report gives through merge-line.mjs --measure, beside this file: of the last merged pull requests into
 // the default branch, the pushes whose checks ran on each, and the minutes from its turn to its merge, its turn the
 // later of the merge before it and its last marking ready. Apart from the host's facts and the cancelling, which it

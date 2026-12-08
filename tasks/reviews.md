@@ -196,7 +196,7 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      security finding is dealt with but as floor rule 9 says. Reason: a round for what holds no merge is a review of
      every check again. Held as the next rule says.
    - **Cleared reviews end the edits** (#2043, point 2). By default a builder edits its pull request while a review or a
-     required check holds it. The trigger is auto-merge turned on, when `roles/shared/work-flow.md`, point 1, says:
+     required check holds it. The trigger is auto-merge turned on, when point 12 says:
      after it the builder pushes nothing more but a nit's fix point 3 lets go unreviewed, an update from `main` or the
      mend of a check that fails after. The one condition that changes it: a blocking finding made on the head after
      that, fixed and reviewed as any. It does not mean a required security review, or a correctness blocker a test or
@@ -321,3 +321,17 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
     block work on its errors. Held by `tests/model-check-test.mjs`, which fails a check whose test set lacks either
     kind, whose measure is of an earlier check, model, question or test set, or that its rule's entry in
     `core/scripts/holders/` names while it advises or leaves out once it may fail.
+
+12. **Review in the background.**
+   - When the work is done, read the task's spec again: build what changed, or queue it if large.
+   - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
+   - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge (a sync or
+     pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
+     the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
+     12 says. A check that then fails on `main` is yours while you run (`tasks/tests.md`).
+   - A push after that turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
+   - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
+     and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
+   - **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so
+     what is missing can be counted; where the cost script prints nothing, "No cost line: the script printed none." It
+     does not mean a thing left out is wrong. Reason: nothing else tells one left out by a rule from one forgotten.
