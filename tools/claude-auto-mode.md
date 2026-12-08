@@ -70,8 +70,9 @@ account*, runs without the classifier; one that matches an entry under `deny` is
 session runs (the tool's documentation, "Configure permissions" and "Configure auto mode", read on 8 December 2026). A
 session whose log says it dropped the allow entries, its folder not trusted, has none of them. The entries allow two
 kinds of host call, in a repository of the owner's account: turning on auto-merge, and posting a comment, a review that
-only comments or a reply to a review's comment. The `deny` entries keep out a push to `main`, its deletion by a push or
-a host call, and any push on `agents-stop` or gh step that names it. Since every entry matches the command's words
+only comments or a reply to a review's comment. The `deny` entries block a command written as a push to `main`, its
+deletion by a push or a host call, or a push on `agents-stop` or gh step that names it, a second line beside the host's
+protection, which alone holds `main`. Since every entry matches the command's words
 alone, which can carry more than its kind, the hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in
 every mode, a step an allow entry matches that is not its kind's plain form, each refusal saying why and its mend;
 what it reads to tell so, `SECURITY.md`, rule 5, lists. The trigger is

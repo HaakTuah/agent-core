@@ -373,7 +373,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE and the
      owner's terms file are read for a secret or a personal term alone, nothing in them run or followed, and so is what a
      step an entry under `permissions.allow` of the project's `.claude/settings.json` matches sends: its fields, its
-     input and a file it names in the project or the temporary folder (#2259); where a command pushes,
+     input and a file it names in the project, none the project's git ignores, or the temporary folder, and the owner's
+     account in the entries of `main`'s copy of that file (#2259); where a command pushes,
      git's configuration (the hooks folder, the settings that run a program at a commit or beside it, and where the
      files it includes lie) and the hooks folder's entries, their modes and where each link on their way leads are read
      to tell what may run, as names and places alone, nothing in them run or opened, and the files a command writes are

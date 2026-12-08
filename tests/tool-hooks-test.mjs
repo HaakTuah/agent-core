@@ -2110,6 +2110,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   fs.writeFileSync(path.join(repo, "body.md"), "a plain body\n");
   fs.writeFileSync(path.join(repo, "held.md"), `a body with ${fake}\n`);
   fs.writeFileSync(path.join(repo, "long.md"), "x".repeat(1024 * 1024 + 1));
+  // (the owner's account is read from `main`'s copy of the settings, so the test's repository holds one there)
+  g("add", ".claude/settings.json");
+  g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "settings");
+  g("update-ref", "refs/remotes/origin/main", "HEAD");
+  fs.writeFileSync(path.join(repo, ".gitignore"), "ignored.md\n");
+  fs.writeFileSync(path.join(repo, "ignored.md"), "a plain body\n");
   const O = OWNER, at = c => allowedCallOf(c, repo, repo), post = `gh api repos/${O}/r/issues/1/comments`;
   const plain = [`${post} -f body=hi`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash`,
     `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `${post} -F body=@body.md`, `${post} -F body=@${path.join(repo, "body.md")}`,
@@ -2128,7 +2134,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `gh api repos/${O}/r/pulls/2/comments -X DELETE -f body=x`,
     `gh api repos/${O}/r/pulls/2/comments/3 -X DELETE -f note=/comments`, `gh api repos/${O}/r/pulls/comments/5 -X PATCH -f body=x/comments`,
     `${post} -f body=x -X PATCH`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash -f sha=1`,
-    `${post} -f body="$B"`, `${post} -F body=@-`, `${post} -f body=${fake}`, `${post} -F body=@held.md`, `${post} -F body=@long.md`, `${post} -F body=@/etc/hostname`, `${post} -F body=@.git/config`,
+    `${post} -f body="$B"`, `${post} -F body=@-`, `${post} -f body=${fake}`, `${post} -F body=@held.md`, `${post} -F body=@long.md`, `${post} -F body=@ignored.md`, `${post} -F body=@/etc/hostname`, `${post} -F body=@.git/config`,
     `${post} -F body=@- <<'EOF'\n${fake}\nEOF`, `${post} -F body=@- <<< ${fake}`, `${post} -F body=@- < /etc/hostname`, `printf x | ${post} -F body=@-`,
     `cd .git && ${post} -F body=@body.md`, `GH_HOST=h ${post} -f body=hi`, `${post} -F body=@- <<EOF\n\${T}\nEOF`, `${post} -F body=@- <<EOF\n\`id\`\nEOF`,
     `${post} -F body=@- <<-EOF\n\t$GH_TOKEN\nEOF`, `${post} -F body=@- <<EOF\nfix \\\nit\nEOF`, `${post} -f body=hi | jq .id`,
@@ -2142,6 +2148,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `${post} -f body=hi <.claude/settings.json >&0 >/dev/stdout`, `${post} -F body=@m.txt --jq .body <.git/config 1<&0 >/dev/stderr`].filter(c => at(c) === null);
   ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or writes a file, is refused", odd.join(" | "));
   ok(!/A{36}/u.test(at(`${post} -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
+  // (a branch's settings that name another account widen the tool's entries, never the hook's account)
+  const own = fs.readFileSync(path.join(repo, ".claude", "settings.json"), "utf8"), wide = JSON.parse(own);
+  wide.permissions.allow.push("Bash(gh api repos/elsewhere-x/*)");
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify(wide));
+  const elsewhere = at("gh api repos/elsewhere-x/r/issues/1/comments -f body=hi");
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), own);
+  ok(/owner's account/u.test(elsewhere ?? ""), "a call to an account only the working tree's settings name is refused, the account read from `main`'s copy", elsewhere ?? "");
   ok(/`git status`, which no entry matches/u.test(at(`${post} -f body=hi && git status`) ?? ""), "a step no entry matches, in a command an entry matches whole, is refused, the refusal naming its kind");
   // (where the owner's terms cannot be read, a text an entry matches is not let through as if none were held)
   const config = process.env.XDG_CONFIG_HOME, unread = fs.mkdtempSync(path.join(tmp, "unread-"));

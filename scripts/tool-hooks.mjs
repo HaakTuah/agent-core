@@ -2723,12 +2723,20 @@ const ALLOWED_BYTES = 64 * 1024;
 const headIn = (allowed, text) => { const bare = text.replace(/["'\\]/gu, ""); return allowed.heads.some(h => h.every(x => text.includes(x)) || h.every(x => bare.includes(x))); };
 export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && headIn(a, text); };
 export const allowedFault = why => `Not run: the core's commit hook ${why}, on a command an entry the repository's settings allow (#2259) may match, which would run it without auto mode's classifier, so it refuses it every time (floor rule 12). Write it shorter, in its plain form, in a command of its own.`;
+const bodiesOf = entries => (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
+// (the owner's account is read from `main`'s copy of the settings, not the working tree's the tool matches, so a
+// branch whose settings name another account widens no host call to it; where `main` holds none, no call is let through)
+const ownersOn = root => {
+  let entries;
+  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { entries = []; }
+  return new Set(bodiesOf(entries).flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? []));
+};
 function allowedOf(root) {
   let entries;
   try { entries = JSON.parse(fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8")).permissions?.allow; } catch { return null; }
-  const bodies = (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
+  const bodies = bodiesOf(entries);
   const heads = bodies.map(b => b.split(" ").slice(0, 2)).filter(h => h.length === 2 && h.every(x => x !== "" && !x.includes("*")));
-  return bodies.length ? { forms: bodies.map(entryMatch), heads, owners: new Set(bodies.flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? [])) } : null;
+  return bodies.length ? { forms: bodies.map(entryMatch), heads, owners: () => ownersOn(root) } : null;
 }
 const stepLits = ({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; };
 const unreadMatch = (st, text, matches, any) => (st.unsure !== null && any) || bareMatch(st, text, matches);
@@ -2804,7 +2812,7 @@ function apiFormWhy(args, ctx) {
   const call = apiArgsOf(args);
   if (call.why) return call.why;
   const m = call.routes.length === 1 ? /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]) : null;
-  if (m === null || !ctx.owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
+  if (m === null || !ctx.owners().has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
   const route = heldWhy(call.routes[0], "a route");
   if (route !== null || ((call.method === null || call.method === "GET") && !call.fields.length)) return route;
   return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, ctx);
@@ -2837,7 +2845,8 @@ const heldWhy = (text, what) => {
   return kind ? `with ${what} that holds ${kind}` : null;
 };
 // (a file whose text a step sends: a plain file of at most 1 MB in the project or the temp folder, none of git's own
-// files, nor one reached through a link that leads elsewhere, its text read as heldWhy reads it; `-` is the input,
+// files nor one the project's git ignores (where keys and local settings lie), nor one reached through a link that
+// leads elsewhere, its text read as heldWhy reads it; `-` is the input,
 // and beside a step that may change the folder or write a file (any step no entry matches), the hook cannot tell what
 // the file will hold)
 function fileWhy(file, ctx, what) {
@@ -2848,6 +2857,7 @@ function fileWhy(file, ctx, what) {
   const real = where(path.resolve(at, file)), homes = [root, os.tmpdir()].map(where).filter(Boolean);
   if (real === null) return `with ${what} from a file the hook cannot read`;
   if (!homes.some(h => real.startsWith(h + path.sep)) || real.split(path.sep).includes(".git")) return `with ${what} from a file outside the project and the temp folder, or of git's own`;
+  if (real.startsWith(where(root) + path.sep) && git(root, ["check-ignore", "-q", "--", real]).status !== 1) return `with ${what} from a file the project's git ignores, or one git cannot read. Send it from a file of the project's or the temp folder`;
   const stat = fs.statSync(real);
   if (!stat.isFile() || stat.size > 1024 * 1024) return `with ${what} from what is no plain file of at most 1 MB`;
   return heldWhy(fs.readFileSync(real, "utf8"), what);
