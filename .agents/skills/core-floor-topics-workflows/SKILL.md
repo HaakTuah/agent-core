@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-workflows
-description: "Read before a task touches a workflow, and by a security review: the kinds `workflow` and `security-review`; the path `.github/workflows/`."
+description: "Read before a task touches a workflow, and by a security review."
 ---
 # The core's `floor/topics/workflows.md`
 

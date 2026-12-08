@@ -10,7 +10,9 @@
 # description: true, which runs the same in its one job (#376). It runs the project's own core/scripts/pr-description.mjs,
 # through its checks.mjs, which holds the step, on the core's one exact Node; gh and Node's own modules only, no package
 # installed. Read-only, with no secret, its token reading only the base's commits and copy and, where it can, the
-# issues the pull request queues or closes, a dozen at most (the core's tasks/done-when.md): the description, which anyone who opens a pull request writes, reaches the
+# issues the pull request queues or closes, a dozen at most (the core's tasks/done-when.md), none on a private repository,
+# whose issues `contents: read` does not show, which the check then says as a warning: it asks no more, since GitHub
+# starts no job of a called workflow that asks more than an older caller grants (#2289): the description, which anyone who opens a pull request writes, reaches the
 # script through env and is never written into a run line (floor rule 2).
 name: pr-description
 
