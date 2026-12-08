@@ -813,7 +813,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     `${Array.from({ length: 9 }, (_, k) => `cd ./d${k}`).join(" && ")} && echo x > notes.txt && git push`].map(c => from(dir, c)));
   fs.rmSync(inner, { recursive: true, force: true });
   git(dir, "config", "--unset", "core.hooksPath");
-  const unhooked = from(dir, "echo x > tools/h/pre-push && git push");
+  const unhooked = from(dir, "echo x > tools/h/pre-push && git push origin claude/x");
   const renamed = path.join(tmp, "renamed");
   git(tmp, "init", "-q", `--separate-git-dir=${path.join(renamed, "meta")}`, renamed);
   const meta = spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: renamed, input: JSON.stringify({ session_id: "window", cwd: renamed, tool_name: "Bash", tool_input: { command: "echo x > meta/config && git push" } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
@@ -850,6 +850,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
 // trailer's command, a program that signs. Each passes as a commit alone, and a commit and push with none of them.
 {
   const dir = project("runs"), t = TOOLS["Claude Code"];
+  git(dir, "checkout", "-q", "-b", "claude/x"); // (a push with no branch named, from a branch of the session's own)
   const hook = command => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "runs", cwd: dir, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
   const both = "git commit -qm x && git push", alone = "git commit -qm x";
   const says = (r, what) => r.status === 2 && r.stderr.startsWith("Not run: the command commits and pushes") && r.stderr.includes(what) && /push in the next/u.test(r.stderr);
@@ -984,6 +985,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
 // submodule's own hook are named at the steps that run them, and a word after git that is not git's own as what it is.
 {
   const dir = project("sends"), t = TOOLS["Claude Code"], mine = path.join(tmp, "none");
+  git(dir, "checkout", "-q", "-b", "claude/x"); // (a push with no branch named, from a branch of the session's own)
   const hook = command => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "sends", cwd: dir, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
   const sent = (r, key) => r.status === 2 && r.stderr.startsWith("Not run: the command pushes, and the push runs a program the repository's own settings name") && r.stderr.includes(key);
   const step = (r, what) => r.status === 2 && r.stderr.startsWith("Not run: the command takes a git step that may commit and pushes") && r.stderr.includes(what);
@@ -1978,6 +1980,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // field's text, go through; a setting that follows submodules, given in any spelling, is read where a submodule has a
   // hook)
   const dir = project("class"), t = TOOLS["Claude Code"];
+  git(dir, "checkout", "-q", "-b", "claude/x"); // (a push with no branch named, from a branch of the session's own)
   const hook = command => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "class", cwd: dir, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
   const told = hook("git commit -m x && \"`cat f`\"");
   const hooks = path.join(dir, ".git", "modules", "s", "hooks");

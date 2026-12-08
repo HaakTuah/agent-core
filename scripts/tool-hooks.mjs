@@ -1119,9 +1119,10 @@ function pushSetup(at) {
   const set = git(["config", "--get-regexp", "^(remote\\..*\\.(push|mirror)|push\\.default|remote\\.pushdefault|branch\\..*\\.(merge|pushremote))$"]);
   if (set.status !== 0 && set.status !== 1) return { branch: null, maps: true };
   const lines = set.stdout.split("\n").filter(Boolean).map(l => l.split(/\s+/u));
-  const maps = lines.some(([key, value]) => /^remote\..*\.(?:push|mirror)$/iu.test(key) || (/^push\.default$/iu.test(key) && !/^(?:simple|current)$/iu.test(value ?? ""))
-    || (branch !== null && key.toLowerCase() === `branch.${branch.toLowerCase()}.merge` && guardedRef(value ?? "")));
-  return { branch, maps };
+  const maps = lines.some(([key, value]) => /^remote\..*\.(?:push|mirror)$/iu.test(key) || (/^push\.default$/iu.test(key) && !/^(?:simple|current)$/iu.test(value ?? "")));
+  // (the branch at hand tracking a guarded one leaves untold where a push of it by `HEAD`, or by no name, goes)
+  const tracks = branch !== null && lines.some(([key, value]) => key.toLowerCase() === `branch.${branch.toLowerCase()}.merge` && guardedRef(value ?? ""));
+  return { branch: tracks ? null : branch, maps };
 }
 // (the refusal of a push the hook can read that may write or delete a guarded branch, or whose target it cannot tell;
 // `at` is the shell's folder, where an unnamed push's branch and git's settings are read)
@@ -1149,19 +1150,8 @@ export function guardedPushOf(text, at) {
 // another name)
 function pushTargetOf(words, at, from, setupOf) {
   if (words.slice(at + 1, from).some(w => w.lit !== null && /^(?:--config-env|(?:remote|push|branch|alias|include|includeif|core)\.)/iu.test(w.lit))) return "with a setting of git's given on the command line";
-  const named = [];
-  for (let k = from + 1, ended = false; k < words.length; k++) {
-    const w = words[k];
-    if (w.lit === null) return "to a target the shell builds";
-    if (/agents-stop/iu.test(w.lit)) return "with a word naming `agents-stop`";
-    if (!ended && w.lit === "--") { ended = true; continue; }
-    if (!ended && w.lit.startsWith("-")) {
-      if (PUSH_WIDE.test(w.lit)) return `with \`${w.lit}\``;
-      if (PUSH_VALUED.test(w.lit)) k++;
-      continue;
-    }
-    named.push(w.lit);
-  }
+  const { why, named } = pushWordsOf(words, from);
+  if (why) return why;
   if (named.length > 0 && guardedRef(named[0].replace(/\.git$/u, "").split(/[:/]/u).at(-1))) return "to a repository named as a guarded branch";
   let setup = null;
   const setupNow = () => (setup ??= setupOf());
@@ -1170,19 +1160,39 @@ function pushTargetOf(words, at, from, setupOf) {
     if (s.maps || s.branch === null || guardedRef(s.branch)) return "with no branch named, from a branch or settings that may send it to a guarded one";
   }
   for (const spec of named.slice(1)) {
-    const bare = spec.replace(/^\+/u, ""), cut = bare.indexOf(":");
-    const src = cut < 0 ? bare : bare.slice(0, cut), dst = cut < 0 ? null : bare.slice(cut + 1);
-    if (dst === "" || bare === "") return `of \`${spec}\`, which pushes the matching branches`;
-    if (dst === null) {
-      const s = setupNow();
-      if (s.maps) return `of \`${spec}\`, which git's settings may send to another branch`;
-      const name = /^(?:HEAD|@)$/u.test(src) ? s.branch : src;
-      if (name === null || guardedRef(name)) return `of \`${spec}\`, from a branch that is guarded or that the hook cannot tell`;
-      continue;
-    }
-    if (guardedRef(dst)) return `to \`${dst}\``;
+    const wrong = refspecWhy(spec, setupNow);
+    if (wrong) return wrong;
   }
   return null;
+}
+// (the words a push names, the repository and its targets, its options passed over; or why its target is untold)
+function pushWordsOf(words, from) {
+  const named = [];
+  for (let k = from + 1, ended = false; k < words.length; k++) {
+    const w = words[k];
+    if (w.lit === null) return { why: "to a target the shell builds" };
+    if (/agents-stop/iu.test(w.lit)) return { why: "with a word naming `agents-stop`" };
+    if (!ended && w.lit === "--") { ended = true; continue; }
+    if (!ended && w.lit.startsWith("-")) {
+      if (PUSH_WIDE.test(w.lit)) return { why: `with \`${w.lit}\`` };
+      if (PUSH_VALUED.test(w.lit)) k++;
+      continue;
+    }
+    named.push(w.lit);
+  }
+  return { named };
+}
+// (why one target may write or delete a guarded branch, or null: `src:dst`, `:dst`, `+…`, or a name that git's
+// settings or the branch at hand send on)
+function refspecWhy(spec, setupNow) {
+  const bare = spec.replace(/^\+/u, ""), cut = bare.indexOf(":");
+  const src = cut < 0 ? bare : bare.slice(0, cut), dst = cut < 0 ? null : bare.slice(cut + 1);
+  if (dst === "" || bare === "") return `of \`${spec}\`, which pushes the matching branches`;
+  if (dst !== null) return guardedRef(dst) ? `to \`${dst}\`` : null;
+  const s = setupNow();
+  if (s.maps) return `of \`${spec}\`, which git's settings may send to another branch`;
+  const name = /^(?:HEAD|@)$/u.test(src) ? s.branch : src;
+  return name === null || guardedRef(name) ? `of \`${spec}\`, from a branch that is guarded or that the hook cannot tell` : null;
 }
 function ghRead(words, at, found) {
   const sub = words[at + 1];
