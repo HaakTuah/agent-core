@@ -1,0 +1,266 @@
+From ee883ec8a5ecca751ce686b27c6f898040db728f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 02:10:43 +0000
+Subject: [PATCH] The retries check reads each form a review found missed, and
+ the sync note points to the script (#308, point 8)
+
+Each runner's setting is read every place it stands on a line: pytest's reruns flag in addopts, as a string or a list; NUnit's Retry beside another attribute, and its count of tries (1 retries nothing) in a file that uses NUnit; Playwright's describe configure and Vitest's options on one test; Mocha's config under mocha in a package's file; Cypress's retries on its command and each of runMode and openMode; two runners on one command. A value quoted, null or false, nextest's count, rspec-retry's count of tries and a reruns-delay flag beside reruns read as written; a closed comment before code is set aside. Each pattern reads a long line in one pass (a 1 MB crafted line in under 60 ms). The sync note's list of runners goes: it points to the script, whose header and the inventory's Limits say what stays unread, and the step says a setting added between syncs is named at the next.
+
+Next: run the steps, retries, weakened, stage-order and holders suites on this commit with the core's packages.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ inventory/checks/126-retries.md               |   7 +-
+ scripts/retries.mjs                           | 104 ++++++++++++------
+ ...o-test-run-repeats-a-failure-by-itself.mjs |   2 +-
+ ...no-test-run-repeats-a-failure-by-itself.md |   2 +-
+ tests/retries-test.mjs                        |  36 +++++-
+ 5 files changed, 108 insertions(+), 43 deletions(-)
+
+diff --git a/inventory/checks/126-retries.md b/inventory/checks/126-retries.md
+index f1ec4cef..7813f2b7 100644
+--- a/inventory/checks/126-retries.md
++++ b/inventory/checks/126-retries.md
+@@ -1,7 +1,7 @@
+ - `scripts/retries.mjs`, `tests/retries-test.mjs`: name each setting of a project's own by which a test runner runs a
+   failed test again by itself (Playwright, Cypress, Vitest, Mocha, Jest, pytest, `dotnet test`, NUnit, MSTest, xRetry,
+   Gradle's test-retry, Maven Surefire, gotestsum, cargo-nextest, rspec-retry), each read in its runner's own words with
+-  a value other than 0, by its file and line, in the sync's report, failing nothing there; and fail one in the core's own
++  a value that retries something, by its file and line, in the sync's report, failing nothing there; and fail one in the core's own
+   repository (#308, point 8; `tasks/tests.md`, "A test that fails for no reason is mended or removed, never retried in
+   silence"). *Runs:* any session and the runners. *Else:* (searched on the web on 6 December 2026) SonarSource's rule
+   RSPEC-5973, which reads Jest's and Mocha's retry calls in a test's code alone, through a hosted service, dropped on
+@@ -11,4 +11,7 @@
+   strict reruns), which still runs the test again and stands in two runners of the fifteen, dropped on fact; the
+   services that count unsteady tests from runs (Develocity, Cypress Cloud, Datadog, Trunk), which read runs and not
+   settings and are paid or hosted, dropped on fact. *Bugs:* 0. *Limits:* a retry its runner does not name, an action or a shell loop around a command, is not read; nor a
+-  runner it does not know. **Keep:** nothing found reads every runner's setting at once.
++  runner it does not know; nor a runner's flag on a line that does not name the runner (`npm test -- --retries 2`); nor
++  a setting written across lines, save Mocha's under "mocha" in a package's file (`configure({` and its `retries` on
++  the next line); and NUnit's `Retry(1)`, which retries nothing, is named where the file that holds it does not itself
++  use `NUnit.Framework`, since MSTest's `Retry(1)` retries once. **Keep:** nothing found reads every runner's setting at once.
+diff --git a/scripts/retries.mjs b/scripts/retries.mjs
+index 7ea5da3e..44fb80f5 100644
+--- a/scripts/retries.mjs
++++ b/scripts/retries.mjs
+@@ -1,10 +1,14 @@
+ // A test run that repeats a failure by itself (tasks/tests.md, "A test that fails for no reason is mended or removed,
+ // never retried in silence"; #308, point 8): the settings of a test runner, in its config, a test's code or a command
+ // that starts it, that run a failed test again until it passes, so that a test that fails at random passes its job and
+-// no one counts it. Each is read exactly, as its runner names it (RUNNERS, below): a value of 0 retries nothing and
+-// passes, any other, a number or an expression, is named. A line that opens as a comment is not read. A retry its
+-// runner does not name (an action or a shell loop around a command) is not read: what it runs again cannot be told a
+-// test without guessing. Pure: what it reads is handed in. Read by the sync's step (steps/834-…, beside this file),
++// no one counts it. Each is read exactly, as its runner names it (RUNNERS, below), every one on a line: a value that
++// retries nothing (0, null or false; quoted or not; for a count of tries, NUnit's `Retry` and rspec-retry's, 1) passes,
++// any other, a number or an expression, is named. A line that opens as a comment, once a closed `/* */` or `<!-- -->`
++// before its code is set aside, is not read. A retry its runner does not name (an action or a shell loop around a
++// command, a runner's flag on a line that does not name the runner) is not read: what it runs again cannot be told a
++// test without guessing. Nor is a setting written across lines, save Mocha's under "mocha" in a package's file; and
++// NUnit's `Retry(1)` is read as a count of tries only in a file that uses `NUnit.Framework` itself, elsewhere as
++// MSTest's, which retries once. Pure: what it reads is handed in. Read by the sync's step (steps/834-…, beside this file),
+ // which reports and fails nothing, and, on the core's own repository, by its test (tests/retries-test.mjs), which
+ // fails.
+ //
+@@ -14,38 +18,68 @@
+ const JS = /\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/u;
+ const base = f => f.slice(f.lastIndexOf("/") + 1);
+ const config = name => f => new RegExp(`^${name}\\.(?:[cm]?js|[cm]?ts|json)$`, "u").test(base(f));
++const PYTHON_CONFIGS = /^(?:tox\.ini|setup\.cfg|pyproject\.toml|pytest\.ini)$/u;
+ // (what a command that starts a test may stand in: a package's scripts, a workflow, a make or shell file, Python's configs)
+-const COMMANDS = f => /^(?:package\.json|makefile|justfile|tox\.ini|setup\.cfg|pyproject\.toml|pytest\.ini)$/u.test(base(f).toLowerCase())
++const COMMANDS = f => /^(?:package\.json|makefile|justfile)$/u.test(base(f).toLowerCase()) || PYTHON_CONFIGS.test(base(f))
+   || /\.(?:ya?ml|sh|ps1|cmd|bat)$/u.test(f);
+-// (the value a setting names: the text up to its end, read as retrying nothing only where it is 0)
+-const VALUE = String.raw`["']?\s*(?:=|:)?\s*["']?([^\s,;}"')]+)`;
++// (a setting's value, its quotes set aside; and what stands between a flag and it: `=`, `:`, a space, or the `", "` of a
++// list of arguments. Each piece matches what the next cannot, so a long line is read in one pass.)
++const V = String.raw`["']?([^\s,;{}"'()\[\]<>]+)`;
++const FLAG_END = String.raw`(?![-\w])["']?(?:\s*[=:,]\s*|\s+)`;
++const KEY = key => String.raw`["']?\b${key}["']?\s*[:=]\s*${V}`;
+ 
+-// Each runner's settings: `files` picks the files a setting stands in, `line` reads a line and gives the value it sets
+-// (or true where the setting retries whatever it holds), or nothing.
+-const at = (re, i = 1) => text => { const m = re.exec(text); return m ? (i === 0 ? true : m[i]) : undefined; };
++// (every value `re` reads on a line; with `i` 0, true for each place it stands, where its mere presence retries)
++const all = (re, i = 1) => line => [...line.matchAll(re)].map(m => (i === 0 ? true : m[i] ?? true));
++// (the same, read only on a line that `on` matches)
++const where = (on, read) => line => (on.test(line) ? read(line) : []);
++// (a count of tries, where 1 runs a test once: the retries it gives)
++const tries = v => (/^\d+$/u.test(v) ? String(Math.max(Number(v) - 1, 0)) : v);
++
++// Each runner's settings: `files` picks the files a setting stands in; `line` reads a line and gives each value it sets
++// (true where the setting retries whatever it holds), or `whole` reads the file's text and gives each line number that
++// sets one, where a setting spans lines.
+ export const RUNNERS = [
+-  { runner: "Playwright", files: config("playwright\\.config"), line: at(/\bretries\s*:\s*([^\s,}]+)/u) },
+-  { runner: "Cypress", files: f => config("cypress\\.config")(f) || base(f) === "cypress.json", line: at(/"?\b(?:retries|runMode|openMode)"?\s*:\s*(\d+)/u) },
+-  { runner: "Vitest", files: f => config("vitest\\.config")(f) || config("vite\\.config")(f) || config("vitest\\.workspace")(f), line: at(/\bretry\s*:\s*([^\s,}]+)/u) },
+-  { runner: "Mocha", files: f => /^\.mocharc\.(?:[cm]?js|json|jsonc|ya?ml)$/u.test(base(f)), line: at(/"?\bretries"?\s*:\s*([^\s,}]+)/u) },
+-  { runner: "Jest", files: f => JS.test(f), line: at(/\bjest\.retryTimes\s*\(/u, 0) },
+-  { runner: "Mocha", files: f => JS.test(f), line: at(/\bthis\.retries\s*\(\s*([^\s)]+)/u) },
+-  { runner: "a runner's command", files: COMMANDS, line: at(new RegExp(String.raw`\b(?:playwright|mocha|vitest|nextest)\b.*\s--retr(?:ies|y)${VALUE}`, "u")) },
+-  { runner: "pytest", files: COMMANDS, line: at(new RegExp(String.raw`(?:^|\s)--reruns${VALUE}`, "u")) },
+-  { runner: "pytest", files: f => /^(?:tox\.ini|setup\.cfg|pyproject\.toml|pytest\.ini)$/u.test(base(f)), line: at(/^\s*reruns\s*=\s*["']?([^\s"']+)/u) },
+-  { runner: "pytest", files: f => f.endsWith(".py"), line: at(/^\s*@(?:pytest\.mark\.)?flaky\b/u, 0) },
+-  { runner: "dotnet test", files: COMMANDS, line: at(/(?:^|\s)--retry-failed-tests\b/u, 0) },
+-  { runner: "NUnit, MSTest or xRetry", files: f => f.endsWith(".cs"), line: at(/\[\s*(?:Retry(?:Fact|Theory)?)\s*(?:\(|\])/u, 0) },
+-  { runner: "Gradle's test-retry", files: f => /^build\.gradle(?:\.kts)?$/u.test(base(f)), line: at(/\bmaxRetries\s*(?:=|\.set\s*\()\s*([^\s)]+)/u) },
+-  { runner: "Maven Surefire", files: f => base(f) === "pom.xml" || COMMANDS(f), line: at(/rerunFailingTestsCount\s*(?:>|=)\s*([^\s<"']+)/u) },
+-  { runner: "gotestsum", files: COMMANDS, line: at(/(?:^|\s)--rerun-fails\b/u, 0) },
+-  { runner: "cargo-nextest", files: f => f.endsWith("nextest.toml"), line: at(/^\s*retries\s*=\s*([^\s#]+)/u) },
+-  { runner: "rspec-retry", files: f => f.endsWith(".rb"), line: at(/\bdefault_retry_count\s*=\s*([^\s#]+)/u) },
++  { runner: "Playwright", files: config("playwright\\.config"), line: all(new RegExp(KEY("retries"), "gu")) },
++  { runner: "Playwright", files: f => JS.test(f), line: where(/\.configure\s*\(/u, all(new RegExp(KEY("retries"), "gu"))) },
++  { runner: "Cypress", files: f => config("cypress\\.config")(f) || base(f) === "cypress.json", line: all(new RegExp(KEY("(?:retries|runMode|openMode)"), "gu")) },
++  { runner: "Vitest", files: f => config("vitest\\.config")(f) || config("vite\\.config")(f) || config("vitest\\.workspace")(f), line: all(new RegExp(KEY("retry"), "gu")) },
++  { runner: "Vitest", files: f => JS.test(f), line: where(/\b(?:it|test|describe|suite)(?:\.\w+)*\s*\(/u, all(new RegExp(KEY("retry"), "gu"))) },
++  { runner: "Mocha", files: f => /^\.mocharc\.(?:[cm]?js|json|jsonc|ya?ml)$/u.test(base(f)), line: all(new RegExp(KEY("retries"), "gu")) },
++  { runner: "Mocha", files: f => base(f) === "package.json", whole: text => mochaInPackage(text) },
++  { runner: "Jest", files: f => JS.test(f), line: all(/\bjest\.retryTimes\s*\(/gu, 0) },
++  { runner: "Mocha", files: f => JS.test(f), line: all(/\bthis\.retries\s*\(\s*([^\s)]+)/gu) },
++  { runner: "a runner's command", files: COMMANDS, line: where(/\b(?:playwright|mocha|vitest|nextest|cypress)\b/u, all(new RegExp(String.raw`(?:^|[\s"'\[,])--retr(?:ies|y)${FLAG_END}${V}`, "gu"))) },
++  { runner: "Cypress", files: COMMANDS, line: where(/\bcypress\b.*--config/u, all(new RegExp(KEY("(?:retries|runMode|openMode)"), "gu"))) },
++  { runner: "pytest", files: COMMANDS, line: all(new RegExp(String.raw`(?:^|[\s"'\[,])--reruns${FLAG_END}${V}`, "gu")) },
++  { runner: "pytest", files: f => PYTHON_CONFIGS.test(base(f)), line: all(/^\s*reruns\s*=\s*["']?([^\s"']+)/gu) },
++  { runner: "pytest", files: f => f.endsWith(".py"), line: all(/^\s*@(?:pytest\.mark\.)?flaky\b(?:\s*\(\s*(?:reruns\s*=\s*)?(\w+))?/gu) },
++  { runner: "dotnet test", files: COMMANDS, line: all(/(?:^|\s)--retry-failed-tests\b(?:[=\s]+(\d+))?/gu) },
++  { runner: "NUnit, MSTest or xRetry", files: f => f.endsWith(".cs"), line: (line, text) => [...line.matchAll(/[[,]\s*Retry(Fact|Theory)?\b(?:\s*\(\s*(?:\w+\s*:\s*)?([^\s,)]+))?/gu)]
++    .map(m => (m[2] === undefined ? true : !m[1] && /\busing\s+NUnit\.Framework\b/u.test(text) ? tries(m[2]) : m[2])) },
++  { runner: "Gradle's test-retry", files: f => /^build\.gradle(?:\.kts)?$/u.test(base(f)), line: all(/\bmaxRetries\s*(?:=|\.set\s*\()\s*([^\s)]+)/gu) },
++  { runner: "Maven Surefire", files: f => base(f) === "pom.xml" || COMMANDS(f), line: all(/rerunFailingTestsCount\s*(?:>|=)\s*([^\s<"']+)/gu) },
++  { runner: "gotestsum", files: COMMANDS, line: all(/(?:^|\s)--rerun-fails\b(?:=(\d+))?/gu) },
++  { runner: "cargo-nextest", files: f => f.endsWith("nextest.toml"), line: all(/^\s*retries\s*=\s*(?:\{[^}]*?\bcount\s*=\s*)?([^\s#,{}]+)/gu) },
++  { runner: "rspec-retry", files: f => f.endsWith(".rb"), line: line => all(/\bdefault_retry_count\s*=\s*([^\s#]+)/gu)(line).map(tries) },
++  { runner: "rspec-retry", files: f => f.endsWith(".rb"), line: where(/^\s*(?:it|specify|example|scenario|describe|context|feature)\b/u, line => all(/\bretry:\s*([^\s,)]+)/gu)(line).map(tries)) },
+ ];
+ 
+-// (a line that opens as a comment, in any of the languages read)
++// (Mocha's config under "mocha" in a package's file, which spans lines: the line of its `retries`, where it retries)
++function mochaInPackage(text) {
++  let pkg;
++  try { pkg = JSON.parse(text); } catch { return []; }
++  const v = pkg?.mocha?.retries;
++  if (v === undefined || !retrying(String(v))) return [];
++  const lines = text.split(/\r?\n/u), from = lines.findIndex(l => /"mocha"\s*:/u.test(l));
++  const at = lines.findIndex((l, i) => i >= from && /"retries"\s*:/u.test(l));
++  return [(at < 0 ? Math.max(from, 0) : at) + 1];
++}
++
++// (a line that opens as a comment, in any of the languages read, once a closed comment before its code is set aside)
++const LEADING = /^(?:\s*(?:\/\*.*?\*\/|<!--.*?-->))+/u;
+ const COMMENT = /^\s*(?:\/\/|\/\*|\*|#|<!--|;|REM\b)/u;
+-const retrying = v => v === true || (v !== undefined && !/^0+$/u.test(v));
++const code = line => line.replace(LEADING, "");
++const retrying = v => v === true || (v !== undefined && !/^(?:0+|null|false)$/u.test(v));
+ 
+ export function retries(files, read) {
+   const out = [];
+@@ -54,11 +88,15 @@ export function retries(files, read) {
+     if (!kinds.length) continue;
+     const text = read(file);
+     if (typeof text !== "string") continue;
+-    text.split(/\r?\n/u).forEach((line, i) => {
+-      if (COMMENT.test(line)) return;
+-      const hit = kinds.find(r => retrying(r.line(line)));
+-      if (hit) out.push({ file, line: i + 1, runner: hit.runner });
++    const found = new Map();
++    for (const r of kinds.filter(k => k.whole)) for (const n of r.whole(text)) if (!found.has(n)) found.set(n, r.runner);
++    text.split(/\r?\n/u).forEach((raw, i) => {
++      const line = code(raw);
++      if (found.has(i + 1) || COMMENT.test(line)) return;
++      const hit = kinds.find(r => r.line && r.line(line, text).some(retrying));
++      if (hit) found.set(i + 1, hit.runner);
+     });
++    out.push(...[...found].sort((a, b) => a[0] - b[0]).map(([line, runner]) => ({ file, line, runner })));
+   }
+   return out;
+ }
+diff --git a/scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs b/scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs
+index 45715d0b..96eff5e6 100644
+--- a/scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs
++++ b/scripts/steps/834-no-test-run-repeats-a-failure-by-itself.mjs
+@@ -20,4 +20,4 @@ export function retried(p) {
+ }
+ 
+ export default { lead: "6 December 2026, no test run repeats a failure by itself", cost: COST.read, check: retried,
+-  partly: "only the settings retries.mjs names, each by its runner's own words, are read; a retry around a command, by an action or a shell loop, is read by hand by the session that syncs, and a runner the script does not know reads nothing" };
++  partly: "only the settings retries.mjs names, each by its runner's own words, are read, and what it says it does not read is not; a retry around a command, by an action or a shell loop, is read by hand by the session that syncs; and a setting added between syncs is named at the next, not on the pull request that adds it" };
+diff --git a/setup/sync-notes/834-no-test-run-repeats-a-failure-by-itself.md b/setup/sync-notes/834-no-test-run-repeats-a-failure-by-itself.md
+index 04009363..b5cb7787 100644
+--- a/setup/sync-notes/834-no-test-run-repeats-a-failure-by-itself.md
++++ b/setup/sync-notes/834-no-test-run-repeats-a-failure-by-itself.md
+@@ -1 +1 @@
+-- **6 December 2026, no test run repeats a failure by itself.** Done where none of the project's own files (outside its copy of the core) holds a setting by which a test runner runs a failed test again until it passes, or where its manifest leaves `tasks/tests.md` out (#308, point 8; `core/tasks/tests.md`, "A test that fails for no reason is mended or removed, never retried in silence"). The settings read, each in its runner's own words with a value other than 0 (`core/scripts/retries.mjs`): Playwright's, Cypress's, Vitest's and Mocha's `retries` or `retry` in their configs or on the command that starts them, Jest's `jest.retryTimes(`, Mocha's `this.retries(`, pytest's `--reruns`, `reruns =` and `@flaky`, `dotnet test --retry-failed-tests`, NUnit's and MSTest's `[Retry(` and xRetry's `[RetryFact]`, Gradle's test-retry `maxRetries`, Maven Surefire's `rerunFailingTestsCount`, `gotestsum --rerun-fails`, cargo-nextest's `retries` and rspec-retry's `default_retry_count`. Each is taken out, or set to 0, in a pull request of its own, and a test that then fails at random is filed as a `bug` and mended at its cause or taken out, saying why. The sync's report names each by its file and line and fails nothing. A retry around a command, by an action or a shell loop, is not read: the session that syncs reads its workflows for one by hand. The cost: a read, and a small pull request where a setting stands; the tests it was hiding are then mended as bugs are.
++- **6 December 2026, no test run repeats a failure by itself.** Done where none of the project's own files (outside its copy of the core) holds a setting by which a test runner runs a failed test again until it passes, or where its manifest leaves `tasks/tests.md` out (#308, point 8; `core/tasks/tests.md`, "A test that fails for no reason is mended or removed, never retried in silence"). The settings read, each in its runner's own words with a value that retries something, and what is not read: `core/scripts/retries.mjs`. Each is taken out, or set to 0, in a pull request of its own, and a test that then fails at random is filed as a `bug` and mended at its cause or taken out, saying why. The sync's report names each by its file and line and fails nothing; one added between syncs is named at the next, not on the pull request that adds it. A retry around a command, by an action or a shell loop, is not read: the session that syncs reads its workflows for one by hand. The cost: a read, and a small pull request where a setting stands; the tests it was hiding are then mended as bugs are.
+diff --git a/tests/retries-test.mjs b/tests/retries-test.mjs
+index db5562d7..b90fabf0 100644
+--- a/tests/retries-test.mjs
++++ b/tests/retries-test.mjs
+@@ -1,6 +1,6 @@
+ // A test run that repeats a failure by itself is named (scripts/retries.mjs; tasks/tests.md, "A test that fails for no
+ // reason is mended or removed, never retried in silence"; #308, point 8): each runner's setting with a value other than
+-// 0, beside its neighbours, 0 and a comment, which pass; the sync's step that reports it (scripts/steps/834-…); and the
++// 0, beside its neighbours, a value that retries nothing and a comment, which pass; the sync's step that reports it (scripts/steps/834-…); and the
+ // core's own repository, which holds none. The settings below are written in pieces, so that this file holds none.
+ //
+ //   node tests/retries-test.mjs
+@@ -10,7 +10,7 @@ import { retried } from "../scripts/steps/834-no-test-run-repeats-a-failure-by-i
+ import { root, tally } from "../scripts/scratch-core.mjs";
+ 
+ const { ok, done } = tally();
+-const R = "retr", JEST = `jest.${R}yTimes(`, MOCHA = `this.${R}ies(`;
++const R = "retr", CS = `R${R.slice(1)}y`, JEST = `jest.${R}yTimes(`, MOCHA = `this.${R}ies(`;
+ // (one file's text: what each line holds is named, or not, by its number)
+ const named = (file, text) => retries([file], () => text).map(r => r.line);
+ const one = (file, text) => named(file, text).length === 1;
+@@ -38,17 +38,41 @@ const cases = [
+   ["Maven Surefire", "pom.xml", "<rerunFailingTestsCount>2</rerunFailingTestsCount>", "<rerunFailingTestsCount>0</rerunFailingTestsCount>"],
+   ["gotestsum", "Makefile", "\tgotestsum --rerun-fails ./...", "\tgotestsum ./..."],
+   ["cargo-nextest", ".config/nextest.toml", `${R}ies = 2`, `${R}ies = 0`],
+-  ["rspec-retry", "spec/spec_helper.rb", "  config.default_retry_count = 3", "  config.default_retry_count = 0"],
++  ["rspec-retry", "spec/spec_helper.rb", "  config.default_retry_count = 3", "  config.default_retry_count = 1"],
++  // (forms each in a runner's own words, beside the one above: a review of #308 found them missed)
++  ["pytest's reruns in a config's addopts", "pyproject.toml", 'addopts = "--reruns 2"', 'addopts = "--reruns-delay 1 --reruns 0"'],
++  ["pytest's reruns in a config's list of addopts", "pyproject.toml", 'addopts = ["--reruns", "2"]', 'addopts = ["--reruns", "0"]'],
++  ["NUnit's attribute beside another", "Tests/CTests.cs", `    [Test, ${CS}(3)]`, `    [Test, ${CS}(0)]`],
++  ["NUnit's count of tries", "Tests/DTests.cs", `using NUnit.Framework;\n    [${CS}(2)]`, `using NUnit.Framework;\n    [${CS}(1)]`],
++  ["Playwright in a test", "e2e/a.spec.ts", `test.describe.configure({ mode: "serial", ${R}ies: 2 });`, `test.describe.configure({ mode: "serial", ${R}ies: 0 });`],
++  ["Vitest on one test", "src/b.test.ts", `it("x", { ${R}y: 3 }, () => {});`, `it("x", { ${R}y: 0 }, () => {});`],
++  ["Cypress on its command", "package.json", `    "e2e": "cypress run --config ${R}ies=2"`, `    "e2e": "cypress run --config ${R}ies=0"`],
++  ["Cypress's config, retrying when opened alone", "cypress.config.ts", `  ${R}ies: { runMode: 0, openMode: 2 },`, `  ${R}ies: { runMode: null, openMode: 0 },`],
++  ["two runners on one command, the first retrying", "package.json", `    "test": "vitest run --${R}y 3 && mocha --${R}ies 0"`, `    "test": "vitest run --${R}y 0 && mocha --${R}ies 0"`],
++  ["Mocha's config, its value quoted", ".mocharc.yml", `${R}ies: '2'`, `${R}ies: '0'`],
++  ["cargo-nextest's table", ".config/nextest.toml", `${R}ies = { backoff = "fixed", count = 2 }`, `${R}ies = { count = 0 }`],
++  ["rspec-retry on one example", "spec/a_spec.rb", `  it "works", ${R}y: 3 do`, `  it "works", ${R}y: 1 do`],
+ ];
+ for (const [what, file, retrying, neighbour] of cases) {
+-  ok(one(file, `a\n${retrying}\nb`) && named(file, `a\n${retrying}\nb`)[0] === 2, `${what}: named by its file and line`, JSON.stringify(retries([file], () => retrying)));
+-  ok(none(file, neighbour), `  and its neighbour passes (${neighbour.trim()})`);
+-  ok(none(file, `# ${retrying.trim()}`) && none(file, `// ${retrying.trim()}`), "  and a comment that holds it passes");
++  // (a setting stands on its text's last line; a line before it gives what that line is read by)
++  const lines = retrying.split("\n"), last = lines.at(-1).trim(), before = lines.slice(0, -1).map(l => `${l}\n`).join("");
++  ok(one(file, `a\n${retrying}\nb`) && named(file, `a\n${retrying}\nb`)[0] === lines.length + 1, `${what}: named by its file and line`, JSON.stringify(retries([file], () => retrying)));
++  ok(none(file, neighbour), `  and its neighbour passes (${neighbour.trim().replace(/\n\s*/gu, " ")})`);
++  ok(none(file, `${before}# ${last}`) && none(file, `${before}// ${last}`), "  and a comment that holds it passes");
+ }
++ok(one("playwright.config.ts", `/* on CI alone */ ${R}ies: 2,`), "a setting after a closed comment on its own line is read");
++const pkg = mocha => `{\n  "name": "a",\n  "mocha": {\n    "spec": "test",\n    "${R}ies": ${mocha}\n  }\n}\n`;
++ok(named("package.json", pkg(2)).join() === "5", "Mocha's config under \"mocha\" in a package's file is named on its line", JSON.stringify(retries(["package.json"], () => pkg(2))));
++ok(none("package.json", pkg(0)), "  and its neighbour, 0, passes");
+ 
+ // ---- where a setting stands is read by the file's kind, never a word alone ----
+ ok(none("README.md", `playwright test --${R}ies=2\n${JEST}3)`), "a document that names a setting holds none");
+ ok(none("src/client.ts", `const options = { ${R}ies: 3 };`), "a program's own option of the same word, outside a runner's config, is not read");
++ok(none("src/c.ts", `fetchWith(url, { ${R}y: 3 });`), "  nor one outside a test's own call");
++ok(none("tox.ini", `commands = npm test -- --${R}ies 2`), "a runner's flag on a line that does not name the runner is not read (its limit)");
++const long = `x: "${" ".repeat(200000)}"\n${"--reruns ".repeat(20000)}`, started = Date.now();
++retries(["ci.yml"], () => long);
++ok(Date.now() - started < 2000, "a long crafted line is read in well under two seconds", `${Date.now() - started} ms`);
+ ok(none("requirements.txt", "pip install --retries 5 pytest"), "a command's flag of another program (pip's) is not read");
+ ok(none("cypress.config.js", "  defaultCommandTimeout: 4000,"), "a runner's config with no such setting passes");
+ ok(retries(["a.ts", "b.ts"], f => (f === "a.ts" ? null : `${JEST}2)`)).map(r => r.file).join() === "b.ts", "a file that cannot be read is passed over, and the rest read");
+-- 
+2.43.0
+
