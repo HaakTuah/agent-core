@@ -66,3 +66,10 @@ Read at the start of every task.
   as a rule; even then the session that heard it files the issue, and the rule joins the *progress file* like any
   other. In doubt, it is for now, said in the *report*. It does not mean an order is followed for less than it says.
   Reason: an order to slow down was once taken as one to rewrite the rules.
+- **Nothing stays unique to one account or session** (#2278, point 2). By default each way of working, decision or
+  permission the owner gives any session that holds past its task or session is written into the core, as a rule or a
+  record it reads, so every project, tool and fresh session works by it; until its line merges it may stand in a
+  hand-off, the account's memory or a tool's settings. Of a setting only the owner can give, the core says what it is
+  and how it is given (`tools/claude-auto-mode.md`, `tasks/ways.md`). It does not mean an order for now becomes a rule,
+  nor that a session writes such a setting. Reason: the adviser's standing orders lived in its hand-off alone. Held by
+  nothing yet.
