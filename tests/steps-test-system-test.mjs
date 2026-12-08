@@ -73,6 +73,18 @@ const jobsDone = [
 ok(!jobsDone.length, "a job on Linux, on a matrix of two systems, on an expression, on labels that name no system, and one that runs no tests, read done", jobsDone.join("; "));
 const matrixOne = fromJobs("${{ matrix.os }}", "dotnet test", "    strategy:\n      matrix:\n        os: [windows-2022, windows-latest]\n");
 ok(matrixOne?.includes("Windows alone"), "a matrix whose every system is Windows is reported", matrixOne);
+// (a job on Linux whose only test run is `node --test`, as the starter kit's tests-pushed.yml: it runs tests only where
+// a file Node's default patterns name stands, outside the copy of the core)
+const NODE_FLOW = ".github/workflows/node-tests.yml";
+put(NODE_FLOW, "name: node-tests\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n      - run: if [ \"$RUN\" = all ]; then node --test; fi\n");
+const nodeNone = fromJobs("windows-latest");
+const nodeFiles = ["tests/app.test.mjs", "test/helpers.js", "scripts/build-test.cjs"].filter(f => { put(f, "\n"); const m = fromJobs("windows-latest"); drop(f); return m !== null; });
+put("core/tests/copy.test.mjs", "\n");
+const inCopy = fromJobs("windows-latest");
+drop("core/tests/copy.test.mjs");
+drop(NODE_FLOW);
+ok(nodeNone?.includes("Windows alone") && !nodeFiles.length && inCopy?.includes("Windows alone"),
+  "a job on Linux that runs `node --test` alone is read as running tests only where a file Node's default patterns name stands outside the copy of the core", `${nodeNone}\n${nodeFiles.join("; ")}\n${inCopy}`);
 
 // ---- the row ----
 put(TESTS, csproj("<TargetFramework>net8.0-windows</TargetFramework>"));

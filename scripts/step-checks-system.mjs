@@ -9,6 +9,11 @@ import { labelsOf } from "./runners.mjs";
 
 // A step's script that runs a project's tests, by the runners commonly called on a test job's runner.
 const TEST_RUN = /\b(dotnet\s+(test|vstest)|vstest\.console|(npm|pnpm|yarn|bun)\s+(run\s+)?test\b|npx\s+(jest|vitest|mocha)\b|pytest|python3?\s+-m\s+(pytest|unittest)|go\s+test|cargo\s+(test|nextest)|node\s+--test|Invoke-Pester|swift\s+test|ctest\b|shape\.mjs\b[^\n]*--suite)/iu;
+// A file `node --test` runs where it is given none, by Node's own default patterns (its test runner's documentation):
+// `*.test`, `*-test`, `*_test`, `test-*` and `test` scripts, and any script under a folder `test`. A job whose only
+// test run is `node --test` runs tests only where such a file stands (the starter kit's `tests-pushed.yml` runs it on
+// Linux in every project, a .NET one too).
+const NODE_TEST_FILE = /(^|\/)(test\/(.*\/)?[^/]+|[^/]*[.\-_]test|test-[^/]*|test)\.[cm]?js$/u;
 const WORDS = { windows: "Windows", macos: "macOS", linux: "Linux" };
 
 // The system a runner's label names, by the host's own labels and the words a runner of the owner's own takes; null
@@ -24,9 +29,11 @@ function systemOf(label) {
 function jobsSay(p) {
   readable(p, text => TEST_RUN.test(text));
   const out = { systems: new Set(), unknown: false, files: [] };
+  const copy = copyAt(p), nodeTests = p.files.some(f => !f.startsWith(copy) && !/(^|\/)node_modules\//u.test(f) && NODE_TEST_FILE.test(f));
+  const runsTests = run => typeof run === "string" && TEST_RUN.test(run) && (nodeTests || TEST_RUN.test(run.replace(/\bnode\s+--test\b/giu, "")));
   for (const [f, { yaml }] of Object.entries(p.workflows)) {
     for (const job of Object.values(yaml?.jobs && typeof yaml.jobs === "object" ? yaml.jobs : {})) {
-      if (!(Array.isArray(job?.steps) ? job.steps : []).some(st => typeof st?.run === "string" && TEST_RUN.test(st.run))) continue;
+      if (!(Array.isArray(job?.steps) ? job.steps : []).some(st => runsTests(st?.run))) continue;
       const named = labelsOf(job).labels.map(systemOf);
       if (named.includes(undefined) || !named.some(Boolean)) out.unknown = true;
       for (const s of named.filter(Boolean)) out.systems.add(s);
