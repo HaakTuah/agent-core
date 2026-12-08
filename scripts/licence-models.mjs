@@ -19,15 +19,22 @@ const EXTENSIONS = "onnx|ort|gguf|ggml|safetensors|tflite|mlmodel|pt|pth|ckpt|ke
 export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
 // An address written out in a file, as a fetch names it: http(s) in any case, up to a blank, a quote, an angle or round
 // bracket or a semicolon, taken greedily in one pass, so a text of any shape is read in time linear in its length (each
-// match ends where the next search starts; nothing is tried twice); a placeholder's braces, square brackets and bars
-// within it are read with it ("${REV}", "{rev}"), and its last marks of a sentence or a command, or a closing bracket or
-// bar after it, are left off in code, from its end, so no pattern reads a run of them again from each of its starts.
-const ADDRESS = /\bhttps?:\/\/[^\s"'`<>();]+/giu, TRAILING = new Set(".,:!?&]}|");
+// match ends where the next search starts; nothing is tried twice). It is read twice: CUT ends it at a brace, a square
+// bracket or a bar too, as a pipe, a Markdown link or a flow map ends it; WHOLE reads a placeholder's braces, square
+// brackets and bars with it ("${REV}", "{rev}"), and is taken where CUT reads no weights from the same start. Its last
+// marks of a sentence or a command, or a closing bracket or bar after it, are left off in code, from its end, so no
+// pattern reads a run of them again from each of its starts.
+const CUT = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/giu, WHOLE = /\bhttps?:\/\/[^\s"'`<>();]+/giu, TRAILING = new Set(".,:!?&]}|");
 const trimmed = (a) => { let n = a.length; while (n > 0 && TRAILING.has(a[n - 1])) n--; return a.slice(0, n); };
 const WEIGHTS_PATH = new RegExp(`\\.(?:${EXTENSIONS})$`, "iu");
+const isWeights = (a) => WEIGHTS_PATH.test(a.split(/[?#]/u, 1)[0]);
 /** Each address of a model's weights the text `text` writes out, whole, its query and fragment with it, so an entry
  *  names the address the product fetches: one whose path, before its query, ends in one of those forms. */
-export const weightsAddresses = (text) => [...new Set((String(text).match(ADDRESS) ?? []).map(trimmed).filter((a) => WEIGHTS_PATH.test(a.split(/[?#]/u, 1)[0])))];
+// (each CUT address lies within one WHOLE match, so reading each WHOLE match for its CUT ones keeps the text's order)
+export const weightsAddresses = (text) => [...new Set((String(text).match(WHOLE) ?? []).flatMap((m) => {
+  const cut = (m.match(CUT) ?? []).map(trimmed);
+  return isWeights(cut[0] ?? "") ? cut : [...cut, trimmed(m)];
+}).filter(isWeights))];
 // An address that takes weights at the newest of a branch or a release, never one version: Hugging Face's resolve/main
 // and the like, GitHub's raw files at a branch, by its name or by refs/heads/, and its latest release.
 export const NEWEST = /\/(?:resolve|raw|blob)\/(?:main|master|head)\/|^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/(?:main|master|head)\/|\/refs\/heads\/|\/releases\/latest\//iu;

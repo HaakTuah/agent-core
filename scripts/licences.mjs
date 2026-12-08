@@ -714,7 +714,13 @@ function heldInAudit(root, base, audit) {
   if (!Array.isArray(before)) before = [];
   const whole = new Set(before.map((b) => JSON.stringify(b)));
   const held = (e) => !base || before.some((b) => b && b.name === e.name && b.version === e.version && b.licence === e.licence && b.ships === true);
-  held.stood = (e) => Boolean(base) && whole.has(JSON.stringify(e)) && unchangedAt(root, base, Array.isArray(e.files) ? e.files.filter((f) => typeof f === "string" && f) : []);
+  // (what it covers: its files, and its name, which covers a file of that path too: `covers` in licence-scan.mjs; read
+  // once an entry, however many of its faults ask)
+  const stood = new Map();
+  held.stood = (e) => {
+    if (!stood.has(e)) stood.set(e, Boolean(base) && whole.has(JSON.stringify(e)) && unchangedAt(root, base, [e.name, ...(Array.isArray(e.files) ? e.files : [])].filter((f) => typeof f === "string" && f)));
+    return stood.get(e);
+  };
   return held;
 }
 
@@ -764,6 +770,7 @@ function entryLicence(ctx, e, auditHeld) {
   const { config, needed, failures } = ctx;
   // (a yes names an entry with its version, where it has one: a new version is a new entry to it)
   const a = ctx.accepted.find((y) => y.entry === e.name && y.version === e.version), shipped = runsForUsers(e);
+  let off; // (the report of an entry off its list that stood so, where one is)
   if (licenceOk(e.licence, ctx.lists.allowedFor(e.name, shipped, e.kind ?? null))) { if (a) ctx.onList.add(a); }
   // (a NuGet package's yes stands in "nuget.accepted" alone, where the NuGet check holds it to its exact version)
   else if (a && e.kind === "nuget") { needed.add(a); failures.push(ownMend`${config.audit}: ${e.name}: a NuGet package's yes stands in "nuget.accepted", never in "accepted". Mend: move the yes to "nuget.accepted"`); }
@@ -773,7 +780,7 @@ function entryLicence(ctx, e, auditHeld) {
     if (a.licence !== e.licence) failures.push(ownMend`${config.audit}: ${e.name}: accepted under ${a.licence}, and recorded as under ${e.licence}, and another licence is another yes. Mend: replace it, or file an issue asking the owner's yes under ${e.licence}`);
     failures.push(...yesFaults(`${config.audit}: ${e.name}`, a, shipped, [e.licence], ctx.lists, null));
   }
-  else if (standingOff(ctx, e, auditHeld, shipped)) ctx.reports.push(standingOff(ctx, e, auditHeld, shipped));
+  else if ((off = standingOff(ctx, e, auditHeld, shipped))) ctx.reports.push(off);
   else failures.push(ownMend`${config.audit}: ${e.name}: ${e.licence} is not on the list for ${shipped ? "what ships" : "tools that only run"}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`);
 }
 

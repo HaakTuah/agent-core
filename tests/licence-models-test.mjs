@@ -86,6 +86,10 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
   // (weights replaced under the entry that stood are new weights, which what stood does not cover)
   const r = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), both);
   ok(r.some((m) => /Moss small: a model's weights name one exact version/u.test(m)) && mended(asOutput(r)), "fails a model entry that stood so where the pull request replaces the weights it covers, saying its mend", r.join("\n") || "(it passed)");
+  // (an entry covers a file by its name too, so weights replaced at its name are new weights as well)
+  const byName = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ name: WEIGHTS, kind: "model", licence: "Apache-2.0", ships: true, notice: "Moss small." })(dir); };
+  const n = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), byName);
+  ok(n.some((m) => /moss\.gguf: a model's weights name one exact version/u.test(m)) && mended(asOutput(n)), "fails a model entry that stood so where the pull request replaces the weights its name covers, saying its mend", n.join("\n") || "(it passed)");
   const h = run(moved, both, true);
   ok(h.length === 0 && h.reports.some((r) => /Moss small: a model's weights name one exact version.*stood so at the pull request's base/u.test(r)), "reports a model entry that stood so in an audit the pull request moves, and passes", h.join("\n") || h.reports.join("\n"));
 }
@@ -115,6 +119,7 @@ for (const [what, change, why] of [
   ["the owner's own fetched weights with no digest", (dir) => { fetching(AT)(dir); entry({ name: "Moss, the owner's", kind: "own", licence: "LicenseRef-Owner", fetched: true, address: AT })(dir); }, /Moss, the owner's: a model's weights name the digest/u],
   ["an address in capitals that no entry names", fetching(AT.toUpperCase()), /fetches a model's weights from HTTPS:\/\/MODELS\.EXAMPLE\.ORG.*names that address/u],
   ["an address with a placeholder that no entry names", fetching("https://models.example.org/mossgrip/{rev}/moss-small.gguf"), /from https:\/\/models\.example\.org\/mossgrip\/\{rev\}\/moss-small\.gguf, and no entry/u],
+  ["a branch's newest piped to a command with no blank", write("site/get.sh", `curl -sL ${NEWEST_AT}|tar x\n`), /resolve\/main\/model\.onnx, the newest of a branch or a release/u],
 ]) { const f = run(change, nothing); ok(f.some((m) => why.test(m)) && mended(asOutput(f)), `fails on ${what}, each failure saying its mend`, f.join("\n") || "(it passed)"); }
 {
   const f = run(nothing, fetching(AT));
@@ -154,6 +159,8 @@ ok(JSON.stringify(weightsAddresses(`curl -LO ${AT}; x && curl ${AT.replace("smal
   "an address ends at a blank, a bracket or a command's mark, its query kept, its sentence's last marks left off; a path in another form is none");
 ok(JSON.stringify(weightsAddresses("GET HTTPS://A.ORG/X.GGUF and [https://a.org/${REV}/y.gguf] or {https://a.org/z.onnx}|")) === JSON.stringify(["HTTPS://A.ORG/X.GGUF", "https://a.org/${REV}/y.gguf", "https://a.org/z.onnx"]),
   "an address is read in any case, a placeholder's braces with it, and a closing bracket or bar after it left off");
+ok(JSON.stringify(weightsAddresses(`curl ${AT}|sh; see [${AT}?a][1] and {u: ${AT}?b},{u: ${AT}?c}`)) === JSON.stringify([AT, `${AT}?a`, `${AT}?b`, `${AT}?c`]),
+  "an address ends at a bar, a Markdown link's bracket or a flow map's brace written with no blank after it");
 ok(quick(() => weightsAddresses(`${"http://".repeat(600000)}x.gguf`).length === 1), 'a text of four megabytes of "http://" with no blank is read in one pass, in a few seconds at most');
 ok(quick(() => weightsAddresses(`https://a.org/x.gguf${"!".repeat(4000000)}`)[0] === "https://a.org/x.gguf" && weightsAddresses(`https://a.org/x${"!".repeat(4000000)}a`).length === 0), "an address ending in four megabytes of a sentence's marks, or of marks then a letter, is read in time in step with its length");
 
