@@ -824,10 +824,10 @@ const API_VALUED = /^--(?:method|field|raw-field|header|template|jq|preview|inpu
 const API_SHORT = /^-(?!-)[A-EGI-WYZa-eg-orsu-z]*([XfFHtqp])([^]*)$/u;
 const SAFE_VALUE = /^(?:-[A-EG-Za-eg-z]*[fF][^=\s]+=|--(?:raw-)?field=[^=\s]+=|-[A-Za-z]*[qt]|--(?:jq|template)=)/u;
 function apiOf(words) {
-  const call = { method: undefined, fields: [], input: false, routes: [], unread: null, routeUnread: false, query: [] };
+  const call = { method: undefined, fields: [], built: [], builtRoutes: [], input: false, routes: [], unread: null, optionUnread: false, routeUnread: false, query: [] };
   for (let k = 0, ended = false; k < words.length; k++) {
     const w = words[k];
-    if (w.split) { call.unread ??= SPLIT_WORD; continue; }
+    if (w.split) { call.unread ??= SPLIT_WORD; if (w.lit === null) builtApi(call, w, ended); continue; }
     if (w.lit === null) { builtApi(call, w, ended); continue; }
     if (ended || !w.lit.startsWith("-")) { call.routes.push(w.lit); continue; }
     if (w.lit === "--") { ended = true; continue; }
@@ -848,15 +848,20 @@ function apiGiven(call, letter, value) {
   if (value.lit === null && !(/^[fF]$/u.test(letter) && value.pre.includes("=")) && !/^[qt]$/u.test(letter)) call.valueUnread = true;
   if (value.split) call.unread ??= SPLIT_WORD;
   if (letter === "X") call.method = value.lit ?? "?";
-  if (/^[fF]$/u.test(letter)) { call.fields.push(value.lit ?? value.pre); if (/^query=/u.test(value.lit ?? value.pre)) call.query.push(value.lit?.slice(6) ?? null); }
+  if (/^[fF]$/u.test(letter)) { call.fields.push(value.lit ?? value.pre); if (value.lit === null) call.built.push(value.pre); if (/^query=/u.test(value.lit ?? value.pre)) call.query.push(value.lit?.slice(6) ?? null); }
   if (letter === "input") call.input = true;
 }
 const builtApi = (call, w, ended) => {
   if (!ended && (w.pre === "" || w.pre.startsWith("-")) && !SAFE_VALUE.test(w.pre)) {
     call.unread ??= w.pre === "" ? "a word the shell builds where gh may take an option" : "an option the shell builds";
+    call.optionUnread = true;
   }
-  if (w.pre !== "" && !w.pre.startsWith("-")) call.routeUnread = true;
-  if (SAFE_VALUE.test(w.pre) && /^-[A-Za-z]*[fF]|^--(?:raw-)?field/u.test(w.pre)) call.fields.push(w.pre);
+  if (w.pre !== "" && !w.pre.startsWith("-")) { call.routeUnread = true; call.builtRoutes.push(w.pre); }
+  // (a field joined to its option, `-Fref=…` or `--field=ref=…`, kept without the option, as one given apart is)
+  if (SAFE_VALUE.test(w.pre) && /^-[A-Za-z]*[fF]|^--(?:raw-)?field/u.test(w.pre)) {
+    const field = w.pre.replace(/^(?:-[A-Za-z]*?[fF]|--(?:raw-)?field=)/u, "");
+    call.fields.push(field); call.built.push(field);
+  }
   if (ended) call.routeUnread = true;
 };
 const HOSTED = "a `gh api` call that makes a commit on the host from contents no commit here holds, which the hook never reads (commit them here and push them instead)";
@@ -1219,16 +1224,32 @@ function refspecWhy(spec, setupNow) {
   return name === null || guardedRef(name) ? `of \`${spec}\`, from a branch that is guarded or that the hook cannot tell` : null;
 }
 // (a gh api call that writes a guarded branch or its protection, the stop switch or a ref by its name, or merges
-// outside a pull request, its route read as the host reads it, its escapes decoded; or one whose route, or a field
-// that names a branch, holds gh's `{branch}` or `:branch`, which gh fills with the branch at hand, a branch the hook
-// does not tell)
-const GUARDED_CALL = "Not run: the command holds a call to the host that may write or delete `main` or `agents-stop`, or merge outside a pull request, and no session does (floor rule 12; tools/claude-auto-mode.md, \"The repository's settings allow the routine host calls\").";
-const GUARDED_ROUTE = /(?:^|\/)(?:(?:git\/refs?\/heads|branches)\/(?:main|agents-stop)|merges)(?:\/|$)/iu;
+// outside a pull request, its route read as the host reads it, its escapes decoded; or one whose target the hook does
+// not tell: a route, or a field that names a branch, holding gh's `{branch}` or `:branch`, which gh fills with the
+// branch at hand, a field naming a branch that the shell builds, a file it sends to a route of refs, branches or
+// merges, a graphql call that sends a file, a query the shell builds or one naming a mutation of refs or merges, a
+// route the shell builds whose kind its literal start leaves open or names refs, branches or merges, a field whose name
+// the shell builds, or a word the shell builds where gh may take an option)
+const GUARDED_CALL = "Not run: the command holds a call to the host that may write or delete `main` or `agents-stop`, or merge outside a pull request, or whose target the hook cannot tell, and no session does (floor rule 12; tools/claude-auto-mode.md, \"The repository's settings allow the routine host calls\").";
+const GUARDED_ROUTE = /(?:^|\/)(?:(?:git\/refs?\/heads|branches)\/(?:main|agents-stop)|merges|merge-upstream)(?:\/|$)/iu;
+const REF_ROUTE = /(?:^|\/)(?:git\/refs?|branches|merges|merge-upstream)(?:\/|$)/iu, BRANCH_KEY = /^(?:ref|base|head|branch|new_name)=/iu;
+const REF_MUTATION = /\b(?:createRef|updateRefs?|deleteRef|mergeBranch|mergePullRequest|enqueuePullRequest)\b/u;
 const percentOf = x => { try { return decodeURIComponent(x); } catch { return x; } };
 const GH_BRANCH = /\{branch\}|:branch\b/iu;
-const guardedCall = call => callWrites(call) && (call.routes.some(r => GUARDED_ROUTE.test(routeOf(r)) || /agents-stop/iu.test(routeOf(r)) || GH_BRANCH.test(routeOf(r)))
-  || call.fields.some(f => /agents-stop/iu.test(percentOf(f)) || /^ref=(?:refs\/heads\/)?main$/iu.test(percentOf(f))
-    || (/^(?:ref|base|head|branch|new_name)=/iu.test(f) && GH_BRANCH.test(percentOf(f)))));
+// (a call with an option the shell builds may write, so its route is read as a writing call's; the rest only where
+// it plainly writes)
+function guardedCall(call) {
+  const writes = callWrites(call);
+  if (!writes && !call.optionUnread) return false;
+  if (call.routes.some(r => {
+    const read = routeOf(r);
+    return GUARDED_ROUTE.test(read) || /agents-stop/iu.test(read) || GH_BRANCH.test(read) || (call.input && REF_ROUTE.test(read))
+      || (/^graphql$/iu.test(read) && (call.input || call.query.some(q => q === null || q.startsWith("@") || REF_MUTATION.test(q))));
+  }) || call.builtRoutes.some(p => !kindFixed(p) || REF_ROUTE.test(routeOf(p)))) return true;
+  return writes && (call.optionUnread || call.built.some(f => BRANCH_KEY.test(f) || !/^[\w[\]]+=/u.test(f))
+    || call.fields.some(f => /agents-stop/iu.test(percentOf(f)) || /^ref=(?:refs\/heads\/)?main$/iu.test(percentOf(f))
+      || (BRANCH_KEY.test(f) && GH_BRANCH.test(percentOf(f)))));
+}
 
 // The allowed calls (#2259): an entry under `permissions.allow` matches a command's words, its `*` any run of
 // characters, blanks among them, so a call that carries more than its kind can match one. A step of a command that an
@@ -1250,7 +1271,8 @@ export function allowedCallOf(text, at, root) {
   const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; });
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
   if (st.unsure !== null && (whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
-  // (git's own steps run the repository's hooks, which may write a file another step sends)
+  // (git's own steps run the repository's hooks, which may write a file another step sends: whichever runs first, and a
+  // commit's own hooks run before it reads its message, though that stays here until a push; read whatever the order)
   const written = st.cmds.some(c => c.redirs.some(writesFile)) || steps.some(s => !matched(s.lits));
   const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved };
   for (const [i, { lits, before, input }] of steps.entries()) {
@@ -1277,7 +1299,7 @@ function stepWhy(lits, alone, before, ctx) {
 function formWhy(lits, ctx) {
   if (lits[0] === "gh" && lits[1] === "api") return apiFormWhy(lits.slice(2), ctx);
   if (lits[0] === "git" && lits[1] === "commit") return commitFormWhy(lits.slice(2), ctx);
-  if (lits[0] === "git" && lits[1] === "push") return pushFormWhy(lits.slice(2), ctx.at);
+  if (lits[0] === "git" && lits[1] === "push") return ctx.moved ? "a push in a command that may change the folder or git's settings, where its form is not read" : pushFormWhy(lits.slice(2), ctx.at);
   return /^(?:gh|git)$/u.test(progName(lits[0] ?? "")) ? `\`${lits.slice(0, 2).join(" ")}\` that is no plain host call, commit or push` : null;
 }
 // (each kind of host call an entry allows: its route past `repos/<owner>/<repository>/`, its method, the fields it
@@ -1420,7 +1442,7 @@ function pushOptionsOf(args) {
     if (long ? startsOne(["tags", "follow-tags", "repo", "push-option"], a) : a.includes("o")) return { why: `a push with \`${a}\``, named: [], deleting: false, forced: false };
     deleting ||= long ? startsOne(["delete"], a) : /^-[^-o]*d/u.test(a);
     forced ||= long ? startsOne(["force", "force-with-lease", "force-if-includes"], a) : /^-[^-o]*f/u.test(a);
-    if (long ? !a.includes("=") && startsOne(PUSH_VALUED, a) : SHORT_VALUED.test(a)) k++;
+    if (long && !a.includes("=") && startsOne(PUSH_VALUED, a)) k++;
   }
   return { named, deleting, forced };
 }

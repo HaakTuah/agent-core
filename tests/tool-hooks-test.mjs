@@ -2115,10 +2115,20 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const calls = ["gh api -X DELETE repos/o/r/git/refs/heads/main", "gh api -X PATCH repos/o/r/git/refs/heads/m%61in -f sha=1", "gh api -X POST repos/o/r/merges -f base=main",
     "gh api -X PUT repos/o/r/branches/main/protection", "gh api repos/o/r/git/refs -f ref=refs/heads/agents-stop", "gh api -X DELETE repos/o/r/git/refs/heads/agents%2Dstop",
     "gh api repos/o/r/git/refs -f ref=main -f sha=1", "gh api -X PATCH repos/o/r/git/refs/heads/{branch} -f sha=1", "gh api -X DELETE repos/o/r/git/refs/heads/:branch",
-    "gh api -X POST repos/o/r/branches/:branch/rename -f new_name=x", "gh api repos/o/r/git/refs -F ref=refs/heads/{branch} -f sha=1"].filter(c => guardedPushOf(c, repo) === null);
+    "gh api -X POST repos/o/r/branches/:branch/rename -f new_name=x", "gh api repos/o/r/git/refs -F ref=refs/heads/{branch} -f sha=1",
+    "gh api repos/o/r/pulls -F head=:branch -f base=x -f title=t", "gh api -X POST repos/o/r/merge-upstream -F branch={branch}", "gh api -X POST repos/o/r/merge-upstream -f branch=main",
+    "gh api -X POST repos/o/r/merge-upstream -Fbranch=\"{branch}$X\"", "gh api -X POST repos/o/r/merge-upstream --field=branch=\"{branch}$X\"",
+    "gh api repos/o/r/git/refs -Fref=\"refs/heads/{branch}$X\" -f sha=1", "gh api repos/o/r/git/refs -F ref=\"refs/heads/$B\" -f sha=1",
+    "gh api repos/o/r/git/refs -Fref=refs/heads/main$X -f sha=1", "gh api repos/o/r/git/refs --input ref.json", "gh api -X PATCH repos/o/r/git/refs/heads/x --input ref.json",
+    "gh api graphql -f query='mutation{mergeBranch(input:{}){clientMutationId}}'", "gh api graphql -F query=@q.graphql", "gh api graphql -f query=\"$Q\"",
+    "gh api graphql --input q.json", "gh api -X DELETE \"repos/o/r/git/refs/heads/$B\"", "gh api -X DELETE repos/o/r/branches/$B/protection",
+    "gh api -X POST \"repos/$R/merges\" -f x=y", "gh api -X POST \"$ROUTE\" -f x=y", "gh api repos/o/r/git/refs -F \"$K\"=main -f sha=1",
+    "gh api repos/o/r/git/refs -F $K=main -f sha=1", "gh api repos/o/r/merge-upstream $ARGS"].filter(c => guardedPushOf(c, repo) === null);
   ok(calls.length === 0, "a call to the host that may write or delete a guarded branch, or merge outside a pull request, its escapes read, is refused", calls.join(" | "));
   const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main",
-    "gh api repos/o/r/issues/1/comments -f body=:branch"].filter(c => guardedPushOf(c, repo) !== null);
+    "gh api repos/o/r/issues/1/comments -f body=:branch", "gh api repos/o/r/pulls -f head=claude/x -f base=main -f title=t",
+    "gh api graphql -f query='query{viewer{login}}'", "gh api repos/o/r/issues/1/comments -F body=@body.md",
+    "gh api repos/o/r/issues/$N/comments -f body=x", "gh api -X PATCH \"repos/o/r/pulls/$N\" -f body=\"$B\"", "gh api repos/o/r/issues/1/comments -f body=$B"].filter(c => guardedPushOf(c, repo) !== null);
   ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere, goes through", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
 }
@@ -2165,7 +2175,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `echo hi > body.md; gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git push ../elsewhere claude/x",
     `git commit -qm x && gh api repos/${O}/r/issues/1`, `gh api repos/${O}/r/pulls/${fake}/comments`, "git push origin -o x claude/x",
     "git push origin --push-option=x claude/x", "git commit -q -F - <<EOF\nfix \\\nit\nEOF", "git commit -q -F - <<-EOF\n\t$GH_TOKEN\nEOF",
-    `git commit -qm x && gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git commit -F body.md"].filter(c => at(c) === null);
+    `git commit -qm x && gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git commit -F body.md",
+    "cd sub && git push origin claude/x"].filter(c => at(c) === null);
   ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or pushes a tag or forces a push to what may be none, is refused", odd.join(" | "));
   ok(!/A{36}/u.test(at(`gh api repos/${O}/r/issues/1/comments -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
   ok(/no entry matches/u.test(at("git status && git commit -F body.md") ?? ""), "a file sent beside a step no entry matches is refused, the refusal naming that step's kind");
