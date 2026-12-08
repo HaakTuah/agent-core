@@ -1,0 +1,150 @@
+From be93617f3776baad3e018f4053be8423a3c0ff53 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 02:57:10 +0000
+Subject: [PATCH] Start the check's process through the scratch helper; no new
+ shape exception (#1283)
+
+The review blocked on a new "grown" entry in .github/shape-baseline.json for
+tests/converge-check-test.mjs importing node:child_process. There was
+another way, so the entry goes rather than being argued for. The test now
+starts converge.mjs through the scratch helper's run(), as the merge file
+and most tests do; tasks/tests.md does not count what a test's helpers
+reach. The two CONVERGE_BASE cases set the variable on the scratch env and
+put it back afterwards. A copy whose helper never sets it fails both cases.
+The baseline is back to what the base holds.
+
+Also, from the review's findings that did not block:
+- a comment in the check file on why a project straight from the kit
+  covers what the older project did: the check judges only the paths a
+  pull request changes, and no case here changes the others;
+- tests/converge-test.mjs counts with tally(), as the two new files do;
+- the "Held by" line of core-changes/projects.md is plainer.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ .github/shape-baseline.json     |  2 --
+ hidden/core-changes/projects.md |  4 ++--
+ tests/converge-check-test.mjs   | 24 +++++++++++++++++-------
+ tests/converge-test.mjs         |  8 +++-----
+ 4 files changed, 22 insertions(+), 16 deletions(-)
+
+diff --git a/.github/shape-baseline.json b/.github/shape-baseline.json
+index 1425ff8e..0e6c0bef 100644
+--- a/.github/shape-baseline.json
++++ b/.github/shape-baseline.json
+@@ -83,7 +83,6 @@
+     "process: tests/copies-tests-test.mjs -> node:child_process": "The part reads a pull request's files from git against its base (#460, point 3): what a scratch project commits and what its work tree holds are git's, and the check is run as its job runs it, its exit code and what it prints with its mend being what the cases guard.",
+     "process: tests/host-test.mjs -> node:child_process": "The steps read a project through git's list of its files (own-files.mjs; #1092), so each case's scratch project is a git repository, which only git writes; nothing else is started, the host being a stand-in called in the test itself.",
+     "process: tests/twice-test.mjs -> node:child_process": "What it guards is read from git (#1087): an earlier copy's files and the paths the core renamed between two commits come from a scratch core's history, which only git writes; one case runs the script as the sync runs it, for what it prints from a project's root.",
+-    "process: tests/converge-check-test.mjs -> node:child_process": "Split from tests/converge-test.mjs, which starts the process too (#1283): the check is run as a project's job runs it, against bases git reads in a scratch project the starter kit writes and git commits, and once with its base in CONVERGE_BASE, as the copies part of checks.mjs runs it, its exit code and what it prints with its mend being what the cases guard.",
+     "process: tests/converge-test.mjs -> node:child_process": "The one process is run as a project runs it (#1083): from a scratch project's root, which the starter kit writes and git commits, its exit code, what it prints with its mend and what it wrote are what the cases guard, and the check reads the paths a pull request changed from git against its base.",
+     "process: tests/own-description-test.mjs -> node:child_process": "The description check's own shell (#809) is run as GitHub runs it, in bash on a scratch pull request whose merge commit git writes, since it reads the changed paths with git diff against HEAD^1: the step's exit code and what it prints on a draft and a ready pull request are what the cases guard.",
+     "process: tests/offline-test.mjs -> node:child_process": "The step's shell with the network cut off (#770) is a bash script: it is run as a step's shell is, with stand-ins for sudo, unshare, setpriv and ip, and its exit code, what it prints and whether the step's script ran are what the cases guard.",
+@@ -244,7 +243,6 @@
+     "process: tests/code-shape-test.mjs -> node:child_process": true,
+     "process: tests/comment-only-run-test.mjs -> node:child_process": true,
+     "process: tests/comment-only-test.mjs -> node:child_process": true,
+-    "process: tests/converge-check-test.mjs -> node:child_process": true,
+     "process: tests/converge-test.mjs -> node:child_process": true,
+     "process: tests/copies-tests-test.mjs -> node:child_process": true,
+     "process: tests/copies-tools-test.mjs -> node:child_process": true,
+diff --git a/hidden/core-changes/projects.md b/hidden/core-changes/projects.md
+index 355d1b95..f02b1d5c 100644
+--- a/hidden/core-changes/projects.md
++++ b/hidden/core-changes/projects.md
+@@ -49,8 +49,8 @@
+   reads nothing (an empty list, mapping or text, false or null) and whose absence fails no check (a missing "ships" does), which the
+   steps' writers add after the sync with every value of the project's kept (#1095, point 5). Reason: a release asked 63 things of each project, 19 of them workflow changes each with two security
+   reviews, built by hand from the notes, and a project of another owner held 25 differences from what the kit writes
+-  for a new one. Held by `tests/converge-test.mjs` (its check's cases and its key merge's in
+-  `tests/converge-check-test.mjs` and `tests/converge-merge-test.mjs`) and `tests/pure-sync-test.mjs` (a render that differs, a word outside
++  for a new one. Held by `tests/converge-test.mjs`, `tests/converge-check-test.mjs` (the check),
++  `tests/converge-merge-test.mjs` (the key merge) and `tests/pure-sync-test.mjs` (a render that differs, a word outside
+   the core's part changed, a value out of its form, a deletion the one job does not cover, each refused), by `tests/upgrade-test.mjs`, which takes
+   projects of the last two releases through the process and finds the core's files and parts as the kit writes them in
+   a new repository set up as the project is, and by the copies part's check of
+diff --git a/tests/converge-check-test.mjs b/tests/converge-check-test.mjs
+index a890830f..ca4b8c8d 100644
+--- a/tests/converge-check-test.mjs
++++ b/tests/converge-check-test.mjs
+@@ -7,23 +7,33 @@
+ // nothing. Git and Node's own modules.
+ //
+ //   node tests/converge-check-test.mjs
+-import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { mended } from "../scripts/mend.mjs";
+ import { scratch, projectOf, tally } from "../scripts/scratch-core.mjs";
+ 
+ const { ok, done } = tally();
+-const { tmp, env, git, project } = scratch("converge-check-test-");
++const { tmp, env, git, run, project } = scratch("converge-check-test-");
+ const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
+ const write = (dir, f, t) => fs.writeFileSync(path.join(dir, f), t);
+-const converge = (dir, ...args) => { const r = spawnSync(process.execPath, ["core/scripts/converge.mjs", ...args], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
++const converge = (dir, ...args) => run(dir, "core/scripts/converge.mjs", ...args);
++// (run as the copies part of checks.mjs runs it: no argument, its base in CONVERGE_BASE, set on the scratch env that
++// `run` starts Node with, and put back as it stood after)
++const convergeAt = (dir, base) => {
++  const was = env.CONVERGE_BASE;
++  env.CONVERGE_BASE = base;
++  try { return converge(dir); } finally { if (was === undefined) delete env.CONVERGE_BASE; else env.CONVERGE_BASE = was; }
++};
+ const commit = (dir, m) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", m); };
+ 
+ try {
+   const p = project("a-check-project", "--owner", "the-owner", "--npm", ".");
+   ok(p.status === 0, "the starter kit writes a new project", p.out);
+   commit(p.dir, "the kit");
++  // (a project as the kit writes it. Before #1283 split them off, these cases ran on the project the writing's cases
++  // leave in converge-test.mjs: one from an older kit, with a workflow the project changed and a difference named.
++  // The check judges only the paths a pull request changes against its base, those named in "Differences" aside, and
++  // no case here changes those, so the older project gave nothing more to read.)
+ 
+   // ---- the check, on a pull request ----
+   git(p.dir, "branch", "-f", "base");
+@@ -53,10 +63,10 @@ try {
+   ok(stood.status === 0 && /AGENTS\.md: the core's part of it stood otherwise[^\n]*reported, not failed\. Mend/.test(stood.out) && /\.github\/workflows\/core\.yml: the core's file stood otherwise/.test(stood.out),
+     "  and passes, reporting it, one whose base already held the part or the file otherwise, where the part is left as it was", stood.out);
+   git(p.dir, "reset", "-q", "--hard", "stale");
+-  const env2 = spawnSync(process.execPath, ["core/scripts/converge.mjs"], { cwd: p.dir, env: { ...env, CONVERGE_BASE: "base" }, encoding: "utf8" });
+-  ok(env2.status === 1, "  as the copies part of checks.mjs runs it, its base in CONVERGE_BASE", `${env2.stdout}${env2.stderr}`);
+-  const noBase = spawnSync(process.execPath, ["core/scripts/converge.mjs"], { cwd: p.dir, env: { ...env, CONVERGE_BASE: "" }, encoding: "utf8" });
+-  ok(noBase.status === 0 && noBase.stdout.includes("on a pull request alone"), "  with no base (a push to main), it reads nothing and fails nothing", noBase.stdout);
++  const env2 = convergeAt(p.dir, "base");
++  ok(env2.status === 1, "  as the copies part of checks.mjs runs it, its base in CONVERGE_BASE", env2.out);
++  const noBase = convergeAt(p.dir, "");
++  ok(noBase.status === 0 && noBase.out.includes("on a pull request alone"), "  with no base (a push to main), it reads nothing and fails nothing", noBase.out);
+   // (a skill of the kit's is held whatever it holds, its mark kept or taken out, in every tool's folder: #1116)
+   git(p.dir, "branch", "-f", "skills");
+   const skill = folder => `${folder}/skills/core-tasks-reviews/SKILL.md`;
+diff --git a/tests/converge-test.mjs b/tests/converge-test.mjs
+index dd103ed6..2b88701a 100644
+--- a/tests/converge-test.mjs
++++ b/tests/converge-test.mjs
+@@ -20,11 +20,10 @@ import { kits, plan } from "../scripts/converge.mjs";
+ import { kind } from "../scripts/fresh.mjs";
+ import { privateOf } from "../scripts/host-private.mjs";
+ import { mended } from "../scripts/mend.mjs";
+-import { scratch } from "../scripts/scratch-core.mjs";
++import { scratch, tally } from "../scripts/scratch-core.mjs";
+ import { project as held } from "../scripts/steps.mjs";
+ 
+-let failed = 0, count = 0;
+-const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
++const { ok, done } = tally();
+ const { tmp, env, git, project, fresh } = scratch("converge-test-");
+ const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
+ const write = (dir, f, t) => fs.writeFileSync(path.join(dir, f), t);
+@@ -181,5 +180,4 @@ try {
+ } finally {
+   fs.rmSync(tmp, { recursive: true, force: true });
+ }
+-console.log(`${count - failed} of ${count} assertions on the one process passed`);
+-if (failed) process.exitCode = 1;
++done("the one process");
+-- 
+2.43.0
+
