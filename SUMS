@@ -145,3 +145,4 @@ check2-1431-A.patch 5280a5c3c4e807de3e9cec8addf6ed31edaab9ee06fb7f8df1ef8856f7ed
 707-A.fix-w2.patch 3dd9886851828a6e4dc5a060e2608b450661609b6941bbeee3a3a95c8836ee66 ee70cda232a8f3c2c19d26cc13682488c4f8597f none 1 # wave 2: the measure-3 fix round of winner A-707, applies on 707-A.patch
 707-C.fix-w2.patch 44beb45ba503e6bd079ea9884ffdcc23a1933fa3ae1b17272f0bc41b930929cf 727e7c302b9876585b12ebe01f4db79f63ab5830 none 1 # wave 2: the measure-3 fix round of winner C-707, applies on 707-C.patch
 1283-A.fix-w2.patch 9e7e7cdddcb6f12daaf4d04a52dad842b0fb3bafb1325651466c8bac38c5e093 f755ef5cf86bf2150f1f07e42d04e2a15022c860 none 1 # wave 2: the measure-3 fix round of winner A-1283, applies on 1283-A.patch
+1283-B.fix-w2.patch f53d01c64aadb718dced4cc87179e5958d2eaba7f83b02065e69150d818a7a43 6cf827b0d43c3972d01b478d4c16c4534f457cd0 none 1 # wave 2: the measure-3 fix round of winner B-1283, applies on 1283-B.patch

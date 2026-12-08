@@ -1,0 +1,70 @@
+From a21c4558ec8bc998513668e2316c7e8025746ee5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 10:15:02 +0000
+Subject: [PATCH] Keep the size list's own mark at 21,377; say where the moved
+ cases went (#1283)
+
+The split raised the mark on .github/sizes.json's own entry from 21,377
+to 26,943, which #1283 does not ask and the check does not need: a file
+grown a quarter past its mark is noted, never failed. The mark goes back.
+
+Two descriptions the move left untrue are mended too: the header of
+tests/converge-test.mjs names the case of an import whose path is gone,
+now in rule-file-part-test.mjs, and the "Held by" line of
+core-changes/projects.md lists the four tests as one list, wrapped.
+
+Next: the reviews read this round, then merge.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ .github/sizes.json       | 2 +-
+ core-changes/projects.md | 3 ++-
+ tests/converge-test.mjs  | 4 ++--
+ 3 files changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/.github/sizes.json b/.github/sizes.json
+index 9fb699c5..9848dd87 100644
+--- a/.github/sizes.json
++++ b/.github/sizes.json
+@@ -41,7 +41,7 @@
+     "tasks/cleaning.md": { "mark": 23083, "why": "the question of a split is asked in #1132" },
+     "tasks/code-shape.md": { "mark": 28394, "why": "the question of a split is asked in #1853" },
+     "tasks/reviews.md": { "mark": 21736, "why": "the question of a split is asked in #1156" },
+-    ".github/sizes.json": { "mark": 26943, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
++    ".github/sizes.json": { "mark": 21377, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
+     ".github/workflows/security-review.yml": { "mark": 29919, "why": "One job that each project calls pinned, its shell inline so that nothing the pull request checks out runs with its token; a session reads the step it changes, found by its name, and a second called workflow would start a second job, billed a whole minute on a private repository's free plan" },
+     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
+     "scripts/init.mjs": { "mark": 23567, "why": "What it writes moved to kit-files.mjs (#1098); what stays is the run alone, its options, refusals, writing and what it says is left, which whoever changes how the kit runs reads in order, each step taking what the last one gave." },
+diff --git a/core-changes/projects.md b/core-changes/projects.md
+index 085f5b7b..19eafc2d 100644
+--- a/core-changes/projects.md
++++ b/core-changes/projects.md
+@@ -54,7 +54,8 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a
+   reads nothing (an empty list, mapping or text, false or null) and whose absence fails no check (a missing "ships" does), which the
+   steps' writers add after the sync with every value of the project's kept (#1095, point 5). Reason: a release asked 63 things of each project, 19 of them workflow changes each with two security
+   reviews, built by hand from the notes, and a project of another owner held 25 differences from what the kit writes
+-  for a new one. Held by `tests/converge-test.mjs`, with `tests/rule-file-part-test.mjs` and `tests/key-merge-test.mjs`, and `tests/pure-sync-test.mjs` (a render that differs, a word outside
++  for a new one. Held by `tests/converge-test.mjs`, `tests/rule-file-part-test.mjs`, `tests/key-merge-test.mjs` and
++  `tests/pure-sync-test.mjs` (a render that differs, a word outside
+   the core's part changed, a value out of its form, a deletion the one job does not cover, each refused), by `tests/upgrade-test.mjs`, which takes
+   projects of the last two releases through the process and finds the core's files and parts as the kit writes them in
+   a new repository set up as the project is, and by the copies part's check of
+diff --git a/tests/converge-test.mjs b/tests/converge-test.mjs
+index fc98c4ca..0450fa3f 100644
+--- a/tests/converge-test.mjs
++++ b/tests/converge-test.mjs
+@@ -1,8 +1,8 @@
+ // Tests of the one process that takes the core into a repository (scripts/converge.mjs; #1083), run as a project runs
+ // it, in projects the starter kit writes from a scratch copy of the core: a new project has nothing more to write, and
+ // run twice the process changes nothing; a project at a kit from before the marks gets its whole files and its parts of
+-// AGENTS.md and CLAUDE.md written, every byte outside the parts kept but an import the part holds, or one an earlier
+-// kit wrote whose path is gone (#1246, point 4); a workflow of the project's own, a file the manifest's "Differences"
++// AGENTS.md and CLAUDE.md written, every byte outside the parts kept but an import the part holds (one an earlier kit
++// wrote whose path is gone: rule-file-part-test.mjs); a workflow of the project's own, a file the manifest's "Differences"
+ // names and a rule file's own lines in a run of imports that holds one are never written over;
+ // a value out of its form writes nothing and says the mend; the kind is read from the host (whether the repository is
+ // private: from GitHub's event in a job, from gh, or GitHub's API with no sign-in, in a session: host-private-test.mjs),
+-- 
+2.43.0
+
