@@ -42,6 +42,11 @@ owner's to accept: floor rule 18):
   hook's copy merged into `main` at both (its documentation on hooks, read on 15 November 2026), and `tool-hooks.mjs`'s
   before `apply_patch` and `Bash` and at its stop (its page on hooks, learn.chatgpt.com, read on 30 November 2026:
   before a tool, exit 2 and a reason on stderr refuse the call; `apply_patch` gives its patch in `tool_input.command`).
+  On Windows each has a `commandWindows`, the override Codex's page on hooks offers there and names no shell for (read
+  by the owner's adviser on 8 December 2026): a `node -e` program that any shell passes as it is, reading the same
+  copy and running the work-saved hook in the Git Bash beside git; where one cannot run (no `main` fetched, no Git
+  Bash) it lets the call through, and the start says so once, with its mend (#2277). Whether Codex on Windows runs
+  them is the owner's test on #2277; `tests/codex-windows-test.mjs` runs the commands alone in PowerShell and cmd.
 - *Condenses at:* the point a project sets as `model_auto_compact_token_limit`, in tokens, in its .codex/config.toml,
   which Codex loads once the owner trusts the project; unset, the model's own, which its documentation gives in no number. After
   it condenses a root session, a `SessionStart` hook whose matcher takes the source `compact` runs before the next
