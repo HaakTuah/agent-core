@@ -14,6 +14,9 @@ const TEST_RUN = /\b(dotnet\s+(test|vstest)|vstest\.console|(npm|pnpm|yarn|bun)\
 // test run is `node --test` runs tests only where such a file stands (the starter kit's `tests-pushed.yml` runs it on
 // Linux in every project, a .NET one too).
 const NODE_TEST_FILE = /(^|\/)(test\/(.*\/)?[^/]+|[^/]*[.\-_]test|test-[^/]*|test)\.[cm]?js$/u;
+// A run of `node --test` that names its files or patterns, after its flags: it runs those, whatever the defaults find
+// (a variable, as the kit's `$RUN`, is no name of a file, nor the shell's words that end a command).
+const NODE_NAMED = /\bnode\s+--test(?:\s+-\S+)*\s+(?![$;&|)]|(?:fi|then|else|done)\b)[^\s;&|]/u;
 const WORDS = { windows: "Windows", macos: "macOS", linux: "Linux" };
 
 // The system a runner's label names, by the host's own labels and the words a runner of the owner's own takes; null
@@ -30,7 +33,7 @@ function jobsSay(p) {
   readable(p, text => TEST_RUN.test(text));
   const out = { systems: new Set(), unknown: false, files: [] };
   const copy = copyAt(p), nodeTests = p.files.some(f => !f.startsWith(copy) && !/(^|\/)node_modules\//u.test(f) && NODE_TEST_FILE.test(f));
-  const runsTests = run => typeof run === "string" && TEST_RUN.test(run) && (nodeTests || TEST_RUN.test(run.replace(/\bnode\s+--test\b/giu, "")));
+  const runsTests = run => typeof run === "string" && TEST_RUN.test(run) && (nodeTests || NODE_NAMED.test(run) || TEST_RUN.test(run.replace(/\bnode\s+--test\b/giu, "")));
   for (const [f, { yaml }] of Object.entries(p.workflows)) {
     for (const job of Object.values(yaml?.jobs && typeof yaml.jobs === "object" ? yaml.jobs : {})) {
       if (!(Array.isArray(job?.steps) ? job.steps : []).some(st => runsTests(st?.run))) continue;
@@ -57,9 +60,13 @@ function frameworksOf(p, file) {
   const names = text => [...text.matchAll(/<TargetFrameworks?>([^<]*)</giu)].flatMap(m => m[1].split(";")).map(s => s.trim()).filter(Boolean);
   const version = /<TargetFrameworkVersion>\s*v?(\d[\w.]*)\s*</iu.exec(own)?.[1];
   let found = names(own), ui = /<Use(WPF|WindowsForms)>\s*true\s*</iu.test(own);
+  // (MSBuild imports the nearest one alone: what that one does not name, by an import or a property, is not read)
   for (let dir = path.posix.dirname(file); !found.length && !version; dir = path.posix.dirname(dir)) {
-    const props = plain(p.read(dir === "." ? "Directory.Build.props" : `${dir}/Directory.Build.props`));
-    found = names(props); ui ||= /<Use(WPF|WindowsForms)>\s*true\s*</iu.test(props);
+    const props = p.read(dir === "." ? "Directory.Build.props" : `${dir}/Directory.Build.props`);
+    if (props !== null && props !== undefined) {
+      found = names(plain(props)); ui ||= /<Use(WPF|WindowsForms)>\s*true\s*</iu.test(plain(props));
+      break;
+    }
     if (dir === ".") break;
   }
   if (found.some(f => f.includes("$("))) return null;

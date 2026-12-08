@@ -50,6 +50,14 @@ put("tests/Directory.Build.props", "<Project>\n  <PropertyGroup>\n    <TargetFra
 const fromProps = fromBuild("<Nullable>enable</Nullable>");
 drop("tests/Directory.Build.props");
 ok(fromProps?.includes("Windows alone"), "a test project whose framework the nearest Directory.Build.props above it gives is read by it", fromProps);
+// (MSBuild imports the nearest alone: one that names no framework, importing it from elsewhere, stops the reading)
+put("Directory.Build.props", "<Project>\n  <PropertyGroup>\n    <TargetFramework>net48</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+put("tests/Directory.Build.props", "<Project>\n  <Import Project=\"portable.props\" />\n</Project>\n");
+const pastNearest = fromBuild("<Nullable>enable</Nullable>");
+drop("tests/Directory.Build.props");
+const fromRoot = fromBuild("<Nullable>enable</Nullable>");
+drop("Directory.Build.props");
+ok(pastNearest === null && fromRoot?.includes("Windows alone"), "a framework in a Directory.Build.props above the nearest one is not read; with no nearer one, it is", `${pastNearest}\n${fromRoot}`);
 
 // ---- the jobs that run tests ----
 const FLOW = ".github/workflows/own-tests.yml";
@@ -78,11 +86,17 @@ ok(matrixOne?.includes("Windows alone"), "a matrix whose every system is Windows
 const NODE_FLOW = ".github/workflows/node-tests.yml";
 put(NODE_FLOW, "name: node-tests\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n      - run: if [ \"$RUN\" = all ]; then node --test; fi\n");
 const nodeNone = fromJobs("windows-latest");
+const nodeNamed = ["node --test spec/check.mjs", "node --test --test-reporter=spec 'spec/**/*.mjs'"].filter(run => {
+  put(NODE_FLOW, `name: node-tests\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${run}\n`);
+  return fromJobs("windows-latest") !== null;
+});
+put(NODE_FLOW, "name: node-tests\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n      - run: if [ \"$RUN\" = all ]; then node --test; fi\n");
 const nodeFiles = ["tests/app.test.mjs", "test/helpers.js", "scripts/build-test.cjs"].filter(f => { put(f, "\n"); const m = fromJobs("windows-latest"); drop(f); return m !== null; });
 put("core/tests/copy.test.mjs", "\n");
 const inCopy = fromJobs("windows-latest");
 drop("core/tests/copy.test.mjs");
 drop(NODE_FLOW);
+ok(!nodeNamed.length, "a job on Linux whose `node --test` names its files or patterns runs tests there, whatever Node's defaults find", nodeNamed.join("; "));
 ok(nodeNone?.includes("Windows alone") && !nodeFiles.length && inCopy?.includes("Windows alone"),
   "a job on Linux that runs `node --test` alone is read as running tests only where a file Node's default patterns name stands outside the copy of the core", `${nodeNone}\n${nodeFiles.join("; ")}\n${inCopy}`);
 
