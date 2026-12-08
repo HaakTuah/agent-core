@@ -309,6 +309,9 @@ export function listOf(line) {
 // module is taken. `known`: the core's modules, by which a bare list is read (modulesOf), by default those of the copy
 // this script stands in.
 const CORE_HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The names of the core's modules in a library `lib` (gather's), the known set of a caller that has read the core already:
+// the start hook runs this file from stdin, where no folder beside it stands to be read.
+export const knownOf = lib => Object.keys(lib.modules).filter(f => MODULES.some(d => f.startsWith(`${d}/`))).map(f => path.posix.basename(f));
 export function leftOut(manifest, known = MODULES.flatMap(d => realFiles(CORE_HOME, d, new Set()))) {
   const { taken, notTaken } = modulesOf(manifest ?? "", known);
   return new Set(taken instanceof Set && taken.size ? [...notTaken.keys()].filter(n => !taken.has(n)) : []);
@@ -593,7 +596,8 @@ export function hookLine(dir, ms = 8000) {
   // pins, in the submodule's own repository: tasks/repositories.md)
   const inCore = treeOf(dir, manifest, prefix);
   const list = folder => (inCore("ls-tree", "--name-only", folder) ?? "").split("\n").filter(f => /^[a-z0-9-]+\.md$/u.test(f)).map(f => `${folder}/${f}`);
-  const lib = taken(gather(f => inCore("show", null, f), list), leftOut(manifest ?? ""), prefix), paths = ownOf(changed(dir) ?? [], prefix);
+  const core = gather(f => inCore("show", null, f), list);
+  const lib = taken(core, leftOut(manifest ?? "", knownOf(core)), prefix), paths = ownOf(changed(dir) ?? [], prefix);
   const called = calledByPaths(lib, paths, prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : []);
   const late = Date.now() >= until;
   until = Infinity;
@@ -638,7 +642,7 @@ function main(argv) {
   const core = located(dir);
   if (typeof core === "number") return core;
   const { prefix, all, manifest } = core;
-  const lib = taken(all, leftOut(manifest), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
+  const lib = taken(all, leftOut(manifest, knownOf(all)), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
   const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
