@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { STEPS, fetched, notDone } from "../scripts/steps.mjs";
 import { NAMED } from "../scripts/step-checks-fetched.mjs";
-import { kitIn } from "../scripts/steps-kit.mjs";
+import { kitIn, only } from "../scripts/steps-kit.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -32,7 +32,7 @@ if (process.platform !== "win32") {
   const LYCHEE = tool("lychee", `${last}\ncase " $* " in *" --dump "*) dir=$(dirname "$f"); grep -o '](\\([^)#]*\\))' "$f" | sed -e 's/^](//' -e 's/)$//' | grep -v : | while read -r l; do echo "file://$dir/$l"; done ;; *) echo '{"error_map":{}}' ;; esac`);
   const broken = tool("lychee-broken", 'echo "it broke" >&2; exit 1');
   const env = { ZIZMOR, ACTIONLINT, LYCHEE }, was = { ...process.env };
-  const ran = (vars, lead) => { Object.assign(process.env, vars); try { return notDone(d).find(m => m.lead === lead); } finally { for (const k of Object.keys(vars)) if (k in was) process.env[k] = was[k]; else delete process.env[k]; } };
+  const ran = (vars, lead) => { Object.assign(process.env, vars); try { return notDone(d, only(lead))[0]; } finally { for (const k of Object.keys(vars)) if (k in was) process.env[k] = was[k]; else delete process.env[k]; } };
 
   ok(!ran({}, WORKFLOWS) && !ran({}, LINKS), "where the session fetched no tool, neither step is reported");
   ok(!ran(env, WORKFLOWS) && !ran(env, LINKS), "on the starter kit's project, the tools finding nothing, both steps read done");

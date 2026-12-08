@@ -25,14 +25,15 @@ export function partOf(body) {
 // What each line "Number:" of a part names, as written.
 const namedIn = part => part.map(l => /(?:^|[\s*-])Number: ([^]*[^.\s])[.\s]*$/u.exec(l)?.[1]).filter(Boolean);
 
-// The mend where the part HOLDS holds more than "None" and no line "Number: <the count>; outcome: <the outcome>" in
-// NUMBER's form; null where it does, or where the part is not there (missing() names that).
+// The mend where the part HOLDS holds more than "None" and lines "Reads from:", and no line "Number: <the count>;
+// outcome: <the outcome>" in NUMBER's form; null where it does, or where the part is not there (missing() names that).
+// A line "Reads from:" (pr-form.mjs; #593, point 11) names no rule, so it stands beside "None" as no more than it.
 export function numberMend(body) {
   const part = partOf(body);
-  if (part === null || part.every(l => /^None\b/u.test(l))) return null;
+  if (part === null || part.every(l => /^None\b/u.test(l) || /^[-*\s]*(?:\*\*)?Reads from:/u.test(l))) return null;
   const named = namedIn(part);
   if (named.some(n => NUMBER_FIRST.test(n))) return null;
-  return own`the part "${HOLDS}" names no rule's number${named.length ? ` in its form (it reads "${named[0]}")` : ""}. Mend: under it, for each rule this pull request adds or widens, add a line "Number: <findings | check fires | correction: <kind>>; outcome: <asked | fast | readable | usable | robust>", the count the rule is meant to lower and the outcome it stands for, with "; rare harm" at its end where the rule guards against rare and severe harm, as the rule's entry in scripts/holders/ keeps it under "number"; or write "None" alone under the heading where it adds no rule`;
+  return own`the part "${HOLDS}" names no rule's number${named.length ? ` in its form (it reads "${named[0]}")` : ""}. Mend: under it, for each rule this pull request adds or widens, add a line "Number: <findings | check fires | correction: <kind>>; outcome: <asked | fast | readable | usable | robust>", the count the rule is meant to lower and the outcome it stands for, with "; rare harm" at its end where the rule guards against rare and severe harm, as the rule's entry in scripts/holders/ keeps it under "number"; or write "None" alone under the heading where it adds no rule, beside a line "Reads from:" where one is asked`;
 }
 
 // (the mend of an entry that is no regular file: holders.mjs reads the folder's files, git keeps a link's target)

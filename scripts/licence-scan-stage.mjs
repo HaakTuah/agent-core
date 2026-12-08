@@ -44,7 +44,8 @@ export const PROJECT = {
 
 /** A fresh copy of the project, changed by `change(dir)`, and the check's failures on it (or the error it throws); with
  *  `before`, the project changed by it is committed first as the pull request's base. */
-export function run(change = () => {}, before = null) {
+// (`baseConfig`: the config as the base held it is given to the check, as a pull request's run gives it)
+export function run(change = () => {}, before = null, baseConfig = false) {
   // (the project is a folder inside the scratch folder, which holds the owner file beside it, so the check reads none)
   const scratch = scratchDir("licences-test-"), dir = path.join(scratch, "project");
   fs.mkdirSync(dir);
@@ -58,7 +59,8 @@ export function run(change = () => {}, before = null) {
     }
     change(dir);
     gitExec(["add", "-A"], { cwd: dir });
-    const { failures, reports } = check(loadConfig(path.join(dir, "licences.json")), dir, before ? "HEAD" : null);
+    const then = before && baseConfig ? parseBounded(gitExec(["show", "HEAD:licences.json"], { cwd: dir, encoding: "utf8" })) : null;
+    const { failures, reports } = check(loadConfig(path.join(dir, "licences.json")), dir, before ? "HEAD" : null, then);
     return Object.assign(failures, { reports }); // (the reports ride on the list, for a test that reads them)
   } catch (e) {
     return [`threw: ${e.message}`];
