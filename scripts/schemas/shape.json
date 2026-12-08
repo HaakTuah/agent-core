@@ -4,7 +4,7 @@
   "type": "object",
   "mend": "write it as the starter kit does ({core}setup/template/shape.json.tmpl): a JSON object with \"baseline\", the baseline's path, and \"code\", git pathspecs of the code to read",
   "mendFor": {
-    "additionalProperties": "take it out; the config holds \"baseline\", \"code\", \"tests\", \"systems\", \"aliases\", \"platform\", \"marks\", \"suites\", \"screens\", \"clocks\", \"processes\", \"changes\", \"select\", \"wait\" and \"long\" alone",
+    "additionalProperties": "take it out; the config holds \"baseline\", \"code\", \"tests\", \"systems\", \"aliases\", \"platform\", \"marks\", \"suites\", \"screens\", \"clocks\", \"processes\", \"changes\", \"select\", \"wait\", \"merge-wait\" and \"long\" alone",
     "required": "name the baseline's path in \"baseline\", as the starter kit writes it (checks/shape-baseline.json), and list the code's folders in \"code\", as git pathspecs (\":!\" leaves a path out)"
   },
   "required": ["baseline", "code"],
@@ -30,6 +30,7 @@
     },
     "wait": { "type": "number", "exclusiveMinimum": 0, "mend": "give it a number of seconds above 0, or take it out" },
     "long": { "type": "number", "exclusiveMinimum": 0, "mend": "give it a number of seconds above 0, or take it out" },
+    "merge-wait": { "type": "number", "exclusiveMinimum": 0, "mend": "give it a number of hours above 0, or take it out" },
     "marks": {
       "type": "object",
       "additionalProperties": false,
