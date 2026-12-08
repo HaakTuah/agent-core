@@ -265,13 +265,26 @@ function movedIn(text, map, oldPath, part = [], f = "") {
 
 // A line with each core path a move made it name twice named once, with the "," or "and" that led to the second left out:
 // "`core/a.md` and `core/a.md`" is "`core/a.md`".
+// The path is found alone and its lead is read backwards from it, one step a character, so no text makes the search
+// take time out of step with its length.
 function onceInLine(line) {
-  const seen = new Set();
-  return line.replace(/(?:\s*,\s*(?:and\s+)?|\s+and\s+)?(`?)(?<![\w-])(core[/\\][^\s`,;:]*?\.md)\1(?![\w/\\-]|\.\w)/gu, (all, tick, path) => {
-    const lead = /^(?:\s*,\s*(?:and\s+)?|\s+and\s+)/u.test(all);
-    if (!seen.has(path)) { seen.add(path); return all; }
-    return lead ? "" : all;
-  });
+  const seen = new Set(), cut = [];
+  for (const m of line.matchAll(/(`?)(?<![\w./\\-])(core(?:[/\\][\w.-]+)+\.md)\1(?![\w/\\-]|\.\w)/gu)) {
+    if (!seen.has(m[2])) { seen.add(m[2]); continue; }
+    let j = m.index;
+    while (j > 0 && /\s/u.test(line[j - 1])) j--;
+    const spaced = j < m.index;
+    if (line[j - 1] === ",") {
+      j--;
+      while (j > 0 && /\s/u.test(line[j - 1])) j--;
+    } else if (spaced && line.slice(0, j).endsWith("and") && j > 3 && /\s/u.test(line[j - 4])) {
+      j -= 3;
+      while (j > 0 && /\s/u.test(line[j - 1])) j--;
+      if (line[j - 1] === ",") { j--; while (j > 0 && /\s/u.test(line[j - 1])) j--; }
+    } else continue;
+    cut.push([j, m.index + m[0].length]);
+  }
+  return cut.reduceRight((l, [a, b]) => l.slice(0, a) + l.slice(b), line);
 }
 
 // The size marks' text with each file under "read" at an old path that leads to one file named as that file, two that

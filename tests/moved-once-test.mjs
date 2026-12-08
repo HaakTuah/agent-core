@@ -43,4 +43,8 @@ ok(!/core[/\\]modules[/\\]\w/u.test(after) && !after.includes("the folder, is go
 put("notes/folder.md", "The files of `core/modules/` and of \"core/modules\" hold rules; `core/modules/*.md` is a glob.\n");
 gitSync(["add", "-A"], { cwd: dir });
 ok(movedPaths(project(dir))?.includes("`core/modules`, the folder, is gone") && movedPaths(project(dir)).includes("`notes/folder.md`"), "the folder named alone, which no one path replaces, is named in the mend and left as it stands", movedPaths(project(dir)) ?? "");
+put("notes/long.md", `core/modules/git.md${" ".repeat(200000)}core/modules/work-flow.md\n`);
+gitSync(["add", "-A"], { cwd: dir });
+writeMoved(project(dir), new Set());
+ok(read("notes/long.md").startsWith("core/roles/shared/work-flow.md"), "a line of a long run of spaces is written, in time in step with its length (a quadratic search would not end)", read("notes/long.md").slice(0, 60));
 done("moved-once");
