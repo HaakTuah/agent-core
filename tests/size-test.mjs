@@ -124,7 +124,7 @@ const over = put("over.mjs", caps({ ...kb, builder: kb.builder - 2 }));
 ok(run("--raise", over, one).status === 1 && /more than one step\. Mend: set it to /.test(run("--raise", over, one).out) && mended(run("--raise", over, one).out), "a raise of more than one step fails, saying the cap to set", run("--raise", over, one).out);
 // (a copy of the core whose script's real caps are not the ones its readable block says, run as itself; and one a
 // role's start has outgrown)
-for (const part of ["scripts", "roles", "tasks", "floor"]) fs.cpSync(path.join(root, part), path.join(tmp, part), { recursive: true });
+for (const part of ["scripts", "roles", "tasks", "floor", "tools", "setup/template"]) fs.cpSync(path.join(root, part), path.join(tmp, part), { recursive: true });
 fs.copyFileSync(queueFile, path.join(tmp, QUEUE.file));
 fs.copyFileSync(path.join(root, AGENTS.file), path.join(tmp, AGENTS.file));
 const standInCap = CAPS["stand-in"] + AGENTS.mark;

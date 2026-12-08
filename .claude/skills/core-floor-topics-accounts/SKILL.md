@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-accounts
-description: "Read when its rule says, and by a security review: the kinds `account` and `security-review`."
+description: "Read when its rule says, and by a security review."
 ---
 # The core's `floor/topics/accounts.md`
 
