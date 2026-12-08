@@ -205,7 +205,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    - **The copies and licence checks:** `copies.mjs` and `licences.mjs` as its copies and licence checks with configs
      of its own (the *copies check*; the licence check's with its audit of what no lockfile holds, which
      `licence-scan.mjs` holds whole, every action, fetched package, asset and copied-in code it uses, and each entry
-     that ships with its notice; beside it `exact-versions.mjs`, which reads the same config's lockfiles and fails a
+     that ships with its notice, and each model's weights it ships or fetches with its version, publisher and digest
+     (`licence-models.mjs`: floor rules 7 and 10); beside it `exact-versions.mjs`, which reads the same config's lockfiles and fails a
      dependency that is not, letter for letter, the one version its lockfile installs: floor rule 7; `lookup.mjs`,
      which asks npm's registry of each package new to the lockfiles (and PyPI of each new to a requirements file the
      config names under "pypi"), as floor topic 15's "A new one is looked up in
