@@ -1216,11 +1216,12 @@ function refspecWhy(spec, setupNow) {
   return name === null || guardedRef(name) ? `of \`${spec}\`, from a branch that is guarded or that the hook cannot tell` : null;
 }
 // (a gh api call that writes a guarded branch or its protection, the stop switch or a ref by its name, or merges
-// outside a pull request, its route read as the host reads it, its escapes decoded)
+// outside a pull request, its route read as the host reads it, its escapes decoded; or one whose route holds gh's
+// `{branch}`, which gh fills with the branch at hand, a branch the hook does not tell)
 const GUARDED_CALL = "Not run: the command holds a call to the host that may write or delete `main` or `agents-stop`, or merge outside a pull request, and no session does (floor rule 12; tools/claude-auto-mode.md, \"The repository's settings allow the routine host calls\").";
 const GUARDED_ROUTE = /(?:^|\/)(?:(?:git\/refs?\/heads|branches)\/(?:main|agents-stop)|merges)(?:\/|$)/iu;
 const percentOf = x => { try { return decodeURIComponent(x); } catch { return x; } };
-const guardedCall = call => callWrites(call) && (call.routes.some(r => GUARDED_ROUTE.test(routeOf(r)) || /agents-stop/iu.test(routeOf(r)))
+const guardedCall = call => callWrites(call) && (call.routes.some(r => GUARDED_ROUTE.test(routeOf(r)) || /agents-stop|\{branch\}/iu.test(routeOf(r)))
   || call.fields.some(f => /agents-stop/iu.test(percentOf(f)) || /^ref=(?:refs\/heads\/)?main$/iu.test(percentOf(f))));
 
 // The allowed calls (#2259): an entry under `permissions.allow` matches a command's words, its `*` any run of
@@ -1307,13 +1308,14 @@ function apiFormWhy(args, ctx) {
   if ((call.method === null || call.method === "GET") && !call.fields.length) return heldWhy(call.routes[0], "a route");
   return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, ctx);
 }
-// (whether a call's method and fields are those of a kind an entry allows)
+// (whether a call's method and fields are those of a kind an entry allows, each field but an array's element once)
 function kindWhy(call, route) {
   const kind = API_KINDS.find(k => k.route.test(route)), method = call.method ?? "POST";
   if (!kind || kind.method !== method) return `a host call, \`${method} ${route}\`, of no kind an entry allows`;
   const keys = call.fields.map(f => f.key), wrong = call.fields.find(f => !f.has || !kind.takes.includes(f.key));
   if (wrong) return `a host call given the field \`${wrong.key}\`, which its kind does not take`;
-  if (new Set(keys).size !== keys.length || kind.needs.some(k => !keys.includes(k)) || (method === "PATCH" && !keys.length)) return "a host call whose fields are not its kind's";
+  const once = keys.filter(k => !k.includes("[]"));
+  if (new Set(once).size !== once.length || kind.needs.some(k => !keys.includes(k)) || (method === "PATCH" && !keys.length)) return "a host call whose fields are not its kind's";
   const event = call.fields.find(f => f.key === "event");
   return event && event.value !== "COMMENT" ? "a review that does more than comment" : null;
 }

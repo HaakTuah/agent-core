@@ -2113,7 +2113,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   g("config", "--unset", "branch.claude/x.merge");
   const calls = ["gh api -X DELETE repos/o/r/git/refs/heads/main", "gh api -X PATCH repos/o/r/git/refs/heads/m%61in -f sha=1", "gh api -X POST repos/o/r/merges -f base=main",
     "gh api -X PUT repos/o/r/branches/main/protection", "gh api repos/o/r/git/refs -f ref=refs/heads/agents-stop", "gh api -X DELETE repos/o/r/git/refs/heads/agents%2Dstop",
-    "gh api repos/o/r/git/refs -f ref=main -f sha=1"].filter(c => guardedPushOf(c, repo) === null);
+    "gh api repos/o/r/git/refs -f ref=main -f sha=1", "gh api -X PATCH repos/o/r/git/refs/heads/{branch} -f sha=1"].filter(c => guardedPushOf(c, repo) === null);
   ok(calls.length === 0, "a call to the host that may write or delete a guarded branch, or merge outside a pull request, its escapes read, is refused", calls.join(" | "));
   const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main"].filter(c => guardedPushOf(c, repo) !== null);
   ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere, goes through", reads.join(" | "));
@@ -2139,7 +2139,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`, "git commit -qm x", "git commit -F body.md", "git commit -q -F - <<'EOF'\nfix it\nEOF", "git commit -m -F",
     "git push -u origin claude/x", "git push origin HEAD", "git push origin --delete claude/old", "git push --force-with-lease origin claude/old", "ls && git status",
     "git commit -qm x 2>&1", "git push origin claude/x 2>/dev/null", `git commit -F - <<EOF\nfix it\nEOF`,
-    "git commit -q -F - <<'EOF'\nfix \\\nit\nEOF", "git commit -qm x && git push origin claude/x"].filter(c => at(c) !== null);
+    "git commit -q -F - <<'EOF'\nfix \\\nit\nEOF", "git commit -qm x && git push origin claude/x",
+    `gh api repos/${O}/r/pulls/1/reviews -f event=COMMENT -f 'comments[][path]=a.md' -F 'comments[][line]=1' -f 'comments[][body]=x' -f 'comments[][path]=b.md' -F 'comments[][line]=2' -f 'comments[][body]=y'`].filter(c => at(c) !== null);
   ok(plain.length === 0, "each allowed kind in its plain form, and a command no entry matches, goes through", plain.map(c => `${c}: ${at(c)}`).join(" | "));
   const odd = [`gh api repos/${O}/r/issues/1/comments -f body=hi -H X:y`, `gh api repos/${O}/r/issues/1/comments -f body=hi -f state=closed`,
     `gh api repos/${O}/r/issues/1/comments -f body=hi --hostname h`, `gh api repos/${O}/r/issues/1/comments -f body=hi repos/x/r/issues/1/comments`,
