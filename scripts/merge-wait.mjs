@@ -84,25 +84,40 @@ export function checksSpan(repo, sha, gh = ghApi) {
 // (an event's time: its creation, a review's submission, a commit's committer's date)
 const at = e => timeOf(e.created_at ?? e.submitted_at ?? e.committer?.date);
 
-// The spans that held one pull request, by HELD's keys, read from its timeline; `span` gives a commit's checks.
-export function heldBy(p, span) {
-  const rows = p.rows.map(e => ({ e, t: at(e) })).filter(r => r.t !== null).sort((a, b) => a.t - b.t);
-  const held = Object.fromEntries(Object.keys(HELD).map(k => [k, []]));
+// The spans `needs-owner` stood on it, from its labelling to its unlabelling, or to the merge.
+function ownerSpans(rows, merged) {
+  const out = [];
   let since = null;
   for (const { e, t } of rows.filter(r => /^(?:un)?labeled$/u.test(r.e.event) && r.e.label?.name === "needs-owner")) {
     if (e.event === "labeled") since ??= t;
-    else if (since !== null) { held.owner.push([since, t]); since = null; }
+    else if (since !== null) { out.push([since, t]); since = null; }
   }
-  if (since !== null) held.owner.push([since, p.merged]);
-  const commits = rows.filter(r => r.e.event === "committed"), pushed = rows.filter(r => r.e.event === "committed" || r.e.event === "head_ref_force_pushed").map(r => r.t);
+  if (since !== null) out.push([since, merged]);
+  return out;
+}
+
+// The reviews' answers: a review on GitHub, or a comment a review's kind line marks, each blocking or not.
+function answersIn(rows) {
   const text = e => (typeof e.body === "string" ? e.body : "");
-  const answers = rows.filter(r => r.e.event === "reviewed" || (r.e.event === "commented" && ["code", "security", "design"].includes(postedKind(text(r.e)))))
+  return rows.filter(r => r.e.event === "reviewed" || (r.e.event === "commented" && ["code", "security", "design"].includes(postedKind(text(r.e)))))
     .map(r => ({ t: r.t, blocking: r.e.event === "reviewed" ? r.e.state === "changes_requested" : blockingOf(text(r.e)) > 0 }));
+}
+
+// The checks' spans of the commits whose checks can fall in the wait: the last before its marking ready and those
+// after, the newest COMMITS.
+function checkSpans(commits, ready, span) {
+  const from = commits.findLastIndex(r => r.t <= ready), out = [];
+  for (const { e } of commits.slice(Math.max(0, from)).slice(-COMMITS)) if (aCommit(e.sha)) { const s = span(e.sha); if (s) out.push(s); }
+  return out;
+}
+
+// The spans that held one pull request, by HELD's keys, read from its timeline; `span` gives a commit's checks.
+export function heldBy(p, span) {
+  const rows = p.rows.map(e => ({ e, t: at(e) })).filter(r => r.t !== null).sort((a, b) => a.t - b.t);
+  const commits = rows.filter(r => r.e.event === "committed"), pushed = rows.filter(r => r.e.event === "committed" || r.e.event === "head_ref_force_pushed").map(r => r.t);
+  const answers = answersIn(rows), held = { owner: ownerSpans(rows, p.merged), fixes: [], reviews: [], checks: checkSpans(commits, p.ready, span), turn: [] };
   for (const a of answers.filter(x => x.blocking)) held.fixes.push([a.t, pushed.find(t => t > a.t) ?? p.merged]);
   for (const t of [p.ready, ...pushed.filter(x => x > p.ready)]) { const next = answers.find(a => a.t > t); if (next) held.reviews.push([t, next.t]); }
-  // (the commits whose checks can fall in the wait: the last before its marking ready and those after, the newest COMMITS)
-  const from = commits.findLastIndex(r => r.t <= p.ready);
-  for (const { e } of commits.slice(Math.max(0, from)).slice(-COMMITS)) if (aCommit(e.sha)) { const s = span(e.sha); if (s) held.checks.push(s); }
   if (p.before !== null && p.before > p.ready) held.turn.push([p.ready, p.before]);
   return held;
 }
