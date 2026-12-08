@@ -3,7 +3,7 @@
 // changes. The project's *mutation tool* (its manifest's row; the core's AGENTS.md names its own, Stryker run by
 // stryker.mjs beside this file) puts the faults in and writes what it found in the open form of a mutation report (the
 // mutation-testing-elements schema, as Stryker writes it); this script runs it, with no shell, as the row says,
-// `{lines}` given the lines to fault (<file>:<first>-<last>, joined by commas) and `{report}` the file to write, and
+// `{lines}` given the lines to fault (./<file>:<first>-<last>, joined by commas) and `{report}` the file to write, and
 // reads the report: a fault a test failed on (Killed, Timeout) was caught, one none did (Survived, NoCoverage)
 // survived, and one the tool did not run (Pending) is counted as not run.
 //
@@ -98,7 +98,12 @@ export function changedLines(base, code) {
   return new Map([...out].filter(([, lines]) => lines.size));
 }
 
-// The lines as the tool is told them: <file>:<first>-<last> for each run of lines, joined by commas.
+// A file as the tool is told it: from "./", so that no name a project holds reads as one of the tool's options.
+export const toTool = file => `./${file}`;
+// Whole files as the tool is told them: each from "./", joined by commas.
+export const filesArg = files => files.map(toTool).join(",");
+
+// The lines as the tool is told them: ./<file>:<first>-<last> for each run of lines, joined by commas.
 export function linesArg(changed) {
   const runs = [];
   for (const [file, lines] of changed) {
@@ -106,7 +111,7 @@ export function linesArg(changed) {
     let start = sorted[0];
     for (let i = 1; i <= sorted.length; i++) {
       if (sorted[i] === sorted[i - 1] + 1) continue;
-      runs.push(`${file}:${start}-${sorted[i - 1]}`);
+      runs.push(`${toTool(file)}:${start}-${sorted[i - 1]}`);
       start = sorted[i];
     }
   }
@@ -212,7 +217,7 @@ function touches(p, base) {
 // The whole run: the tool on every file of the code, and the baseline written from it, keeping the reasons of the
 // entries that still stand.
 function whole(p) {
-  const faults = faultsOf(runTool(p.tool.command, p.code.join(",")), null), unrun = faults.filter(f => f.status === "Pending").length;
+  const faults = faultsOf(runTool(p.tool.command, filesArg(p.code)), null), unrun = faults.filter(f => f.status === "Pending").length;
   if (unrun) refuse(`the mutation tool left ${unrun} faults not run, so the whole run is not whole`, "run it again with no budget (MUTATE_BUDGET unset for the core's tool)");
   const old = baselineFrom(tolerant(() => ownText(unlinked(p.at), { bound: BASELINE })), p.at);
   const listed = {};
@@ -234,7 +239,7 @@ function lower(p, named) {
   if (outside !== undefined) refuse(`${outside} is no file of the code the shape check's config reads`, "name files of its \"code\" that are no tests, joined by commas");
   const old = baselineFrom(tolerant(() => ownText(unlinked(p.at), { bound: BASELINE })), p.at);
   if (!old) refuse(`there is no baseline at ${p.at} to lower`, "write it first with the audit's whole run (--whole)");
-  const now = new Map(), found = faultsOf(runTool(p.tool.command, files.join(",")), null);
+  const now = new Map(), found = faultsOf(runTool(p.tool.command, filesArg(files)), null);
   const unrun = found.filter(f => f.status === "Pending").length;
   if (unrun) refuse(`the mutation tool left ${unrun} faults of ${files.join(", ")} not run, so what they would show is not known`, "run it again with no budget (MUTATE_BUDGET unset for the core's tool), or on fewer files at a time");
   for (const f of found.filter(f => SURVIVED.includes(f.status))) now.set(f.id, (now.get(f.id) ?? 0) + 1);

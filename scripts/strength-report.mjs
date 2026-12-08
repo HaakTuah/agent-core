@@ -33,7 +33,8 @@ export function faultsOf(text, wanted, root = ".") {
   if (!r || typeof r.files !== "object" || r.files === null) refuse("the mutation tool's report has no \"files\"", "have the tool write the mutation-testing-elements schema, whose \"files\" holds each file's \"source\" and \"mutants\"");
   const out = [];
   for (const [name, f] of Object.entries(r.files)) {
-    const file = (path.isAbsolute(name) ? path.relative(root, name) : name).replace(/\\/gu, "/");
+    // (a name as the tool was told it, from "./", read as the file's own: strength.mjs, toTool)
+    const file = (path.isAbsolute(name) ? path.relative(root, name) : name).replace(/\\/gu, "/").replace(/^\.\//u, "");
     if (typeof f?.source !== "string" || !Array.isArray(f.mutants) || !f.mutants.every(aMutant)) refuse(`the mutation tool's report holds ${file} in a form the check does not read`, "have the tool write the mutation-testing-elements schema: each file a \"source\" and \"mutants\", each with \"mutatorName\", \"location\" and \"status\"");
     for (const m of f.mutants) {
       if (wanted && !wanted.get(file)?.has(m.location.start.line)) continue;

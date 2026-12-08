@@ -222,7 +222,8 @@ function said(report, { asIs, ended, files }) {
 const ENDINGS = parseBounded(coreText("scripts/mutation-tools.json")).languages.filter(l => l.tool === "Stryker").flatMap(l => l.endings);
 export function strykers(named, code, endings = ENDINGS) {
   const fileOf = part => /^(.+?)(?::\d+-\d+)?$/u.exec(part)[1], ours = f => endings.includes(path.posix.extname(f));
-  const parts = named.flatMap(a => a.split(",")).filter(Boolean), mine = parts.filter(p => ours(fileOf(p)));
+  // (a file told from "./", as strength.mjs tells it so that none reads as an option, is read as the file's own name)
+  const parts = named.flatMap(a => a.split(",")).filter(Boolean).map(p => p.replace(/^\.\//u, "")), mine = parts.filter(p => ours(fileOf(p)));
   const left = [...new Set((parts.length ? parts.map(fileOf) : code).filter(f => !ours(f)))];
   return { named: parts.length && !mine.length ? null : mine, code: code.filter(ours), left };
 }

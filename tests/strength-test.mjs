@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { baselineOf, changedLines, linesArg, source, toolOf } from "../scripts/strength.mjs";
+import { baselineOf, changedLines, filesArg, linesArg, source, toolOf, toTool } from "../scripts/strength.mjs";
 import { Refused } from "../scripts/strength-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -28,7 +28,10 @@ ok(same(toolOf("| *mutation tool* | `mutator run --mutate {lines}` |"), { comman
 { const at = Date.now(), long = toolOf(`| *mutation tool* | \`none\`: r${" ".repeat(400000)}a${" ".repeat(1000)}|`);
   ok(long?.none?.length === 400002 && Date.now() - at < 2000, "a row of any length is read in one pass", `${Date.now() - at} ms`); }
 ok(baselineOf({ baseline: "checks/shape-baseline.json" }) === "checks/strength-baseline.json" && baselineOf({ baseline: ".github/shape-baseline.json" }) === ".github/strength-baseline.json", "the baseline stands beside the shape check's");
-ok(linesArg(new Map([["a.js", new Set([3, 1, 2, 7])], ["b.js", new Set([5])]])) === "a.js:1-3,a.js:7-7,b.js:5-5", "the lines are told as runs, <file>:<first>-<last>, joined by commas");
+ok(linesArg(new Map([["a.js", new Set([3, 1, 2, 7])], ["b.js", new Set([5])]])) === "./a.js:1-3,./a.js:7-7,./b.js:5-5", "the lines are told as runs, ./<file>:<first>-<last>, joined by commas");
+// (every file is told from "./", whatever its name, so no name a project holds reads as one of the tool's options)
+ok(linesArg(new Map([["lib/c.js", new Set([1])], ["d e.js", new Set([2])], ["a.js", new Set([4])]])).split(",").every(r => r.startsWith("./")) && toTool("a.js") === "./a.js" && filesArg(["a.js", "lib/c.js"]) === "./a.js,./lib/c.js",
+  "each file is told to the tool from ./, whatever its name, so none reads as one of its options, with its lines or whole");
 
 // ---- whole runs, in a scratch repository ----
 const dir = scratchDir("strength-test-");
