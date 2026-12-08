@@ -150,6 +150,7 @@ try {
   for (const [header, name] of [['"b/src/q\\"x.js"', 'src/q"x.js'], ['"b/src/b\\\\x.js"', "src/b\\x.js"], ['"b/src/t\\tx.js"', "src/t\tx.js"], ['"b/src/a b\\"x.js"\t', 'src/a b"x.js'], ['"b/src/\u{1F600}\\"y.js"', 'src/\u{1F600}"y.js']]) {
     ok(headerName(header) === name, `a header as git writes it for ${JSON.stringify(name)} is read as that name`, headerName(header));
   }
+  if (process.platform === "win32") console.log("not run: a changed file whose name git quotes, made on disk: Windows holds no file name with a double quote, a backslash or a tab");
   for (const name of process.platform === "win32" ? [] : ['src/q"x.js', "src/b\\x.js", "src/t\tx.js", 'src/a b"x.js', 'src/\u{1F600}"y.js']) {
     write(name, "export const s = 1;\n"); sh("add", name);
     process.chdir(dir);
