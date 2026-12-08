@@ -205,6 +205,33 @@ if (linkedAway(folded, "AGENTS.md")) {
   ok(rises(conditions(base, head(reader(["floor/security.md", TOPIC], 3300 + 5 * OPEN)), "", [TOPIC]), PR), "a rise beyond what opening the agreed topic costs fails");
   ok(rises(conditions(base, head(opened, 5000), "", [TOPIC]), START_OF), "a role's start that reads more still fails beside the agreed topic");
   ok(rises(conditions(base, head(reader(["floor/security.md", "tasks/other.md"], 3300), 2000, "tasks/other.md"), "", [TOPIC]), PR), "a rise by opening a topic no agreed move names fails");
+
+  // (#2311: a kind of task whose case the agreed topic's opening names reads more only by opening it, by no more than
+  // the topic's opening and its pointer; every role's start and every other kind then reads less, not merely no more)
+  const OPENING = "# The floor, by topic: protected files\n\nRead before a task changes the floor: the kind `rule`.\n\n";
+  const POINTER = `- The procedure, and who says yes: \`${TOPIC}\`.`;
+  const texts = { "floor/security.md": `${body(0, 30)}\n${POINTER}\n`, [TOPIC]: `${OPENING}${body(30, 40)}\n` };
+  const allowed = OPEN + Buffer.byteLength(OPENING) + Buffer.byteLength(POINTER);
+  const RULE = "a builder's task of the kind rule", THEIRS = `in a project, ${RULE}`, OTHER = "a builder's task of the kind test";
+  const kindBase = (readers, project = []) => ({ ...side(["floor/security.md"], readers, () => body(0, 40), 4000), project: { readers: new Map(project), sum: 2000 } });
+  const kindHead = (readers, project = [], kinds = ["rule"]) => ({ ...side(["floor/security.md", TOPIC], readers, f => texts[f] ?? null, 3000), project: { readers: new Map(project), sum: 1000 }, caseOf: f => (f === TOPIC ? kinds : []) });
+  const was = reader(["floor/security.md"], 3000), less = reader(["floor/security.md"], 2500), withTopic = extra => reader(["floor/security.md", TOPIC], 3000 + extra - OPEN);
+  got = conditions(kindBase([[RULE, was], [OTHER, was], [START_OF, was]]), kindHead([[RULE, withTopic(allowed)], [OTHER, less], [START_OF, less]]), "", [TOPIC]);
+  ok(got.cut && !got.failures.length && got.admitted.join() === RULE, "a kind of task whose case the agreed topic's opening names reads more by its opening and its pointer, every other reader reading less, and passes", got.failures.join("\n"));
+  got = conditions(kindBase([], [[THEIRS, was]]), kindHead([], [[THEIRS, withTopic(allowed)]]), "", [TOPIC]);
+  ok(!rises(got, THEIRS), "and so does that kind in a project's half", got.failures.join("\n"));
+  ok(rises(conditions(kindBase([[RULE, was]]), kindHead([[RULE, withTopic(allowed + 1)]]), "", [TOPIC]), RULE), "a kind's rise past the topic's opening and its pointer fails");
+  ok(rises(conditions(kindBase([[RULE, was]]), kindHead([[RULE, withTopic(allowed)]], [], ["test"]), "", [TOPIC]), RULE), "a kind whose case the topic's opening does not name fails, though it opens the topic");
+  ok(rises(conditions(kindBase([[RULE, was]]), kindHead([[RULE, withTopic(allowed)]]), "", []), RULE), "a kind's rise fails where no agreed move names the topic");
+  const same = f => f.includes("reads no less in this agreed move");
+  got = conditions(kindBase([[RULE, was], [START_OF, was]]), kindHead([[RULE, withTopic(allowed)], [START_OF, was]]), "", [TOPIC]);
+  ok(got.failures.some(f => same(f) && f.includes(START_OF)), "in an agreed move, a role's start that reads no more but no less fails", got.failures.join("\n"));
+  got = conditions(kindBase([[RULE, was], [OTHER, was]]), kindHead([[RULE, withTopic(allowed)], [OTHER, was]]), "", [TOPIC]);
+  ok(got.failures.some(f => same(f) && f.includes(OTHER)), "and so does another kind of task", got.failures.join("\n"));
+  got = conditions(kindBase([[START_OF, was]]), kindHead([[START_OF, was]]), "", [TOPIC]);
+  ok(!got.failures.some(same), "where no reader reads more by an agreed topic, a reader that reads as much is held to no more alone", got.failures.join("\n"));
+  got = conditions(kindBase([[RULE, was], [PR, was]]), kindHead([[RULE, withTopic(allowed)], [PR, was]]), "", [TOPIC]);
+  ok(!got.failures.some(same), "a merged pull request's reader that reads as much in an agreed move is held to no more alone", got.failures.join("\n"));
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the total read`);

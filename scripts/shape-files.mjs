@@ -12,6 +12,7 @@ import { KIT, refuse } from "./shape-config.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { copyAside, underCopy } from "./core-path.mjs";
 guardProcess();
 
 // ---- the project's files ----
@@ -19,6 +20,12 @@ guardProcess();
 export const git = (args, opts = {}) => gitExec([...SAFE, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"], ...opts });
 export const tolerant = read => { try { return read(); } catch { return null; } }; // (what the base cannot be read by holds nothing there)
 const lsFiles = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], { cwd: root }).split("\0").filter(Boolean) : []);
+// The files of the config's "code" and "tests" are the project's own alone: none in the copy of the core at `root`, which
+// is never its code nor its tests (tasks/code-shape.md), whatever the config's pathspecs reach (#2310). Left out of what
+// git lists, not added to the pathspecs as ":!core/": git 2.43 lists nothing for an exclusion beside pathspecs that
+// share a folder ("tests/"). Nothing is left out in the core's own repository, which holds no copy.
+export const outsideCopy = (files, root = ".") => { const copy = copyAside(root); return files.filter(f => !underCopy(f, copy)); };
+const ownListed = (specs, root) => outsideCopy(lsFiles(specs, root), root);
 const readable = f => isCode(f) || isPackageFile(f);
 // A file the check reads in the working folder: a regular file on disk, never a link or a folder (a submodule, a nested
 // repository), nor one under a folder that is a link, as standing() reads it: git elsewhere lists a linked folder as
@@ -37,10 +44,10 @@ const onDisk = (f, root, folders) => {
 const onDiskIn = root => { const folders = new Map(); return f => onDisk(f, root, folders); };
 // The files of code its readers know that the check reads under the config's "code" and "tests", in the working folder
 // (read-nothing.mjs counts them, so that the two lists cannot drift; #459).
-export const codeListed = (config, root = ".") => lsFiles([...config.code, ...config.tests], root).filter(isCode).filter(onDiskIn(root));
+export const codeListed = (config, root = ".") => ownListed([...config.code, ...config.tests], root).filter(isCode).filter(onDiskIn(root));
 // The files under the config's "tests" alone, of any kind, in the working folder (read-nothing.mjs, of the run of a
 // bug's test on its base: bug-fails-first.mjs, readsNone).
-export const testsListed = (config, root = ".") => lsFiles(config.tests, root).filter(onDiskIn(root));
+export const testsListed = (config, root = ".") => ownListed(config.tests, root).filter(onDiskIn(root));
 
 // The most bytes of a file the check reads, its config, its baseline and each file of code or packages (a lock file may
 // run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.
@@ -49,13 +56,13 @@ export const BOUND = 64 * MIB;
 // The project's files as they stand in the working folder: { texts, tests }, never through a link.
 export function standing(config, root = ".") {
   const texts = {}, onDiskHere = onDiskIn(root);
-  for (const f of new Set([...lsFiles([...config.code, ...config.tests], root), ...lsFiles(PACKAGE_FILES, root)].filter(readable))) {
+  for (const f of new Set([...ownListed([...config.code, ...config.tests], root), ...ownListed(PACKAGE_FILES, root)].filter(readable))) {
     if (!onDiskHere(f)) continue; // (listed, not on disk, a link, or under one)
     const text = ownText(path.join(root, f), { root, bound: BOUND, linked: false });
     if (text === null) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
     texts[f] = text;
   }
-  return { texts, tests: new Set(lsFiles(config.tests, root)) };
+  return { texts, tests: new Set(ownListed(config.tests, root)) };
 }
 
 // The same files as a commit holds them, read through an index of its own, so that the pathspecs mean what they mean
@@ -66,7 +73,8 @@ export function standingAt(commit, config) {
     git(["read-tree", commit], { env });
     const aFile = m => m && m[1] !== "120000" && m[1] !== "160000" && !m[3].includes("\n");
     const staged = specs => (specs.length ? git(["ls-files", "-z", "--stage", "--", ...specs], { env }).split("\0").map(l => /^(\d+) ([0-9a-f]+) \d\t([\s\S]+)$/u.exec(l)).filter(aFile) : []);
-    const wanted = new Map([...staged([...config.code, ...config.tests]), ...staged(PACKAGE_FILES)].filter(m => readable(m[3])).map(m => [m[3], m[2]]));
+    const copy = copyAside(), ownStaged = specs => staged(specs).filter(m => !underCopy(m[3], copy));
+    const wanted = new Map([...ownStaged([...config.code, ...config.tests]), ...ownStaged(PACKAGE_FILES)].filter(m => readable(m[3])).map(m => [m[3], m[2]]));
     const out = gitExec([...SAFE, "cat-file", "--batch"], { input: `${[...wanted.values()].join("\n")}\n`, maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "ignore"] });
     const texts = {};
     let at = 0;
@@ -75,7 +83,7 @@ export function standingAt(commit, config) {
       texts[file] = out.subarray(end + 1, end + 1 + bytes).toString("utf8");
       at = end + 1 + bytes + 1;
     }
-    return { texts, tests: new Set(staged(config.tests).map(m => m[3])) };
+    return { texts, tests: new Set(ownStaged(config.tests).map(m => m[3])) };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 

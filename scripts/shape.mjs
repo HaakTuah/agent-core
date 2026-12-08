@@ -102,7 +102,7 @@ const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md
 export { KIT, MARKS, DOMAINS, OUTWARD, LONG, plainPath, parseConfig } from "./shape-config.mjs";
 export { groupOf, fileOf, readerOf, unclaimed, parseBaseline } from "./shape-baseline.mjs";
 export { survey } from "./shape-survey.mjs";
-export { codeListed, standing, standingAt, notLinked, where, scanMend, rowToken, offBy } from "./shape-files.mjs";
+export { codeListed, outsideCopy, standing, standingAt, notLinked, where, scanMend, rowToken, offBy } from "./shape-files.mjs";
 export { verdict } from "./shape-verdict.mjs";
 
 // ---- the commands ----
