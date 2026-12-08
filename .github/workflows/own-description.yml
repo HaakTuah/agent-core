@@ -33,7 +33,8 @@ concurrency:
 
 jobs:
   # (a pull request that closes an issue labelled bug, or a feature's whose "Done when" names a test written first: the
-  # test files it adds or changes run on its base, where at least one must fail (scripts/bug-fails-first.mjs;
+  # test files it adds or changes run on its base, where at least one must fail, save a bug's where it changes nothing
+  # but test files and its description holds the line "No test:" (#2205) (scripts/bug-fails-first.mjs;
   # tasks/bugs.md, "A bug is made to happen before it is mended"; #1807; tasks/done-when.md; #1109).
   # In two steps: the first runs the pull request's own scripts, as every job on a pull request here does, with the
   # run's token, read only, to read the issues the description closes, and runs none of its tests; the second runs them,

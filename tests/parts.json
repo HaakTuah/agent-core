@@ -3,6 +3,8 @@
   "linux": [
     "tests/readers-test.mjs",
     "tests/checks-test.mjs",
+    "tests/checks-signatures-test.mjs",
+    "tests/checks-nuget-test.mjs",
     "tests/base-parent-test.mjs",
     "tests/pinned-fetch-test.mjs"
   ],
@@ -147,6 +149,8 @@
     "tests/release-install-test.mjs": "second",
     "tests/core-moved-test.mjs": "second",
     "tests/checks-test.mjs": "rest",
+    "tests/checks-signatures-test.mjs": "rest",
+    "tests/checks-nuget-test.mjs": "rest",
     "tests/base-parent-test.mjs": "rest",
     "tests/pinned-fetch-test.mjs": "rest",
     "tests/core-path-test.mjs": "second",
@@ -186,6 +190,7 @@
     "tests/follows-test.mjs": "third",
     "tests/release-test.mjs": "third",
     "tests/release-trial-test.mjs": "third",
+    "tests/release-trial-record-test.mjs": "third",
     "tests/trial-brief-test.mjs": "third",
     "tests/release-due-test.mjs": "third",
     "tests/trial-test.mjs": "third",

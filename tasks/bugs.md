@@ -21,7 +21,8 @@ of them.
   Held, in part, by the description check, where the pull request adds or changes no test the *shape check*'s config
   names; that the test fails on the starting commit, by `scripts/bug-fails-first.mjs` in a job run again at each edit
   of the description, which runs the pull request's new or changed test files on its base and fails where none fails
-  there, for tests node runs by themselves, of the issues the description closes as `#n` (not one named with its repository, a link or
+  there, save a bug's where it changes nothing but test files and its description holds the line `No test:` (a bug in
+  the tests themselves; #2205), for tests node runs by themselves, of the issues the description closes as `#n` (not one named with its repository, a link or
   a commit's message), a `bug` label given after its last run read at the next; the neighbours, by the reviews and the strength of the tests on the lines changed
   (`tasks/code-shape.md`).
 - **A bug is mended at its cause** (#308, point 3). By default the builder says on the line `Cause:`, in a line or two,
