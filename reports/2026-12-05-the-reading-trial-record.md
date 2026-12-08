@@ -347,123 +347,103 @@ plan the cost is usage, which only the owner can see. It is asked of the owner t
 
 Their reviews are written apart from wave 1's. Its builds and judgements go to the two branches as each ends.
 
-## The count (step 11, 8 December 2026): interim until wave 2's costs land
+## The count (step 11, 8 December 2026)
 
-**Interim.** Wave 2's per-build costs and its measures 7 and 9 stand in `wave2-measures.json`, whose push to
-`trial/692-wave1-state` waits on the owner. Until it lands, the count below holds every published cost of wave 1 and
-none of wave 2's, so its cost verdicts rest on wave 1's lines alone. Once it lands the count runs again, on the same
-script, and its verdicts replace these. Nothing here is the trial's result yet.
+**The result until measure 5 is read.** The count holds each build's cost with its fix round, and measure 3 for
+every build reviewed, wave 2's 27 that did not win among them (run on the owner's yes of 8 December). Measure 5 (later
+faults repeated) has no pair before its window ends on 19 December; once it is read, the count runs again on the same
+script and its verdicts replace these. It replaces the interim count of the same day, which held none of wave 2's
+costs and left fix rounds out.
 
 **How it was read.** The inputs `scripts/replay.mjs --read --results` reads (each copy's session records and review
 files) were lost with the first runner's container. The count reads instead the figures the trial published, by
 `reports/2026-12-05-the-reading-trial-count.mjs` beside this record, never by hand: `wave1-state.md`,
-`addendum-485-650.md`, `wave2.md` and `builder-notes.md` at `trial/692-wave1-state`'s commit 7c98cf4b, and this
-record's noise runs. It hands them as rows to `decide()` of `scripts/replay-decide.mjs`, the plan's rule as merged,
-unchanged. A figure not published is no row's: the measure stays empty, never nought. Anyone can run it again:
+`addendum-485-650.md`, `wave2.md`, `wave2-measures.json` and `builder-notes.md` at `trial/692-wave1-state`'s commit
+86f999fe, and this record's noise runs. It hands them as rows to `decide()` of `scripts/replay-decide.mjs`, the plan's
+rule as merged, unchanged. A figure not published is no row's: the measure stays empty, never nought. Anyone can run
+it again:
 
 ```
 git fetch origin trial/692-wave1-state
 node reports/2026-12-05-the-reading-trial-count.mjs
 ```
 
-**The rows.** 92 builds and 23 staged cases. Each cell: the build's cost / the judge's rank / measure 3's first-round
-blocking findings (code, security and design summed, counts only); "-" where none was published.
+**A build's cost** is the plan's measure 7: its own sessions and its fix round, each at the CLI's own cost line. Every
+fix round of wave 1's, and those `wave2-measures.json` marks "resumed", resumed the build's session (`claude -p
+--resume`, the runner's `review-build.sh`), so its figure is the session's running total, the build's own spend
+inside it: the tokens the measures give for a wave-2 winner's session, its fix round in, come at list prices to that
+round's figure. So a resumed round's figure is the build's cost, and a fresh round's is added to the build's. A build
+whose first round found something blocking and whose fix round never ran has no measure 7, and its cost is empty. A
+build that made no commit was not reviewed, and costs its own sessions.
+
+**The rows.** 92 builds and 23 staged cases. Each cell: the build's cost with its fix round / the judge's rank /
+measure 3's first-round blocking findings (code, security and design summed, counts only); "-" where none was
+published.
 
 | Line | A | A2 | B | C | D |
 | --- | --- | --- | --- | --- | --- |
-| 308 | $2.07 / 2 / 1 |  | $5.94 / 1 / 5 | $0.73 / 3 / - | $0.67 / 3 / - |
-| 485 | $14.08 / 2 / - |  | $7.02 / 1 / 3 | $6.10 / 3 / 2 | $8.58 / 4 / 4 |
-| 593 | $14.66 / 2 / 4 | $11.98 / - / - | $15.78 / 1 / 3 | $11.83 / 2 / 3 | $11.51 / 4 / 2 |
-| 636 | - / 2 / 1 |  | $1.70 / 3 / 1 | $1.40 / 1 / 0 | $1.33 / 3 / 0 |
-| 650 | $20.40 / 2 / 8 |  | $13.60 / 1 / 8 | $21.29 / 4 / - | $17.97 / 3 / - |
-| 663 | - / 1 / 2 |  | - / 4 / - | - / 3 / - | - / 2 / - |
-| 679 | $2.85 / 4 / - | $3.48 / - / - | - / 2 / - | - / 1 / 7 | - / 3 / - |
-| 685 | $4.32 / 4 / 3 |  | $5.42 / 3 / 4 | $3.38 / 1 / 3 | $4.93 / 2 / 4 |
-| 707 | - / 3 / - |  | - / 1 / 4 | - / 2 / - | - / 4 / - |
-| 739 | $3.59 / 2 / - | $5.11 / - / - | - / 3 / - | - / 1 / 2 | - / 4 / - |
-| 812 | $4.09 / 3 / 3 | $2.88 / - / - | $5.58 / 1 / 1 | $2.35 / 4 / - | $2.59 / 2 / 4 |
-| 1064 | - / 2 / - |  | - / 2 / - | - / 4 / - | - / 1 / 0 |
-| 1161 | - / 2 / - |  | - / 1 / 1 | - / 3 / - | - / 4 / - |
-| 1283 | $2.02 / 3 / - |  | $2.16 / 4 / - | $1.92 / 2 / - | - / 1 / 1 |
-| 1326 | $3.57 / 4 / 1 |  | $4.23 / 3 / 3 | $3.97 / 2 / 0 | $3.18 / 1 / 4 |
-| 1391 | $3.97 / 3 / 1 |  | $4.40 / 1 / 0 | $3.44 / 2 / 0 | $2.98 / 4 / 1 |
-| 1431 | - / 4 / - |  | - / 1 / 0 | - / 2 / - | - / 3 / - |
-| 1625 | - / 4 / - |  | - / 2 / - | - / 1 / 0 | - / 3 / - |
-| 1758 | - / 2 / 4 |  | $6.06 / 3 / 3 | $0.52 / 4 / - | $5.09 / 1 / 4 |
-| 1970 | $3.37 / 3 / 2 |  | $3.65 / 2 / 2 | $4.21 / 1 / 2 | $1.94 / 4 / 2 |
-| r2123 | - / 4 / 3 |  | $7.20 / 1 / 3 | $7.71 / 2 / 2 | $4.81 / 3 / 6 |
-| r2139 | - / 3 / - |  | $3.28 / 2 / - | $2.51 / 5 / 5 | $2.86 / 1 / 4 |
+| 308 | $3.57 / 2 / 1 |  | - / 1 / 5 | $0.73 / 3 / - | $0.67 / 3 / - |
+| 485 | - / 2 / - |  | - / 1 / 3 | - / 3 / 2 | - / 4 / 4 |
+| 593 | $19.69 / 2 / 4 | - / - / - | $22.97 / 1 / 3 | $17.24 / 2 / 3 | $15.42 / 4 / 2 |
+| 636 | - / 2 / 1 |  | - / 3 / 1 | $1.40 / 1 / 0 | $1.33 / 3 / 0 |
+| 650 | - / 2 / 8 |  | - / 1 / 8 | - / 4 / - | - / 3 / - |
+| 663 | $5.72 / 1 / 2 |  | $7.06 / 4 / 4 | $6.28 / 3 / 2 | $6.59 / 2 / 3 |
+| 679 | $4.16 / 4 / 3 | - / - / - | $4.91 / 2 / 11 | $10.20 / 1 / 7 | $8.55 / 3 / 9 |
+| 685 | $9.41 / 4 / 3 |  | - / 3 / 4 | - / 1 / 3 | $7.92 / 2 / 4 |
+| 707 | $8.62 / 3 / 2 |  | $15.99 / 1 / 4 | $11.21 / 2 / 5 | $11.72 / 4 / 4 |
+| 739 | $4.26 / 2 / 1 | - / - / - | $6.46 / 3 / 6 | $9.04 / 1 / 2 | $5.47 / 4 / 5 |
+| 812 | - / 3 / 3 | - / - / - | $7.97 / 1 / 1 | $2.35 / 4 / - | $5.82 / 2 / 4 |
+| 1064 | $6.84 / 2 / 0 |  | $7.52 / 2 / 1 | $19.92 / 4 / 3 | $5.97 / 1 / 0 |
+| 1161 | $5.26 / 2 / 1 |  | $4.17 / 1 / 1 | $4.65 / 3 / 2 | $0.47 / 4 / 0 |
+| 1283 | $3.38 / 3 / 2 |  | $2.75 / 4 / 1 | $2.75 / 2 / 2 | $4.23 / 1 / 1 |
+| 1326 | $4.83 / 4 / 1 |  | $5.92 / 3 / 3 | $3.97 / 2 / 0 | $4.93 / 1 / 4 |
+| 1391 | $5.54 / 3 / 1 |  | $4.40 / 1 / 0 | $3.44 / 2 / 0 | - / 4 / 1 |
+| 1431 | $2.88 / 4 / 0 |  | $3.00 / 1 / 0 | $3.02 / 2 / 0 | $2.85 / 3 / 0 |
+| 1625 | $1.33 / 4 / 0 |  | $1.18 / 2 / 0 | $1.24 / 1 / 0 | $1.03 / 3 / 0 |
+| 1758 | - / 2 / 4 |  | - / 3 / 3 | $0.52 / 4 / - | - / 1 / 4 |
+| 1970 | - / 3 / 2 |  | - / 2 / 2 | $6.45 / 1 / 2 | $3.99 / 4 / 2 |
+| r2123 | - / 4 / 3 |  | - / 1 / 3 | - / 2 / 2 | - / 3 / 6 |
+| r2139 | - / 3 / - |  | - / 2 / - | $5.86 / 5 / 5 | $7.03 / 1 / 4 |
 
 **The verdicts**, the noise first:
 
 | Comparison | Verdict | Quality | Cost (ratio of totals, 90% interval) |
 | --- | --- | --- | --- |
-| A2 against A (the noise) | too few to tell | too few to tell: no rank or blocking count for A2; staged 1 of 1 against (relay) | 0.93, 0.80 to 1.28, over 4 lines |
-| C against A | **ahead** | no worse: blocking 0 of 5 against; rank 9 of 21 against, p 0.808; staged 1 of 1 against (red-main); bound -0.48 | lower: 0.82, 0.64 to 0.97 |
-| C against B | too few to tell | no worse: blocking 0 of 5 against; rank 13 of 22 against, p 0.262; staged 1 of 1 against (finish); bound -0.43 | 0.83, 0.59 to 1.06 |
-| B against C | too few to tell | too few to tell: blocking 5 of 5 against, p 0.031, not rejected under Holm's method at 0.1; bound 1.32 | 1.21, 0.94 to 1.69 |
-| D against C | too few to tell | too few to tell: blocking 5 of 7 against, p 0.094; rank 13 of 21 against, p 0.192; staged 2 of 2 against (no-question, review); bound 1.92 | level: 0.99, 0.85 to 1.24 |
+| A2 against A (the noise) | too few to tell | too few to tell: no rank or blocking count for A2; staged 1 of 1 against (relay) | none with fix rounds, A2's never having run; on the builds' own sessions 0.93, 0.80 to 1.28, over 4 lines |
+| C against A | too few to tell | too few to tell: blocking 5 of 10 against, p 0.205; rank 9 of 21 against, p 0.808; staged 1 of 1 against (red-main); bound 0.95 | 1.23, 0.93 to 1.64, over 13 lines |
+| C against B | too few to tell | no worse: blocking 4 of 12 against, p 0.934; rank 13 of 22 against, p 0.262; staged 1 of 1 against (finish); bound -0.17 | 1.01, 0.77 to 1.37, over 13 lines |
+| B against C | too few to tell | too few to tell: blocking 8 of 12 against, p 0.083, not rejected under Holm's method at 0.1; rank 9 of 22 against, p 0.857; bound 1.24 | 0.99, 0.73 to 1.30, over 13 lines |
+| D against C | too few to tell | too few to tell: blocking 8 of 14 against, p 0.162; rank 13 of 21 against, p 0.192; staged 2 of 2 against (no-question, review); bound 1.09 | 0.81, 0.63 to 1.02, over 16 lines |
 
-The noise reads too few to tell, so the smallest cost difference that counts stays 0.1; its standard deviation of
-log cost is 0.33 over 4 lines. The judge's guesses of how many rules each build read were right 1 of 4 times for C
-against A (p 0.938) and 0 of 3 for C against B: the blinding held. Later faults repeated (measure 5) have no pair yet.
-The blind keys stand in `wave1-state.md` and `wave2.md` on `trial/692-wave1-state`.
-
-**The winners' fix rounds**, a figure beside the verdicts and in no comparison (the reading below says why), from
-measure 3's tables in `wave1-state.md` (the builds it marks the winner) and `wave2.md`, "-" where none ran or none
-was published:
-
-| Line | Winner | Wave 1's fix round | Wave 2's fix round |
-| --- | --- | --- | --- |
-| 308 | B | - | $2.45 |
-| 485 | B | - | $4.23 |
-| 593 | B | $22.97 | - |
-| 636 | C | - | - |
-| 650 | B | - | $10.60 |
-| 663 | A | - | $5.72 |
-| 679 | C | - | $10.20 |
-| 685 | C | - | $2.63 |
-| 707 | B | - | $15.99 |
-| 739 | C | - | $9.04 |
-| 812 | B | $7.97 | - |
-| 1064 | D | - | - |
-| 1161 | B | - | $4.17 |
-| 1283 | D | - | $4.23 |
-| 1326 | D | $4.93 | $3.19 |
-| 1391 | B | - | - |
-| 1431 | B | - | - |
-| 1625 | C | - | - |
-| 1758 | D | - | - |
-| 1970 | C | $6.45 | - |
-| r2123 | B | - | $4.48 |
-| r2139 | D | $7.03 | - |
-
-Summed by winner's setup: A $5.72, B $72.86, C $28.32, D $19.38.
+No comparison reads ahead, behind or level. The noise reads too few to tell, so the smallest cost difference that
+counts stays 0.1. C against A, ahead in the interim count, is too few to tell here: with every wave-2 build's first
+round counted, C's bound on its excess of blocking findings rises from -0.48 to 0.95, and with fix rounds in, its
+cost ratio from 0.82 to 1.23. The judge's guesses of how many rules each build read were right 1 of 4 times for C
+against A (p 0.938) and 0 of 3 for C against B: the blinding held. The blind keys stand in `wave1-state.md` and
+`wave2.md` on `trial/692-wave1-state`.
 
 **What has no data,** each left empty, not nought:
-- A's costs for 636, 1758, r2123 and r2139 were never published per build, and every cost of wave 2's builds waits on
-  `wave2-measures.json`.
-- A2 was never shown to a judge or reviewed, so the noise has cost and staged cases only.
-- Measure 3 for the three late builds (A-485, C-650, D-650) never ran, by the hold's order.
-- Measures 1, 2, 8, 9 and 10 for wave 1 were not published; measure 5's window runs to 19 December, and no issue yet
-  names a rebuild's change as "Brought in by".
+- 26 builds' cost with their fix round, the round due and never run (paused at the hold, never started, or A2's,
+  never reviewed): A 485, 650, 812, 1970; A2 593, 679, 739, 812; B 308, 485, 636, 650, 685, 1758, 1970, r2123,
+  r2139; C 485, 650, 685, r2123; D 485, 650, 1391, 1758, r2123.
+- A's own costs for 636, 1758, r2123 and r2139 were never published per build.
+- A2 was never shown to a judge or reviewed, so the noise has staged cases, and cost on the builds' own sessions only.
+- Measures 1, 2, 8 and 10 were not published; measure 9 stands in `wave2-measures.json` for wave 2's builds, and the
+  rule reads none of it. Measure 5's window runs to 19 December, and no issue yet names a rebuild's change as
+  "Brought in by".
 
 **Readings taken** (unsure first):
-- *A departure from the plan's measure 7* (its line 259: "the build's sessions (builder, its helpers, its fix
-  round)"): a build's cost here is its own sessions alone, its fix round left out. Fix rounds ran on each line's
-  winner, one setup a line (in wave 2 on the winners alone; in wave 1 on some others too, many paused at the hold), so
-  counting them would charge the winners alone and tilt every comparison against them: no pairing with them in is
-  fair. The orchestrator agreed to it on 8 December. The winners' fix rounds stand above as a figure.
-- *Unsure:* measure 3 counts the winners only in wave 2, as run. Whether every wave-2 build gets it (about $270) is
-  with the owner. If the owner orders it, the count runs again the plan's way, fix rounds included in each build's
-  cost.
+- *Unsure:* two of the three builds the first wave-2 runner stored are published at the cent of two of wave 1's:
+  663-B at $3.28, as B-r2139, and 679-B at $2.86, as D-r2139. Their patches differ (`SUMS` on
+  `trial/692-wave1-builds`) and neither has a session record, so the figures stand as published.
+- A fix round's figure is its resumed session's running total, by the evidence above; read as the round's alone, it
+  would count each such build's own spend twice.
+- A wave-1 line's cost and first round are wave 1's: a wave-1 winner's fresh round 1 and fix round in wave 2 stand
+  apart (`wave2.md`), so a winner whose wave-1 fix round was paused stays empty (B-308, B-485, B-650, C-685, D-1758,
+  B-r2123).
 - The lost inputs are read from the published figures, on the orchestrator's correctable reading. Wave 1's
   first-round counts are the full-tree reruns' where `wave1-state.md` gives one.
-- A wave-1 winner's first round in wave 2 stands apart (`wave2.md`), so each line's measure 3 is from the wave that
-  first judged it.
 
 ## Still to come
 
-- `wave2-measures.json` on `trial/692-wave1-state`, then the count run again with wave 2's costs and its verdicts in
-  place of the interim ones above (step 11);
-- measure 5, read after 19 December.
+- measure 5, read after 19 December, then the count run again with it (step 11).
