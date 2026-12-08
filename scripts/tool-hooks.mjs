@@ -3835,8 +3835,8 @@ const unread = why => `could not read what the tool passed it (${why})`;
 // A safety hook's own time, inside the tool's timeout for it (20 seconds for edit, 30 for commit, as the kit's settings
 // give every tool), since a run past that timeout, as any exit but 2, lets the call through: its work runs in a
 // process of its own (`--within`), ended at its budget, and one that passes it or ends on a fault of the hook's (an
-// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop hook, one of
-// quality that fails open, runs as it is.
+// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop and message
+// hooks, of quality and of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
 // invocation, so the same call made again finds its mark; by its bytes alone where they are no JSON object)
@@ -3882,7 +3882,7 @@ export function messageBytes(input) {
 function message(input) {
   const n = messageBytes(input);
   if (n === null || n <= MESSAGE_BYTES) return;
-  say(2, `The core's message hook refused this message to another session: its text is ${(Math.ceil(n / 102.4) / 10).toFixed(1)} KB (${n} bytes), past the ${MESSAGE_BYTES / 1024} KB a message carries (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a message"). Push the text to a branch, then send the branch's name and the paths instead; where you cannot push, say so in a short message, and whoever started you sees to the repository.`);
+  say(2, `The core's message hook refused this message to another session: its text is ${(Math.ceil(n / 102.4) / 10).toFixed(1)} KB (${n} bytes), past the ${MESSAGE_BYTES / 1024} KB a message carries (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a message"). Push the text to a branch, then send the branch's name and the paths instead, never the text split across messages; what is pushed holds nothing secret or personal (floor rules 1 and 11), and what cannot be kept out is summed up in the message instead. Where you cannot push, say so in a short message, and whoever started you sees to the repository.`);
 }
 
 const HOOKS = { edit, commit, stop, message };

@@ -2185,8 +2185,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "the message hook's matcher matches each call that sends another session text, and no other", h.matcher);
   const marker = "QZXV", text = n => `${marker}${"a".repeat(n - marker.length)}`;
   const at = send("SendMessage", { to: "a", message: text(MESSAGE_BYTES) }), past = [1, 2].map(() => send("SendMessage", { to: "a", message: text(MESSAGE_BYTES + 1) }));
-  ok(MESSAGE_BYTES === 8192 && at.status === 0 && past.every(r => r.status === 2 && /8\.1 KB \(8193 bytes\)/.test(r.stderr) && /Push the text to a branch/.test(r.stderr) && !r.stderr.includes(marker) && !r.stdout.includes(marker)),
-    "a message of 8 KB goes on; one a byte past it is refused every time, naming its size and the branch, never quoting it", [at, ...past].map(r => `${r.status} ${r.stderr}`).join(" / "));
+  ok(MESSAGE_BYTES === 8192 && at.status === 0 && past.every(r => r.status === 2 && /8\.1 KB \(8193 bytes\)/.test(r.stderr) && /Push the text to a branch/.test(r.stderr) && /never the text split across messages/.test(r.stderr) && /nothing secret or personal/.test(r.stderr) && !r.stderr.includes(marker) && !r.stdout.includes(marker)),
+    "a message of 8 KB goes on; one a byte past it is refused every time, naming its size and the branch, never split nor holding a secret, never quoting it", [at, ...past].map(r => `${r.status} ${r.stderr}`).join(" / "));
   // (bytes, not characters: 2731 three-byte characters are 8193 bytes)
   const wide = send("mcp__claude-code-remote__send_message", { session_id: "x", message: "€".repeat(2731) });
   ok(wide.status === 2 && /8193 bytes/.test(wide.stderr), "the text is counted in bytes, so many-byte characters count for each", `${wide.status} ${wide.stderr}`);
