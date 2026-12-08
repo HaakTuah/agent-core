@@ -35,10 +35,13 @@ turning on auto-merge; posting a comment, or a review that only comments; commit
 than `main`; editing the text or title of an issue, a pull request or a comment; and deleting a branch, which the push
 entries let through as `git push origin --delete`. The `deny` entries keep out a push to `main`, its deletion by a push
 or a host call, and any push or host call on `agents-stop`. Since every entry matches the command's words alone, the
-hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a push or a host call it can read that
-may write or delete either, however it is spelled, or whose target it cannot tell, and a step an allow entry matches
-that is not its kind's plain form: a host call with a field, an option or a route its kind does not take, a text it
-sends or a commit's message from a file that holds a secret or lies outside the project, or a push of a tag. The trigger
+hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a push it can read that may write or
+delete either, however it is spelled, a host call whose route or fields, their escapes read, name either or merge, and
+either whose target it cannot tell; and a step an allow entry matches that is not its kind's plain form: one with
+words before its program, a host call with a field, an option or a route its kind does not take, a text it sends or a
+commit's message that holds a secret, comes from a file outside the project and the temp folder, of git's own or named
+after a step that may change the folder, or comes from an input it cannot read, a push of a tag, or a forced push to
+what is not plainly a branch. A command an entry matches whole may hold, beside such steps, only steps that read. The trigger
 is a session's call; the actor is the tool, which reads the settings, and no session adds or widens an entry (floor
 rule 3). It does not mean that a session reads an entry as leave beyond its kind: an entry matches the command's words,
 which can carry more than its kind, so the session writes each call as `tasks/github-calls.md` does, deletes a branch

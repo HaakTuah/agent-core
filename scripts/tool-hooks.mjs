@@ -571,9 +571,10 @@ function redirOf(st, cmd, op) {
   const bare = op.replace(/^(?:\d+|\{\w+\})/u, ""), at = st.s[st.i] ?? "\n";
   if (META.has(at) && !opening(st.s, st.i)) return unsureAt(st, "a redirection with no target");
   const to = wordOf(st);
-  cmd.redirs.push({ op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") });
+  const redir = { op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") };
+  cmd.redirs.push(redir);
   if (/^(?:<|<<|<<-|<<<|<>|<&)$/u.test(bare) && !/^[1-9]/u.test(op)) cmd.fed = true;
-  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-" });
+  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-", redir });
 }
 // (each here-document a line opened, its body to the line its delimiter alone stands on; one whose delimiter is
 // unquoted is read for substitutions)
@@ -582,6 +583,7 @@ function heredocsAt(st) {
     if (doc.delim === null) return unsureAt(st, "a here-document's delimiter the shell builds");
     const end = docEnd(st, doc);
     if (end < 0) return unsureAt(st, "a here-document that never ends");
+    doc.redir.body = st.s.slice(st.i, end);
     if (!doc.quoted) { const inner = { ...st, s: st.s.slice(0, end), docs: [] }; dqBody(inner, null); st.unsure ??= inner.unsure; }
     const nl = st.s.indexOf("\n", end);
     st.i = nl < 0 ? st.s.length : nl + 1;
@@ -1238,28 +1240,33 @@ export function allowedCallOf(text, at, root) {
   if (allowed === null) return null;
   const matches = t => allowed.forms.some(f => f.test(t)), whole = matches(text.trim());
   const st = scanned(text);
-  const steps = st.cmds.map(({ words }) => { const p = programOf(words); return words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit); });
+  const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; });
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
-  if (st.unsure !== null && (whole || steps.some(matched))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
-  for (const lits of steps) {
-    const why = whole || matched(lits) ? stepWhy(lits, whole && steps.length > 1 && !matched(lits), at, root, allowed.owners) : null;
+  if (st.unsure !== null && (whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
+  const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved };
+  for (const { lits, before, input } of steps) {
+    const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, input }) : null;
     if (why) return why;
   }
   return null;
 }
-// (one step an entry matches, or that stands in a command an entry matches whole, `alone` where it matches none itself)
-function stepWhy(lits, alone, at, root, owners) {
+// (one step an entry matches, or that stands in a command an entry matches whole, `alone` where it matches none itself,
+// which passes where it only reads (ONLY_READS); `before` where words stand before its program, an assignment or a wrapper)
+const ONLY_READS = /^(?:cat|head|tail|jq|wc|grep|sort|uniq|echo|printf|true)$/u, GIT_READS = /^(?:log|status|show|diff|rev-parse)$/u;
+function stepWhy(lits, alone, before, ctx) {
   if (lits.some(l => l === null)) return `${ALLOWED} with words the shell builds. Write it with literal words.`;
+  if (alone && !before && (ONLY_READS.test(lits[0] ?? "") || (lits[0] === "git" && GIT_READS.test(lits[1] ?? "")))) return null;
   if (alone && !/^(?:gh|git)$/u.test(lits[0] ?? "")) return `${ALLOWED} \`${lits[0]}\`, which no entry allows, in a command an entry matches whole. Run it in a command of its own.`;
-  const why = formWhy(lits, at, root, owners);
+  if (before) return `${ALLOWED} with words before its program, a variable set or a program that runs it. Write it with none, in a command of its own.`;
+  const why = formWhy(lits, ctx);
   return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
 }
 // (why a step a matching entry would pass is not its kind's plain form, or null where it is, or is no host call,
 // commit or push, which the tool reads apart from the rest of a command)
-function formWhy(lits, at, root, owners) {
-  if (lits[0] === "gh" && lits[1] === "api") return apiFormWhy(lits.slice(2), at, root, owners);
-  if (lits[0] === "git" && lits[1] === "commit") return commitFormWhy(lits.slice(2), at, root);
-  if (lits[0] === "git" && lits[1] === "push") return pushFormWhy(lits.slice(2), at);
+function formWhy(lits, ctx) {
+  if (lits[0] === "gh" && lits[1] === "api") return apiFormWhy(lits.slice(2), ctx);
+  if (lits[0] === "git" && lits[1] === "commit") return commitFormWhy(lits.slice(2), ctx);
+  if (lits[0] === "git" && lits[1] === "push") return pushFormWhy(lits.slice(2), ctx.at);
   return /^(?:gh|git)$/u.test(progName(lits[0] ?? "")) ? `\`${lits.slice(0, 2).join(" ")}\` that is no plain host call, commit or push` : null;
 }
 // (each kind of host call an entry allows: its route past `repos/<owner>/<repository>/`, its method, the fields it
@@ -1290,13 +1297,13 @@ function apiArgsOf(args) {
   }
   return call;
 }
-function apiFormWhy(args, at, root, owners) {
+function apiFormWhy(args, ctx) {
   const call = apiArgsOf(args);
   if (call.why) return call.why;
   const m = call.routes.length === 1 ? /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]) : null;
-  if (m === null || !owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
+  if (m === null || !ctx.owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
   if ((call.method === null || call.method === "GET") && !call.fields.length) return null;
-  return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, at, root);
+  return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, ctx);
 }
 // (whether a call's method and fields are those of a kind an entry allows)
 function kindWhy(call, route) {
@@ -1309,10 +1316,10 @@ function kindWhy(call, route) {
   return event && event.value !== "COMMENT" ? "a review that does more than comment" : null;
 }
 // (each field's text as heldWhy reads it, a body from a file as fileWhy does; any other typed field a number)
-function fieldsWhy(fields, at, root) {
+function fieldsWhy(fields, ctx) {
   for (const f of fields) {
     const file = f.typed && f.key === "body" && f.value.startsWith("@");
-    const why = !f.typed ? heldWhy(f.value, "a field") : file ? fileWhy(f.value.slice(1), at, root, "its body") : /^\d+$/u.test(f.value) ? null : `a typed field, \`${f.key}\`, that is no number nor a body from a file`;
+    const why = !f.typed ? heldWhy(f.value, "a field") : file ? fileWhy(f.value.slice(1), ctx, "its body") : /^\d+$/u.test(f.value) ? null : `a typed field, \`${f.key}\`, that is no number nor a body from a file`;
     if (why) return why;
   }
   return null;
@@ -1320,9 +1327,12 @@ function fieldsWhy(fields, at, root) {
 // (what a text sent to the host holds that may not be sent: a secret, or a personal term, never named)
 const heldWhy = (text, what) => { const kind = found(text, readTerms() ?? []); return kind ? `with ${what} that holds ${kind}` : null; };
 // (a file whose text a step sends: a plain file of at most 1 MB in the project or the temp folder, none of git's own
-// files, nor one reached through a link that leads elsewhere, its text read as heldWhy reads it; `-` is the input)
-function fileWhy(file, at, root, what) {
-  if (file === "-") return `with ${what} from its input, which the hook does not read`;
+// files, nor one reached through a link that leads elsewhere, its text read as heldWhy reads it; `-` is the input,
+// and after a step that may change the folder the hook cannot tell which file is meant)
+function fileWhy(file, ctx, what) {
+  const { at, root } = ctx;
+  if (file === "-") return inputWhy(ctx, what);
+  if (ctx.moved) return `with ${what} from a file, after a step that may change the folder`;
   const where = d => { try { return fs.realpathSync(d); } catch { return null; } };
   const real = where(path.resolve(at, file)), homes = [root, os.tmpdir()].map(where).filter(Boolean);
   if (real === null) return `with ${what} from a file the hook cannot read`;
@@ -1331,15 +1341,24 @@ function fileWhy(file, at, root, what) {
   if (!stat.isFile() || stat.size > 1024 * 1024) return `with ${what} from what is no plain file of at most 1 MB`;
   return heldWhy(fs.readFileSync(real, "utf8"), what);
 }
+// (a step's input as fileWhy reads a file: a here-document's body or a here-string as heldWhy reads them, a file
+// by `<` as fileWhy does; any other, a pipe's among them, the hook does not read)
+function inputWhy(ctx, what) {
+  const r = ctx.input;
+  if (r?.op === "<<" || r?.op === "<<-") return typeof r.body === "string" ? heldWhy(r.body, what) : `with ${what} from a here-document the hook cannot read`;
+  if (r?.op === "<<<" && r.to.lit !== null) return heldWhy(r.to.lit, what);
+  if (r?.op === "<" && r.to.lit !== null && r.to.lit !== "-") return fileWhy(r.to.lit, ctx, what);
+  return `with ${what} from its input, which the hook does not read`;
+}
 // (a commit's message, or its template, from a file: by `-F`, `--file`, `-t` or `--template`, joined or apart, run
 // together with other short options, a long one by any start of its name, read as fileWhy reads it)
 const COMMIT_VALUED = ["message", "author", "date", "cleanup", "fixup", "squash", "reuse-message", "reedit-message", "trailer", "pathspec-from-file"];
-function commitFormWhy(args, at, root) {
+function commitFormWhy(args, ctx) {
   for (let k = 0; k < args.length && args[k] !== "--"; k++) {
     const { named, value, apart } = commitOption(args[k], args[k + 1]);
     if (apart) k++;
-    if (!named || value === "-") continue;
-    const why = value === undefined ? "a commit with no file named for its message" : fileWhy(value, at, root, "its message");
+    if (!named) continue;
+    const why = value === undefined ? "a commit with no file named for its message" : fileWhy(value, ctx, "its message");
     if (why) return why;
   }
   return null;
@@ -1353,35 +1372,48 @@ function commitOption(a, next) {
   return { named, value: long[2] ?? next, apart: long[2] === undefined && (named || startsOne(COMMIT_VALUED, a)) };
 }
 // (a push whose every target is a branch: no tag pushed along (`--tags`, `--follow-tags`, git's push.followTags), no
-// ref outside `refs/heads/`, no source that is a tag, and a deletion only of a branch the remote's copy here holds)
+// ref outside `refs/heads/`, no source that is a tag, and a deletion only of a branch the remote's copy here holds;
+// a forced push only to a target spelled `refs/heads/` or that the remote's copy here holds as a branch)
 function pushFormWhy(args, at) {
-  const named = [], git = list => spawnSync("git", ["-C", at, ...list], { encoding: "utf8", timeout: 5000 });
-  let deleting = false;
-  for (let k = 0; k < args.length; k++) {
-    const a = args[k];
-    if (a === "--" || !a.startsWith("-")) { if (a !== "--") named.push(a); continue; }
-    if (a.startsWith("--") ? startsOne(["tags", "follow-tags", "repo"], a) : false) return `a push with \`${a}\``;
-    deleting ||= a.startsWith("--") ? startsOne(["delete"], a) : /^-[^-o]*d/u.test(a);
-    if (a.startsWith("--") ? !a.includes("=") && startsOne(PUSH_VALUED, a) : /^-[A-Za-z0-9]*o$/u.test(a)) k++;
-  }
+  const git = list => spawnSync("git", ["-C", at, ...list], { encoding: "utf8", timeout: 5000 });
+  const { why, named, ...how } = pushOptionsOf(args);
+  if (why) return why;
   if (git(["config", "--type=bool", "--get", "push.followTags"]).stdout.trim() === "true") return "a push that git's settings make push tags along";
   const has = ref => git(["show-ref", "--verify", "--quiet", ref]).status === 0;
+  const here = () => git(["symbolic-ref", "--quiet", "--short", "HEAD"]).stdout.trim();
   for (const spec of named.slice(1)) {
-    const why = specFormWhy(spec, named[0], deleting, has);
-    if (why) return why;
+    const wrong = specFormWhy(spec, named[0], { ...how, has, here });
+    if (wrong) return wrong;
   }
   return null;
 }
-function specFormWhy(spec, remote, deleting, has) {
+// (a push's words: the repository and targets it names, whether it deletes or forces, or why it is no plain push)
+function pushOptionsOf(args) {
+  const named = [];
+  let deleting = false, forced = false;
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k], long = a.startsWith("--");
+    if (a === "--" || !a.startsWith("-")) { if (a !== "--") named.push(a); continue; }
+    if (long && startsOne(["tags", "follow-tags", "repo"], a)) return { why: `a push with \`${a}\`` };
+    deleting ||= long ? startsOne(["delete"], a) : /^-[^-o]*d/u.test(a);
+    forced ||= long ? startsOne(["force", "force-with-lease", "force-if-includes"], a) : /^-[^-o]*f/u.test(a);
+    if (long ? !a.includes("=") && startsOne(PUSH_VALUED, a) : /^-[A-Za-z0-9]*o$/u.test(a)) k++;
+  }
+  return { named, deleting, forced };
+}
+function specFormWhy(spec, remote, { deleting, forced, has, here }) {
   const bare = spec.replace(/^\+/u, ""), cut = bare.indexOf(":");
-  const src = deleting ? "" : cut < 0 ? bare : bare.slice(0, cut), dst = bare.slice(cut + 1);
+  const src = deleting ? "" : cut < 0 ? bare : bare.slice(0, cut), named = bare.slice(cut + 1);
+  const dst = cut < 0 && /^(?:HEAD|@)$/u.test(named) ? here() : named;
   const branchAt = name => name.startsWith("refs/heads/") || has(`refs/remotes/${remote}/${name}`);
-  const toRef = dst.startsWith("refs/") ? !dst.startsWith("refs/heads/") : has(`refs/tags/${dst}`);
-  if ((deleting && cut >= 0) || toRef) return `a push of \`${spec}\` to what is no branch`;
+  if ((deleting && cut >= 0) || refTarget(dst, has)) return `a push of \`${spec}\` to what is no branch`;
+  if ((forced || spec.startsWith("+")) && !branchAt(dst)) return `a forced push of \`${spec}\` to what is not spelled \`refs/heads/\` nor a branch the remote's copy here holds`;
   if (src === "") return branchAt(dst) ? null : `a push deleting \`${dst}\`, which is no branch the remote's copy here holds`;
   if (branchSource(src, has) || branchAt(dst)) return null;
   return `a push of \`${spec}\`, whose source is no branch, to no branch the remote's copy here holds`;
 }
+// (a target that may be no branch: none, a ref outside `refs/heads/`, one git may read as such (`tags/v1`), or a tag here)
+const refTarget = (dst, has) => dst === "" || (dst.startsWith("refs/") ? !dst.startsWith("refs/heads/") : /^(?:tags|heads|remotes|refs)(?:\/|$)/u.test(dst) || has(`refs/tags/${dst}`));
 const branchSource = (src, has) => /^(?:HEAD|@)$/u.test(src) || src.startsWith("refs/heads/") || (!src.startsWith("refs/") && has(`refs/heads/${src}`) && !has(`refs/tags/${src}`));
 function ghRead(words, at, found) {
   const sub = words[at + 1];
