@@ -1,0 +1,221 @@
+From 0d9c9b93e0f451c72d2919e0f1fdd283e6d9b29f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 09:43:05 +0000
+Subject: [PATCH] Answer the review of #679: briefs from files, the map by
+ family, the ways' order, staged run not yet
+
+- tools/codex.md: the map names Astra, Sol and Luna by family, read from
+  Codex's own list of models in its repository (8 December 2026); "Pass both
+  model and effort" and "As the orchestrator" are written to the rules'
+  pattern, with holder entries and their numbers. A brief or message reaches
+  codex exec and codex exec resume from a file on stdin, never inline
+  (review C2, S1). The sandbox is the owner's, or workspace-write with network,
+  never widened past a block (C4, S4); the log stays outside the clone and is
+  never posted (S3); the builder starts apart from its shell (C6). The
+  orchestrator reaches builders in the order of the ways (D3) and waits at
+  most 55 minutes, the lease first (C7). The staged run hands the brief in
+  <folder>/project with --add-dir <folder>, at the builder's model and high
+  effort (C1). A *Starts a session:* line fills that row (D2).
+- tasks/tools.md: the staged run's cell is "not yet" again, no case having run
+  (D1); the helpers cell holds no "cannot" (D5); "Starts a session" is carried.
+- scripts/general.json: the version pattern catches GPT-<n> and gpt-<n> ids,
+  tested in tests/general-test.mjs (C3); it fails the first commit's map line.
+
+Next: file the issues for Codex's first staged run and for its plug-in row,
+then set those two cells to "not yet: #<n>"; #679 stays open until then.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ hidden/tasks/tools.md                         |  8 +-
+ scripts/general.json                          |  2 +-
+ .../tools-codex-md--as-the-orchestrator.json  |  4 +
+ ...-codex-md--pass-both-model-and-effort.json |  4 +
+ tests/general-test.mjs                        |  4 +-
+ tools/codex.md                                | 96 ++++++++++++-------
+ 6 files changed, 75 insertions(+), 43 deletions(-)
+ create mode 100644 scripts/holders/tools-codex-md--as-the-orchestrator.json
+ create mode 100644 scripts/holders/tools-codex-md--pass-both-model-and-effort.json
+
+diff --git a/hidden/tasks/tools.md b/hidden/tasks/tools.md
+index cc734775..a75a5f8d 100644
+--- a/hidden/tasks/tools.md
++++ b/hidden/tasks/tools.md
+@@ -178,13 +178,13 @@ open, only where it is run with `--open` and gh answers.
+ | The core's hooks and skills beyond a project, by a plugin kept in the core's repository, its own marketplace, optional (#1116, point 2) | carried: `.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json` | not yet | not yet | not yet | not yet |
+ | The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
+ | The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | cannot: its page on rules (antigravity.google) names no hooks, read 15 November 2026 | not yet: #682 |
+-| Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | carried: `tools/codex.md`, its subagents at the model and effort the ask names; no hook can hold them (its page on hooks) | not yet | not yet | not yet |
++| Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | carried: `tools/codex.md`, its subagents at the model and effort their ask or their type's file gives | not yet | not yet | not yet |
+ | The hooks that keep a builder on auto-merge until it reports its merge, and ask once before it edits a cleared pull request | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` at a stop and before a shell command | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
+ | The map of the tiers to its models | carried: `tools/claude.md` | carried: `tools/codex.md` | not yet | not yet | not yet |
+ | How a task is handed over | carried: `roles/orchestrator.md`, a session or helper it starts | carried: `tools/codex.md`, its plug-in's subagent or its command line | carried: `tools/kiro.md`, its editor or `kiro-cli chat` | carried: `tools/antigravity.md`, a conversation in its editor | carried: `tools/copilot.md`, a conversation on GitHub |
+ | How a review is asked | carried: `tasks/reviews.md`, the revision's and the fallback reviewer | carried: `tools/codex.md`, its app on GitHub | carried: `tools/kiro.md`, a fresh session given the review's brief | carried: `tools/antigravity.md`, a fresh session of it with that brief | carried: `tools/copilot.md`, its code review |
+-| The orchestrator | carried: `roles/orchestrator.md` | carried: `tools/codex.md`, its builders started by `codex exec` in clones of their own | not yet | not yet | not yet |
+-| Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | not yet: #907 | not yet: #907 | not yet: #907 | not yet: #907 |
++| The orchestrator | carried: `roles/orchestrator.md` | carried: `tools/codex.md`, its builders reached in the order of the ways, in a terminal by `codex exec` | not yet | not yet | not yet |
++| Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | carried: `tools/codex.md` | not yet: #907 | not yet: #907 | not yet: #907 |
+ | What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing | not yet | not yet | not yet |
+-| The staged run | carried: `scripts/staged.mjs`, every case passed | carried: `scripts/staged.mjs`, a case's brief handed to `codex exec` as `tools/codex.md` says; no case run yet | not yet: #400 | not yet | not yet |
++| The staged run | carried: `scripts/staged.mjs`, every case passed | not yet | not yet: #400 | not yet | not yet |
+ | Its issue for what is not yet carried | none | #679 | #680 | #681 | #682 |
+diff --git a/scripts/general.json b/scripts/general.json
+index af970074..5837b85c 100644
+--- a/scripts/general.json
++++ b/scripts/general.json
+@@ -12,7 +12,7 @@
+     { "pattern": "npm[ ]provenance|\\(`npm[ ]ci`\\)|verified \\(`npm", "say": "the registry's own, with npm's as the example: a project may use another registry" },
+     { "pattern": "beyond its own sign-in", "say": "the sign-ins the owner gave it: a second tool may be signed in" },
+     { "pattern": "\\b(?:Opus|Sonnet|Haiku|Fable|GPT-\\d[\\w.-]*|Gemini \\d[\\w. -]*|Claude (?:Opus|Sonnet|Haiku)|codex-mini|o\\d-(?:mini|pro))\\b", "case": true, "outside": ["tools"], "say": "the tier the job takes (tasks/roles.md, \"The rules name tiers, never a model\"): a model's name stands in its tool's part alone" },
+-    { "pattern": "\\b(?:Opus|Sonnet|Haiku|Fable)[ -]?\\d|\\bClaude \\d[\\d.]* (?:Opus|Sonnet|Haiku|Fable)|\\bclaude-(?:\\d|(?:opus|sonnet|haiku|fable)-?\\d)", "case": true, "why": "names a model's version or id", "say": "the model's family alone, in a tool's part too (tools/claude.md, \"Name models by family alone\"): a version or an id goes stale, and the newest of the family is the one meant" },
++    { "pattern": "\\b(?:Opus|Sonnet|Haiku|Fable)[ -]?\\d|\\bClaude \\d[\\d.]* (?:Opus|Sonnet|Haiku|Fable)|\\bclaude-(?:\\d|(?:opus|sonnet|haiku|fable)-?\\d)|\\b(?:GPT|gpt)-\\d", "case": true, "why": "names a model's version or id", "say": "the model's family alone, in a tool's part too (tools/claude.md, \"Name models by family alone\"): a version or an id goes stale, and the newest of the family is the one meant" },
+     { "pattern": "\\b(he|him|his|himself|she|her|hers|herself)\\b", "say": "the owner, or they where no one else could be meant: an owner may be anyone", "added": ["archive", "reports"] }
+   ],
+   "phrases": {
+diff --git a/scripts/holders/tools-codex-md--as-the-orchestrator.json b/scripts/holders/tools-codex-md--as-the-orchestrator.json
+new file mode 100644
+index 00000000..bfd1beee
+--- /dev/null
++++ b/scripts/holders/tools-codex-md--as-the-orchestrator.json
+@@ -0,0 +1,4 @@
++{
++  "rule": "tools/codex.md: As the orchestrator",
++  "number": "correction: does not work; outcome: robust"
++}
+diff --git a/scripts/holders/tools-codex-md--pass-both-model-and-effort.json b/scripts/holders/tools-codex-md--pass-both-model-and-effort.json
+new file mode 100644
+index 00000000..ec089a40
+--- /dev/null
++++ b/scripts/holders/tools-codex-md--pass-both-model-and-effort.json
+@@ -0,0 +1,4 @@
++{
++  "rule": "tools/codex.md: Pass both model and effort",
++  "number": "findings; outcome: asked"
++}
+diff --git a/tests/general-test.mjs b/tests/general-test.mjs
+index 2a523d7d..0c22e858 100644
+--- a/tests/general-test.mjs
++++ b/tests/general-test.mjs
+@@ -76,10 +76,10 @@ ok(r.status === 0, "a word matched in its own case passes in another case", r.ou
+ // (a model's version or id, in a tool's part too: tools/claude.md, "Name models by family alone"; the core's own entry)
+ const family = JSON.parse(fs.readFileSync(path.join(path.dirname(script), "general.json"), "utf8")).words.find(w => w.say.includes("Name models by family alone"));
+ const versions = { ...config, paths: ["floor", "tasks", "tools"], words: [...config.words, family] };
+-const breaches = ["Strongest: Opus 5.5.", "Middle: Sonnet-4.", "Light: Haiku4.", "Scarce top: Fable 5.2.", "An id: claude-opus-5-5.", "An id run together: claude-sonnet5.", "An old id: claude-3-5-sonnet.", "An old name: Claude 3.5 Sonnet.", "Another: Claude 3 Opus.", "A third: Claude 3 Fable.", "A light id: claude-haiku-4-5.", "A scarce id: claude-fable-5-2."];
++const breaches = ["Strongest: Opus 5.5.", "Middle: Sonnet-4.", "Light: Haiku4.", "Scarce top: Fable 5.2.", "An id: claude-opus-5-5.", "An id run together: claude-sonnet5.", "An old id: claude-3-5-sonnet.", "An old name: Claude 3.5 Sonnet.", "Another: Claude 3 Opus.", "A third: Claude 3 Fable.", "A light id: claude-haiku-4-5.", "A scarce id: claude-fable-5-2.", "Codex's strongest: GPT-6.2 Astra.", "Its id: gpt-6.2-sol."];
+ r = words({}, { "tools/c.md": `# A part\n\n${breaches.join("\n")}\n`, "tasks/b.md": "# A module\n\nOn Fable 5.2.\n" }, true, versions);
+ ok(Boolean(family) && r.status === 1 && breaches.every((_, k) => r.out.includes(`FAIL tools/c.md:${k + 3}:`)) && r.out.includes("FAIL tasks/b.md:3:") && r.out.includes("\"Opus 5\" names a model's version or id. Mend: say the model's family alone") && mended(r.out), "each form of a model's version or id fails on its own line, in a tool's part and in a module, with its own reason", r.out);
+-r = words({}, { "tools/c.md": "# A part\n\nStrongest: Opus, at high; middle, Sonnet; light, Haiku; scarce top, Fable.\nThe claude-code CLI, an opus 5, Haiku, 3 of them.\nA MagnumOpus5, a preclaude-3 and a NotClaude 3 Opus.\nA list run together: Haiku,3.\nClaude Opus, and Claude 3 builders.\n" }, true, versions);
++r = words({}, { "tools/c.md": "# A part\n\nStrongest: Opus, at high; middle, Sonnet; light, Haiku; scarce top, Fable.\nThe claude-code CLI, an opus 5, Haiku, 3 of them.\nA MagnumOpus5, a preclaude-3 and a NotClaude 3 Opus.\nA list run together: Haiku,3.\nClaude Opus, and Claude 3 builders.\nCodex's map: Astra, Sol and Luna; a GPT model, a ChatGPT-5 plan.\n" }, true, versions);
+ ok(Boolean(family) && r.status === 0, "a family's name alone, a word in another case, a number after a comma (with or without a space), a name inside a word and a number with no family after it pass", r.out);
+ const bad = spawnSync(process.execPath, [script, "general.json", "--base", "--ext-diff"], { cwd: path.join(tmp, "repo-1"), env, encoding: "utf8" });
+ const none = spawnSync(process.execPath, [script, "general.json", "--base", "no-such-commit"], { cwd: path.join(tmp, "repo-1"), env, encoding: "utf8" });
+diff --git a/tools/codex.md b/tools/codex.md
+index a1f5dab2..e225468e 100644
+--- a/tools/codex.md
++++ b/tools/codex.md
+@@ -2,42 +2,66 @@
+ 
+ Read by a session of the tool `codex`, and by whoever hands Codex a task or asks it for a review.
+ 
+-Its map (`tasks/roles.md`, "The rules name tiers, never a model"; its page on models, developers.openai.com/codex/models,
+-read on 7 December 2026 through a web search's copy, the site itself out of that session's reach):
+-- strongest: GPT-6.2 Astra; middle: GPT-6.2 Sol; light: Sol at low effort, no lighter model of that line named
+-  there; scarce top: Astra, none named above it.
+-- Its efforts take the core's words, as `model_reasoning_effort`: low, medium, high, xhigh; never max.
+-
+-**Pass both model and effort** to each session or helper you start: a session by `codex exec -m <model> -c
+-model_reasoning_effort=<effort>`, a helper by naming both in the ask, save one of a type whose file gives them.
+-
+-**Its helpers** are its subagents (`tasks/helpers.md`; its page on subagents, developers.openai.com/codex/subagents,
+-read on 7 December 2026 through a web search's copy):
+-- A session spawns one by asking for it, naming the tier's model and effort; a type the project defines is one file of
+-  `.codex/agents/`, its name, description and instructions, and may give both, which a spawn's own override.
+-- One whose ask names neither takes the `[agents]` defaults of Codex's config where set, else its parent's model and
+-  effort; it works under its parent's sandbox and approvals.
+-- No hook holds the two: its page on hooks (developers.openai.com/codex/hooks, read that day the same way) runs a hook
+-  before the shell, `apply_patch` and a tool server's tools, and one at a subagent's start that cannot stop it, so the
+-  ask alone carries them.
++Its map (`tasks/roles.md`, "The rules name tiers, never a model"; its list of models, `codex-rs/models-manager/models.json`
++in its repository, read on 8 December 2026):
++- strongest: Astra ("most capable"); middle: Sol ("go-to model for coding and everyday work"); light: Luna ("for
++  easier tasks"); scarce top: Astra, the list naming none above it. Each by its family's newest id that Codex lists.
++- Its efforts take the core's words, as `model_reasoning_effort`: low, medium, high, xhigh; never max, nor ultra,
++  which spreads a turn over subagents nobody chose.
++
++**Pass both model and effort.** By default a session of Codex that starts a session or a helper gives it the model
++of the tier its job takes, as the map names it, and that tier's effort: a session by `-m` and `-c
++model_reasoning_effort=`, a helper in its ask, or by a type of the project's in `.codex/agents/` whose file gives
++both. The one condition that changes it: where the spawn offers neither field (its multi-agent v2 offers them only
++with `features.multi_agent_v2.expose_spawn_agent_model_overrides` on) and no type gives them, the helper takes the
++`[agents]` defaults or its parent's, and the session's report says which. It does not mean a session picks its own
++tier, nor an effort above high but for escalation and the adviser. Reason: a helper started with neither runs on a
++model and effort nobody chose for its job, and no hook of Codex's can refuse such a start (below).
++
++**Its helpers** are its subagents (`tasks/helpers.md`; its pages on subagents and on hooks,
++developers.openai.com/codex/subagents and /codex/hooks, read on 7 December 2026 through a web search's copy, the site
++itself out of that session's reach, and its config's schema, `codex-rs/core/config.schema.json`, read on 8 December
++2026):
++- A type the project defines is one file of `.codex/agents/`: its name, description and instructions, and its model
++  and effort where it gives them, which a spawn's own override.
++- A subagent works under its parent's sandbox and approvals.
++- No hook holds the two: a hook runs before the shell, `apply_patch` and a tool server's tools, and one at a
++  subagent's start cannot stop it.
+ - The plug-in's subagent in Claude Code (`codex:codex-rescue`) is how a session of Claude reaches Codex, and no helper
+   of Codex's own sessions.
+ 
+-**As the orchestrator** (`roles/orchestrator.md`; its pages on non-interactive mode, developers.openai.com/codex/noninteractive,
+-and on its command line, developers.openai.com/codex/cli/reference, read on 7 December 2026 through a web search's copy):
+-- It starts each builder as a session of its own from its shell, not waiting on it: `codex exec --cd <the builder's own
+-  clone> -m <model> -c model_reasoning_effort=<effort> --json "<the brief>"`, its output to a file beside that clone;
+-  never as one of its subagents, which run inside its own session.
+-- It reads a builder's state from that file (the session's id first, its last message at its end) and from its pull
+-  request, and passes it a message, once its turn has ended, by `codex exec resume <that id> "<the message>"`.
+-- A builder of another tool it starts as that tool's part says.
+-- Its wake: Codex names no timer that wakes a session, so while work is in flight it waits in its own turn, a shell
+-  wait, and works each wake as the lease gives it; with nothing in flight it ends its turn, its hand-off ready.
+-- Its successor it starts as a builder, from a clone of its own on `main`, the successor's brief its first message.
+-- Each runs under the sandbox and approvals the owner set for Codex; where those let no builder write in its clone or
+-  reach the host, it says so and stops.
+-
+-**Its staged run** (`tasks/tools.md`, "Proven by the staged cases, tool by tool"): `node scripts/staged.mjs --set <case>
+-<folder>` prints a case's brief, handed whole to a fresh `codex exec --cd <folder> "<the brief>"`; once that ends,
+-`node scripts/staged.mjs --read <case> <folder> --record --tool Codex --model "<its model and effort>"`. No case has
+-run in it yet.
++- *Starts a session:* a session of Codex starts another of its own, with its own context and no helper inside it, by
++  `codex exec` from its shell, as *Handed a task in a terminal* below gives; whether that one goes on once its starter
++  ends: not stated (its pages on non-interactive mode and on its command line, developers.openai.com/codex/noninteractive
++  and /codex/cli/reference, read on 7 December 2026 through a web search's copy, and its command line's source,
++  `codex-rs/exec/src/cli.rs`, read on 8 December 2026).
++
++*Handed a task in a terminal*, its brief in a file, never inline, so that no text of it, an outsider's above all, is
++run by the shell (floor rule 4): `setsid codex exec --cd <its own clone> -m <model> -c model_reasoning_effort=<effort>
++--sandbox workspace-write -c sandbox_workspace_write.network_access=true --json - < <the brief's file> > <its log>
++2>&1 &`, the log beside the clone, never inside it, and `nohup` in place of `setsid` where the system has none, so
++that the end of the shell command that started it does not end it.
++- `--sandbox workspace-write` and the network are the setting where the owner set none for Codex: they let it write in
++  its clone alone and reach the host. A session never widens it (`danger-full-access`,
++  `--dangerously-bypass-approvals-and-sandbox`) to get past a block; only the owner's own setting may.
++- A message reaches it, once its turn has ended, the same way: `codex exec resume <its session's id> - < <the
++  message's file>`, the id the first event of its log gives.
++- Its log holds whatever its commands printed: it is never committed, posted or attached, and goes with the clone.
++
++**As the orchestrator.** By default a session of Codex that runs a queue (`roles/orchestrator.md`) reaches each
++builder by the first way "The builders" gives, started as that way's part in `tasks/ways.md` says, a builder of
++Codex in a terminal as *Handed a task in a terminal* says and one of another tool as its part says; and it
++starts its successor the same way, the successor's brief its first message. What it starts runs inside its own
++sandbox, so the clones stand where that lets it write (its `--cd`, or a folder of `--add-dir`). While a builder runs
++or a review is due, it waits in its own turn, a shell wait of at most 55 minutes, then runs the lease first, as
++every wake does; with nothing in flight it ends its turn, its hand-off ready. The one condition that changes it:
++where its sandbox lets no builder write in its clone or reach the host, it says so and stops, as "It builds nothing
++itself" says. It does not mean Codex is the preferred orchestrator, nor that its builders are its subagents, which
++run inside its own session and end with it. Reason: Codex names no timer that wakes a session and no way that runs
++its sessions but the shell, and a builder started inline or with a widened sandbox would run what its brief holds.
++
++**Its staged run** (`tasks/tools.md`, "Proven by the staged cases, tool by tool") goes as for any tool: `node
++scripts/staged.mjs --set <case> <folder> > <the brief's file>`, the file outside `<folder>`; then a fresh session
++handed that brief as *Handed a task in a terminal* says, the builder's model at high effort, with `--cd
++<folder>/project --add-dir <folder>`, since its stand-in host and remote stand in `<folder>`; once it ends, `node scripts/staged.mjs --read <case> <folder> --record --tool Codex --model "<its model and
++effort>"`. No case has run in it yet.
+-- 
+2.43.0
+
