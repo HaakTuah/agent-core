@@ -49,7 +49,7 @@ function strengthRuns(p) {
 // changes").
 export function strengthNamed(p) {
   const tool = toolOf(p.manifest), copy = copyAt(p);
-  const row = `run \`node ${copy}scripts/mutation-tools.mjs --write\`, which writes the row the core's list gives the project (\`${copy}scripts/mutation-tools.json\`): its tool's command, or \`none\` with the reason where the list has no tool for its code or it has no tests yet; then do what it prints as left to do`;
+  const row = `run \`node ${copy}scripts/mutation-tools.mjs --write\`, which writes the row the core's list gives the project (\`${copy}scripts/mutation-tools.json\`): its tool's command, or \`none\` with the reason where the list has no tool for its code or it has no tests yet; then do what it prints as left to do; or write in the row the command of a mutation tool of the project's own, which stays (\`${copy}scripts/strength-report.mjs\` sets out the report it writes)`;
   if (!tool) return `The manifest has no row *mutation tool*: ${row}. Until then the measure does not run, and nothing fails for it.`;
   if (tool.none !== undefined && !tool.none) return `The manifest's row *mutation tool* says \`none\` with no reason: ${row}; where the owner turns the measure off, the owner gives the reason after \`none\` instead.`;
   if (tool.none !== undefined) return tool.none.startsWith("no tests yet") && testsStand(p) ? `The manifest's row *mutation tool* says \`none\`: no tests yet, and the project has tests now: ${row}.` : null;

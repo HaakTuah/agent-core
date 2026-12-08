@@ -57,7 +57,7 @@ guardProcess();
 export { COMMENT_READ, HEAD, NEST, commentLines, isId, isP, jsxIn, tokens } from "./code-shape-lexer.mjs";
 export { CODE, append, cycles, globals, holdsUnder, imports, isModule, lyingUnder, nameTree, packageName, resolve } from "./code-shape-readers.mjs";
 
-export const OTHER = [".cs", ".fs", ".vb", ".py", ".go", ".rs", ".java", ".kt", ".scala", ".swift", ".dart", ".gd", ".lua", ".c", ".cpp", ".h", ".rb", ".php"];
+export const OTHER = [".cs", ".fs", ".vb", ".py", ".go", ".rs", ".java", ".kt", ".scala", ".swift", ".dart", ".gd", ".lua", ".c", ".cpp", ".h", ".rb", ".php", ".ps1", ".psm1"];
 const BULK = 30; // a commit that touches more of the measured files than this is a move or a sweep, not a sign
 
 const folderOf = (file, depth) => { const parts = path.posix.dirname(file).split("/"); return (depth ? parts.slice(0, depth) : parts).join("/") || "."; };

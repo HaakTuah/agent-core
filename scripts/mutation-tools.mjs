@@ -254,7 +254,7 @@ export function named(p) {
   const tool = LIST.tools[row.tool], list = tool?.folder && `${tool.folder}/package.json`, write = `node ${project.copy}scripts/mutation-tools.mjs --write`;
   if (line === lineOf(row)) return list ? listNamed(read(list), list, row.tool, write) : null;
   if (!fillable(p.manifest) || (yet(row.none) && yet(now.none))) return null;
-  return ownMend`The manifest's row *mutation tool* is not what the core's list gives this project: ${lineOf(row)}. Mend: run \`${write}\`, which writes it, and do what it prints as left to do (for Stryker, the lock file of checks/mutation/, its entries in the licence check's config, and the job's install and strength step); to keep the measure off, the owner writes \`none\` with a reason of the owner's own in that row`;
+  return ownMend`The manifest's row *mutation tool* is not what the core's list gives this project: ${lineOf(row)}. Mend: run \`${write}\`, which writes it, and do what it prints as left to do${tool?.folder ? ` (for ${row.tool}, the lock file of ${tool.folder}/, its entries in the licence check's config, and the job's install and strength step)` : ""}; or write in that row the command of a mutation tool of the project's own, which stays (\`${project.copy}scripts/strength-report.mjs\` sets out the report it writes); to keep the measure off, the owner writes \`none\` with a reason of the owner's own in that row`;
 }
 
 // Of the package list `list` the tool `name` is installed from, its text `text` (null where it is no file of the
