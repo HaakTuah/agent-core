@@ -27,8 +27,9 @@ const wordOf = c => /(?:work-saved|tool-hooks\.mjs") (\w+)'$/u.exec(c)?.[1] ?? /
 ok(all.length === 5 && all.every(h => typeof h.commandWindows === "string" && scriptOf(h.commandWindows) === scriptOf(h.command) && wordOf(h.commandWindows) === wordOf(h.command) && wordOf(h.command)),
   "each of the five Codex hooks has a Windows command running main's copy of its command's script, with its word", all.map(h => `${scriptOf(h.command)} ${wordOf(h.command)} / ${scriptOf(h.commandWindows)} ${wordOf(h.commandWindows)}`).join(", "));
 // (Node, given one double-quoted program, inside which neither shell reads a mark: no quote, $, backtick, %, ! or
-// backslash; and no bash)
-const inner = c => /^node -e "([^"]*)"$/u.exec(c)?.[1];
+// backslash; and no bash; then the words that have Windows PowerShell hand node's exit code on, not 1, and that cmd
+// hands to node as words it reads none of)
+const inner = c => /^node -e "([^"]*)" ; exit \$LASTEXITCODE$/u.exec(c)?.[1];
 ok(all.every(h => { const js = inner(h.commandWindows); return js && !/[$`%!\\]/u.test(js) && !/\bbash -c\b/u.test(js); }),
   "each Windows command is node -e and one double-quoted program, with no mark either shell reads inside it", all.map(h => h.commandWindows.slice(0, 40)).join(" | "));
 ok(all.every(h => atCopy(h.commandWindows, "vendor/core/").includes(`main:vendor/core/scripts/${scriptOf(h.command)}'`)),
