@@ -21,7 +21,7 @@ import { rewritten } from "./step-checks-modules.mjs";
 import { MANIFEST, pinsOnly } from "./sync-pins.mjs";
 import { plain, shown } from "./step-checks.mjs";
 import { Unread, copyAt } from "./workflow-calls.mjs";
-import { installed } from "./packages.mjs";
+import { guardedStep, installed } from "./packages.mjs";
 import { asLF, asMended, reads as workflowsRead } from "./workflows.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -201,7 +201,7 @@ export function writeHolders(p, busy) {
 export function writeBreaks(p, busy) {
   const found = workflowsRead(p.files, copyAt(p)).filter(f => /[\u0085\u2028\u2029]/u.test(p.read(f) ?? ""));
   if (!found.length) return [];
-  if (!installed("yaml")) throw new Unwritten(`the YAML package, which tells a break inside a double-quoted string, is not installed beside the copy: run node ${copyAt(p)}scripts/install.mjs all, then this again`);
+  if (!installed("yaml")) throw new Unwritten(`the YAML package, which tells a break inside a double-quoted string, is not installed beside the copy: run ${guardedStep(`${copyAt(p)}scripts/install.mjs`, "all")}, then this again`);
   const writes = found.map(f => {
     const text = p.read(f), mended = asMended(text).text;
     if (/[\u0085\u2028\u2029]/u.test(mended) || mended === asLF(text).text && /"[^"\n]*[\u0085\u2028\u2029]/u.test(text)) throw new Unwritten(`the workflow check could not cut \`${shown(f)}\` into its strings`);
@@ -251,11 +251,12 @@ function movedIn(text, map, oldPath, part = [], f = "") {
   const apart = moved.apart(), exact = old => !(apart[old]?.length);
   const led = Object.entries(apart).reduce((t, [old, parts]) => parts.reduce((u, a) => u.split(`\`core/${old}\`, "${a.lead}"`).join(`\`core/${a.to}\`, "${a.lead}"`), t), text);
   const write = sep => (all, old, at, whole) => {
-    const key = old.replaceAll("\\", "/");
+    const key = old.split(sep).join("/");
     return exact(key) && (sep === "/" ? !map[key].endsWith("/") || leadsAlone(f, whole, at, all.length) : !map[key].endsWith("/")) ? `core${sep}${map[key].replaceAll("/", sep)}` : all;
   };
-  // (a path spelled with "\\", as a Windows project writes one, is written with "\\")
-  const next = led.replace(oldPath, write("/")).replace(oldPathsIn(map, "\\"), write("\\"));
+  // (a path spelled with "\\", as a Windows project writes one, is written with "\\", and one inside a string with each
+  // backslash doubled, as C#, JSON or Python write it, with each doubled; #2265, point 4)
+  const next = led.replace(oldPath, write("/")).replace(oldPathsIn(map, "\\\\"), write("\\\\")).replace(oldPathsIn(map, "\\"), write("\\"));
   if (next === text) return text;
   const was = text.split("\n"), now = next.split("\n").map((l, i) => (was[i] === l ? l : onceInLine(l)));
   const twice = (l, i) => (now.indexOf(l) < i && !(was[i] === l && was.indexOf(l) < i)) || (was[i] !== l && part.includes(l.replace(/\r$/u, "")));

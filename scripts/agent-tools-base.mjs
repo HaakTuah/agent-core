@@ -24,7 +24,8 @@ export function configAtBase(root, base, file) {
 }
 // What stood before the check read more, which is noted, not failed, where a list stands and a base is read (never in
 // the core's own repository): a tool the base held as it stands, which its list did not name either, and a tool's
-// file's problem the base held, the file's text the same letter for letter (Kiro's and Codex's files are read since #407).
+// file's problem the base held, the file's text the same letter for letter (Kiro's and Codex's files are read since #407,
+// Copilot's and Antigravity's since #2237).
 export function heldBefore(checked, { head, baseProject, baseList, held, core, mended = null }) {
   if (core || !baseProject) return new Set();
   // (a file's problem as the base held it, or as it held it with a link's files read in the link's place: mendedBase()),

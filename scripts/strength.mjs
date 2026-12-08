@@ -41,13 +41,14 @@ import { asText, logged, loggedAlone, parseBounded, withoutMark } from "./guards
 import { ownParts } from "./own-mend.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { pathIn } from "./reading.mjs";
-import { notLinked, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
+import { notLinked, outsideCopy, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess, REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
 import { andHidden } from "./hidden.mjs";
+import { gitPath } from "./git-path.mjs";
 guardProcess();
 // (the baseline, read whole, as the copies check reads its own: a project's list of survivors can pass a mebibyte)
 const BASELINE = 64 * MIB;
@@ -81,16 +82,24 @@ export function toolOf(rules) {
 // Where the baseline stands: beside the shape check's.
 export const baselineOf = config => path.posix.join(path.posix.dirname(config.baseline), "strength-baseline.json");
 
+// A file's name from the diff's "+++ " header (the text after it): its quotes and escapes undone (git-path.mjs), the
+// "b/" before the name gone.
+export const headerName = text => gitPath(text).slice(2);
+
 // The lines a pull request changes, of the files of code: a Map of file to a Set of line numbers, read from git's diff
 // of the base (where they part, if git can tell; else the base itself) against the working folder.
 export function changedLines(base, code) {
   const from = tolerant(() => git(["merge-base", base, "HEAD"]).trim()) || base;
   const out = new Map();
   if (!code.length) return out;
-  let file = null;
+  let file = null, head = false;
   for (const line of git(["diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", from, "--", ...code]).split("\n")) {
-    if (line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : line.slice(6).replace(/\t$/u, ""); // (git ends a name that holds a space with a tab)
+    // (a header is read only between a file's "diff" line and its first hunk: a line added that starts with "++ " shows
+    // as "+++ ", and is a line of text; #2305)
+    if (line.startsWith("diff --git ")) { head = true; file = null; }
+    else if (head && line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : headerName(line.slice(4));
     const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u.exec(line);
+    if (hunk) head = false;
     if (!file || !hunk) continue;
     const first = Number(hunk[1]), count = hunk[2] === undefined ? 1 : Number(hunk[2]);
     if (!out.has(file)) out.set(file, new Set());
@@ -137,13 +146,13 @@ export function runTool(command, lines, cwd = ".") {
 }
 
 
-// The test files the pull request deletes.
-const deletedTests = (base, tests) => (tests.length ? git(["diff", "--name-only", "--diff-filter=D", "--no-renames", tolerant(() => git(["merge-base", base, "HEAD"]).trim()) || base, "--", ...tests]).split("\n").filter(Boolean) : []);
+// The test files the pull request deletes, none of the copy's (outsideCopy).
+const deletedTests = (base, tests) => (tests.length ? outsideCopy(git(["diff", "--name-only", "--diff-filter=D", "--no-renames", tolerant(() => git(["merge-base", base, "HEAD"]).trim()) || base, "--", ...tests]).split("\n").filter(Boolean)) : []);
 
 const summary = lines => { if (process.env.GITHUB_STEP_SUMMARY) tolerant(() => fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.map(l => `- ${l}`).join("\n")}\n`)); };
 
-// The files git lists under pathspecs in the working folder at `root`, none a link.
-const listed = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], root).split("\0").filter(f => f && !tolerant(() => fs.lstatSync(path.join(root ?? ".", f)).isSymbolicLink())) : []);
+// The files git lists under pathspecs in the working folder at `root`, none a link nor the copy's (outsideCopy).
+const listed = (specs, root) => (specs.length ? outsideCopy(git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], root).split("\0").filter(f => f && !tolerant(() => fs.lstatSync(path.join(root ?? ".", f)).isSymbolicLink())), root) : []);
 // The code the measure reads under a config: each file of its "code" in a language the core knows by its ending,
 // JavaScript's, TypeScript's or another's, that is no test (read-nothing.mjs names the check where it is none; #459).
 export function measuredCode(config, root) {
@@ -204,10 +213,11 @@ function measured(p, lines, baseline) {
   }
 }
 
-// Whether the pull request changes a file the code's or the tests' pathspecs read, but the baselines and Markdown.
+// Whether the pull request changes a file the code's or the tests' pathspecs read, but the baselines, Markdown and the
+// copy's files (outsideCopy).
 function touches(p, base) {
   const from = tolerant(() => git(["merge-base", base, "HEAD"]).trim()) || base, record = new Set([p.at, p.config.baseline]);
-  return git(["diff", "--name-only", "--no-renames", from, "--", ...p.config.code, ...p.config.tests]).split("\n").some(f => f && !record.has(f) && path.posix.extname(f) !== ".md");
+  return outsideCopy(git(["diff", "--name-only", "--no-renames", from, "--", ...p.config.code, ...p.config.tests]).split("\n")).some(f => f && !record.has(f) && path.posix.extname(f) !== ".md");
 }
 
 // The whole run: the tool on every file of the code, and the baseline written from it, keeping the reasons of the
