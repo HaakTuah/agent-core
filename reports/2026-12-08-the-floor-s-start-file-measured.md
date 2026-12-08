@@ -30,12 +30,14 @@ Empty: no block is a candidate, so nothing is asked of the owner.
 
 The same measure, taken for the blocks of `floor/security.md` that the move changes, as #1796's note of 30 November
 2026 corrects the list of `reports/2026-11-30-the-floor-s-start-file-measured.md`, "The list, for the owner's yes":
-the pointer rule 3 keeps to the procedure that moves to `floor/topics/protected-files.md`, so the rule binds as before
-wherever it is read, and the file's opening, which now names that topic. Rule 18's pointer to `setup/server.md`
-leaves, `tasks/ways.md` already holding it. Every other block of the list stays, unchanged. A pointer states no rule
-of its own, so it is no candidate; the blocks it points to were measured in that record. This section moves nothing.
+the pointer rule 3 keeps to its owner's yes and its line on `.claude/settings.json`, which move to
+`floor/topics/protected-files.md`, so the rule binds as before wherever it is read, and the file's opening, which now
+names that topic. Rule 3's two security reviews stay at the start, since `scripts/reading.mjs` does not reach the topic
+in each change to what runs with power. Rule 18's pointer to `setup/server.md` leaves, `tasks/ways.md` already holding
+it. Every other block of the list stays, unchanged. A pointer states no rule of its own, so it is no candidate; the
+blocks it points to were measured in that record. This section moves nothing.
 
 | Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | `3a8ed64fd4` | 526 | What protects the owner's accounts, repositories, system… | (what the file holds) | none | stays |
-| `5d82728b11` | 118 | Its procedure (the owner's yes, two security reviews for… | (a pointer) | none | stays |
+| `c52bf91bb2` | 118 | When the owner's yes is needed in the PR, and what `.cla… | (a pointer) | none | stays |

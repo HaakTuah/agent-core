@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-protected-files
-description: "Read before a task changes the floor, the review guidelines or what runs with power, and by a security review."
+description: "Read before a task changes the floor, the review guidelines or `.claude/settings.json`, and by a security review."
 ---
 # The core's `floor/topics/protected-files.md`
 
