@@ -271,8 +271,11 @@ const shownPath = f => (path.relative(process.cwd(), f) || f).split(path.sep).jo
 /** The command that installs `which` (an install's name, "all", or none for the first), as every mend that names an
  *  install gives it, each form quoted: guarded, so that a step written ahead of a sync passes on a copy that holds no
  *  installer yet (#1080, #1090; #1093, point 1), in bash and in PowerShell (#2265, point 4). */
-export function installStep(which = FIRST) {
-  const at = shownPath(INSTALLER), run = `node ${at}${which === FIRST ? "" : ` ${which}`}`;
+export const installStep = (which = FIRST) => guardedStep(shownPath(INSTALLER), which);
+
+/** installStep() for the installer at `at`, a path as the step names it. */
+export function guardedStep(at, which = FIRST) {
+  const run = `node ${at}${which === FIRST ? "" : ` ${which}`}`;
   return `\`if [ -f ${at} ]; then ${run}; fi\` (in PowerShell, \`if (Test-Path ${at}) { ${run} }\`)`;
 }
 
