@@ -62,7 +62,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   named.
 - **The caps:** what a role reads at its start stays within that role's cap, which `scripts/size.mjs` sets (core archive
   164, 169, 171, 179, 181, 182, 187, 191, 201 and 234), checked on every PR here, so a new rule there replaces text
-  rather than adding to it (core archive 134); a file read only when a task calls for it is held by the reviews'
+  rather than adding to it (core archive 134); the core's part of a project builder's start (the core's files its entry
+  files import, the skills' descriptions and the start hook's line) stays within its own mark there (#2265, point 1); a file read only when a task calls for it is held by the reviews'
   "content put where its readers must read past it" (`roles/shared/review-guidelines.md`). What a cap decides, and when one
   may rise: `core-changes/rules.md`, "The size caps keep the rules lean and decide nothing else".
 - **What holds each rule:** a check that fails where it is broken, a staged case, or the scheduled audit
@@ -216,7 +217,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      machine's distribution that the file installs, of kind "distribution", asked no version), failing only what
      a pull request adds and reporting what its base held: floor rule 7; and
      `agent-tools.mjs`, which fails a plug-in, tool server, skill or hook the project configures for its agents, in
-     Claude Code's, Kiro's or Codex's files, whatever their letter case or git stores at them, that the config's
+     Claude Code's, Kiro's, Codex's, Copilot's or Antigravity's files, whatever their letter case or git stores at them, that the config's
      "agentTools" does not list, with its publisher and version, a plug-in or tool server at the version its
      configuration pins where it pins one: floor topic 15; and a hook, or a command a tool runs by itself from its
      settings or a skill's, subagent's or command's frontmatter, or a Codex model provider, not in the starter kit's form, which alone shows it runs its copy on `main`, or a variable a tool's settings set but those it keeps, any other of
@@ -244,10 +245,11 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      workflow after its own tool, which holds what that tool found against a baseline in the shape check's form, which
      only shrinks (the *screen checks*; `tasks/screens.md`, "What holds it"). The core runs it nowhere by itself.
    - **The tests' strength:** `strength.mjs`, a step of the project's own job that runs its tests, with
-     `STRENGTH_BASE` the pull request's base: it runs the project's mutation tool (the *mutation tool*) on the lines
-     the pull request changes and shows how many faults put in on purpose a test caught; once a whole run at an audit
-     has written its baseline, beside the shape check's, a fault that survives there unlisted fails
-     (`tasks/code-shape.md`). For code run by Node with tests that are files run by `node`, or by the project's own
+     `STRENGTH_BASE` the pull request's base: it runs the project's mutation tool (the *mutation tool*, its own or
+     one of the core's list, writing the report `strength-report.mjs` sets out for any tool) on the lines the pull
+     request changes and shows how many faults put in on purpose a test caught; once a whole run at an audit has
+     written its baseline, beside the shape check's, a fault that survives there unlisted fails; where the row names
+     no tool, it says that it reads no report and measures nothing (`tasks/code-shape.md`). For code run by Node with tests that are files run by `node`, or by the project's own
      vitest (`--runner vitest`), `stryker.mjs` runs Stryker as such a tool, installed from a lock file of the project's
      (the core's own, in `tests/mutation/`), and `mutate.mjs` is a tool the core wrote, with fewer kinds of fault, which
      with `--every` names each test that catches one.
@@ -452,10 +454,12 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      to give (floor rule 10).
    - **The default branch is `main`,** which the hooks read their scripts from, letting every call through where there
      is none (`core.yml` fails another name).
-   - **On Windows** Claude Code runs its hooks in Git Bash, and those of Node scripts need Node on the path; where either is
-     missing, the hook stops nothing, and where Node is missing the work-saved hook says so in a line at the start,
-     where it also names what the paths changed on the branch call for (`reading.mjs`, from the copy merged into `main`,
-     by `main`'s own roles and modules). The
+   - **On Windows** Claude Code runs its hooks in Git Bash, and those of Node scripts need Node on the path (how a
+     machine is set up for them: "A Windows machine the sessions run on", below). Where Node is missing, those hooks
+     stop nothing, and the work-saved hook says so in a line at the start, with its mend; where Git Bash is missing,
+     Claude Code runs them in PowerShell, where they fail, and each that runs before a tool then refuses that tool's
+     calls. With Node there, the start also names what the paths changed on the branch call for (`reading.mjs`, from
+     the copy merged into `main`, by `main`'s own roles and modules). The
      core's own tests run the scripts and the hooks there once an hour where `main` moved, and in full before each
      release (`.github/workflows/tests.yml`; #733).
    - **Another tool's session** reads what `AGENTS.md` names through its own entry file, and runs the work-saved
@@ -521,7 +525,7 @@ check a project runs that the list leaves out.
 | `reading-size.mjs` | left out in part | Each file of the copy under `"read"` is held to its own mark. The total and the split mark count the project's own files alone. The core's caps hold the copy (`scripts/size.mjs`). The core's own split mark is in `.github/sizes.json`, which the size workflow reads with this script. Where a project names `"reports"` in its config, the copy's paths are left out of that mark too. |
 | `workflows.mjs` | left out | The core's run with `--core` holds the copy's workflows and actions (floor rule 2). |
 | `entry-files.mjs` | left out | It reads the entry files at the project's root alone. The core's run with `--core` holds its own. |
-| `shape.mjs` | left out | The starter kit's config leaves the copy out (`setup/template/shape.json.tmpl`). The core holds its scripts to its own `.github/shape.json`. |
+| `shape.mjs` | left out | What the config's "code" and "tests" list is read with the copy left out, whatever the config says (`shape-files.mjs`, `outsideCopy`; #2310), as the starter kit's config writes it (`setup/template/shape.json.tmpl`). The core holds its scripts to its own `.github/shape.json`. |
 | `choices.mjs` | left out | It reads the project's *choice records*. The core's run holds its own `CHOICES.md`. |
 | `pr-description.mjs` | left out in part | A changed path inside the copy calls for no file on the line `Read for it:`. The core's own description check reads every path. |
 | `checks.mjs signatures` | left out in part | Only the copy's own package lists, lock files and `.npmrc` under `.packages/` are left out, which a sync alone changes. The core's own tests check the registry's signature on every package they install, on each of its pull requests (`.github/workflows/tests.yml`). |
@@ -548,9 +552,9 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *descriptions* | every place that describes what a change changes, for each kind of reader | choice: left out, the project's README and `AGENTS.md` |
 | *copies check* | the check that fails a new copy, and its config for `scripts/copies.mjs` | choice: left out, `core/scripts/copies.mjs` with `checks/copies.json`, which the starter kit writes |
 | *size marks* | the reading-size check's marks, its config for `scripts/reading-size.mjs` | choice: left out, `checks/sizes.json` |
-| *shape check* | the check of how the code is put together, and its config for `scripts/shape.mjs`, in backticks: the project's names for its systems, its marks and its suites' time marks (`tasks/code-shape.md`), and what the tests cost: the tests never selected out ("select.proof"), those that reach every file and the files no test reads, what a test imports that opens a screen, the time mark on a push's checks ("wait") and the seconds from which a measurement runs outside the session ("long", an hour where none is given) (`tasks/tests.md`) ; or `none` with the owner's reason, which turns the check off, then the config's path where it is not the starter kit's (`tasks/code-shape.md`, "Only the owner turns the shape check off") | choice: left out, `checks/shape.json`, which the starter kit writes |
+| *shape check* | the check of how the code is put together, and its config for `scripts/shape.mjs`, in backticks: the project's names for its systems, its marks and its suites' time marks (`tasks/code-shape.md`), and what the tests cost: the suites moved off a pull request for their time ("slow"), the tests never selected out ("select.proof"), those that reach every file and the files no test reads, what a test imports that opens a screen, the time mark on a push's checks ("wait") and the seconds from which a measurement runs outside the session ("long", an hour where none is given) (`tasks/tests.md`) ; or `none` with the owner's reason, which turns the check off, then the config's path where it is not the starter kit's (`tasks/code-shape.md`, "Only the owner turns the shape check off") | choice: left out, `checks/shape.json`, which the starter kit writes |
 | *dose* | `in debt`, `paying down` or `in standard`, in backticks, where the project's owner names the state its codebase is cleaned and audited by (`tasks/cleaning.md`) | read: the state the shape check's baseline shows (`scripts/dose.mjs`) |
-| *mutation tool* | the command, in backticks, that runs the project's mutation tool, a tool of development only, on the lines given in `{lines}` (`<file>:<first>-<last>`, joined by commas) and writes its report in the mutation-testing-elements schema to `{report}` (`tasks/code-shape.md`; `scripts/strength.mjs` runs it, with no shell); or `none`, in backticks, with its reason, where the core's list (`scripts/mutation-tools.json`) gives no tool for the project's code and tests or the owner turns the measure off | read: by `scripts/mutation-tools.mjs`, which the starter kit runs and its `--write` after it: the core's list's tool for the languages of the project's code by their endings, whether it has tests and what the project's package list runs them with; a command, or a `none` with a reason of the owner's own, overrides it |
+| *mutation tool* | the command, in backticks, that runs the project's mutation tool, a tool of development only, the project's own or one of the core's list, on the lines given in `{lines}` (`<file>:<first>-<last>`, joined by commas) and writes its report to `{report}` in the form `scripts/strength-report.mjs` sets out for any tool (`tasks/code-shape.md`; `scripts/strength.mjs` runs it, with no shell); or `none`, in backticks, with its reason, where the core's list (`scripts/mutation-tools.json`) gives no tool for the project's code and tests or the owner turns the measure off | read: by `scripts/mutation-tools.mjs`, which the starter kit runs and its `--write` after it: the core's list's tool for the languages of the project's code by their endings, whether it has tests and what the project's package list runs them with; a command of the project's own tool, or a `none` with a reason of the owner's own, overrides it |
 | *audits* | the folder that holds the reports of the audits of how its code is put together, each named by its day (`tasks/cleaning.md`) | choice: left out, `docs/audits/` |
 | *large file* | how large a file is before it is never read whole | choice: left out, past about 50 KB |
 | *one at a time* | what is built side by side but merges only in the *progress file*'s order (`tasks/planning.md`) | choice: left out, the main lane's tasks |
@@ -569,6 +573,8 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *users get* | `merges` or `releases`, in backticks: whether the project still publishes what its users get on each merge to its default branch (a site deployed on each push), or only from that branch's green newest commit or a release cut there (floor rule 12; `tasks/hosts.md`) | cannot be read: a deploy on each push and a release workflow each say it only in part; left out, `merges`, under which a pull request is brought up to date first, until the project's publishing waits on a green branch and its row says `releases` |
 | *merge queue* | `on`, `offered` or `none`, in backticks: whether the host offers the repository a merge queue and whether it is on (`tasks/hosts.md`, "The merge line follows the host") | read: from who holds the repository, whether it is private and its rules on the default branch (`scripts/merge-line.mjs`) |
 | *test runners* | `hosted`, `self-hosted` or `local`, in backticks: where the project's tests run, the host's runners, a runner of the owner's own, or a session's or the owner's computer alone (`tasks/tests.md`, "The slow suites run once per batch, wherever they run") | read: from the project's workflows, the jobs on a pull request or a push that start a suite through the shape check, and the runner each takes (`scripts/runners.mjs`) |
+| *test platform* | `linux`, `windows` or `macos`, in backticks: the one platform a pull request's run tests on, under the rule the row above names | read: as that rule says, from the runners of the jobs a pull request starts (`scripts/step-checks-batch.mjs`) |
+| *test system* | `windows`, `macos` or `linux`, in backticks: the one system the project's tests run on, where they run on no other, in its CI on that system (`tasks/tests.md`, "Tests are asked only where they can run"); the start and stop hooks read it from main's manifest, `scripts/bug-fails-first.mjs` from the base's, and `scripts/read-nothing.mjs` from the manifest the sync reads | cannot be read: as with *desktop platforms*, from the build files once #501 reads them; left out, any: the tests run where the session or check runs |
 | *billed minutes* | `yes` or `no`, in backticks: whether the host bills the repository's runner minutes (`tasks/hosts.md`, "The merge line follows the host") | read: whether the repository is private (`scripts/merge-line.mjs`) |
 | *other builders*, *code reviewers*, *security reviewer* | rows of the *tools* table, "Builder", "Code reviewer" and "Security reviewer"; one still standing among the slots is read as that row | read: as the *tools* (`scripts/tools-read.mjs`) |
 | *speed budget* | what the project's users wait on, each with its number and the device it is measured on, and the command of its fixed run where the project has turned it on (`tasks/keeps-working.md`, "Speed has a budget that never gets worse") | choice: left out, what that rule names for the project's kind, each number the first one measured, and no fixed run, so nothing is measured by itself |
@@ -644,7 +650,8 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
   and when neither they nor the project's own hooks run: `SECURITY.md`, point 6. They
   run nothing the repository holds or names, so the quick check's stop hook is not among them, and the start hook
   neither installs the core's packages, runs a reading script nor reads the stop switch, a project's own, there, and
-  names the quick check by its slot, not by the command the repository's manifest gives. Its skills are
+  names the quick check by its slot, not by the command the repository's manifest gives, reading there only the fixed
+  word of its row *test system*. Its skills are
   offered there beside the project's own, each named `agent-core:` and the module's skill, and point to the plugin's
   copy of the module, not the one the project's manifest pins, so the owner turns the plugin off in such a project
   (`enabledPlugins` in its own settings, or `/plugin disable`). A project needs nothing of it.
@@ -714,6 +721,18 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
 - The machine where agents run side by side (floor rule 18): `setup/server.md`, read only when setting it up. How a
   session is handed work, read and reviewed in each way of running sessions, side by side, the cloud or a plain
   terminal: `tasks/ways.md`.
+- A Windows machine the sessions run on (#2265, point 7), where the core's hooks are to run there: Git for Windows,
+  2.31 or later, whose Git Bash runs them, since Claude Code runs a hook's command in Git Bash, and in PowerShell
+  where it finds none, where the kit's hooks fail, and a hook before a tool that fails there refuses the call (its
+  page on hooks, code.claude.com, read on 8 December 2026;
+  where Claude Code does not find Git Bash, its setting `CLAUDE_CODE_GIT_BASH_PATH` names it); and Node, at or above
+  the major version the core's `.node-least` names (`core/.node-least` in a project), on the Windows path, which Git
+  Bash takes: the long-term line from Node's own installer for Windows (nodejs.org), or `winget install
+  OpenJS.NodeJS.LTS`, each of which puts `node` and `npm` on that path. Then the tool is started again, so that it
+  reads the new path, and `node -v` in Git Bash shows the version; the work-saved hook says at each start where Node
+  is not there. `scripts/node.sh` fetches Linux's Node alone and is not for such a machine. Codex runs the kit's hooks
+  there by their `commandWindows`, through Windows' own `cmd.exe` and Node, which find Git Bash beside git
+  (`tools/codex.md`).
 - Any other machine the sessions run on is the owner's to set up (floor rule 18), who chooses knowing what a setup like
   `setup/server.md`'s buys: an account of the agents' own and a throwaway box for the project's code mean that
   an agent fooled by planted text (in a dependency, a web page, an issue) reaches only what that account holds and runs

@@ -1,5 +1,5 @@
 {
   "rule": "roles/orchestrator.md: It reports where it works",
-  "behind": ["#492"],
+  "behind": ["#492", "#2278.1"],
   "number": "correction: does not work; outcome: fast"
 }

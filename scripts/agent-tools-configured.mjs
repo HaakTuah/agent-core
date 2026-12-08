@@ -1,20 +1,27 @@
 // What it reads as configured, in the files at the project's root that git does not ignore: `.claude/settings.json` and,
 // where it is committed, `.claude/settings.local.json`, each hook by its event, matcher and command ("Stop: bash -c
 // '...'") and each plug-in their "enabledPlugins" turn on ("name@marketplace"); `.mcp.json`, each tool server of its
-// "mcpServers"; each tool's skills, each folder holding a SKILL.md, and what one declares (agent-tools-skills.mjs); and what Kiro and Codex configure (#407), each
-// named with its tool first: Kiro's hooks, in each JSON file directly under `.kiro/hooks` ("Kiro Stop: <command>"), and
-// its tool servers in `.kiro/settings/mcp.json` ("Kiro <name>"); Codex's hooks in `.codex/hooks.json` and inline in
+// "mcpServers"; each tool's skills, each folder holding a SKILL.md, and what one declares (agent-tools-skills.mjs); and what
+// each other tool of staged-tools.json configures (READERS, below), each named with its tool first: Kiro's (#407), its
+// hooks in each JSON file directly under `.kiro/hooks` ("Kiro Stop: <command>") and its tool servers in
+// `.kiro/settings/mcp.json` ("Kiro <name>"); Codex's (#407), its hooks in `.codex/hooks.json` and inline in
 // `.codex/config.toml` ("Codex Stop: <command>"), the program config.toml's "notify" starts ("Codex notify: <its
-// words>"), and its tool servers there ("Codex <name>"; toml.mjs reads it). What a person or a machine configures
-// outside the repository is no file of the project's (floor rule 18); another tool's settings (Kiro's agents under
-// `.kiro/agents`, say, or the plug-ins and marketplaces a Codex config names), and where a plug-in's marketplace or a
-// tool server's command points, are the review's. Claude Code's, and the dispatch to Kiro's and Codex's, are read here.
+// words>"), and its tool servers there ("Codex <name>"; toml.mjs reads it); Copilot's (#2237), its hooks in each JSON
+// file directly under `.github/hooks` and in the "hooks" of `.github/copilot/settings.json` and a committed
+// `.github/copilot/settings.local.json` ("Copilot sessionStart: <command>") and its tool servers in `.github/mcp.json`
+// ("Copilot <name>"); and Antigravity's, its `.agents/hooks.json` and, in its older folder, `.agent/hooks.json`, each held
+// whole. What a person or a machine configures outside the repository is no file of the project's (floor rule 18);
+// another tool's settings (Kiro's agents under `.kiro/agents`, say, or the plug-ins and marketplaces a Codex config or
+// Copilot's settings name), and where a plug-in's marketplace or a tool server's command points, are the review's. Claude
+// Code's, and the dispatch to the others', are read here.
 import { parseBounded, DEEPEST } from "./guards.mjs";
 import { readHooks, readCommands, readMarkets, addHook, NO_KIT, addServers, SERVERS, readFrontmatter, readShell } from "./agent-tools-read.mjs";
 import { readSkills } from "./agent-tools-skills.mjs";
 import { readEnv, readCodex } from "./agent-tools-codex.mjs";
 import { canonical } from "./agent-tools-entries.mjs";
 import { readKiro } from "./agent-tools-kiro.mjs";
+import { readCopilot } from "./agent-tools-copilot.mjs";
+import { readAntigravity } from "./agent-tools-antigravity.mjs";
 import { pinsOf } from "./agent-tools-pins.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -22,7 +29,7 @@ import { own } from "./own-mend.mjs";
 // reading them; `sources`, each hook that does not run its copy on main, with why (readSource()); `runs`, each hook's
 // commands, and whether it is a command at all. `read(file)` gives a
 // file's text or null; `skills(folder)` the names of the folders in a folder of skills that hold a SKILL.md; `files(dir)`
-// the names in a folder of the project (here .kiro/hooks and the folders of skills); `linked(path)` whether the project, or main, holds a path as a
+// the names in a folder of the project (here .kiro/hooks, .github/hooks and the folders of skills); `linked(path)` whether the project, or main, holds a path as a
 // link; `inLibrary(library, path)` what the commit that main pins of a library holds at a path of it: "file", "other"
 // (a link, a folder or a submodule's entry), "unread" (its objects are not at hand) or { refused } (git's refusal to
 // start in its repository, with its reason and mend), null where no library is pinned.
@@ -55,7 +62,20 @@ export function configured(read, skills, files = () => [], linked = () => false,
     return {};
   };
   state.entries = entries;
-  const markets = new Map(), plugins = [];
+  state.markets = new Map();
+  state.plugins = [];
+  const io = { json, read, files, markdown };
+  READERS["Claude Code"](state, io);
+  readSkills(state, read, skills, files);
+  for (const [tool, reader] of Object.entries(READERS)) if (tool !== "Claude Code") reader(state, io);
+  return { tools, ids, placed, problems, texts, copies, baselined, sources, unread, notRead, runs, pins: pinsOf(state.plugins, state.markets, servers) };
+}
+// Each tool the staged cases run in (staged-tools.json), by its name there, with what reads its files: a tool whose
+// pages name no file of the project's it configures from would stand here with a reader that reads nothing, saying so.
+export const READERS = { "Claude Code": readClaude, Kiro: readKiro, Codex: readCodex, "GitHub Copilot": readCopilot, Antigravity: readAntigravity };
+// What Claude Code configures: its two settings files, `.mcp.json`, and its agents' and commands' frontmatter.
+function readClaude(state, { json, read, markdown }) {
+  const { tools, entries, markets, plugins } = state;
   for (const file of [".claude/settings.json", ".claude/settings.local.json"]) {
     const settings = json(file);
     declaredMarkets(settings, file, markets);
@@ -69,13 +89,9 @@ export function configured(read, skills, files = () => [], linked = () => false,
   }
   // (a plug-in is what its name and its marketplace's declared source make it, so one fetched from elsewhere is another;
   // of a marketplace of the "settings" kind, its own fields and this plug-in's entries alone, as pluginPin() reads it)
-  for (const name of plugins) add(`plugin ${name}`, canonical(["plugin", name, marketOf(name, markets)]));
+  for (const name of plugins) state.add(`plugin ${name}`, canonical(["plugin", name, marketOf(name, markets)]));
   addServers(state, ".mcp.json", entries(".mcp.json", "mcpServers", json(".mcp.json")?.mcpServers, SERVERS), "");
-  readSkills(state, read, skills, files);
   for (const file of markdown()) { readFrontmatter(state, file, read(file)); if (/^\.claude\/commands\//iu.test(file.normalize("NFC"))) readShell(state, file, read(file)); }
-  readKiro(state, json, files);
-  readCodex(state, json, read);
-  return { tools, ids, placed, problems, texts, copies, baselined, sources, unread, notRead, runs, pins: pinsOf(plugins, markets, servers) };
 }
 // What a plug-in's marketplace declares of it, for its id: the source, or of a "settings" source its own fields and the
 // entries of this plug-in's name.

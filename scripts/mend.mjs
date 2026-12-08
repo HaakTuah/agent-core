@@ -89,8 +89,8 @@ export function unmended(output) {
 }
 
 // Each script a mend names to run (`node <path>`, the path written out, not a placeholder) whose file is not there from
-// the folder `from`: "<path> (in: <the failure>)" each. A path the same line tests for first (`[ -f <path> ]`) is
-// there or not by design, as the guarded install is, and is not read. A path may be relative, absolute or in quotes (#1488).
+// the folder `from`: "<path> (in: <the failure>)" each. A path the same line tests for first (`[ -f <path> ]`, in
+// PowerShell `Test-Path <path>`) is there or not by design, as the guarded install is, and is not read. A path may be relative, absolute or in quotes (#1488).
 const RUN = /\bnode\s+["'`]?((?:\/|[A-Za-z]:\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|sh))(?=$|[\s`'"),;:]|\.(?:\s|$))/gu;
 const mends = output => failures(output).filter(line => mendOf(line) !== null).map(line => [line, mendOf(line)]);
 export function missing(output, from) {
@@ -98,7 +98,8 @@ export function missing(output, from) {
   for (const [line, mend] of mends(output)) {
     for (const run of mend.matchAll(RUN)) {
       const file = run[1];
-      if (mend.slice(0, run.index).includes(`-f ${file}`) || fs.existsSync(path.resolve(from, file))) continue;
+      const before = mend.slice(0, run.index);
+      if (before.includes(`-f ${file}`) || before.includes(`Test-Path ${file}`) || fs.existsSync(path.resolve(from, file))) continue;
       gone.push(`${file} (in: ${noSignInWhole(line).slice(0, 200)})`);
     }
   }

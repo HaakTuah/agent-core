@@ -40,7 +40,9 @@
 //                                                          file itself, its caps those it runs with); OWNER, the
 //                                                          repository's owner's login
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { counted as bytesOf, sizeOf } from "./file-size.mjs";
 import { gather, library, real, reading } from "./reading.mjs";
 import { counted as countedBy, writersOf } from "./review-writers.mjs";
@@ -50,6 +52,9 @@ import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { guardProcess, REVISION as BASE_FORM, SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { coreFiles } from "./kit-skills.mjs";
+import { ownText } from "./own-read.mjs";
+import { projectStart } from "./project-start.mjs";
 guardProcess();
 
 // Each role's cap, a whole number of KB: one line a role, spelled exactly so. The record of each cap's raises, with its
@@ -58,7 +63,7 @@ export const CAPS = {
   builder: 33 * 1024,
   design: 34 * 1024,
   orchestrator: 51 * 1024,
-  adviser: 35 * 1024,
+  adviser: 36 * 1024,
   reviewer: 29 * 1024,
   "stand-in": 21 * 1024,
   auditor: 20 * 1024,
@@ -77,6 +82,11 @@ export const QUEUE = { file: "QUEUE.md", mark: 6 * 1024 };
 // with the reviews, as a role's first cap does; a raise of it is held as a role's is, one step with its leanness check's
 // answer. A whole number of KB, spelled exactly so.
 export const AGENTS = { file: "AGENTS.md", mark: 18 * 1024 };
+// The core's part of a project builder's start, as project-start.mjs counts it, held to a mark of its own (#2265, point
+// 1; #1909): the owner's word sets it at 20 KB, which the pull requests of that point reach in steps, each setting it at
+// the whole KB next above what it leaves. A raise of it is read by the reviews, as the queue's is. A whole number of KB,
+// spelled exactly so.
+export const PROJECT = { what: "the core's part of a project builder's start", mark: 38 * 1024 };
 // A role's cap, its line in CAPS with AGENTS.md's share where its start counts that file.
 const capOf = (role, agents = true) => CAPS[role] === undefined ? undefined : CAPS[role] + (agents ? AGENTS.mark : 0);
 // What a cap is called in a failure: a role's, or AGENTS.md's share of every role's.
@@ -95,10 +105,10 @@ function startIn(lib, role, agents = false) {
   return [...new Set([...got.start, ...parts, ...(agents ? [AGENTS.file] : [])])];
 }
 
-// What each role reads at its start and the queue come to at a revision of this repository, read from git: { role:
-// bytes }, with the queue under QUEUE.file. Null where the revision is not named as one or git cannot read it, so that
-// the caller fails.
-export function sizesAt(revision) {
+// What each role reads at its start, the queue and a project builder's start come to at a revision of this repository,
+// read from git: { role: bytes }, with the queue under QUEUE.file and the start under PROJECT.what. Null where the
+// revision is not named as one or git cannot read it, so that the caller fails.
+export async function sizesAt(revision) {
   if (!BASE_FORM.test(String(revision ?? ""))) return null;
   const show = f => { try { return gitExec([...SAFE, "show", `${revision}:${f}`], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };
   try { gitExec([...SAFE, "rev-parse", "--verify", "--quiet", `${revision}^{commit}`], { stdio: "ignore" }); } catch { return null; }
@@ -106,20 +116,50 @@ export function sizesAt(revision) {
   const lib = gather(f => show(f)?.toString("utf8") ?? null, list), size = f => { const b = show(f); return b === null ? 0 : bytesOf(b); };
   const sizes = { [QUEUE.file]: size(QUEUE.file) }, agents = show(AGENTS.file) !== null;
   for (const role of Object.values(lib.roles).map(r => r.name)) sizes[role] = (startIn(lib, role, agents) ?? []).reduce((sum, f) => sum + size(f), 0);
+  sizes[PROJECT.what] = await projectAt(show, list);
   return sizes;
+}
+
+// A project builder's start at a revision, counted by that revision's own code: its scripts/project-start.mjs and the
+// scripts that imports, written from git (`show(file)`, a Buffer or null) to a scratch folder and loaded from there, so
+// that a change to the count's own code (the descriptions, what is imported, the hook's line) is measured against what
+// the base's code counted, not against the base read by the head's (#2265, point 1). Where the revision holds no such
+// script, this file's own count reads it. `list(folder)` gives a folder's Markdown files at the revision.
+const IMPORTED = /\b(?:from|import) "(\.{1,2}\/[^"\n]+)"/gu;
+export async function projectAt(show, list) {
+  const text = f => show(f)?.toString("utf8") ?? null;
+  if (show("scripts/project-start.mjs") === null) return projectStart(text, list)?.total ?? 0;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "start-"));
+  try {
+    const seen = new Set(["scripts/project-start.mjs"]), todo = [...seen];
+    while (todo.length) {
+      const file = todo.shift(), body = show(file);
+      if (body === null) continue;
+      fs.mkdirSync(path.join(dir, path.posix.dirname(file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), body);
+      for (const [, to] of body.toString("utf8").matchAll(IMPORTED)) {
+        const next = path.posix.normalize(path.posix.join(path.posix.dirname(file), to));
+        if (next.startsWith("scripts/") && !seen.has(next)) { seen.add(next); todo.push(next); }
+      }
+    }
+    const { projectStart: count } = await import(pathToFileURL(path.join(dir, "scripts", "project-start.mjs")).href);
+    return count(text, list)?.total ?? 0;
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 // The caps the revision `revision` set, { role or QUEUE.file: bytes }, read from its text of this file (capsOf, and
 // the queue's mark as QUEUE spells it), each role's with AGENTS.md's share where that revision set one and holds the
 // file, as startOf counts it; {} where it cannot be read, so no cap reads as lowered.
 const QUEUE_MARK = /^export const QUEUE = \{ file: "QUEUE\.md", mark: ([1-9][0-9]{0,5}) \* 1024 \};\r?$/m;
+const PROJECT_MARK = /^export const PROJECT = \{ what: "[^"\n]*", mark: ([1-9][0-9]{0,5}) \* 1024 \};\r?$/m;
 export function capsAt(revision) {
   if (!BASE_FORM.test(String(revision ?? ""))) return {};
   let text;
   try { text = gitExec([...SAFE, "show", `${revision}:scripts/size.mjs`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return {}; }
   let held = true;
   try { gitExec([...SAFE, "cat-file", "-e", `${revision}:${AGENTS.file}`], { stdio: "ignore" }); } catch { held = false; }
-  const mark = QUEUE_MARK.exec(text), { [AGENTS.file]: set = 0, ...caps } = capsOf(text) ?? {}, share = held ? set : 0;
-  return { ...Object.fromEntries(Object.entries(caps).map(([role, cap]) => [role, cap + share])), ...(mark ? { [QUEUE.file]: Number(mark[1]) * 1024 } : {}) };
+  const mark = QUEUE_MARK.exec(text), project = PROJECT_MARK.exec(text), { [AGENTS.file]: set = 0, ...caps } = capsOf(text) ?? {}, share = held ? set : 0;
+  return { ...Object.fromEntries(Object.entries(caps).map(([role, cap]) => [role, cap + share])), ...(mark ? { [QUEUE.file]: Number(mark[1]) * 1024 } : {}),
+    ...(project ? { [PROJECT.what]: Number(project[1]) * 1024 } : {}) };
 }
 // The roles the core has a file for, at `dir`.
 export const rolesAt = (dir = ".") => Object.values(library(dir, "").roles).map(r => r.name);
@@ -224,9 +264,10 @@ const TRIM = {
   role: "say the rules this pull request changes in fewer words and trim what is said twice; raise the role's cap by one KB only once a fresh session "
     + "has read all the rules for room and found too little, its answer posted in a comment that opens \"Leanness check:\".",
   queue: "take out each finished line, and any note, which belongs in the description of its line's pull request: the file holds what is next and nothing done.",
+  project: "say the rules of the files a project's start imports in fewer words and trim what is said twice, and keep each module's opening sentence to when it is read.",
 };
 
-// What is past its cap, each { what, total, cap, kind }: kind "role" or "queue". `wrong` gathers what cannot be counted.
+// What is past its cap, each { what, total, cap, kind }: kind "role", "queue" or "project", a project builder's start. `wrong` gathers what cannot be counted.
 function measured(roles, wrong) {
   const out = [];
   for (const role of [...new Set([...roles, ...Object.keys(CAPS)])]) {
@@ -238,6 +279,10 @@ function measured(roles, wrong) {
   const queue = sizeOf(QUEUE.file);
   console.log(`the queue (${QUEUE.file}): ${queue} bytes of its mark, ${QUEUE.mark}`);
   out.push({ what: QUEUE.file, total: queue, cap: QUEUE.mark, kind: "queue", said: QUEUE.file });
+  const core = coreFiles(".", ownText), project = core && projectStart(core.read, core.list);
+  if (!project) { wrong.push(own`${PROJECT.what} cannot be counted: a template of setup/template/ or a file it imports is not here. Mend: put back what was moved or taken out, or name it as it now stands`); return out.filter(m => m.total > m.cap); }
+  console.log(`${PROJECT.what} (${project.files.join(", ")}; the skills' list, ${project.skills}; the start hook's line, ${project.hook}): ${project.total} bytes of its mark, ${PROJECT.mark}`);
+  out.push({ what: PROJECT.what, total: project.total, cap: PROJECT.mark, kind: "project", said: PROJECT.what });
   return out.filter(m => m.total > m.cap);
 }
 
@@ -249,9 +294,9 @@ export function judged(over, base = null, caps = {}) {
   const fail = [], task = [];
   for (const m of over) {
     const was = base?.[m.what] ?? 0, by = m.total - m.cap, had = caps[m.what];
-    if (base && had !== undefined && m.cap < had) fail.push(own`${m.said} is ${by} bytes over its ${m.kind === "queue" ? "mark" : "cap"}, which this change lowers from ${had / 1024} KB to ${m.cap / 1024} KB. Mend: set it back to ${had / 1024} * 1024, the base's ${m.kind === "queue" ? "mark" : "cap"}, in scripts/size.mjs, or trim what stands to fit under the lower one in the same pull request`);
-    else if (base && m.total > was) fail.push(own`${m.said} is ${by} bytes over its cap${was > m.cap ? `, ${m.total - was} of them this change's own` : ""}. Mend: ${TRIM[m.kind]}`);
-    else task.push(`${m.said} is ${by} bytes over its cap${base ? ", as it stood before this change, which does not grow it" : ""}`);
+    if (base && had !== undefined && m.cap < had) fail.push(own`${m.said} is ${by} bytes over its ${m.kind === "role" ? "cap" : "mark"}, which this change lowers from ${had / 1024} KB to ${m.cap / 1024} KB. Mend: set it back to ${had / 1024} * 1024, the base's ${m.kind === "role" ? "cap" : "mark"}, in scripts/size.mjs, or trim what stands to fit under the lower one in the same pull request`);
+    else if (base && m.total > was) fail.push(own`${m.said} is ${by} bytes over its ${m.kind === "project" ? "mark" : "cap"}${was > m.cap ? `, ${m.total - was} of them this change's own` : ""}. Mend: ${TRIM[m.kind]}`);
+    else task.push(`${m.said} is ${by} bytes over its ${m.kind === "project" ? "mark" : "cap"}${base ? ", as it stood before this change, which does not grow it" : ""}`);
   }
   return { fail, task };
 }
@@ -271,12 +316,12 @@ export function due({ manifest }) {
   return { title: DUE_TITLE, body: [`Pull requests that each fitted merged together and took the default branch past a cap (\`node scripts/size.mjs\`; core-changes/rules.md, "The size caps keep the rules lean and decide nothing else"). A task to trim, which fails no pull request: say the rules in fewer words and trim what is said twice, the role's cap raised one KB only as that rule says.`, "", ...task.map(t => `- ${t}.`)].join("\n") };
 }
 
-function main([flag, baseFile, commentsFile, rightsFile, headFile]) {
+async function main([flag, baseFile, commentsFile, rightsFile, headFile]) {
   if (flag === "--raise") return raise(baseFile, commentsFile, rightsFile, headFile);
   const roles = rolesAt();
   if (!roles.length || !fs.existsSync(QUEUE.file)) { console.error(own`FAIL: what each role reads at its start cannot be counted: ${roles.length ? QUEUE.file : "roles/"} is not here. Mend: run it from the core's root, where roles/ and ${QUEUE.file} stand, or put back what was moved or taken out`); return 1; }
   if (flag !== undefined && flag !== "--base") { console.error(own`FAIL: ${flag} is no option of this check. Mend: run node scripts/size.mjs, with --base <the pull request's base> on a pull request, or --raise <base> <comments> [<rights> [<head>]]`); return 1; }
-  const base = flag === "--base" ? sizesAt(baseFile) : null;
+  const base = flag === "--base" ? await sizesAt(baseFile) : null;
   if (flag === "--base" && base === null) { console.error(own`FAIL: git cannot read the base ${baseFile ?? "(none named)"}. Mend: name a revision git holds here (the workflow fetches the merge commit's parents: HEAD^1)`); return 1; }
   const wrong = [], { fail, task } = judged(measured(roles, wrong), base, base ? capsAt(baseFile) : {});
   // (each role's and file's name in a line as text alone, a pull request's to choose; #1348)
@@ -285,4 +330,4 @@ function main([flag, baseFile, commentsFile, rightsFile, headFile]) {
   return wrong.length || fail.length ? 1 : 0;
 }
 
-if (guard(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (guard(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

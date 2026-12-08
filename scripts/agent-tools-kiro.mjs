@@ -1,13 +1,13 @@
 // What Kiro configures (#407): each hook in a JSON file directly under `.kiro/hooks`, and its tool servers in
 // `.kiro/settings/mcp.json`, each named with "Kiro" first.
-import { addHook, addServers, SERVERS, NO_COMMAND, flagShape } from "./agent-tools-read.mjs";
+import { addHook, addServers, SERVERS, NO_COMMAND, flagShape, given, object } from "./agent-tools-read.mjs";
 import { own } from "./own-mend.mjs";
 
 // What Kiro configures in the project (tools/kiro.md; kiro.dev, its pages on hooks and on tool servers, read on 16
 // November 2026): each JSON file directly under .kiro/hooks, { "version", "hooks": [ { "name", "trigger", "matcher",
 // "action": { "type", "command" }, "timeout", "confirm" } ] }, a command hook named by its trigger, matcher and command,
 // as "Kiro Stop: <command>"; and the tool servers of .kiro/settings/mcp.json's "mcpServers", as "Kiro <name>".
-export function readKiro(state, json, files) {
+export function readKiro(state, { json, files }) {
   for (const name of files(".kiro/hooks").filter(n => n.endsWith(".json")).sort()) {
     const file = `.kiro/hooks/${name}`, hooks = json(file)?.hooks;
     // (and a "hooks" that is no list is refused as the wrong shape, as the readers of Claude Code's files refuse theirs)
@@ -26,7 +26,6 @@ export function readKiro(state, json, files) {
 // as the wrong shape with its own value, never passed over; an action of any other type, or none, runs no command the
 // kit's form can be read in, weighed as such (NO_COMMAND).
 function commandsOf(state, file, hook, runs) {
-  const given = v => v !== undefined && v !== null, object = v => v && typeof v === "object" && !Array.isArray(v);
   const named = `the hook ${JSON.stringify(String(hook?.name))}`, wrong = (what, form, value) => flagShape(state, file, `the "${what}" of ${named}`, form, value, "write it as one, as Kiro reads it");
   const confirm = object(hook?.confirm) ? hook.confirm : {}, options = Array.isArray(confirm.options) ? confirm.options : [];
   if (given(hook?.confirm) && !object(hook.confirm)) wrong("confirm", "a JSON object", hook.confirm);
