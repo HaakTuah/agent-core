@@ -2086,7 +2086,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git checkout -q main && git push", "git switch main; git push origin HEAD", "GIT_DIR=../o/.git git push origin HEAD", "export GIT_WORK_TREE=..; git push",
     "git config push.default matching && git push", "git -c alias.p='push origin main' push origin HEAD", "git branch -m main && git push", "git branch -M main; git push origin HEAD",
     "git stash branch main && git push", "git push origin --al", "git push --bra origin claude/x", "git push --mir origin", "git push origin claude/x --pru",
-    "git branch --mov main && git push", "git branch --mo main; git push origin HEAD",
+    "git branch --mov main && git push", "git branch --mo main; git push origin HEAD", "git branch -mv main && git push origin",
     "git pu\\sh origin main", "git p''ush origin main", "git 'send-pack' origin main", "git send-\"pack\" origin main"].filter(c => guardedPushOf(c, repo) === null);
   ok(passed.length === 0, "a push that may write or delete a guarded branch, in any spelling, or whose target the hook cannot tell, is refused", passed.join(" | "));
   ok(/no session pushes to either \(floor rule 12; .*git push -u origin <branch>/u.test(guardedPushOf("git push origin main", repo) ?? ""), "the refusal says the rule and the mend");
@@ -2100,6 +2100,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   g("config", "remote.origin.push", "HEAD:refs/heads/main");
   const mapped = ["git push", "git push origin claude/x", "git push origin HEAD"].filter(c => guardedPushOf(c, repo) === null);
   ok(mapped.length === 0 && guardedPushOf("git push origin HEAD:claude/x", repo) === null, "where git's settings map a push, one without its target named is refused, and one that names it goes", mapped.join(" | "));
+  g("config", "--unset", "remote.origin.push");
+  fs.mkdirSync(path.join(repo, ".git", "remotes"), { recursive: true });
+  fs.writeFileSync(path.join(repo, ".git", "remotes", "origin"), "URL: ../o\nPush: HEAD:refs/heads/main\n");
+  const filed = ["git push origin --porcelain", "git push origin claude/x"].filter(c => guardedPushOf(c, repo) === null);
+  ok(filed.length === 0 && guardedPushOf("git push origin HEAD:claude/x", repo) === null, "a remote read from a file of git's folder, which may map a push, counts as settings that do", filed.join(" | "));
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.

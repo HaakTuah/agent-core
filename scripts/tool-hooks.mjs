@@ -1122,7 +1122,10 @@ function pushSetup(at) {
   const set = git(["config", "--get-regexp", "^(remote\\..*\\.(push|mirror)|push\\.default|remote\\.pushdefault|branch\\..*\\.(merge|pushremote))$"]);
   if (set.status !== 0 && set.status !== 1) return { branch: null, maps: true };
   const lines = set.stdout.split("\n").filter(Boolean).map(l => l.split(/\s+/u));
-  const maps = lines.some(([key, value]) => /^remote\..*\.(?:push|mirror)$/iu.test(key) || (/^push\.default$/iu.test(key) && !/^(?:simple|current)$/iu.test(value ?? "")));
+  // (a remote git reads from a file of its folder's `remotes` or `branches`, outside its settings, may map a push too)
+  const dir = git(["rev-parse", "--git-common-dir"]), base = path.resolve(at, dir.stdout.trim());
+  const filed = dir.status !== 0 || ["remotes", "branches"].some(d => { try { return fs.readdirSync(path.join(base, d)).length > 0; } catch (e) { return e.code !== "ENOENT"; } });
+  const maps = filed || lines.some(([key, value]) => /^remote\..*\.(?:push|mirror)$/iu.test(key) || (/^push\.default$/iu.test(key) && !/^(?:simple|current)$/iu.test(value ?? "")));
   // (the branch at hand tracking a guarded one leaves untold where a push of it by `HEAD`, or by no name, goes)
   const tracks = branch !== null && lines.some(([key, value]) => key.toLowerCase() === `branch.${branch.toLowerCase()}.merge` && guardedRef(value ?? ""));
   return { branch: tracks ? null : branch, maps };
@@ -1146,13 +1149,12 @@ export function guardedPushOf(text, at) {
 }
 // (a step anywhere in the command that may change the folder, git's settings or its variables leaves an unnamed push's
 // branch and settings untold, `moved`; one that may change the branch at hand, the branch alone, `switched`: a
-// `git branch` that renames, by `-m`, `-M` or any start of `--move`, a `git stash branch`, or any other of BRANCH_SET)
+// `git branch` that renames or copies (branchMoves), a `git stash branch`, or any other of BRANCH_SET)
 function pushStepsOf(cmds) {
   const steps = cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
   const has = (s, re) => s.words.some(w => re.test(w.lit ?? ""));
   const moved = steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub) || s.words.some(w => /^GIT_/iu.test(w.lit ?? "") && w.lit !== "GIT_TERMINAL_PROMPT=0"));
-  const moves = s => s.words.some(w => /^-[^-]*[mM]$/u.test(w.lit ?? "") || (/^--/u.test(w.lit ?? "") && startsOne(["move"], w.lit)));
-  const switched = steps.some(s => s.sub === "branch" ? moves(s) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
+  const switched = steps.some(s => s.sub === "branch" ? s.words.some(w => branchMoves(w.lit ?? "")) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
   return { moved, switched };
 }
 // (what makes a push's target unsure or guarded, said as the refusal says it; null where every target is a branch of
