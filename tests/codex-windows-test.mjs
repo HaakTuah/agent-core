@@ -1,9 +1,10 @@
 // Tests of the commands Codex runs on Windows in place of the starter kit's Codex hooks (#2277, part 1): each hook's
 // "commandWindows" in setup/template/codex-hooks.json.tmpl, which needs no bash to start, only Node, and runs the same
-// script with the same word, main's copy read from git. On Windows each runs through PowerShell and through cmd, since
-// Codex's documentation names no shell for it; elsewhere through sh, the same text. Codex itself runs on no runner here,
+// script with the same word, main's copy read from git. On Windows each runs through cmd, Windows PowerShell and
+// PowerShell 7, since Codex's documentation names no shell for it, with files named node and bash in the project that
+// must not run; elsewhere its node program runs alone, cmd.exe being Windows' own. Codex itself runs on no runner here,
 // so whether it calls them is the owner's test (#2277, part 2). Where a hook cannot run (main's copy not fetched, no Git
-// Bash beside git), it stops nothing, and the start alone says so, once. The agent-tools check reads each as the kit's
+// Bash beside git, started in Windows' own folder outside a repository), it stops nothing, and the start alone says so, once. The agent-tools check reads each as the kit's
 // form (scripts/hook-source.mjs) and no changed one, and the git started is the one on the path. Node's
 // own modules and git.
 //
@@ -26,12 +27,12 @@ const scriptOf = c => /refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+)/u.ex
 const wordOf = c => /(?:work-saved|tool-hooks\.mjs") (\w+)'$/u.exec(c)?.[1] ?? /'(\w+)'\],\{stdio/u.exec(c)?.[1];
 ok(all.length === 5 && all.every(h => typeof h.commandWindows === "string" && scriptOf(h.commandWindows) === scriptOf(h.command) && wordOf(h.commandWindows) === wordOf(h.command) && wordOf(h.command)),
   "each of the five Codex hooks has a Windows command running main's copy of its command's script, with its word", all.map(h => `${scriptOf(h.command)} ${wordOf(h.command)} / ${scriptOf(h.commandWindows)} ${wordOf(h.commandWindows)}`).join(", "));
-// (Node, given one double-quoted program, inside which neither shell reads a mark: no quote, $, backtick, %, ! or
-// backslash; and no bash; then the words that have Windows PowerShell hand node's exit code on, not 1, and that cmd
-// hands to node as words it reads none of)
-const inner = c => /^node -e "([^"]*)" ; exit \$LASTEXITCODE$/u.exec(c)?.[1];
-ok(all.every(h => { const js = inner(h.commandWindows); return js && /^[\x20-\x7e]*$/u.test(js) && !/[$`%!\\]/u.test(js) && !/\bbash -c\b/u.test(js); }),
-  "each Windows command is node -e and one double-quoted program, with no mark either shell reads inside it", all.map(h => h.commandWindows.slice(0, 40)).join(" | "));
+// (Windows' cmd.exe by its full path, which starts Node with one program in which no shell reads a mark: no space,
+// quote, $, backtick, %, !, &, |, <, >, ^ or backslash; and no bash; then the words that have PowerShell hand node's
+// exit code on, not 1, and that cmd hands to node as words it reads none of)
+const inner = c => /^C:\\Windows\\System32\\cmd\.exe \/d \/s \/c "set NoDefaultCurrentDirectoryInExePath=1&&node -e ([^"]*)" ; exit \$LASTEXITCODE$/u.exec(c)?.[1];
+ok(all.every(h => { const js = inner(h.commandWindows); return js && /^[\x20-\x7e]*$/u.test(h.commandWindows) && !/[\s"$`%!&|<>^\\]/u.test(js) && !/\bbash\b(?!'\))/u.test(js); }),
+  "each Windows command is cmd.exe by its path starting node -e and one program, with no mark any shell reads inside it", all.map(h => h.commandWindows.slice(0, 40)).join(" | "));
 ok(all.every(h => atCopy(h.commandWindows, "vendor/core/").includes(`main:vendor/core/scripts/${scriptOf(h.command)}'`)),
   "a copy of the core at another path is read there by the Windows commands too");
 // (the agent-tools check reads each as the kit's form, fetching main's copy, at either path; and no other text)
@@ -39,24 +40,41 @@ ok(all.every(h => fetchedBy(h.commandWindows) === `core/scripts/${scriptOf(h.com
   "the agent-tools check reads each Windows command as the kit's form, which runs main's copy", all.map(h => fetchedBy(h.commandWindows)).join(", "));
 const changed = [
   [edit, "cwd:p.dirname(process.execPath)", "cwd:r"], [edit, "process.execPath,[", "'node',["], [edit, "main:core/", "main:./core/"],
-  [edit, "{stdio:'inherit'", "{shell:true,stdio:'inherit'"], [start, "console.log('Not run:", "console.log(r+'Not run:"],
-  [start, "('Not run:", "(require('child_process').execSync('x'),'Not run:"], [start, "Not run: the", "Not run: ”; x; “the"],
+  [edit, "{stdio:'inherit'", "{shell:true,stdio:'inherit'"], [start, "console.log('Not_run:", "console.log(r+'Not_run:"],
+  [start, "('Not_run:", "(require('child_process').execSync('x'),'Not_run:"], [start, "Not_run:_the", "Not_run: the"], [start, "Not_run:_the", "Not_run:”;x;“the"],
+  [edit, "C:\\Windows\\System32\\cmd.exe", "cmd.exe"], [edit, "set NoDefaultCurrentDirectoryInExePath=1&&", ""],
   [stop, "[p.dirname(h),process.env.PATH]", "[process.env.PATH,p.dirname(h)]"],
-].map(([h, from, to]) => h.commandWindows.replace(from, to));
+// (each change made at every place its text stands, one at a time, so each line the start prints is read; one whose
+// text stands nowhere is the command unchanged, which fails)
+].flatMap(([h, from, to]) => {
+  const parts = h.commandWindows.split(from);
+  return parts.length < 2 ? [h.commandWindows] : parts.slice(1).map((_, i) => parts.slice(0, i + 1).join(from) + to + parts.slice(i + 1).join(from));
+});
 ok(changed.every(c => fetchedBy(c) === null) && fetchedBy(`${edit.commandWindows} & x`) === null,
-  "and none changed: git started from another folder, another program, another spelling of the path, a shell, a line that runs or reads, the Git Bash put last on the path", changed.map(fetchedBy).join(", "));
+  "and none changed: git started from another folder, another program, another spelling of the path, a shell, each line the start prints changed to run or read or hold a space, cmd.exe by another name or without its variable, the Git Bash put last on the path", changed.map(fetchedBy).join(", "));
 
 // ---- run ----
 const tmp = scratchDir("codex-windows-test-");
 const home = path.join(tmp, "home"), marks = path.join(tmp, "marks");
 fs.mkdirSync(home); fs.mkdirSync(marks);
-const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR|EXEC_PATH)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR|TMPDIR|TEMP|TMP)$/i.test(name)));
+// (NoDefaultCurrentDirectoryInExePath left out too: the runner that starts the suites sets it, and each command must set it itself)
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR|EXEC_PATH)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR|TMPDIR|TEMP|TMP|NoDefaultCurrentDirectoryInExePath)$/i.test(name)));
 const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: marks, TEMP: marks, TMP: marks };
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-// (the shells: Windows' two, each handed the command as a line; elsewhere sh)
+// (the shells: Windows' three, each handed the command as a line; elsewhere none, node given the program alone; PowerShell 7 by its
+// full path, since a case hands the hook a path without it)
+const pwsh = process.platform === "win32" ? execFileSync("where.exe", ["pwsh"], { encoding: "utf8" }).split(/\r?\n/)[0].trim() : "";
 const SHELLS = process.platform === "win32"
-  ? { PowerShell: c => ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", c], {}], cmd: c => [c, [], { shell: true }] }
-  : { sh: c => [c, [], { shell: true }] };
+  ? { cmd: c => [c, [], { shell: true }], PowerShell: c => ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", c], {}], pwsh: c => [pwsh, ["-NoProfile", "-NonInteractive", "-Command", c], {}] }
+  : { node: c => [process.execPath, ["-e", inner(c)], {}] };
+// (on Windows, a stand-in named node, leaving a mark where it runs)
+const OWN = process.platform === "win32" ? ["node.cmd"] : [];
+const ran = name => path.join(tmp, `ran-${name}`);
+// (and stand-ins named git and bash, node itself, which a script required at its start marks where it runs under those
+// names; each hook's run is handed that script)
+const EXE = process.platform === "win32" ? ["git.exe", "bash.exe"] : [];
+const markJs = path.join(tmp, "mark.cjs"), viaMark = { NODE_OPTIONS: `--require "${markJs.replaceAll("\\", "/")}"` };
+fs.writeFileSync(markJs, `const n = require("path").basename(process.execPath).toLowerCase(); if (${JSON.stringify(EXE)}.includes(n)) require("fs").writeFileSync(${JSON.stringify(path.join(tmp, "ran-"))} + n, "ran");\n`);
 
 // (a path that holds Node and git and no bash: on Windows, node's folder, Git for Windows' cmd folder and Windows' own two,
 // where no Git Bash stands; elsewhere a folder of links to the two)
@@ -97,13 +115,19 @@ const both = x => `${x.status} ${x.stdout}${x.stderr}`;
 
 for (const [shell, line] of Object.entries(SHELLS)) {
   const dir = project(shell.toLowerCase());
-  const run = (h, input, { cwd = dir, more = {} } = {}) => { const [file, args, o] = line(h.commandWindows); return spawnSync(file, args, { ...o, cwd, input: JSON.stringify(input), encoding: "utf8", timeout: 120_000, env: { ...(more.PATH ? Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== "PATH")) : env), ...more } }); };
+  const run = (h, input, { cwd = dir, more = {} } = {}) => {
+    const [file, args, o] = line(h.commandWindows);
+    for (const name of EXE) fs.copyFileSync(process.execPath, path.join(dir, name));
+    try { return spawnSync(file, args, { ...o, cwd, input: JSON.stringify(input), encoding: "utf8", timeout: 120_000, env: { ...(more.PATH ? Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== "PATH")) : env), ...viaMark, ...more } }); }
+    finally { for (const name of EXE) fs.rmSync(path.join(dir, name), { force: true }); }
+  };
   const id = `s-${shell}`;
   const editOf = (f, more = {}) => run(edit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(f) }, { more });
   // (the working tree's copies pass all and say they ran: main's copy refusing, and nothing said, show the hook ran main's)
   fs.writeFileSync(path.join(dir, "core", "scripts", "tool-hooks.mjs"), "console.error('TREE-RAN');\n");
   fs.writeFileSync(path.join(dir, "core", "scripts", "work-saved.sh"), "echo TREE-RAN >&2\n");
 
+  for (const name of OWN) fs.writeFileSync(path.join(dir, name), `@echo ran>"${ran(name)}"\r\n`);
   const before = folders();
   let r = editOf("app.js");
   ok(r.status === 0 && !r.stderr, `${shell}: an edit of a file no rule protects goes through`, both(r));
@@ -130,7 +154,7 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   const planted = path.join(dir, process.platform === "win32" ? "git.exe" : "git");
   fs.copyFileSync(process.execPath, planted);
   r = run(start, { hook_event_name: "SessionStart" });
-  fs.rmSync(planted);
+  fs.rmSync(planted, { force: true });
   ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: the git started is the one on the path`, both(r));
   r = run(savedStop, { hook_event_name: "Stop", stop_hook_active: false });
   ok(r.status === 2 && /not committed/.test(r.stderr), `${shell}: the work-saved hook's stop keeps the reply going once while work is not committed`, both(r));
@@ -168,6 +192,29 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   ok(r.status === 0 && /^Not run: the hooks of the core run only their copies merged into main, and refs\/remotes\/origin\/main has none.*Mend: fetch main/u.test(r.stdout), `${shell}: with main not fetched, the start says in a line that the hooks do not run, with its mend, and stops nothing`, both(r));
   const rest = [edit, commit, savedStop, stop].map(h => run(h, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(".github/x.yml"), stop_hook_active: false }));
   ok(rest.every(x => x.status === 0 && !x.stdout && !x.stderr), `${shell}: and every other hook lets its call through, saying nothing again, the working tree's copy never run`, rest.map(both).join(" / "));
+
+  // (outside a repository, in Windows' own folder, as cmd.exe starts where a project is on a network path: the start says
+  // so, once, with its mend; elsewhere a folder outside any repository stands for it)
+  const away = process.platform === "win32" ? process.env.SystemRoot : home;
+  r = run(start, { hook_event_name: "SessionStart" }, { cwd: away, more: process.platform === "win32" ? {} : { SystemRoot: home } });
+  ok(r.status === 0 && /^Not run: the hooks started in the Windows folder.*Mend: open the project through a drive letter/u.test(r.stdout), `${shell}: in the Windows folder, outside a repository, the start says in a line that the hooks do not run, with its mend`, both(r));
+  r = run(edit, { session_id: id, cwd: away, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(".github/x.yml") }, { cwd: away, more: process.platform === "win32" ? {} : { SystemRoot: home } });
+  ok(r.status === 0 && !r.stdout && !r.stderr, `${shell}: and every other hook there lets its call through, saying nothing`, both(r));
+
+  if (OWN.length) {
+    ok(OWN.every(name => !fs.existsSync(ran(name))), `${shell}: each hook started the node it means to`, OWN.filter(name => fs.existsSync(ran(name))).join(", "));
+    r = run({ commandWindows: edit.commandWindows.replace("set NoDefaultCurrentDirectoryInExePath=1&&", "") }, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(".github/x.yml") });
+    ok(OWN.every(name => fs.existsSync(ran(name))), `${shell}: and the same command without its variable starts the stand-in: the check above bites`, both(r));
+    for (const name of OWN) fs.rmSync(ran(name), { force: true });
+    ok(EXE.every(name => !fs.existsSync(ran(name))), `${shell}: and the git and bash that node starts for a hook's script are the ones it means to too`, EXE.filter(name => fs.existsSync(ran(name))).join(", "));
+    for (const name of EXE) fs.copyFileSync(process.execPath, path.join(dir, name));
+    const marked = EXE.map(name => { spawnSync(path.join(dir, name), ["-e", "0"], { cwd: home, env: { ...env, ...viaMark } }); return fs.existsSync(ran(name)); });
+    for (const name of EXE) fs.rmSync(ran(name), { force: true });
+    ok(marked.every(Boolean), `${shell}: and those stand-ins leave their mark where they run: the check above bites`, String(marked));
+    const started = EXE.map(name => spawnSync(process.execPath, ["-e", `process.stdout.write(String(require("child_process").spawnSync(${JSON.stringify(name.replace(".exe", ""))}, ["-e", "process.stdout.write('STANDIN')"], { cwd: process.argv[1], encoding: "utf8" }).stdout === "STANDIN"))`, dir], { cwd: home, env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" }, encoding: "utf8" }).stdout === "true");
+    ok(started.every(s => !s), `${shell}: and node, with the variable the command sets, asked for git or bash by name from the project's folder, starts neither stand-in`, String(started));
+    for (const name of EXE) fs.rmSync(path.join(dir, name), { force: true });
+  }
 }
 
 done("the Codex hooks' Windows commands");
