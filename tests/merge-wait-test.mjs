@@ -7,9 +7,9 @@
 //
 //   node tests/merge-wait-test.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { checksSpan, dueIssue, heldBy, line, markOf, measure, medianOf, p90Of, split, TITLE } from "../scripts/merge-wait.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { MERGE_WAIT } from "../scripts/shape-config.mjs";
 
 let failed = 0, count = 0;
@@ -96,7 +96,7 @@ ok(checksSpan("o/n", sha("e"), () => JSON.stringify({ check_runs: "none" })) ===
 
 // The mark: the shape check's config's "merge-wait", else MERGE_WAIT.
 const project = mark => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "merge-wait-"));
+  const root = scratchDir("merge-wait-");
   if (mark !== undefined) {
     fs.mkdirSync(path.join(root, ".github"));
     fs.writeFileSync(path.join(root, ".github/shape.json"), JSON.stringify({ baseline: ".github/shape-baseline.json", code: ["scripts"], "merge-wait": mark }));
