@@ -118,7 +118,7 @@ export function placeOf(name, facts) {
   if (name === "game-design.md") return facts.game ? { take: true, why: "a game's row in the manifest" } : { take: false, why: "the project is no game: its manifest holds no game's row" };
   if (name === "repositories.md" && facts.oneRepository !== null) return facts.oneRepository ? { take: false, why: "one repository, which no library carries the core into" } : { take: true, why: "its \"Core:\" line names a library or a path other than core/" };
   if (name === "screens.md" && facts.screen) return { take: true, why: "the project holds a file a screen is made of" };
-  if (name in TOOL_FOLDERS && facts.tools) return facts.tools.has(name) ? { take: true, why: "a file of the tool's own folder" } : { take: false, why: "the project holds no file of the tool's own folder" };
+  if (name in TOOL_FOLDERS && facts.tools) return facts.tools.has(name) ? { take: true, why: "a file of the tool's own folder" } : { take: false, why: `the project holds no file of ${name.replace(/\.md$/u, "")}'s own, in ${TOOL_FOLDERS[name][0]}` };
   if (name === "teams.md" && Number.isInteger(facts.writers)) return facts.writers > 1 ? { take: true, why: "the host lets more than one person write" } : { take: false, why: "the host lets one person write" };
   return { take: true, choice: true };
 }
