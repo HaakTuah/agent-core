@@ -1,0 +1,42 @@
+From bb9794b322bbf44bc8210629107e103cac13a14d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 09:27:51 +0000
+Subject: [PATCH] cited.mjs takes reading.mjs's textOf rather than a copy of
+ its own (review of 098d9146)
+
+The code review found the new textOf a second copy of the one reading.mjs
+exports, which cited.mjs already imports from: one fact, one place.
+
+Next: the description brought up to the review's round, then the reviews again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ scripts/cited.mjs | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+
+diff --git a/scripts/cited.mjs b/scripts/cited.mjs
+index 6f60b2b2..cf1f3ea3 100644
+--- a/scripts/cited.mjs
++++ b/scripts/cited.mjs
+@@ -13,7 +13,7 @@
+ //   node scripts/cited.mjs --repo owner/name --month YYYY-MM   the lines the state report carries, for that month
+ import path from "node:path";
+ import { ghApi, pagesOf } from "./labels.mjs";
+-import { library, reading } from "./reading.mjs";
++import { library, reading, textOf } from "./reading.mjs";
+ import { ROOT, rules } from "./rules.mjs";
+ import { codexs } from "./review-codex.mjs";
+ import { WRITERS } from "./review-writers.mjs";
+@@ -104,8 +104,6 @@ export function mergedIn(repo, from, to, gh = ghApi) {
+ // The month after a month ("2026-12" gives "2027-01").
+ export const after = month => { const [y, m] = month.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
+ 
+-// A field of GitHub's answer as text: one of another type (a list, an object, a number) is none.
+-const textOf = x => (typeof x === "string" ? x : "");
+ 
+ // What is read for `month` ("YYYY-MM"): [{ role, text }], with how many descriptions and comments were read.
+ export function texts(repo, month, gh = ghApi) {
+-- 
+2.43.0
+
