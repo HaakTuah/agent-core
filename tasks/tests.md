@@ -110,34 +110,33 @@ reads is the *shape check*'s config.
 
 - **The slow suites run once per batch, wherever they run** (#733). By default a pull request's run holds the suites its
   change reaches on one platform, and the platform suites (those on any other platform) and the suites its builders move
-  there for their time, each named under "slow" in the shape check's config (#2216), run at the default branch's newest
-  commit, where it moved since their last run, as often as their cost allows: once an hour on the host's free runners,
-  once a night where minutes are billed or the runner is a machine of the owner's, and only before a release where the
-  tests run on a computer alone; in full before each release in every case. The one condition that changes it: where
-  every merge goes live (the *users get* slot, `merges` where no row says), each merge is a release, so the slow suites
-  run before each merge, on its pull request. Where the tests run and who pays is read, never asked:
-  `core/scripts/runners.mjs --repo <owner>/<name>` prints both and the schedule, and the manifest's rows *test runners*
-  and *billed minutes* only override them; so is the one platform, the one a job that starts a suite on a pull request
-  runs on, Linux where one does, else the one most do, which the row *test platform* only overrides. The trigger is a
-  workflow that runs the tests on a pull request: whoever writes or changes it moves the platform suites, and any it
-  moves for their time, to that schedule. In the core, the Linux suites run after every merge and the Windows suites
-  once an hour, with the tests that reach the network on both (`.github/workflows/tests.yml`); a builder whose change
-  needs the Windows suites before its merge starts that workflow by hand naming in its input `only` the parts and system
-  its change reaches, and a run in full only where its change reaches every part, a run so narrowed never read as a full
-  one (#954). It does not mean a public repository takes a runner on a machine of the owner's, where a stranger's pull
-  request would run its code (the script prints the advice: forks kept off that job at once, and one issue filed for the
-  owner, labelled `needs-owner`), nor that a suite runs less than once before each release, nor that a project changes
-  its workflow for this before its builders take it up. Reason: a full run on the default branch after every merge holds
-  most of the host's jobs at once and leaves the pull requests waiting, and a slow suite run once per change costs most
-  where it is paid for, in money or in a machine's hours; in the core Windows took 69% of the pull requests'
+  there for their time (which the sync reads where the shape check's config names them under "slow", #2216), run at the
+  default branch's newest commit, where it moved since their last run, as often as their cost allows: once an hour on
+  the host's free runners, once a night where minutes are billed or the runner is a machine of the owner's, and only
+  before a release where the tests run on a computer alone; in full before each release in every case. The one condition
+  that changes it: where every merge goes live (the *users get* slot, `merges` where no row says), each merge is a
+  release, so the slow suites run before each merge, on its pull request. Where the tests run and who pays is read,
+  never asked: `core/scripts/runners.mjs --repo <owner>/<name>` prints both and the schedule, and the manifest's rows
+  *test runners* and *billed minutes* only override them; so is the one platform, the one a job that starts a suite on a
+  pull request runs on, Linux where one does, else the one most do, which the row *test platform* only overrides. The
+  trigger is a workflow that runs the tests on a pull request: whoever writes or changes it moves the platform suites,
+  and any it moves for their time, to that schedule. In the core, the Linux suites run after every merge and the Windows
+  suites once an hour, with the tests that reach the network on both (`.github/workflows/tests.yml`); a builder whose
+  change needs the Windows suites before its merge starts that workflow by hand naming in its input `only` the parts and
+  system its change reaches, and a run in full only where its change reaches every part, a run so narrowed never read as
+  a full one (#954). It does not mean a public repository takes a runner on a machine of the owner's, where a stranger's
+  pull request would run its code (the script prints the advice: forks kept off that job at once, and one issue filed
+  for the owner, labelled `needs-owner`), nor that a suite runs less than once before each release, nor that a project
+  changes its workflow for this before its builders take it up. Reason: a full run on the default branch after every
+  merge holds most of the host's jobs at once and leaves the pull requests waiting, and a slow suite run once per change
+  costs most where it is paid for, in money or in a machine's hours; in the core Windows took 69% of the pull requests'
   job-minutes, where about three of its bugs were found by Windows alone, and five runs started by hand in full, each
   change needing one Windows part, took 38% of the runner minutes over 76 minutes. Held by `tests/runners-test.mjs`, for
   what is read; in a project, by the same step as "No test run on a draft" (`scripts/step-checks-batch.mjs`,
-  `tests/steps-batch-test.mjs`), which reports each job on a pull request that runs
-  such a suite where users get a release, the rest left to the session that syncs; and in the core by its workflow's
-  schedule and matrix, which the workflows test reads, and by `scripts/release.mjs` (`fullRun`), which reads no narrowed
-  run as full; the parts a builder names, by none: read from the tests a change reaches, most changes would reach every
-  part.
+  `tests/steps-batch-test.mjs`), which reports each job on a pull request that runs such a suite where users get a
+  release, the rest left to the session that syncs; and in the core by its workflow's schedule and matrix, which the
+  workflows test reads, and by `scripts/release.mjs` (`fullRun`), which reads no narrowed run as full; the parts a
+  builder names, by none: read from the tests a change reaches, most changes would reach every part.
 
 - **A test that reaches the network runs once per batch** (#733). By default a test is self-contained: what it fetches
   comes from a copy the test makes on the machine (a package file, a feed in a folder, a repository read by its path).

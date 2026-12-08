@@ -1,10 +1,11 @@
 // Tests the part of the step "the project's tests at the pace of a release" that reads which suites a project's pull
 // requests run (scripts/step-checks-batch.mjs; tasks/tests.md, "The slow suites run once per batch, wherever they run";
 // #2216): where every merge goes live nothing is reported; where users get a release, each job on a pull request that
-// runs a suite on a platform but the project's one, or a suite the shape check's config names "slow", is named; a job
-// whose condition or suite step names the event, or whose runner an expression gives, is left to the session; the row
-// *test platform* overrides the one platform read; and a long line is read within 5 s (rule 5, SECURITY.md). On a
-// project held in memory, its workflows read by the core's YAML reader.
+// runs a suite on a platform but the project's one, or a suite the shape check's config names "slow", is named, the
+// slow one wherever its job runs; a job whose condition does more than skip a draft, or whose suite step has one, is
+// left to the session, and one whose runner is the owner's or an expression gives counts for no platform; the row *test platform* overrides the one
+// platform read; and a long line is read within 5 s (rule 5, SECURITY.md). On a project held in memory, its workflows
+// read by the core's YAML reader.
 //
 //   node tests/steps-batch-test.mjs
 import { parseYaml } from "../scripts/parse-yaml.mjs";
@@ -52,8 +53,25 @@ ok(batchOffPullRequests(project({ "ci.yml": flow(job("e2e", "ubuntu-latest", "e2
 
 const left = flow(job("win", "windows-latest", "unit", { cond: "github.event_name != 'pull_request' && !github.event.pull_request.draft" })
   + job("mac", "macos-14", "unit", { stepIf: "github.event_name == 'push'" }) + job("os", "${{ vars.RUNNER }}", "unit") + job("unit", "ubuntu-latest", "unit"));
-ok(batchOffPullRequests(project({ "ci.yml": left })) === null, "a job whose condition or suite step names the event, or whose runner a variable gives, is left to the session");
+ok(batchOffPullRequests(project({ "ci.yml": left })) === null, "a job whose condition or suite step names the event is left to the session, and one whose runner a variable gives counts for no platform");
+const gated = flow(job("main", "windows-latest", "unit", { cond: "github.ref == 'refs/heads/main'" })
+  + job("nopr", "windows-latest", "unit", { cond: "!github.event.pull_request" })
+  + job("label", "windows-latest", "unit", { cond: "contains(github.event.pull_request.labels.*.name, 'windows')" })
+  + job("step", "windows-latest", "unit", { stepIf: "runner.os == 'Linux'" }) + job("unit", "ubuntu-latest", "unit"));
+ok(batchOffPullRequests(project({ "ci.yml": gated })) === null, "a job or suite step with a condition other than the skip of a draft is left to the session");
+said = batchOffPullRequests(project({ "ci.yml": flow(job("unit", "ubuntu-latest", "unit") + job("win", "windows-latest", "unit", { cond: "!github.event.pull_request.draft && !cancelled()" })
+  + "  bare:\n    runs-on: macos-14\n    steps:\n      - run: node core/scripts/shape.mjs checks/shape.json --suite a -- x && node core/scripts/shape.mjs checks/shape.json --suite e2e -- y\n      - run: node core/scripts/shape.mjs checks/shape.json --suite e2e -- y\n") }, { slow: ["e2e"] }));
+ok(/its job `win` \(on windows\)/u.test(said ?? "") && /its job `bare` \(on macos; the slow `e2e`\)/u.test(said),
+  "a job that only skips a draft, or has no condition, is read, each --suite of a line and each slow suite once", said);
 ok(batchOffPullRequests(project({ "ci.yml": flow(job("e2e", "ubuntu-latest", "$SUITE")) }, { slow: ["$SUITE"] })) === null, "a suite a variable names is not read as slow");
+said = batchOffPullRequests(project({ "ci.yml": flow(job("unit", "ubuntu-latest", "unit") + job("own", "[self-hosted, linux]", "e2e") + job("var", "${{ vars.RUNNER }}", "e2e")) }, { slow: ["e2e"] }));
+ok(/its job `own` \(the slow `e2e`\)/u.test(said ?? "") && /its job `var` \(the slow `e2e`\)/u.test(said) && !/its job `unit`/u.test(said),
+  "a slow suite is named on a runner of the owner's own and on one a variable gives", said);
+said = batchOffPullRequests(project({ "ci.yml": flow(job("mac", "macos-14", "unit") + job("own1", "[self-hosted, windows]", "e2e") + job("own2", "[self-hosted, windows]", "e2e")) }, { slow: ["e2e"] }));
+ok(/one platform, macos/u.test(said ?? "") && /its job `own1` \(the slow `e2e`\)/u.test(said) && !/its job `mac`/u.test(said),
+  "a job on a runner of the owner's own counts for no platform", said);
+said = batchOffPullRequests(project({ "ci.yml": flow(job("own", "[self-hosted]", "e2e")) }, { slow: ["e2e"] }));
+ok(/its job `own` \(the slow `e2e`\)/u.test(said ?? "") && /on its one platform \(/u.test(said), "with no platform read, the slow suite is named and no platform is claimed", said);
 ok(batchOffPullRequests(project({ "push.yml": `on:\n  push:\njobs:\n${job("win", "windows-latest", "unit")}` })) === null, "a job no pull request starts is not named");
 
 const matrix = flow("  test:\n    if: ${{ !github.event.pull_request.draft }}\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-14]\n    steps:\n      - run: node core/scripts/shape.mjs checks/shape.json --suite unit\n");

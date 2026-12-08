@@ -26,10 +26,14 @@ const READY_TYPES = ["opened", "synchronize", "reopened", "ready_for_review"];
 
 const DRAFT_PART = /^(?:!\s*github\.event\.pull_request\.draft|github\.event\.pull_request\.draft\s*==\s*false)$/u;
 
-const skipsDraft = cond => {
+// (a condition's parts joined by && alone, each trimmed, or null where it has any other shape)
+const conditionParts = cond => {
   const inner = String(cond ?? "").trim().replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1").replace(/'(?:[^']|'')*'/gu, "text").replace(/(?:!|(?<!\s))\s*\b(?:always|success|cancelled|failure)\(\)/gu, "status");
-  return !/\|\||[()[\]'$]|\$\{\{|\}\}/u.test(inner) && inner.split("&&").some(part => DRAFT_PART.test(part.trim()));
+  return /\|\||[()[\]'$]|\$\{\{|\}\}/u.test(inner) ? null : inner.split("&&").map(part => part.trim());
 };
+const skipsDraft = cond => conditionParts(cond)?.some(part => DRAFT_PART.test(part)) ?? false;
+// (a condition that does nothing but skip a draft: each of its parts the draft's or a status function)
+export const onlySkipsDraft = cond => skipsDraft(cond) && conditionParts(cond).every(part => DRAFT_PART.test(part) || part === "status");
 
 // A workflow of the project's own that publishes what its users get otherwise than from a green default branch (floor
 // rule 12, "What users get is published only from a green default branch"; #733, points 7 and 8): one with a step that
