@@ -73,13 +73,8 @@ kinds of host call, in a repository of the owner's account: turning on auto-merg
 only comments or a reply to a review's comment. The `deny` entries keep out a push to `main`, its deletion by a push or
 a host call, and any push on `agents-stop` or gh step that names it. Since every entry matches the command's words
 alone, which can carry more than its kind, the hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in
-every mode, a step an allow entry matches that is not its kind's plain form: one with words before its program, or in
-a command that sends output to a file; a host call with a method, a field, an option or a route its kind does not
-take, or outside a repository of the owner's account; and one whose text (its route among them) holds a secret or a
-personal term, is sent while their file cannot be read, or comes from a file outside the project and the temp folder,
-of git's own or named beside a step no entry matches, from an input the hook cannot read or from a here-document the
-shell expands. A command past 64 KB that holds an entry's first two words is refused, and a long one the hook could
-not check, every time; a command an entry matches whole may hold no step that no entry matches itself. The trigger is
+every mode, a step an allow entry matches that is not its kind's plain form, each refusal saying why and its mend;
+what it reads to tell so, `SECURITY.md`, rule 5, lists. The trigger is
 a session's call; the actor is the tool, which reads the settings, and no session adds or widens an entry (floor rule
 3). It does not mean that a session reads an entry as leave beyond its kind: it writes each call as
 `tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells none
