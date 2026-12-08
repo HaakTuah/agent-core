@@ -272,7 +272,7 @@ function repeatedItems(lines) {
   lines.forEach((l, i) => {
     const m = /^([ \t]*)(?:[-*+]|\d+\.)[ \t]+(?![ \t])(.*)$/u.exec(l);
     if (!m) { if (l.trim() !== "") lists.clear(); return; }
-    for (const d of [...lists.keys()]) if (d > m[1].length) lists.delete(d);
+    for (const d of lists.keys()) if (d > m[1].length) lists.delete(d);
     const items = lists.get(m[1].length) ?? lists.set(m[1].length, new Set()).get(m[1].length);
     if (/^`?core[/\\][^\s`]+`?\s*$/u.test(m[2]) && items.has(l)) out.add(i);
     items.add(l);
