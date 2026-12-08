@@ -154,6 +154,8 @@ ok(pathsLetThrough(["+x.yml"], ["+x.yml"]) && pathsLetThrough(["?y.yml"], ["?y.y
     && !job(sel, "if: ${{ !cancelled() && (env.RUN == 'all' || contains(env.RUN, ' test/a.test.mjs ')) }}\n        run: node --test test/a.test.mjs")
     && job(sel, 'run: [ "$RUN" != none ] || true; node --test $RUN')
     && job(sel, "if: env.RUN == 'all'\n        run: node --test\n      - shell: pwsh\n        run: node --test ($Env:RUN -split ' ')")
+    && job(sel, "if: env.RUN == 'all'\n        run: node --test\n      - shell: pwsh\n        run: node --test (${env:RUN} -split ' ')") && job(sel, "if: env.RUN == 'all'\n        run: node --test\n      - shell: pwsh\n        run: node --test (${ENV:run} -split ' ')")
+    && !job(sel, "if: env.RUN == 'all'\n        run: node --test\n      - shell: pwsh\n        run: node --test (${env:RUNNER_OS})")
     && job("node core/scripts/select.mjs --env RUN", 'run: if [ "$RUN" = all ]; then node --test; elif [ "$RUN" != none ]; then node --test $RUN; fi'),
     "it reads done only where the selection gives --passed and every step that reads RUN runs nothing on \"none\", in a shape it can read so: an if: whose parts joined by && hold RUN in one part, nothing but == 'all' and contains(env.RUN, ' <file> ') joined by ||, or the run line the mend gives; any other shape is reported: != 'all', a negation, an || with another term, a contains that \"none\" could hold, a run line of another shape");
   fs.rmSync(pushed);

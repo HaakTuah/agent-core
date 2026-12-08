@@ -12,8 +12,8 @@ import { own } from "./own-mend.mjs";
 // A program's words as the one command a shell would run them as: a word that needs no quote as written and any other
 // single-quoted, so a fetch keeps its context, the kit's form given as bash, -c and its script reads as the kit's, and
 // "scripts/my hook.py" stays one path.
-const shellWords = words => words.map(w => (/^[\w./:@%+,=-]+$/u.test(w) ? w : `'${w.replace(/'/gu, "'\\''")}'`)).join(" ");
-export function readCodex(state, json, read) {
+export const shellWords = words => words.map(w => (/^[\w./:@%+,=-]+$/u.test(w) ? w : `'${w.replace(/'/gu, "'\\''")}'`)).join(" ");
+export function readCodex(state, { json, read }) {
   const hooksFile = json(".codex/hooks.json");
   state.entries(".codex/hooks.json", "hooks", hooksFile?.hooks, "each event to its hooks");
   readHooks(state, ".codex/hooks.json", hooksFile, "Codex");
