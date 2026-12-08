@@ -43,6 +43,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 import { fill } from "../scripts/workflow-expressions.mjs";
+import { timed } from "../scripts/hostile.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { ARCHIVE_SERVER, archivesMissing, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -387,7 +388,8 @@ shown("on a push, files the merge wrote under a folder are placed nowhere too", 
 // push's reads nothing; where GitHub cannot be asked, or says otherwise, the push is read. A push that deletes the
 // branch reads nothing. The token is never printed.
 const unread = "this run reads nothing";
-const pushed = (what, repo, opts, want) => { const r = check(repo, opts); ok(want(r) && !r.out.includes(TOKEN) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), what, r.out); };
+const quiet = r => !r.out.includes(TOKEN) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase()));
+const pushed = (what, repo, opts, want) => { const r = check(repo, opts); ok(want(r) && quiet(r), what, r.out); };
 const readHere = r => r.out.includes("This push is read here") && !r.out.includes(unread);
 const failsHere = r => !r.passed && mended(r.out) && r.out.includes("this branch") && readHere(r);
 pushed("a clean push to a branch with no pull request is read and passes", pull([[{ "b.md": "plain\n" }]]), { branchPush: { none: true } }, r => r.passed && readHere(r) && r.out.includes("no open pull request"));
@@ -419,8 +421,8 @@ pushed("one GitHub stays unsure of is read once the tries run out", pull([[{ "b.
 // case's answer would otherwise leave it to #7, as the same answers laid out otherwise do, and each is read in 5 s.
 {
   const hostile = (what, raw, said) => {
-    const t = Date.now();
-    pushed(`a push whose ${what} is read here, never left to the pull request, within 5 s`, pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true], raw }, more: nap }, r => failsHere(r) && r.out.includes(said) && Date.now() - t < 5000);
+    const repo = pull([[{ "b.md": `x ${term}\n` }]]), [r, ms] = timed(() => check(repo, { branchPush: { pull: [true, true, true], raw }, more: nap }));
+    ok(failsHere(r) && r.out.includes(said) && ms < 5000 && quiet(r), `a push whose ${what} is read here, never left to the pull request, within 5 s`, r.out);
   };
   const deep = depth => `${"[".repeat(depth)}${"]".repeat(depth)}`, big = "x".repeat(1100000);
   pushed("GitHub's answers laid out otherwise, as valid JSON, still leave the push to its pull request", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true], raw: { pulls: l => JSON.stringify(l, null, 2), pull: o => `\n${JSON.stringify(o, null, 4)}\n` } } }, r => r.passed && r.out.includes(unread));
