@@ -11,6 +11,11 @@
 // wrote it and by no line's number (the file alone, or the folder it adds whole, a push's every file alone); a term in a link like a Claude Code session's but of
 // another shape or host, inside another address, or beside one (#261); a term in LICENSE or NOTICE out of their shape,
 // in the name line of a NOTICE, in such a file elsewhere or under another name, or in a commit that edits one (#257).
+// A push to a branch other than main is read as a pull request is, main its base: the commits it brings since the push
+// before, every one not on main on a new branch, the files as it leaves them and the branch's name, each failure saying
+// "this branch", the token never printed; read too where GitHub cannot be asked, or says its pull request cannot merge
+// or is a fork's, and not read where an open pull request of the repository's own has its head and merges, nor on a
+// push that deletes the branch.
 // What passes: none of these; a term only in a file whose content is binary (not read); one only inside a Claude Code
 // session link's random id, wherever the check reads text; a file on main named with
 // a term before the rule, deleted or renamed away; only in the
@@ -63,11 +68,12 @@ const bash = (script, extra = {}) => spawnSync("bash", ["-c", script], { env: { 
 const signer = path.join(tmp, "signer"), stranger = path.join(tmp, "other-signer"), stubs = path.join(tmp, "stubs");
 const keyFile = path.join(tmp, "web-flow.gpg");
 fs.mkdirSync(stubs);
-// (the stand-in serves GitHub's key, into the file the check names, and Betterleaks' release from the folder CORE_ARCHIVES names where it holds the
+// (the stand-in serves GitHub's key, into the file the check names, GitHub's answers on a branch's pull requests from
+// the files a case names, failing where it names none, and Betterleaks' release from the folder CORE_ARCHIVES names where it holds the
 // archive, and hands any other fetch to the machine's own curl, save where a case has it fail)
 const isFile = f => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const realCurl = (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean).flatMap(d => ["curl", "curl.exe"].map(c => path.join(d, c))).find(isFile);
-fs.writeFileSync(path.join(stubs, "curl"), `#!/bin/sh\ncase "$*" in *web-flow.gpg*) [ -f "$STAND_IN_KEY" ] || exit 22; o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; cp "$STAND_IN_KEY" "$o"; exit 0 ;; esac\n[ -z "$FETCH_FAILS" ] || { o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; echo "curl: (23) Failed writing to the file $o" >&2; exit 22; }\n${ARCHIVE_SERVER}exec '${(realCurl ?? "curl").replace(/\\/g, "/")}' "$@"\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(stubs, "curl"), `#!/bin/sh\ncase "$*" in *web-flow.gpg*) [ -f "$STAND_IN_KEY" ] || exit 22; o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; cp "$STAND_IN_KEY" "$o"; exit 0 ;; esac\n[ -z "$FETCH_FAILS" ] || { o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; echo "curl: (23) Failed writing to the file $o" >&2; exit 22; }\ncase "$*" in *api.invalid/repos/*/pulls/[0-9]*) [ -f "$STAND_IN_PULL" ] || exit 22; exec cat "$STAND_IN_PULL" ;; *api.invalid/*) [ -f "$STAND_IN_PULLS" ] || exit 22; exec cat "$STAND_IN_PULLS" ;; esac\n${ARCHIVE_SERVER}exec '${(realCurl ?? "curl").replace(/\\/g, "/")}' "$@"\n`, { mode: 0o755 });
 const makeKey = (home, who) => { fs.mkdirSync(home, { mode: 0o700 }); return bash(`gpg -q --batch --pinentry-mode loopback --passphrase '' --quick-gen-key '${who}' ed25519 sign never`, { GNUPGHOME: home }).status === 0; };
 const signedBy = (home, key) => ({ GNUPGHOME: home, GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_0: "commit.gpgSign", GIT_CONFIG_VALUE_0: "true", GIT_CONFIG_KEY_1: "gpg.program", GIT_CONFIG_VALUE_1: "gpg", GIT_CONFIG_KEY_2: "user.signingKey", GIT_CONFIG_VALUE_2: key });
 process.on("exit", () => { for (const home of [signer, stranger]) bash("gpgconf --kill all", { GNUPGHOME: home }); });
@@ -110,21 +116,34 @@ function pull(commits, onMain = []) {
 }
 // The check's verdict, with the pull request checked out as GitHub merges it into the base's tip; the event names
 // `eventBase`, the tip itself unless an older base is given, or a newer one (`newBase`, a commit of the branch's); `atHead`, the branch's own head checked out, with no merge.
-function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, newBase = null, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false, atHead = false } = {}) {
+function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, newBase = null, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false, atHead = false, branchPush = null } = {}) {
   const tip = git(dir, ["rev-parse", "main"]);
-  git(dir, ["checkout", "-q", "--detach", atHead ? "change" : "main"]);
-  if (!atHead) git(dir, ["merge", "-q", "--no-ff", "--no-edit", "change"], { ...GITHUB, ...(opener ? { GIT_AUTHOR_NAME: opener } : {}) });
+  git(dir, ["checkout", "-q", "--detach", atHead || branchPush ? "change" : "main"]);
+  if (!atHead && !branchPush) git(dir, ["merge", "-q", "--no-ff", "--no-edit", "change"], { ...GITHUB, ...(opener ? { GIT_AUTHOR_NAME: opener } : {}) });
   // (on a push, the merge stands in for the branch's newest commit, and the event names no pull request)
-  const github = push
+  const after = git(dir, ["rev-parse", "HEAD"]), answers = {};
+  if (branchPush?.pull) {
+    // (one open pull request from a branch of that name into main, the repository's own or a fork's, whose head is
+    // this push's or an older one, and which GitHub says merges or does not)
+    const [own, at, mergeable] = branchPush.pull;
+    fs.writeFileSync(answers.STAND_IN_PULLS = path.join(tmp, `pulls-${++n}.json`), JSON.stringify([{ number: 7, head: { ref: branch, repo: { full_name: own ? "someone/project" : "else/project" } } }]));
+    fs.writeFileSync(answers.STAND_IN_PULL = path.join(tmp, `pull-${n}.json`), JSON.stringify({ state: "open", base: { ref: "main" }, head: { sha: at ? after : first }, mergeable }));
+  } else if (branchPush?.none) fs.writeFileSync(answers.STAND_IN_PULLS = path.join(tmp, `pulls-${++n}.json`), "[]");
+  // (on a push to the branch `branch`, its head checked out; `before`, the commit an earlier push left, or a new
+  // branch's zeros)
+  const github = branchPush
+    ? { event_name: "push", repository: "someone/project", ref: `refs/heads/${branch}`, ref_name: branch, api_url: "https://api.invalid", token: TOKEN, event: { before: branchPush.before ? git(dir, ["rev-parse", branchPush.before]) : "0".repeat(40), after, deleted: !!branchPush.deleted, repository: { default_branch: "main", private: isPrivate } } }
+    : push
     ? { event_name: "push", repository: "someone/project", ref: "refs/heads/main", event: { repository: { private: isPrivate } } }
     : { event_name: "pull_request", repository: "someone/project", ref: "refs/pull/1/merge", event: { pull_request: { title, body, head: { ref: branch }, base: { sha: newBase ? git(dir, ["rev-parse", newBase]) : stale ? first : tip } }, repository: { private: isPrivate } } };
   const PATH = env.PATH ?? env.Path ?? "";
-  const base = { ...env, ...ME, ...(locale ? { LC_ALL: locale } : {}), ...(store ? { TMPDIR: store } : {}), ...(fetchFails ? { FETCH_FAILS: "1" } : {}), STAND_IN_KEY: key, PATH: `${more ? `${more}${path.delimiter}` : ""}${stubs}${path.delimiter}${PATH}` };
+  const base = { ...env, ...ME, ...(locale ? { LC_ALL: locale } : {}), ...(store ? { TMPDIR: store } : {}), ...(fetchFails ? { FETCH_FAILS: "1" } : {}), ...answers, STAND_IN_KEY: key, PATH: `${more ? `${more}${path.delimiter}` : ""}${stubs}${path.delimiter}${PATH}` };
   const [job] = runWorkflow(workflow, { github, secrets: { PERSONAL_TERMS: terms }, base, workspace: () => dir, uses: { "actions/checkout": () => {} }, temp: tmp });
   return { passed: job.passed, out: job.steps.map(s => s.out).join(""), outputs: job.outputs };
 }
+const TOKEN = ["tok", "en", "-stand-in"].join("");
 // (never printed in any case: GitHub's masking of the secret matches its case exactly)
-const fails = (what, repo, opts) => { const r = check(repo, opts); ok(!r.passed && mended(r.out) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), `${what} fails, and the term is never printed`, r.out); };
+const fails = (what, repo, opts) => { const r = check(repo, opts); ok(!r.passed && mended(r.out) && ![term, other, wide, TOKEN].some(t => r.out.toLowerCase().includes(t.toLowerCase())), `${what} fails, and the term is never printed`, r.out); };
 const passes = (what, repo, opts) => { const r = check(repo, opts); ok(r.passed, `${what} passes`, r.out); };
 
 passes("a pull request with no term anywhere", pull([[{ "b.md": "plain words\n" }]]));
@@ -355,6 +374,29 @@ if (process.platform !== "win32") {
 }
 shown("two files whose names hold a term are named by one placeholder, no count", pull([[{ [`a-${term}.md`]: `x ${term}\n`, [`b-${other}.md`]: `x ${other}\n` }]]), ["(a file whose name holds a term)"]);
 shown("on a push, files the merge wrote under a folder are placed nowhere too", pull([[{ "pkg/x.md": `x ${term}\n`, "pkg/y.md": `${other}\n` }]]), [], { push: true }, { kept: true, unnamed: ["pkg/"] });
+// A push to a branch other than main is read as a pull request is, main its base: the commits it brings, the files as
+// it leaves them and the branch's name, each failure saying "this branch"; where an open pull request of the
+// repository's own from it into main has its head and GitHub says it merges, that pull request's run reads it, and the
+// push's reads nothing; where GitHub cannot be asked, or says otherwise, the push is read. A push that deletes the
+// branch reads nothing. The token is never printed.
+const unread = "this run reads nothing";
+const pushed = (what, repo, opts, want) => { const r = check(repo, opts); ok(want(r) && !r.out.includes(TOKEN) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), what, r.out); };
+const readHere = r => r.out.includes("This push is read here") && !r.out.includes(unread);
+const failsHere = r => !r.passed && mended(r.out) && r.out.includes("this branch") && readHere(r);
+pushed("a clean push to a branch with no pull request is read and passes", pull([[{ "b.md": "plain\n" }]]), { branchPush: { none: true } }, r => r.passed && readHere(r) && r.out.includes("no open pull request"));
+pushed("a term in a commit's message a push to a branch brings fails, saying this branch", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`]]), { branchPush: { none: true } }, failsHere);
+pushed("a term in a commit's author a push to a branch brings fails", pull([[{ "b.md": "x\n" }, { GIT_AUTHOR_NAME: `A ${other}` }]]), { branchPush: { none: true } }, failsHere);
+pushed("an address no no-reply one in a commit a push to a branch brings fails", pull([[{ "b.md": "x\n" }, { GIT_AUTHOR_EMAIL: "someone@example.invalid" }]]), { branchPush: { none: true } }, r => !r.passed && mended(r.out) && r.out.includes("this branch"));
+shown("a term in a file a push to a branch adds is named by the file", pull([[{ "b.md": `x ${term}\n` }]]), ["b.md"], { branchPush: { none: true } });
+pushed("a term in the name of the branch pushed to fails", pull([[{ "b.md": "x\n" }]]), { branchPush: { none: true }, branch: `fix-${term}` }, failsHere);
+pushed("a term only in a commit an earlier push brought is not read again, the newer one being clean", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`], [{ "c.md": "y\n" }]]), { branchPush: { none: true, before: "change~1" } }, r => r.passed && readHere(r));
+pushed("a term in a commit a new branch's push brings fails, every commit not on main read", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`], [{ "c.md": "y\n" }]]), { branchPush: { none: true } }, failsHere);
+pushed("a branch that took in main, the merge its head, is read against main: a file main holds is no file of its own", pull([[{ "b.md": "x\n" }], [dir => git(dir, ["merge", "-q", "--no-ff", "--no-edit", "main"])]], [[{ "c.md": `${term}\n` }, {}, "on main"]]), { branchPush: { none: true } }, r => !r.passed && r.out.includes("this branch") && !listed(r.out).length && !r.out.includes("c.md"));
+pushed("a push whose head an open, mergeable pull request of the repository's own has reads nothing, saying so", pull([[{ "b.md": `x ${term}\n` }, {}, `fix for ${term}`]]), { branchPush: { pull: [true, true, true] } }, r => r.passed && r.out.includes(unread) && r.out.includes("#7"));
+pushed("one whose pull request GitHub says cannot merge is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, false] } }, r => failsHere(r) && r.out.includes("cannot be merged"));
+pushed("one whose only pull request is from a fork's branch of the same name is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [false, true, true] } }, failsHere);
+pushed("one where GitHub cannot be asked is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: {} }, r => failsHere(r) && r.out.includes("could not be read"));
+pushed("a push that deletes a branch reads nothing", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { none: true, deleted: true } }, r => r.passed && !r.out.includes("This push is read here"));
 if (process.platform !== "win32") {
   const odd = check(pull([[{ "::notice::odd\nname.md": `x ${term}\n` }]]));
   const [, token, inside] = /^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/m.exec(odd.out) ?? [];
