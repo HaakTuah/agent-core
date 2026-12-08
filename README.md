@@ -729,7 +729,8 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
   Bash takes: the long-term line from Node's own installer for Windows (nodejs.org), or `winget install
   OpenJS.NodeJS.LTS`, each of which puts `node` and `npm` on that path. Then the tool is started again, so that it
   reads the new path, and `node -v` in Git Bash shows the version; the work-saved hook says at each start where Node
-  is not there. `scripts/node.sh` fetches Linux's Node alone and is not for such a machine.
+  is not there. `scripts/node.sh` fetches Linux's Node alone and is not for such a machine. Codex runs the kit's hooks
+  there by their `commandWindows`, through Node, which find Git Bash beside git (`tools/codex.md`).
 - Any other machine the sessions run on is the owner's to set up (floor rule 18), who chooses knowing what a setup like
   `setup/server.md`'s buys: an account of the agents' own and a throwaway box for the project's code mean that
   an agent fooled by planted text (in a dependency, a web page, an issue) reaches only what that account holds and runs
