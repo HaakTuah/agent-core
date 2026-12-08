@@ -50,12 +50,13 @@ a shell), or in a shell's here-string or here-document) beside a text the shell 
 interpreter or awk that reads its program from its input, and a text one of them runs (awk's where it may run a command)
 that names git, a push, a commit or a host call, its quotes taken out; a gh step that names `agents-stop` or whose
 command word the shell may build, and a host call's options before `api`, each `api` past them read as its command
-word, and a step that gives `api` more than 8 times; a git step that makes, moves or switches to a branch named `agents-stop`, or writes a remote's branch or its
-settings (a ref named under refs/remotes, or under remotes as git takes it, written from its input or under a name the shell builds; a remote's
+word, and a step that gives `api` more than 8 times, past options or not; a git step that makes, moves or switches to a branch named `agents-stop`, or writes a remote's branch or its
+settings (a ref named under refs/remotes, or under remotes as git takes it, in any case; one written or fetched from its input, or written under a name the shell builds; a remote's
 branch deleted, moved or copied; a remote removed, renamed or sent elsewhere; a setting of a remote, of a URL's
-rewriting or of an included file, or one whose key the shell builds, or git's settings edited; a long option by any beginning git takes as it), and a step, not one that only reads, that names git's
-refs, packed refs or settings, or a redirection to them, as the command spells their path or as git reads it, a
-doubled slash, a `.` or a `..` read; in no
+rewriting or of an included file, or one whose key the shell builds, save that key alone, quoted, which only reads, or git's settings edited; a long option by any beginning git takes as it), and a step, not one that only reads, that names git's
+refs, packed refs, settings or a worktree's settings, or git's folder itself, or a redirection to them, in any case, a
+short option's value written onto it too, as the command spells their path or as git reads it, a doubled slash, a `.`
+or a `..` read; in no
 repository, a git step not git's own (an alias, or a program git finds by its name), given a setting, git's variables,
 an editor, a pager or the path, set by any step of the command or after a step of git's settings, or that runs a text
 or a program (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `clone
@@ -70,7 +71,7 @@ and a step `find` runs as its own, not a file a step runs, what a program builds
 in other forms, git's settings set otherwise (git's variables, a file no step names), a path or a branch's name the
 shell builds, nor what another program writes in git's folder, and it runs as the repository last fetched it from `main`: the host's own protection guards `main`. And a step an allow entry matches that is not its kind's plain
 form: one with words before its program, or in a command that sends output to a file, a host call with a field, an
-option or a route its kind does not take, a text it sends (a route among them) or a commit's message that holds a secret
+option or a route its kind does not take, a text it sends (a route among them), a commit's message or a branch's name a push sends that holds a secret
 or a personal term, or is sent while their file cannot be read, comes from a file outside the project and the temp
 folder, of git's own or named in a command with another step of git's own, one no entry matches or one that may change
 the folder or write a file, or comes from an input it cannot read or a here-document the shell expands, a push of a tag

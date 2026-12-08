@@ -697,7 +697,7 @@ function arithOf(st, w, skip) {
 // (`${…}`: a plain name, or one with an operation whose words are read in turn; an array's subscript or a substring's
 // offset is arithmetic, which the shell reads as an expression, and so is an indirection, `${!name}`, whose value the
 // shell reads as a name that may hold a subscript; `${!prefix*}` and `${!name[@]}` only list names)
-const SUBSCRIPTED = /^[#!]?(?:[A-Za-z_]\w*|\d+|[@*])(?:\[(?![@*]\]|\d+\])|(?:\[(?:[@*]|\d+)\])?:(?![-=?+]|\d+(?::\d+)?\}))|^!(?:[A-Za-z_]\w*|\d+)(?:[}:#%/^,=?+-]|\[(?![@*]\]\}))/u;
+const SUBSCRIPTED = /^[#!]?(?:[A-Za-z_]\w*|\d+|[@*])(?:\[(?![@*]\]|\d+\])|(?:\[(?:[@*]|\d+)\])?:(?![-=?+]|\d+(?::\d+)?\}))|^!(?:[A-Za-z_]\w*|\d+)(?:[}:#%/^,=?+-]|@(?!\})|\[(?![@*]\]\}))/u;
 function paramOf(st, w, quoted) {
   const m = /^\$\{(?:[A-Za-z_]\w*|\d+|[@*#?$!-])\}/u.exec(st.s.slice(st.i, st.i + 256));
   if (m) { st.i += m[0].length; return builtWord(w, !quoted); }
@@ -1396,10 +1396,10 @@ function gitRefused(words, k, w, prog) {
   return g.sub !== undefined && remoteWrite(words, k, g) ? REMOTE_REF : null;
 }
 // (a git step that writes a remote's branch or its settings: a `refs/remotes/` or `packed-refs` named to a step that
-// writes refs, or fetches, or a ref written from its input or under a name the shell builds; a remote's branch
+// writes refs, or fetches, or a ref written or fetched from its input, or written under a name the shell builds; a remote's branch
 // deleted, moved or copied; a remote removed, renamed or sent elsewhere; a setting of a remote, of a URL's rewriting or
 // of an included file set or edited, in git's settings or before its command word)
-const REMOTE_NAMED = x => /(?:^|:)\+?(?:refs\/)?remotes(?:\/|$)|(?:^|\/)packed-refs$/u.test(x.lit ?? x.raw);
+const REMOTE_NAMED = x => /(?:^|:)\+?(?:refs\/)?remotes(?:\/|$)|(?:^|\/)packed-refs$/iu.test(x.lit ?? x.raw);
 const REMOTE_KEY = /^(?:remote|url|include|includeif)\./iu;
 const remoteKeyed = x => REMOTE_KEY.test(x.lit ?? x.raw);
 const shortHas = (x, letters) => /^-[A-Za-z]+$/u.test(x ?? "") && [...letters].some(c => x.includes(c));
@@ -1407,15 +1407,20 @@ const remoteOptions = (words, k, from) => words.slice(k + 1, from).some((x, j) =
 // (a long option by any beginning of its name git may take as it)
 const longs = (x, ...names) => names.some(n => longOf(n, 3)(x.lit ?? ""));
 const refWrite = (words, past) => past(lastOf(words, "remote", REMOTE_NAMED)) || past(lastOf(words, "built", x => x.lit === null)) || past(lastOf(words, "stdin", x => longs(x, "--stdin")));
-const fetchWrite = (words, past) => past(lastOf(words, "remote", REMOTE_NAMED));
+const fetchWrite = (words, past) => past(lastOf(words, "remote", REMOTE_NAMED)) || past(lastOf(words, "stdin", x => longs(x, "--stdin")));
 const branchWrite = (words, past) => past(lastOf(words, "remotes", x => shortHas(x.lit, "ra") || longs(x, "--remotes", "--all")))
   && past(lastOf(words, "moves", x => shortHas(x.lit, "dDmMcC") || longs(x, "--delete", "--move", "--copy")));
 const remoteSet = (words, past, from) => words.slice(from + 1, from + 4).some(x => x.lit === null || /^(?:remove|rm|rename|set-url|set-branches)$/u.test(x.lit));
-// (git's settings: edited, or a remote's setting, or one whose key the shell builds, given with no option that only reads)
+// (git's settings: edited, or a remote's setting, or one whose key the shell builds, given with no option that only reads,
+// save such a key alone, in double quotes, with no value nor an option that writes, which only reads)
 function configKey(words, from) {
-  let j = from + 1;
-  for (; j < words.length && words[j].lit?.startsWith("-"); j++) if (configValued(words[j].lit)) j++;
-  return /^(?:set|unset|get|list|rename-section|remove-section)$/u.test(words[j]?.lit ?? "") ? words[j + 1] : words[j];
+  let j = from + 1, writes = false;
+  for (; j < words.length && words[j].lit?.startsWith("-"); j++) {
+    if (longs(words[j], "--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section")) writes = true;
+    if (configValued(words[j].lit)) j++;
+  }
+  if (/^(?:set|unset|get|list|rename-section|remove-section)$/u.test(words[j]?.lit ?? "")) return words[j + 1];
+  return writes || j + 1 < words.length || !/^"[^"]*"$/u.test(words[j]?.raw ?? "") ? words[j] : undefined;
 }
 const configWrite = (words, past, from) => past(lastOf(words, "edits", x => x.lit === "-e" || x.lit === "edit" || longs(x, "--edit")))
   || ((past(lastOf(words, "keyed", remoteKeyed)) || configKey(words, from)?.lit === null)
@@ -1449,6 +1454,7 @@ function ghCalls(words, at) {
   if (first.lit === null) return null;
   if (first.lit === "api") return apiCount(words) > 8 ? null : [apiOf(words.slice(at + 2))];
   if (!first.lit.startsWith("-")) return [];
+  if (apiCount(words) > 8) return null;
   const may = new Set([at + 1]), apis = [];
   for (let j = at + 1; j < words.length; j++) {
     if (!may.has(j)) continue;
@@ -1464,12 +1470,14 @@ const GH_UNREAD = "Not run: a word that may be gh's command word, past an option
 const API_COUNT = new WeakMap();
 const apiCount = words => { if (!API_COUNT.has(words)) API_COUNT.set(words, words.filter(w => w.lit === "api").length); return API_COUNT.get(words); };
 // (a step that writes, or may write, git's refs, a remote's branches, its packed refs or its
-// settings: a redirection to one, or a program not git's nor one that only reads given one, as an option's value too,
-// its spelling as the command holds it, and as `//`, `/./` and `x/..` are read; a path the shell builds is not read)
-const REMOTE_FILE = /(?:^|\/)\.git\/(?:refs(?:\/remotes(?:\/.*)?)?|packed-refs|config)\/?$|(?:^|\/)refs\/remotes(?:\/|$)/u;
+// settings, or git's folder itself, into which a program may copy any of them: a redirection to one, or a program not
+// git's nor one that only reads given one, as an option's value too, a short option's written onto it among them, in
+// any case, as a file system that ignores it reads them, its spelling as the command holds it, and as `//`, `/./` and
+// `x/..` are read; a path the shell builds is not read)
+const REMOTE_FILE = /(?:^|\/)\.git(?:\/(?:refs(?:\/remotes(?:\/.*)?)?|packed-refs|config(?:\.worktree)?))?\/?$|(?:^|\/)refs\/remotes(?:\/|$)/iu;
 const ONLY_READS = /^(?:cat|head|tail|less|more|grep|egrep|fgrep|rg|ls|stat|wc|file|diff|cmp|od|xxd|hexdump|test|\[|echo|printf|git)$/u;
 function remoteFileRefused(cmd, prog) {
-  const named = w => { const p = (w.lit ?? w.raw).replace(/^-{0,2}[\w-]+=/u, ""); return REMOTE_FILE.test(p) || REMOTE_FILE.test(path.posix.normalize(p)); };
+  const named = w => [/^-{0,2}[\w-]+=/u, /^-[A-Za-z]/u].some(o => { const p = (w.lit ?? w.raw).replace(o, ""); return REMOTE_FILE.test(p) || REMOTE_FILE.test(path.posix.normalize(p)); });
   if (cmd.redirs.some(r => !r.input && named(r.to))) return REMOTE_REF;
   const name = prog >= 0 ? progName(cmd.words[prog].lit ?? "") : "";
   return prog >= 0 && !ONLY_READS.test(name) && cmd.words.slice(prog + 1).some(named) ? REMOTE_REF : null;
@@ -1832,7 +1840,8 @@ function commitOption(a, next) {
   const named = startsOne(["file", "template"], a);
   return { named, value: long[2] ?? next, apart: long[2] === undefined && (named || startsOne(COMMIT_VALUED, a)) };
 }
-// (a push whose every target is a branch, with no push option, git's push.pushOption among them: no tag pushed along
+// (a push whose every target is a branch, with no push option, git's push.pushOption among them, and whose names, its
+// targets' and the branch at hand's where it pushes that, hold no secret nor personal term: no tag pushed along
 // (`--tags`, `--follow-tags`, git's push.followTags), no
 // ref outside `refs/heads/`, no source that is a tag, and a deletion only of a branch the remote's copy here holds;
 // a forced push only to a target spelled `refs/heads/` or that the remote's copy here holds as a branch)
@@ -1844,6 +1853,8 @@ function pushFormWhy(args, at) {
   if (git(["config", "--get-all", "push.pushOption"]).stdout.trim() !== "") return "a push that git's settings give a push option";
   const has = ref => git(["show-ref", "--verify", "--quiet", ref]).status === 0;
   const here = () => git(["symbolic-ref", "--quiet", "--short", "HEAD"]).stdout.trim();
+  const sent = [...named.slice(1), ...(named.length < 2 || named.slice(1).some(n => /^\+?(?:HEAD|@)(?::|$)/u.test(n)) ? [here()] : [])];
+  for (const name of sent) { const held = heldWhy(name, "a branch's name"); if (held) return `a push ${held}`; }
   for (const spec of named.slice(1)) {
     const wrong = specFormWhy(spec, named[0], { ...how, has, here });
     if (wrong) return wrong;
