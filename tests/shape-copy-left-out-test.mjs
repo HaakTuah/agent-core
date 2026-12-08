@@ -1,6 +1,7 @@
 // Holds that the shape check's readers of the project's files leave the copy of the core out of what the config's "code"
 // and "tests" list, wherever those reach it (#2310): a config written with "code": ["."] alone counted the copy's
-// JavaScript as the project's in the shape check's files (shape-files.mjs), strength's measured code and the selection.
+// JavaScript as the project's in the shape check's files (shape-files.mjs), strength's measured code and the selection,
+// and the copy's package files, which the check reads whatever the config says, as the project's own.
 // The config is read as written, so a "tests" of one folder ("tests/") still lists its tests, as an exclusion added to
 // the pathspecs would not (git lists nothing for one beside pathspecs that share a folder); the copy at the path the
 // manifest names is the one left out, a folder of the project's own named core/ then kept; and the core's own
@@ -31,6 +32,8 @@ function project(copy, extra = {}) {
     "tests/app-test.js": "import { app } from \"../src/app.js\";\n",
     [`${copy}scripts/x.mjs`]: "export const x = 1;\n",
     [`${copy}tests/x-test.mjs`]: "import { x } from \"../scripts/x.mjs\";\n",
+    "package.json": "{ \"name\": \"app\" }\n",
+    [`${copy}.packages/package.json`]: "{ \"dependencies\": { \"yaml\": \"1.0.0\" } }\n",
     ...extra,
   };
   for (const [f, text] of Object.entries(files)) {
@@ -57,11 +60,12 @@ const inCopy = (files, copy) => [...files].filter(f => f.startsWith(copy));
   ok(readers.codeListed.includes("src/app.js") && readers.codeListed.includes("src/App.cs"), "the project's own code is listed", readers.codeListed);
   ok(readers.measuredCode.includes("src/app.js"), "the project's own code is measured", readers.measuredCode);
   ok(readers.testsListed.includes("tests/app-test.js"), "the project's own tests are listed", readers.testsListed);
+  ok(readers["standing's texts"].includes("package.json"), "the project's own package file is read, the copy's not", readers["standing's texts"]);
   const cwd = process.cwd();
   process.chdir(dir);
   try {
     const at = standingAt("HEAD", c);
-    ok(inCopy(Object.keys(at.texts), "core/").length === 0 && inCopy(at.tests, "core/").length === 0 && "src/app.js" in at.texts && at.tests.has("tests/app-test.js"),
+    ok(inCopy(Object.keys(at.texts), "core/").length === 0 && inCopy(at.tests, "core/").length === 0 && "src/app.js" in at.texts && "package.json" in at.texts && at.tests.has("tests/app-test.js"),
       "standingAt reads a commit's files with the copy left out", () => JSON.stringify({ texts: Object.keys(at.texts), tests: [...at.tests] }));
   } finally { process.chdir(cwd); }
 }

@@ -56,7 +56,7 @@ export const BOUND = 64 * MIB;
 // The project's files as they stand in the working folder: { texts, tests }, never through a link.
 export function standing(config, root = ".") {
   const texts = {}, onDiskHere = onDiskIn(root);
-  for (const f of new Set([...ownListed([...config.code, ...config.tests], root), ...lsFiles(PACKAGE_FILES, root)].filter(readable))) {
+  for (const f of new Set([...ownListed([...config.code, ...config.tests], root), ...ownListed(PACKAGE_FILES, root)].filter(readable))) {
     if (!onDiskHere(f)) continue; // (listed, not on disk, a link, or under one)
     const text = ownText(path.join(root, f), { root, bound: BOUND, linked: false });
     if (text === null) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
@@ -74,7 +74,7 @@ export function standingAt(commit, config) {
     const aFile = m => m && m[1] !== "120000" && m[1] !== "160000" && !m[3].includes("\n");
     const staged = specs => (specs.length ? git(["ls-files", "-z", "--stage", "--", ...specs], { env }).split("\0").map(l => /^(\d+) ([0-9a-f]+) \d\t([\s\S]+)$/u.exec(l)).filter(aFile) : []);
     const copy = copyAside(), ownStaged = specs => staged(specs).filter(m => !underCopy(m[3], copy));
-    const wanted = new Map([...ownStaged([...config.code, ...config.tests]), ...staged(PACKAGE_FILES)].filter(m => readable(m[3])).map(m => [m[3], m[2]]));
+    const wanted = new Map([...ownStaged([...config.code, ...config.tests]), ...ownStaged(PACKAGE_FILES)].filter(m => readable(m[3])).map(m => [m[3], m[2]]));
     const out = gitExec([...SAFE, "cat-file", "--batch"], { input: `${[...wanted.values()].join("\n")}\n`, maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "ignore"] });
     const texts = {};
     let at = 0;
