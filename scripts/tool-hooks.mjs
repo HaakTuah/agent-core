@@ -1105,8 +1105,11 @@ function gitRead(words, at, found) {
 // out `main` and `agents-stop` by their words alone, so the hook reads where each push it can read goes, as the shell
 // and git read it, and refuses one that may write or delete either, or whose target it cannot tell
 const GUARDED_REF = /^(?:main|agents-stop)$/iu;
-const PUSH_WIDE = /^--(?:all|branches|mirror|prune)$/u;
-const PUSH_VALUED = /^(?:--(?:repo|push-option|receive-pack|exec)|-[A-Za-z]*o)$/u;
+// (git takes a long option by any start of its name, so one is read by its start: wide where it may start one of
+// PUSH_WIDE, refused even where git would find it ambiguous; taking the next word where it may start only those of
+// PUSH_VALUED, which git, finding it ambiguous, refuses)
+const PUSH_WIDE = ["all", "branches", "mirror", "prune"], PUSH_VALUED = ["repo", "push-option", "receive-pack", "exec", "recurse-submodules"];
+const startsOne = (names, lit) => { const name = lit.slice(2).split("=")[0]; return name !== "" && names.some(n => n.startsWith(name)); };
 const SETTINGS_SET = new Set(["config", "remote", "init", "clone", "submodule", "worktree"]);
 const BRANCH_SET = new Set(["checkout", "switch", "symbolic-ref", "update-ref", "branch", "stash", "rebase", "bisect"]);
 // (a ref that may name a guarded branch: one of its parts, or a pattern)
@@ -1127,7 +1130,6 @@ function pushSetup(at) {
 // (the refusal of a push the hook can read that may write or delete a guarded branch, or whose target it cannot tell;
 // `at` is the shell's folder, where an unnamed push's branch and git's settings are read)
 export function guardedPushOf(text, at) {
-  if (!/push|send-pack/u.test(text)) return null;
   let st;
   try { st = scanOf(text); } catch { return null; }
   const { moved, switched } = pushStepsOf(st.cmds);
@@ -1180,8 +1182,9 @@ function pushWordsOf(words, from) {
     if (/agents-stop/iu.test(w.lit)) return { why: "with a word naming `agents-stop`" };
     if (!ended && w.lit === "--") { ended = true; continue; }
     if (!ended && w.lit.startsWith("-")) {
-      if (PUSH_WIDE.test(w.lit)) return { why: `with \`${w.lit}\`` };
-      if (PUSH_VALUED.test(w.lit)) k++;
+      const long = w.lit.startsWith("--");
+      if (long && startsOne(PUSH_WIDE, w.lit)) return { why: `with \`${w.lit}\`` };
+      if (long ? !w.lit.includes("=") && startsOne(PUSH_VALUED, w.lit) : /^-[A-Za-z0-9]*o$/u.test(w.lit)) k++;
       continue;
     }
     named.push(w.lit);

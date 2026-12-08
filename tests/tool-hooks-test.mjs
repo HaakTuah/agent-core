@@ -2075,7 +2075,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   g("init", "-q", "-b", "claude/x");
   const through = ["git push -u origin claude/x", "git push origin HEAD", "git push -q origin claude/x", "git push origin --delete claude/old", "git push origin :claude/old", "git push",
     "git push --force-with-lease origin claude/x", "git push -o ci.skip origin claude/x", "git status && git log", "git checkout -q main && git push origin claude/x",
-    "git add -A && git commit -qm x && git push", "GIT_TERMINAL_PROMPT=0 git push", "git branch -v && git push", "git stash && git push"].filter(c => guardedPushOf(c, repo) !== null);
+    "git add -A && git commit -qm x && git push", "GIT_TERMINAL_PROMPT=0 git push", "git branch -v && git push", "git stash && git push",
+    "git push --porcelain origin claude/x", "git push --progress origin claude/x", "git push --rep origin claude/x", "git push --recurse-submodules check origin claude/x"].filter(c => guardedPushOf(c, repo) !== null);
   ok(through.length === 0, "a push to a branch of another name, named or the branch at hand, goes through", through.join(" | "));
   const passed = ["git push origin main", "git push origin \"ma\"in", "git push origin HEAD:'main'", "git push origin HEAD:heads/main", "git push origin HEAD:refs/heads/ma\\in",
     "git push origin :main", "git push origin --delete main", "git push origin -d Main", "git push origin --all", "git push origin --branches", "git push origin --mirror", "git push origin claude/x --prune",
@@ -2084,7 +2085,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git push -o x origin main", "git push -- origin main", "git send-pack origin main", "git status; git push origin main",
     "git checkout -q main && git push", "git switch main; git push origin HEAD", "GIT_DIR=../o/.git git push origin HEAD", "export GIT_WORK_TREE=..; git push",
     "git config push.default matching && git push", "git -c alias.p='push origin main' push origin HEAD", "git branch -m main && git push", "git branch -M main; git push origin HEAD",
-    "git stash branch main && git push"].filter(c => guardedPushOf(c, repo) === null);
+    "git stash branch main && git push", "git push origin --al", "git push --bra origin claude/x", "git push --mir origin", "git push origin claude/x --pru",
+    "git pu\\sh origin main", "git p''ush origin main", "git 'send-pack' origin main", "git send-\"pack\" origin main"].filter(c => guardedPushOf(c, repo) === null);
   ok(passed.length === 0, "a push that may write or delete a guarded branch, in any spelling, or whose target the hook cannot tell, is refused", passed.join(" | "));
   ok(/no session pushes to either \(floor rule 12; .*git push -u origin <branch>/u.test(guardedPushOf("git push origin main", repo) ?? ""), "the refusal says the rule and the mend");
   g("symbolic-ref", "HEAD", "refs/heads/main");
