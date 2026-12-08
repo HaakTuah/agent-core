@@ -2776,6 +2776,7 @@ function stepWhy(lits, alone, before, ctx) {
   if (before) return `${ALLOWED} with words before its program, a variable set or a program that runs it. Write it with none, in a command of its own.`;
   if (ctx.writes) return `${ALLOWED} in a command that sends output to a file, which may overwrite one the hook guards. Send it nowhere, or to \`/dev/null\`, in a command of its own.`;
   const why = formWhy(lits, ctx);
+  if (why?.includes("the hook cannot read:")) return `${ALLOWED} ${why}.`;
   return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
 }
 // (why a step a matching entry would pass is not its kind's plain form, or null where it is or is no host call)
@@ -2814,7 +2815,7 @@ function apiFormWhy(args, ctx) {
   if (call.why) return call.why;
   const m = call.routes.length === 1 ? /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]) : null;
   const owners = m === null ? null : ctx.owners();
-  if (m !== null && owners === null) return "a host call whose owner's account the hook cannot read: `main`'s copy of `.claude/settings.json` is missing or not JSON in this clone (fetch `origin main` to mend it)";
+  if (m !== null && owners === null) return "a host call whose owner's account the hook cannot read: `main`'s copy of `.claude/settings.json` is missing or not JSON in this clone. Mend it in a command of its own: `git remote set-branches --add origin main && git fetch origin` (or, where the remote has another name, fetch `main` from it the same way)";
   if (m === null || !owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
   const route = heldWhy(call.routes[0], "a route");
   if (route !== null || ((call.method === null || call.method === "GET") && !call.fields.length)) return route;
