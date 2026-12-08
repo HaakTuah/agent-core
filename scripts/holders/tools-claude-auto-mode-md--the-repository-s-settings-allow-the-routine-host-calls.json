@@ -1,0 +1,6 @@
+{
+  "rule": "tools/claude-auto-mode.md: The repository's settings allow the routine host calls",
+  "holder": ["check: tests/init-test.mjs", "check: tests/tool-hooks-test.mjs"],
+  "behind": ["#2259"],
+  "number": "correction: rule missing; outcome: fast"
+}
