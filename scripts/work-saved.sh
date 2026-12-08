@@ -124,7 +124,9 @@ if [ "$mode" = start ]; then
   quick=
   [ -z "$plugin" ] && quick=$(printf '%s\n' "$manifest" | sed -n -E 's#^\|[[:space:]]*\*quick check\*[[:space:]]*\|[[:space:]]*(([^|\\]|\\.)*)\|.*$#\1#p' | head -n 1 | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/\\\|/|/g' | LC_ALL=C tr -cd '\040-\176' | cut -c1-300)
   [ -n "$quick" ] || quick="the *quick check* its AGENTS.md names, or else its *other builders' checks*, by default its own tests"
-  system=$(printf '%s\n' "$manifest" | sed -n -E 's#^\|[[:space:]]*\*test system\*[[:space:]]*\|[[:space:]]*`?([A-Za-z]+)`?[[:space:]]*\|.*$#\1#p' | head -n 1 | LC_ALL=C tr 'A-Z' 'a-z')
+  # (read as testsElsewhere reads it: the first row whose first cell is *test system*, its second cell up to a pipe
+  # not escaped, trimmed, one pair of backticks around it taken off, trimmed again, in lower case)
+  system=$(printf '%s\n' "$manifest" | sed -n -E '/^[[:space:]]*\|[[:space:]]*\*test system\*[[:space:]]*\|/{s#^[[:space:]]*\|[^|]*\|(([^|\\]|\\.)*)\|.*$#\1#p;q;}' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/^`(.*)`$/\1/; s/^[[:space:]]+//; s/[[:space:]]+$//' | LC_ALL=C tr 'A-Z' 'a-z')
   case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) here=windows ;; Darwin) here=macos ;; Linux) here=linux ;; *) here= ;; esac
   case "$system" in windows) name=Windows ;; macos) name=macOS ;; linux) name=Linux ;; *) name= ;; esac
   if [ -n "$name" ] && [ "$system" != "$here" ]; then

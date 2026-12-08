@@ -116,7 +116,7 @@ for (const system of [other, here].filter(Boolean)) {
   manifestWith(system);
   merged(`on-${system}`, () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); put("test/s.test.mjs", test("sum([1, 2]) !== 3")); });
   r = runIt();
-  if (system === other) ok(r.status === 0 && /no test file is run on its base here: the project's tests run on (Windows|Linux) alone, in its CI on that system/u.test(r.out) && !/ on the base: /u.test(r.out), "where the base's manifest says the tests run on another system alone, none is run, it says where they run, and it passes", r.out);
+  if (system === other) ok(r.status === 0 && /no test file is run on its base here: the project's tests run on (Windows|Linux) alone .*the run its builder records on the pull request/u.test(r.out) && !/ on the base: /u.test(r.out), "where the base's manifest says the tests run on another system alone, none is run, it says where they run, and it passes", r.out);
   else ok(r.status === 0 && /test\/s\.test\.mjs on the base: failed/u.test(r.out), "where it names the system this runs on, the tests run as before", r.out);
 }
 manifestWith(null);

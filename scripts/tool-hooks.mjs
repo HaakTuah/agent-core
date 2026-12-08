@@ -3455,7 +3455,7 @@ export function quickOf(manifest, agents) {
 
 // The systems a project's tests may run on alone, as its manifest's row *test system* names each: Node's name for it
 // and the name said (tasks/tests.md, "Tests are asked only where they can run").
-export const SYSTEMS = { windows: ["win32", "Windows"], macos: ["darwin", "macOS"], linux: ["linux", "Linux"] };
+const SYSTEMS = { windows: ["win32", "Windows"], macos: ["darwin", "macOS"], linux: ["linux", "Linux"] };
 
 // The system, by the name said ("Windows"), that the project's tests run on alone, where the manifest's text
 // `manifest` names one in its row *test system* (`windows`, `macos` or `linux`, its backticks taken off) and this runs
@@ -3466,8 +3466,8 @@ export function testsElsewhere(manifest, platform = process.platform) {
   return Object.hasOwn(SYSTEMS, word) && SYSTEMS[word][0] !== platform ? SYSTEMS[word][1] : null;
 }
 
-// What is said where they do: where those tests run, which stands for a run of them here.
-export const ranOn = name => `the project's tests run on ${name} alone, in its CI on that system (its manifest's row *test system*), whose run on the pull request stands for one here`;
+// What is said where they do: where those tests run, whose run on the pull request stands for the quick check here.
+export const ranOn = name => `the project's tests run on ${name} alone, in its CI on that system (its manifest's row *test system*), whose run on the pull request stands for the quick check here`;
 
 // What the session's work stands at: the commit, the changes to it and the files git does not track yet.
 function standing(root) {
@@ -3649,7 +3649,9 @@ function guarded(which, bytes) {
 }
 
 const HOOKS = { edit, commit, stop };
-const which = process.argv.slice(1).find(a => Object.hasOwn(HOOKS, a));
+// (only where this file was started itself, as every hook's command starts it, by its own name: a script that imports
+// it, as bug-fails-first.mjs does, starts no hook, whatever its own arguments)
+const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? process.argv.slice(2).find(a => Object.hasOwn(HOOKS, a)) : undefined;
 if (which && which !== "stop" && !process.argv.includes("--within")) {
   try { guarded(which, inputBytes()); }
   catch { say(2, `The core's ${which} hook stopped on a fault of its own outside its work, where it can keep no mark, so it could not check this call and refuses it every time (floor rules 1, 3 and 11): check it yourself and say so to whoever started you, who reports the fault to the core`); }

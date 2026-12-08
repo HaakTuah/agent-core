@@ -1088,6 +1088,13 @@ ok(testsElsewhere("| *test system* | `windows` |\n", "linux") === "Windows" && t
   && testsElsewhere("| *test system* | `windows` |\n", "win32") === null && testsElsewhere("| *test system* | `constructor` |\n", "linux") === null && testsElsewhere("| *test system* | windows 11 |\n", "linux") === null
   && testsElsewhere(null, "linux") === null && testsElsewhere("| *quick check* | `windows` |\n", "linux") === null,
   "the system the tests run on alone is read from the row *test system*, one of three words, and named only where this runs on another");
+{
+  // (a script that imports the hooks, as bug-fails-first.mjs does, starts none, whatever its own arguments name)
+  const importer = path.join(scratchDir("tool-hooks-importer-"), "importer.mjs");
+  fs.writeFileSync(importer, `await import(${JSON.stringify(new URL("../scripts/tool-hooks.mjs", import.meta.url).href)});\nconsole.log("imported");\n`);
+  const runs = ["edit", "commit", "stop"].map(w => spawnSync(process.execPath, [importer, w], { input: "{}", encoding: "utf8", cwd: tmp }));
+  ok(runs.every(r => r.status === 0 && r.stdout === "imported\n" && !r.stderr), "a script that imports the hooks with the argument edit, commit or stop starts no hook", JSON.stringify(runs.map(r => [r.status, r.stdout, r.stderr])));
+}
 ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothing here", ["a b"]) === null && found(["-----BEGIN ", "RSA PRIVATE KEY-----"].join(""), []) === "a private key",
   "the terms read as the secret is; a key's published form found");
 

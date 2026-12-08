@@ -109,7 +109,7 @@ function seenOf(manifest, read) {
 // another system than the one its job runs on (Linux: own-description.yml's job bugs), it runs none (#2265, point 5).
 function bugWhy(root, manifest, read, { at, text, config }) {
   const away = testsElsewhere(manifest, "linux");
-  if (away) return `the project's tests run on ${away} alone (its manifest's row *test system*), and it runs on Linux, so it runs none on the base, a bug's test seen to fail first in the project's CI on ${away}`;
+  if (away) return `the project's tests run on ${away} alone (its manifest's row *test system*), and it runs on Linux, so it runs none on the base: the run the bug's builder records on the pull request shows its test fail there`;
   if (text === null) return `the project holds no \`${at}\`, the shape check's config, whose "tests" give the files it runs`;
   let tests = [];
   try { tests = config ? testsListed(config, root) : []; } catch { /* (git refused its pathspecs: the shape check fails on it itself) */ }

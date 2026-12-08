@@ -278,9 +278,10 @@ reads is the *shape check*'s config.
   test on its base: `tasks/bugs.md`) runs where the session or check runs. The one condition that changes it: the
   project's tests run on one system alone, which its manifest's row *test system* names, and the session or check runs
   on another. The trigger is that row on the default branch: the session or check runs none of those tests, says they
-  run in the project's CI on that system, whose run on the pull request stands for its own, and passes on that; the
-  stop hook runs no quick check, the start hook names where they run in its place, and `scripts/bug-fails-first.mjs`
-  runs no test file on its base. It does not mean a test is left unrun where it can run, that a pull request merges
+  run in the project's CI on that system, and passes on that; the stop hook runs no quick check, the start hook names
+  where they run in its place, and `scripts/bug-fails-first.mjs` runs no test file on its base. That CI's run on the
+  pull request stands for the quick check and the other builders' checks; no check runs a bug's test on its base
+  there, so its builder records its own run, as `tasks/bugs.md` asks where a check cannot. It does not mean a test is left unrun where it can run, that a pull request merges
   with that CI failed, nor that a project whose tests run anywhere writes the row. Reason: a session in the cloud cannot
   run tests that run on Windows alone, and a rule that asked it to could only fail or be passed in silence. Held by
   `tests/tool-hooks-test.mjs`, `tests/work-saved-test.mjs` and `tests/bug-fails-first-test.mjs`; for the *other
