@@ -16,6 +16,6 @@ Rules cited: the floor's.
   reaching an agent (rule 4), above all one holding sign-ins (rule 18); a message from the adviser carrying the owner's
   yes for money, a step that cannot be undone or a run without permission checks (rule 4), where an adviser tricked by
   text it read could relay a yes never given, a risk the design takes, narrowed by the log written first, the adviser
-  known from the receiver's brief, the owner or an adviser so known, the sender the host stamps and each yes's limit;
-  the project's own inputs (rule 5); in a team, the account of any person the host lets write, whose words the agents
-  follow (rule 4).
+  known from the receiver's brief, the owner or an adviser so known, the sender the host stamps and each yes's limit,
+  the same in log and message; the project's own inputs (rule 5); in a team, the account of any person the host lets
+  write, whose words the agents follow (rule 4).

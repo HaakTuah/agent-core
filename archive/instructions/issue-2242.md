@@ -16,7 +16,7 @@ The index, and how an item is written: `archive/instructions.md`.
      filters what reaches the owner's sessions, and sending the owner into each session to confirm a step already agreed
      costs the owner's time and holds the work; on 7 December 2026 release 9's trial held three such steps until the
      owner confirmed each in its own session. It stands behind the exception at the end of floor rule 4's "It does not
-     mean", "It carries three yeses of the owner's, logged first" and its brief's naming of its own session in
+     mean", "It carries three yeses of the owner's, logged first" and its brief's naming of the adviser's session id in
      `roles/adviser.md`, the clause on it in "One yes covers a whole job" in `roles/orchestrator.md`, the point on the
      adviser's session in "A brief is written as a rule is" in `tasks/helpers.md`, and "A yes the adviser carries meets
      the tool's limits" in `tools/claude-auto-mode.md`.
