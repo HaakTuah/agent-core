@@ -1,0 +1,82 @@
+From 806b784448642c9c1167bfe5c0615644b066bc11 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 09:58:50 +0000
+Subject: [PATCH] The split's review round: the imports file's first case under
+ a heading and its last case cleaned up, the header rewrapped, the holders
+ named plainly (#1283)
+
+The imports file's last case undoes its staged docs/deploy.md again, as it did in converge-test.mjs, so a case added
+after it starts clean, and its first case stands under a heading of its own. converge-test.mjs's header is rewrapped
+with no word changed, and "One process takes the core in" names the three tests as holders without the history.
+The three files pass here: 26, 12 and 4 assertions.
+
+Next: write the pull request's description with the size question's answer, the mark's reason and the proof the
+cases moved unchanged, then ask its reviews again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ core-changes/projects.md        |  2 +-
+ tests/converge-imports-test.mjs |  3 +++
+ tests/converge-test.mjs         | 11 +++++------
+ 3 files changed, 9 insertions(+), 7 deletions(-)
+
+diff --git a/core-changes/projects.md b/core-changes/projects.md
+index c5740723..baff9c9c 100644
+--- a/core-changes/projects.md
++++ b/core-changes/projects.md
+@@ -54,7 +54,7 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a
+   reads nothing (an empty list, mapping or text, false or null) and whose absence fails no check (a missing "ships" does), which the
+   steps' writers add after the sync with every value of the project's kept (#1095, point 5). Reason: a release asked 63 things of each project, 19 of them workflow changes each with two security
+   reviews, built by hand from the notes, and a project of another owner held 25 differences from what the kit writes
+-  for a new one. Held by `tests/converge-test.mjs` (with its splits `tests/converge-imports-test.mjs` and `tests/converge-merge-test.mjs`) and `tests/pure-sync-test.mjs` (a render that differs, a word outside
++  for a new one. Held by `tests/converge-test.mjs`, `tests/converge-imports-test.mjs`, `tests/converge-merge-test.mjs` and `tests/pure-sync-test.mjs` (a render that differs, a word outside
+   the core's part changed, a value out of its form, a deletion the one job does not cover, each refused), by `tests/upgrade-test.mjs`, which takes
+   projects of the last two releases through the process and finds the core's files and parts as the kit writes them in
+   a new repository set up as the project is, and by the copies part's check of
+diff --git a/tests/converge-imports-test.mjs b/tests/converge-imports-test.mjs
+index e1e689f0..b82ffd87 100644
+--- a/tests/converge-imports-test.mjs
++++ b/tests/converge-imports-test.mjs
+@@ -25,6 +25,7 @@ try {
+   ok(p.status === 0, "the starter kit writes a new project", p.out);
+   commit(p.dir, "the kit");
+ 
++  // ---- the kit from before the marks: a run of its imports ----
+   // (a run from before the marks that the project took an import out of: written as the kit writes it, and named)
+   write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace(`${BEGIN}\n`, "").replace(`${END}\n`, "").replace("@core/roles/shared/inbox.md\n", ""));
+   const back = converge(p.dir, "--write");
+@@ -78,6 +79,8 @@ try {
+     git(p.dir, "add", "docs/deploy.md");
+     const own = converge(p.dir, "--write");
+     ok(read(p.dir, "CLAUDE.md") === kitText.replace(BEGIN, `@docs/deploy.md\n${BEGIN}`), "  a file of the project's own that opens \"# Moved:\" is no stub of the core's: its import stays", `${read(p.dir, "CLAUDE.md")}\n${own.out}`);
++    git(p.dir, "rm", "-q", "--cached", "docs/deploy.md"); fs.rmSync(path.join(p.dir, "docs/deploy.md"));
++    git(p.dir, "checkout", "-q", "--", ".");
+   }
+ } finally {
+   fs.rmSync(tmp, { recursive: true, force: true });
+diff --git a/tests/converge-test.mjs b/tests/converge-test.mjs
+index 80259275..eea6925d 100644
+--- a/tests/converge-test.mjs
++++ b/tests/converge-test.mjs
+@@ -2,12 +2,11 @@
+ // it, in projects the starter kit writes from a scratch copy of the core: a new project has nothing more to write, and
+ // run twice the process changes nothing; a project at a kit from before the marks gets its whole files and its parts of
+ // AGENTS.md and CLAUDE.md written, every byte outside the parts kept; a workflow of the project's own and a file the
+-// manifest's "Differences" names are never written over;
+-// a value out of its form writes nothing and says the mend; the kind is read from the host (whether the repository is
+-// private: from GitHub's event in a job, from gh, or GitHub's API with no sign-in, in a session: host-private-test.mjs),
+-// never from the workflows that stand, and with no answer the process writes nothing and says the mend; and the check fails a pull request that makes a file or
+-// part the core marks other than the core writes it, with its mend, and passes one that changes only what is the
+-// project's. The imports around the core's part of a rule file: converge-imports-test.mjs; the key merge of the checks'
++// manifest's "Differences" names are never written over; a value out of its form writes nothing and says the mend; the
++// kind is read from the host (whether the repository is private: from GitHub's event in a job, from gh, or GitHub's API
++// with no sign-in, in a session: host-private-test.mjs), never from the workflows that stand, and with no answer the
++// process writes nothing and says the mend; and the check fails a pull request that makes a file or part the core marks
++// other than the core writes it, with its mend, and passes one that changes only what is the project's. The imports around the core's part of a rule file: converge-imports-test.mjs; the key merge of the checks'
+ // configs: converge-merge-test.mjs (#1283). Git and Node's own modules.
+ //
+ //   node tests/converge-test.mjs
+-- 
+2.43.0
+
