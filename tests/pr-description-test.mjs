@@ -144,6 +144,14 @@ ok(Date.now() - slow < 2000, "a long description of signs and spaces is read in 
   commit(null); commit(manifest("vendor/core/"));
   ok(copyAtBase(tmp) === "scripts/pr-description.mjs", "where the base holds no manifest, the core's own scripts/ are read, though the head adds one");
 }
+// an item the run could not read, as on a private repository every issue to a token that reads contents alone, is said
+// as a warning, never passed in silence (#2275, #2289); one read, or rate-limited, which fails on its own, is not named
+{
+  const warned = facade.unreadWarning(new Map([["#3", null], ["#4", { body: "" }], ["#5", { limited: true }], ["o/r#6", null]]));
+  ok(/^::warning::The description check could not read [^\n]*: #3, o\/r#6\. [^\n]*Mend: /u.test(warned ?? "") && !/#4|#5/u.test(warned ?? "")
+    && facade.unreadWarning(new Map([["#4", { body: "" }]])) === null && facade.unreadWarning(new Map()) === null,
+  "an item no check could read is named in a warning with its mend; one read, rate-limited or none read, never", String(warned));
+}
 // run, each failure says its mend (no pull request's date given, so the line is not asked of it here)
 const run = body => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/pr-description.mjs", import.meta.url))], { env: { ...process.env, PR_BODY: body, PR_CREATED: "" }, encoding: "utf8" });
 const none = run("The change, and nothing else.");

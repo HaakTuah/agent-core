@@ -13,7 +13,4 @@ permissions:
 
 jobs:
   pr-description:
-    permissions:
-      contents: read
-      issues: read # the issues a pull request queues or closes, which the check reads: a private repository shows none to a token without it
     uses: {{core}}/.github/workflows/pr-description.yml@{{pin}}

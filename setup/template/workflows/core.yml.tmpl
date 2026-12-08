@@ -16,7 +16,4 @@ permissions:
 
 jobs:
   core:
-    permissions:
-      contents: read
-      issues: read # the issues a pull request queues or closes, which the description check reads: a private repository shows none to a token without it
     uses: {{core}}/.github/workflows/core.yml@{{pin}}
