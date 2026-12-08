@@ -47,6 +47,19 @@
 // does not matter, by the checks on the pull request (security-review.yml, personal-terms.yml); a hook saves the work a
 // failing check costs. Exit 0 lets the call or the end go on; exit 2 refuses it, the reason on stderr, which Claude
 // Code, Codex and Kiro each give the agent. Node's own modules.
+// Its guards (floor topic 9, "A guard says whether it is the last line of defence"; #2251), each against a session's
+// slip, never a session turned against its rules (floor/threat-model.md, "The guards"):
+// - edit. Last line: no, behind it: the reviews floor rule 3 asks of a protected file's change, and the host's
+//   protection of main. Done: the first edit in a session of a file floor rule 3 protects, refused once, naming it.
+// - commit. Last line: yes, for a key or a term on a pushed branch; for main no, behind it: personal-terms.yml and the
+//   security review on the pull request. Done: a commit or push the session makes in the project's checkout, on any
+//   path git is reached, that adds a key of SECRETS' kinds or a term of TERMS, refused before the push, where
+//   refs/remotes/origin/main holds this script (where it does not, the start hook says so: work-saved.sh).
+// - allowed calls (allowedCallOf). Last line: no, behind it: the host's protection of main, and of the stop switch
+//   once the owner's host rule for it stands (until then, Claude Code's own deny entries for it). Done: a step an entry
+//   of the project's allowed calls matches that is not its kind's plain form, refused.
+// - stop. Last line: no, behind it: the tests on the pull request. Done: a reply ending while the quick check fails on
+//   work the session changed, kept going twice at most.
 //
 //   echo '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"AGENTS.md"}}' | node core/scripts/tool-hooks.mjs edit
 //   echo '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' | node core/scripts/tool-hooks.mjs commit

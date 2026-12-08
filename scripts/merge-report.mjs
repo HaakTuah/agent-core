@@ -23,6 +23,9 @@
 // Exit 0 lets the turn end; exit 2 refuses it once, the reason on stderr, which Claude Code gives the session. Run by a
 // Stop hook in .claude/settings.json from the copy merged into main, its command COMMAND below, as the starter kit
 // writes it (setup/template/claude-settings.json.tmpl; the core's own reads scripts/). Node's own modules.
+// Its guard (floor topic 9, "A guard says whether it is the last line of defence"; #2251). Last line: yes. Done: the
+// turn of a builder an orchestrator started ending, once, while its record shows its pull request on auto-merge and no
+// check-in since.
 // Before a shell command, given the word "commit" (COMMIT_COMMAND; where node is given this text itself, its first
 // argument, else its second), it holds "Cleared reviews end the edits" (tasks/reviews.md,
 // point 5; #2043, point 2) from the same record, in any session but a helper's (the hook's input names one by

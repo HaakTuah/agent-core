@@ -18,3 +18,7 @@ Rules cited: the floor's.
   design takes, narrowed by the log written first, the adviser known from the receiver's brief, the owner or an adviser
   so known, the sender the host stamps and each yes's limit, the same in log and message; the project's own inputs (rule
   5); in a team, the account of any person the host lets write, whose words the agents follow (rule 4).
+- **The guards** (a hook, a gate, a check that stops a step) each say in their own file whether they are the last line
+  of defence and what stands behind them (floor topic 9). A hook an agent tool runs stops a session's slip, never a
+  session turned against its rules, which can run any program: the host's protection of `main` and the checks on a
+  pull request stand behind it there.

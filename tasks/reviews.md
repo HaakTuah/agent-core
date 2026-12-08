@@ -211,7 +211,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      that changes it: after the third round, a new finding in code an earlier round read, unchanged since (`git diff
      --quiet <the commit it named> HEAD -- <the file>`); the builder files it in a follow-up issue for the pull
      request, unfixed, and it holds no merge. It does not mean a security finding, or one a failing test shows, stops
-     blocking. Reason: 47 of 371 pull requests took six rounds or more, one 67. Held, in part, by `scripts/stalled.mjs`, as the next
+     blocking; a way around a guard that is not the last line is none, and holds no merge in any round (floor topic
+     9, #2251). Reason: 47 of 371 pull requests took six rounds or more, one 67. Held, in part, by `scripts/stalled.mjs`, as the next
      rule says; which finding is new, by no check.
    - **A pull request's rounds are read while it is reviewed** (#1182). By default a pull request's rounds are counted
      only at the reviews of the core and at the pruning (`scripts/review-rounds.mjs`: "nothing fails or waits for it").

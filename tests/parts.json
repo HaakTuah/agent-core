@@ -54,6 +54,7 @@
     "tests/helper-call-test.mjs": "rest",
     "tests/merge-report-test.mjs": "rest",
     "tests/work-saved-test.mjs": "rest",
+    "tests/last-line-test.mjs": "rest",
     "tests/session-cost-test.mjs": "rest",
     "tests/queue-test.mjs": "rest",
     "tests/queue-form-test.mjs": "rest",
