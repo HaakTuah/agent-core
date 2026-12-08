@@ -1,0 +1,5 @@
+{
+  "rule": "tools/claude-auto-mode.md: A yes the adviser carries meets the tool's limits",
+  "behind": ["#2242"],
+  "number": "correction: rule missing; outcome: fast; rare harm"
+}

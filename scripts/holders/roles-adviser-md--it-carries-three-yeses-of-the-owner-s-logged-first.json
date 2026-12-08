@@ -1,0 +1,5 @@
+{
+  "rule": "roles/adviser.md: It carries three yeses of the owner's, logged first",
+  "behind": ["#2242"],
+  "number": "correction: rule missing; outcome: fast; rare harm"
+}
