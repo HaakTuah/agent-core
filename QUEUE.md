@@ -1,6 +1,6 @@
 # The core's queue
 
-**Who** (`AGENTS.md`, "The queue"): *rule builder*, one on Opus; *the owner*, none before the owner's word. A line on
+**Who** (`AGENTS.md`, "The queue"): *rule builder*, one on Opus; *two security reviews*, floor rule 3's; *the owner*, none before the owner's word. A line on
 points of #460, #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixes" it if it merges last.
 
 ## In order
@@ -17,9 +17,10 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
+| #2242 | rule builder | |
 | #2043, its note's row "Stop paying for finished reviews" | rule builder on Opus at high | |
-| #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews (floor rule 3) | after #692 |
-| #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check (floor rule 3) | |
+| #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
+| #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
 | #1118, #1113 to #1116, #1119 to #1121, #1110 | rule builder; one PR each | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
@@ -56,8 +57,8 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #1255 | builder; meaning kept | #1161 |
 | #1156, #1132 | builder; one PR each; meaning kept | |
 | #1847, #822, #805, #795, #815 | rule builder; one PR each, #815 a step each | |
-| #1822, #2224 | rule builder on Opus at high; two security reviews (floor rule 3); one PR each | |
-| #1867 | rule builder on Opus at high; two security reviews (floor rule 3); one PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
+| #1822, #2224 | rule builder on Opus at high; two security reviews; one PR each | |
+| #1867 | rule builder on Opus at high; two security reviews; one PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
 | #1968 | rule builder | |
 | #2216, #2217, #2222 | rule builder; one PR each | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
@@ -78,12 +79,12 @@ They read and change no rule.
 | #1625, #1431, #1391, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102, #1531, #1433, #1421 | builder; on Sonnet (#767); one PR each | |
 | #1527 (points 1, 2, 5), #1622, #1162, #1439, #1276, #1034, #1048, #1193, #453 | builder; one PR each | |
 | #1366, #1101 (point 1), #1440 (items 1 to 3, 5 to 7) | builder on Opus at high; one PR each | |
-| #1170, #1100, #1610, #1615, #1861, #1889, #1969, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018 | builder on Opus at high; two security reviews (floor rule 3); one PR each | |
+| #1170, #1100, #1610, #1615, #1861, #1889, #1969, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018 | builder on Opus at high; two security reviews; one PR each | |
 | #1721, #847 | builder on Opus at high | a session that reaches the tool's pages |
-| #1883, #1885 | builder on Opus at high; two security reviews (floor rule 3); one PR each; #1885 a PR a runner, vitest first | |
+| #1883, #1885 | builder on Opus at high; two security reviews; one PR each; #1885 a PR a runner, vitest first | |
 | #1966, #1967, #1970, #1972 to #1976, #1978, #1980 to #1982, #1984 to #1991, #1993 to #1997, #1999 to #2006, #2008 to #2010, #2012 to #2017, #2019, #2020 | builder; one PR each; bugs on Sonnet (#767) | |
-| #1900 | builder; on Sonnet (#767); two security reviews (floor rule 3) | |
-| #1880 | builder on Opus at high; two security reviews (floor rule 3); one PR an item | |
+| #1900 | builder; on Sonnet (#767); two security reviews | |
+| #1880 | builder on Opus at high; two security reviews; one PR an item | |
 
 ## Not taken up
 
