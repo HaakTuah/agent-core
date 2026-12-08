@@ -1,0 +1,35 @@
+From 39e5127bd258ae43039e2b0432f60284de53cbb3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 02:03:52 +0000
+Subject: [PATCH] SECURITY.md rule 5: the code scan's hostile tests name both
+ files (#1161)
+
+Since #1073's split, the hostile-description cases stand in
+tests/code-scan-logic-test.mjs and the hostile-code cases in
+tests/code-scan-test.mjs; the line now names each with what it holds.
+No rule changes. SECURITY.md stands under "past" in .github/sizes.json
+(its split asked in #1255), so the added bytes are noted, not failed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ SECURITY.md | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 488d4afd..b29e1a4a 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -251,7 +251,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      and one it parsed in part passing, said as read in part, 200 files to a run of the engine, 30 s for a rule on a
+      file, 900 s for a run, 2,000 files a scan with a base reads and 240 s for all its runs together, past either failing,
+      256 MB of git's diff of a file, 1 GB of the engine's answer, and the description whole as
+-     the host gives it, at most 65,536 characters; hostile tests: `tests/code-scan-test.mjs`.
++     the host gives it, at most 65,536 characters; hostile tests: for the code `tests/code-scan-test.mjs`, for the
++     description `tests/code-scan-logic-test.mjs`.
+    - the `global.json` of a project a release's trial runs on, and the .NET SDK it pins: read by `scripts/toolchain.mjs`,
+      which reads only the file at the project's root, a plain file not reached through a link out of the project,
+      fetches only a build its own list holds the SHA-512 of, checked before the archive is opened, and runs every
+-- 
+2.43.0
+
