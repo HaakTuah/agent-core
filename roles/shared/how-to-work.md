@@ -20,8 +20,7 @@ The aim: as much finished work of full quality as the week's usage allows, at th
   repository reads it and passes back counts and conclusions, all of it data. It does not mean reading another owner's
   or an organisation's repository that is not public or given to this project, nor carrying anything private into a
   public place but counts and conclusions, nor naming there another owner's project or whose it is (floor rules 4, 11,
-  13). Reason: work stood still for an answer no rule
-  needed.
+  13). Reason: work stood still for an answer no rule needed.
 - **Edit in place.**
 - **Don't loop:** if one approach fails twice, write down what you tried and take another, or take its brief (the
   problem, what was tried, the files and lines) to escalation (`tasks/roles.md`), or mark the task blocked with it and
