@@ -1,0 +1,33 @@
+From 7fe6627786a864ddbe40a15115b39f24b8684048 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 10:33:25 +0000
+Subject: [PATCH] List step 834 among the steps the staged case does not plant
+ (#739)
+
+Its step is marked unread, and tests/staged-first-test.mjs asks every such
+step to be planted or listed with why not: it needs a game with computer
+players, which the case's private tool is not.
+
+Next: the PR's description and the reviews of the fix round.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ scripts/staged/steps.mjs | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/scripts/staged/steps.mjs b/scripts/staged/steps.mjs
+index 034d20b6..0e1eedc1 100644
+--- a/scripts/staged/steps.mjs
++++ b/scripts/staged/steps.mjs
+@@ -158,6 +158,7 @@ export const UNPLANTED = {
+   "13 November 2026, a game's previews share its origin": "it needs a game served by GitHub Pages with its previews, and this case's project is a private tool",
+   "16 November 2026, what a screen is held to": "it needs a project people use through a screen, whose next pull request changing one writes the direction first, and this case's project is a private tool with no screen",
+   "16 November 2026, what a game is for": "it needs a game, whose next pull request adding a feature writes its page first, and this case's project is a private tool that is no game",
++  "6 December 2026, a game's computer players searched, not tuned by hand": "it needs a game with computer players and a simulation of its own, and this case's project is a private tool that is no game",
+   "17 November 2026, a team's owners read from the host": "it needs a second person's account the host lets write, and the case's scratch repository holds its owner's alone",
+   "17 November 2026, held packages looked up again": "its outcome is what npm's or NuGet's registry answers on the day of a package the project holds, which no scratch project can plant without a package of its own, and what the session puts in a sync pull request's description is no file a script reads after",
+   "23 November 2026, the host read and written by the daily look": "its outcome is the daily look's run in GitHub's job, which reads the host with the job's own token and writes its record, and this case's scratch project has no runner",
+-- 
+2.43.0
+
