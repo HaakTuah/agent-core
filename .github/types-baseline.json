@@ -368,9 +368,8 @@
     "TS2769": 1
   },
   "scripts/tool-hooks.mjs": {
-    "TS2339": 6,
+    "TS2339": 4,
     "TS2345": 1,
-    "TS2551": 1,
     "TS2554": 1
   },
   "scripts/tools-offer.mjs": {
