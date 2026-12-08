@@ -3,13 +3,16 @@
 // script with the same word, main's copy read from git. On Windows each runs through PowerShell and through cmd, since
 // Codex's documentation names no shell for it; elsewhere through sh, the same text. Codex itself runs on no runner here,
 // so whether it calls them is the owner's test (#2277, part 2). Where a hook cannot run (main's copy not fetched, no Git
-// Bash beside git), it stops nothing, and the start alone says so, once. Node's own modules and git.
+// Bash beside git), it stops nothing, and the start alone says so, once. The agent-tools check reads each as the kit's
+// form (scripts/hook-source.mjs) and no changed one, and a git in the project's folder is never the one started. Node's
+// own modules and git.
 //
 //   node tests/codex-windows-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { atCopy } from "../scripts/core-path.mjs";
+import { fetchedBy } from "../scripts/hook-source.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -30,6 +33,16 @@ ok(all.every(h => { const js = inner(h.commandWindows); return js && !/[$`%!\\]/
   "each Windows command is node -e and one double-quoted program, with no mark either shell reads inside it", all.map(h => h.commandWindows.slice(0, 40)).join(" | "));
 ok(all.every(h => atCopy(h.commandWindows, "vendor/core/").includes(`main:vendor/core/scripts/${scriptOf(h.command)}'`)),
   "a copy of the core at another path is read there by the Windows commands too");
+// (the agent-tools check reads each as the kit's form, fetching main's copy, at either path; and no other text)
+ok(all.every(h => fetchedBy(h.commandWindows) === `core/scripts/${scriptOf(h.command)}` && fetchedBy(atCopy(h.commandWindows, "vendor/core/")) === `vendor/core/scripts/${scriptOf(h.command)}`),
+  "the agent-tools check reads each Windows command as the kit's form, which runs main's copy", all.map(h => fetchedBy(h.commandWindows)).join(", "));
+const changed = [
+  [edit, "cwd:p.dirname(process.execPath)", "cwd:r"], [edit, "process.execPath,[", "'node',["], [edit, "main:core/", "main:./core/"],
+  [edit, "{stdio:'inherit'", "{shell:true,stdio:'inherit'"], [start, "console.log('Not run:", "console.log(r+'Not run:"],
+  [start, "('Not run:", "(require('child_process').execSync('x'),'Not run:"],
+].map(([h, from, to]) => h.commandWindows.replace(from, to));
+ok(changed.every(c => fetchedBy(c) === null) && fetchedBy(`${edit.commandWindows} & x`) === null,
+  "and none changed: git started in the project's folder, another program, another spelling of the path, a shell, a line that runs or reads", changed.map(fetchedBy).join(", "));
 
 // ---- run ----
 const tmp = scratchDir("codex-windows-test-");
@@ -94,6 +107,12 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   ok(folders() === before, `${shell}: each folder a hook wrote main's script in is gone when it ends`, `${folders()} ${before}`);
   r = run(start, { hook_event_name: "SessionStart" });
   ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: the start runs main's work-saved hook in Git Bash, reports and stops nothing`, both(r));
+  // (a git in the project's folder, where Windows looks for a program first, is never the one started: here, node as git)
+  const planted = path.join(dir, process.platform === "win32" ? "git.exe" : "git");
+  fs.copyFileSync(process.execPath, planted);
+  r = run(start, { hook_event_name: "SessionStart" });
+  fs.rmSync(planted);
+  ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: a git in the project's folder is not the one the command starts`, both(r));
   r = run(savedStop, { hook_event_name: "Stop", stop_hook_active: false });
   ok(r.status === 2 && /not committed/.test(r.stderr), `${shell}: the work-saved hook's stop keeps the reply going once while work is not committed`, both(r));
   r = run(savedStop, { hook_event_name: "Stop", stop_hook_active: true });

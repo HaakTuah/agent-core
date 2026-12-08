@@ -1,5 +1,5 @@
 // Whether a hook's command runs its copy on `main` (floor rule 3: what an agent tool starts by itself runs from its copy
-// on `main`; agent-tools-read.mjs): only the starter kit's own two forms (KIT_FORMS) show it, whole, each fetching its script
+// on `main`; agent-tools-read.mjs): only the starter kit's own forms (KIT_FORMS) show it, whole, each fetching its script
 // from the remote's `main` (`git show refs/remotes/origin/main:<path>`), which a session's branch cannot change, and
 // running it, perhaps with plain words after it, which that script, main's, reads. Nothing else is read: no other
 // command shows where what it runs comes from, so none passes for it. Node's own modules only.
@@ -11,7 +11,7 @@
 //                         there, or null
 //   fetchesMain(command) -> whether, in any form, it has git show a file of the remote's main (#1273, point 2)
 
-// The starter kit's two forms of a hook's command, as setup/'s templates write them: its script fetched from main into
+// The starter kit's two forms of a hook's command in bash, as setup/'s templates write them: its script fetched from main into
 // "$f" and run by bash or by node (RUN), perhaps with plain words after it, and nothing else, the second after one or more tests that a file is
 // there or is not; only the paths and those words change.
 const KIT_PATH = "[\\w.-]+(?:/[\\w.-]+)*", KIT_ARGS = "((?: [\\w.-]+)*)";
@@ -34,9 +34,26 @@ const PIN_FALLBACK = ` \\|\\| \\{ s=\\$\\(git -C "\\$\\{CLAUDE_PROJECT_DIR:-\\.\
 // (mktemp -d, which only its user can open), run from there and the folder taken away when the hook ends, its input
 // left to the script; `env` is what is set before it.
 const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f")${KIT_ARGS}|d=\\$\\(mktemp -d\\) \\|\\| exit 1; trap "rm -rf -- \\\\"\\\\\\$d\\\\"" EXIT; printf %s "\\$f" > "\\$d/(?<run>[\\w-][\\w.-]*)"; ${env}node "\\$d/\\k<run>"${KIT_ARGS})`;
+// The kit's form of a Codex hook's command on Windows ("commandWindows" in setup/template/codex-hooks.json.tmpl; #2277),
+// which needs no bash: a node -e program that starts git from node's own folder (never the project's, where Windows would
+// look for git first), runs nothing outside a repository whose root holds .codex/hooks.json, reads its script from main
+// as the second form above does, writes it to a new folder of its own and runs it, by node itself or, the work-saved
+// hook, by the Git Bash beside git (`git --exec-path`), the folder taken away when it ends. Where it cannot, it ends with
+// nothing run, perhaps after a line it prints: plain words in a quote of JavaScript's own that no mark of any shell's or
+// JavaScript's ends. Only the path fetched, the file's name, the words after it and that line change.
+const esc = text => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+const SAID = `(?:\\{console\\.log\\('[^'"$\`\\\\%!{}\\n\\r]*'\\);process\\.exit\\(0\\)\\}|process\\.exit\\(0\\);)`;
+const NODE_HEAD = esc("node -e \"const c=require('child_process'),f=require('fs'),p=require('path'),o=require('os'),g=a=>c.spawnSync('git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)}),t=g(['-C',process.cwd(),'rev-parse','--show-toplevel']);if(t.status||t.error)process.exit(0);const r=String(t.stdout).trim();if(f.existsSync(p.join(r,'.codex','hooks.json'))===false)process.exit(0);const s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:")
+  + `(?<fetched>${FETCHED})` + esc("']);if(s.status||s.error)");
+const GIT_BASH = esc("const e=g(['--exec-path']),w=String(e.stdout).trim(),b=p.join(w,'..','..','..','bin','bash'),h=[b+'.exe',b].find(q=>f.existsSync(q));if(e.status||e.error||p.isAbsolute(w)===false||h===undefined)");
+const nodeRun = program => esc("const d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));let x;try{f.writeFileSync(p.join(d,'") + "(?<run>[\\w-][\\w.-]*)"
+  + esc(`'),s.stdout);x=c.spawnSync(${program},[p.join(d,'`) + "\\k<run>'\\)((?:,'[\\w.-]+')*)"
+  + esc("],{stdio:'inherit',env:Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r})})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)\"");
 const KIT_FORMS = [
   new RegExp(`^bash -c '(?:${FLOOR_TEST})?${kitFetch("\\$\\{CLAUDE_PROJECT_DIR:-\\.\\}", `(?:${PIN_FALLBACK})?`)} \\|\\| (?:exit 0|\\{ echo "[^"'$\`\\\\]*"; exit 0; \\}); ${RUN("")}'$`, "u"),
   new RegExp(`^bash -c 'r=\\$\\(git rev-parse --show-toplevel 2>/dev/null\\) \\|\\| exit 0; (?:\\[ (?:! )?-f "\\$r/${KIT_PATH}" \\] \\|\\| exit 0; )+${kitFetch("\\$r")} \\|\\| exit 0; ${RUN('CLAUDE_PROJECT_DIR="\\$r" ')}'$`, "u"),
+  new RegExp(`^${NODE_HEAD}${esc("process.exit(0);")}${nodeRun("process.execPath")}$`, "u"),
+  new RegExp(`^${NODE_HEAD}${SAID}${GIT_BASH}${SAID}${nodeRun("h")}$`, "u"),
 ];
 
 // What a command in one of the kit's forms matched, its named groups, or null where it is in neither, or reads, where the
