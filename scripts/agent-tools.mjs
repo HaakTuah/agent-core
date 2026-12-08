@@ -17,8 +17,8 @@
 //
 // Where each part is read: the files a tool configures and what each configures in agent-tools-configured.mjs (Claude
 // Code's, and which tool's reader reads what: READERS), agent-tools-kiro.mjs, agent-tools-codex.mjs, agent-tools-copilot.mjs
-// and agent-tools-antigravity.mjs, one hook, tool server, skill or marketplace in
-// agent-tools-read.mjs, the pins in agent-tools-pins.mjs, the project at a commit in agent-tools-project.mjs, its files
+// and agent-tools-antigravity.mjs, the plug-ins and marketplaces a settings file turns on, for Claude Code and Copilot
+// alike, in agent-tools-plugins.mjs, one hook, tool server, skill or marketplace in agent-tools-read.mjs, the pins in agent-tools-pins.mjs, the project at a commit in agent-tools-project.mjs, its files
 // and links in agent-tools-listing.mjs and agent-tools-links.mjs, what a pull request changes against its base in
 // agent-tools-base.mjs, and the list's own entries in agent-tools-entries.mjs.
 //
