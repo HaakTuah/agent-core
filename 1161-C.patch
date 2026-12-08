@@ -1,0 +1,169 @@
+From d043aced048fdd86cafd551ba2a0c8a3e24ae3fa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 01:04:47 +0000
+Subject: [PATCH] SECURITY.md rule 5 names the code scan's two test files and
+ five readers it left out (#1161, #1176, #1178)
+
+- #1161: the code scan's input names tests/code-scan-logic-test.mjs, which holds the hostile descriptions, beside
+  tests/code-scan-test.mjs.
+- #1176: scripts/cited.mjs under the comments and descriptions, scripts/busy-records.mjs under GitHub's answers, and
+  scripts/reasons-said.mjs under issues, each with its limits and the tests that hold its hostile cases.
+- #1178: the selection's readers of C# under what a pull request changes, with its three 4,000,000 limits and its
+  tests; the one with no test, MSBuild's files past 4,000,000 characters, gets one in
+  tests/select-csharp-unsure-test.mjs.
+
+No rule changes.
+
+Next: open the pull request, ask its code review and its two security reviews (a test file runs with power).
+
+Fixes #1161
+Fixes #1176
+Fixes #1178
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ SECURITY.md                         | 41 +++++++++++++++++++++--------
+ tests/select-csharp-unsure-test.mjs |  8 +++++-
+ 2 files changed, 37 insertions(+), 12 deletions(-)
+
+diff --git a/SECURITY.md b/SECURITY.md
+index 488d4afd..36ac899f 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -29,14 +29,21 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      (`scripts/tools-read.mjs`) and the order of checks and reviews through it (`scripts/stage-order.mjs`), and, of any
+      pull request's, by the scheduled look's reader of late review findings (`scripts/look.mjs`, its reader
+      `scripts/look-checks.mjs`, through
+-     `scripts/review-marks.mjs`), which puts a replier's login in a request's route; limits: 64 MB of an answer (256 MB
++     `scripts/review-marks.mjs`), which puts a replier's login in a request's route, and, with the comments of a month on
++     issues and on a pull request's lines, by the count of the rules each role cites for the state report
++     (`scripts/cited.mjs`), which leaves out a text by an account the host does not let write and reads a line as a
++     heading only to 300 characters; limits: 64 MB of an answer (256 MB
+      for the look's and for the security-review check's and the code-review wait's), 20 pages of 100 for the tools reader and 50 for the look's, every page for the review checks,
+-     whose jobs stop at 6 and 5 minutes; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
++     whose jobs stop at 6 and 5 minutes, and for the count 256 MB of an answer, 50 pages of 100 pull requests and 500 of
++     each kind of comment; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the count, `tests/cited-test.mjs`;
++     for the closing attribution
+      line, `tests/tools-read-test.mjs`; and for the order's own reading of names and asks, `tests/stage-order-test.mjs`.
+    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
+      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
+      `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
+-     the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and `scripts/select-copy.mjs`, and its reader of the folders a file lists `scripts/select-folders.mjs`), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
++     the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and `scripts/select-copy.mjs`, its reader of the folders a file lists `scripts/select-folders.mjs`, and its readers of C#, `scripts/select-csharp.mjs` with
++     `scripts/select-csharp-project.mjs` for MSBuild's `<Using>` items and the files of C# and MSBuild git holds beside
++     those the config reads), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
+      a pull request adds under its manifest's "Differences" (`scripts/pr-reasons.mjs`), the numbers of the entries of
+      `scripts/holders/` it adds or changes (`scripts/pr-number.mjs`, which reads a tree's regular files alone in four
+      calls of git whatever their count, a link or a submodule refused with its mend), the rule files a checkout
+@@ -63,14 +70,18 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      without it; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
+      one file of JavaScript, TypeScript or Python it leaves as it was, 4,000,000 characters, 1.5 s to link the files and follow
+      the links from each test, a string a file that lists a folder holds past twice the longest path and 64 more read as naming none, and 3 s for the whole of it, the project's own files read too, past which the selection
+-     reads no more and runs the whole suite (`scripts/hurry.mjs`); and of the selection's rules file (the manifest, or `AGENTS.md`), 1,048,576 bytes of
++     reads no more and runs the whole suite (`scripts/hurry.mjs`), and so too past 4,000,000 bytes of the files git holds
++     beside, 4,000,000 characters of MSBuild's files read for their `<Using>` items, and 4,000,000 of the changed files
++     of C# at the base, read through `git show`; and of the selection's rules file (the manifest, or `AGENTS.md`), 1,048,576 bytes of
+      a regular file, read by the manifest's reader (`scripts/core-path.mjs`), which here refuses a link where the
+      manifest's other readers follow one, past which, or where it is a link, it is read as no rules file; and of the
+      shape check's config it names, 1,048,576 bytes of a regular file reached through no link, past which, or where it is no
+      such file, the whole suite runs; and of the files of a ready pull request of the repository's own branches and of the open one ahead of it on its line, as GitHub lists them, which the look's reader
+      of two that change one file (`scripts/look-order.mjs`, which reads too the description of each open pull request of the repository's own branches, for the three issues it names at most, and the name of the branch each merges into, quoted and made plain too and never read, run or followed, and the default branch's, which it compares) takes as names alone, quoted and made plain and never read, run or followed, 256 MB of an
+      answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs` and `tests/hostile-pr-changes-reading-test.mjs`, for the
+-     rules file and the config `tests/select-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
++     rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-msbuild-test.mjs`,
++     `tests/select-csharp-held-test.mjs`, `tests/select-csharp-slow-test.mjs` and `tests/select-csharp-unsure-test.mjs`,
++     for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
+      `tests/look-order-test.mjs`.
+    - a *progress file* as a pull request changes it, a fork's among them, the path a project's manifest gives it, and
+      GitHub's list of open issues: read by the queue's reader (`scripts/queue.mjs`), and by the scheduled look's reader
+@@ -86,7 +97,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      tests: `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
+    - issues, their comments and labels: read by the labels check (`scripts/labels.mjs`), the stand-in's and the reviews'
+      records (`scripts/stand-in-record.mjs`, `scripts/review-record.mjs`), the scheduled look (`scripts/look.mjs`,
+-     with `scripts/look-keep.mjs` and `scripts/look-pulls.mjs`), the
++     with `scripts/look-keep.mjs` and `scripts/look-pulls.mjs`, and in the core's own repository its reader of whether a
++     question filed from a project gives the rule's reasons, `scripts/reasons-said.mjs`, on the issues the labels check
++     gathers, its time in step with a body's length), the
+      inbox (`scripts/inbox.mjs`, which sends GitHub GETs alone, and in a GitHub job reads its token's grant of issues
+      from the workflow that started it, at the commit GitHub names, through `scripts/parse-yaml.mjs`; #1363) and the
+      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
+@@ -100,7 +113,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      reading is said unread, 500 commits of one session over the look's reach, past which none is read and the reading
+      is said unread, a commit dated past the look's own time, which is not read, and 65,536 characters of a message,
+      past which it names no session;
+-     hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
++     hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out
++     `tests/issue-terms-test.mjs`, for the lease
+      `tests/lease-test.mjs`, and for the commits `tests/built-itself-test.mjs`.
+    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
+      and authors, and the bug issues' titles and authors: read by the daily reading of the alerts (`scripts/alerts.mjs`),
+@@ -129,7 +143,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      workflow's event too) and an account's rights to it: read by `scripts/core-moved.mjs`, `scripts/releases.mjs`,
+      `scripts/wait.mjs`, `scripts/stalled.mjs`, `scripts/core-cost.mjs`, `scripts/clean-merges.mjs`,
+      `scripts/security-review.mjs` with the five parts beside it (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, `scripts/runners.mjs`, `scripts/stage-order.mjs`,
+-     `scripts/tools-offer.mjs`, the owner's settings (`scripts/owner-settings.mjs`: a repository's settings, its default
++     `scripts/tools-offer.mjs`, the reader of the files two merged pull requests added to within a week
++     (`scripts/busy-records.mjs`: a repository's default branch, the pull requests merged into it and each one's files,
++     each refused where it is not of the form read), the owner's settings (`scripts/owner-settings.mjs`: a repository's settings, its default
+      branch's rules and its secrets' names, never a value) and the scheduled look's reader of the default branch's newest commit, read as a time
+      alone (`scripts/look.mjs`, in `scripts/look-pulls.mjs`), the scheduled look's reader of the core's own repository for its secret scanning and its push protection (`scripts/look-host.mjs`'s `scanningOf`, one read of the repository's answer through `ghAsk`, of which it takes the booleans `private` and `permissions.admin` and each scanning state, and nothing else), and
+      an account's rights by the code-review wait (`scripts/code-review-wait.mjs`), the scheduled look
+@@ -140,11 +156,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      30 s each for the green main of `releases.mjs`, 30 merged pull requests for the wait, 50 pages and, a lane, 11 commits for the
+      stalled look, 200 for the cost, 10 for the merge line, 20 s for the tools' offer, 30 s for the host's account, 16 MB and 30 s
+      each of at most five reads for the owner's settings and one for the look's read of the repository, a name it prints being text alone of at most 100 characters,
+-     and 20 checks named, and for
++     and 20 checks named, for `busy-records.mjs` 3,650 days, 50 pages of 100 pull requests and 500 of a pull request's
++     files, a file's name printed on one line, and for
+      `queue-only.mjs` 16 MB of an issue's answer and 3 pages of its notes, 12 issues, the pull request's answer, the
+      first page of its files and the comparison that gives them read whole, at GitHub's own size (its count of one
+      file read first), 1 MB of the progress file, 240 characters of a line it adds, 90 s and a job of 3 minutes;
+-     hostile tests: `tests/hostile-github-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, and for the last `tests/queue-only-test.mjs`.
++     hostile tests: `tests/hostile-github-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for the busy records
++     `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
+    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
+      a fork's among them: read by the check that a head comes from a branch of the repository itself
+      (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories
+@@ -251,7 +269,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+      and one it parsed in part passing, said as read in part, 200 files to a run of the engine, 30 s for a rule on a
+      file, 900 s for a run, 2,000 files a scan with a base reads and 240 s for all its runs together, past either failing,
+      256 MB of git's diff of a file, 1 GB of the engine's answer, and the description whole as
+-     the host gives it, at most 65,536 characters; hostile tests: `tests/code-scan-test.mjs`.
++     the host gives it, at most 65,536 characters; hostile tests: `tests/code-scan-test.mjs`, and for the description
++     `tests/code-scan-logic-test.mjs`.
+    - the `global.json` of a project a release's trial runs on, and the .NET SDK it pins: read by `scripts/toolchain.mjs`,
+      which reads only the file at the project's root, a plain file not reached through a link out of the project,
+      fetches only a build its own list holds the SHA-512 of, checked before the archive is opened, and runs every
+diff --git a/tests/select-csharp-unsure-test.mjs b/tests/select-csharp-unsure-test.mjs
+index d8054cba..dbc6882c 100644
+--- a/tests/select-csharp-unsure-test.mjs
++++ b/tests/select-csharp-unsure-test.mjs
+@@ -4,11 +4,13 @@
+ // formatting character may split a name, which every file reaches, every file where a global alias names a hook's
+ // attribute; a namespace an SDK imports by ImplicitUsings, which every file sees; and the whole suite where a changed
+ // file is C# of no project or no longer declares what it declared at the base, a change to a helper among the tests,
+-// and the budget. Where MSBuild's files decide it: select-csharp-msbuild-test.mjs; what git holds beside the texts: select-csharp-held-test.mjs. The cases: select-csharp-test.mjs.
++// and the budget, MSBuild's files past what it reads among it. Where MSBuild's files decide it: select-csharp-msbuild-test.mjs; what git holds beside the texts: select-csharp-held-test.mjs. The cases: select-csharp-test.mjs.
+ // Needs the parser (node scripts/install.mjs parser). Run by the core's tests workflow (.github/workflows/tests.yml).
+ //
+ //   node tests/select-csharp-unsure-test.mjs
++import { Late } from "../scripts/hurry.mjs";
+ import { csharpReach } from "../scripts/select-csharp.mjs";
++import { msbuildUsings } from "../scripts/select-csharp-project.mjs";
+ import { selection } from "../scripts/select-reach.mjs";
+ import { readCsharp } from "../scripts/shape-csharp.mjs";
+ import { PROJ, app, config, done, nothing, ok, one, pick, same, web } from "./select-csharp-test.mjs";
+@@ -92,5 +94,9 @@ const deep = Array.from({ length: 400 }, (_, k) => `N${k}`).join(".");
+ let asked = 0, stopped = false;
+ try { csharpReach({ "src/App.csproj": PROJ, "src/X.cs": `using System;\nnamespace ${deep};\nclass Y { }\n` }, () => { if (++asked > 50) throw new Error("late"); }, nothing); } catch { stopped = true; }
+ ok(stopped, "the budget is asked inside the expansion of a deep namespace, so a file of one cannot outlast it", `asked ${asked}`);
++let past, pastAsked = 0;
++try { msbuildUsings([["a.props", "<Project />"], ["b.props", `<Project>${" ".repeat(4_000_000)}</Project>`]], () => pastAsked++); } catch (e) { past = e; }
++ok(past instanceof Late && /MSBuild files hold 4,000,0\d\d characters, past the 4,000,000/u.test(past.message) && pastAsked < 100,
++  "past 4,000,000 characters of MSBuild's files together, the selection is late before it reads their <Using> items, and runs the whole suite", String(past));
+ 
+ done();
+-- 
+2.43.0
+
