@@ -72,12 +72,15 @@ function submodules(root, rev) {
 // form), as its path; else null. core.yml fetches it at the commit pinned and holds the core it carries to the library's
 // own pin; what else it holds is its own repository's to check. In the core's own repository, which carries no core,
 // none is.
-export function carriedLibrary(root, rev) {
+function carriedLibrary(root, rev) {
   if (coreItself(root)) return null;
   const line = readCore(textAt(root, rev, MANIFEST) ?? "");
   const at = line.form === "carried" ? line.library.slice(0, -1) : null;
   return at && listing(root, rev).gitlinks.has(at) ? at : null;
 }
+// The note that the library carrying the core is not read, where the commit `rev` holds one (carriedLibrary()), as a list
+// of none or one.
+export const libraryUnread = (root, rev) => [carriedLibrary(root, rev)].filter(Boolean).map(at => `${at} is the submodule that carries the core, as the manifest names it, and this check reads none of what it holds beside the core's hooks' scripts: core.yml holds the core it carries to the library's own pin, and the library's own repository checks the rest`);
 // Each folder of Claude Code's below the project's root, in whatever case, a folder, a link or a submodule, as [its
 // problem, all it holds]: Claude Code reads its settings, agents, skills and commands where it works in that folder, and
 // this check reads only the root's, so one the base held is noted while all it holds stands, each entry the commit lists
