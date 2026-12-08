@@ -312,7 +312,7 @@ reads is the *shape check*'s config.
 - **Ready work has a time mark** (#2217). By default the median hours from a pull request's last marking ready (its
   opening, where it was never a draft) to its merge, over the last 30 merged into the default branch, stay under the
   mark the config gives under "merge-wait", 8 where it gives none, which rises only with a reason, as "wait" does.
-  The trigger is the scheduled look, in every project that runs it: while the median stands past the mark it keeps
+  Nothing changes it. The trigger is the scheduled look, in every project that runs it: while the median stands past the mark it keeps
   the issue "Ready pull requests wait past the mark" open, and closes it once the median is back under. The issue
   splits each slow pull request's hours, from its timeline, into the waits for its reviews, its rounds of fixes, its
   turn in the line, its checks and the owner (`needs-owner`), gives the sums and names the slowest
