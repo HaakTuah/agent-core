@@ -195,6 +195,8 @@ for (const [shell, line] of Object.entries(SHELLS)) {
     const marked = EXE.map(name => { spawnSync(path.join(dir, name), ["-e", "0"], { cwd: home, env: { ...env, ...viaMark } }); return fs.existsSync(ran(name)); });
     for (const name of EXE) fs.rmSync(ran(name), { force: true });
     ok(marked.every(Boolean), `${shell}: and those stand-ins leave their mark where they run: the check above bites`, String(marked));
+    const started = EXE.map(name => spawnSync(process.execPath, ["-e", `process.stdout.write(String(require("child_process").spawnSync(${JSON.stringify(name.replace(".exe", ""))}, ["-e", "process.stdout.write('STANDIN')"], { cwd: process.argv[1], encoding: "utf8" }).stdout === "STANDIN"))`, dir], { cwd: home, env, encoding: "utf8" }).stdout === "true");
+    ok(started.every(s => !s), `${shell}: and node, asked for git or bash by name from the project's folder, starts neither stand-in`, String(started));
     for (const name of EXE) fs.rmSync(path.join(dir, name), { force: true });
   }
 }
