@@ -2114,9 +2114,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   g("config", "--unset", "branch.claude/x.merge");
   const calls = ["gh api -X DELETE repos/o/r/git/refs/heads/main", "gh api -X PATCH repos/o/r/git/refs/heads/m%61in -f sha=1", "gh api -X POST repos/o/r/merges -f base=main",
     "gh api -X PUT repos/o/r/branches/main/protection", "gh api repos/o/r/git/refs -f ref=refs/heads/agents-stop", "gh api -X DELETE repos/o/r/git/refs/heads/agents%2Dstop",
-    "gh api repos/o/r/git/refs -f ref=main -f sha=1", "gh api -X PATCH repos/o/r/git/refs/heads/{branch} -f sha=1"].filter(c => guardedPushOf(c, repo) === null);
+    "gh api repos/o/r/git/refs -f ref=main -f sha=1", "gh api -X PATCH repos/o/r/git/refs/heads/{branch} -f sha=1", "gh api -X DELETE repos/o/r/git/refs/heads/:branch",
+    "gh api -X POST repos/o/r/branches/:branch/rename -f new_name=x", "gh api repos/o/r/git/refs -F ref=refs/heads/{branch} -f sha=1"].filter(c => guardedPushOf(c, repo) === null);
   ok(calls.length === 0, "a call to the host that may write or delete a guarded branch, or merge outside a pull request, its escapes read, is refused", calls.join(" | "));
-  const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main"].filter(c => guardedPushOf(c, repo) !== null);
+  const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main",
+    "gh api repos/o/r/issues/1/comments -f body=:branch"].filter(c => guardedPushOf(c, repo) !== null);
   ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere, goes through", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
 }
@@ -2162,9 +2164,14 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `cp README.md body.md && gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "ln -sf README.md body.md; git commit -F body.md",
     `echo hi > body.md; gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git push ../elsewhere claude/x",
     `git commit -qm x && gh api repos/${O}/r/issues/1`, `gh api repos/${O}/r/pulls/${fake}/comments`, "git push origin -o x claude/x",
-    "git push origin --push-option=x claude/x", "git commit -q -F - <<EOF\nfix \\\nit\nEOF", "git commit -q -F - <<-EOF\n\t$GH_TOKEN\nEOF"].filter(c => at(c) === null);
+    "git push origin --push-option=x claude/x", "git commit -q -F - <<EOF\nfix \\\nit\nEOF", "git commit -q -F - <<-EOF\n\t$GH_TOKEN\nEOF",
+    `git commit -qm x && gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git commit -F body.md"].filter(c => at(c) === null);
   ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or pushes a tag or forces a push to what may be none, is refused", odd.join(" | "));
   ok(!/A{36}/u.test(at(`gh api repos/${O}/r/issues/1/comments -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
+  ok(/no entry matches/u.test(at("git status && git commit -F body.md") ?? ""), "a file sent beside a step no entry matches is refused, the refusal naming that step's kind");
+  g("config", "push.pushOption", "x");
+  ok(at("git push -u origin claude/x") !== null, "a push that git's settings give a push option is refused");
+  g("config", "--unset-all", "push.pushOption");
   // (where the owner's terms cannot be read, a text an entry matches is not let through as if none were held)
   const config = process.env.XDG_CONFIG_HOME, unread = fs.mkdtempSync(path.join(tmp, "unread-"));
   fs.mkdirSync(path.join(unread, "agent-core", "personal-terms"), { recursive: true });

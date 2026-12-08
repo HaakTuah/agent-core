@@ -1219,13 +1219,16 @@ function refspecWhy(spec, setupNow) {
   return name === null || guardedRef(name) ? `of \`${spec}\`, from a branch that is guarded or that the hook cannot tell` : null;
 }
 // (a gh api call that writes a guarded branch or its protection, the stop switch or a ref by its name, or merges
-// outside a pull request, its route read as the host reads it, its escapes decoded; or one whose route holds gh's
-// `{branch}`, which gh fills with the branch at hand, a branch the hook does not tell)
+// outside a pull request, its route read as the host reads it, its escapes decoded; or one whose route, or a field
+// that names a branch, holds gh's `{branch}` or `:branch`, which gh fills with the branch at hand, a branch the hook
+// does not tell)
 const GUARDED_CALL = "Not run: the command holds a call to the host that may write or delete `main` or `agents-stop`, or merge outside a pull request, and no session does (floor rule 12; tools/claude-auto-mode.md, \"The repository's settings allow the routine host calls\").";
 const GUARDED_ROUTE = /(?:^|\/)(?:(?:git\/refs?\/heads|branches)\/(?:main|agents-stop)|merges)(?:\/|$)/iu;
 const percentOf = x => { try { return decodeURIComponent(x); } catch { return x; } };
-const guardedCall = call => callWrites(call) && (call.routes.some(r => GUARDED_ROUTE.test(routeOf(r)) || /agents-stop|\{branch\}/iu.test(routeOf(r)))
-  || call.fields.some(f => /agents-stop/iu.test(percentOf(f)) || /^ref=(?:refs\/heads\/)?main$/iu.test(percentOf(f))));
+const GH_BRANCH = /\{branch\}|:branch\b/iu;
+const guardedCall = call => callWrites(call) && (call.routes.some(r => GUARDED_ROUTE.test(routeOf(r)) || /agents-stop/iu.test(routeOf(r)) || GH_BRANCH.test(routeOf(r)))
+  || call.fields.some(f => /agents-stop/iu.test(percentOf(f)) || /^ref=(?:refs\/heads\/)?main$/iu.test(percentOf(f))
+    || (/^(?:ref|base|head|branch|new_name)=/iu.test(f) && GH_BRANCH.test(percentOf(f)))));
 
 // The allowed calls (#2259): an entry under `permissions.allow` matches a command's words, its `*` any run of
 // characters, blanks among them, so a call that carries more than its kind can match one. A step of a command that an
@@ -1247,10 +1250,12 @@ export function allowedCallOf(text, at, root) {
   const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; });
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
   if (st.unsure !== null && (whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
+  // (git's own steps run the repository's hooks, which may write a file another step sends)
   const written = st.cmds.some(c => c.redirs.some(writesFile)) || steps.some(s => !matched(s.lits));
-  const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved, written };
-  for (const { lits, before, input } of steps) {
-    const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, input }) : null;
+  const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved };
+  for (const [i, { lits, before, input }] of steps.entries()) {
+    const hooked = steps.some((s, j) => j !== i && s.lits[0] === "git");
+    const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, written: written || hooked, input }) : null;
     if (why) return why;
   }
   return null;
@@ -1340,12 +1345,12 @@ const heldWhy = (text, what) => {
 };
 // (a file whose text a step sends: a plain file of at most 1 MB in the project or the temp folder, none of git's own
 // files, nor one reached through a link that leads elsewhere, its text read as heldWhy reads it; `-` is the input,
-// and beside a step that may change the folder or write a file, any step no entry matches among them, the hook cannot
-// tell what the file will hold)
+// and beside a step that may change the folder or write a file (any step no entry matches, and any of git's own, whose
+// hooks may run), the hook cannot tell what the file will hold)
 function fileWhy(file, ctx, what) {
   const { at, root } = ctx;
   if (file === "-") return inputWhy(ctx, what);
-  if (ctx.moved || ctx.written) return `with ${what} from a file, in a command with a step that may change the folder or write a file`;
+  if (ctx.moved || ctx.written) return `with ${what} from a file, in a command with another step no entry matches, of git's own, or that may change the folder or write a file. Send it in a command of its own`;
   const where = d => { try { return fs.realpathSync(d); } catch { return null; } };
   const real = where(path.resolve(at, file)), homes = [root, os.tmpdir()].map(where).filter(Boolean);
   if (real === null) return `with ${what} from a file the hook cannot read`;
@@ -1386,7 +1391,8 @@ function commitOption(a, next) {
   const named = startsOne(["file", "template"], a);
   return { named, value: long[2] ?? next, apart: long[2] === undefined && (named || startsOne(COMMIT_VALUED, a)) };
 }
-// (a push whose every target is a branch: no tag pushed along (`--tags`, `--follow-tags`, git's push.followTags), no
+// (a push whose every target is a branch, with no push option, git's push.pushOption among them: no tag pushed along
+// (`--tags`, `--follow-tags`, git's push.followTags), no
 // ref outside `refs/heads/`, no source that is a tag, and a deletion only of a branch the remote's copy here holds;
 // a forced push only to a target spelled `refs/heads/` or that the remote's copy here holds as a branch)
 function pushFormWhy(args, at) {
@@ -1394,6 +1400,7 @@ function pushFormWhy(args, at) {
   const { why, named, ...how } = pushOptionsOf(args);
   if (why) return why;
   if (git(["config", "--type=bool", "--get", "push.followTags"]).stdout.trim() === "true") return "a push that git's settings make push tags along";
+  if (git(["config", "--get-all", "push.pushOption"]).stdout.trim() !== "") return "a push that git's settings give a push option";
   const has = ref => git(["show-ref", "--verify", "--quiet", ref]).status === 0;
   const here = () => git(["symbolic-ref", "--quiet", "--short", "HEAD"]).stdout.trim();
   for (const spec of named.slice(1)) {
