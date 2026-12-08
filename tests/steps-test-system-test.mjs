@@ -2,12 +2,11 @@
 // project's target frameworks, in its file or the nearest Directory.Build.props, and from the runners of the jobs that
 // run tests, it asks the row where they say one system other than Linux, names what said it, and reads done where the
 // row stands, where they say Linux, several systems or nothing, or where what they say is a property or an expression.
-// Node's own modules and git.
+// Node's own modules.
 //
 //   node tests/steps-test-system-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { kitIn, only } from "../scripts/steps-kit.mjs";
 import { notDone } from "../scripts/steps.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -15,8 +14,8 @@ import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 const { ok, done } = tally();
 const dir = kitIn(scratchDir("test-system-"))("a-dotnet-project", { nuget: "." });
 const STEP = only("8 December 2026, the system the tests run on");
-const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); execFileSync("git", ["add", "-A", "--", f], { cwd: dir }); };
-const drop = f => { fs.rmSync(path.join(dir, f), { force: true }); execFileSync("git", ["add", "-A", "--", f], { cwd: dir }); };
+const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+const drop = f => { fs.rmSync(path.join(dir, f), { force: true }); };
 const mendOf = () => notDone(dir, STEP)[0]?.mend ?? null;
 const csproj = (props, refs = "<PackageReference Include=\"Microsoft.NET.Test.Sdk\" Version=\"17.8.0\" />") =>
   `<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    ${props}\n  </PropertyGroup>\n  <ItemGroup>\n    ${refs}\n  </ItemGroup>\n</Project>\n`;
