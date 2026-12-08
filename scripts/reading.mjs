@@ -263,6 +263,8 @@ export function library(dir, prefix) {
 // How a manifest's lines "Modules:" and "Not taken:" are read, here because this script stands alone (it imports no
 // script of the core: a check runs it from a copy it does not trust), and manifest-reads.mjs and the sync's steps read
 // the lines through these (#2264).
+// The modules a text names in backticks, as `<name>.md`.
+export const namesIn = text => [...text.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`);
 // The modules the manifest's line "Not taken:" leaves out, each with its reason ("" where it names none).
 function notTakenOf(manifest) {
   const notTaken = new Map(), nt = /^Not taken:\s*(?!\s)(.*)$/mu.exec(String(manifest))?.[1] ?? "";
@@ -277,14 +279,11 @@ function notTakenOf(manifest) {
 // `movedTo` (the modules the core moved, by their old name: step-checks-moved.mjs, `movedModules`), so that a line of
 // words is never read as a list (#1248, point 1); in either form a name the core moved is read as one, and an empty
 // list as taking no module (#1259, point 1).
-// The modules a text names in backticks, as `<name>.md`.
-export const namesIn = text => [...text.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`);
 export function modulesOf(manifest, known = null, movedTo = {}) {
   const at = /\bModules:\s*([^\n]*)/u.exec(String(manifest)), line = at?.[1].trim() ?? "";
-  const names = namesIn;
   const list = at ? listOf(`Modules: ${line}`) : null, items = list?.items ?? [], read = n => known?.includes(n) || Object.hasOwn(movedTo, n);
   const bare = !line.includes("`") && known && list ? items.map(i => i.name) : null;
-  const taken = /^all\b/iu.test(line) ? "all" : names(line).length ? new Set(names(line))
+  const taken = /^all\b/iu.test(line) ? "all" : namesIn(line).length ? new Set(namesIn(line))
     : bare && bare.every(read) ? new Set(bare) : null;
   return { taken, notTaken: notTakenOf(manifest), line, unknown: known ? items.filter(i => i.name && !read(i.name)).map(i => i.raw.trim()) : [] };
 }
@@ -305,16 +304,17 @@ export function listOf(line) {
   return items.length && (ticks || items.every(i => i.name)) ? { head, list, tail, ticks, items } : null;
 }
 
-
-// The modules a project's manifest leaves out, by their names: its "Modules:" line is a list that does not name the
-// module, and its "Not taken:" line does. Where the line says "all", or cannot be read, none is left out: in doubt a
-// module is taken. `known`: the core's modules, by which a bare list is read (modulesOf), by default those of the copy
-// this script stands in.
-const CORE_HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The names of the core's modules in the copy at `home`, as `<name>.md`.
+export const namesAt = home => MODULES.flatMap(d => realFiles(home, d, new Set()));
 // The names of the core's modules in a library `lib` (gather's), the known set of a caller that has read the core already:
 // the start hook runs this file from stdin, where no folder beside it stands to be read.
 export const knownOf = lib => Object.keys(lib.modules).filter(f => MODULES.some(d => f.startsWith(`${d}/`))).map(f => path.posix.basename(f));
-export function leftOut(manifest, known = MODULES.flatMap(d => realFiles(CORE_HOME, d, new Set()))) {
+const CORE_HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The modules a project's manifest leaves out, by their names: its "Modules:" line is a list that does not name the
+// module, and its "Not taken:" line does. Where the line says "all", or cannot be read, none is left out: in doubt a
+// module is taken. `known`: the core's modules, by which a bare list is read (modulesOf), by default those of the copy
+// this script stands in (never the default where the script runs from node's input, as the start hook's does).
+export function leftOut(manifest, known = namesAt(CORE_HOME)) {
   const { taken, notTaken } = modulesOf(manifest ?? "", known);
   return new Set(taken instanceof Set && taken.size ? [...notTaken.keys()].filter(n => !taken.has(n)) : []);
 }

@@ -20,8 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
-import { MODULES, listOf, modulesOf, namesIn, real, realFiles, regular } from "./reading.mjs";
-export { listOf, modulesOf };
+import { MODULES, listOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
 import { movedModules } from "./step-checks-moved.mjs";
@@ -189,7 +188,8 @@ const mdIn = (home, dir) => {
 };
 const readDir = (home, dir) => Object.fromEntries(mdIn(home, dir).map(f => [f, regular(home, `${dir}/${f}`) ?? ""]));
 // The names of the modules of the core, or of a copy of it, at `home`.
-export const moduleNames = home => MODULES.flatMap(d => mdIn(home, d)).sort();
+export { listOf, modulesOf };
+export const moduleNames = home => { for (const d of MODULES) mdIn(home, d); return namesAt(home).sort(); };
 
 // The notes of the project at `root` whose copy is at `home`, read against the copy's modules (attached.mjs reads them
 // too); throws where either cannot be read.
