@@ -277,7 +277,8 @@ const PATHKEY = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH"
 const base = { ...env, [PATHKEY]: `${stubs}${path.delimiter}${env[PATHKEY]}`, GH_LOG: ghLog, GH_DATA: ghData };
 {
   // (the stand-in answers a private repository as GitHub does, so a private project's check that passes here would pass there)
-  const asks = (token, route, ...more) => spawnSync(path.join(stubs, "gh"), ["api", route, ...more], { env: { ...base, GH_DATA: path.join(tmp, "gh-self.json"), GH_PRIVATE: "someone/private", GH_TOKEN: token }, encoding: "utf8" });
+  // (through Node itself, which runs the stand-in on Windows too, where a file with no extension is not run by its first line: #2299)
+  const asks = (token, route, ...more) => spawnSync(process.execPath, [path.join(stubs, "gh"), "api", route, ...more], { env: { ...base, GH_DATA: path.join(tmp, "gh-self.json"), GH_PRIVATE: "someone/private", GH_TOKEN: token }, encoding: "utf8" });
   fs.writeFileSync(path.join(tmp, "gh-self.json"), JSON.stringify({ "issues/1$": { number: 1 }, "core/pulls$": [] }));
   const refused = r => r.status !== 0 && /Resource not accessible by integration/.test(r.stderr);
   ok(refused(asks("test-token:contents=read", "repos/someone/private/issues/1")) && asks("test-token:issues=read", "repos/someone/private/issues/1").status === 0
