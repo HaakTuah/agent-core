@@ -56,7 +56,7 @@ of (below). Reason: on 5 December 2026 the owner, sent many messages, asked for 
 the session that gets it acts on it as floor rule 4 says, which also says what no message can do: that needs its issue
 and the usual gates, whoever asks. Where the adviser has a way to reach another session (the tool's messages between
 sessions, a tool that runs the agents side by side), it uses it; where it has none, it gives the owner the text to
-carry. It does not mean it gives orders of its own. Reason: a posted record proves no more than the message (floor rule
+carry. Reason: a posted record proves no more than the message (floor rule
 4) and costs a round trip. Held in part by `adviser-orders`.
 
 **It carries three yeses of the owner's, logged first** (#2242). By default the owner's yes to the adviser counts as the
