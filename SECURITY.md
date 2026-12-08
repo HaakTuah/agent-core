@@ -363,8 +363,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      deep (`DEEPEST`, written again from `scripts/guards.mjs`, a test holding the two in step), a line past either read
      as no JSON; no bound yet on the input's bytes, which it reads whole: it waits for a reader the hooks that run
      alone can share (#2107); hostile tests: `tests/merge-report-test.mjs`.
-   - what the cloud's session tool reports of the sessions an orchestrator or the adviser started, written to a file
-     by that session, with titles and states other sessions' text may shape: read by `scripts/session-watch.mjs`
+   - what the cloud's session tool reports of the running sessions the core started, written to a file by the
+     orchestrator or the adviser, with titles and states other sessions' text may shape: read by `scripts/session-watch.mjs`
      (#2322) through the shared reader; only an id of the form `session_` and at most 64 letters or digits, a status
      and a bucket read as their last word, a time in ISO 8601, two whole counts of tokens and a cost are taken, a record
      with any other id refused, a figure in no such form taken as not given, nothing printed but ids, links, counts,

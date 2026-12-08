@@ -1,6 +1,6 @@
 // The sessions past their marks (tasks/ways.md, "A session the core starts runs under the project's settings"; #2322):
 // run by the orchestrator and the adviser at each wake, in a project's clone, on the records the session tool gives of
-// the running sessions they started, it names each that is past the point the project sets to condense at, past $40,
+// the running sessions the core started that they can read, it names each that is past the point the project sets to condense at, past $40,
 // or waiting on a person (blocked: a permission prompt or a question) for over 30 minutes, with its link, so whoever
 // runs it acts on it: the adviser brings one waiting to the owner. The records are a JSON array in a file, each a
 // session as the cloud's tool gives it (`get_session`), bare or under `ccr`, or only the fields read, at the same
@@ -35,7 +35,7 @@ const money = v => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 
 
 // The sessions `text` gives, each { id, running, blocked, at, used, threshold, cost }, or { problem } with its mend.
 export function readSessions(text) {
-  const mend = ownMend`Mend: write the file as one JSON array of the sessions you started that the session tool gives (get_session), each its record or only the fields this script reads, no larger than ${SESSIONS_MAX} bytes`;
+  const mend = ownMend`Mend: write the file as one JSON array of the running sessions the core started that the session tool gives (get_session), each its record or only the fields this script reads, no larger than ${SESSIONS_MAX} bytes`;
   if (typeof text !== "string" || text.length > SESSIONS_MAX) return { problem: `the sessions given are no text, or past ${SESSIONS_MAX} bytes. ${mend}` };
   let value;
   try { value = parseBounded(text); } catch (e) { return { problem: `the sessions given cannot be read as JSON (${plain(e.message).slice(0, 200)}). ${mend}` }; }
@@ -110,7 +110,7 @@ export function lines({ named, unread }, total) {
 // What the program prints for `args`, at `now` against the point the project sets (`set`, 0 where none): { lines } or
 // { problem } with its mend.
 export function run(args, { now, set = 0 }) {
-  if (args.length !== 2 || args[0] !== "--sessions") return { problem: ownMend`give the sessions' records, and nothing else: node core/scripts/session-watch.mjs --sessions <file>. Mend: write the records of the running sessions you started, as the session tool gives them, to a file and give its path` };
+  if (args.length !== 2 || args[0] !== "--sessions") return { problem: ownMend`give the sessions' records, and nothing else: node core/scripts/session-watch.mjs --sessions <file>. Mend: write the records of the running sessions the core started that you can read, as the session tool gives them, to a file and give its path` };
   const sessions = sessionsIn(path.resolve(args[1]));
   if (!Array.isArray(sessions)) return sessions;
   return { lines: lines(watch(sessions, { now, point: set }), sessions.filter(s => s.running).length) };

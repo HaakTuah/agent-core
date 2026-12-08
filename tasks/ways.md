@@ -102,7 +102,7 @@ that they can read (in the cloud, the session tool's own record of each) to a fi
 condense at (the core's hand-over mark where it sets none), past $40, or waiting on a person (a permission prompt or a
 question) for over 30 minutes; the adviser brings each waiting one to the owner, with its link and the line to type.
 The one condition that changes it: a session that truly cannot have the repository attached says so when it starts,
-and its starter keeps its work in one session rather than splitting it across two. It does not mean a session reads
+as its starter's brief asks it to, since it holds no copy of this rule, and its starter keeps its work in one session rather than splitting it across two. It does not mean a session reads
 more than its task needs. Reason: on 8 December 2026 the release trial's runner had no repository attached and its
 receiver worked on a branch with no `.claude/settings.json`; both condensed at about 784,000 tokens in place of about
 200,000 and ended at 609,000 and 503,000, cache reads were about $91 of their $136.58 and each status-only wake of the
