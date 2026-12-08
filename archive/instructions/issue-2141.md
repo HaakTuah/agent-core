@@ -14,3 +14,4 @@ The index, and how an item is written: `archive/instructions.md`.
      agreed to, and the check failed where the rule's letter passed. It stands behind "A cut or a join lowers the total
      read" in `tasks/cleaning.md`.
      Changes: #469.
+     Changed by: #2311.
