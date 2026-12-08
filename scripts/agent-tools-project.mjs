@@ -48,15 +48,16 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   const inLibrary = (library, rest) => { const held = [commitRev, ...(base ? [base] : [])].map(r => libraryHolds(root, r, library, rest)); return held.includes("link") ? "link" : held.includes("other") ? "other" : held[0]; };
   // (the working tree read, git's process of what it ignores is stopped: what it read is as of now, and it holds the folder)
   let project;
-  // (each .mcp.json and .github/mcp.json the commit holds, in any folder, as Copilot reads them: #2250)
-  const serverFiles = () => [...listing(root, commitRev).blobs].filter(at => SERVER_FILE.test(at)).sort();
-  try { project = configured(read, skills, names, linked, () => [...agentMarkdown(root, commitRev), ...(alias.markdown ?? [])], inLibrary, serverFiles); } finally { if (!rev) ignoredDone(root); }
+  try { project = configured(read, skills, names, linked, () => [...agentMarkdown(root, commitRev), ...(alias.markdown ?? [])], inLibrary, () => serverFiles(root, commitRev, alias)); } finally { if (!rev) ignoredDone(root); }
   // (read at the commit, the working tree's at HEAD, the pull request's head: a file not committed, ignored or not, is
   // no file of the project's, and the base is read the same way)
   for (const [problem, text] of commitProblems(root, commitRev)) { project.problems.push(problem); project.texts.set(problem, text); project.baselined.add(problem); }
   if (!rev && listing(root, "HEAD").failed) project.problems.push(ownMend`the commit HEAD cannot be listed by git (an error, or names past ${LISTING_MAX} bytes), so this check cannot read the tools' files there. Mend: run the check again; where it fails the same way, take out of this pull request what makes its tree too large to list`);
   return project;
 }
+// Each .mcp.json and .github/mcp.json the commit `rev` holds, in any folder, as Copilot reads them, and with `alias` those
+// a link's files put in its place (#2250).
+const serverFiles = (root, rev, alias) => [...new Set([...listing(root, rev).blobs].filter(at => SERVER_FILE.test(at)).concat(alias.servers ?? []))].sort();
 // Claude Code's folders of agents and commands, and each Markdown file the commit `rev` holds below one, in whatever case
 // the folder stands, which Claude Code reads.
 const AGENT_DIRS = [".claude/agents", ".claude/commands"];

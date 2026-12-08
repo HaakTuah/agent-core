@@ -5,7 +5,7 @@ import path from "node:path";
 import { textAt, objectAt as objectIn } from "./git-objects.mjs";
 import { canonical, show, markOf, fold, describe, SKILL_FOLDERS } from "./agent-tools-entries.mjs";
 import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
-import { whereToolsRead, TOOL_FILES, READS, OPENAI, PLUGIN_AT, SERVER_WAY, nestedSkill, startingWith } from "./agent-tools-links.mjs";
+import { whereToolsRead, TOOL_FILES, READS, OPENAI, PLUGIN_AT, SERVER_WAY, SERVER_FILE, nestedSkill, startingWith } from "./agent-tools-links.mjs";
 import { agentFile, readProject } from "./agent-tools-project.mjs";
 import { parseBounded } from "./guards.mjs";
 import { asNote } from "./mend.mjs";
@@ -118,7 +118,10 @@ export function mendedBase(root, base) {
   if (!mended.length) return null;
   const alias = f => { const m = mended.find(([at]) => f === at || f.startsWith(`${at}/`)); return m ? `${m[1]}${f.slice(m[0].length)}` : f; };
   const { blobs } = listing(root, base);
-  alias.markdown = mended.flatMap(([at, to]) => [...blobs].filter(b => b === to || b.startsWith(`${to}/`)).map(b => `${at}${b.slice(to.length)}`)).filter(agentFile);
+  // (each file a link's files put in its place, its Markdown files and its tool servers' files read as at their new paths)
+  const placed = mended.flatMap(([at, to]) => [...blobs].filter(b => b === to || b.startsWith(`${to}/`)).map(b => `${at}${b.slice(to.length)}`));
+  alias.markdown = placed.filter(agentFile);
+  alias.servers = placed.filter(f => SERVER_FILE.test(f));
   return readProject(root, base, () => false, alias);
 }
 // Each tool's id a project as read() gives it configures.

@@ -88,6 +88,7 @@ const own = name => ({ kind: "hook", name, publisher: "this project" });
   fails(run(pr(project({ ...listing() }), { "web/.MCP.json": { docs } })), "a folder's .mcp.json in another case is refused", "web/.MCP.json is web/.mcp.json in another case");
   fails(run(pr(project({ ...listing() }), { "web/.GitHub/mcp.json": { docs } })), "and so is its .github folder in another case", "web/.GitHub/mcp.json is web/.github/mcp.json in another case");
   if (LINKS) fails(run(pr(project({ "shared.json": { docs }, ...listing() }), { "web/.mcp.json": link("../shared.json") })), "a folder's .mcp.json that is a link is refused", "\"web/.mcp.json\" is a link where an agent tool reads its files");
+  if (LINKS) passes(run(pr(project({ "shared.json": { docs }, "web/.mcp.json": link("../shared.json"), ...listing() }), { "web/.mcp.json": { docs } })), "one the base held as a link, replaced with the file it led to, passes, its server the base's");
   fails(run(pr(project({ ...listing() }), { "web/.mcp.json": "{ // a comment\n}\n" })), "one Copilot reads that is no JSON object is refused", "web/.mcp.json cannot be read as a JSON object");
 }
 
