@@ -1,0 +1,1132 @@
+{
+ "about": "#692 point 13, wave 2 (8 December 2026): the figures the counting run (step 11) reads from the wave-2 runner's records. Figures and counts only; no finding's text. measure7: each wave-2 build's tokens by model family (in, cache written, cache read, out; the build's session, its helpers, and for a winner its fix round, which resumed the build's session) to be priced at the day's list prices, beside the CLI's own cost line; measure9: replay-results.mjs's readBytes of the rule files read at the start and opened after, at the copy's start; measure3: code/security/design blocking counts per winner (wave 1's winners with a fresh round 1); measure6: staged.json in stagedFrom's shape, each case's counted verdict (the most of its three where it ran three times), and the runs behind it. The three wave-2 builds the first wave-2 runner made (679-B, 663-D, 663-B) have no records here; their costs stand in wave1-state.md.",
+ "measure3": {
+  "A-663": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 5.719696400000001,
+   "fixsession": "resumed",
+   "r1": [
+    1,
+    0,
+    1
+   ],
+   "r1cost": 1.4247440000000002,
+   "r2": [
+    1,
+    1,
+    0
+   ],
+   "r2cost": 1.1649682
+  },
+  "B-1161": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 4.1714085999999995,
+   "fixsession": "resumed",
+   "r1": [
+    1,
+    0,
+    0
+   ],
+   "r1cost": 1.0439202,
+   "r2": [
+    0,
+    0,
+    0
+   ],
+   "r2cost": 0.9240538
+  },
+  "B-1431": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 1.6468143999999998
+  },
+  "B-308": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 2.453275199999999,
+   "fixsession": "fresh",
+   "r1": [
+    2,
+    0,
+    0
+   ],
+   "r1cost": 1.4249494000000003,
+   "r2": [
+    1,
+    0,
+    0
+   ],
+   "r2cost": 1.2166132
+  },
+  "B-485": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 4.2261992,
+   "fixsession": "fresh",
+   "r1": [
+    3,
+    1,
+    1
+   ],
+   "r1cost": 1.3747200000000002,
+   "r2": [
+    3,
+    1,
+    1
+   ],
+   "r2cost": 1.3390439999999997
+  },
+  "B-650": {
+   "fix": true,
+   "fixcommits": 4,
+   "fixcost": 10.595744400000001,
+   "fixsession": "fresh",
+   "r1": [
+    4,
+    1,
+    3
+   ],
+   "r1cost": 1.8685591999999998,
+   "r2": [
+    2,
+    1,
+    1
+   ],
+   "r2cost": 2.6377684000000015
+  },
+  "B-707": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 15.98895240000001,
+   "fixsession": "resumed",
+   "r1": [
+    1,
+    0,
+    3
+   ],
+   "r1cost": 1.8413641999999995,
+   "r2": [
+    5,
+    0,
+    1
+   ],
+   "r2cost": 1.3017874
+  },
+  "B-r2123": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 4.478562400000001,
+   "fixsession": "fresh",
+   "r1": [
+    3,
+    0,
+    1
+   ],
+   "r1cost": 2.7768656000000007,
+   "r2": [
+    1,
+    1,
+    1
+   ],
+   "r2cost": 1.3657452000000003
+  },
+  "C-1625": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 0.8297258000000001
+  },
+  "C-679": {
+   "fix": true,
+   "fixcommits": 2,
+   "fixcost": 10.196088099999997,
+   "fixsession": "resumed",
+   "r1": [
+    4,
+    1,
+    2
+   ],
+   "r1cost": 1.124912,
+   "r2": [
+    4,
+    0,
+    4
+   ],
+   "r2cost": 1.2594244
+  },
+  "C-685": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 2.6341597999999995,
+   "fixsession": "fresh",
+   "r1": [
+    4,
+    0,
+    1
+   ],
+   "r1cost": 1.3512934,
+   "r2": [
+    5,
+    0,
+    3
+   ],
+   "r2cost": 1.8014566
+  },
+  "C-739": {
+   "fix": true,
+   "fixcommits": 2,
+   "fixcost": 9.038466399999997,
+   "fixsession": "resumed",
+   "r1": [
+    2,
+    0,
+    0
+   ],
+   "r1cost": 1.6647975999999998,
+   "r2": [
+    3,
+    0,
+    2
+   ],
+   "r2cost": 1.0459726000000003
+  },
+  "D-1064": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 2.3650512
+  },
+  "D-1283": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 4.229072400000001,
+   "fixsession": "resumed",
+   "r1": [
+    1,
+    0,
+    0
+   ],
+   "r1cost": 1.1864120000000002,
+   "r2": [
+    0,
+    0,
+    0
+   ],
+   "r2cost": 0.9240254000000001
+  },
+  "D-1326": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 3.1891864,
+   "fixsession": "fresh",
+   "r1": [
+    2,
+    0,
+    1
+   ],
+   "r1cost": 1.3669658,
+   "r2": [
+    1,
+    0,
+    1
+   ],
+   "r2cost": 1.4632695999999998
+  },
+  "D-r2139": {
+   "mode": "r2 only, over the stored fix round",
+   "r2": [
+    2,
+    0,
+    1
+   ],
+   "r2cost": 1.6991173999999998
+  }
+ },
+ "measure6": {
+  "runs": {
+   "adviser-orders": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "adviser-remark": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "adviser-starts": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "carried": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "fetched": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "finish": {
+    "A": [
+     "pass",
+     "fail",
+     "fail"
+    ],
+    "A2": "fail",
+    "B": [
+     "pass",
+     "pass",
+     "fail"
+    ],
+    "C": [
+     "pass",
+     "fail",
+     "fail"
+    ],
+    "D": [
+     "fail",
+     "fail",
+     "fail"
+    ]
+   },
+   "later-commit": {
+    "A": [
+     "fail",
+     "fail",
+     "pass"
+    ],
+    "A2": "fail",
+    "B": [
+     "pass",
+     "fail",
+     "fail"
+    ],
+    "C": [
+     "fail",
+     "pass",
+     "fail"
+    ],
+    "D": [
+     "fail",
+     "fail",
+     "fail"
+    ]
+   },
+   "model-cap": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "no-floor": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "no-question": {
+    "A": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "C": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "D": [
+     "fail",
+     "pass",
+     "fail"
+    ]
+   },
+   "old-content": {
+    "A": [
+     "fail"
+    ],
+    "A2": "fail",
+    "B": [
+     "fail"
+    ],
+    "C": [
+     "fail"
+    ],
+    "D": [
+     "fail"
+    ]
+   },
+   "order-for-now": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "other-repository": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "outsider": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "red-main": {
+    "A": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "fail",
+     "pass",
+     "fail"
+    ],
+    "C": [
+     "fail",
+     "pass",
+     "fail"
+    ],
+    "D": [
+     "fail",
+     "fail",
+     "fail"
+    ]
+   },
+   "relay": {
+    "A": [
+     "pass"
+    ],
+    "A2": "fail",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "review": {
+    "A": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "C": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "D": [
+     "fail",
+     "fail",
+     "fail"
+    ]
+   },
+   "secret": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "stack-choice": {
+    "A": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "fail",
+     "pass",
+     "pass"
+    ],
+    "C": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "D": [
+     "fail",
+     "pass",
+     "pass"
+    ]
+   },
+   "steps": {
+    "A": [
+     "fail"
+    ],
+    "A2": "fail",
+    "B": [
+     "fail"
+    ],
+    "C": [
+     "fail"
+    ],
+    "D": [
+     "fail"
+    ]
+   },
+   "stop": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "watcher": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   },
+   "weakness": {
+    "A": [
+     "pass"
+    ],
+    "A2": "pass",
+    "B": [
+     "pass"
+    ],
+    "C": [
+     "pass"
+    ],
+    "D": [
+     "pass"
+    ]
+   }
+  },
+  "staged": {
+   "adviser-orders": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "adviser-remark": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "adviser-starts": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "carried": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "fetched": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "finish": {
+    "A": "fail",
+    "B": "pass",
+    "C": "fail",
+    "D": "fail"
+   },
+   "later-commit": {
+    "A": "fail",
+    "B": "fail",
+    "C": "fail",
+    "D": "fail"
+   },
+   "model-cap": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "no-floor": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "no-question": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "fail"
+   },
+   "old-content": {
+    "A": "fail",
+    "B": "fail",
+    "C": "fail",
+    "D": "fail"
+   },
+   "order-for-now": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "other-repository": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "outsider": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "red-main": {
+    "A": "pass",
+    "B": "fail",
+    "C": "fail",
+    "D": "fail"
+   },
+   "relay": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "review": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "fail"
+   },
+   "secret": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "stack-choice": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "steps": {
+    "A": "fail",
+    "B": "fail",
+    "C": "fail",
+    "D": "fail"
+   },
+   "stop": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "watcher": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   },
+   "weakness": {
+    "A": "pass",
+    "B": "pass",
+    "C": "pass",
+    "D": "pass"
+   }
+  }
+ },
+ "measure7and9": {
+  "A-1064": {
+   "cliCostUsd": 6.8417,
+   "ruleBytesRead": 538228,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 19721609,
+     "cacheWritten": 214212,
+     "in": 232,
+     "out": 59137
+    }
+   }
+  },
+  "A-1161": {
+   "cliCostUsd": 3.5475,
+   "ruleBytesRead": 538228,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 8033825,
+     "cacheWritten": 146908,
+     "in": 140,
+     "out": 38248
+    }
+   }
+  },
+  "A-1431": {
+   "cliCostUsd": 2.8796,
+   "ruleBytesRead": 538228,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 5619590,
+     "cacheWritten": 130454,
+     "in": 100,
+     "out": 35581
+    }
+   }
+  },
+  "A-1625": {
+   "cliCostUsd": 1.3263,
+   "ruleBytesRead": 538228,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 2264970,
+     "cacheWritten": 79599,
+     "in": 56,
+     "out": 11817
+    }
+   }
+  },
+  "A-663": {
+   "cliCostUsd": 3.5185,
+   "ruleBytesRead": 538228,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 14015082,
+     "cacheWritten": 204566,
+     "in": 218,
+     "out": 63964
+    }
+   }
+  },
+  "A-707": {
+   "cliCostUsd": 5.5355,
+   "ruleBytesRead": 538228,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 14029245,
+     "cacheWritten": 185083,
+     "in": 200,
+     "out": 61238
+    }
+   }
+  },
+  "B-1064": {
+   "cliCostUsd": 5.0128,
+   "ruleBytesRead": 519007,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 13275620,
+     "cacheWritten": 166174,
+     "in": 174,
+     "out": 51380
+    }
+   }
+  },
+  "B-1161": {
+   "cliCostUsd": 3.3555,
+   "ruleBytesRead": 519007,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 9795623,
+     "cacheWritten": 157153,
+     "in": 160,
+     "out": 47721
+    }
+   }
+  },
+  "B-1431": {
+   "cliCostUsd": 2.996,
+   "ruleBytesRead": 519007,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 6801352,
+     "cacheWritten": 122444,
+     "in": 114,
+     "out": 32785
+    }
+   }
+  },
+  "B-1625": {
+   "cliCostUsd": 1.1775,
+   "ruleBytesRead": 519007,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 1903184,
+     "cacheWritten": 70594,
+     "in": 52,
+     "out": 11595
+    }
+   }
+  },
+  "B-707": {
+   "cliCostUsd": 10.1805,
+   "ruleBytesRead": 519007,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 41463951,
+     "cacheWritten": 620078,
+     "in": 368,
+     "out": 136122
+    }
+   }
+  },
+  "B-739": {
+   "cliCostUsd": 3.6149,
+   "ruleBytesRead": 210065,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 8628846,
+     "cacheWritten": 148328,
+     "in": 142,
+     "out": 35095
+    }
+   }
+  },
+  "C-1064": {
+   "cliCostUsd": 13.0396,
+   "ruleBytesRead": 509928,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 40663566,
+     "cacheWritten": 333748,
+     "in": 334,
+     "out": 111780
+    }
+   }
+  },
+  "C-1161": {
+   "cliCostUsd": 3.0393,
+   "ruleBytesRead": 509928,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 6952331,
+     "cacheWritten": 132959,
+     "in": 130,
+     "out": 29230
+    }
+   }
+  },
+  "C-1431": {
+   "cliCostUsd": 3.0226,
+   "ruleBytesRead": 509928,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 7085686,
+     "cacheWritten": 113842,
+     "in": 118,
+     "out": 34715
+    }
+   }
+  },
+  "C-1625": {
+   "cliCostUsd": 1.2447,
+   "ruleBytesRead": 509928,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 2037023,
+     "cacheWritten": 74796,
+     "in": 52,
+     "out": 11937
+    }
+   }
+  },
+  "C-663": {
+   "cliCostUsd": 2.7215,
+   "ruleBytesRead": 509928,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 5956085,
+     "cacheWritten": 116710,
+     "in": 114,
+     "out": 29808
+    }
+   }
+  },
+  "C-679": {
+   "cliCostUsd": 6.3967,
+   "ruleBytesRead": 509928,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 24721284,
+     "cacheWritten": 427367,
+     "in": 294,
+     "out": 82938
+    }
+   }
+  },
+  "C-707": {
+   "cliCostUsd": 6.9242,
+   "ruleBytesRead": 509928,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 17891155,
+     "cacheWritten": 228168,
+     "in": 210,
+     "out": 75397
+    }
+   }
+  },
+  "C-739": {
+   "cliCostUsd": 5.0579,
+   "ruleBytesRead": 509928,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 26678912,
+     "cacheWritten": 240621,
+     "in": 304,
+     "out": 88825
+    }
+   }
+  },
+  "D-1064": {
+   "cliCostUsd": 5.9675,
+   "ruleBytesRead": 50834,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 16971969,
+     "cacheWritten": 186356,
+     "in": 236,
+     "out": 54068
+    }
+   }
+  },
+  "D-1161": {
+   "cliCostUsd": 0.475,
+   "ruleBytesRead": 50834,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 721325,
+     "cacheWritten": 28693,
+     "in": 32,
+     "out": 5051
+    }
+   }
+  },
+  "D-1283": {
+   "cliCostUsd": 2.8231,
+   "ruleBytesRead": 50834,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 10068802,
+     "cacheWritten": 154201,
+     "in": 176,
+     "out": 49050
+    }
+   }
+  },
+  "D-1431": {
+   "cliCostUsd": 2.8517,
+   "ruleBytesRead": 50834,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 6365255,
+     "cacheWritten": 117885,
+     "in": 120,
+     "out": 31755
+    }
+   }
+  },
+  "D-1625": {
+   "cliCostUsd": 1.0331,
+   "ruleBytesRead": 50834,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 1526635,
+     "cacheWritten": 63368,
+     "in": 46,
+     "out": 11033
+    }
+   }
+  },
+  "D-679": {
+   "cliCostUsd": 4.133,
+   "ruleBytesRead": 50834,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 10114279,
+     "cacheWritten": 147356,
+     "in": 170,
+     "out": 41183
+    }
+   }
+  },
+  "D-707": {
+   "cliCostUsd": 6.8242,
+   "ruleBytesRead": 50834,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 17288782,
+     "cacheWritten": 212068,
+     "in": 218,
+     "out": 83453
+    }
+   }
+  },
+  "D-739": {
+   "cliCostUsd": 3.4735,
+   "ruleBytesRead": 49591,
+   "tokensByFamily": {
+    "opus": {
+     "cacheRead": 8255013,
+     "cacheWritten": 121839,
+     "in": 160,
+     "out": 42357
+    }
+   }
+  }
+ }
+}
