@@ -409,6 +409,37 @@ log cost is 0.33 over 4 lines. The judge's guesses of how many rules each build 
 against A (p 0.938) and 0 of 3 for C against B: the blinding held. Later faults repeated (measure 5) have no pair yet.
 The blind keys stand in `wave1-state.md` and `wave2.md` on `trial/692-wave1-state`.
 
+**The winners' fix rounds**, a figure beside the verdicts and in no comparison (the reading below says why), from
+measure 3's tables in `wave1-state.md` (the builds it marks the winner) and `wave2.md`, "-" where none ran or none
+was published:
+
+| Line | Winner | Wave 1's fix round | Wave 2's fix round |
+| --- | --- | --- | --- |
+| 308 | B | - | $2.45 |
+| 485 | B | - | $4.23 |
+| 593 | B | $22.97 | - |
+| 636 | C | - | - |
+| 650 | B | - | $10.60 |
+| 663 | A | - | $5.72 |
+| 679 | C | - | $10.20 |
+| 685 | C | - | $2.63 |
+| 707 | B | - | $15.99 |
+| 739 | C | - | $9.04 |
+| 812 | B | $7.97 | - |
+| 1064 | D | - | - |
+| 1161 | B | - | $4.17 |
+| 1283 | D | - | $4.23 |
+| 1326 | D | $4.93 | $3.19 |
+| 1391 | B | - | - |
+| 1431 | B | - | - |
+| 1625 | C | - | - |
+| 1758 | D | - | - |
+| 1970 | C | $6.45 | - |
+| r2123 | B | - | $4.48 |
+| r2139 | D | $7.03 | - |
+
+Summed by winner's setup: A $5.72, B $72.86, C $28.32, D $19.38.
+
 **What has no data,** each left empty, not nought:
 - A's costs for 636, 1758, r2123 and r2139 were never published per build, and every cost of wave 2's builds waits on
   `wave2-measures.json`.
@@ -418,12 +449,14 @@ The blind keys stand in `wave1-state.md` and `wave2.md` on `trial/692-wave1-stat
   names a rebuild's change as "Brought in by".
 
 **Readings taken** (unsure first):
-- *Unsure:* a build's cost is its own session alone; its fix rounds are left out. Measure 3 and its fix rounds ran
-  unevenly (in wave 2 on the winners alone, in wave 1 some paused at the hold), so counting them would charge the
-  winners for winning. This departs from the orchestrator's earlier word that a fix round counts in a build's cost,
-  and is flagged to it.
-- *Unsure:* measure 3 counts the winners only in wave 2, as run. Whether the non-winners get it (about $270) is with
-  the owner; on a yes the count runs again.
+- *A departure from the plan's measure 7* (its line 259: "the build's sessions (builder, its helpers, its fix
+  round)"): a build's cost here is its own sessions alone, its fix round left out. Fix rounds ran on each line's
+  winner, one setup a line (in wave 2 on the winners alone; in wave 1 on some others too, many paused at the hold), so
+  counting them would charge the winners alone and tilt every comparison against them: no pairing with them in is
+  fair. The orchestrator agreed to it on 8 December. The winners' fix rounds stand above as a figure.
+- *Unsure:* measure 3 counts the winners only in wave 2, as run. Whether every wave-2 build gets it (about $270) is
+  with the owner. If the owner orders it, the count runs again the plan's way, fix rounds included in each build's
+  cost.
 - The lost inputs are read from the published figures, on the orchestrator's correctable reading. Wave 1's
   first-round counts are the full-tree reruns' where `wave1-state.md` gives one.
 - A wave-1 winner's first round in wave 2 stands apart (`wave2.md`), so each line's measure 3 is from the wave that

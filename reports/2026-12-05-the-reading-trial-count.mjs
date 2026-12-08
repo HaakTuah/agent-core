@@ -6,7 +6,9 @@
 // at the commit given; the noise's reruns and #679's pair from the record beside this file; #739's pair from the
 // state's builder-notes.md. It hands them as rows to `decide()` of scripts/replay-decide.mjs, the plan's rule as merged.
 // A figure not published is no row's: a row's measure is null there, never taken as nought. Wave 2's costs wait on
-// wave2-measures.json (the record says so), so they are left out until it lands.
+// wave2-measures.json (the record says so), so they are left out until it lands. A build's cost is its own sessions,
+// its fix round left out, since fix rounds ran on the winners and unevenly (the record's "Readings taken"); the
+// winners' fix rounds are printed apart, as a figure.
 //
 //   git fetch origin trial/692-wave1-state
 //   node reports/2026-12-05-the-reading-trial-count.mjs [--state <commit>]
@@ -70,6 +72,27 @@ export function figuresFrom({ wave1, addendum, wave2, notes, record }) {
   return { builds, staged };
 }
 
+/** A fix round's cost from measure 3's "Fix $" cell, "4.23 (1, fresh)", null where none ran ("-" or empty). */
+export const fixOf = cell => { const m = cell.match(/^([\d.]+) \(/u); return m ? Number(m[1]) : null; };
+
+/** Each line winner's fix-round costs, apart from the comparison (a build's cost is its own sessions alone): wave 1's
+ *  where its measure 3 marks the build the winner, wave 2's for each winner it reviewed, as [{ id, setup, wave1, wave2 }]. */
+export function fixRoundsOf({ wave1, wave2 }) {
+  const rows = {}, at = (id, setup) => (rows[`${id} ${setup}`] ??= { id, setup, wave1: null, wave2: null });
+  for (const [line, s, , , fix, , , note] of tableRows(sectionOf(wave1, "Measure 3"))) if (/\bwinner\b/u.test(note)) at(line, s).wave1 = fixOf(fix);
+  for (const [line, s, , , fix] of tableRows(sectionOf(wave2, "Measure 3"))) at(line, s).wave2 = fixOf(fix);
+  return Object.values(rows).sort((a, b) => Number(a.id.replace("r", "")) - Number(b.id.replace("r", "")));
+}
+
+/** The winners' fix rounds as a table, a line each, and each setup's sum. */
+export function fixTableOf(rounds) {
+  const money = n => n === null ? "-" : `$${n.toFixed(2)}`, sums = {};
+  for (const r of rounds) sums[r.setup] = (sums[r.setup] ?? 0) + (r.wave1 ?? 0) + (r.wave2 ?? 0);
+  return ["| Line | Winner | Wave 1's fix round | Wave 2's fix round |", "| --- | --- | --- | --- |",
+    ...rounds.map(r => `| ${r.id} | ${r.setup} | ${money(r.wave1)} | ${money(r.wave2)} |`), "",
+    `Summed by winner's setup: ${Object.keys(sums).sort().map(s => `${s} $${sums[s].toFixed(2)}`).join(", ")}.`];
+}
+
 /** The rows as a table, a line each: each setup's cost, the judge's rank and measure 3's first-round count. */
 export function tableOf(builds) {
   const lines = [...new Set(Object.values(builds).map(b => b.id))].sort((a, b) => Number(a.replace("r", "")) - Number(b.replace("r", "")));
@@ -81,8 +104,10 @@ export function tableOf(builds) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const i = process.argv.indexOf("--state"), state = i > 0 ? process.argv[i + 1] : STATE;
   const show = file => execFileSync("git", ["show", `${state}:${file}`], { encoding: "utf8", maxBuffer: 1 << 24 });
-  const { builds, staged } = figuresFrom({ wave1: show("wave1-state.md"), addendum: show("addendum-485-650.md"), wave2: show("wave2.md"),
-    notes: show("builder-notes.md"), record: fs.readFileSync(RECORD, "utf8") });
+  const files = { wave1: show("wave1-state.md"), addendum: show("addendum-485-650.md"), wave2: show("wave2.md"),
+    notes: show("builder-notes.md"), record: fs.readFileSync(RECORD, "utf8") };
+  const { builds, staged } = figuresFrom(files);
   console.log(`Read from trial/692-wave1-state at ${state} and the record: ${Object.keys(builds).length} builds, ${Object.keys(staged).length} staged cases. Each cell: cost / the judge's rank / measure 3's first-round blocking findings, "-" where none was published.\n`);
-  console.log([...tableOf(builds), "", ...decide(Object.values(builds), staged)].join("\n"));
+  console.log([...tableOf(builds), "", ...decide(Object.values(builds), staged), "",
+    "The winners' fix rounds, a figure beside the verdicts and in no comparison:", "", ...fixTableOf(fixRoundsOf(files))].join("\n"));
 }
