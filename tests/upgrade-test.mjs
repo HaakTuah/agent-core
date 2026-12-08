@@ -17,7 +17,9 @@
 // #1079), and no job that passed before fails after (release-trial.mjs, compared); in a new repository of each kind, as the
 // kit at the commit under test writes it, every job passes (#1084), and each tool's skills stand in it (#1116). CodeQL is not run here, the
 // dependency review stands in by its lists over what a pull request brings into an npm lock file (#1310), and GitHub's API is a stand-in that gives the security-review check
-// one completed review. The sync's pull request is pure, as pure-sync.mjs reads it from the release it moves to, in
+// one completed review; to the private project it answers as a private repository does, its own routes only as each job's
+// token is granted, a checkout that keeps no token reaching no origin, and a called job asking no more than its caller
+// grants (#2265, point 8). The sync's pull request is pure, as pure-sync.mjs reads it from the release it moves to, in
 // both projects. Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
 // two files that import each other, a module its manifest's list does not name, a copy in its prose): none fails, a
 // pull request that adds a function past a mark does, saying its mend, and the copy stands in its
@@ -273,6 +275,16 @@ console.log(JSON.stringify(a.includes("--slurp") ? [found[1]] : found[1]));
 `, { mode: 0o755 });
 const PATHKEY = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
 const base = { ...env, [PATHKEY]: `${stubs}${path.delimiter}${env[PATHKEY]}`, GH_LOG: ghLog, GH_DATA: ghData };
+{
+  // (the stand-in answers a private repository as GitHub does, so a private project's check that passes here would pass there)
+  const asks = (token, route, ...more) => spawnSync(path.join(stubs, "gh"), ["api", route, ...more], { env: { ...base, GH_DATA: path.join(tmp, "gh-self.json"), GH_PRIVATE: "someone/private", GH_TOKEN: token }, encoding: "utf8" });
+  fs.writeFileSync(path.join(tmp, "gh-self.json"), JSON.stringify({ "issues/1$": { number: 1 }, "core/pulls$": [] }));
+  const refused = r => r.status !== 0 && /Resource not accessible by integration/.test(r.stderr);
+  ok(refused(asks("test-token:contents=read", "repos/someone/private/issues/1")) && asks("test-token:issues=read", "repos/someone/private/issues/1").status === 0
+    && refused(asks("test-token:issues=read", "repos/someone/private/issues/1/comments", "-X", "POST")) && asks("test-token:contents=read", "repos/someone/core/pulls").status === 0
+    && asks("", "repos/someone/private/issues/1").status === 4,
+  "the API's stand-in answers a private repository's own routes only as its job's token is granted, and nothing without a token");
+}
 const summary = sha => ({ user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, author_association: "NONE", created_at: "2026-11-13T10:00:00Z", updated_at: "2026-11-13T10:00:00Z",
   body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: sha, status: "completed" }, security_review: { commit_sha: sha, has_any_findings: null, has_unresolved_findings: null, status: "completed" } }).replaceAll("{", "&#123;").replaceAll("}", "&#125;")} -->\n<details>the table</details>` });
 
@@ -451,6 +463,12 @@ function capped(ask, grant, where) {
   const over = Object.entries(ask).filter(([k, v]) => RANK[v] > (RANK[grant[k]] ?? 0));
   if (over.length) throw new Error(`${where}: a called job asks ${over.map(([k, v]) => `${k}: ${v}`).join(", ")}, more than its caller grants, so GitHub would start none of it`);
   return ask;
+}
+{
+  let stopped = ""; try { capped(granted({ issues: "read" }, {}), { contents: "read" }, "core.yml/core"); } catch (e) { stopped = e.message; }
+  ok(/core\.yml\/core: a called job asks issues: read/.test(stopped) && capped(granted(undefined, { contents: "read" }), { contents: "read" }, "x").contents === "read"
+    && Object.keys(granted("read-all")).length === SCOPES.length && Object.keys(granted({})).length === 0,
+  "a called job that asks more than its caller grants stops the test, and one that asks nothing takes its caller's grant");
 }
 // Every workflow of the project's that one event starts, and in it each call to a workflow of the core's, as GitHub
 // would run it on the commit `sha` (a pull request: the head, against `baseSha`, pushed to, or as `action` says, a
