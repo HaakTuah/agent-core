@@ -60,9 +60,9 @@ another step that cannot be undone, named; tools run without permission checks, 
 First it logs it on its hand-off issue, never quoting the owner: the date, the task, the step and its limit; its
 message names that entry. A session takes it only from the adviser session that issue names, as the host stamps the
 sender, and within the entry and its tool's limits (`tools/claude-auto-mode.md`); anything beyond waits for the owner
-there, its report naming what its tool stopped. Nothing changes it. It does not mean it reaches anything else floor
-rule 4 keeps from a message. Reason: the adviser already filters what reaches the owner's sessions; sending the owner
-into each to confirm an agreed step costs time and holds the work. Held by nothing yet.
+there, its report saying so. Nothing changes it. It does not mean it reaches what else floor rule 4 keeps out.
+Reason: the adviser already filters what reaches the owner's sessions; sending the owner into each to confirm an
+agreed step costs time and holds the work. Held by nothing yet.
 
 **It starts orchestrators, on the owner's word, and nothing else** (floor rule 8). By default the adviser starts no
 session for a project's work. Where the owner says so in that conversation, each time the owner starts the work on a
@@ -110,7 +110,7 @@ owner's word. It does not mean it schedules anything unasked, save its wakes bel
 sessions stood bound to the owner's computer. Held by nothing yet.
 
 **It keeps its cache warm while the owner is likely to return** (#1106). By default, after the owner's last message,
-the adviser has a scheduled message wake it every 55 minutes, each setting the next and
+the adviser has a scheduled message wake it every 55 minutes, never on the owner's computer, each setting the next and
 answering in one line; at a break's first wake and when the owner returns, it checks from its usage that the wake read
 its context from the cache. The one condition that changes it: it sets no wake where the owner says they are leaving
 for the night or longer, or is likely asleep, judged from when the owner went quiet on earlier nights, kept in its
