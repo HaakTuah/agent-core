@@ -36,10 +36,12 @@
 # none was looked for: that part is optional. Its step before it, which needs no secret, fails a commit of the pull
 # request's own whose author's or committer's address is no no-reply one (#460, point 2), save GitHub's own as above.
 # A push to any other branch than the default one is read as a pull request is, the default branch its base and the
-# branch's name its only text: the commits the push brings, the files as it leaves them and that name, each failure
+# branch's name its only text: every commit of the branch's not on the default one, the files as the push leaves them and that name, each failure
 # saying "this branch"; where an open pull request of the repository's own, from that branch into the default one, has
 # the push's head and its own run reads it, the push's run reads nothing, so each push is read once (the step "What
-# the push brings"). It checks this repository, and every project that takes the core calls it (workflow_call), pinned to a full
+# the push brings"). A tag's push is read so too, by its own run, its name and an annotated tag's tagger and message its
+# text, saying "this tag". Both only where the repository is public, as the event says as the run starts: a private
+# one keeps the pull request's run and the default branch's. It checks this repository, and every project that takes the core calls it (workflow_call), pinned to a full
 # commit SHA (README.md, point 5), passing only that secret: the caller's event, checkout and token are the caller's own.
 name: Personal terms
 
@@ -49,6 +51,7 @@ on:
     types: [opened, edited, synchronize, reopened]
   push:
     branches: ['**']
+    tags: ['**']
   workflow_call:
     secrets:
       PERSONAL_TERMS:
@@ -59,37 +62,41 @@ permissions:
 
 jobs:
   check:
-    # (a push that deletes a branch brings nothing to read)
-    if: ${{ github.event.deleted != true }}
+    # (a push that deletes a branch or a tag brings nothing to read; one to a branch other than the default one, or of a
+    # tag, is read only where the repository is public, as GitHub's event says as the run starts: in a private one
+    # neither is seen by any but those who can read the repository, so it keeps the pull request's run and the default
+    # branch's, at no new cost)
+    if: ${{ github.event.deleted != true && (github.event_name != 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || !github.event.repository.private) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # (a pull request's run gives way to a newer one for the same pull request, whose head it no longer is; a push's
-    # run, to main or to any other branch, a schedule or a start by hand is its own group and is never cancelled, since
-    # a newer push's run reads only what that push brings; #388)
+    # (a pull request's run for an edit of its title or description gives way to a newer one for the same pull request;
+    # its run for a new head, a push's run, to main or to any other branch, a schedule or a start by hand is its own
+    # group and is never cancelled, since a push's run leaves its head to that pull request's run to read, and a newer
+    # push's run reads only what that push brings; #388)
     concurrency:
-      group: personal-terms-${{ github.repository }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      group: personal-terms-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.action == 'edited' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       # (a push to a branch other than the default one: what of it the steps after read, as they read a pull request's,
-      # the default branch standing as its base, so that what it holds is placed nowhere: the commits the push brings
-      # that the default branch does not hold, from where the branch stood before it, or from the default branch where
-      # that commit is not here (a new branch, or one pushed over), the files as the push leaves them and the branch's
-      # name. Read once: where an open pull request of this repository's own, from this branch into the default one,
+      # the default branch standing as its base, so that what it holds is placed nowhere: every commit of the branch's
+      # that the default branch does not hold, an earlier push's too, as a pull request's run reads all of its own, the
+      # files as the push leaves them and the branch's name. Read once: where an open pull request of this repository's own, from this branch into the default one,
       # has this push's head as its head and GitHub can merge it, the pull request's own run reads that head, so this
       # run reads nothing and says so; the pull requests are read with this run's token, a few tries over about 20 s
       # while GitHub works out whether that head merges; where they cannot be read, or the answer stays unsure, the push
-      # is read here)
+      # is read here. A tag's push is read as a branch's, by its own run, since no pull request has a tag as its head,
+      # the tag's own name, and an annotated tag's message and tagger, its text)
       - name: What the push brings
         id: pushed
-        if: ${{ github.event_name == 'push' && github.ref_name != github.event.repository.default_branch }}
+        if: ${{ github.event_name == 'push' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
         env:
           MAIN: ${{ github.event.repository.default_branch }}
           BRANCH: ${{ github.ref_name }}
-          BEFORE: ${{ github.event.before }}
+          KIND: ${{ github.ref_type }}
           AFTER: ${{ github.event.after }}
           REPO: ${{ github.repository }}
           API: ${{ github.api_url }}
@@ -97,12 +104,11 @@ jobs:
         run: |
           main=$(git rev-parse -q --verify "refs/remotes/origin/$MAIN^{commit}" || git rev-parse -q --verify "refs/heads/$MAIN^{commit}") \
             || { echo "FAIL the default branch is not in the checkout, so what this push brings could not be told, and nothing was read. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; exit 1; }
-          if [ "$(git rev-parse HEAD)" != "$AFTER" ]; then echo "FAIL the checkout is not this push's head, so nothing was read. Mend: run the check again."; exit 1; fi
-          base=$main
-          if [[ $BEFORE =~ ^[0-9a-f]{40,64}$ ]] && [[ $BEFORE =~ [1-9a-f] ]] && git cat-file -e "$BEFORE^{commit}" 2> /dev/null; then base=$BEFORE; fi
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse -q --verify "$AFTER^{commit}")" ]; then echo "FAIL the checkout is not this push's head, so nothing was read. Mend: run the check again."; exit 1; fi
           ask() { curl -fsS --proto =https --connect-timeout 10 --max-time 15 -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$@" 2> /dev/null; }
           why="no open pull request from this branch into the default branch has it as its head" n=
-          for try in 1 2 3 4 5 6; do
+          tries="1 2 3 4 5 6"; if [ "$KIND" = tag ]; then why="a tag is no pull request's head" tries=; fi
+          for try in $tries; do
             list=$(ask --get --data-urlencode state=open --data-urlencode "base=$MAIN" --data-urlencode "head=${REPO%%/*}:$BRANCH" "$API/repos/$REPO/pulls") \
               && n=$(jq -r --arg repo "$REPO" --arg ref "$BRANCH" '[.[] | select(.head.repo.full_name == $repo and .head.ref == $ref)][0].number // ""' <<< "$list" 2> /dev/null) \
               && [[ $n =~ ^[0-9]*$ ]] || { why="its pull requests could not be read"; n=; break; }
@@ -120,7 +126,7 @@ jobs:
             if [ "$try" -lt 6 ]; then sleep 4; fi
           done
           echo "This push is read here: $why."
-          { echo "base=$base"; echo "side=$main"; } >> "$GITHUB_OUTPUT"
+          { echo "base=$main"; echo "side=$main"; } >> "$GITHUB_OUTPUT"
       # (Betterleaks, which matches the terms, fetched before any term is read, as its own program
       # (core-changes/parts.md, "A tool that only runs is fetched at set-up"; #579): one exact version, the release
       # archive for the machine's system from Betterleaks' own releases, the archive and the program in it each checked
@@ -197,12 +203,13 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || steps.pushed.outputs.base }}
           SIDE: ${{ steps.pushed.outputs.side }}
+          KIND: ${{ github.ref_type }}
         run: |
           if [ -z "$BASE" ]; then echo "Not a pull request nor a push to a branch, so no commit's address was read."; exit 0; fi
           # (its folders made under a mask that keeps them this run's alone where the system sets modes, as the step
           # after makes its own; on Windows, where Git's mkdir refuses a mode and the mask sets none, they are only as
           # private as the runner's temp folder, which holds the keyring below)
-          umask 077; this="this pull request"; if [ -n "$SIDE" ]; then this="this branch"; fi
+          umask 077; this="this pull request"; if [ -n "$SIDE" ]; then this="this $KIND"; fi
           work="$RUNNER_TEMP/commit-addresses"; rm -rf "$work"
           mkdir -p "$work" 2> /dev/null || { echo "FAIL the folder this step works in, RUNNER_TEMP/commit-addresses, could not be made, so no commit's address was read. Mend: run the check again; where it fails again, give the account the runner runs as the right to write in the runner's temp folder (RUNNER_TEMP) and run it once more."; exit 1; }
           # (the pull request's own commits, as the step after takes them: GitHub's merge of it into its base checked
@@ -257,7 +264,7 @@ jobs:
       # (run where the step before failed too, so that a pull request is read for both at once; GitHub's own commits are
       # those that step lists, none where it stopped before listing them)
       - name: Look for personal terms
-        if: ${{ !cancelled() && steps.pushed.outputs.read != 'no' }}
+        if: ${{ !cancelled() && steps.pushed.outcome != 'failure' && steps.pushed.outputs.read != 'no' }}
         env:
           MADE: ${{ steps.addresses.outputs.made }}
           TERMS: ${{ secrets.PERSONAL_TERMS }}
@@ -265,6 +272,7 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           PUSHED: ${{ github.ref_name }}
+          KIND: ${{ github.ref_type }}
           BASE: ${{ github.event.pull_request.base.sha || steps.pushed.outputs.base }}
           SIDE: ${{ steps.pushed.outputs.side }}
           BETTERLEAKS: ${{ steps.betterleaks.outputs.path }}
@@ -273,8 +281,14 @@ jobs:
           if [ -z "$TERMS" ]; then echo "::notice::PERSONAL_TERMS is not set here, so nothing was checked."; exit 0; fi
           # (a pipeline's last command in this shell, so that what it sets stays set)
           umask 077; shopt -s lastpipe
-          # (on a push to a branch, the branch's own name is read as a pull request's is, and the failures say "this branch")
+          # (on a push to a branch, the branch's own name is read as a pull request's is, and the failures say "this
+          # branch"; on a tag's, its name, and an annotated one's tagger and message, its signature aside, "this tag")
           this="this pull request"; if [ -n "$SIDE" ]; then this="this branch" BRANCH=$PUSHED; fi
+          if [ -n "$SIDE" ] && [ "$KIND" = tag ]; then
+            this="this tag" BODY=$(git for-each-ref --format='%(taggername) %(taggeremail)%0a%(contents:subject)%0a%(contents:body)' "refs/tags/$PUSHED") \
+              && [ -n "$(git for-each-ref "refs/tags/$PUSHED")" ] \
+              || { echo "FAIL git could not read this tag, so nothing was read. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; exit 1; }
+          fi
           work="$RUNNER_TEMP/personal-terms"; rm -rf "$work"
           mkdir -p "$work/none" 2> /dev/null || { echo "FAIL the folder this step works in, RUNNER_TEMP/personal-terms, could not be made, so nothing was read. Mend: run the check again; where it fails again, give the account the runner runs as the right to write in RUNNER_TEMP, and run it once more."; exit 1; }
           list="$work/terms"
@@ -573,7 +587,11 @@ jobs:
           fi
           if [ -n "$added" ]; then echo "FAIL A personal term is in a line that these commits add (below). $rewrite"; echo "$added"; found=1; fi
           if [ -n "$written" ]; then echo "FAIL A personal term is in the name of a file that these commits write (below). $rewrite"; echo "$written"; found=1; fi
-          if [ -n "$(of text)" ]; then
+          if [ -n "$(of text)" ] && [ "$this" = "this branch" ]; then
+            echo "FAIL A personal term is in this branch's name. Mend: push its work to a branch of another name, and delete this one on the remote (git push origin --delete <this branch>)."; found=1
+          elif [ -n "$(of text)" ] && [ "$this" = "this tag" ]; then
+            echo "FAIL A personal term is in this tag's name, tagger or message. Mend: delete the tag on the remote (git push origin --delete <the tag>) and tag again, with another name or message; the tagger is git's own name on the machine that tagged, set to the login as for a commit."; found=1
+          elif [ -n "$(of text)" ]; then
             echo "FAIL A personal term is in the PR's title, description or branch name. Mend: edit the title or the description; a branch's name is taken out by pushing its work to a branch of another name and opening the pull request from it."; found=1
           fi
           rm -rf "$work"
