@@ -152,6 +152,19 @@ try {
     try { got = [source("src/a.js"), source("src/none.js"), (() => { try { source("src/a.js", 8); return "read"; } catch (e) { return e instanceof Refused && /\. Mend: \S/u.test(e.message) ? "refused" : String(e); } })()]; } finally { process.chdir(at); }
     ok(got[0]?.startsWith("export const a") && got[1] === null && got[2] === "refused", "a measured source is read within its bound, none where it is not there, and one past the bound refuses the run, with its mend", JSON.stringify(got));
   }
+  // (a row naming the core's mutate.mjs, in a project whose code holds a file of a language it puts no fault into: the
+  // check passes once its baseline stands, that file left out by the tool and named; #2280)
+  {
+    const mutate = path.relative(dir, fileURLToPath(new URL("../scripts/mutate.mjs", import.meta.url))).split(path.sep).join("/");
+    write("core-manifest.md", MANIFEST(`\`node ${mutate} --report {report} {lines}\``));
+    write("src/c.go", "package c\n\nfunc Big(x int) bool { return x > 10 }\n"); sh("add", "-A"); sh("commit", "-q", "-m", "go");
+    const whole = run(["--whole"]);
+    sh("add", "-A"); sh("commit", "-q", "--allow-empty", "-m", "its baseline"); sh("branch", "go-base");
+    write("src/c.go", "package c\n\nfunc Big(x int) bool { return x >= 10 }\n"); sh("commit", "-qam", "go changed");
+    r = run([], { STRENGTH_BASE: "go-base" });
+    ok(whole.status === 0 && fs.existsSync(path.join(dir, "checks/strength-baseline.json")) && r.status === 0 && r.stdout.includes("left out, of languages this tool puts no fault into: src/c.go"),
+      "a row naming mutate.mjs, with a Go file among the code: the whole run writes the baseline, and once it stands a change to that file passes, the file named as left out", whole.stdout + whole.stderr + r.stdout + r.stderr);
+  }
   r = run([], { STRENGTH_BASE: "no-such-branch" });
   ok(r.status === 1 && mended(r.stderr), "a base that is no commit here is refused, with its mend", r.stderr);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }

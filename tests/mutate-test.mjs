@@ -63,6 +63,21 @@ try {
   const cutRun = spawnSync(process.execPath, [SCRIPT, "--report", out, "src/a.mjs:1-1"], { cwd: dir, encoding: "utf8", env: { ...process.env, CORE_OFFLINE: "1" } });
   ok(cutRun.stdout.includes("the network is cut off here, so a test that reaches it may be among them"), "where the network is cut off, it says a test that reaches it may be among those left out", cutRun.stdout + cutRun.stderr);
   ok(fs.readFileSync(path.join(dir, "src/a.mjs"), "utf8") === SOURCE && git("worktree", "list").trim().split("\n").length === 1 && git("status", "--porcelain").trim() === "?? report.json", "the project's own files are left as they were, and its working copies taken away", git("status", "--porcelain"));
+  // (a file of a language the shape check knows and this tool puts no fault into, as strength.mjs names every changed
+  // file of the code to the tool: #2280)
+  write("src/c.go", "package c\n\nfunc Big(x int) bool { return x > 10 }\n"); git("add", "src/c.go"); git("commit", "-q", "-m", "go");
+  const toolRun = named => spawnSync(process.execPath, [SCRIPT, "--report", out, named], { cwd: dir, encoding: "utf8", env: { ...process.env, CORE_OFFLINE: "" } });
+  const readOut = () => { try { return JSON.parse(fs.readFileSync(out, "utf8")).files; } catch { return null; } };
+  fs.rmSync(out, { force: true });
+  const goRun = toolRun("src/c.go:3-3,src/a.mjs:1-1"), goGot = readOut();
+  ok(goRun.status === 0 && goRun.stdout.includes("left out, of languages this tool puts no fault into: src/c.go") && goGot?.["src/a.mjs"]?.mutants.length > 0 && !goGot["src/c.go"],
+    "a file of another language the shape check knows, named beside one of JavaScript, is left out and named, and the other measured (#2280)", goRun.stdout + goRun.stderr);
+  fs.rmSync(out, { force: true });
+  const goOnly = toolRun("src/c.go:3-3"), goOnlyGot = readOut();
+  ok(goOnly.status === 0 && goOnly.stdout.includes("src/c.go") && goOnlyGot && same(goOnlyGot, {}), "named alone, it is left out and the report written, with no file in it", goOnly.stdout + goOnly.stderr);
+  const missing = toolRun("src/x.mjs:1-1"), notCode = toolRun("notes.txt:1-1");
+  ok(missing.status === 1 && missing.stderr.includes("src/x.mjs is no file of the code") && notCode.status === 1 && notCode.stderr.includes("notes.txt is no file of the code"),
+    "a file of JavaScript the code does not hold, or one of no language the shape check knows, is still refused", missing.stderr + notCode.stderr);
   // (a link HEAD holds that the working folder has replaced by a file: the copy takes the file, writing nothing through
   // the link; links need a right of their own on Windows, so this case runs elsewhere)
   if (process.platform !== "win32") {
