@@ -4,7 +4,7 @@
   "type": "object",
   "mend": "write it as the starter kit does ({core}setup/template/shape.json.tmpl): a JSON object with \"baseline\", the baseline's path, and \"code\", git pathspecs of the code to read",
   "mendFor": {
-    "additionalProperties": "take it out; the config holds \"baseline\", \"code\", \"tests\", \"systems\", \"aliases\", \"platform\", \"marks\", \"suites\", \"screens\", \"clocks\", \"processes\", \"changes\", \"select\", \"wait\" and \"long\" alone",
+    "additionalProperties": "take it out; the config holds \"baseline\", \"code\", \"tests\", \"systems\", \"aliases\", \"platform\", \"marks\", \"suites\", \"slow\", \"screens\", \"clocks\", \"processes\", \"changes\", \"select\", \"wait\" and \"long\" alone",
     "required": "name the baseline's path in \"baseline\", as the starter kit writes it (checks/shape-baseline.json), and list the code's folders in \"code\", as git pathspecs (\":!\" leaves a path out)"
   },
   "required": ["baseline", "code"],
@@ -56,6 +56,7 @@
       },
       "mend": "give each suite's name its time mark in seconds: a number, or one for each of Node's names for a platform ({ \"linux\": 60, \"win32\": 240 })"
     },
+    "slow": { "type": "array", "items": { "type": "string", "minLength": 1 }, "mend": "list there, by its name under \"suites\", each suite the project's builders moved off its pull requests for its time" },
     "systems": {
       "type": "object",
       "mend": "give each system's name its \"paths\", and what else it declares: \"uses\", \"entrance\", \"domain\", \"wraps\"",

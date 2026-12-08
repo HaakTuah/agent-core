@@ -40,7 +40,8 @@
 //
 // The config's other keys: "code" and "tests", git pathspecs of what is read (tests for their imports alone);
 // "aliases", each prefix an import may start with to the path it stands for; "suites", each suite's time mark in
-// seconds, a number or one for each of Node's names for a platform ({ "linux": 60, "win32": 240 }); and those of what
+// seconds, a number or one for each of Node's names for a platform ({ "linux": 60, "win32": 240 }); "slow", the names
+// of those its builders moved off its pull requests for their time, which the sync's step reads (#2216); and those of what
 // the tests cost (tasks/tests.md; #275, #321): "changes", the marks of a change the project adds, each plain text
 // found anywhere in a comment line (the reader "changes"); "screens", what a test imports that opens a screen, a window or a
 // device (a package or module by the name it is imported under, or the start of one), so that each test file that
