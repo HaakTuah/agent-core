@@ -1,10 +1,10 @@
 // What the starter kit and the one process (converge.mjs) write for each agent tool to load a module of the core when a
 // task needs it, and only then (#1116, point 1; #692): for each module of the core's copy read on need, never at a
-// role's start, a small file in each tool's own form, whose description is the module's opening ("Read when ...") and
-// whose body points to the module in the copy, the rule text staying the core's own (#1116, point 3). Each tool reads
-// the description ahead of the work and the module once a task matches it (tasks/tools.md, "Each tool loads what a
-// task needs"). It reads the core's files only where `rendered` is asked and a project's only where `gone` is, and
-// writes none.
+// role's start, a small file in each tool's own form, whose description is the first sentence of the module's opening
+// ("Read when ..."), its asides and the kinds and paths the reading script gives left out, and whose body points to the module in the copy, the rule text staying the core's own (#1116, point
+// 3). Each tool reads the description ahead of the work and the module once a task matches it (tasks/tools.md, "Each
+// tool loads what a task needs"). It reads the core's files only where `rendered` is asked and a project's only where
+// `gone` is, and writes none.
 import fs from "node:fs";
 import path from "node:path";
 import { SKILLS, SKILL_MARK, dropped } from "./core-owned.mjs";
@@ -31,15 +31,37 @@ const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 export const nameOf = file => `core-${file.replace(/\.md$/u, "").replaceAll("/", "-")}`;
 export const named = name => NAME.test(name) && name.length <= 64;
 
-// A module's description: its opening, the lines after its title up to a blank line or its first point, cut at the end
-// of its last sentence within 1024 characters, the shared format's bound.
+// A module's description: what lets a session tell when to open it, listed at every start (#2265, point 1). It is the
+// first sentence of the module's opening (the lines after its title up to a blank line or its first point), with no
+// bracketed aside and none of the kinds and paths the reading script matches, cut at the end of its last sentence
+// within 1024 characters, the shared format's bound.
+const LIST = "`[^`\\n]+`(?:(?:,? (?:and|or) |, )`[^`\\n]+`)*";
+const MATCHED = new RegExp(`(?:[:;,] )?(?:and )?the (?:kinds?|paths?) ${LIST}(?:, (?:which|whose) [^;.]*)?`, "gu");
+// A text with each bracketed aside taken out, a space before it with it, nested asides within it, in one pass; a bracket
+// left unclosed stays.
+function unbracketed(text) {
+  const open = [], edge = new Array(text.length + 1).fill(0);
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "(") open.push(i);
+    else if (text[i] === ")" && open.length) { const at = open.pop(); edge[at > 0 && text[at - 1] === " " ? at - 1 : at]++; edge[i + 1]--; }
+  }
+  let depth = 0, kept = "";
+  for (let i = 0; i < text.length; i++) { depth += edge[i]; if (!depth) kept += text[i]; }
+  return kept;
+}
 export function describedBy(text) {
   const lines = String(text ?? "").replace(/\r\n/gu, "\n").split("\n");
   let i = lines.findIndex(l => /^# /u.test(l)) + 1;
   while (i < lines.length && !lines[i].trim()) i++;
   const said = [];
   for (; i < lines.length && lines[i].trim() && !/^\s*- /u.test(lines[i]); i++) said.push(lines[i].trim());
-  const whole = said.join(" ");
+  let whole = said.join(" ").replace(/\s+/gu, " ");
+  whole = unbracketed(whole);
+  whole = whole.replace(MATCHED, "").split(/(?<=\.)\s+(?=[A-Z`*])/u)[0].replace(/\s+/gu, " ");
+  let kept = whole.length;
+  while (kept > 0 && " :;,.".includes(whole[kept - 1])) kept--;
+  whole = whole.slice(0, kept).replace(/^[ :;,]+/u, "").replace(/ ([,;:])/gu, "$1");
+  if (whole) whole += ".";
   if (whole.length <= 1024) return whole;
   const cut = whole.slice(0, 1024), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf(": "));
   return end > 0 ? cut.slice(0, end + 1) : cut;
