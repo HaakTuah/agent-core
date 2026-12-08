@@ -39,9 +39,9 @@ device to stop its agents and deletes to let them go on.
 - Before that message, on a machine that outlives the session, clean up what you made: push what later work needs,
   stop what you started, and remove your own worktree or clone, scratch files and local branches, save what holds
   anything uncommitted or unpushed, which you push or leave and name in the message.
-- A session runs the *quick check* before its first change, where it can run (`tasks/tests.md`, "Tests are asked only
-  where they can run"); a failure there is a bug outside its task ("Bugs don't wait"), and the task goes on with what
-  does not hang on it. It does not mean the whole suite. Reason: one that starts on a broken `main` cannot tell its own
+- A session runs the *quick check* before its first change (`tasks/tests.md`, "Tests are asked only where they can
+  run"); any failure there is a bug outside its task ("Bugs don't wait"), and the task goes on with what does not hang
+  on it. It does not mean the whole suite. Reason: one that starts on a broken `main` cannot tell its own
   faults from those it inherited.
 - **A session condenses and goes on.** By default a builder or an orchestrator condenses where its project sets and
   goes on, rereading its hand-off (`tasks/tools.md`) after each: an orchestrator its lease issue's current text, a
