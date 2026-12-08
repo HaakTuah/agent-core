@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-weaknesses
-description: "Read before a task takes up a security alert or a weakness, and by a security review: the kinds `alert` and `security-review`."
+description: "Read before a task takes up a security alert or a weakness, and by a security review."
 ---
 # The core's `floor/topics/weaknesses.md`
 
