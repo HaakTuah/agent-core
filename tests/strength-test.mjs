@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { baselineOf, changedLines, linesArg, source, toolOf } from "../scripts/strength.mjs";
+import { baselineOf, changedLines, headerName, linesArg, source, toolOf } from "../scripts/strength.mjs";
 import { Refused } from "../scripts/strength-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -144,6 +144,16 @@ try {
   try { spaced = changedLines("HEAD", ["src/a b.js"]); } finally { process.chdir(here); }
   ok(spaced.has("src/a b.js") && !spaced.has("src/a b.js\t"), "a changed file whose name holds a space is read by its name", JSON.stringify([...spaced.keys()]));
   sh("rm", "-q", "-f", "--cached", "src/a b.js"); fs.rmSync(path.join(dir, "src/a b.js"));
+  // (a name git quotes in the header: a double quote, a backslash, a tab; #2285)
+  for (const name of ['src/q"x.js', "src/b\\x.js", "src/t\tx.js"]) {
+    write(name, "export const s = 1;\n"); sh("add", name);
+    process.chdir(dir);
+    let got;
+    try { got = changedLines("HEAD", [name]); } finally { process.chdir(here); }
+    ok(got.has(name), `a changed file whose name git quotes (${JSON.stringify(name)}) is read by its real name`, JSON.stringify([...got.keys()]));
+    sh("rm", "-q", "-f", "--cached", name); fs.rmSync(path.join(dir, name));
+  }
+  ok(headerName('"b/s\\303\\251.js"') === "sé.js", "an octal escape is read as bytes of the name's UTF-8");
   // (a measured source is read whole within its bound, and one past it refuses the run rather than reading as empty,
   // which would hide the survivors on its lines the change left alone)
   {

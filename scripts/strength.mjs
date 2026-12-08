@@ -81,6 +81,21 @@ export function toolOf(rules) {
 // Where the baseline stands: beside the shape check's.
 export const baselineOf = config => path.posix.join(path.posix.dirname(config.baseline), "strength-baseline.json");
 
+const ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
+// A file's name from the diff's "+++ " header (the text after it): git writes a name that holds a double quote, a
+// backslash or a control character in double quotes with C-style escapes (a byte past ASCII as three octal digits),
+// and ends one that holds a space with a tab; the "b/" before the name goes either way.
+export function headerName(text) {
+  if (!text.startsWith('"')) return text.slice(2).replace(/\t$/u, "");
+  const bytes = [];
+  for (let i = 1; i < text.length - 1; i++) {
+    const c = text[i], oct = /^[0-7]{3}/u.exec(text.slice(i + 1, i + 4));
+    if (c !== "\\") bytes.push(...Buffer.from(c));
+    else if (oct) { bytes.push(parseInt(oct[0], 8)); i += 3; } else bytes.push(ESCAPES[text[++i]] ?? text.charCodeAt(i));
+  }
+  return Buffer.from(bytes).toString("utf8").slice(2);
+}
+
 // The lines a pull request changes, of the files of code: a Map of file to a Set of line numbers, read from git's diff
 // of the base (where they part, if git can tell; else the base itself) against the working folder.
 export function changedLines(base, code) {
@@ -89,7 +104,7 @@ export function changedLines(base, code) {
   if (!code.length) return out;
   let file = null;
   for (const line of git(["diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", from, "--", ...code]).split("\n")) {
-    if (line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : line.slice(6).replace(/\t$/u, ""); // (git ends a name that holds a space with a tab)
+    if (line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : headerName(line.slice(4));
     const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u.exec(line);
     if (!file || !hunk) continue;
     const first = Number(hunk[1]), count = hunk[2] === undefined ? 1 : Number(hunk[2]);
