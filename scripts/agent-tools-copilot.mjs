@@ -1,8 +1,10 @@
-// What GitHub Copilot configures in the project (#2237): its hooks, in each JSON file directly under `.github/hooks` and
-// in the "hooks" of `.github/copilot/settings.json` (and, where committed, `.github/copilot/settings.local.json`), and its
-// tool servers in `.github/mcp.json`, each named with "Copilot" first.
+// What GitHub Copilot configures in the project (#2237, #2250): its hooks, in each JSON file directly under
+// `.github/hooks` and in the "hooks" of `.github/copilot/settings.json` (and, where committed,
+// `.github/copilot/settings.local.json`), the plug-ins and marketplaces those settings name, and its tool servers in each
+// `.mcp.json` and `.github/mcp.json` of the project, each named with "Copilot" first.
 import { addHook, addServers, SERVERS, NO_COMMAND, NO_KIT, flagShape, given, object } from "./agent-tools-read.mjs";
 import { readEnv, shellWords } from "./agent-tools-codex.mjs";
+import { pluginSet, readPlugins, pluginIds } from "./agent-tools-plugins.mjs";
 
 // From its documentation's source (docs.github.com, its pages "GitHub Copilot hooks reference" and "Adding MCP servers
 // for GitHub Copilot CLI", read from the github/docs repository on 7 December 2026, the site itself out of reach here):
@@ -10,20 +12,36 @@ import { readEnv, shellWords } from "./agent-tools-codex.mjs";
 // { "type", "matcher", "bash", "powershell", "command", "exec", "args", "cwd", "env", "timeoutSec" }, its type "command"
 // where none is given, or "http" ("url") or "prompt" ("prompt"), which run no command, named "Copilot <event>
 // <matcher>: <command>"; .github/mcp.json's servers stand under "mcpServers" or, where it has none, at its top, as
-// "Copilot <name>". Cross-tool files it reads too, `.claude/settings.json` and `.mcp.json`, are read as Claude Code's.
-export function readCopilot(state, { json, files }) {
+// "Copilot <name>". Cross-tool files it reads too, `.claude/settings.json` and the servers under `.mcp.json`'s
+// "mcpServers", are read as Claude Code's.
+// From its pages "GitHub Copilot CLI configuration directory" and "GitHub Copilot CLI command reference" (the same
+// repository, 8 December 2026): the settings' "enabledPlugins" and "extraKnownMarketplaces" take Claude Code's form, read
+// as its are, each plug-in named "plugin Copilot <name@marketplace>"; and the tool servers of a `.mcp.json` and a
+// `.github/mcp.json` are read in each folder from the one it works in up to the repository's root, so in any folder of
+// the project, in either form, each named "Copilot <folder>/<name>" below the root.
+export function readCopilot(state, { json, files, serverFiles }) {
   for (const name of files(".github/hooks").filter(n => n.endsWith(".json")).sort()) readHooks(state, `.github/hooks/${name}`, json(`.github/hooks/${name}`));
-  for (const file of [".github/copilot/settings.json", ".github/copilot/settings.local.json"]) readHooks(state, file, json(file));
-  readServers(state, ".github/mcp.json", json(".github/mcp.json"));
+  const plugins = pluginSet(state, "Copilot ");
+  for (const file of [".github/copilot/settings.json", ".github/copilot/settings.local.json"]) { readHooks(state, file, json(file)); readPlugins(state, file, json(file), plugins); }
+  pluginIds(state, plugins);
+  // (the root's .mcp.json, whose servers under "mcpServers" Claude Code's are, so only one in the bare form is Copilot's
+  // alone; and each other, its servers named with the folder it stands in)
+  readServers(state, ".mcp.json", json(".mcp.json"), "Copilot ", false);
+  for (const file of [...new Set([".github/mcp.json", ...serverFiles().filter(f => f !== ".mcp.json")])].sort()) {
+    const folder = file.replace(/(?:^|\/)(?:\.github\/mcp|\.mcp)\.json$/u, "");
+    readServers(state, file, json(file), `Copilot ${folder ? `${folder}/` : ""}`, true);
+  }
 }
 const wrong = (state, file, what, form, value, mend = "write it as one, as Copilot reads it") => flagShape(state, file, what, form, value, mend);
-// The tool servers of .github/mcp.json: under "mcpServers" where it is given, which must then be an object and stand
-// alone, so no server at the file's top is passed over beside it; else each key at the top.
-function readServers(state, file, mcp) {
-  const nested = object(mcp) && Object.hasOwn(mcp, "mcpServers");
-  if (nested && !object(mcp.mcpServers)) wrong(state, file, `"mcpServers"`, "a JSON object, of each tool server's name to its settings", mcp.mcpServers);
-  for (const key of nested ? Object.keys(mcp).filter(k => k !== "mcpServers") : []) wrong(state, file, `"${key}", beside "mcpServers",`, "a key Copilot's servers take", mcp[key], "move each tool server under \"mcpServers\", and nothing else beside it");
-  addServers(state, file, state.entries(file, "mcpServers", nested ? mcp.mcpServers : mcp, SERVERS), "Copilot ");
+// The tool servers of one file of Copilot's: under "mcpServers" where it is given, which must then be an object and stand
+// alone, so no server at the file's top is passed over beside it; else each key at the top. With `nested` false, those
+// under "mcpServers" are another reader's (Claude Code's, of the root's .mcp.json), named and refused there.
+function readServers(state, file, mcp, tool, nested) {
+  const under = object(mcp) && Object.hasOwn(mcp, "mcpServers");
+  if (under && nested && !object(mcp.mcpServers)) wrong(state, file, `"mcpServers"`, "a JSON object, of each tool server's name to its settings", mcp.mcpServers);
+  for (const key of under ? Object.keys(mcp).filter(k => k !== "mcpServers") : []) wrong(state, file, `"${key}", beside "mcpServers",`, "a key Copilot's servers take", mcp[key], "move each tool server under \"mcpServers\", and nothing else beside it");
+  if (under && !nested) return;
+  addServers(state, file, state.entries(file, "mcpServers", under ? mcp.mcpServers : mcp, SERVERS), tool);
 }
 // The hooks of one file, a part in a shape Copilot does not take refused with its own value, never passed over.
 function readHooks(state, file, config) {
