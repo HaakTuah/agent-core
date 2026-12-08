@@ -1,0 +1,753 @@
+From 288888243c32898b2a9ab5ecff8cf2aa683fa462 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 02:32:59 +0000
+Subject: [PATCH] Split the PyPI lookup's reader from what PyPI is asked
+ (#1431)
+
+scripts/lookup-pypi.mjs (23,688 bytes) and tests/lookup-pypi-test.mjs
+(22,443) stood past the split mark of 20,480. Each held two parts that
+different readers change, as the issue found:
+
+- scripts/lookup-pypi-read.mjs (new, 12,131): the reader of a
+  requirements file in PyPI's lock form (pypiPackages, its line readers,
+  pypiGraphed). Someone changing how a file is read now reads this alone.
+- scripts/lookup-pypi.mjs (12,434): what PyPI is asked (pypiRegistry,
+  pep440, pypiFacts, pypiHashes, pypiRequires). It exports IDENTIFIER,
+  VERSION, WRITE and pep440, which the reader imports; it imports nothing
+  from the reader, so there is no cycle.
+- tests/lookup-pypi-read-test.mjs (18,642): takes the section "What a
+  requirements file holds" and keeps its own cases, so it tests the
+  reader alone.
+- tests/lookup-pypi-test.mjs (14,963): "What PyPI says", plus the
+  pypiRequires cases that the read test held.
+
+Behaviour is unchanged. Apart from headers, imports and three `export`
+keywords, every line of code and every test case moved verbatim (checked
+by comparing line multisets before and after). The two type errors the
+baseline held for lookup-pypi.mjs moved with their lines, one to each
+file, and the total stays 447. All four files now stand under the mark,
+so their "past" lines leave .github/sizes.json. lookup.mjs, SECURITY.md,
+reach.mjs, pypi-name.mjs and the lookup's inventory entry now name the
+new file.
+
+Protected files changed (floor rule 3): scripts/lookup.mjs (imports and
+a comment), SECURITY.md (one file name added), .github/sizes.json and
+.github/types-baseline.json. Their pull request needs the security
+review, and a code review.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ .github/sizes.json              |   2 -
+ .github/types-baseline.json     |   6 +-
+ SECURITY.md                     |   2 +-
+ inventory/checks/160-lookup.md  |   2 +-
+ scripts/lookup-pypi-read.mjs    | 154 +++++++++++++++++++++++++++++
+ scripts/lookup-pypi.mjs         | 170 +++-----------------------------
+ scripts/lookup.mjs              |  10 +-
+ scripts/pypi-name.mjs           |   3 +-
+ scripts/reach.mjs               |   2 +-
+ tests/lookup-pypi-read-test.mjs |  95 +++++++++++++++---
+ tests/lookup-pypi-test.mjs      |  91 +++--------------
+ 11 files changed, 277 insertions(+), 260 deletions(-)
+ create mode 100644 scripts/lookup-pypi-read.mjs
+
+diff --git a/.github/sizes.json b/.github/sizes.json
+index 17c6c217..f076ac5a 100644
+--- a/.github/sizes.json
++++ b/.github/sizes.json
+@@ -43,8 +43,6 @@
+     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
+     "scripts/init.mjs": { "mark": 23567, "why": "What it writes moved to kit-files.mjs (#1098); what stays is the run alone, its options, refusals, writing and what it says is left, which whoever changes how the kit runs reads in order, each step taking what the last one gave." },
+     "tests/checks-test.mjs": { "mark": 22508, "why": "the question of a split is asked in #1391" },
+-    "scripts/lookup-pypi.mjs": { "mark": 23147, "why": "the question of a split is asked in #1431" },
+-    "tests/lookup-pypi-test.mjs": { "mark": 22191, "why": "the question of a split is asked in #1431" },
+     "tests/trial-test.mjs": { "mark": 21844, "why": "the question of a split is asked in #1391" },
+     "tests/check-test.mjs": { "mark": 31544, "why": "#1073: npm stand-in's test split off; the rest is one scratch project's cases, written again by a split" },
+     "scripts/check.mjs": { "mark": 33867, "why": "the question of a split is asked in #1064" },
+diff --git a/.github/types-baseline.json b/.github/types-baseline.json
+index cee1ea39..6ee15ad6 100644
+--- a/.github/types-baseline.json
++++ b/.github/types-baseline.json
+@@ -150,10 +150,12 @@
+     "TS2339": 2,
+     "TS2345": 1
+   },
+-  "scripts/lookup-pypi.mjs": {
+-    "TS2345": 1,
++  "scripts/lookup-pypi-read.mjs": {
+     "TS2554": 1
+   },
++  "scripts/lookup-pypi.mjs": {
++    "TS2345": 1
++  },
+   "scripts/lookup.mjs": {
+     "TS2305": 5,
+     "TS2339": 4
+diff --git a/SECURITY.md b/SECURITY.md
+index 488d4afd..96b580d5 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -236,7 +236,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`,
+    - what a package brings, from a registry or installed (its manifest, licence files and content hash), and what its
+      registry and GitHub answer of it: read by the licence scan and the installed licences
+      (`scripts/licence-scan.mjs`, `scripts/licence-installed.mjs`), the NuGet fetch (`scripts/nuget-fetch.mjs`), the
+-     lookup (`scripts/lookup.mjs`, with `scripts/lookup-pypi.mjs` for a requirements file in PyPI's lock form, which it
++     lookup (`scripts/lookup.mjs`, with `scripts/lookup-pypi-read.mjs` and `scripts/lookup-pypi.mjs` for a requirements file in PyPI's lock form, which it
+      fails whole where pip or uv could read it otherwise, and fails a hash a line names, of a new package or on a line the
+      pull request adds or changes, that PyPI lists for none of that release's files) and its lookup again of what a project holds (`scripts/held.mjs`, through the
+      lookup's readers of npm's and NuGet's lock files); Node itself is checked against its SHA-256 by `scripts/node.sh`, and the code scan's wheel by
+diff --git a/inventory/checks/160-lookup.md b/inventory/checks/160-lookup.md
+index d776fcf4..af3bf2a6 100644
+--- a/inventory/checks/160-lookup.md
++++ b/inventory/checks/160-lookup.md
+@@ -1,4 +1,4 @@
+-- `scripts/lookup.mjs`, `scripts/lookup-pypi.mjs`, `scripts/reach.mjs`, `scripts/pypi-name.mjs`, `tests/lookup-pypi-test.mjs`, `tests/lookup-pypi-read-test.mjs`, `scripts/week-wait.mjs`, `scripts/lookup-stage.mjs`, `tests/lookup-run-test.mjs`, `tests/lookup-step-test.mjs`, `tests/base-parent-test.mjs`, `scripts/held.mjs`: asks its registry of each package a pull request brings in new, and fails a
++- `scripts/lookup.mjs`, `scripts/lookup-pypi.mjs`, `scripts/lookup-pypi-read.mjs`, `scripts/reach.mjs`, `scripts/pypi-name.mjs`, `tests/lookup-pypi-test.mjs`, `tests/lookup-pypi-read-test.mjs`, `scripts/week-wait.mjs`, `scripts/lookup-stage.mjs`, `tests/lookup-run-test.mjs`, `tests/lookup-step-test.mjs`, `tests/base-parent-test.mjs`, `scripts/held.mjs`: asks its registry of each package a pull request brings in new, and fails a
+   name the registry does not know or one first published days ago, and on PyPI a hash it lists for no file of the
+   version, of a new package or on a line the pull request changes (#1368, #1388), printing the rest for the review (#488, point 1,
+   merged later the same day; PyPI's requirements files in its lock form, #716). *Runs:* any session and the runners, with the registry reachable. *Else:* npm's own `npm
+diff --git a/scripts/lookup-pypi-read.mjs b/scripts/lookup-pypi-read.mjs
+new file mode 100644
+index 00000000..392e7a7c
+--- /dev/null
++++ b/scripts/lookup-pypi-read.mjs
+@@ -0,0 +1,154 @@
++// The lookup's reader of a requirements file in PyPI's lock form (#716; lookup.mjs, beside this file, runs it; what
++// PyPI is asked is lookup-pypi.mjs's, #1431): each package at one exact version (==) with the hashes of its files, as
++// `pip-compile --generate-hashes` and `uv pip compile --generate-hashes` write one, read to packages. A file of the
++// licence check's config under "pypi" is read so: a line in any other form (a range, an address, a package with no hash,
++// an include, an index that is not PyPI's) fails it whole, since pip or uv would install what the lookup did not read.
++// Which package another brings, and which the project names, is read from the "# via" lines those tools write; a file
++// with none names every package itself, and says nothing of what each brings; a parent such a line names brings a new
++// package only where PyPI lists it as requiring it (#1388, point 2), which the lookup reads and passes in (`keep`).
++// Names are compared as pip compares them (PEP 503: in lower case, each run of "-", "_" and "." one "-"). The forms of
++// a name and a version PyPI gives, PEP 440's reading of a version and the mend a file is given are lookup-pypi.mjs's,
++// which imports nothing of this file.
++
++import { normal } from "./pypi-name.mjs";
++import { closure, reach } from "./reach.mjs";
++import { own as ownMend } from "./own-mend.mjs";
++import { IDENTIFIER, VERSION, WRITE, pep440 } from "./lookup-pypi.mjs";
++
++// (a requirement as pip reads one to a name and a version: its extras PEP 508's names, so nothing a path could hold, and
++// after a ";" a marker, which only decides whether it is installed)
++const PINNED = new RegExp(`^(${IDENTIFIER}) *(?:\\[ *(?:${IDENTIFIER}(?: *, *${IDENTIFIER})*)? *\\])? *== *([^ ;]+) *(?:;.*)?$`, "u");
++// (a hash as pip checks one, glued to its option as pip-compile and uv write it)
++const HASH = /^--hash=(?:sha256:[0-9a-f]{64}|sha384:[0-9a-f]{96}|sha512:[0-9a-f]{128})$/u;
++// (the options a file may name that change neither what is installed nor where from; PyPI's own index alone; a value
++// glued by "=" to a long option alone, as optparse reads "-i=…" as an index named "=…")
++const HARMLESS = /^(?:--require-hashes|--prefer-binary|--pre|--(?:only|no)-binary(?:=| )[\w.:,][\w.:,-]*|(?:-i |--index-url(?:=| ))https:\/\/pypi\.org\/simple\/?)$/u;
++
++/** The packages of a requirements file's text in PyPI's lock form: each { name, version, path, direct, brings, by, pypi,
++ *  hashes }. */
++export function pypiPackages(text, lockPath) {
++  asciiOnly(text, lockPath);
++  const entries = [];
++  let via = null;
++  for (const [n, line] of logical(text, lockPath)) {
++    const refuse = (what, mend = WRITE) => { throw new Error(ownMend`${lockPath}, line ${n}: ${what}, so it is not PyPI's lock form. Mend: ${mend}`); };
++    if (line.startsWith("#")) { via = viaLine(line, entries.at(-1) ?? null, via); continue; }
++    via = null;
++    const entry = lineOf(uncommented(line), refuse);
++    if (entry) entries.push(entry);
++  }
++  return pypiGraphed(entries);
++}
++
++// pip reads a file in the encoding a byte-order mark or its first two lines declare ("# coding: …", PEP 263's form),
++// else in the system's own, where this reader reads UTF-8: where they differ, a byte can end a line for pip alone (in
++// Latin-1, the last byte of some letters of UTF-8). Printable ASCII, a tab and a line's end read the same in each
++// encoding a system uses, so a file of these alone, after a mark of UTF-8 and declaring no encoding but UTF-8 or ASCII,
++// is read as pip reads it; any other character fails it, a byte that is not UTF-8 (read as U+FFFD), a NUL, a mark of
++// UTF-16 or UTF-32 and each separator of lines but LF and CR among them.
++const UTF8 = new Set(["utf_8", "utf8", "u8", "utf", "ascii", "us_ascii"]);
++function asciiOnly(text, lockPath) {
++  const mend = `write the file in ASCII alone, declaring no other encoding, and ${WRITE}`;
++  const bad = text.replace(/^\uFEFF/u, " ").search(/[^\t\n\r\x20-\x7e]/u);
++  if (bad >= 0) throw new Error(ownMend`${lockPath}, line ${text.slice(0, bad).split(/\r\n|[\n\r]/u).length}: a character other than printable ASCII, a tab or a line's end, so it is not PyPI's lock form. Mend: ${mend}`);
++  text.split("\n").slice(0, 2).forEach((line, i) => {
++    const declared = line.startsWith("#") && /coding[:=]\s*([-\w.]+)/u.exec(line)?.[1].toLowerCase().replace(/[^a-z0-9.]+/gu, "_");
++    if (declared && !UTF8.has(declared)) throw new Error(ownMend`${lockPath}, line ${i + 1}: an encoding other than UTF-8 declared, so it is not PyPI's lock form. Mend: ${mend}`);
++  });
++}
++
++// Each logical line, trimmed, with the number of its first, as pip's join_lines reads them: a line ending in "\\" runs
++// on into the next, but a comment line never does, and one ends a line that ran on into it, joined after a space. A
++// line runs on only as pip-compile and uv write one, after a space, with no "#" and no other "\\" in it, where uv joins
++// it as pip does; any other (a word split across two lines, a comment after the hashes that ends in "\\") fails the
++// file, since uv, which installs the same file, reads a package there that pip and the lookup do not.
++function* logical(text, lockPath) {
++  // (as Python's str.splitlines() splits a file of ASCII alone, as pip does: a lone carriage return ends a line too)
++  const lines = text.replace(/^\uFEFF/u, "").split(/\r\n|[\n\r]/u);
++  let joined = null, first = 0;
++  for (let i = 0; i < lines.length; i++) {
++    const line = lines[i], comment = /^\s*#/u.test(line);
++    if (line.endsWith("\\") && !comment) {
++      if (!/^[^#\\]* \\$/u.test(line)) throw new Error(ownMend`${lockPath}, line ${i + 1}: a line that runs on into the next otherwise than after a space, or with a "#" in it, which uv reads otherwise than pip, so it is not PyPI's lock form. Mend: ${WRITE}`);
++      if (joined === null) { joined = ""; first = i + 1; }
++      joined += line.slice(0, -1);
++      continue;
++    }
++    yield joined === null ? [i + 1, line.trim()] : [first, `${joined}${comment ? " " : ""}${line}`.trim()];
++    joined = null;
++  }
++  if (joined !== null) yield [first, joined.trim()];
++}
++
++// A line with its comment taken off, as pip's COMMENT_RE (`(^|\s+)#.*$`) takes it: from the first "#" after a space on,
++// the spaces before it too; found in one pass, where that pattern, tried at each space of a long run, is quadratic
++// (#1368, point 4).
++function uncommented(line) {
++  const at = line.search(/\s#/u);
++  return at < 0 ? line : line.slice(0, at).trimEnd();
++}
++
++// The entry a comment's "# via" names go to, if any: "# via a, b" after an entry, or "# via" then a line "#   a" for
++// each; any other comment ends the list.
++function viaLine(line, last, via) {
++  const head = /^#\s*via\b(.*)$/u.exec(line), item = /^#\s{2,}(\S.*)$/u.exec(line);
++  const to = head ? last : item ? via : null;
++  // (one name at a time: a list of any length is read, never spread into the arguments of one call)
++  for (const name of to ? (head ?? item)[1].split(/[\s,]+/u) : []) if (name) to.via.push(name);
++  return to;
++}
++
++// A line, its comment taken off, read as pip reads one: split at each single space, its options from the first word
++// that starts with "-" on (break_args_options), so that a line of options alone changes nothing the lookup reads, and
++// any other names one package. No character pip reads otherwise passes: a "$" ("${NAME}" is a variable of the
++// environment to pip) and a tab (where shlex splits the options and pip's split does not) fail it.
++function lineOf(bare, refuse) {
++  if (/[^\x20-\x7e]|\$/u.test(bare)) refuse('a "$" or a tab outside a comment, which pip reads otherwise than the lookup');
++  const words = bare.split(" "), at = words.findIndex((w) => w.startsWith("-"));
++  const args = (at < 0 ? words : words.slice(0, at)).join(" ").trim(), options = at < 0 ? [] : words.slice(at).filter(Boolean);
++  if (args) return entryOf(args, options, refuse);
++  if (options.length && !HARMLESS.test(options.join(" "))) refuse("an option the lookup does not read (an include, an address, or an index other than PyPI's own)", `name each file in "pypi" of the config itself, take packages from PyPI's own index alone, and ${WRITE}`);
++  return null;
++}
++
++// The package a requirement names at one exact version, its options the hashes of its files alone, or the file refused.
++// Each run of spaces is read as one, as the pattern reads it either way, so that no run makes it try each split of it.
++// The version is PEP 440's with no local part ("+…"), which PyPI never holds and which can end as an archive's name
++// does ("1.0+x.zip"), a file pip installs in place of the package.
++function entryOf(args, options, refuse) {
++  const [, name, version] = PINNED.exec(args.replace(/ +/gu, " ")) ?? [];
++  if (!name || !VERSION.test(version) || !pep440(version) || version.includes("+")) refuse("a package not at one exact version from PyPI (name==version)");
++  if (!options.length || !options.every((o) => HASH.test(o))) refuse(`${name} names no hash of its files that pip checks, or an option beside them`);
++  return { name: normal(name), version, via: [], hashes: options.map((o) => o.slice("--hash=".length)) };
++}
++
++// Each entry as the lookup reads it. One with no "# via" line, or whose line names anything but a package of the file
++// (the project's own file, "-r requirements.in", "(pyproject.toml)"), is named by the project; the packages a line
++// names bring it. One that nothing so named brings, by any path, is named by the project too: a package "# via" itself,
++// or one of a cycle that no named package leads into (#1368, point 2), since the lines are the pull request's own text,
++// and GitHub's check is asked only of a package the project names. Where `keep` (a parent, the package) says a parent the
++// line names does not bring it, as the lookup reads from what PyPI lists that parent as requiring (#1388, point 2), that
++// parent brings nothing, and the package, where none of its parents is kept, is named by the project, the parents left
++// out given as `unborne`. A file with no "# via" line at all says nothing of what each brings. What each brings and what
++// brings it are read for every package in one pass, the first time one is asked (#1388, point 3).
++// A name without the extras it names, from its first "[" after its last line end on (as /\[.*$/u cut it).
++const unextra = (v) => { const from = Math.max(...["\n", "\r", "\u2028", "\u2029"].map((c) => v.lastIndexOf(c))) + 1, i = v.indexOf("[", from); return i < 0 ? v : v.slice(0, i); };
++export function pypiGraphed(entries, keep = () => true) {
++  const any = entries.some((e) => e.via.length), names = new Set(entries.map((e) => e.name));
++  const parents = entries.map((e) => e.via.map((v) => normal(unextra(v))).filter((v) => names.has(v)));
++  const kept = entries.map((e, i) => parents[i].filter((p) => keep(p, e.name))), held = kept.map((k) => new Set(k));
++  const named = (e, i) => !any || parents[i].length < e.via.length || !e.via.length || !kept[i].length;
++  // (a name given twice is brought by what either of its lines names)
++  const children = new Map();
++  entries.forEach((e, i) => { for (const p of kept[i]) children.set(p, (children.get(p) ?? new Set()).add(e.name)); });
++  // (what a named package leads to, in one pass from all of them: each such package that is not named itself is brought)
++  const roots = entries.filter(named).map((e) => e.name), fed = reach("", (x) => (x === "" ? roots : children.get(x) ?? []));
++  // (each entry its own: a name the file gives twice, behind two markers, is named where either line names it)
++  const direct = entries.map((e, i) => named(e, i) || !fed.has(e.name)), shown = entries.filter((e, i) => direct[i]).map((e) => e.name);
++  let closed = null;
++  const close = () => (closed ??= closure([...names], children, shown));
++  return entries.map((e, i) => ({ name: e.name, version: e.version, path: e.name, direct: direct[i], pypi: true, hashes: e.hashes, via: e.via, parents: parents[i],
++    unborne: [...new Set(parents[i])].filter((p) => !held[i].has(p)),
++    get brings() { return any ? close().brings(e.name) : null; },
++    get by() { return direct[i] ? [] : close().by(e.name); } }));
++}
+diff --git a/scripts/lookup-pypi.mjs b/scripts/lookup-pypi.mjs
+index 7c1814c1..0f3eb8f8 100644
+--- a/scripts/lookup-pypi.mjs
++++ b/scripts/lookup-pypi.mjs
+@@ -1,169 +1,27 @@
+-// The lookup's part for PyPI (#716; lookup.mjs, beside this file, runs it): a requirements file in PyPI's lock form,
+-// each package at one exact version (==) with the hashes of its files, as `pip-compile --generate-hashes` and `uv pip
+-// compile --generate-hashes` write one, read to packages; and what PyPI says of each new one. A file of the licence
+-// check's config under "pypi" is read so: a line in any other form (a range, an address, a package with no hash, an
+-// include, an index that is not PyPI's) fails it whole, since pip or uv would install what the lookup did not read.
+-// Which package another brings, and which the project names, is read from the "# via" lines those tools write; a file
+-// with none names every package itself, and says nothing of what each brings; a parent such a line names brings a new
+-// package only where PyPI lists it as requiring it (#1388, point 2). Each hash the line of a package new to the project
+-// names, and each a line the pull request adds or changes names (#1388, point 1), is one PyPI lists for a file of that
+-// version, or the line fails the lookup (#1368, point 1), since pip, given an index outside the file, would install a
+-// file the lookup never read. Names are compared as pip compares them
+-// (PEP 503: in lower case, each run of "-", "_" and "." one "-"). What PyPI answers is a publisher's text: it is said
+-// on one line by the lookup's report, and an answer of another shape is a lookup that failed. The reader of a
+-// repository's address is the lookup's own, passed in (`readRepo`), so neither file imports the other.
++// The lookup's part for PyPI (#716; lookup.mjs, beside this file, runs it): what PyPI says of each new package of a
++// requirements file in PyPI's lock form, which lookup-pypi-read.mjs reads to packages (#1431). Each hash the line of a
++// package new to the project names, and each a line the pull request adds or changes names (#1388, point 1), is one PyPI
++// lists for a file of that version, or the line fails the lookup (#1368, point 1), since pip, given an index outside the
++// file, would install a file the lookup never read. Names are compared as pip compares them (PEP 503: in lower case,
++// each run of "-", "_" and "." one "-"). What PyPI answers is a publisher's text: it is said on one line by the lookup's
++// report, and an answer of another shape is a lookup that failed. The reader of a repository's address is the lookup's
++// own, passed in (`readRepo`), so neither file imports the other.
+ 
+ import { normal } from "./pypi-name.mjs";
+-import { closure, reach } from "./reach.mjs";
+ import { own as ownMend } from "./own-mend.mjs";
+ 
+ const PYPI = "https://pypi.org/";
+-// (a name as PyPI gives one, PEP 508's, and a version as PEP 440 writes one exactly: never a wildcard or a range)
+-const IDENTIFIER = "[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?";
++// (a name as PyPI gives one, PEP 508's, and a version as PEP 440 writes one exactly: never a wildcard or a range; the
++// reader of a file, lookup-pypi-read.mjs, reads them too)
++export const IDENTIFIER = "[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?";
+ const NAME = new RegExp(`^${IDENTIFIER}$`, "u");
+-const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+!_-]{0,63}$/u;
+-// (a requirement as pip reads one to a name and a version: its extras PEP 508's names, so nothing a path could hold, and
+-// after a ";" a marker, which only decides whether it is installed)
+-const PINNED = new RegExp(`^(${IDENTIFIER}) *(?:\\[ *(?:${IDENTIFIER}(?: *, *${IDENTIFIER})*)? *\\])? *== *([^ ;]+) *(?:;.*)?$`, "u");
+-// (a hash as pip checks one, glued to its option as pip-compile and uv write it)
+-const HASH = /^--hash=(?:sha256:[0-9a-f]{64}|sha384:[0-9a-f]{96}|sha512:[0-9a-f]{128})$/u;
+-// (the options a file may name that change neither what is installed nor where from; PyPI's own index alone; a value
+-// glued by "=" to a long option alone, as optparse reads "-i=…" as an index named "=…")
+-const HARMLESS = /^(?:--require-hashes|--prefer-binary|--pre|--(?:only|no)-binary(?:=| )[\w.:,][\w.:,-]*|(?:-i |--index-url(?:=| ))https:\/\/pypi\.org\/simple\/?)$/u;
++export const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+!_-]{0,63}$/u;
+ const MOST_OWNERS = 5;
+-const WRITE = "write the file anew with pip-compile --generate-hashes (or uv pip compile --generate-hashes), each package at one exact version with its hashes, never by hand";
++// (the mend of a file's line, the reader's and that of a hash PyPI does not list)
++export const WRITE = "write the file anew with pip-compile --generate-hashes (or uv pip compile --generate-hashes), each package at one exact version with its hashes, never by hand";
+ const object = (x) => Boolean(x) && typeof x === "object" && !Array.isArray(x);
+ const when = (text) => (typeof text === "string" && /^\d{4}-\d\d-\d\dT/u.test(text) ? Date.parse(text) : NaN);
+ 
+-/** The packages of a requirements file's text in PyPI's lock form: each { name, version, path, direct, brings, by, pypi,
+- *  hashes }. */
+-export function pypiPackages(text, lockPath) {
+-  asciiOnly(text, lockPath);
+-  const entries = [];
+-  let via = null;
+-  for (const [n, line] of logical(text, lockPath)) {
+-    const refuse = (what, mend = WRITE) => { throw new Error(ownMend`${lockPath}, line ${n}: ${what}, so it is not PyPI's lock form. Mend: ${mend}`); };
+-    if (line.startsWith("#")) { via = viaLine(line, entries.at(-1) ?? null, via); continue; }
+-    via = null;
+-    const entry = lineOf(uncommented(line), refuse);
+-    if (entry) entries.push(entry);
+-  }
+-  return pypiGraphed(entries);
+-}
+-
+-// pip reads a file in the encoding a byte-order mark or its first two lines declare ("# coding: …", PEP 263's form),
+-// else in the system's own, where this reader reads UTF-8: where they differ, a byte can end a line for pip alone (in
+-// Latin-1, the last byte of some letters of UTF-8). Printable ASCII, a tab and a line's end read the same in each
+-// encoding a system uses, so a file of these alone, after a mark of UTF-8 and declaring no encoding but UTF-8 or ASCII,
+-// is read as pip reads it; any other character fails it, a byte that is not UTF-8 (read as U+FFFD), a NUL, a mark of
+-// UTF-16 or UTF-32 and each separator of lines but LF and CR among them.
+-const UTF8 = new Set(["utf_8", "utf8", "u8", "utf", "ascii", "us_ascii"]);
+-function asciiOnly(text, lockPath) {
+-  const mend = `write the file in ASCII alone, declaring no other encoding, and ${WRITE}`;
+-  const bad = text.replace(/^\uFEFF/u, " ").search(/[^\t\n\r\x20-\x7e]/u);
+-  if (bad >= 0) throw new Error(ownMend`${lockPath}, line ${text.slice(0, bad).split(/\r\n|[\n\r]/u).length}: a character other than printable ASCII, a tab or a line's end, so it is not PyPI's lock form. Mend: ${mend}`);
+-  text.split("\n").slice(0, 2).forEach((line, i) => {
+-    const declared = line.startsWith("#") && /coding[:=]\s*([-\w.]+)/u.exec(line)?.[1].toLowerCase().replace(/[^a-z0-9.]+/gu, "_");
+-    if (declared && !UTF8.has(declared)) throw new Error(ownMend`${lockPath}, line ${i + 1}: an encoding other than UTF-8 declared, so it is not PyPI's lock form. Mend: ${mend}`);
+-  });
+-}
+-
+-// Each logical line, trimmed, with the number of its first, as pip's join_lines reads them: a line ending in "\\" runs
+-// on into the next, but a comment line never does, and one ends a line that ran on into it, joined after a space. A
+-// line runs on only as pip-compile and uv write one, after a space, with no "#" and no other "\\" in it, where uv joins
+-// it as pip does; any other (a word split across two lines, a comment after the hashes that ends in "\\") fails the
+-// file, since uv, which installs the same file, reads a package there that pip and the lookup do not.
+-function* logical(text, lockPath) {
+-  // (as Python's str.splitlines() splits a file of ASCII alone, as pip does: a lone carriage return ends a line too)
+-  const lines = text.replace(/^\uFEFF/u, "").split(/\r\n|[\n\r]/u);
+-  let joined = null, first = 0;
+-  for (let i = 0; i < lines.length; i++) {
+-    const line = lines[i], comment = /^\s*#/u.test(line);
+-    if (line.endsWith("\\") && !comment) {
+-      if (!/^[^#\\]* \\$/u.test(line)) throw new Error(ownMend`${lockPath}, line ${i + 1}: a line that runs on into the next otherwise than after a space, or with a "#" in it, which uv reads otherwise than pip, so it is not PyPI's lock form. Mend: ${WRITE}`);
+-      if (joined === null) { joined = ""; first = i + 1; }
+-      joined += line.slice(0, -1);
+-      continue;
+-    }
+-    yield joined === null ? [i + 1, line.trim()] : [first, `${joined}${comment ? " " : ""}${line}`.trim()];
+-    joined = null;
+-  }
+-  if (joined !== null) yield [first, joined.trim()];
+-}
+-
+-// A line with its comment taken off, as pip's COMMENT_RE (`(^|\s+)#.*$`) takes it: from the first "#" after a space on,
+-// the spaces before it too; found in one pass, where that pattern, tried at each space of a long run, is quadratic
+-// (#1368, point 4).
+-function uncommented(line) {
+-  const at = line.search(/\s#/u);
+-  return at < 0 ? line : line.slice(0, at).trimEnd();
+-}
+-
+-// The entry a comment's "# via" names go to, if any: "# via a, b" after an entry, or "# via" then a line "#   a" for
+-// each; any other comment ends the list.
+-function viaLine(line, last, via) {
+-  const head = /^#\s*via\b(.*)$/u.exec(line), item = /^#\s{2,}(\S.*)$/u.exec(line);
+-  const to = head ? last : item ? via : null;
+-  // (one name at a time: a list of any length is read, never spread into the arguments of one call)
+-  for (const name of to ? (head ?? item)[1].split(/[\s,]+/u) : []) if (name) to.via.push(name);
+-  return to;
+-}
+-
+-// A line, its comment taken off, read as pip reads one: split at each single space, its options from the first word
+-// that starts with "-" on (break_args_options), so that a line of options alone changes nothing the lookup reads, and
+-// any other names one package. No character pip reads otherwise passes: a "$" ("${NAME}" is a variable of the
+-// environment to pip) and a tab (where shlex splits the options and pip's split does not) fail it.
+-function lineOf(bare, refuse) {
+-  if (/[^\x20-\x7e]|\$/u.test(bare)) refuse('a "$" or a tab outside a comment, which pip reads otherwise than the lookup');
+-  const words = bare.split(" "), at = words.findIndex((w) => w.startsWith("-"));
+-  const args = (at < 0 ? words : words.slice(0, at)).join(" ").trim(), options = at < 0 ? [] : words.slice(at).filter(Boolean);
+-  if (args) return entryOf(args, options, refuse);
+-  if (options.length && !HARMLESS.test(options.join(" "))) refuse("an option the lookup does not read (an include, an address, or an index other than PyPI's own)", `name each file in "pypi" of the config itself, take packages from PyPI's own index alone, and ${WRITE}`);
+-  return null;
+-}
+-
+-// The package a requirement names at one exact version, its options the hashes of its files alone, or the file refused.
+-// Each run of spaces is read as one, as the pattern reads it either way, so that no run makes it try each split of it.
+-// The version is PEP 440's with no local part ("+…"), which PyPI never holds and which can end as an archive's name
+-// does ("1.0+x.zip"), a file pip installs in place of the package.
+-function entryOf(args, options, refuse) {
+-  const [, name, version] = PINNED.exec(args.replace(/ +/gu, " ")) ?? [];
+-  if (!name || !VERSION.test(version) || !pep440(version) || version.includes("+")) refuse("a package not at one exact version from PyPI (name==version)");
+-  if (!options.length || !options.every((o) => HASH.test(o))) refuse(`${name} names no hash of its files that pip checks, or an option beside them`);
+-  return { name: normal(name), version, via: [], hashes: options.map((o) => o.slice("--hash=".length)) };
+-}
+-
+-// Each entry as the lookup reads it. One with no "# via" line, or whose line names anything but a package of the file
+-// (the project's own file, "-r requirements.in", "(pyproject.toml)"), is named by the project; the packages a line
+-// names bring it. One that nothing so named brings, by any path, is named by the project too: a package "# via" itself,
+-// or one of a cycle that no named package leads into (#1368, point 2), since the lines are the pull request's own text,
+-// and GitHub's check is asked only of a package the project names. Where `keep` (a parent, the package) says a parent the
+-// line names does not bring it, as the lookup reads from what PyPI lists that parent as requiring (#1388, point 2), that
+-// parent brings nothing, and the package, where none of its parents is kept, is named by the project, the parents left
+-// out given as `unborne`. A file with no "# via" line at all says nothing of what each brings. What each brings and what
+-// brings it are read for every package in one pass, the first time one is asked (#1388, point 3).
+-// A name without the extras it names, from its first "[" after its last line end on (as /\[.*$/u cut it).
+-const unextra = (v) => { const from = Math.max(...["\n", "\r", "\u2028", "\u2029"].map((c) => v.lastIndexOf(c))) + 1, i = v.indexOf("[", from); return i < 0 ? v : v.slice(0, i); };
+-export function pypiGraphed(entries, keep = () => true) {
+-  const any = entries.some((e) => e.via.length), names = new Set(entries.map((e) => e.name));
+-  const parents = entries.map((e) => e.via.map((v) => normal(unextra(v))).filter((v) => names.has(v)));
+-  const kept = entries.map((e, i) => parents[i].filter((p) => keep(p, e.name))), held = kept.map((k) => new Set(k));
+-  const named = (e, i) => !any || parents[i].length < e.via.length || !e.via.length || !kept[i].length;
+-  // (a name given twice is brought by what either of its lines names)
+-  const children = new Map();
+-  entries.forEach((e, i) => { for (const p of kept[i]) children.set(p, (children.get(p) ?? new Set()).add(e.name)); });
+-  // (what a named package leads to, in one pass from all of them: each such package that is not named itself is brought)
+-  const roots = entries.filter(named).map((e) => e.name), fed = reach("", (x) => (x === "" ? roots : children.get(x) ?? []));
+-  // (each entry its own: a name the file gives twice, behind two markers, is named where either line names it)
+-  const direct = entries.map((e, i) => named(e, i) || !fed.has(e.name)), shown = entries.filter((e, i) => direct[i]).map((e) => e.name);
+-  let closed = null;
+-  const close = () => (closed ??= closure([...names], children, shown));
+-  return entries.map((e, i) => ({ name: e.name, version: e.version, path: e.name, direct: direct[i], pypi: true, hashes: e.hashes, via: e.via, parents: parents[i],
+-    unborne: [...new Set(parents[i])].filter((p) => !held[i].has(p)),
+-    get brings() { return any ? close().brings(e.name) : null; },
+-    get by() { return direct[i] ? [] : close().by(e.name); } }));
+-}
+-
+ /** What PyPI says of the package `p` ({ name, version }), asked with `get(url)` ({ status, json }): its facts, or
+  *  { missing } where PyPI has no such package or version. */
+ export async function pypiRegistry(p, get, readRepo) {
+diff --git a/scripts/lookup.mjs b/scripts/lookup.mjs
+index e6c78da7..fc7dd7ae 100644
+--- a/scripts/lookup.mjs
++++ b/scripts/lookup.mjs
+@@ -17,9 +17,10 @@
+ // npm: the licence check's "lockfiles", each package that npm's registry gives (licences.mjs's registryName), read
+ // against every package-lock.json and npm-shrinkwrap.json of the base; NuGet (--nuget): its "nuget" lock files, read
+ // against every packages.lock.json and packages.<name>.lock.json of the base; PyPI, beside npm: its "pypi"
+-// requirements files in PyPI's lock form (lookup-pypi.mjs, beside this file, reads them and PyPI's answers; #716), read
+-// against those the base's config named; of PyPI's, each line a pull request adds or changes of a package the base held
+-// has its hashes compared with what PyPI lists for its version, and nothing else asked of it (#1388, point 1), and a
++// requirements files in PyPI's lock form (lookup-pypi-read.mjs, beside this file, reads them, lookup-pypi.mjs PyPI's
++// answers; #716, #1431), read against those the base's config named; of PyPI's, each line a pull request adds or
++// changes of a package the base held has its hashes compared with what PyPI lists for its version, and nothing else
++// asked of it (#1388, point 1), and a
+ // "# via" parent brings a new package only where PyPI lists it as requiring it (point 2). A package from anywhere else is not looked up here. What a registry, or GitHub, answers is a publisher's text: it is printed on one line (guards.mjs's
+ // logged), and an answer of another shape is a lookup that failed. Repositories are asked of GitHub's API without a
+ // token, for the packages the project names itself alone (at most GITHUB_MOST), so the hour's limit is never reached.
+@@ -32,7 +33,8 @@ import { fileURLToPath } from "node:url";
+ import { leadsOut, logged, loggedCause, noSignInWhole, parseBounded } from "./guards.mjs";
+ import { baseOf, configAt, loadConfig, lockBundled, lockInstalled, lockName, registryName, textAt } from "./licences.mjs";
+ import { lockPackages, nugetConfig } from "./nuget.mjs";
+-import { pypiGraphed, pypiHashes, pypiPackages, pypiRegistry, pypiRequires } from "./lookup-pypi.mjs";
++import { pypiHashes, pypiRegistry, pypiRequires } from "./lookup-pypi.mjs";
++import { pypiGraphed, pypiPackages } from "./lookup-pypi-read.mjs";
+ import { reach } from "./reach.mjs";
+ import { copyAside, projectAt } from "./core-path.mjs";
+ import { MIB, readOwn } from "./own-read.mjs";
+diff --git a/scripts/pypi-name.mjs b/scripts/pypi-name.mjs
+index 186bd86d..aa081a3c 100644
+--- a/scripts/pypi-name.mjs
++++ b/scripts/pypi-name.mjs
+@@ -1,3 +1,4 @@
+ // A Python package's name as pip compares it (PEP 503), for the shape check's reader of what a project declares
+-// (shape-python.mjs) and the lookup's reader of a requirements file (lookup-pypi.mjs).
++// (shape-python.mjs), the lookup's reader of a requirements file (lookup-pypi-read.mjs) and its part for PyPI
++// (lookup-pypi.mjs).
+ export const normal = (name) => name.toLowerCase().replace(/[-_.]+/gu, "-");
+diff --git a/scripts/reach.mjs b/scripts/reach.mjs
+index 92a96a19..33f9027c 100644
+--- a/scripts/reach.mjs
++++ b/scripts/reach.mjs
+@@ -1,5 +1,5 @@
+ // Every node `next` leads to from `start`, itself left out: what a package brings, or what brings it, in the lookup's
+-// readers of a lock file (lookup.mjs, lookup-pypi.mjs); and `closure`, the same for every node at once.
++// readers of a lock file (lookup.mjs, lookup-pypi-read.mjs); and `closure`, the same for every node at once.
+ export function reach(start, next) {
+   const seen = new Set([start]), todo = [start];
+   while (todo.length) for (const n of next(todo.pop())) if (!seen.has(n)) { seen.add(n); todo.push(n); }
+diff --git a/tests/lookup-pypi-read-test.mjs b/tests/lookup-pypi-read-test.mjs
+index 35e176aa..5f292b29 100644
+--- a/tests/lookup-pypi-read-test.mjs
++++ b/tests/lookup-pypi-read-test.mjs
+@@ -1,10 +1,11 @@
+ #!/usr/bin/env node
+-// Tests of how the lookup's part for PyPI (lookup-pypi.mjs; #716) reads a requirements file where its own text could
+-// make it say less than it seems to (#1368, points 2 and 4): "# via" lines that would hide a package from GitHub's check,
+-// and long runs of spaces. Each package name invented, no network. The rest of the reader, and what PyPI says, are
+-// lookup-pypi-test.mjs's. Run: node tests/lookup-pypi-read-test.mjs
++// Tests of the lookup's reader of a requirements file in PyPI's lock form (lookup-pypi-read.mjs; #716, #1431): what
++// such a file holds, and where its own text could make the reader say less than it seems to (#1368, points 2 and 4):
++// "# via" lines that would hide a package from GitHub's check, and long runs of spaces. Each package name invented, no
++// network. What PyPI says is lookup-pypi-test.mjs's. Run: node tests/lookup-pypi-read-test.mjs
+ import { quick } from "../scripts/hostile.mjs";
+-import { pypiGraphed, pypiPackages, pypiRequires } from "../scripts/lookup-pypi.mjs";
++import { mended } from "../scripts/mend.mjs";
++import { pypiGraphed, pypiPackages } from "../scripts/lookup-pypi-read.mjs";
+ 
+ let failed = 0;
+ const ok = (cond, what) => { if (!cond) { failed++; console.error(`FAIL ${what}`); } };
+@@ -12,6 +13,80 @@ const throws = (f) => { try { f(); return ""; } catch (e) { return e.message; }
+ // (a hash of PyPI's form, its bytes invented)
+ const H = (c = "a") => `--hash=sha256:${c.repeat(64)}`;
+ 
++// ---- What a requirements file holds
++const compiled = [
++  "#", "# This file is autogenerated by pip-compile with Python 3.12", "# by the following command:", "#",
++  "#    pip-compile --generate-hashes requirements.in", "#", "--index-url https://pypi.org/simple", "",
++  `Tidy_Moss.Format[extra]==1.1.0 ; python_version >= "3.10" \\`, `    ${H("a")} \\`, `    ${H("b")}`,
++  "    # via -r requirements.in",
++  `brand-new-moss==1.1.0 \\`, `    ${H("c")}`,
++  "    # via", "    #   tidy-moss-format",
++  `deep-moss==2.0.0 \\`, `    ${H("d")}`,
++  "    # via brand-new-moss",
++  `own-moss==1.0.0 ${H("e")}`,
++  "    # via invented-project (pyproject.toml)",
++].join("\n");
++const read = pypiPackages(compiled, "requirements.txt");
++const by = (name) => read.find((p) => p.name === name);
++ok(read.length === 4 && read.every((p) => p.pypi) && by("tidy-moss-format")?.version === "1.1.0", `its packages read, each name as pip compares it, an extra and a marker left aside (${read.map((p) => p.name)})`);
++ok(by("tidy-moss-format")?.direct === true && by("tidy-moss-format")?.brings === 2, "a package the project's own file names is named by it, and brings what its \"# via\" lines say, deep too");
++ok(by("brand-new-moss")?.direct === false && by("brand-new-moss")?.by.join() === "tidy-moss-format" && by("deep-moss")?.by.join() === "tidy-moss-format", "a package another brings names the one the project names that brings it");
++ok(by("own-moss")?.direct === true, "a \"# via\" line that names the project itself, no package of the file, is named by the project");
++ok(by("tidy-moss-format")?.hashes?.join() === `sha256:${"a".repeat(64)},sha256:${"b".repeat(64)}` && by("own-moss")?.hashes?.join() === `sha256:${"e".repeat(64)}`, "each package keeps the hashes its line names, to compare with PyPI's");
++const plain = pypiPackages(`﻿plain-moss==1.0.0 ${H()}\r\nother-moss==2.0.0 ${H("b")} ${H("c")}\r\n`, "requirements.txt");
++ok(plain.length === 2 && plain.every((p) => p.direct && p.brings === null), `a file with no "# via" line names every package itself, and says nothing of what each brings (${JSON.stringify(plain)})`);
++const uv = pypiPackages([
++  "# This file was autogenerated by uv via the following command:", "#    uv pip compile --generate-hashes requirements.in",
++  "--index-url https://pypi.org/simple", "",
++  `uv-moss==2.0.0 ; sys_platform == 'linux' \\`, `    ${H("a")} \\`, `    ${H("b")}`, "    # via -r requirements.in",
++  `rc-moss[fast,small]==1.2.0rc1 ; python_full_version < '3.11' and platform_machine != "x86_64" \\`, `    ${H("c")}`, "    # via uv-moss",
++].join("\n"), "requirements.txt");
++ok(uv.map((p) => `${p.name}==${p.version}`).join() === "uv-moss==2.0.0,rc-moss==1.2.0rc1" && uv[1].by?.join() === "uv-moss", `a file uv writes is read, its markers and extras left aside (${JSON.stringify(uv)})`);
++const separated = ["\r", "\r\n"].map((sep) => pypiPackages(`# a note${sep}hidden-moss==1.0.0 ${H()}`, "r.txt").map((p) => p.name).join());
++ok(separated.every((n) => n === "hidden-moss"), `a line ends at a lone carriage return as pip ends one, so no package hides behind a comment (${separated})`);
++const declared = pypiPackages(`# -*- coding: utf-8 -*-\n# vim: set fileencoding=UTF8 :\nplain-moss==1.0.0 ${H()}`, "r.txt").map((p) => p.name).join();
++ok(declared === "plain-moss", `a file that declares UTF-8 is read (${declared})`);
++const joined = pypiPackages(`# a note that ends so \\\nhidden-moss==1.0.0 ${H()}\nrun-moss==1.0.0 \\\n  ${H()}\n`, "r.txt");
++ok(joined.map((p) => p.name).join() === "hidden-moss,run-moss", `lines join as pip and uv join them: a comment ending in "\\" takes no package with it, and a line runs on after a space (${joined.map((p) => p.name)})`);
++const harmless = ["--require-hashes", "--index-url https://pypi.org/simple", "--index-url=https://pypi.org/simple", "-i https://pypi.org/simple/", "--only-binary=:all:", "--no-binary :none:", "--pre", "--prefer-binary"];
++ok(pypiPackages(`${harmless.join("\n")}\nplain-moss==1.0.0 ${H()}`, "r.txt").length === 1, "an option that changes neither what is installed nor where from passes");
++for (const [what, text, said] of [
++  ["a range", `ranged-moss>=1.0 ${H()}`, /line 1: a package not at one exact version/u],
++  ["a wildcard", `star-moss==1.* ${H()}`, /line 1: a package not at one exact version/u],
++  ["an address", `addressed-moss @ https://example.invalid/addressed-moss-1.0.tar.gz ${H()}`, /line 1: a package not at one exact version/u],
++  ["no hash", "\nbare-moss==1.0.0", /line 2: bare-moss names no hash/u],
++  ["a hash pip does not check", "md5-moss==1.0.0 --hash=md5:0123456789abcdef0123456789abcdef", /names no hash/u],
++  ["an include", `-r other.txt\nplain-moss==1.0.0 ${H()}`, /line 1: an option the lookup does not read/u],
++  ["another index", `--extra-index-url https://example.invalid/simple\nplain-moss==1.0.0 ${H()}`, /line 1: an option/u],
++  ["an editable package", "-e ./local", /line 1: an option/u],
++  ["another encoding declared", `# coding: utf-7\n# note+AAo-hidden-moss==1.0.0 ${H()}`, /line 1: an encoding other than UTF-8 declared/u],
++  ["another encoding declared on its second line", `#!/usr/bin/env pip\n# -*- coding: latin-1 -*-\nplain-moss==1.0.0 ${H()}`, /line 2: an encoding other than UTF-8 declared/u],
++  ["a mark of UTF-16", `\uFFFD\uFFFDp\0l\0`, /line 1: a character other than printable ASCII/u],
++  ["a NUL", `plain-moss==1.0.0 ${H()}\n\0`, /line 2: a character other than printable ASCII/u],
++  ...["\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"].map((sep) => [`a line's end pip reads where the lookup reads none (U+${sep.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")})`, `# a note${sep}hidden-moss==1.0.0 ${H()}`, /line 1: a character other than printable ASCII/u]),
++  ["a letter whose last byte ends a line in Latin-1", `# a note \u0145hidden-moss==1.0.0 ${H()}`, /line 1: a character other than printable ASCII/u],
++  ["a second declaration behind a space not of ASCII", `# coding:\u00a0utf8 coding: latin-1\n# a note \u0145hidden-moss==1.0.0 ${H()}`, /line 1: a character other than printable ASCII/u],
++  ["an option between a marker and the hashes", `plain-moss==1.0.0 ; python_version >= "3.8" -C key=val ${H()}`, /line 1: plain-moss names no hash of its files that pip checks, or an option beside them/u],
++  ["an include beside a package", `plain-moss==1.0.0 ; python_version >= "3.8" -r other.txt ${H()}`, /line 1: plain-moss names no hash/u],
++  ["an option for the build beside a package", `plain-moss==1.0.0 ; python_version >= "3.8" --global-option=--x ${H()}`, /line 1: plain-moss names no hash/u],
++  ["a version that ends as an archive's name", `plain-moss==1.0.0+x.zip ${H()}`, /line 1: a package not at one exact version/u],
++  ["a version of no form PEP 440 gives", `plain-moss==1.0.zip ${H()}`, /line 1: a package not at one exact version/u],
++  ["an extra that is a path", `plain-moss[a/b]==1.0.0 ${H()}`, /line 1: a package not at one exact version/u],
++  ["a variable of the environment", `plain-moss==1.0.0 ; python_version >= "\${X}" ${H()}`, /line 1: a "\$" or a tab outside a comment/u],
++  ["a tab between words", `plain-moss==1.0.0\t${H()}`, /line 1: a "\$" or a tab outside a comment/u],
++  ["an index glued by \"=\" to a short option", `-i=https://pypi.org/simple\nplain-moss==1.0.0 ${H()}`, /line 1: an option the lookup does not read/u],
++  ["an index after \"=\" and a space", `--index-url= https://pypi.org/simple\nplain-moss==1.0.0 ${H()}`, /line 1: an option the lookup does not read/u],
++  ["a hash apart from its option", `plain-moss==1.0.0 --hash sha256:${"a".repeat(64)}`, /line 1: plain-moss names no hash/u],
++  ["a hash after \"==\"", `plain-moss==1.0.0 --hash==sha256:${"a".repeat(64)}`, /line 1: plain-moss names no hash/u],
++  ["a hash split across two lines, the end of which uv reads as a package", `plain-moss==1.0.0 --hash=sha256:${"a".repeat(60)}\\\ncafe`, /line 1: a line that runs on into the next otherwise than after a space/u],
++  ["a comment after the hashes ending in \"\\\", which uv ends where pip runs on", `plain-moss==1.0.0 ${H()} # a note \\\nhidden-moss==1.0.0 ${H()}`, /line 1: a line that runs on into the next otherwise than after a space, or with a "#"/u],
++  ["a name split across two lines", `\nsplit-\\\nmoss==1.0.0 ${H()}`, /line 2: a line that runs on/u],
++]) {
++  const message = throws(() => pypiPackages(text, "requirements.txt"));
++  ok(said.test(message) && mended(`FAIL: ${message}`) && /^requirements\.txt, line/u.test(message), `a file with ${what} is refused whole, saying the mend (${message})`);
++}
++
++// ---- Where a file's own text could make it say less
+ // (#1368, point 2: the "# via" lines are the pull request's own text, so none of them hides a package from GitHub's check)
+ const looped = pypiPackages([
+   `self-moss==1.0.0 ${H()}`, "    # via self-moss",
+@@ -46,14 +121,6 @@ ok(c("claimed-moss")?.direct === true && c("claimed-moss")?.unborne.join() === "
+ ok(c("half-moss")?.direct === false && c("half-moss")?.unborne.join() === "real-moss", `a package one of whose parents requires it is brought, the other parent given (${JSON.stringify(c("half-moss"))})`);
+ ok(c("ring-a-moss")?.direct === true && c("ring-b-moss")?.direct === true, `a cycle whose members require each other, and that no parent PyPI bears out leads into, is named by the project (${JSON.stringify(checked.map((p) => [p.name, p.direct]))})`);
+ ok(c("root-moss")?.brings === 2, `what a package brings counts only the parents PyPI bears out (${c("root-moss")?.brings})`);
+-const answer = { "https://pypi.org/pypi/root-moss/1.0.0/json": { status: 200, json: { info: { requires_dist: ["Real_Moss[x] (>=1.0)", "half.moss ; extra == 'fast'", " other-moss>=2;python_version<'3.9'", 7, "-not-a-name"] } } } };
+-const requested = [];
+-const pypiGet = async (url) => { requested.push(url); return answer[url] ?? { status: 404 }; };
+-const listed = await pypiRequires("Root_Moss", "1.0.0", pypiGet);
+-ok([...listed].join() === "real-moss,half-moss,other-moss", `what a parent requires is read from PyPI's "requires_dist", each name as pip compares it, an extra's too (${[...listed]})`);
+-ok(!(await pypiRequires("root-moss", "9.9.9", pypiGet)).size && !(await pypiRequires("root-moss", "1.0.0", async () => { throw new Error("down"); })).size, "a version PyPI does not know, or no answer, requires nothing");
+-requested.length = 0;
+-ok(!(await pypiRequires("bad/../name", "1.0.0", pypiGet)).size && !requested.length, "a name PyPI never gives is not asked of it");
+ // (#1388, point 3: what each package brings, and what brings it, read for all in one pass)
+ for (const links of [3000, 20000]) {
+   const chain = [`l0-moss==1.0.0 ${H()}`, "    # via -r requirements.in", ...Array.from({ length: links }, (_, i) => [`l${i + 1}-moss==1.0.0 ${H()}`, `    # via l${i}-moss`]).flat()].join("\n");
+@@ -91,5 +158,5 @@ for (const [what, line] of [["a comment's strip", `plain-moss==1.0.0${" ".repeat
+ ok(quick(() => !throws(() => pypiPackages(`root-moss==1.0.0 ${H()}\n    # via ${Array.from({ length: 200000 }, (_, i) => `m${i}`).join(" ")}\n`, "requirements.txt"))), "a \"# via\" list of 200,000 names is read, quickly, never spread into one call");
+ ok(pypiPackages(`plain-moss==1.0.0 ${H()}   # a note # and another\n`, "r.txt")[0]?.hashes.length === 1, "a comment after a requirement is taken off from its first \"#\" after a space, the spaces before it too");
+ 
+-console.log(failed ? `${failed} failing` : "ok   lookup-pypi.mjs on a file's own text");
++console.log(failed ? `${failed} failing` : "ok   lookup-pypi-read.mjs");
+ process.exit(failed ? 1 : 0);
+diff --git a/tests/lookup-pypi-test.mjs b/tests/lookup-pypi-test.mjs
+index 14a08528..59a57c52 100644
+--- a/tests/lookup-pypi-test.mjs
++++ b/tests/lookup-pypi-test.mjs
+@@ -1,95 +1,21 @@
+ #!/usr/bin/env node
+ // Tests of the lookup's part for PyPI (lookup-pypi.mjs, run by lookup.mjs; #716): each package name invented, each
+ // answer of PyPI recorded in the shape it gives, trimmed to what the lookup reads, and handed to it in place of the
+-// network (floor rule 8: no live call, no real package): what a requirements file in PyPI's lock form holds and what PyPI
+-// says. The check run on a project whose licence config names one under "pypi" is lookup-run-test.mjs's. Run: node
+-// tests/lookup-pypi-test.mjs
++// network (floor rule 8: no live call, no real package): what PyPI says. What a requirements file in PyPI's lock form
++// holds is lookup-pypi-read-test.mjs's (#1431); the check run on a project whose licence config names one under "pypi"
++// is lookup-run-test.mjs's. Run: node tests/lookup-pypi-test.mjs
+ import { lookUp, newPackages, YOUNG } from "../scripts/lookup.mjs";
+-import { pep440, pypiFacts, pypiHashes, pypiPackages } from "../scripts/lookup-pypi.mjs";
++import { pep440, pypiFacts, pypiHashes, pypiRequires } from "../scripts/lookup-pypi.mjs";
+ import { NOW, ago } from "../scripts/lookup-stage.mjs";
+ import { mended } from "../scripts/mend.mjs";
+ import { quick } from "../scripts/hostile.mjs";
+ 
+ let failed = 0;
+ const ok = (cond, what) => { if (!cond) { failed++; console.error(`FAIL ${what}`); } };
+-const throws = (f) => { try { f(); return ""; } catch (e) { return e.message; } };
+ 
+ // (a hash of PyPI's form, its bytes invented)
+ const H = (c = "a") => `--hash=sha256:${c.repeat(64)}`;
+ 
+-// ---- What a requirements file holds
+-const compiled = [
+-  "#", "# This file is autogenerated by pip-compile with Python 3.12", "# by the following command:", "#",
+-  "#    pip-compile --generate-hashes requirements.in", "#", "--index-url https://pypi.org/simple", "",
+-  `Tidy_Moss.Format[extra]==1.1.0 ; python_version >= "3.10" \\`, `    ${H("a")} \\`, `    ${H("b")}`,
+-  "    # via -r requirements.in",
+-  `brand-new-moss==1.1.0 \\`, `    ${H("c")}`,
+-  "    # via", "    #   tidy-moss-format",
+-  `deep-moss==2.0.0 \\`, `    ${H("d")}`,
+-  "    # via brand-new-moss",
+-  `own-moss==1.0.0 ${H("e")}`,
+-  "    # via invented-project (pyproject.toml)",
+-].join("\n");
+-const read = pypiPackages(compiled, "requirements.txt");
+-const by = (name) => read.find((p) => p.name === name);
+-ok(read.length === 4 && read.every((p) => p.pypi) && by("tidy-moss-format")?.version === "1.1.0", `its packages read, each name as pip compares it, an extra and a marker left aside (${read.map((p) => p.name)})`);
+-ok(by("tidy-moss-format")?.direct === true && by("tidy-moss-format")?.brings === 2, "a package the project's own file names is named by it, and brings what its \"# via\" lines say, deep too");
+-ok(by("brand-new-moss")?.direct === false && by("brand-new-moss")?.by.join() === "tidy-moss-format" && by("deep-moss")?.by.join() === "tidy-moss-format", "a package another brings names the one the project names that brings it");
+-ok(by("own-moss")?.direct === true, "a \"# via\" line that names the project itself, no package of the file, is named by the project");
+-ok(by("tidy-moss-format")?.hashes?.join() === `sha256:${"a".repeat(64)},sha256:${"b".repeat(64)}` && by("own-moss")?.hashes?.join() === `sha256:${"e".repeat(64)}`, "each package keeps the hashes its line names, to compare with PyPI's");
+-const plain = pypiPackages(`﻿plain-moss==1.0.0 ${H()}\r\nother-moss==2.0.0 ${H("b")} ${H("c")}\r\n`, "requirements.txt");
+-ok(plain.length === 2 && plain.every((p) => p.direct && p.brings === null), `a file with no "# via" line names every package itself, and says nothing of what each brings (${JSON.stringify(plain)})`);
+-const uv = pypiPackages([
+-  "# This file was autogenerated by uv via the following command:", "#    uv pip compile --generate-hashes requirements.in",
+-  "--index-url https://pypi.org/simple", "",
+-  `uv-moss==2.0.0 ; sys_platform == 'linux' \\`, `    ${H("a")} \\`, `    ${H("b")}`, "    # via -r requirements.in",
+-  `rc-moss[fast,small]==1.2.0rc1 ; python_full_version < '3.11' and platform_machine != "x86_64" \\`, `    ${H("c")}`, "    # via uv-moss",
+-].join("\n"), "requirements.txt");
+-ok(uv.map((p) => `${p.name}==${p.version}`).join() === "uv-moss==2.0.0,rc-moss==1.2.0rc1" && uv[1].by?.join() === "uv-moss", `a file uv writes is read, its markers and extras left aside (${JSON.stringify(uv)})`);
+-const separated = ["\r", "\r\n"].map((sep) => pypiPackages(`# a note${sep}hidden-moss==1.0.0 ${H()}`, "r.txt").map((p) => p.name).join());
+-ok(separated.every((n) => n === "hidden-moss"), `a line ends at a lone carriage return as pip ends one, so no package hides behind a comment (${separated})`);
+-const declared = pypiPackages(`# -*- coding: utf-8 -*-\n# vim: set fileencoding=UTF8 :\nplain-moss==1.0.0 ${H()}`, "r.txt").map((p) => p.name).join();
+-ok(declared === "plain-moss", `a file that declares UTF-8 is read (${declared})`);
+-const joined = pypiPackages(`# a note that ends so \\\nhidden-moss==1.0.0 ${H()}\nrun-moss==1.0.0 \\\n  ${H()}\n`, "r.txt");
+-ok(joined.map((p) => p.name).join() === "hidden-moss,run-moss", `lines join as pip and uv join them: a comment ending in "\\" takes no package with it, and a line runs on after a space (${joined.map((p) => p.name)})`);
+-const harmless = ["--require-hashes", "--index-url https://pypi.org/simple", "--index-url=https://pypi.org/simple", "-i https://pypi.org/simple/", "--only-binary=:all:", "--no-binary :none:", "--pre", "--prefer-binary"];
+-ok(pypiPackages(`${harmless.join("\n")}\nplain-moss==1.0.0 ${H()}`, "r.txt").length === 1, "an option that changes neither what is installed nor where from passes");
+-for (const [what, text, said] of [
+-  ["a range", `ranged-moss>=1.0 ${H()}`, /line 1: a package not at one exact version/u],
+-  ["a wildcard", `star-moss==1.* ${H()}`, /line 1: a package not at one exact version/u],
+-  ["an address", `addressed-moss @ https://example.invalid/addressed-moss-1.0.tar.gz ${H()}`, /line 1: a package not at one exact version/u],
+-  ["no hash", "\nbare-moss==1.0.0", /line 2: bare-moss names no hash/u],
+-  ["a hash pip does not check", "md5-moss==1.0.0 --hash=md5:0123456789abcdef0123456789abcdef", /names no hash/u],
+-  ["an include", `-r other.txt\nplain-moss==1.0.0 ${H()}`, /line 1: an option the lookup does not read/u],
+-  ["another index", `--extra-index-url https://example.invalid/simple\nplain-moss==1.0.0 ${H()}`, /line 1: an option/u],
+-  ["an editable package", "-e ./local", /line 1: an option/u],
+-  ["another encoding declared", `# coding: utf-7\n# note+AAo-hidden-moss==1.0.0 ${H()}`, /line 1: an encoding other than UTF-8 declared/u],
+-  ["another encoding declared on its second line", `#!/usr/bin/env pip\n# -*- coding: latin-1 -*-\nplain-moss==1.0.0 ${H()}`, /line 2: an encoding other than UTF-8 declared/u],
+-  ["a mark of UTF-16", `\uFFFD\uFFFDp\0l\0`, /line 1: a character other than printable ASCII/u],
+-  ["a NUL", `plain-moss==1.0.0 ${H()}\n\0`, /line 2: a character other than printable ASCII/u],
+-  ...["\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"].map((sep) => [`a line's end pip reads where the lookup reads none (U+${sep.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")})`, `# a note${sep}hidden-moss==1.0.0 ${H()}`, /line 1: a character other than printable ASCII/u]),
+-  ["a letter whose last byte ends a line in Latin-1", `# a note \u0145hidden-moss==1.0.0 ${H()}`, /line 1: a character other than printable ASCII/u],
+-  ["a second declaration behind a space not of ASCII", `# coding:\u00a0utf8 coding: latin-1\n# a note \u0145hidden-moss==1.0.0 ${H()}`, /line 1: a character other than printable ASCII/u],
+-  ["an option between a marker and the hashes", `plain-moss==1.0.0 ; python_version >= "3.8" -C key=val ${H()}`, /line 1: plain-moss names no hash of its files that pip checks, or an option beside them/u],
+-  ["an include beside a package", `plain-moss==1.0.0 ; python_version >= "3.8" -r other.txt ${H()}`, /line 1: plain-moss names no hash/u],
+-  ["an option for the build beside a package", `plain-moss==1.0.0 ; python_version >= "3.8" --global-option=--x ${H()}`, /line 1: plain-moss names no hash/u],
+-  ["a version that ends as an archive's name", `plain-moss==1.0.0+x.zip ${H()}`, /line 1: a package not at one exact version/u],
+-  ["a version of no form PEP 440 gives", `plain-moss==1.0.zip ${H()}`, /line 1: a package not at one exact version/u],
+-  ["an extra that is a path", `plain-moss[a/b]==1.0.0 ${H()}`, /line 1: a package not at one exact version/u],
+-  ["a variable of the environment", `plain-moss==1.0.0 ; python_version >= "\${X}" ${H()}`, /line 1: a "\$" or a tab outside a comment/u],
+-  ["a tab between words", `plain-moss==1.0.0\t${H()}`, /line 1: a "\$" or a tab outside a comment/u],
+-  ["an index glued by \"=\" to a short option", `-i=https://pypi.org/simple\nplain-moss==1.0.0 ${H()}`, /line 1: an option the lookup does not read/u],
+-  ["an index after \"=\" and a space", `--index-url= https://pypi.org/simple\nplain-moss==1.0.0 ${H()}`, /line 1: an option the lookup does not read/u],
+-  ["a hash apart from its option", `plain-moss==1.0.0 --hash sha256:${"a".repeat(64)}`, /line 1: plain-moss names no hash/u],
+-  ["a hash after \"==\"", `plain-moss==1.0.0 --hash==sha256:${"a".repeat(64)}`, /line 1: plain-moss names no hash/u],
+-  ["a hash split across two lines, the end of which uv reads as a package", `plain-moss==1.0.0 --hash=sha256:${"a".repeat(60)}\\\ncafe`, /line 1: a line that runs on into the next otherwise than after a space/u],
+-  ["a comment after the hashes ending in \"\\\", which uv ends where pip runs on", `plain-moss==1.0.0 ${H()} # a note \\\nhidden-moss==1.0.0 ${H()}`, /line 1: a line that runs on into the next otherwise than after a space, or with a "#"/u],
+-  ["a name split across two lines", `\nsplit-\\\nmoss==1.0.0 ${H()}`, /line 2: a line that runs on/u],
+-]) {
+-  const message = throws(() => pypiPackages(text, "requirements.txt"));
+-  ok(said.test(message) && mended(`FAIL: ${message}`) && /^requirements\.txt, line/u.test(message), `a file with ${what} is refused whole, saying the mend (${message})`);
+-}
+-
+ // ---- What PyPI says
+ const file = (name, v, at, extra = {}) => ({ filename: `${name.replaceAll("-", "_")}-${v}-py3-none-any.whl`, upload_time_iso_8601: at, yanked: false, digests: { sha256: (v === "2.0.0" ? "9" : "a").repeat(64) }, ...extra });
+ const doc = (name, first, extra = {}) => ({
+@@ -188,6 +114,15 @@ ok(held.length === 1 && held[0].lockPath === "requirements.txt" && /PyPI lists f
+ held = await pypiHashes({ name: "never-published-moss", lines: [line("1.0.0", [sha("a")])] }, get);
+ ok(held.length === 1 && /PyPI lists for no file of version 1\.0\.0/u.test(held[0].text), `a name PyPI does not know lists no file, so its changed line fails (${JSON.stringify(held)})`);
+ for (const name of ["flaky-moss", "listless-moss"]) ok(/answered 503|lists releases/u.test(await pypiHashes({ name, lines: [line("1.0.0", [sha("a")])] }, get).then(() => "", (e) => e.message)), `${name}: an answer PyPI does not give in its shape is a lookup that failed`);
++// (#1388, point 2: what a "# via" parent requires, as PyPI lists it, which the reader is given as its `keep`)
++const answer = { "https://pypi.org/pypi/root-moss/1.0.0/json": { status: 200, json: { info: { requires_dist: ["Real_Moss[x] (>=1.0)", "half.moss ; extra == 'fast'", " other-moss>=2;python_version<'3.9'", 7, "-not-a-name"] } } } };
++const requested = [];
++const pypiGet = async (url) => { requested.push(url); return answer[url] ?? { status: 404 }; };
++const listed = await pypiRequires("Root_Moss", "1.0.0", pypiGet);
++ok([...listed].join() === "real-moss,half-moss,other-moss", `what a parent requires is read from PyPI's "requires_dist", each name as pip compares it, an extra's too (${[...listed]})`);
++ok(!(await pypiRequires("root-moss", "9.9.9", pypiGet)).size && !(await pypiRequires("root-moss", "1.0.0", async () => { throw new Error("down"); })).size, "a version PyPI does not know, or no answer, requires nothing");
++requested.length = 0;
++ok(!(await pypiRequires("bad/../name", "1.0.0", pypiGet)).size && !requested.length, "a name PyPI never gives is not asked of it");
+ // (#1388, point 2: the report says which "# via" parent PyPI does not bear out)
+ r = await one(pkg("tidy-moss-format", { unborne: ["root-moss"] }));
+ ok(/^requirements\.txt: tidy-moss-format@1\.1\.0: named by the project \(its "# via" names root-moss, which PyPI does not list as requiring it at the version the file holds\); first published/u.test(r.reports[0] ?? ""), `a package whose "# via" parents PyPI does not bear out is named by the project, and the report says so (${r.reports})`);
+-- 
+2.43.0
+
