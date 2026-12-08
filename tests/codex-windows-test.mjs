@@ -30,7 +30,7 @@ ok(all.length === 5 && all.every(h => typeof h.commandWindows === "string" && sc
 // backslash; and no bash; then the words that have Windows PowerShell hand node's exit code on, not 1, and that cmd
 // hands to node as words it reads none of)
 const inner = c => /^node -e "([^"]*)" ; exit \$LASTEXITCODE$/u.exec(c)?.[1];
-ok(all.every(h => { const js = inner(h.commandWindows); return js && !/[$`%!\\]/u.test(js) && !/\bbash -c\b/u.test(js); }),
+ok(all.every(h => { const js = inner(h.commandWindows); return js && /^[\x20-\x7e]*$/u.test(js) && !/[$`%!\\]/u.test(js) && !/\bbash -c\b/u.test(js); }),
   "each Windows command is node -e and one double-quoted program, with no mark either shell reads inside it", all.map(h => h.commandWindows.slice(0, 40)).join(" | "));
 ok(all.every(h => atCopy(h.commandWindows, "vendor/core/").includes(`main:vendor/core/scripts/${scriptOf(h.command)}'`)),
   "a copy of the core at another path is read there by the Windows commands too");
@@ -40,7 +40,7 @@ ok(all.every(h => fetchedBy(h.commandWindows) === `core/scripts/${scriptOf(h.com
 const changed = [
   [edit, "cwd:p.dirname(process.execPath)", "cwd:r"], [edit, "process.execPath,[", "'node',["], [edit, "main:core/", "main:./core/"],
   [edit, "{stdio:'inherit'", "{shell:true,stdio:'inherit'"], [start, "console.log('Not run:", "console.log(r+'Not run:"],
-  [start, "('Not run:", "(require('child_process').execSync('x'),'Not run:"],
+  [start, "('Not run:", "(require('child_process').execSync('x'),'Not run:"], [start, "Not run: the", "Not run: ”; x; “the"],
 ].map(([h, from, to]) => h.commandWindows.replace(from, to));
 ok(changed.every(c => fetchedBy(c) === null) && fetchedBy(`${edit.commandWindows} & x`) === null,
   "and none changed: git started from another folder, another program, another spelling of the path, a shell, a line that runs or reads", changed.map(fetchedBy).join(", "));
@@ -105,7 +105,6 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   fs.writeFileSync(path.join(dir, "quick.txt"), "fail\n");
   r = run(stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: false });
   ok(r.status === 2 && /the quick check failed/.test(`${r.stdout}${r.stderr}`), `${shell}: at a stop after an edit the quick check runs and keeps the reply going while it fails`, both(r));
-  ok(folders() === before, `${shell}: each folder a hook wrote main's script in is gone when it ends`, `${folders()} ${before}`);
   r = run(start, { hook_event_name: "SessionStart" });
   ok(r.status === 0 && /not committed/.test(r.stdout), `${shell}: the start runs main's work-saved hook in Git Bash, reports and stops nothing`, both(r));
   // (the git started is the one on the path, not a file of the project's named git: here, node as git)
@@ -118,6 +117,7 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   ok(r.status === 2 && /not committed/.test(r.stderr), `${shell}: the work-saved hook's stop keeps the reply going once while work is not committed`, both(r));
   r = run(savedStop, { hook_event_name: "Stop", stop_hook_active: true });
   ok(r.status === 0, `${shell}: and lets a second stop in a row through`, both(r));
+  ok(folders() === before, `${shell}: each folder a hook wrote main's script in, Node's and Git Bash's, is gone when it ends`, `${folders()} ${before}`);
 
   // (outside a repository, and in one cloned inside the project that holds no marker file, nothing runs)
   const outside = all.map(h => run(h, {}, { cwd: home }));
