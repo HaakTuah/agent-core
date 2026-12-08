@@ -105,16 +105,22 @@ jobs:
           main=$(git rev-parse -q --verify "refs/remotes/origin/$MAIN^{commit}" || git rev-parse -q --verify "refs/heads/$MAIN^{commit}") \
             || { echo "FAIL the default branch is not in the checkout, so what this push brings could not be told, and nothing was read. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; exit 1; }
           if [ "$(git rev-parse HEAD)" != "$(git rev-parse -q --verify "$AFTER^{commit}")" ]; then echo "FAIL the checkout is not this push's head, so nothing was read. Mend: run the check again."; exit 1; fi
-          ask() { curl -fsS --proto =https --connect-timeout 10 --max-time 15 -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$@" 2> /dev/null; }
+          # (GitHub's answers are data: each one JSON value of 1 MB at most, nested 200 deep at most, and of the shape
+          # read, a pull request's number a whole number from 1 and its mergeable a true, false or null; any other is
+          # refused, and the push is read here)
+          ask() { curl -fsS --proto =https --connect-timeout 10 --max-time 15 --max-filesize 1048576 -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$@" 2> /dev/null; }
+          fit() { [ "${#1}" -le 1048576 ] && jq -se 'length == 1 and ((.[0] | [paths | length] | max // 0) <= 200)' <<< "$1" > /dev/null 2>&1; }
           why="no open pull request from this branch into the default branch has it as its head" n=
           tries="1 2 3 4 5 6"; if [ "$KIND" = tag ]; then why="a tag is no pull request's head" tries=; fi
           for try in $tries; do
-            list=$(ask --get --data-urlencode state=open --data-urlencode "base=$MAIN" --data-urlencode "head=${REPO%%/*}:$BRANCH" "$API/repos/$REPO/pulls") \
-              && n=$(jq -r --arg repo "$REPO" --arg ref "$BRANCH" '[.[] | select(.head.repo.full_name == $repo and .head.ref == $ref)][0].number // ""' <<< "$list" 2> /dev/null) \
-              && [[ $n =~ ^[0-9]*$ ]] || { why="its pull requests could not be read"; n=; break; }
+            list=$(ask --get --data-urlencode state=open --data-urlencode "base=$MAIN" --data-urlencode "head=${REPO%%/*}:$BRANCH" "$API/repos/$REPO/pulls") && fit "$list" \
+              && n=$(jq -r --arg repo "$REPO" --arg ref "$BRANCH" 'if type != "array" then error("no list") else [.[] | select(.head.repo.full_name == $repo and .head.ref == $ref)][0]
+                | if . == null then "" elif (.number | type) == "number" then .number else error("no number") end end' <<< "$list" 2> /dev/null) \
+              && [[ $n =~ ^([1-9][0-9]{0,8})?$ ]] || { why="its pull requests could not be read"; n=; break; }
             [ -n "$n" ] || break
-            one=$(ask "$API/repos/$REPO/pulls/$n") && state=$(jq -r --arg sha "$AFTER" --arg main "$MAIN" \
-              'if .state != "open" or .base.ref != $main then "gone" elif .head.sha != $sha then "behind" else (.mergeable | tostring) end' <<< "$one" 2> /dev/null) \
+            one=$(ask "$API/repos/$REPO/pulls/$n") && fit "$one" && state=$(jq -r --arg sha "$AFTER" --arg main "$MAIN" \
+              'if .state != "open" or .base.ref != $main then "gone" elif .head.sha != $sha then "behind"
+                elif .mergeable == true then "true" elif .mergeable == false then "false" elif .mergeable == null then "unsure" else error("no yes or no") end' <<< "$one" 2> /dev/null) \
               || state=unread
             case $state in
               true) echo "Pull request #$n has this push's head as its own and its run reads it, so this run reads nothing."; echo "read=no" >> "$GITHUB_OUTPUT"; exit 0 ;;

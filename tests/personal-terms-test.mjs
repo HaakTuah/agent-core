@@ -126,10 +126,13 @@ function check({ dir, first }, { terms = TERMS, title = "A change", body = "Word
   if (branchPush?.pull) {
     // (one open pull request from a branch of that name into main, the repository's own or a fork's, whose head is
     // this push's or an older one, and which GitHub says merges or does not)
-    // (`extra` changes GitHub's answer on that one pull request, or, `unread`, gives none)
-    const [own, at, mergeable, { unread, ...extra } = {}] = branchPush.pull;
-    fs.writeFileSync(answers.STAND_IN_PULLS = path.join(tmp, `pulls-${++n}.json`), JSON.stringify([{ number: 7, head: { ref: branch, repo: { full_name: own ? "someone/project" : "else/project" } } }]));
-    if (!unread) fs.writeFileSync(answers.STAND_IN_PULL = path.join(tmp, `pull-${n}.json`), JSON.stringify({ state: "open", base: { ref: "main" }, head: { sha: at ? after : first }, mergeable, ...extra }));
+    // (`extra` changes GitHub's answer on that one pull request, or, `unread`, gives none; `raw` replaces either
+    // answer's text, `pulls` the list's and `pull` the one's, each a function of the answer it replaces)
+    const [own, at, mergeable, { unread, ...extra } = {}] = branchPush.pull, raw = branchPush.raw ?? {};
+    const list = [{ number: 7, head: { ref: branch, repo: { full_name: own ? "someone/project" : "else/project" } } }];
+    fs.writeFileSync(answers.STAND_IN_PULLS = path.join(tmp, `pulls-${++n}.json`), raw.pulls ? raw.pulls(list) : JSON.stringify(list));
+    const one = { state: "open", base: { ref: "main" }, head: { sha: at ? after : first }, mergeable, ...extra };
+    if (!unread) fs.writeFileSync(answers.STAND_IN_PULL = path.join(tmp, `pull-${n}.json`), raw.pull ? raw.pull(one) : JSON.stringify(one));
   } else if (branchPush?.none) fs.writeFileSync(answers.STAND_IN_PULLS = path.join(tmp, `pulls-${++n}.json`), "[]");
   // (on a push to the branch `branch`, its head checked out; `before`, the commit an earlier push left, or a new
   // branch's zeros; or of a tag by that name at the head, annotated where `tag` gives a message, by `tagger`)
@@ -411,6 +414,44 @@ pushed("one whose pull request is closed is read", pull([[{ "b.md": `x ${term}\n
 pushed("one whose pull request is into another branch is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true, { base: { ref: "other" } }] } }, r => failsHere(r) && r.out.includes("no open pull request"));
 pushed("one whose pull request cannot be read is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true, { unread: true }] } }, r => failsHere(r) && r.out.includes("#7 could not be read"));
 pushed("one GitHub stays unsure of is read once the tries run out", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, null] }, more: nap }, r => failsHere(r) && r.out.includes("had not yet said whether pull request #7 merges"));
+// GitHub's answers on a branch's pull requests are data (SECURITY.md, rule 5): an answer past 1 MB, nested past 200,
+// not one JSON value, or not of its shape is refused, and the push is read here, never left to a pull request; each
+// case's answer would otherwise leave it to #7, as the same answers laid out otherwise do, and each is read in 5 s.
+{
+  const hostile = (what, raw, said) => {
+    const t = Date.now();
+    pushed(`a push whose ${what} is read here, never left to the pull request, within 5 s`, pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true], raw }, more: nap }, r => failsHere(r) && r.out.includes(said) && Date.now() - t < 5000);
+  };
+  const deep = depth => `${"[".repeat(depth)}${"]".repeat(depth)}`, big = "x".repeat(1100000);
+  pushed("GitHub's answers laid out otherwise, as valid JSON, still leave the push to its pull request", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true], raw: { pulls: l => JSON.stringify(l, null, 2), pull: o => `\n${JSON.stringify(o, null, 4)}\n` } } }, r => r.passed && r.out.includes(unread));
+  const list = "its pull requests could not be read", one = "pull request #7 could not be read";
+  for (const [what, pulls] of [
+    ["list of pull requests is markup", () => "<html><body>Bad gateway</body></html>"],
+    ["list of pull requests is nothing at all", () => ""],
+    ["list of pull requests is two answers", l => JSON.stringify(l).repeat(2)],
+    ["list of pull requests is no list", l => JSON.stringify(l[0])],
+    ["list of pull requests holds an entry of the wrong type", l => JSON.stringify(["7", ...l])],
+    ["pull request's number is text", l => JSON.stringify([{ ...l[0], number: "7" }])],
+    ["pull request's number is a path", l => JSON.stringify([{ ...l[0], number: "7/../../8" }])],
+    ["pull request's number is 0", l => JSON.stringify([{ ...l[0], number: 0 }])],
+    ["pull request's number is below 0", l => JSON.stringify([{ ...l[0], number: -7 }])],
+    ["pull request's number is no whole number", l => JSON.stringify([{ ...l[0], number: 7.5 }])],
+    ["pull request's number is out of range", l => JSON.stringify([{ ...l[0], number: 1e12 }])],
+    ["list of pull requests is past 1 MB", l => JSON.stringify([...l, { number: 8, title: big }])],
+    ["list of pull requests is nested past 200", l => `[${JSON.stringify(l[0])},${deep(201)}]`],
+  ]) hostile(what, { pulls }, list);
+  for (const [what, pull1] of [
+    ["pull request's answer is markup", () => "<html><body>Bad gateway</body></html>"],
+    ["pull request's answer is nothing at all", () => ""],
+    ["pull request's answer is two answers", o => JSON.stringify(o).repeat(2)],
+    ["pull request's answer is a list", o => JSON.stringify([o])],
+    ["pull request's mergeable is the text true", o => JSON.stringify({ ...o, mergeable: "true" })],
+    ["pull request's mergeable is a number", o => JSON.stringify({ ...o, mergeable: 1 })],
+    ["pull request's head is of the wrong type", o => JSON.stringify({ ...o, head: o.head.sha })],
+    ["pull request's answer is past 1 MB", o => JSON.stringify({ ...o, body: big })],
+    ["pull request's answer is nested past 200", o => JSON.stringify({ ...o, more: JSON.parse(deep(201)) })],
+  ]) hostile(what, { pull: pull1 }, one);
+}
 // (where the step that tells what the push brings fails, nothing after it reads, so its failure stands alone)
 pushed("a push whose head is not the one checked out fails, saying so, and reads nothing", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { none: true, elsewhere: true } }, r => !r.passed && mended(r.out) && r.out.includes("not this push's head") && !r.out.includes("Betterleaks"));
 // A pull request's run for a new head is its own group, never cancelled, as is a push's; its runs for edits of the
