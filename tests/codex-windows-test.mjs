@@ -61,8 +61,8 @@ const pwsh = process.platform === "win32" ? execFileSync("where.exe", ["pwsh"], 
 const SHELLS = process.platform === "win32"
   ? { cmd: c => [c, [], { shell: true }], PowerShell: c => ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", c], {}], pwsh: c => [pwsh, ["-NoProfile", "-NonInteractive", "-Command", c], {}] }
   : { node: c => [process.execPath, ["-e", inner(c)], {}] };
-// (on Windows, stand-ins named node and bash, each leaving a mark where it runs)
-const OWN = process.platform === "win32" ? ["node.cmd", "bash.cmd"] : [];
+// (on Windows, a stand-in named node, leaving a mark where it runs)
+const OWN = process.platform === "win32" ? ["node.cmd"] : [];
 const ran = name => path.join(tmp, `ran-${name}`);
 // (and stand-ins named git and bash, node itself, which a script required at its start marks where it runs under those
 // names; each hook's run is handed that script)
@@ -187,10 +187,18 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   const rest = [edit, commit, savedStop, stop].map(h => run(h, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(".github/x.yml"), stop_hook_active: false }));
   ok(rest.every(x => x.status === 0 && !x.stdout && !x.stderr), `${shell}: and every other hook lets its call through, saying nothing again, the working tree's copy never run`, rest.map(both).join(" / "));
 
+  // (outside a repository, in Windows' own folder, as cmd.exe starts where a project is on a network path: the start says
+  // so, once, with its mend; elsewhere a folder outside any repository stands for it)
+  const away = process.platform === "win32" ? process.env.SystemRoot : home;
+  r = run(start, { hook_event_name: "SessionStart" }, { cwd: away, more: process.platform === "win32" ? {} : { SystemRoot: home } });
+  ok(r.status === 0 && /^Not run: the hooks started in the Windows folder.*Mend: open the project through a drive letter/u.test(r.stdout), `${shell}: in the Windows folder, outside a repository, the start says in a line that the hooks do not run, with its mend`, both(r));
+  r = run(edit, { session_id: id, cwd: away, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(".github/x.yml") }, { cwd: away, more: process.platform === "win32" ? {} : { SystemRoot: home } });
+  ok(r.status === 0 && !r.stdout && !r.stderr, `${shell}: and every other hook there lets its call through, saying nothing`, both(r));
+
   if (OWN.length) {
-    ok(OWN.every(name => !fs.existsSync(ran(name))), `${shell}: each hook started the node and the Git Bash it means to`, OWN.filter(name => fs.existsSync(ran(name))).join(", "));
-    const bites = OWN.map(name => spawnSync(path.join(dir, name), [], { shell: true, cwd: home, env }).status === 0 && fs.existsSync(ran(name)));
-    ok(bites.every(Boolean), `${shell}: and the stand-ins run where they are called by their path: the test bites`, String(bites));
+    ok(OWN.every(name => !fs.existsSync(ran(name))), `${shell}: each hook started the node it means to`, OWN.filter(name => fs.existsSync(ran(name))).join(", "));
+    r = run({ commandWindows: edit.commandWindows.replace("set NoDefaultCurrentDirectoryInExePath=1&&", "") }, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(".github/x.yml") });
+    ok(OWN.every(name => fs.existsSync(ran(name))), `${shell}: and the same command without its variable starts the stand-in: the check above bites`, both(r));
     for (const name of OWN) fs.rmSync(ran(name), { force: true });
     ok(EXE.every(name => !fs.existsSync(ran(name))), `${shell}: and the git and bash that node starts for a hook's script are the ones it means to too`, EXE.filter(name => fs.existsSync(ran(name))).join(", "));
     for (const name of EXE) fs.copyFileSync(process.execPath, path.join(dir, name));

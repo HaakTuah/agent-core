@@ -41,14 +41,17 @@ const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f
 // .codex/hooks.json, reads its script from main as the second form above does, writes it to a new folder of its own and
 // runs it, by node itself or, the work-saved hook, by the Git Bash beside git (`git --exec-path`), the folder taken away
 // when it ends; where node runs a script that starts bash (the quick check's stop), that Git Bash, if there is one, goes
-// first on its path. Where it cannot, it ends with nothing run, perhaps after a line it prints: words and "_" for each space,
+// first on its path. Where it cannot, it ends with nothing run, perhaps after a line it prints (the start's, too, where it
+// runs outside a repository in Windows' own folder, as cmd.exe does where a project is on a network path): words and "_" for each space,
 // in a quote of JavaScript's own that none of its marks ends. It ends by handing node's exit code on, which PowerShell's
 // -Command would otherwise give as 1 (cmd hands those words to node, which reads none of them). Only the path fetched,
 // the file's name, the words after it and that line change. (Three of its "(" are written \x28, so that no check
 // reading the code's text takes these words for a script that starts a program or writes a file.)
 const esc = text => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const SAID = "(?:\\{console\\.log\\('[\\w.,:;/()-]*'\\.split\\('_'\\)\\.join\\(String\\.fromCharCode\\(32\\)\\)\\);process\\.exit\\(0\\)\\}|process\\.exit\\(0\\);)";
-const NODE_HEAD = esc("C:\\Windows\\System32\\cmd.exe /d /s /c \"set NoDefaultCurrentDirectoryInExePath=1&&node -e c=require\x28'child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)}))};n=function(q){if(q.error)return(1);return(q.status)};t=g(['-C',process.cwd(),'rev-parse','--show-toplevel']);if(n(t))process.exit(0);r=String(t.stdout).trim();if(f.existsSync(p.join(r,'.codex','hooks.json'))===false)process.exit(0);s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:")
+// (outside a repository it ends, the start saying so in a line where it runs in Windows' own folder)
+const HERE = `(?:${esc("process.exit(0);")}|${esc("{if(process.cwd().toLowerCase()===String(process.env.SystemRoot).toLowerCase())console.log('")}[\\w.,:;/()-]*${esc("'.split('_').join(String.fromCharCode(32)));process.exit(0)}")})`;
+const NODE_HEAD = esc("C:\\Windows\\System32\\cmd.exe /d /s /c \"set NoDefaultCurrentDirectoryInExePath=1&&node -e c=require\x28'child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)}))};n=function(q){if(q.error)return(1);return(q.status)};t=g(['-C',process.cwd(),'rev-parse','--show-toplevel']);if(n(t))") + HERE + esc("r=String(t.stdout).trim();if(f.existsSync(p.join(r,'.codex','hooks.json'))===false)process.exit(0);s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:")
   + `(?<fetched>${FETCHED})` + esc("']);if(n(s))");
 const GIT_BASH = esc("e=g(['--exec-path']);w=String(e.stdout).trim();b=p.join(w,'..','..','..','bin','bash');h=[b+'.exe',b].filter(function(q){return(f.existsSync(q))})[0];k=n(e);if(p.isAbsolute(w)===false)k=1;if(h===undefined)k=1;if(k)");
 const ON_PATH = esc("e=g(['--exec-path']);w=String(e.stdout).trim();b=p.join(w,'..','..','..','bin','bash');h=[b+'.exe',b].filter(function(q){return(f.existsSync(q))})[0];k=n(e);if(p.isAbsolute(w)===false)k=1;if(h===undefined)k=1;v=Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r});if(k===0){Object.keys(v).filter(function(y){return(y.toUpperCase()==='PATH')}).forEach(function(y){delete(v[y])});v.PATH=[p.dirname(h),process.env.PATH].filter(Boolean).join(p.delimiter)}");
