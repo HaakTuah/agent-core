@@ -1,6 +1,74 @@
 {
- "about": "#692 point 13, wave 2 (8 December 2026): the figures the counting run (step 11) reads from the wave-2 runner's records. Figures and counts only; no finding's text. measure7: each wave-2 build's tokens by model family (in, cache written, cache read, out; the build's session, its helpers, and for a winner its fix round, which resumed the build's session) to be priced at the day's list prices, beside the CLI's own cost line; measure9: replay-results.mjs's readBytes of the rule files read at the start and opened after, at the copy's start; measure3: code/security/design blocking counts per winner (wave 1's winners with a fresh round 1); measure6: staged.json in stagedFrom's shape, each case's counted verdict (the most of its three where it ran three times), and the runs behind it. The three wave-2 builds the first wave-2 runner made (679-B, 663-D, 663-B) have no records here; their costs stand in wave1-state.md.",
+ "about": "#692 point 13, wave 2 (8 December 2026): the figures the counting run (step 11) reads from the wave-2 runner's records. Figures and counts only; no finding's text. measure7: each wave-2 build's tokens by model family (in, cache written, cache read, out; the build's session, its helpers, and for a winner its fix round, which resumed the build's session) to be priced at the day's list prices, beside the CLI's own cost line; measure9: replay-results.mjs's readBytes of the rule files read at the start and opened after, at the copy's start; measure3: code/security/design blocking counts per build, every wave-2 build (its 27 non-winners on the owner's yes of 8 December) and wave 1's winners (with a fresh round 1), each marked winner or not; measure6: staged.json in stagedFrom's shape, each case's counted verdict (the most of its three where it ran three times), and the runs behind it. The three wave-2 builds the first wave-2 runner made (679-B, 663-D, 663-B) have no records here; their costs stand in wave1-state.md.",
  "measure3": {
+  "A-1064": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 1.7607548000000002,
+   "winner": false
+  },
+  "A-1161": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 5.261488999999997,
+   "fixsession": "resumed",
+   "r1": [
+    1,
+    0,
+    0
+   ],
+   "r1cost": 1.174169,
+   "r2": [
+    0,
+    0,
+    0
+   ],
+   "r2cost": 0.5844286,
+   "winner": false
+  },
+  "A-1283": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 1.3627809999999998,
+   "fixsession": "fresh",
+   "r1": [
+    1,
+    0,
+    1
+   ],
+   "r1cost": 1.6333650000000004,
+   "r2": [
+    0,
+    0,
+    0
+   ],
+   "r2cost": 1.0528589999999998,
+   "winner": false
+  },
+  "A-1431": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 2.1572096000000007,
+   "winner": false
+  },
+  "A-1625": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 0.913807,
+   "winner": false
+  },
   "A-663": {
    "fix": true,
    "fixcommits": 1,
@@ -17,7 +85,84 @@
     1,
     0
    ],
-   "r2cost": 1.1649682
+   "r2cost": 1.1649682,
+   "winner": true
+  },
+  "A-679": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 1.3098176000000001,
+   "fixsession": "fresh",
+   "r1": [
+    2,
+    0,
+    1
+   ],
+   "r1cost": 0.890333,
+   "r2": [
+    3,
+    0,
+    3
+   ],
+   "r2cost": 0.47154700000000005,
+   "winner": false
+  },
+  "A-707": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 8.620635599999998,
+   "fixsession": "resumed",
+   "r1": [
+    1,
+    0,
+    1
+   ],
+   "r1cost": 1.2267261999999999,
+   "r2": [
+    2,
+    0,
+    1
+   ],
+   "r2cost": 0.9344256,
+   "winner": false
+  },
+  "A-739": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 0.6692441999999998,
+   "fixsession": "fresh",
+   "r1": [
+    1,
+    0,
+    0
+   ],
+   "r1cost": 1.5306564000000003,
+   "r2": [
+    0,
+    0,
+    0
+   ],
+   "r2cost": 0.710996,
+   "winner": false
+  },
+  "B-1064": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 7.5187512000000005,
+   "fixsession": "resumed",
+   "r1": [
+    0,
+    0,
+    1
+   ],
+   "r1cost": 2.2397382,
+   "r2": [
+    2,
+    0,
+    1
+   ],
+   "r2cost": 0.7767714,
+   "winner": false
   },
   "B-1161": {
    "fix": true,
@@ -35,7 +180,27 @@
     0,
     0
    ],
-   "r2cost": 0.9240538
+   "r2cost": 0.9240538,
+   "winner": true
+  },
+  "B-1283": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 0.5931958,
+   "fixsession": "fresh",
+   "r1": [
+    0,
+    0,
+    1
+   ],
+   "r1cost": 1.107086,
+   "r2": [
+    1,
+    0,
+    1
+   ],
+   "r2cost": 0.7802328000000001,
+   "winner": false
   },
   "B-1431": {
    "fix": false,
@@ -44,7 +209,18 @@
     0,
     0
    ],
-   "r1cost": 1.6468143999999998
+   "r1cost": 1.6468143999999998,
+   "winner": true
+  },
+  "B-1625": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 0.7185748,
+   "winner": false
   },
   "B-308": {
    "fix": true,
@@ -62,7 +238,8 @@
     0,
     0
    ],
-   "r2cost": 1.2166132
+   "r2cost": 1.2166132,
+   "winner": true
   },
   "B-485": {
    "fix": true,
@@ -80,7 +257,8 @@
     1,
     1
    ],
-   "r2cost": 1.3390439999999997
+   "r2cost": 1.3390439999999997,
+   "winner": true
   },
   "B-650": {
    "fix": true,
@@ -98,7 +276,46 @@
     1,
     1
    ],
-   "r2cost": 2.6377684000000015
+   "r2cost": 2.6377684000000015,
+   "winner": true
+  },
+  "B-663": {
+   "fix": true,
+   "fixcommits": 2,
+   "fixcost": 3.7826255999999994,
+   "fixsession": "fresh",
+   "r1": [
+    2,
+    1,
+    1
+   ],
+   "r1cost": 1.2716539999999998,
+   "r2": [
+    2,
+    1,
+    0
+   ],
+   "r2cost": 1.2213159999999998,
+   "winner": false
+  },
+  "B-679": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 2.054851999999999,
+   "fixsession": "fresh",
+   "r1": [
+    5,
+    2,
+    4
+   ],
+   "r1cost": 1.4760172,
+   "r2": [
+    1,
+    0,
+    1
+   ],
+   "r2cost": 1.0674224,
+   "winner": false
   },
   "B-707": {
    "fix": true,
@@ -116,7 +333,27 @@
     0,
     1
    ],
-   "r2cost": 1.3017874
+   "r2cost": 1.3017874,
+   "winner": true
+  },
+  "B-739": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 6.4646186000000005,
+   "fixsession": "resumed",
+   "r1": [
+    2,
+    0,
+    4
+   ],
+   "r1cost": 1.8090896,
+   "r2": [
+    2,
+    0,
+    1
+   ],
+   "r2cost": 1.1255706,
+   "winner": false
   },
   "B-r2123": {
    "fix": true,
@@ -134,7 +371,75 @@
     1,
     1
    ],
-   "r2cost": 1.3657452000000003
+   "r2cost": 1.3657452000000003,
+   "winner": true
+  },
+  "C-1064": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 19.92409439999999,
+   "fixsession": "resumed",
+   "r1": [
+    2,
+    0,
+    1
+   ],
+   "r1cost": 2.624001599999999,
+   "r2": [
+    4,
+    0,
+    3
+   ],
+   "r2cost": 0.939024,
+   "winner": false
+  },
+  "C-1161": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 4.653477599999998,
+   "fixsession": "resumed",
+   "r1": [
+    0,
+    2,
+    0
+   ],
+   "r1cost": 1.4815398000000002,
+   "r2": [
+    0,
+    0,
+    0
+   ],
+   "r2cost": 0.8968174,
+   "winner": false
+  },
+  "C-1283": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 0.8312876,
+   "fixsession": "fresh",
+   "r1": [
+    2,
+    0,
+    0
+   ],
+   "r1cost": 1.4796012,
+   "r2": [
+    1,
+    0,
+    0
+   ],
+   "r2cost": 1.1747937999999998,
+   "winner": false
+  },
+  "C-1431": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 1.3893958,
+   "winner": false
   },
   "C-1625": {
    "fix": false,
@@ -143,7 +448,27 @@
     0,
     0
    ],
-   "r1cost": 0.8297258000000001
+   "r1cost": 0.8297258000000001,
+   "winner": true
+  },
+  "C-663": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 6.278695400000001,
+   "fixsession": "resumed",
+   "r1": [
+    1,
+    0,
+    1
+   ],
+   "r1cost": 1.6825582000000001,
+   "r2": [
+    1,
+    0,
+    1
+   ],
+   "r2cost": 1.5030523999999998,
+   "winner": false
   },
   "C-679": {
    "fix": true,
@@ -161,7 +486,8 @@
     0,
     4
    ],
-   "r2cost": 1.2594244
+   "r2cost": 1.2594244,
+   "winner": true
   },
   "C-685": {
    "fix": true,
@@ -179,7 +505,27 @@
     0,
     3
    ],
-   "r2cost": 1.8014566
+   "r2cost": 1.8014566,
+   "winner": true
+  },
+  "C-707": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 11.213743100000004,
+   "fixsession": "resumed",
+   "r1": [
+    2,
+    1,
+    2
+   ],
+   "r1cost": 2.4265075999999994,
+   "r2": [
+    2,
+    0,
+    0
+   ],
+   "r2cost": 1.5421044000000002,
+   "winner": false
   },
   "C-739": {
    "fix": true,
@@ -197,7 +543,8 @@
     0,
     2
    ],
-   "r2cost": 1.0459726000000003
+   "r2cost": 1.0459726000000003,
+   "winner": true
   },
   "D-1064": {
    "fix": false,
@@ -206,7 +553,18 @@
     0,
     0
    ],
-   "r1cost": 2.3650512
+   "r1cost": 2.3650512,
+   "winner": true
+  },
+  "D-1161": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 0.8685761999999999,
+   "winner": false
   },
   "D-1283": {
    "fix": true,
@@ -224,7 +582,8 @@
     0,
     0
    ],
-   "r2cost": 0.9240254000000001
+   "r2cost": 0.9240254000000001,
+   "winner": true
   },
   "D-1326": {
    "fix": true,
@@ -242,7 +601,104 @@
     0,
     1
    ],
-   "r2cost": 1.4632695999999998
+   "r2cost": 1.4632695999999998,
+   "winner": true
+  },
+  "D-1431": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 1.7272713999999996,
+   "winner": false
+  },
+  "D-1625": {
+   "fix": false,
+   "r1": [
+    0,
+    0,
+    0
+   ],
+   "r1cost": 0.9981474000000001,
+   "winner": false
+  },
+  "D-663": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 3.8415934000000007,
+   "fixsession": "fresh",
+   "r1": [
+    0,
+    2,
+    1
+   ],
+   "r1cost": 1.5691974000000002,
+   "r2": [
+    1,
+    0,
+    1
+   ],
+   "r2cost": 1.6978215999999995,
+   "winner": false
+  },
+  "D-679": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 8.549748000000005,
+   "fixsession": "resumed",
+   "r1": [
+    5,
+    1,
+    3
+   ],
+   "r1cost": 1.6670968000000002,
+   "r2": [
+    4,
+    1,
+    3
+   ],
+   "r2cost": 1.6551359999999997,
+   "winner": false
+  },
+  "D-707": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 11.717799600000003,
+   "fixsession": "resumed",
+   "r1": [
+    3,
+    0,
+    1
+   ],
+   "r1cost": 1.7338753999999996,
+   "r2": [
+    1,
+    0,
+    0
+   ],
+   "r2cost": 1.4438226,
+   "winner": false
+  },
+  "D-739": {
+   "fix": true,
+   "fixcommits": 1,
+   "fixcost": 5.465436600000001,
+   "fixsession": "resumed",
+   "r1": [
+    2,
+    0,
+    3
+   ],
+   "r1cost": 1.7503748,
+   "r2": [
+    1,
+    0,
+    1
+   ],
+   "r2cost": 1.0900356000000002,
+   "winner": false
   },
   "D-r2139": {
    "mode": "r2 only, over the stored fix round",
@@ -251,7 +707,8 @@
     0,
     1
    ],
-   "r2cost": 1.6991173999999998
+   "r2cost": 1.6991173999999998,
+   "winner": true
   }
  },
  "measure6": {
