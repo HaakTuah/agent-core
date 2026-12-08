@@ -168,9 +168,6 @@
     "TS2339": 1,
     "TS2554": 2
   },
-  "scripts/mutation-tools.mjs": {
-    "TS2339": 2
-  },
   "scripts/names.mjs": {
     "TS2339": 2,
     "TS2365": 1,
