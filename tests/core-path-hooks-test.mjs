@@ -179,7 +179,10 @@ ok(usual.helper === kit.PreToolUse[0].hooks[0].command && usual.stop === kit.Sto
   for (const f of CALLED) {
     const text = fs.readFileSync(path.join(workflows, f), "utf8");
     // (the daily look's jobs run on a schedule alone)
-    const on = /schedule/.test(/^ {4}if: .*$/mu.exec(text)?.[0] ?? "") ? { ...github, event_name: "schedule" } : github;
+    // (the preview's job runs on the build's workflow_run alone, for a pull request of the project's own)
+    const ifLine = /^ {4}if: (?:>-\n(?: {6}.*\n)+|.*\n)/mu.exec(text)?.[0] ?? "";
+    const on = /schedule/.test(ifLine) ? { ...github, event_name: "schedule" } : /workflow_run/.test(ifLine)
+      ? { ...github, event_name: "workflow_run", event: { ...github.event, workflow_run: { event: "pull_request", conclusion: "success", head_repository: { full_name: github.repository } } } } : github;
     const job = dir => runWorkflow(text, { inputs: inputsOf(text), github: on, base: env, temp: tmp, workspace: () => dir, uses: { "actions/checkout": () => {}, "actions/setup-node": () => {} }, until: "core-at" })[0];
     const ran = job(usual), stopped = job(unfetched);
     const step = r => r.steps.find(x => /Where the core's copy stands/.test(x.name)) ?? { passed: false, out: "no such step" };
@@ -194,6 +197,10 @@ ok(usual.helper === kit.PreToolUse[0].hooks[0].command && usual.stop === kit.Sto
       ok(!g.passed && mended(g.out) && /core-manifest\.md is no regular file of this repository's own/.test(g.out) && !r.steps.some(x => x.ran && /Where the core's copy stands/.test(x.name)), `${f}: a manifest that is ${what} fails before it is read, saying the mend`, g.out);
     }
   }
+  // (read from the files, not from CALLED: a workflow a project calls that runs a script of the core by a fixed path breaks where the copy is elsewhere)
+  const fixed = fs.readdirSync(workflows).filter(f => f !== "core.yml" && /\.ya?ml$/u.test(f)).filter(f => /^ {2}workflow_call:/mu.test(fs.readFileSync(path.join(workflows, f), "utf8")))
+    .filter(f => fs.readFileSync(path.join(workflows, f), "utf8").split("\n").some(l => !/^\s*(#|description:)/u.test(l) && /\b(?:bash|node|sh) +"?core\//u.test(l)));
+  ok(fixed.length === 0, "no workflow a project calls runs a script of the core by the fixed path core/", fixed.join(", "));
 }
 
 done("where the core's copy stands, for the hooks and the workflows");

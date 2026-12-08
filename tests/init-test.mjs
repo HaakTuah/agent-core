@@ -142,7 +142,10 @@ const starts = [...initText.matchAll(/(?<![.\w])(?:spawn|spawnSync|execFile|exec
 ok(starts.length >= 5 && starts.every(c => /\benv: (guarded\(\)|guardedEnv\()/u.test(c)), "every program but git the starter kit starts runs git with the project's settings that run a command off", starts.filter(c => !/\benv: (guarded\(\)|guardedEnv\()/u.test(c)).join("\n").slice(0, 600));
 
 // the program whole: a scratch copy of the core as it stands here, and a scratch project
-const { tmp, env, git, run, core, pin, script, fresh, project } = scratch("init-test-");
+const { tmp, env, git, run, core, pin, script, fresh, project: writeProject } = scratch("init-test-");
+// (each project the test writes with the kit, kept so that the manifest check below reads every one, never a list written by hand: #2239)
+const written = [];
+const project = (...args) => { const r = writeProject(...args); written.push([args[0], r]); return r; };
 
 const p = project("a-project", "--owner", "someone-else", "--npm", "tools", "--outline");
 const has = f => fs.existsSync(path.join(p.dir, f)), read = f => fs.readFileSync(path.join(p.dir, f), "utf8");
@@ -538,12 +541,6 @@ ok(q.status === 0 && fs.readFileSync(path.join(q.dir, ".github/workflows/preview
   "a game served by the host's pages gets its preview.yml, and a project with versions Dependabot cannot see its versions.yml and the config it names, with no entry yet (#1095, point 6)", q.out.slice(0, 400));
 ok(q.status === 0 && !fs.existsSync(path.join(q.dir, PAGE)), "a project not started from an outline gets no purpose page (#1867, point 2)");
 ok(q.status === 0 && !fs.existsSync(path.join(q.dir, ".github/workflows/codeql.yml")) && !fs.existsSync(path.join(q.dir, ".github/workflows/licences.yml")) && !fs.existsSync(path.join(q.dir, ".github/workflows/signatures.yml")) && fs.existsSync(path.join(q.dir, "checks/licences.json")), "a private project without npm gets no call to CodeQL, the licence workflow or the signature check, and still its licence config", q.out.slice(0, 400));
-// (every kind the program writes: the core's manifest check, run in the project, gives no note on its first day, #329)
-for (const [what, r] of [["an npm project", p], ["a private game", q]]) {
-  if (r.status !== 0) continue;
-  const m = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: r.dir, env, encoding: "utf8" });
-  ok(m.status === 0 && m.stdout.startsWith("ok ") && !m.stdout.includes("note "), `${what}: the core's manifest check, run in it, gives no note`, m.stdout.slice(0, 600));
-}
 if (q.status === 0) {
   const qManifest = fs.readFileSync(path.join(q.dir, "core-manifest.md"), "utf8"), left = q.out.split("\n");
   ok(GAME_ROWS.every(([slot, what]) => qManifest.includes(`\n| *${slot}* | FILL IN: ${what} |\n`) && left.some(l => /^  core-manifest\.md:[0-9]+: /.test(l) && l.endsWith(`: ${what}`))),
@@ -698,6 +695,14 @@ ok([[vk, kept], [vu, unchecked]].every(([v, dir]) => v.status === 0 && apart(v.o
 const grown = said({ sha: "a".repeat(40), seconds: 13, verdict: "attached: yes", bytes: 101 }, { sha: "b".repeat(40), seconds: 10, verdict: "attached: no, 1 thing in the way", bytes: 100 }, "release-8");
 const kept1 = said({ sha: "a".repeat(40), seconds: 11, verdict: "attached: no, 1 thing in the way", bytes: 100 }, { sha: "b".repeat(40), seconds: 10, verdict: "attached: yes", bytes: 100 }, "release-8");
 ok(grown.passes && grown.lines.at(-1).startsWith("grew: the seconds and the bytes") && !kept1.passes && kept1.lines.includes("neither grew") && kept1.lines.at(-1).startsWith("FAIL:"), "a fifth more seconds and any byte more are named as grown, failing nothing; a verdict other than yes fails");
+
+// (every project the program wrote above: the core's manifest check, run in the project, gives no note on its first day, #329 and #2239)
+ok(written.filter(([, r]) => r.status === 0).length >= 5, "the test writes at least five projects with the kit, each read below");
+for (const [what, r] of written) {
+  if (r.status !== 0) continue;
+  const m = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: r.dir, env, encoding: "utf8" });
+  ok(m.status === 0 && m.stdout.startsWith("ok ") && !m.stdout.includes("note "), `${what}: the core's manifest check, run in it, gives no note`, m.stdout.slice(0, 600));
+}
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the starter kit`);
 process.exitCode = failed ? 1 : 0;

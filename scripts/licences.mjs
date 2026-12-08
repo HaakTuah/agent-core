@@ -23,7 +23,9 @@
 // GitHub's own services, GITHUB_SERVICES below, which never ships; "own" with LicenseRef-Owner: the owner's own work,
 // all rights reserved, as floor rule 10 ends; "distribution": a package of the machine's distribution, which its
 // package manager installs, whose version is the distribution's, licence-scan.mjs asking it none where a file the
-// entry covers installs it so), and "notice", its notice; "notices", the third-party notices file that
+// entry covers installs it so; "model": a model's weights, with their "version", "publisher" and "digest", and
+// "fetched": true where the product fetches them when it runs, which holds them to the list for what ships:
+// licence-models.mjs, beside this file), and "notice", its notice; "notices", the third-party notices file that
 // ships, where the project keeps one (every entry that ships, but the owner's own, is named in it; without one, each
 // such entry has its "notice", for the notices the project builds, as floor rule 10 asks); "ignoreScriptsIn", the
 // .npmrc files that must keep packages' own install scripts off (floor rule 15) and set the week's wait, which npm
@@ -45,6 +47,7 @@ import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quote
 import { blobAt, scan } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
+import { modelFaults, runsForUsers } from "./licence-models.mjs";
 import { shapeFaults } from "./schemas.mjs";
 import { projectAt } from "./core-path.mjs";
 import { CORE_ROOT, ownText as ownFile, readOwn } from "./own-read.mjs";
@@ -140,7 +143,7 @@ export function floorList() {
 
 /**
  * The two lists by what reaches users, each widened for what is named as data or assets (CC-BY) or fonts (OFL), never
- * across: `allowedFor(name, shipped, kind)`, where `kind` ("data", "asset", "font") is an audit entry's, and a package
+ * across: `allowedFor(name, shipped, kind)`, where `kind` ("data", "asset", "model", "font") is an audit entry's, and a package
  * counts as data or a font only when the config names it. `tools` is the tools' list, for the dependency review, and
  * `toolOk(expression)` whether an expression passes it as the list check reads one;
  * `never`, what no list and no yes takes in.
@@ -164,7 +167,8 @@ export function policy(config = {}) {
   return {
     allowedFor: (name, isShipped = true, kind = undefined) => {
       const set = isShipped ? sets.shipped : sets.tools;
-      if (kind === "data" || kind === "asset" || (kind === undefined && data.has(name))) return set.data;
+      // (a model's weights count among data and assets, as rule 10 says, whatever their file's extension: #485)
+      if (kind === "data" || kind === "asset" || kind === "model" || (kind === undefined && data.has(name))) return set.data;
       if (kind === "font" || (kind === undefined && fonts.has(name))) return set.font;
       return set.any;
     },
@@ -587,7 +591,7 @@ export function check(config, root, base = null, baseConfig = null) {
   for (const p of packages) checkPackage(ctx, p);
   const entries = config.audit ? checkAudit(ctx) : [];
   unneededYeses(ctx);
-  const scanned = config.scan ? scan(config.scan, root, entries, config.audit, config.lockfiles ?? [], base, auditOf(ctx.then), lockfilesOf(ctx.then)) : undefined;
+  const scanned = config.scan ? scan(config.scan, root, entries, config.audit, config.lockfiles ?? [], base, auditOf(ctx.then), lockfilesOf(ctx.then), ctx.then.scan ?? null) : undefined;
   if (scanned) failures.push(...scanned.failures);
   failures.push(...npmrcFailures(root));
   failures.push(...scriptsFaults(root, config.ignoreScriptsIn ?? []));
@@ -681,7 +685,8 @@ function offList(p) {
 function checkAudit(ctx) {
   const { config, root, base } = ctx;
   const entries = auditEntries(root, config.audit);
-  const auditHeld = heldInAudit(root, base, config.audit);
+  // (read at the audit's path as the base's config named it, so an audit moved keeps what stood in it)
+  const auditHeld = heldInAudit(root, base, auditOf(ctx.then) ?? config.audit);
   // (the notices file the config names; null where it names none there, or one not read, which fails once, not for
   // every entry)
   const read = config.notices === undefined ? undefined : ownRead(root, config.notices), notices = read && (read.text ?? null);
@@ -701,11 +706,29 @@ function auditEntries(root, audit) {
   return entries;
 }
 
-// (an entry held at the base as it stands: the same name, version and licence)
+// (an entry held at the base as it stands: the same name, version and licence; and, as `stood`, one the base held
+// letter for letter, so what a rule newer than it asks of it is reported, never failed: a model's weights, #485)
 function heldInAudit(root, base, audit) {
   let before = [];
   try { before = base ? JSON.parse(textAt(root, base, audit)).entries ?? [] : []; } catch { /* (none held) */ }
-  return (e) => !base || (Array.isArray(before) && before.some((b) => b && b.name === e.name && b.version === e.version && b.licence === e.licence && b.ships === true));
+  if (!Array.isArray(before)) before = [];
+  const whole = new Set(before.map((b) => JSON.stringify(b)));
+  const held = (e) => !base || before.some((b) => b && b.name === e.name && b.version === e.version && b.licence === e.licence && b.ships === true);
+  // (what it covers: its files, and its name, which covers a file of that path too: `covers` in licence-scan.mjs; read
+  // once an entry, however many of its faults ask)
+  const stood = new Map();
+  held.stood = (e) => {
+    if (!stood.has(e)) stood.set(e, Boolean(base) && whole.has(JSON.stringify(e)) && unchangedAt(root, base, [e.name, ...(Array.isArray(e.files) ? e.files : [])].filter((f) => typeof f === "string" && f)));
+    return stood.get(e);
+  };
+  return held;
+}
+
+// (whether the index holds each of `paths`, a file or a folder, as the commit `base` did: weights replaced under an
+// entry that stood are new weights, which what stood does not cover; read literally, so no path is a pattern)
+function unchangedAt(root, base, paths) {
+  if (!paths.length) return true;
+  try { gitExec(["--literal-pathspecs", "diff", "--cached", "--quiet", base, "--", ...paths], { cwd: root, stdio: "ignore" }); return true; } catch { return false; }
 }
 
 /** One entry of the audit, held to its shape, its list or the owner's yes, and, where it ships, its notice. */
@@ -713,6 +736,11 @@ function checkEntry(ctx, e, notices, auditHeld) {
   const { config, failures } = ctx;
   const fault = entryShapeFault(config.audit, e);
   if (fault) { failures.push(fault); return; }
+  // (an entry of kind "model" written before #485, which asks its version, publisher and digest, stands as it did)
+  for (const m of modelFaults(config.audit, e)) {
+    if (auditHeld.stood(e)) ctx.reports.push(`${m.replace(/\. Mend: /u, "; it stood so at the pull request's base, so it passes: ")}, as the sync's step asks`);
+    else failures.push(m);
+  }
   if (outsideLists(config.audit, e, failures)) return;
   entryLicence(ctx, e, auditHeld);
   if (e.ships === true && notices !== null && !(notices === undefined ? typeof e.notice === "string" && e.notice.trim() : notices.includes(e.name))) {
@@ -741,18 +769,27 @@ function outsideLists(audit, e, failures) {
 function entryLicence(ctx, e, auditHeld) {
   const { config, needed, failures } = ctx;
   // (a yes names an entry with its version, where it has one: a new version is a new entry to it)
-  const a = ctx.accepted.find((y) => y.entry === e.name && y.version === e.version);
-  if (licenceOk(e.licence, ctx.lists.allowedFor(e.name, e.ships === true, e.kind ?? null))) { if (a) ctx.onList.add(a); }
+  const a = ctx.accepted.find((y) => y.entry === e.name && y.version === e.version), shipped = runsForUsers(e);
+  let off; // (the report of an entry off its list that stood so, where one is)
+  if (licenceOk(e.licence, ctx.lists.allowedFor(e.name, shipped, e.kind ?? null))) { if (a) ctx.onList.add(a); }
   // (a NuGet package's yes stands in "nuget.accepted" alone, where the NuGet check holds it to its exact version)
   else if (a && e.kind === "nuget") { needed.add(a); failures.push(ownMend`${config.audit}: ${e.name}: a NuGet package's yes stands in "nuget.accepted", never in "accepted". Mend: move the yes to "nuget.accepted"`); }
   else if (a) {
     needed.add(a);
     // (the audit's own words for the licence are the yes's, letter for letter, readable or not)
     if (a.licence !== e.licence) failures.push(ownMend`${config.audit}: ${e.name}: accepted under ${a.licence}, and recorded as under ${e.licence}, and another licence is another yes. Mend: replace it, or file an issue asking the owner's yes under ${e.licence}`);
-    failures.push(...yesFaults(`${config.audit}: ${e.name}`, a, e.ships === true, [e.licence], ctx.lists, null));
+    failures.push(...yesFaults(`${config.audit}: ${e.name}`, a, shipped, [e.licence], ctx.lists, null));
   }
-  else if (e.ships === true && movedOff(e.licence, ctx.lists.allowedFor(e.name, true, e.kind ?? null)) && auditHeld(e)) ctx.reports.push(movedOffReport(ctx.base, `${config.audit}: ${e.name}`, e.licence));
-  else failures.push(ownMend`${config.audit}: ${e.name}: ${e.licence} is not on the list for ${e.ships === true ? "what ships" : "tools that only run"}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`);
+  else if ((off = standingOff(ctx, e, auditHeld, shipped))) ctx.reports.push(off);
+  else failures.push(ownMend`${config.audit}: ${e.name}: ${e.licence} is not on the list for ${shipped ? "what ships" : "tools that only run"}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`);
+}
+
+// (the report of an entry off its list that stood so, by a rule newer than it, or null: one that ships under a licence
+// moved off the list; or a model's weights held to the list for what ships only because the product fetches them, #485)
+function standingOff(ctx, e, auditHeld, shipped) {
+  const what = `${ctx.config.audit}: ${e.name}`;
+  if (e.ships === true) return movedOff(e.licence, ctx.lists.allowedFor(e.name, true, e.kind ?? null)) && auditHeld(e) ? movedOffReport(ctx.base, what, e.licence) : null;
+  return shipped && auditHeld.stood(e) ? `${what}: ${e.licence} is not on the list for what ships, which holds a model's weights the product fetches (floor rule 10); it stood so at the pull request's base, so it passes: replace them, write "fetched": false where only a tool, a test or a benchmark fetches them, or file an issue asking the owner's yes, as the sync's step asks` : null;
 }
 
 /** Each yes in "accepted" that nothing off its list stood on fails. */
