@@ -1,8 +1,8 @@
 # The floor, by topic: changing a protected file
 
 Read before a task changes the floor, the review guidelines or `.claude/settings.json`, and by a security review:
-the kinds `rule` and `security-review`; the paths `SECURITY.md`, `floor/`, `roles/shared/review-guidelines.md` and
-`.claude/`.
+the kinds `rule` and `security-review`; the paths `SECURITY.md`, `floor/`, `roles/shared/review-guidelines.md`,
+`.claude/` and `setup/template/claude-settings.json.tmpl`.
 
 **3. The protected files.**
 - **The owner's yes in the PR** is needed only for a change to the floor or the review guidelines that alters what a
