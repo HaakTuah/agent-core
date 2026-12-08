@@ -140,7 +140,7 @@ function check({ dir, first }, { terms = TERMS, title = "A change", body = "Word
   const tag = branchPush?.tag;
   if (tag) git(dir, ["tag", ...(tag.message ? ["-a", "-m", tag.message] : []), branch], tag.tagger ? { GIT_COMMITTER_NAME: tag.tagger } : {});
   const github = branchPush
-    ? { event_name: "push", repository: "someone/project", ref: `refs/${tag ? "tags" : "heads"}/${branch}`, ref_name: branch, ref_type: tag ? "tag" : "branch", api_url: "https://api.invalid", token: TOKEN, event: { before: branchPush.before ? git(dir, ["rev-parse", branchPush.before]) : "0".repeat(40), after: branchPush.elsewhere ? first : after, deleted: !!branchPush.deleted, repository: { default_branch: "main", private: isPrivate } } }
+    ? { event_name: "push", repository: "someone/project", ref: `refs/${tag ? "tags" : "heads"}/${branch}`, ref_name: branch, ref_type: tag ? "tag" : "branch", api_url: "https://api.invalid", token: TOKEN, event: { before: branchPush.before ? git(dir, ["rev-parse", branchPush.before]) : "0".repeat(40), after: branchPush.elsewhere ? first : branchPush.atTag ? git(dir, ["rev-parse", `refs/tags/${branch}`]) : after, deleted: !!branchPush.deleted, repository: { default_branch: "main", private: isPrivate } } }
     : push
     ? { event_name: "push", repository: "someone/project", ref: "refs/heads/main", ref_name: "main", ref_type: "branch", event: { repository: { default_branch: "main", private: isPrivate } } }
     : { event_name: "pull_request", repository: "someone/project", ref: "refs/pull/1/merge", event: { pull_request: { title, body, head: { ref: branch }, base: { sha: newBase ? git(dir, ["rev-parse", newBase]) : stale ? first : tip } }, repository: { private: isPrivate } } };
@@ -456,13 +456,17 @@ pushed("one GitHub stays unsure of is read once the tries run out", pull([[{ "b.
 }
 // (where the step that tells what the push brings fails, nothing after it reads, so its failure stands alone)
 pushed("a push whose head is not the one checked out fails, saying so, and reads nothing", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { none: true, elsewhere: true } }, r => !r.passed && mended(r.out) && r.out.includes("not this push's head") && !r.out.includes("Betterleaks"));
-// A pull request's run for a new head is its own group, never cancelled, as is a push's; its runs for edits of the
-// title or the description give way to the newest.
+// Here, a pull request's run for a new head is its own group, never cancelled, as is a push's; its runs for edits of
+// the title or the description give way to the newest. Called from a project, as before: a pull request's runs give
+// way to the newest for it, a push's never.
 {
   const [, group, cancel] = /concurrency:\n\s+group: (.+)\n\s+cancel-in-progress: (.+)\n/.exec(workflow) ?? [];
-  const ran = (event_name, action, run_id) => { const c = { github: { event_name, repository: "someone/project", run_id, event: { action, pull_request: { number: 7 } } } }; return [fill(group ?? "", c), fill(cancel ?? "", c)]; };
+  const ran = (event_name, action, run_id, inputs = {}) => { const c = { github: { event_name, repository: "someone/project", run_id, event: { action, pull_request: { number: 7 } } }, inputs }; return [fill(group ?? "", c), fill(cancel ?? "", c)]; };
   const [s1, s2, e1, e2, p1] = [ran("pull_request", "synchronize", 1), ran("pull_request", "synchronize", 2), ran("pull_request", "edited", 1), ran("pull_request", "edited", 2), ran("push", undefined, 1)];
   ok(s1[0] !== s2[0] && s1[1] === "false" && p1[1] === "false" && e1[0] === e2[0] && e1[0] !== s1[0] && e1[1] === "true", "a pull request's run for a new head is never cancelled, nor a push's; one for an edit gives way to the newest", JSON.stringify([s1, s2, e1, e2, p1]));
+  const called = { called: true };
+  const [c1, c2, ce, cp1, cp2] = [ran("pull_request", "synchronize", 1, called), ran("pull_request", "synchronize", 2, called), ran("pull_request", "edited", 3, called), ran("push", undefined, 1, called), ran("push", undefined, 2, called)];
+  ok(c1[0] === c2[0] && c2[0] === ce[0] && c1[1] === "true" && ce[1] === "true" && cp1[0] !== cp2[0] && cp1[1] === "false", "called from a project, a pull request's runs give way to the newest for it, as before, and a push's never", JSON.stringify([c1, c2, ce, cp1, cp2]));
 }
 pushed("a push that deletes a branch reads nothing", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { none: true, deleted: true } }, r => r.passed && !r.out.includes("This push is read here"));
 // Only where the repository is public, as the event says: a private one's push to a branch or of a tag runs nothing,
@@ -481,6 +485,8 @@ const tagText = r => failsTag(r) && r.out.includes("this tag's name, tagger or m
 pushed("a term in an annotated tag's message fails", pull([[{ "b.md": "x\n" }]]), { branchPush: { tag: { message: `A release\n\nfor ${term}` } }, branch: "v1" }, tagText);
 pushed("a term in an annotated tag's tagger fails", pull([[{ "b.md": "x\n" }]]), { branchPush: { tag: { message: "A release", tagger: `A ${other}` } }, branch: "v1" }, tagText);
 pushed("a term in a tag's name fails", pull([[{ "b.md": "x\n" }]]), { branchPush: { tag: {} }, branch: `v1-${term}` }, tagText);
+pushed("a lightweight tag's commit message is read as a commit's alone, never as a tag's text", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`]]), { branchPush: { tag: {} }, branch: "v1" }, r => failsTag(r) && r.out.includes("these commits' messages") && !r.out.includes("this tag's name, tagger or message") && r.out.includes("tag the rewritten commit again") && !r.out.includes("push the branch again"));
+pushed("a push that names an annotated tag's own object as its head reads the commit it tags", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { tag: { message: "A release" }, atTag: true }, branch: "v1" }, failsTag);
 if (process.platform !== "win32") {
   const odd = check(pull([[{ "::notice::odd\nname.md": `x ${term}\n` }]]));
   const [, token, inside] = /^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/m.exec(odd.out) ?? [];

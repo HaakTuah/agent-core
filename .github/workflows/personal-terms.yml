@@ -53,6 +53,11 @@ on:
     branches: ['**']
     tags: ['**']
   workflow_call:
+    # (set by no caller: it only tells a called run from this repository's own, so a project's runs group as before)
+    inputs:
+      called:
+        type: boolean
+        default: true
     secrets:
       PERSONAL_TERMS:
         required: false
@@ -69,13 +74,13 @@ jobs:
     if: ${{ github.event.deleted != true && (github.event_name != 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || !github.event.repository.private) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # (a pull request's run for an edit of its title or description gives way to a newer one for the same pull request;
-    # its run for a new head, a push's run, to main or to any other branch, a schedule or a start by hand is its own
-    # group and is never cancelled, since a push's run leaves its head to that pull request's run to read, and a newer
-    # push's run reads only what that push brings; #388)
+    # (a pull request's run in a project that calls this file gives way to a newer one for the same pull request, as
+    # before; here, only its run for an edit of its title or description does, and its run for a new head, like a
+    # push's run, to main or to any other branch, is its own group and is never cancelled, since a push's run may leave
+    # its head to that pull request's run to read: a superseded head's run here finishes; #388)
     concurrency:
-      group: personal-terms-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.action == 'edited' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' }}
+      group: personal-terms-${{ github.repository }}-${{ github.event_name == 'pull_request' && (inputs.called || github.event.action == 'edited') && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && (inputs.called || github.event.action == 'edited') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -215,7 +220,8 @@ jobs:
           # (its folders made under a mask that keeps them this run's alone where the system sets modes, as the step
           # after makes its own; on Windows, where Git's mkdir refuses a mode and the mask sets none, they are only as
           # private as the runner's temp folder, which holds the keyring below)
-          umask 077; this="this pull request"; if [ -n "$SIDE" ]; then this="this $KIND"; fi
+          umask 077; this="this pull request" again="push the branch again (git push --force-with-lease)"; if [ -n "$SIDE" ]; then this="this $KIND"; fi
+          if [ "$this" = "this tag" ]; then again="delete the tag on the remote (git push origin --delete <the tag>) and tag the rewritten commit again"; fi
           work="$RUNNER_TEMP/commit-addresses"; rm -rf "$work"
           mkdir -p "$work" 2> /dev/null || { echo "FAIL the folder this step works in, RUNNER_TEMP/commit-addresses, could not be made, so no commit's address was read. Mend: run the check again; where it fails again, give the account the runner runs as the right to write in the runner's temp folder (RUNNER_TEMP) and run it once more."; exit 1; }
           # (the pull request's own commits, as the step after takes them: GitHub's merge of it into its base checked
@@ -263,7 +269,7 @@ jobs:
           echo "made=$own" >> "$GITHUB_OUTPUT"
           rm -rf "$work"
           if [ -n "$bad" ]; then
-            echo "FAIL These commits' author or committer address is not a no-reply one (below: the commit and which line), so it may be someone's personal address (floor rule 11). Mend: on the machine that made them, set git's address in this repository to the account's no-reply address (git config user.email <the address under Settings, Emails, ending @users.noreply.github.com>), or to the agent tool's own (noreply@anthropic.com for Claude Code), rewrite ${this}'s commits with it (git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main) and push the branch again (git push --force-with-lease). main is never rewritten."
+            echo "FAIL These commits' author or committer address is not a no-reply one (below: the commit and which line), so it may be someone's personal address (floor rule 11). Mend: on the machine that made them, set git's address in this repository to the account's no-reply address (git config user.email <the address under Settings, Emails, ending @users.noreply.github.com>), or to the agent tool's own (noreply@anthropic.com for Claude Code), rewrite ${this}'s commits with it (git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main) and ${again}. main is never rewritten."
             printf '%s' "$bad"; exit 1
           fi
           echo "Every commit of $this is under a no-reply address."
@@ -289,10 +295,12 @@ jobs:
           umask 077; shopt -s lastpipe
           # (on a push to a branch, the branch's own name is read as a pull request's is, and the failures say "this
           # branch"; on a tag's, its name, and an annotated one's tagger and message, its signature aside, "this tag")
-          this="this pull request"; if [ -n "$SIDE" ]; then this="this branch" BRANCH=$PUSHED; fi
+          this="this pull request" again="push the branch again (git push --force-with-lease)"; if [ -n "$SIDE" ]; then this="this branch" BRANCH=$PUSHED; fi
           if [ -n "$SIDE" ] && [ "$KIND" = tag ]; then
-            this="this tag" BODY=$(git for-each-ref --format='%(taggername) %(taggeremail)%0a%(contents:subject)%0a%(contents:body)' "refs/tags/$PUSHED") \
-              && [ -n "$(git for-each-ref "refs/tags/$PUSHED")" ] \
+            again="delete the tag on the remote (git push origin --delete <the tag>) and tag the rewritten commit again"
+            # (a lightweight tag is no object of its own: it has no tagger nor message, and its commit is read below)
+            this="this tag" type=$(git for-each-ref --format='%(objecttype)' "refs/tags/$PUSHED") && [ -n "$type" ] \
+              && { [ "$type" != tag ] || BODY=$(git for-each-ref --format='%(taggername) %(taggeremail)%0a%(contents:subject)%0a%(contents:body)' "refs/tags/$PUSHED"); } \
               || { echo "FAIL git could not read this tag, so nothing was read. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; exit 1; }
           fi
           work="$RUNNER_TEMP/personal-terms"; rm -rf "$work"
@@ -461,7 +469,7 @@ jobs:
             # head is checked out, and the default branch is the side.
             side=$BASE head=HEAD; if [ -n "$SIDE" ]; then side=$SIDE; elif git rev-parse -q --verify 'HEAD^2' > /dev/null; then side=HEAD^1 head=HEAD^2; fi
             commits=$(git rev-list "$BASE..$head" "^$side")
-            rewrite="Mend: rewrite those commits without it, though a later one took it away, since merging keeps every commit (git rebase -i origin/main, a message reworded, a commit edited), and push the branch again (git push --force-with-lease); main is never rewritten."
+            rewrite="Mend: rewrite those commits without it, though a later one took it away, since merging keeps every commit (git rebase -i origin/main, a message reworded, a commit edited), and ${again}; main is never rewritten."
             for c in $commits; do
               short=$(git rev-parse --short "$c")
               git log -1 --format=%B "$c" | unlinked | tr '\n' ' ' | add message "$short"
@@ -588,7 +596,7 @@ jobs:
           bad=$(of message) people=$(of people) added=$(of added) written=$(of written)
           if [ -n "$bad" ]; then echo "FAIL A personal term is in these commits' messages (below). $rewrite"; echo "$bad"; found=1; fi
           if [ -n "$people" ]; then
-            echo "FAIL A personal term is in these commits' author or committer (name or address), below. Mend: on the machine that made them, set git's name and address in this repository to the account's login and its no-reply address (git config user.name <login>; git config user.email <the no-reply address under Settings, Emails>), rewrite ${this}'s commits with them (git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main) and push the branch again (git push --force-with-lease). main is never rewritten."
+            echo "FAIL A personal term is in these commits' author or committer (name or address), below. Mend: on the machine that made them, set git's name and address in this repository to the account's login and its no-reply address (git config user.name <login>; git config user.email <the no-reply address under Settings, Emails>), rewrite ${this}'s commits with them (git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main) and ${again}. main is never rewritten."
             echo "$people"; found=1
           fi
           if [ -n "$added" ]; then echo "FAIL A personal term is in a line that these commits add (below). $rewrite"; echo "$added"; found=1; fi

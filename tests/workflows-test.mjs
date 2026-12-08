@@ -346,8 +346,8 @@ try {
 // its own (its run id), and never cancelled. Left out, each for its reason: the security-review check, whose runs go
 // one at a time in order so the last has read the newest comments, and the queue-only proof that feeds it, which keeps
 // no group, so that no comment's run cancels one waiting to record a review (read below), the personal-terms check,
-// whose run for a pull request's new head is never cancelled, since a push's run leaves that head to it to read, and
-// whose groups its own test reads, the release, the preview's queue and the deletion of
+// whose run for a pull request's new head here is never cancelled, since a push's run may leave that head to it to
+// read, while a project's call groups as #388's, and whose groups its own test reads, the release, the preview's queue and the deletion of
 // merged branches, which no pull request starts and which never cancel, the scheduled ones, and the core's tests, read
 // below for their own groups (#733).
 const KEY = "${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}";
