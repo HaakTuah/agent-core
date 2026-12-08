@@ -193,7 +193,7 @@ one declared entrance.
   sets out for any tool (#2265, point 6): the project's own, where the manifest's row names its command, which no
   script writes over; else the core's list's for the language of the project's code (`core/scripts/mutation-tools.json`),
   which the starter kit names in that row, and `core/scripts/mutation-tools.mjs --write` once the project's code or
-  tests change what the list gives (#1107). Where neither gives one, or there are no tests yet, the row says `none` with
+  tests change what the list gives, where the row holds no command or reason of the project's own (#1107). Where neither gives one, or there are no tests yet, the row says `none` with
   that reason, and the strength check says it reads no report and measures nothing; else only the owner turns it off,
   with `none` and a reason of the owner's. The one condition that changes it: once
   the project's baseline stands, a fault that survives on a changed line and the baseline does not list fails, and the

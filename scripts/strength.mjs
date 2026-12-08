@@ -21,8 +21,8 @@
 // the lines left alone unrun, it is run once more on those lines alone, with a budget of its own (#408). The whole run is
 // the audit's, outside the suite (tasks/cleaning.md): --whole runs the tool on every file of the code and writes the
 // baseline from it. A test file the pull request deletes is named, for its description to say why (the review reads
-// it, roles/shared/review-guidelines.md). A project whose row says `none` has the measure left out; one with no row is told
-// the step (setup/sync-notes.md). The code and the tests are the shape check's config's.
+// it, roles/shared/review-guidelines.md). Where the row says `none`, or there is no row, the check says plainly that it reads no
+// mutation tool's report and measures nothing, and why (no row: the step, setup/sync-notes.md). The code and the tests are the shape check's config's.
 //
 //   node core/scripts/strength.mjs           on a pull request, STRENGTH_BASE set to the branch it merges into
 //                                            (origin/main): the lines it changes; with no base, nothing to measure
