@@ -244,7 +244,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     [`\\cd ${homeSh} && \\git commit -m x`, /names a folder outside/], ["GIT_DIR+=x git commit -m x", /names GIT_DIR,/], ["git $'\\x63ommit' -m x", /names a command, git's own command word or option, or a folder a move takes, that the shell builds/], ["git -C {sub,elsewhere} commit -m x", /the shell builds/], ["cd $'\\x2e\\x2e/\\x2e\\x2e' && git commit -m x", /or a folder a move takes, that the shell builds/], ["pushd {sub,..} && git commit -m x", /the shell builds/],
     [`cd ${homeSh} && watch "git commit -m x"`, /names a folder outside/], ['/bin/sh -c "cd ./elsewhere && git commit -m x"', /names sh -c/], ['/bin/sh -c "git -C elsewhere status && git commit -m x"', /names sh -c/], ["eval 'git commit -m x'", /names eval/],
     [`source <(echo 'cd ${homeSh}'); git commit -m x`, /names source/], [`if true; then . <(echo 'cd ${homeSh}'); fi; git commit -m x`, /names \./],
-    ["git -c alias.ci=commit ci -m x", /names an alias set in the command/], ["git --config-env=Alias.ci=WHERE ci -m x", /names an alias/]];
+    ["git -c alias.ci=commit ci -m x", /names an alias set in the command/], ["git --config-env=Alias.ci=WHERE ci -m x", /names an alias/],
+    ["git -calias.ci=commit ci -m x", /names an alias set in the command/], [`git -C${homeSh} commit -m x`, /names a folder outside/]];
   const refused = away.map(([c, why]) => commit(c)).filter((r, i) => !(r.status === 2 && away[i][1].test(r.stderr) && /Commit from the project's own folder/.test(r.stderr)));
   r = commit(`git -C sub commit -m x && git -C ${dirSh} -C sub commit -m x && git commit -m "a; b" && env A=1 git -C sub commit -m x && git -C "back\\slash" commit -m x && git commit -m a\\;b && cd ./sub && git commit -m x && cd .. && git commit -m x`);
   const up = run(t.commit, { session_id: id, cwd: path.join(dir, "sub"), hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git -C .. commit -m x" } });
@@ -1429,7 +1430,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "builtin hash -p ./s.sh grep; grep x commit", "sudo -u me env PATH=. grep commit", "nice env PATH=. grep x commit", "exec env PATH=. grep x commit",
     "printf -v PATH %s .; grep x commit", "read PATH <<< .; grep x commit", "IFS= read -r PATH < p; grep x commit", "mapfile -t PATH < p; grep x commit",
     "declare -n p=PATH; p=.; grep x commit", "PATH=$PWD/bin:$PATH grep x commit", "PATH=bin:$PATH grep x commit", "export PATH=:$PATH; grep commit", "PATH+=:. ; grep x commit",
-    "git -c core.hooksPath=h commit -am x", "LD_PRELOAD=./x.so git commit -am x", "GIT_EXEC_PATH=. git commit -am x", "git --exec-path=. commit -m x",
+    "git -c core.hooksPath=h commit -am x", "git -ccore.hooksPath=h commit -am x", "LD_PRELOAD=./x.so git commit -am x", "GIT_EXEC_PATH=. git commit -am x", "git --exec-path=. commit -m x",
     "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=h git commit -am x", "git --config-env=core.fsmonitor=V commit -m x",
     // (a folder git or a loader reads from, set as a PATH is; the working folder by `~+` or the one before it)
     "HOME=. git commit -am x", "XDG_CONFIG_HOME=. git commit -am x", "export HOME=.; git commit -am x", "LD_LIBRARY_PATH=. cargo test && git commit -am x",
@@ -2095,6 +2096,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const onMain = ["git push origin HEAD", "git push", "git push -u origin @", "git push origin"].filter(c => guardedPushOf(c, repo) === null);
   ok(onMain.length === 0, "on `main`, a push of the branch at hand or with no branch named is refused", onMain.join(" | "));
   g("symbolic-ref", "HEAD", "refs/heads/claude/x");
+  // (git's `-C` and `-c` joined to their values, which newer gits take, read as those apart)
+  const joinedGit = ["git -C../other push origin HEAD", "git -C ../other push origin HEAD", "git -cremote.origin.push=HEAD:main push origin", "git -cpush.default=upstream push"]
+    .filter(c => guardedPushOf(c, repo) === null);
+  ok(joinedGit.length === 0, "a push from another folder, or with a setting of git's on the command line, joined to its option or apart, is refused", joinedGit.join(" | "));
   g("config", "branch.claude/x.merge", "refs/heads/main");
   g("config", "push.default", "upstream");
   ok(guardedPushOf("git push", repo) !== null && guardedPushOf("git push origin claude/x:claude/x", repo) === null, "a branch git's settings send to the `main` it tracks refuses an unnamed push, and a named target still goes");
@@ -2125,17 +2130,24 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api -X POST \"repos/$R/merges\" -f x=y", "gh api -X POST \"$ROUTE\" -f x=y", "gh api repos/o/r/git/refs -F \"$K\"=main -f sha=1",
     "gh api repos/o/r/git/refs -F $K=main -f sha=1", "gh api repos/o/r/merge-upstream $ARGS", "gh api -X DELETE -- \"$R\"", "gh api -X POST -- \"${R}merges\" -f base=main",
     "gh api graphql -fquery=\"$Q\"", "gh api graphql --raw-field=query=\"$Q\"", "gh api repos/o/r/git/refs -F\"$K\"=refs/heads/agents-stop -F\"$S\"=1",
-    "gh api repos/o/r/git/refs $ARGS", "gh api \"$R\"", "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -f ref=main",
+    "gh api repos/o/r/git/refs $ARGS", "gh api \"$R\"", "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -f ref=agents-stop",
+    "gh api repos/o/r/issues/$N/comments -f body=x", "gh api -X PATCH \"repos/o/r/pulls/$N\" -f body=\"$B\"", "gh api repos/o/r/issues/1/comments -f body=$B",
+    "gh api repos/o/r/pulls -f title=t -f head=\"$BR\" -f base=main", "gh api repos/o/r/issues/1/comments -fbody=\"$B\"",
+    "gh api repos/o/r/issues/1/comments -f body=x -q $Q", "gh api repos/o/r/issues/1/comments -f body=x -H x:$H", "gh api -X \"$M\" repos/o/r/issues/1",
+    "gh api -X PATCH \"repos/o/r/git/refs/heads/$X/../main\" -f sha=1", "gh api -X PUT repos/o/r/rulesets/1 -f name=x", "gh api -X DELETE repos/o/r/rulesets/1",
+    "gh api -X POST orgs/o/rulesets -f name=x", "gh api graphql -f query='mutation{deleteRepositoryRuleset(input:{}){clientMutationId}}'",
+    "gh api graphql -f query='mutation{updateRepositoryRuleset(input:{}){clientMutationId}}'", "HOME=\"$H\" git push origin HEAD", "HOME+=x git push origin HEAD",
+    "export HOME=\"$H\"; git push origin HEAD", "export \"$V\"; git push origin HEAD", "GIT_DIR+=x git push origin HEAD", "GIT_DIR=\"$D\" git push origin HEAD",
     "gh api graphql -f query='mutation{createCommitOnBranch(input:{}){clientMutationId}}'", "gh api graphql -f query='mutation{deleteBranchProtectionRule(input:{}){clientMutationId}}'",
     "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -F ref=@r.txt", "gh api -X PATCH repos/o/r/git/refs/heads/x/../main -f sha=1",
     "gh api -Xdelet\"$E\" repos/o/r/git/refs/heads/x"].filter(c => guardedPushOf(c, repo) === null);
-  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch, or merge outside a pull request, its escapes read, is refused", calls.join(" | "));
+  ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, or that may write and holds a word the shell builds, is refused, as is a push after a step that sets git's home or variables, written out or built", calls.join(" | "));
   const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main",
     "gh api repos/o/r/issues/1/comments -f body=:branch", "gh api repos/o/r/pulls -f head=claude/x -f base=main -f title=t",
     "gh api graphql -f query='query{viewer{login}}'", "gh api repos/o/r/issues/1/comments -F body=@body.md",
-    "gh api repos/o/r/issues/$N/comments -f body=x", "gh api -X PATCH \"repos/o/r/pulls/$N\" -f body=\"$B\"", "gh api repos/o/r/issues/1/comments -f body=$B",
-    "gh api repos/o/r/pulls -f title=t -f head=\"$BR\" -f base=main", "gh api repos/o/r/issues/1/comments -fbody=\"$B\""].filter(c => guardedPushOf(c, repo) !== null);
-  ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere, goes through", reads.join(" | "));
+    "gh api \"repos/o/r/issues/$N\"", "gh api repos/o/r/rulesets/1", "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -f ref=main",
+    "gh api repos/o/r/issues/1/comments -F body=@body.md -q .id"].filter(c => guardedPushOf(c, repo) !== null);
+  ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
 }
 
@@ -2155,7 +2167,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const O = OWNER, at = c => allowedCallOf(c, repo, repo);
   const plain = [`gh api repos/${O}/r/issues/1/comments -f body=hi`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash`,
     `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `gh api -X PATCH repos/${O}/r/pulls/2 -F body=@body.md`, `gh api repos/${O}/r/issues/1/comments -F body=@${path.join(repo, "body.md")}`,
-    `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`, "git commit -qm x", "git commit -F body.md", "git commit -q -F - <<'EOF'\nfix it\nEOF", "git commit -m -F",
+    `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`, `gh api repos/${O}/r/issues/1/comments -f body='~'`, `gh api repos/${O}/r/issues/1/comments -f body=a~b`, "git commit -qm x", "git commit -F body.md", "git commit -q -F - <<'EOF'\nfix it\nEOF", "git commit -m -F",
     "git push -u origin claude/x", "git push origin HEAD", "git push origin --delete claude/old", "git push --force-with-lease origin claude/old", "ls && git status",
     "git commit -qm x 2>&1", "git push origin claude/x 2>/dev/null", `git commit -F - <<EOF\nfix it\nEOF`,
     "git commit -q -F - <<'EOF'\nfix \\\nit\nEOF", "git commit -qm x && git push origin claude/x",
@@ -2182,7 +2194,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `git commit -qm x && gh api repos/${O}/r/issues/1`, `gh api repos/${O}/r/pulls/${fake}/comments`, "git push origin -o x claude/x",
     "git push origin --push-option=x claude/x", "git commit -q -F - <<EOF\nfix \\\nit\nEOF", "git commit -q -F - <<-EOF\n\t$GH_TOKEN\nEOF",
     `git commit -qm x && gh api repos/${O}/r/issues/1/comments -F body=@body.md`, "git push origin claude/x && git commit -F body.md",
-    "cd sub && git push origin claude/x"].filter(c => at(c) === null);
+    "cd sub && git push origin claude/x", `gh api repos/${O}/r/issues/1/comments -f body=~`, `gh api repos/${O}/r/issues/1/comments -f body=~/x`,
+    `gh api repos/${O}/r/issues/1/comments -f body=a:~`, `gh api repos/${O}/r/issues/1/comments -F body=@- <<< ~`].filter(c => at(c) === null);
   ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or pushes a tag or forces a push to what may be none, is refused", odd.join(" | "));
   ok(!/A{36}/u.test(at(`gh api repos/${O}/r/issues/1/comments -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
   ok(/no entry matches/u.test(at("git status && git commit -F body.md") ?? ""), "a file sent beside a step no entry matches is refused, the refusal naming that step's kind");

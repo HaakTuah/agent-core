@@ -409,10 +409,12 @@ const idle = (key, value) => (/editor|visual|pager/iu.test(key) && /^\s*(?:(?:tr
 // option that holds it (`-m`); one that does nothing, only by `-c`, since `--config-env` names a variable that holds it)
 function settingAt(words, i, stepOf) {
   if (TEXT_OPTS.test(words[i - 1] ?? "") || TEXTS.test(words[i - 1] ?? "")) return false;
-  const set = /^(?:-c|--config-env)$/u.test(words[i - 1] ?? "") ? words[i] : /^--config-env=(.*)$/su.exec(words[i])?.[1];
+  // (a `-c` joined to its setting, which newer gits take, read as one apart)
+  const joined = /^(?:--config-env=|(-c))(.+)$/su.exec(words[i]), byC = words[i - 1] === "-c" || joined?.[1] !== undefined;
+  const set = /^(?:-c|--config-env)$/u.test(words[i - 1] ?? "") ? words[i] : joined?.[2];
   const key = set?.split("=")[0];
   if (/^(?:core|sequence)\.editor$/iu.test(key ?? "") && NO_EDITOR.has(stepOf())) return false;
-  return set !== undefined && SETTING.test(key) && (words[i - 1] !== "-c" || !idle(key, set.slice(key.length + 1)));
+  return set !== undefined && SETTING.test(key) && (!byC || !idle(key, set.slice(key.length + 1)));
 }
 // (git's steps that open no editor and run no hook, through which a git that could open one would inherit the setting:
 // an editor's setting before one of them runs nothing)
@@ -618,8 +620,14 @@ function wordOf(st) {
   if (w.split) w.lit = null;
   return w;
 }
-// (a character a word holds as written; a pattern's lets the shell split it)
-const plainOf = (st, w, c) => { if (/[*?[]/u.test(c) && patterned(st.s, st.i)) w.split = true; add(w, c, false); st.i++; };
+// (a character a word holds as written; a pattern's lets the shell split it, and a `~` the shell expands, at the word's
+// start or after an assignment's `=` or a `:` in one, as bash does in a command's words too, makes it a word it builds)
+const plainOf = (st, w, c) => {
+  if (/[*?[]/u.test(c) && patterned(st.s, st.i)) w.split = true;
+  add(w, c, false);
+  st.i++;
+  if (c === "~" && w.lit !== null && (w.lit === "~" ? !w.quoted : w.bare === w.lit && /^[A-Za-z_]\w*\+?=(?:[^]*:)?~$/u.test(w.lit))) builtWord(w, false);
+};
 const singleOf = (st, w) => {
   const e = st.s.indexOf("'", st.i + 1);
   if (e < 0) return unsureAt(st, "a quote that never closes");
@@ -825,7 +833,7 @@ const API_SHORT = /^-(?!-)[A-EGI-WYZa-eg-orsu-z]*([XfFHtqp])([^]*)$/u;
 // (gh's short options that take no value, which may run together before one that does)
 const SAFE_VALUE = /^(?:-[A-EGI-WYZa-eg-orsu-z]*[fF][^=\s]+=|--(?:raw-)?field=[^=\s]+=|-[A-EGI-WYZa-eg-orsu-z]*[qt]|--(?:jq|template)=)/u;
 function apiOf(words) {
-  const call = { method: undefined, fields: [], built: [], builtRoutes: [], input: false, routes: [], unread: null, optionUnread: false, routeUnread: false, query: [] };
+  const call = { method: undefined, fields: [], built: [], input: false, routes: [], unread: null, optionUnread: false, routeUnread: false, query: [] };
   for (let k = 0, ended = false; k < words.length; k++) {
     const w = words[k];
     if (w.split) { call.unread ??= SPLIT_WORD; if (w.lit === null) builtApi(call, w, ended); continue; }
@@ -853,7 +861,7 @@ function apiGiven(call, letter, value) {
   if (letter === "input") call.input = true;
 }
 const builtApi = (call, w, ended) => {
-  if (ended || (w.pre !== "" && !w.pre.startsWith("-"))) { call.routeUnread = true; call.builtRoutes.push(w.pre); return; }
+  if (ended || (w.pre !== "" && !w.pre.startsWith("-"))) { call.routeUnread = true; return; }
   if (!SAFE_VALUE.test(w.pre)) {
     call.unread ??= w.pre === "" ? "a word the shell builds where gh may take an option" : "an option the shell builds";
     call.optionUnread = true;
@@ -1157,26 +1165,29 @@ export function guardedPushOf(text, at) {
     if (progName(words[p.at].lit) !== "git") continue;
     const g = gitOf(words, p.at);
     if (!PUSHES.has(g.sub)) continue;
-    const away = moved || words.slice(p.at + 1, g.from).some(w => /^(?:-C|--git-dir|--work-tree)(?:=|$)/u.test(w.lit ?? ""));
+    const away = moved || words.slice(p.at + 1, g.from).some(w => /^(?:-C|--git-dir(?:=|$)|--work-tree(?:=|$))/u.test(w.lit ?? ""));
     const why = pushTargetOf(words, p.at, g.from, () => away ? { branch: null, maps: true } : switched ? { ...pushSetup(at), branch: null } : pushSetup(at));
     if (why) return `Not run: the command holds a push ${why}, which may write or delete \`main\` or \`agents-stop\`, and no session pushes to either (floor rule 12; tools/claude-auto-mode.md, "The repository's settings allow the routine host calls"). Push a branch of your own by its name, in a command of its own: \`git push -u origin <branch>\`.`;
   }
   return null;
 }
-// (a step anywhere in the command that may change the folder, git's settings or its variables leaves an unnamed push's
+// (a step anywhere in the command that may change the folder, git's settings or its variables, whether written out or
+// built by the shell, leaves an unnamed push's
 // branch and settings untold, `moved`; one that may change the branch at hand, the branch alone, `switched`: a
 // `git branch` that renames or copies (branchMoves), a `git stash branch`, or any other of BRANCH_SET)
 function pushStepsOf(cmds) {
   const steps = cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
   const has = (s, re) => s.words.some(w => re.test(w.lit ?? ""));
-  const moved = steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub) || s.words.some(w => (/^GIT_/iu.test(w.lit ?? "") && w.lit !== "GIT_TERMINAL_PROMPT=0") || /^(?:HOME|XDG_CONFIG_HOME)=/u.test(w.lit ?? "")));
+  const moved = steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub)
+    || (/^(?:export|declare|typeset|readonly|local)$/u.test(s.name) && s.words.some(w => w.lit === null))
+    || s.words.some(w => { const t = w.lit ?? w.pre; return (/^GIT_/iu.test(t) && t !== "GIT_TERMINAL_PROMPT=0") || /^(?:HOME|XDG_CONFIG_HOME)(?:\+?=|$)/u.test(t); }));
   const switched = steps.some(s => s.sub === "branch" ? s.words.some(w => branchMoves(w.lit ?? "")) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
   return { moved, switched };
 }
 // (what makes a push's target unsure or guarded, said as the refusal says it; null where every target is a branch of
 // another name)
 function pushTargetOf(words, at, from, setupOf) {
-  if (words.slice(at + 1, from).some(w => w.lit !== null && /^(?:--config-env|(?:remote|push|branch|alias|include|includeif|core)\.)/iu.test(w.lit))) return "with a setting of git's given on the command line";
+  if (words.slice(at + 1, from).some(w => w.lit !== null && /^(?:--config-env|(?:-c)?(?:remote|push|branch|alias|include|includeif|core)\.)/iu.test(w.lit))) return "with a setting of git's given on the command line";
   const { why, named } = pushWordsOf(words, from);
   if (why) return why;
   if (named.length > 0 && guardedRef(named[0].replace(/\.git$/u, "").split(/[:/]/u).at(-1))) return "to a repository named as a guarded branch";
@@ -1222,35 +1233,35 @@ function refspecWhy(spec, setupNow) {
   const name = /^(?:HEAD|@)$/u.test(src) ? s.branch : src;
   return name === null || guardedRef(name) ? `of \`${spec}\`, from a branch that is guarded or that the hook cannot tell` : null;
 }
-// (a gh api call that writes a guarded branch or its protection, the stop switch or a ref by its name, or merges
-// outside a pull request, its route read as the host reads it, its escapes decoded; or one whose target the hook does
-// not tell: a route, or a field that names a branch, holding gh's `{branch}` or `:branch`, which gh fills with the
-// branch at hand, or a `..`; a field naming a branch that the shell builds or that is read from a file; a file it sends
-// to a route of refs, branches or merges; a graphql call that sends a file, a query the shell builds or one naming a
-// mutation of refs, merges, a branch's commits or its protection; a route the shell builds whose kind its literal start
-// leaves open or names refs, branches or merges; a field whose name the shell builds; or a word the shell builds where
-// gh may take an option, which may make any call write)
+// (a gh api call that writes a guarded branch, its protection or the repository's rulesets, the stop switch or a ref by
+// its name, or merges outside a pull request, its route read as the host reads it, its escapes decoded; or one whose
+// target the hook does not tell: a call that may write and holds any word the shell builds, or any call holding a word
+// the shell may split or one it builds where gh may take an option, which may make it write; a route, or a field that
+// names a branch to write, holding gh's `{branch}` or `:branch`, which gh fills with the branch at hand, or a `..`; a
+// field naming a branch read from a file; a file it sends to a route of refs, branches or merges; a graphql call that
+// sends a file or whose query names a mutation of refs, merges, a branch's commits, its protection or a ruleset. A
+// workflow's start by its `ref`, which writes no branch, may name `main`.)
 const GUARDED_CALL = "Not run: the command holds a call to the host that may write or delete `main` or `agents-stop`, or merge outside a pull request, or whose target the hook cannot tell, and no session does (floor rule 12; tools/claude-auto-mode.md, \"The repository's settings allow the routine host calls\").";
-const GUARDED_ROUTE = /(?:^|\/)(?:(?:git\/refs?\/heads|branches)\/(?:main|agents-stop)|merges|merge-upstream)(?:\/|$)/iu;
+const GUARDED_ROUTE = /(?:^|\/)(?:(?:git\/refs?\/heads|branches)\/(?:main|agents-stop)|merges|merge-upstream|rulesets)(?:\/|$)/iu;
 const REF_ROUTE = /(?:^|\/)(?:git\/refs?|branches|merges|merge-upstream)(?:\/|$)/iu, BRANCH_KEY = /^(?:ref|base|head|branch|new_name)=/iu;
 // (the fields that name a branch to write: a pull request's `head` and `base` write none)
 const BRANCH_NAMED = /^(?:ref|branch|new_name)=/iu;
-const REF_MUTATION = /\b(?:createRef|updateRefs?|deleteRef|mergeBranch|mergePullRequest|enqueuePullRequest|createCommitOnBranch|(?:create|update|delete)BranchProtectionRule)\b/u;
+const REF_MUTATION = /\b(?:createRef|updateRefs?|deleteRef|mergeBranch|mergePullRequest|enqueuePullRequest|createCommitOnBranch|(?:create|update|delete)(?:BranchProtectionRule|RepositoryRuleset))\b/u;
 const percentOf = x => { try { return decodeURIComponent(x); } catch { return x; } };
 const GH_BRANCH = /\{branch\}|:branch\b/iu;
 function guardedCall(call) {
-  if (call.optionUnread) return true;
+  if (call.unread !== null) return true;
   if (!callWrites(call)) return false;
+  if (call.built.length > 0 || call.routeUnread || call.valueUnread) return true;
+  const started = call.routes.length > 0 && call.routes.every(r => /(?:^|\/)dispatches$/iu.test(routeOf(r)));
   return call.routes.some(r => {
     const read = routeOf(r);
     return GUARDED_ROUTE.test(read) || /agents-stop/iu.test(read) || GH_BRANCH.test(read) || /(?:^|\/)\.\.(?:\/|$)/u.test(read)
       || (call.input && REF_ROUTE.test(read))
-      || (/^graphql$/iu.test(read) && (call.input || call.query.some(q => q === null || q.startsWith("@") || REF_MUTATION.test(q))));
-  }) || call.builtRoutes.some(p => !kindFixed(p) || REF_ROUTE.test(routeOf(p)))
-    || call.built.some(f => BRANCH_NAMED.test(f) || !/^[\w[\]]+=/u.test(f))
-    || call.fields.some(f => {
+      || (/^graphql$/iu.test(read) && (call.input || call.query.some(q => q.startsWith("@") || REF_MUTATION.test(q))));
+  }) || call.fields.some(f => {
       const v = percentOf(f);
-      return /agents-stop/iu.test(v) || /^(?:ref|branch|new_name)=(?:refs\/heads\/)?main$/iu.test(v) || (BRANCH_NAMED.test(f) && /^[^=]*=@/u.test(f))
+      return /agents-stop/iu.test(v) || (!started && /^(?:ref|branch|new_name)=(?:refs\/heads\/)?main$/iu.test(v)) || (BRANCH_NAMED.test(f) && /^[^=]*=@/u.test(f))
         || (BRANCH_KEY.test(f) && GH_BRANCH.test(v));
     });
 }
@@ -1903,18 +1914,23 @@ function optionsEnd(words, i) {
   while (j < words.length && words[j].startsWith("-")) j += VALUED.has(words[j]) ? 2 : 1;
   return j;
 }
+// (the setting a `-c` or `--config-env` at words[j] gives and the folder a `-C` names, each joined to its value, which
+// newer gits take, or apart)
+const optionRead = (words, j) => ({
+  config: /^(?:-c|--config-env)$/u.test(words[j]) ? words[j + 1] : /^(?:--config-env=|-c)(.+)$/su.exec(words[j])?.[1],
+  dir: words[j] === "-C" ? words[j + 1] : /^-C(.+)$/su.exec(words[j])?.[1],
+});
 function optionsOf(words, i) {
   const dirs = [];
   let j = i, named = null, aliased = false;
   const configs = [];
   for (; j < words.length && words[j].startsWith("-"); j += VALUED.has(words[j]) ? 2 : 1) {
-    const opt = /^--(?:git-dir|work-tree)(?==|$)/u.exec(words[j]);
-    const config = /^(?:-c|--config-env)$/u.test(words[j]) ? words[j + 1] : /^--config-env=(.*)$/su.exec(words[j])?.[1];
-    configs.push([words[j], config]);
+    const opt = /^--(?:git-dir|work-tree)(?==|$)/u.exec(words[j]), { config, dir } = optionRead(words, j);
+    configs.push([words[j].startsWith("-c") ? "-c" : words[j], config]);
     if (opt) named ??= opt[0];
     else if (config !== undefined && WORKTREE.test(config)) named ??= "core.worktree";
     else if (config !== undefined && ALIAS.test(config)) { named ??= "an alias set in the command"; aliased = true; }
-    else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
+    else if (dir !== undefined) dirs.push(dir);
   }
   return { next: aliased ? "commit" : words[j], end: j, built: builtIn(words, i, j), named, dirs, signs: configs.some(signing) };
 }
