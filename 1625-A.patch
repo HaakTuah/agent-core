@@ -1,0 +1,138 @@
+From 56684e586e0b5ef4280e472dcde11f31d2808c80 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Tue, 8 Dec 2026 02:22:59 +0000
+Subject: [PATCH] Split scripts/look.mjs: the list of the issues the look keeps
+ moves to look-kinds.mjs (#1625)
+
+The header's list of kinds, each with its reader, moves word for word beside the titles in
+scripts/look-kinds.mjs; look.mjs keeps the run (its context, the readers called in order, the
+keeping of the issues) and points there. Comments alone: the code of both files is unchanged.
+look.mjs goes from 21,602 bytes to 18,153, under the split mark, so .github/sizes.json gets no
+"past" line.
+
+Fixes #1625
+
+Next: reviews on the head
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Y3BQG16XQaHY6tNVtEzF7R
+---
+ scripts/look-kinds.mjs | 43 ++++++++++++++++++++++++++++++++++++++++--
+ scripts/look.mjs       | 43 +++---------------------------------------
+ 2 files changed, 44 insertions(+), 42 deletions(-)
+
+diff --git a/scripts/look-kinds.mjs b/scripts/look-kinds.mjs
+index c260b2f1..0de63c5f 100644
+--- a/scripts/look-kinds.mjs
++++ b/scripts/look-kinds.mjs
+@@ -1,5 +1,44 @@
+-// What the scheduled look's readers (look-pulls.mjs, look-checks.mjs), its keeping (look-keep.mjs) and its flow (look.mjs) share: the title of each
+-// kind of issue it keeps, how long a run may be missed, and an outsider's text made plain to quote (core archive 218).
++// The kinds of issue the scheduled look (look.mjs) keeps, each with the reader that finds it, and what its readers
++// (look-pulls.mjs, look-checks.mjs), its keeping (look-keep.mjs) and its flow (look.mjs) share: the title of each kind,
++// how long a run may be missed, and an outsider's text made plain to quote (core archive 218).
++//   - Pull requests that stand idle: every open pull request of this repository's own branches, Dependabot's left out,
++//     with no push for longer than stalled.mjs's hours: draft or ready, its checks, what its description says it waits
++//     on (pr-description.mjs) and for how long, a draft with green checks first; and one whose line and label
++//     needs-owner disagree.
++//   - Pull requests that would merge out of order (look-order.mjs; #553, point 1): a ready one whose line merges after
++//     a line whose pull request is still open, the two changing a file in common; and, in the same issue, a pull request off
++//     the default branch, one that merges into a branch other than the default one (#1118).
++//   - Checks failed on the default branch's newest commit, as GitHub lists that commit's latest check runs, so that
++//     a failure no session saw is still shown (#542; tasks/tests.md, "A check that fails on the default branch has an
++//     owner").
++//   - Late review findings to answer (review-marks.mjs; tasks/reviews.md, "A late review is still read"): Codex's
++//     findings inline of the last LATE_DAYS days made after their pull request merged, with no reply from an account
++//     the host lets write.
++//   - Steps of a release not done (steps.mjs), in a project.
++//   - Labels and openers to mend (labels.mjs); in GitHub's job, the labels of the core's list made first (#1092); in
++//     the core, beside them, a question or idea from a project that names a rule of the core and leaves its reasons
++//     unsaid (reasons-said.mjs).
++//   - In the core, secret scanning or its push protection off in its public repository (look-host.mjs; #553, point 2),
++//     labelled needs-owner, where the token reads it, else said as not read.
++//   - In a project, the settings only the owner gives that the job's token reads as not given (host.mjs), with each
++//     write GitHub refused the job, labelled needs-owner; the host is read once, and the steps read on it run with
++//     the rest.
++//   - The scheduled look missed a run: where its record shows no run for longer than MISSED hours. The look never
++//     closes this one: a session closes it once it has found why.
++//   - What the dose makes due (dose.mjs; tasks/cleaning.md): cleaning, while the codebase is not in standard, and an
++//     audit by a reader, which the look labels needs-owner in place of queued where the project is in debt and its
++//     baseline no smaller than at the last audit; in the core alone, the staged cases due (staged.mjs) and what a
++//     role reads at its start, or the queue, standing past its cap (size.mjs; #750, point 6), and a release's trial due
++//     (release-due.mjs; #1413, point 4); and of the
++//     choices that are hard to undo (choices.mjs), the pass over them twice a year, and a sign written in a measure the
++//     shape check keeps, while it holds.
++//   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
++//     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
++//     file (built-itself.mjs; #1118).
++//   - Once a month, the state report (state-report.mjs, beside this file), opened once and not touched again; and, in a
++//     project, the packages it holds that have gone stale (held.mjs, beside this file, run as a process of its own, since
++//     it asks the registries over the network): no release within the year, gone from their registry, or their
++//     repository archived, each a task.
+ 
+ export const TITLES = {
+   idle: "Pull requests that stand idle",
+diff --git a/scripts/look.mjs b/scripts/look.mjs
+index 3c4cd3ee..651bd2b0 100644
+--- a/scripts/look.mjs
++++ b/scripts/look.mjs
+@@ -8,44 +8,7 @@
+ // again, its state label set as its reader says (`reopening`), closed with a comment once nothing of it stands. Each is
+ // a task an agent takes alone; one whose session hands it to the owner is labelled needs-owner, and one its reader says
+ // is the owner's to see too.
+-//   - Pull requests that stand idle: every open pull request of this repository's own branches, Dependabot's left out,
+-//     with no push for longer than stalled.mjs's hours: draft or ready, its checks, what its description says it waits
+-//     on (pr-description.mjs) and for how long, a draft with green checks first; and one whose line and label
+-//     needs-owner disagree.
+-//   - Pull requests that would merge out of order (look-order.mjs; #553, point 1): a ready one whose line merges after
+-//     a line whose pull request is still open, the two changing a file in common; and, in the same issue, a pull request off
+-//     the default branch, one that merges into a branch other than the default one (#1118).
+-//   - Checks failed on the default branch's newest commit, as GitHub lists that commit's latest check runs, so that
+-//     a failure no session saw is still shown (#542; tasks/tests.md, "A check that fails on the default branch has an
+-//     owner").
+-//   - Late review findings to answer (review-marks.mjs; tasks/reviews.md, "A late review is still read"): Codex's
+-//     findings inline of the last LATE_DAYS days made after their pull request merged, with no reply from an account
+-//     the host lets write.
+-//   - Steps of a release not done (steps.mjs), in a project.
+-//   - Labels and openers to mend (labels.mjs); in GitHub's job, the labels of the core's list made first (#1092); in
+-//     the core, beside them, a question or idea from a project that names a rule of the core and leaves its reasons
+-//     unsaid (reasons-said.mjs).
+-//   - In the core, secret scanning or its push protection off in its public repository (look-host.mjs; #553, point 2),
+-//     labelled needs-owner, where the token reads it, else said as not read.
+-//   - In a project, the settings only the owner gives that the job's token reads as not given (host.mjs), with each
+-//     write GitHub refused the job, labelled needs-owner; the host is read once, and the steps read on it run with
+-//     the rest.
+-//   - The scheduled look missed a run: where its record shows no run for longer than MISSED hours. The look never
+-//     closes this one: a session closes it once it has found why.
+-//   - What the dose makes due (dose.mjs; tasks/cleaning.md): cleaning, while the codebase is not in standard, and an
+-//     audit by a reader, which the look labels needs-owner in place of queued where the project is in debt and its
+-//     baseline no smaller than at the last audit; in the core alone, the staged cases due (staged.mjs) and what a
+-//     role reads at its start, or the queue, standing past its cap (size.mjs; #750, point 6), and a release's trial due
+-//     (release-due.mjs; #1413, point 4); and of the
+-//     choices that are hard to undo (choices.mjs), the pass over them twice a year, and a sign written in a measure the
+-//     shape check keeps, while it holds.
+-//   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
+-//     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
+-//     file (built-itself.mjs; #1118).
+-//   - Once a month, the state report (state-report.mjs, beside this file), opened once and not touched again; and, in a
+-//     project, the packages it holds that have gone stale (held.mjs, beside this file, run as a process of its own, since
+-//     it asks the registries over the network): no release within the year, gone from their registry, or their
+-//     repository archived, each a task.
++// What it keeps, each kind with the reader that finds it and its issue's title, stands in look-kinds.mjs.
+ // Its record is the body of one closed issue, "The scheduled look's record", which it writes on each run. A run by a
+ // session (not GitHub's job) where the record shows a run less than SOON hours before does nothing more, so an
+ // orchestrator's hourly wake makes one look a day. Where this repository's issues cannot be read and written
+@@ -99,8 +62,8 @@ import { gitSync } from "./git-entry.mjs";
+ import { own } from "./own-mend.mjs";
+ guardProcess();
+ 
+-// What the look is made of stands in the files beside this one, each read for one thing: look-kinds.mjs (the title of
+-// each kind of issue), look-pulls.mjs (the pull requests: idle, and the work standing still), look-checks.mjs (the
++// What the look is made of stands in the files beside this one, each read for one thing: look-kinds.mjs (each kind of
++// issue it keeps, with its reader and its title), look-pulls.mjs (the pull requests: idle, and the work standing still), look-checks.mjs (the
+ // default branch's checks, the late review findings, the stale packages) and look-keep.mjs (how it keeps them: in
+ // issues, or in the inbox's files). What they hold stands here too, where tests and scripts have always imported it from.
+ export { TITLES } from "./look-kinds.mjs";
+-- 
+2.43.0
+
