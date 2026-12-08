@@ -822,7 +822,8 @@ function gitOf(words, at) {
 // take it as an option, a method or a route)
 const API_VALUED = /^--(?:method|field|raw-field|header|template|jq|preview|input|hostname|cache)$/u;
 const API_SHORT = /^-(?!-)[A-EGI-WYZa-eg-orsu-z]*([XfFHtqp])([^]*)$/u;
-const SAFE_VALUE = /^(?:-[A-EG-Za-eg-z]*[fF][^=\s]+=|--(?:raw-)?field=[^=\s]+=|-[A-Za-z]*[qt]|--(?:jq|template)=)/u;
+// (gh's short options that take no value, which may run together before one that does)
+const SAFE_VALUE = /^(?:-[A-EGI-WYZa-eg-orsu-z]*[fF][^=\s]+=|--(?:raw-)?field=[^=\s]+=|-[A-EGI-WYZa-eg-orsu-z]*[qt]|--(?:jq|template)=)/u;
 function apiOf(words) {
   const call = { method: undefined, fields: [], built: [], builtRoutes: [], input: false, routes: [], unread: null, optionUnread: false, routeUnread: false, query: [] };
   for (let k = 0, ended = false; k < words.length; k++) {
@@ -852,17 +853,15 @@ function apiGiven(call, letter, value) {
   if (letter === "input") call.input = true;
 }
 const builtApi = (call, w, ended) => {
-  if (!ended && (w.pre === "" || w.pre.startsWith("-")) && !SAFE_VALUE.test(w.pre)) {
+  if (ended || (w.pre !== "" && !w.pre.startsWith("-"))) { call.routeUnread = true; call.builtRoutes.push(w.pre); return; }
+  if (!SAFE_VALUE.test(w.pre)) {
     call.unread ??= w.pre === "" ? "a word the shell builds where gh may take an option" : "an option the shell builds";
     call.optionUnread = true;
+    return;
   }
-  if (w.pre !== "" && !w.pre.startsWith("-")) { call.routeUnread = true; call.builtRoutes.push(w.pre); }
-  // (a field joined to its option, `-Fref=…` or `--field=ref=…`, kept without the option, as one given apart is)
-  if (SAFE_VALUE.test(w.pre) && /^-[A-Za-z]*[fF]|^--(?:raw-)?field/u.test(w.pre)) {
-    const field = w.pre.replace(/^(?:-[A-Za-z]*?[fF]|--(?:raw-)?field=)/u, "");
-    call.fields.push(field); call.built.push(field);
-  }
-  if (ended) call.routeUnread = true;
+  // (a field joined to its option, `-Fref=…` or `--field=ref=…`, read as one given apart is)
+  const joined = /^-[A-EGI-WYZa-eg-orsu-z]*([fF])|^--(raw-)?field=/u.exec(w.pre);
+  if (joined) apiGiven(call, joined[1] ?? (joined[2] ? "f" : "F"), { lit: null, pre: w.pre.slice(joined[0].length), split: w.split });
 };
 const HOSTED = "a `gh api` call that makes a commit on the host from contents no commit here holds, which the hook never reads (commit them here and push them instead)";
 const HOST_ROUTE = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)\/(?:contents(?:\/|$|\?)|git\/(?:blobs|trees|commits|tags)(?:\/|$|\?))/iu;
@@ -1170,7 +1169,7 @@ export function guardedPushOf(text, at) {
 function pushStepsOf(cmds) {
   const steps = cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
   const has = (s, re) => s.words.some(w => re.test(w.lit ?? ""));
-  const moved = steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub) || s.words.some(w => /^GIT_/iu.test(w.lit ?? "") && w.lit !== "GIT_TERMINAL_PROMPT=0"));
+  const moved = steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub) || s.words.some(w => (/^GIT_/iu.test(w.lit ?? "") && w.lit !== "GIT_TERMINAL_PROMPT=0") || /^(?:HOME|XDG_CONFIG_HOME)=/u.test(w.lit ?? "")));
   const switched = steps.some(s => s.sub === "branch" ? s.words.some(w => branchMoves(w.lit ?? "")) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
   return { moved, switched };
 }
@@ -1226,29 +1225,34 @@ function refspecWhy(spec, setupNow) {
 // (a gh api call that writes a guarded branch or its protection, the stop switch or a ref by its name, or merges
 // outside a pull request, its route read as the host reads it, its escapes decoded; or one whose target the hook does
 // not tell: a route, or a field that names a branch, holding gh's `{branch}` or `:branch`, which gh fills with the
-// branch at hand, a field naming a branch that the shell builds, a file it sends to a route of refs, branches or
-// merges, a graphql call that sends a file, a query the shell builds or one naming a mutation of refs or merges, a
-// route the shell builds whose kind its literal start leaves open or names refs, branches or merges, a field whose name
-// the shell builds, or a word the shell builds where gh may take an option)
+// branch at hand, or a `..`; a field naming a branch that the shell builds or that is read from a file; a file it sends
+// to a route of refs, branches or merges; a graphql call that sends a file, a query the shell builds or one naming a
+// mutation of refs, merges, a branch's commits or its protection; a route the shell builds whose kind its literal start
+// leaves open or names refs, branches or merges; a field whose name the shell builds; or a word the shell builds where
+// gh may take an option, which may make any call write)
 const GUARDED_CALL = "Not run: the command holds a call to the host that may write or delete `main` or `agents-stop`, or merge outside a pull request, or whose target the hook cannot tell, and no session does (floor rule 12; tools/claude-auto-mode.md, \"The repository's settings allow the routine host calls\").";
 const GUARDED_ROUTE = /(?:^|\/)(?:(?:git\/refs?\/heads|branches)\/(?:main|agents-stop)|merges|merge-upstream)(?:\/|$)/iu;
 const REF_ROUTE = /(?:^|\/)(?:git\/refs?|branches|merges|merge-upstream)(?:\/|$)/iu, BRANCH_KEY = /^(?:ref|base|head|branch|new_name)=/iu;
-const REF_MUTATION = /\b(?:createRef|updateRefs?|deleteRef|mergeBranch|mergePullRequest|enqueuePullRequest)\b/u;
+// (the fields that name a branch to write: a pull request's `head` and `base` write none)
+const BRANCH_NAMED = /^(?:ref|branch|new_name)=/iu;
+const REF_MUTATION = /\b(?:createRef|updateRefs?|deleteRef|mergeBranch|mergePullRequest|enqueuePullRequest|createCommitOnBranch|(?:create|update|delete)BranchProtectionRule)\b/u;
 const percentOf = x => { try { return decodeURIComponent(x); } catch { return x; } };
 const GH_BRANCH = /\{branch\}|:branch\b/iu;
-// (a call with an option the shell builds may write, so its route is read as a writing call's; the rest only where
-// it plainly writes)
 function guardedCall(call) {
-  const writes = callWrites(call);
-  if (!writes && !call.optionUnread) return false;
-  if (call.routes.some(r => {
+  if (call.optionUnread) return true;
+  if (!callWrites(call)) return false;
+  return call.routes.some(r => {
     const read = routeOf(r);
-    return GUARDED_ROUTE.test(read) || /agents-stop/iu.test(read) || GH_BRANCH.test(read) || (call.input && REF_ROUTE.test(read))
+    return GUARDED_ROUTE.test(read) || /agents-stop/iu.test(read) || GH_BRANCH.test(read) || /(?:^|\/)\.\.(?:\/|$)/u.test(read)
+      || (call.input && REF_ROUTE.test(read))
       || (/^graphql$/iu.test(read) && (call.input || call.query.some(q => q === null || q.startsWith("@") || REF_MUTATION.test(q))));
-  }) || call.builtRoutes.some(p => !kindFixed(p) || REF_ROUTE.test(routeOf(p)))) return true;
-  return writes && (call.optionUnread || call.built.some(f => BRANCH_KEY.test(f) || !/^[\w[\]]+=/u.test(f))
-    || call.fields.some(f => /agents-stop/iu.test(percentOf(f)) || /^ref=(?:refs\/heads\/)?main$/iu.test(percentOf(f))
-      || (BRANCH_KEY.test(f) && GH_BRANCH.test(percentOf(f)))));
+  }) || call.builtRoutes.some(p => !kindFixed(p) || REF_ROUTE.test(routeOf(p)))
+    || call.built.some(f => BRANCH_NAMED.test(f) || !/^[\w[\]]+=/u.test(f))
+    || call.fields.some(f => {
+      const v = percentOf(f);
+      return /agents-stop/iu.test(v) || /^(?:ref|branch|new_name)=(?:refs\/heads\/)?main$/iu.test(v) || (BRANCH_NAMED.test(f) && /^[^=]*=@/u.test(f))
+        || (BRANCH_KEY.test(f) && GH_BRANCH.test(v));
+    });
 }
 
 // The allowed calls (#2259): an entry under `permissions.allow` matches a command's words, its `*` any run of
@@ -1271,8 +1275,8 @@ export function allowedCallOf(text, at, root) {
   const steps = st.cmds.map(({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; });
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
   if (st.unsure !== null && (whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
-  // (git's own steps run the repository's hooks, which may write a file another step sends: whichever runs first, and a
-  // commit's own hooks run before it reads its message, though that stays here until a push; read whatever the order)
+  // (git's own steps run the repository's hooks, which may write a file another step sends, so any other step of git's
+  // counts whatever the order: a commit's own hooks run before it reads its message, which leaves only with a push)
   const written = st.cmds.some(c => c.redirs.some(writesFile)) || steps.some(s => !matched(s.lits));
   const ctx = { at, root, owners: allowed.owners, moved: pushStepsOf(st.cmds).moved };
   for (const [i, { lits, before, input }] of steps.entries()) {

@@ -2123,12 +2123,18 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api graphql -f query='mutation{mergeBranch(input:{}){clientMutationId}}'", "gh api graphql -F query=@q.graphql", "gh api graphql -f query=\"$Q\"",
     "gh api graphql --input q.json", "gh api -X DELETE \"repos/o/r/git/refs/heads/$B\"", "gh api -X DELETE repos/o/r/branches/$B/protection",
     "gh api -X POST \"repos/$R/merges\" -f x=y", "gh api -X POST \"$ROUTE\" -f x=y", "gh api repos/o/r/git/refs -F \"$K\"=main -f sha=1",
-    "gh api repos/o/r/git/refs -F $K=main -f sha=1", "gh api repos/o/r/merge-upstream $ARGS"].filter(c => guardedPushOf(c, repo) === null);
+    "gh api repos/o/r/git/refs -F $K=main -f sha=1", "gh api repos/o/r/merge-upstream $ARGS", "gh api -X DELETE -- \"$R\"", "gh api -X POST -- \"${R}merges\" -f base=main",
+    "gh api graphql -fquery=\"$Q\"", "gh api graphql --raw-field=query=\"$Q\"", "gh api repos/o/r/git/refs -F\"$K\"=refs/heads/agents-stop -F\"$S\"=1",
+    "gh api repos/o/r/git/refs $ARGS", "gh api \"$R\"", "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -f ref=main",
+    "gh api graphql -f query='mutation{createCommitOnBranch(input:{}){clientMutationId}}'", "gh api graphql -f query='mutation{deleteBranchProtectionRule(input:{}){clientMutationId}}'",
+    "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -F ref=@r.txt", "gh api -X PATCH repos/o/r/git/refs/heads/x/../main -f sha=1",
+    "gh api -Xdelet\"$E\" repos/o/r/git/refs/heads/x"].filter(c => guardedPushOf(c, repo) === null);
   ok(calls.length === 0, "a call to the host that may write or delete a guarded branch, or merge outside a pull request, its escapes read, is refused", calls.join(" | "));
   const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main",
     "gh api repos/o/r/issues/1/comments -f body=:branch", "gh api repos/o/r/pulls -f head=claude/x -f base=main -f title=t",
     "gh api graphql -f query='query{viewer{login}}'", "gh api repos/o/r/issues/1/comments -F body=@body.md",
-    "gh api repos/o/r/issues/$N/comments -f body=x", "gh api -X PATCH \"repos/o/r/pulls/$N\" -f body=\"$B\"", "gh api repos/o/r/issues/1/comments -f body=$B"].filter(c => guardedPushOf(c, repo) !== null);
+    "gh api repos/o/r/issues/$N/comments -f body=x", "gh api -X PATCH \"repos/o/r/pulls/$N\" -f body=\"$B\"", "gh api repos/o/r/issues/1/comments -f body=$B",
+    "gh api repos/o/r/pulls -f title=t -f head=\"$BR\" -f base=main", "gh api repos/o/r/issues/1/comments -fbody=\"$B\""].filter(c => guardedPushOf(c, repo) !== null);
   ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere, goes through", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
 }

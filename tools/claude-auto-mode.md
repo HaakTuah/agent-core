@@ -37,27 +37,29 @@ entries let through as `git push origin --delete`. The `deny` entries keep out a
 or a host call, and any push or host call on `agents-stop`. Since every entry matches the command's words alone, the
 hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a push it can read that may write or
 delete either, however it is spelled, a host call whose route, fields or query, their escapes read, name either or
-merge, and either whose target it cannot tell (a host call that sends a file to a route of refs, branches or merges, or
-whose option, field naming a branch or route the shell builds); and a step an allow entry matches that is not its kind's
-plain form: one with words before its program, a host call with a field, an option or a route its kind does not take, a
-text it sends (a route among them) or a commit's message that holds a secret or a personal term, or is sent while their
-file cannot be read, comes from a file outside the project and the temp folder, of git's own or named in a command with
-another step of git's own, one no entry matches or one that may change the folder or write a file, or comes from an
-input it cannot read or a here-document the shell expands, a push of a tag or with a push option, git's settings' among
-them, or in a command that may change the folder or git's settings, or a forced push to what is not plainly a branch. A
-command an entry matches whole may hold no step that no entry matches itself. The trigger is a session's call; the actor
-is the tool, which reads the settings, and no session adds or widens an entry (floor rule 3). It does not mean that a
-session reads an entry as leave beyond its kind: an entry matches the command's words, which can carry more than its
-kind, so the session writes each call as `tasks/github-calls.md` does, deletes a branch only once its pull request has
-merged, and edits a text without deleting it; nor that anything else that deletes on the host is allowed; nor that what
-guards a merge changes: the host's protection of `main` still guards every merge; nor that a session makes a folder
-trusted to load them, which is the owner's choice. Reason: on the night of 7 December 2026 auto mode held three routine
-steps for the owner, and each line stood still until the owner came back, while a cloud session reads no user settings,
-where the owner's own `autoMode` entries stand. Held by `tests/init-test.mjs`, which reads that every allow entry is a
-commit, a push or a call to the owner's account's repositories that neither merges nor deletes on the host, and that the
-deny entries stand, and by `tests/tool-hooks-test.mjs`, which reads that the hook refuses such a push or host call in
-each spelling and lets one to another branch through, and that it lets each allowed kind through in its plain form and
-refuses it in any other.
+merge, and either whose target it cannot tell (a host call that sends a file to a route of refs, branches or merges,
+whose route holds a `..`, whose field naming a branch is read from a file, whose graphql query is sent from a file,
+built by the shell or names a mutation of refs, merges, a branch's commits or its protection, or whose option, field
+naming a branch or route the shell builds, a route only where its literal start leaves its kind open or names refs,
+branches or merges); and a step an allow entry matches that is not its kind's plain form: one with words before its
+program, a host call with a field, an option or a route its kind does not take, a text it sends (a route among them) or
+a commit's message that holds a secret or a personal term, or is sent while their file cannot be read, comes from a file
+outside the project and the temp folder, of git's own or named in a command with another step of git's own, one no entry
+matches or one that may change the folder or write a file, or comes from an input it cannot read or a here-document the
+shell expands, a push of a tag or with a push option, git's settings' among them, or in a command that may change the
+folder or git's settings, or a forced push to what is not plainly a branch. A command an entry matches whole may hold no
+step that no entry matches itself. The trigger is a session's call; the actor is the tool, which reads the settings, and
+no session adds or widens an entry (floor rule 3). It does not mean that a session reads an entry as leave beyond its
+kind: an entry matches the command's words, which can carry more than its kind, so the session writes each call as
+`tasks/github-calls.md` does, deletes a branch only once its pull request has merged, and edits a text without deleting
+it; nor that anything else that deletes on the host is allowed; nor that what guards a merge changes: the host's
+protection of `main` still guards every merge; nor that a session makes a folder trusted to load them, which is the
+owner's choice. Reason: on the night of 7 December 2026 auto mode held three routine steps for the owner, and each line
+stood still until the owner came back, while a cloud session reads no user settings, where the owner's own `autoMode`
+entries stand. Held by `tests/init-test.mjs`, which reads that every allow entry is a commit, a push or a call to the
+owner's account's repositories that neither merges nor deletes on the host, and that the deny entries stand, and by
+`tests/tool-hooks-test.mjs`, which reads that the hook refuses such a push or host call in each spelling and lets one to
+another branch through, and that it lets each allowed kind through in its plain form and refuses it in any other.
 
 **The owner may allow the checkers' run once** (#1086). By default the classifier judges the run of a program the core
 fetched. The one condition that changes it: the owner adds, once, the entry below to `autoMode.allow` in the owner's
