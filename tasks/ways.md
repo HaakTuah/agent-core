@@ -94,7 +94,8 @@ tool's documentation that the owner then allowed in one word. Held by nothing ye
 
 **A session the core starts runs under the project's settings** (#2322). By default every session the core starts (a
 builder, a trial's sessions, a reviewer, a helper session) has the project's repository as its source and works on a
-branch cut from `main`, so that the project's `.claude/settings.json`, and the point it condenses at, apply. The
+branch cut from `main`, so that the project's settings for its tool (Claude Code's `.claude/settings.json`), and the
+point it condenses at, apply. The
 orchestrator and the adviser, at each wake, write the records the way gives of the running sessions the core started
 that they can read (in the cloud, the session tool's own record of each) to a file and give it to
 `core/scripts/session-watch.mjs --sessions <file>`, which names, with its link, each past the point the project sets to
