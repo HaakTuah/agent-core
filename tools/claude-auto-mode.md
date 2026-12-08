@@ -25,23 +25,22 @@ the task was filed where a call to edit a planted text was logged and none clean
 the aside, nor the task their text, not that the call was not tried again, the count of texts left or who holds their links.
 
 **The repository's settings allow the routine host calls** (#2259). By default the classifier judges each step as the
-rule before says. The one condition that changes it: where the tool trusts the folder the session works in, as it does
-once the owner has accepted its trust dialog there, a call that matches an entry under `permissions.allow` in the
-project's `.claude/settings.json`, which the kit writes with the project's *owner's account*, runs without the
-classifier; one that matches an entry under `deny` is blocked in every mode and every folder (the tool's documentation,
-"Configure permissions" and "Configure auto mode", and its own log, read on 8 December 2026). The entries allow five
+rule before says. The one condition that changes it: where the tool loads them, a call that matches an entry under
+`permissions.allow` in the project's `.claude/settings.json`, which the kit writes with the project's *owner's
+account*, runs without the classifier; one that matches an entry under `deny` is blocked in every mode, wherever the
+session runs (the tool's documentation, "Configure permissions" and "Configure auto mode", read on 8 December 2026). A
+session whose log says it dropped the allow entries, its folder not trusted, has none of them. The entries allow five
 kinds of call, each in a repository of the owner's account alone: turning on auto-merge; posting a comment, or a review
 that only comments; committing, and pushing to a branch other than `main`; editing the text or title of an issue, a
 pull request or a comment; and deleting a branch, which the push entries let through as `git push origin --delete`.
-The `deny` entries keep out a push to or a deletion of `main` and any push or host call on `agents-stop`. The trigger
+The `deny` entries keep out a push to `main`, its deletion by a push or a host call, and any push or host call on
+`agents-stop`. The trigger
 is a session's call; the actor is the tool, which reads the settings, and no session adds or widens an entry (floor
 rule 3). It does not mean that a session reads an entry as leave beyond its kind: an entry matches the command's words,
 which can carry more than its kind, so the session writes each call as `tasks/github-calls.md` does, deletes a branch
 only once its pull request has merged, and edits a text without deleting it; nor that anything else that deletes on the
 host is allowed; nor that what guards a merge changes: the host's protection of `main` still guards every merge; nor
-that a cloud session runs them: on 8 December 2026 a cloud session's log read that it dropped all sixteen allow entries,
-its folder not trusted, and only the deny entries held there; a cloud environment that trusts the folder is the
-owner's choice, which no session makes. Reason:
+that a session makes a folder trusted to load them, which is the owner's choice. Reason:
 on the night of 7 December 2026 auto mode held three routine steps for the owner, and each line stood still until the
 owner came back, while a cloud session reads no user settings and so none of the entries below. Held by
 `tests/init-test.mjs`, which reads that every allow entry is a commit, a push or a call to the owner's account's

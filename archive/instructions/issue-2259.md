@@ -12,8 +12,6 @@ The index, and how an item is written: `archive/instructions.md`.
      `agents-stop`; the host's protection of `main` still guards every merge. Auto mode had held three such steps
      overnight, each line standing still until the owner came back, and a cloud session reads none of the owner's user
      settings, where the earlier entries stood. The checkers' run is left to the owner's `autoMode` entry, since no
-     pattern of a command's words keeps to the program the script checked. Tried in a cloud session the day it was built,
-     the allow entries were dropped, the folder not trusted, and only the deny entries held. It stands behind "The
-     repository's settings allow the routine host calls" and "The owner may allow the checkers' run once" in
-     `tools/claude-auto-mode.md`.
+     pattern of a command's words keeps to the program the script checked. It stands behind "The repository's settings
+     allow the routine host calls" and "The owner may allow the checkers' run once" in `tools/claude-auto-mode.md`.
      Changes: #1086.
