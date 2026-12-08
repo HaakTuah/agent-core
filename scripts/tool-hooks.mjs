@@ -787,7 +787,7 @@ const progName = w => (w ?? "").split(/[\\/]/u).at(-1).replace(/\.exe$/iu, "").t
 // the shell builds before it)
 function programOf(words) {
   let k = 0;
-  while (k < words.length && leading(words[k])) k++;
+  while (k < words.length && (leading(words[k]) || timeOpt(words, k))) k++;
   for (let n = 0; k < words.length && words[k].lit !== null && WRAPPERS.has(progName(words[k].lit)) && n < 8; n++) {
     const past = pastWrapper(words, k);
     if (typeof past !== "number") return past;
@@ -798,6 +798,8 @@ function programOf(words) {
 }
 // (a word before a command's program: an assignment, its value built or not, or a keyword)
 const leading = w => w.lit === null ? ASSIGNED.test(w.pre) : ASSIGNED.test(w.lit) || KEYS.has(w.lit);
+// (the shell's `time` keyword's own option, `-p`, or `--` after it)
+const timeOpt = (words, k) => k > 0 && /^(?:-p|--)$/u.test(words[k].lit ?? "") && /^(?:time|-p)$/u.test(words[k - 1].lit ?? "");
 // (where the words a wrapper takes, its options and their values, end; or what settles the command there)
 function pastWrapper(words, at) {
   const wrapper = progName(words[at].lit);
@@ -813,7 +815,7 @@ function pastWrapper(words, at) {
   return k;
 }
 // (a word a wrapper takes as its own: an option, env's assignment, or a time or a number)
-const wrapperWord = (wrapper, x) => /^-/u.test(x) || (wrapper === "env" && ASSIGNED.test(x))
+const wrapperWord = (wrapper, x) => /^-/u.test(x) || ((wrapper === "env" || wrapper === "sudo") && ASSIGNED.test(x))
   || (/^(?:timeout|nice|chrt|taskset)$/u.test(wrapper) && /^[\d.]+[smhd]?$|^0x[\da-f]+$|^-?\d+$|^\d[\d,-]*$/iu.test(x));
 // (git's command word, past its own options, each by its whole name, as git's versions from 2.43 on read them (one a
 // version lacks, that version refuses itself); `unread` where one of them, or the command word, the shell builds;
@@ -1176,25 +1178,38 @@ const UNKNOWN_GIT = "Not run: the command gives git an option before its command
 const REMOTE_HELPER = "Not run: the command names a remote helper of git's, which pushes what its input says, unread by the hook, so it may write or delete `main` or `agents-stop` (floor rule 12). Push a branch of your own by its name: `git push -u origin <branch>`.";
 // (a command that names a push, a commit or a call to the host, as the class rule reads one: unreadOf)
 const namesSend = text => SEND_WORDS.test(text) || HOST_WORDS.test(text);
+// (a command that may hide such a word where the hook cannot read it in full: one that names it, or git, once its quotes
+// are taken out, since a quote may join a word's pieces, or holds a word the shell builds: an expansion, an escape, a
+// glob or a brace's list)
+const HIDES = /[$`\\*?\[]|\{[^{},]*,/u, NAMES_GIT = /(?<![\w.-])git(?![\w-])/u;
+const mayHide = text => { const bare = text.replace(/["']/gu, ""); return HIDES.test(text) || namesSend(bare) || NAMES_GIT.test(bare); };
+// (a step that runs a text in a shell or another program: a shell or a runner of text anywhere in it, `find -exec sh`
+// among them, a wrapper's split string, or an interpreter or a runner of text as its program)
+const SHELL_TEXT = /^(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|ash|hush|csh|tcsh|busybox|eval|su|runuser|script|ssh|watch|xargs|parallel)$/u;
+const runsText = st => st.cmds.some(({ words }) => {
+  const p = programOf(words), name = p.at >= 0 ? progName(words[p.at].lit ?? "") : "";
+  return p.runs !== undefined || INTERPS.test(name) || TEXT_RUNNERS.test(name) || words.some(w => w.lit !== null && SHELL_TEXT.test(progName(w.lit)));
+});
 // (the command's scan, or a fault's mark where the scanner fails, which each guard reads as a command not read)
 const scanned = text => { try { return scanOf(text); } catch { return { cmds: [], unsure: "a fault" }; } };
 // Each word of a step is read as one that may start a push or a host call, wherever it stands, since a program the hook
 // does not know may stand before it; what it cannot read (a command word the shell builds, a text another program runs)
-// the class rule refuses (unreadOf), in a repository or not. `outside` where the hook runs in no repository, so the
-// commit's own readings, which refuse a git step not git's own, do not run; a push in a text another program runs the
-// commit's reading refuses there before (commitChecks).
+// the class rule refuses (unreadOf), in a repository or not, and a command the hook cannot read in full is refused here
+// where it may hide one (mayHide). `outside` where the hook runs in no repository, so the commit's own readings, which
+// refuse a git step not git's own, do not run: there a text a shell or another program runs is refused where it may hide
+// a push (TEXT_STRAY), and a push in such a text written out the commit's reading refuses before (commitChecks).
 export function guardedPushOf(text, at, outside = false) {
   const st = scanned(text);
-  if (st.unsure !== null && namesSend(text)) return UNREAD_PUSH;
-  const { moved, switched, set } = pushStepsOf(st.cmds);
+  if (st.unsure !== null && mayHide(text)) return UNREAD_PUSH;
+  const { moved, switched, setAny } = pushStepsOf(st.cmds);
   for (const { words } of st.cmds) {
     const prog = programOf(words).at;
     for (let k = 0; k < words.length; k++) {
-      const refused = wordRefused(words, k, prog) ?? (outside ? strayRefused(words, k, set) : null) ?? pushRefused(words, k, at, { moved, switched });
+      const refused = wordRefused(words, k, prog) ?? (outside ? strayRefused(words, k, setAny) : null) ?? pushRefused(words, k, at, { moved, switched });
       if (refused) return refused;
     }
   }
-  return null;
+  return outside && runsText(st) && mayHide(text) ? TEXT_STRAY : null;
 }
 // (the refusal at word k: a word the shell builds before `api`, `graphql`, `push` or `send-pack`; a git given an option
 // before its command word that gitOf does not know, where git is the step's program (`prog`) or the option stands
@@ -1216,16 +1231,18 @@ function wordRefused(words, k, prog) {
 // (in no repository, the refusal of a git step, a push aside, which pushRefused reads: one not git's own (an alias, of
 // the command or of the repository it names, or a program git finds by its name, `subtree` among them); one given a
 // setting or git's own folder of programs before its command word (`-c`, `--config-env`, `--exec-path`), or in a command
-// that sets git's variables, its home, an editor, a pager or the path (`set`), which may name a program it runs; or one
-// that runs a text by its own words (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`,
-// `--upload-pack`, `archive --exec`), a long option by any beginning of its name git takes as it: each may push to a
-// target the hook does not read)
-const STRAY = "Not run: in no repository, the command takes a git step that is not git's own (an alias, or a program git finds by its name), that is given a setting, git's variables, an editor, a pager or the path, or that runs a text (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `archive --exec`), which may push to a target the hook does not read, so it may write or delete `main` or `agents-stop` (floor rule 12). Run it from the project's own folder, or push a branch of your own by its name: `git push -u origin <branch>`.";
+// that may set git's variables, its home, an editor, a pager or the path (`setAny`: such a name anywhere in it, a
+// command or a loop that sets it as a word, wherever it stands), which may name a program it runs; or one that runs a
+// text or a program by its own words (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`,
+// `--upload-pack`, `clone --config` or `--template`, `archive --exec`), a long option by any beginning of its name git
+// may take as it: each may push to a target the hook does not read)
+const STRAY = "Not run: in no repository, the command takes a git step that is not git's own (an alias, or a program git finds by its name), that is given a setting, git's variables, an editor, a pager or the path, or that runs a text (`submodule foreach`, `rebase --exec`, `bisect run`, `difftool --extcmd`, `--upload-pack`, `clone --config`, `archive --exec`), which may push to a target the hook does not read, so it may write or delete `main` or `agents-stop` (floor rule 12). Run it from the project's own folder, or push a branch of your own by its name: `git push -u origin <branch>`.";
+const TEXT_STRAY = "Not run: in no repository, the command runs a text in a shell or another program that names git, a push, a commit or a call to the host, or holds a word the shell builds, so the hook cannot read whether it writes or deletes `main` or `agents-stop` (floor rule 12). Run it from the project's own folder, or take the git step in a command of its own, with literal words.";
 const longOf = (full, least) => w => { const o = w.split("=")[0]; return o.length >= least && full.startsWith(o); };
-const UPLOADS = longOf("--upload-pack", 5), EXEC_TEXT = longOf("--exec", 4);
+const UPLOADS = longOf("--upload-pack", 3), EXEC_TEXT = longOf("--exec", 3), CONFIG = longOf("--config", 3), TEMPLATE = longOf("--template", 3);
 const RUNS_TEXT = new Map([["submodule", w => w === "foreach"], ["rebase", w => /^-[A-Za-z]*x/u.test(w) || EXEC_TEXT(w)], ["bisect", w => w === "run"],
-  ["difftool", w => /^-[A-Za-z]*x/u.test(w) || /^--extcmd(?:=|$)/u.test(w)], ["fetch", UPLOADS], ["pull", UPLOADS], ["ls-remote", UPLOADS],
-  ["clone", w => /^-[A-Za-z]*u/u.test(w) || UPLOADS(w)], ["archive", EXEC_TEXT]]);
+  ["difftool", w => /^-[A-Za-z]*x/u.test(w) || /^--extcmd(?:=|$)/u.test(w)], ["fetch", UPLOADS], ["pull", UPLOADS], ["ls-remote", w => UPLOADS(w) || EXEC_TEXT(w)],
+  ["clone", w => /^-[A-Za-z]*[uc]/u.test(w) || UPLOADS(w) || CONFIG(w) || TEMPLATE(w)], ["archive", EXEC_TEXT]]);
 function strayRefused(words, k, set) {
   if (progName(words[k].lit ?? "") !== "git") return null;
   const { sub, from } = gitOf(words, k);
@@ -1247,17 +1264,21 @@ function pushRefused(words, k, at, { moved, switched }) {
 // branch and settings untold, `moved`; one that may change the branch at hand, the branch alone, `switched`: a
 // `git branch` that renames or copies (branchMoves), a `git stash branch`, or any other of BRANCH_SET; one that may set
 // git's variables, its home, an editor, a pager or the path, `set`, by an assignment before a program or a word a
-// declaration takes, which may name a program git runs)
+// declaration takes, which may name a program git runs; `setAny`, such a name anywhere, as any command or loop may set
+// it (`read`, `printf -v`, `for`, a wrapper's own option), read so in no repository, its case ignored, as Windows reads
+// a variable's name)
 const DECLARES = /^(?:export|declare|typeset|readonly|local)$/u;
 const VARS_SET = /^(?:GIT_\w*|HOME|XDG_CONFIG_HOME|EDITOR|VISUAL|PAGER|PATH)(?:\+?=|$)/iu;
 function pushStepsOf(cmds) {
   const steps = cmds.map(c => { const p = programOf(c.words), name = p.at >= 0 ? progName(c.words[p.at].lit ?? "") : ""; return { name, at: p.at >= 0 ? p.at : c.words.length, sub: name === "git" ? gitOf(c.words, p.at).sub ?? "" : "", words: c.words }; });
   const has = (s, re) => s.words.some(w => re.test(w.lit ?? ""));
-  const set = steps.some(s => (DECLARES.test(s.name) && s.words.some(w => w.lit === null))
-    || s.words.some((w, i) => { const t = w.lit ?? w.pre; return (i < s.at || DECLARES.test(s.name)) && VARS_SET.test(t) && t !== "GIT_TERMINAL_PROMPT=0"; }));
+  const named = (s, i) => { const t = s.words[i].lit ?? s.words[i].pre; return VARS_SET.test(t) && t !== "GIT_TERMINAL_PROMPT=0"; };
+  const declared = s => DECLARES.test(s.name) && s.words.some(w => w.lit === null);
+  const set = steps.some(s => declared(s) || s.words.some((w, i) => (i < s.at || DECLARES.test(s.name)) && named(s, i)));
+  const setAny = steps.some(s => declared(s) || s.words.some((w, i) => named(s, i)));
   const moved = set || steps.some(s => /^(?:cd|pushd|popd)$/u.test(s.name) || SETTINGS_SET.has(s.sub));
   const switched = steps.some(s => s.sub === "branch" ? s.words.some(w => branchMoves(w.lit ?? "")) : s.sub === "stash" ? has(s, /^branch$/u) : BRANCH_SET.has(s.sub));
-  return { moved, switched, set };
+  return { moved, switched, set, setAny };
 }
 // (what makes a push's target unsure or guarded, said as the refusal says it; null where every target is a branch of
 // another name)

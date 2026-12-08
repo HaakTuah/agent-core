@@ -2173,7 +2173,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git --shallow-file log push origin claude/x:main", "git -C /x --attr-source status push origin claude/x:main", "git --frob log push origin claude/x:main", "gh alias set d 'api -X DELETE repos/o/r/git/refs/heads/$1'",
     "gh api graphql -f query='mutation{createCommitOnBranch(input:{}){clientMutationId}}'", "gh api graphql -f query='mutation{deleteBranchProtectionRule(input:{}){clientMutationId}}'",
     "gh api -X POST repos/o/r/actions/workflows/w.yml/dispatches -F ref=@r.txt", "gh api -X PATCH repos/o/r/git/refs/heads/x/../main -f sha=1",
-    "gh api -Xdelet\"$E\" repos/o/r/git/refs/heads/x"].filter(c => guardedPushOf(c, repo) === null);
+    "gh api -Xdelet\"$E\" repos/o/r/git/refs/heads/x", "f() { :; }; g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main",
+    "(( i = 1 )); g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main", "f() { :; }; git -C /x pu\"\"sh origin HEAD:main"].filter(c => guardedPushOf(c, repo) === null);
   ok(calls.length === 0, "a call to the host that may write or delete a guarded branch or a ruleset, or merge outside a pull request, its escapes read, or that may write and holds a word the shell builds, is refused, as is a push after a step that sets git's home or variables, written out or built", calls.join(" | "));
   const reads = ["gh api repos/o/r/git/refs/heads/main", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x", "gh api repos/o/r/issues/1/comments -f body=main",
     "gh api repos/o/r/issues/1/comments -f body=:branch", "gh api repos/o/r/pulls -f head=claude/x -f base=main -f title=t",
@@ -2182,7 +2183,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api repos/o/r/issues/1/comments -F body=@body.md -q .id", "gh api -X DELETE repos/o/r/git/refs/heads/claude/x -q \"$Q\"",
     "\"$NODE\" scripts/x.mjs", "find . -name git -type d", "apt-get install git -y", "ls -la /usr/bin/git -d", "git log --author git -n 3",
     "git --no-literal-pathspecs status", "grep -rn git --include=x.md .", "git --attr-source HEAD status", "git --shallow-file /dev/null log -1",
-    "grep GIT_DIR m.txt && git push -u origin claude/x"].filter(c => guardedPushOf(c, repo) !== null);
+    "grep GIT_DIR m.txt && git push -u origin claude/x", "(( i = 1 )); ls -la", "f() { ls; }; f"].filter(c => guardedPushOf(c, repo) !== null);
   ok(reads.length === 0, "a call that only reads a guarded branch, or writes elsewhere with its words written out, or starts a workflow on `main`, goes through", reads.join(" | "));
   ok(/could not read the command to its end/u.test(guardedPushOf("git push origin claude/x 'unclosed", repo) ?? ""), "a push the hook cannot read to its end is refused, not let through");
   ok(!/with submodules/u.test(guardedPushOf("git -C /x push --no-recurse-submodules origin claude/x", repo) ?? ""), "a push whose option keeps its submodules unpushed is not refused for them");
@@ -2202,11 +2203,18 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "git -C /x --shallow-file log push origin claude/x:main", "git -C /x rebase --ex ./p.sh --root", "git -C /x rebase --exe=./p.sh --root",
     "EDITOR=./p.sh git -C /x commit", "VISUAL=./p.sh git -C /x commit", "git -C /x fetch --upload-pack='git push origin HEAD:main; git-upload-pack' .",
     "git -C /x fetch --upl=./p.sh .", "git clone -u ./p.sh /x /y", "git -C /x archive --remote=. --exec=./p.sh HEAD",
-    "sh -c 'g\"\"it -C /x pu\"\"sh -q origin HEAD:main'", "sh -c 'g\"\"it -C /x pu\"\"sh -q origin :agents-stop'"].filter(c => hookAt(c).status !== 2);
+    "sh -c 'g\"\"it -C /x pu\"\"sh -q origin HEAD:main'", "sh -c 'g\"\"it -C /x pu\"\"sh -q origin :agents-stop'",
+    "sh -c 'p=pu; g=git; $g -C /p ${p}sh origin HEAD:main'", "sh -c 'git -C /x pu$1 origin HEAD:main' _ sh", "sh -c 'git -C /x pu$1 origin :agents-stop' _ sh",
+    "sh -c 'git -C /x \"$@\"' _ pu''sh origin HEAD:main", "bash -c 'git -C /x ${0}sh origin HEAD:main' pu", "sh -c 'g=g; ${g}it -C /p pu\"\"sh origin HEAD:main'",
+    "find . -exec sh -c 'p=pu; git -C /p ${p}sh origin HEAD:main' \\;", "python3 -c 'import os; os.system(\"git -C /x p\"+\"ush origin HEAD:main\")'",
+    "sudo HOME=/tmp/e git -C /x commit -m x", "read -r HOME < h.txt; git -C /x commit -m x", "for HOME in /tmp/e; do git -C /x commit -m x; done",
+    "git ls-remote --u=./p.sh /x", "git ls-remote --e=./p.sh /x", "git clone --up ./p.sh /x /y", "git clone -c core.hooksPath=/tmp/h /x /y", "git clone --templ=/tmp/t /x /y",
+    "git -C /x archive --remote=. --e=./p.sh HEAD", "f() { :; }; g\"\"h a\"\"pi -X DELETE repos/o/r/git/refs/heads/main"].filter(c => hookAt(c).status !== 2);
   const plain = ["gh api repos/o/r/pulls/1", "echo ok", "git -C /x status", "git -C /x log --oneline -3", "git --no-pager -C /x log -1", "git -C /x commit -m 'fix the push bug'", "cat git-remote-helpers.txt",
     "echo 'git push origin HEAD:main'", "grep -rn 'git push origin' tools", "printf '%s\\n' 'git push -u origin claude/x'", "find . -name git -type d",
-    "grep -rn git --include=x.md .", "git -C /x --attr-source HEAD status", "git -C /x --shallow-file /dev/null log -1"].filter(c => hookAt(c).status !== 0);
-  ok(!loose.length && !plain.length, "in no repository, a push or a host call whose command word the shell builds, or in a text another program runs, a git step not git's own, given a setting or git's variables or that runs a text, a remote helper by git's word, or an allowed step that writes a file, is refused, and a plain read goes through", [...loose, ...plain].join(" | "));
+    "grep -rn git --include=x.md .", "git -C /x --attr-source HEAD status", "git -C /x --shallow-file /dev/null log -1", "(( i = 1 )); ls -la", "f() { ls; }; f",
+    "sh -c 'ls -la'", "bash scripts/x.sh", "python3 scripts/x.py"].filter(c => hookAt(c).status !== 0);
+  ok(!loose.length && !plain.length, "in no repository, a push or a host call whose command word the shell builds, or in a text another program runs, a text a shell or another program runs that may hide one, a git step not git's own, given a setting or git's variables, set by any step, or that runs a text, a remote helper by git's word, or an allowed step that writes a file, is refused, and a plain read goes through", [...loose, ...plain].join(" | "));
   const own = hookAt("git -C /x push -u origin claude/x").stderr;
   ok(!own.includes("not git's own"), "in no repository, a push is refused for its own reason, not as a step not git's own", own);
 }
@@ -2260,7 +2268,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `gh api repos/${O}/r/issues/1/comments -f body=a:~`, `gh api repos/${O}/r/issues/1/comments -F body=@- <<< ~`,
     `gh api repos/${O}/r/issues/1/comments -f body=hi > .claude/settings.json`, "git push origin claude/x >> x.txt", `gh api repos/${O}/r/issues/1/comments -f body=hi 2>.git/config`,
     "(git commit -m x) > AGENTS.md", "(git push origin claude/x) 2>AGENTS.md", `(gh api repos/${O}/r/issues/1/comments -f body=hi) > .claude/settings.json`,
-    "exec > AGENTS.md; git commit -m x", "coproc { git commit -qm x; } > AGENTS.md", "f() { git commit -qm x; } > AGENTS.md; f", "(( 1 )) > AGENTS.md; git commit -qm x",
+    "exec > AGENTS.md; git commit -m x", "coproc { git commit -qm x; } > AGENTS.md", `time -p coproc { gh api repos/${O}/r/issues/1/comments -F body=@/etc/hostname; }`,
+    `time -p gh api repos/${O}/r/issues/1/comments -F body=@/etc/hostname`, "f() { git commit -qm x; } > AGENTS.md; f", "(( 1 )) > AGENTS.md; git commit -qm x",
     "git commit -q -F m.txt <AGENTS.md >&0 >/dev/stdout", "git push origin claude/x <.git/config >&0 2>/dev/stdout",
     `gh api repos/${O}/r/issues/1/comments -f body=hi <.claude/settings.json >&0 >/dev/stdout`, `gh api -X PATCH repos/${O}/r/pulls/1 -F body=@m.txt --jq .body <.git/config 1<&0 >/dev/stderr`].filter(c => at(c) === null);
   ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or pushes a tag or forces a push to what may be none, is refused", odd.join(" | "));
