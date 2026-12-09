@@ -25,8 +25,8 @@ jobs:
     permissions:
       contents: read # the default branch's files, which the steps and the look read
       issues: write # the look's issues and its record, and the labels of the core's list it makes (#1092)
-      pull-requests: read # the pull requests that stand idle, and the late review findings
-      checks: read # the checks failed on the default branch
+      pull-requests: read # the pull requests that stand idle, the late review findings and the wait from ready to merge
+      checks: read # the checks failed on the default branch, and those of a pull request that waited past the mark
       statuses: read # the statuses on the default branch's newest commit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

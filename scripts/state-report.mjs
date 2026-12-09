@@ -5,7 +5,7 @@
 // due (pruning.mjs, beside this file; #303), which rules each role cited in
 // the month before (cited.mjs, beside this file), what the look keeps open past a week, and the step that files a check
 // for each rule the reviews found twice or each finding a reviewer named a missing check on one (#1120) and the step that adds the rounds of review the pull requests took (#477), both
-// read by review-record.mjs, the step that adds the merge line's measure (merge-line.mjs, beside this file; #702), and in the core the step that writes the evidence page again (evidence.mjs, beside this file; #1114). In a project it ends with its counts for the core,
+// read by review-record.mjs, the step that adds the merge line's measure (merge-line.mjs, beside this file; #702), beside it the wait from ready to merge (merge-wait.mjs, beside this file; #2217), which GitHub's job reads, and in the core the step that writes the evidence page again (evidence.mjs, beside this file; #1114). In a project it ends with its counts for the core,
 // counts and conclusions only: the commit its copy holds and how far behind the core's main that is, the steps of a
 // release not done, and of the pull requests merged the month before, how many were the core's upkeep (core-cost.mjs,
 // beside this file, sorts them). In the core it says that a session adds the projects' part, which --projects prints:
@@ -126,7 +126,7 @@ function totalRead(now, previous) {
 // null where they were not counted; `outcomes`: the lines outcomes-read.mjs gives for the month before, which the report
 // leads with (#302), null where they were not read; `pruning` (the core): the lines pruning.mjs gives for `month`;
 // `read` (the core): the total read in KB, null where it could not be read.
-export function body({ core, month, measures, shape: shaped = null, wait = null, previous, overdue, counts = null, holders = core ? heldNow() : null, cited = null, outcomes = null, pruning = core ? pruningSaid({ month }) : null, read = core ? totalNow() : null, scripts }) {
+export function body({ core, month, measures, shape: shaped = null, wait = null, ready = null, previous, overdue, counts = null, holders = core ? heldNow() : null, cited = null, outcomes = null, pruning = core ? pruningSaid({ month }) : null, read = core ? totalNow() : null, scripts }) {
   const lines = [
     `The state of ${core ? "the core" : "this project"} for ${month}, as the scheduled look reads it on its first run of the month (\`${scripts}/state-report.mjs\`). It reports and asks nothing: whatever is due already has its task. A session that reads it files as a task anything it shows that has none, and closes it.`,
     "",
@@ -160,8 +160,7 @@ export function body({ core, month, measures, shape: shaped = null, wait = null,
     `- Not read by GitHub's job. The session that takes this report runs \`node ${scripts}/review-record.mjs --since ${before(month)}-01\` and, for each rule it lists under "Found twice", each finding it lists under "Named a missing check on a rule that stands" (#1120) and each it lists as named "by a posted review, so filed as an idea" that no open issue takes, files an issue as \`${scripts.replace(/scripts$/u, "tasks")}/reviews.md\`, point 8, says.`,
     "", "**The rounds of review**",
     `- Not read by GitHub's job. The same session adds, as a note, the last two lines that run printed under "Rounds of review": the median over the last 30 merged pull requests beside the last report's, and the five that took the most rounds.`,
-    "", "**The merge line**",
-    `- Not read by GitHub's job, whose token may not read the runs. The same session adds, as a note, the line \`node ${scripts}/merge-line.mjs --repo <this repository> --measure\` prints, the pushes whose checks ran for each merged pull request and the minutes from its turn to its merge, beside the last report's (#702).`);
+    ...mergeLine(scripts, ready));
   if (counts) lines.push("", `**${COUNTS}**`,
     `- copy: ${counts.pin ?? "not read"}${counts.behind === null ? "" : `, ${counts.behind} commits behind the core's main`}.`,
     `- steps not done: ${counts.steps ?? "not read"}.`,
@@ -197,6 +196,14 @@ export function heldHere(manifest) {
     const nothing = readNothing(process.cwd(), manifest ?? "", readHere).filter(n => !n.partial).map(n => n.script);
     return { own: holderCounts(ownHolders(process.cwd())), there: heldThere(ROOT, nothing, leftOut(manifest ?? "")) };
   } catch { return null; }
+}
+
+// The merge line's section: the measure a session adds by hand, then the wait from ready to merge where the look read it.
+function mergeLine(scripts, ready) {
+  const out = ["", "**The merge line**",
+    `- Not read by GitHub's job, whose token may not read the runs. The same session adds, as a note, the line \`node ${scripts}/merge-line.mjs --repo <this repository> --measure\` prints, the pushes whose checks ran for each merged pull request and the minutes from its turn to its merge, beside the last report's (#702).`];
+  if (ready) out.push(ready);
+  return out;
 }
 
 // What a push waits on and the minutes GitHub bills a pull request (wait.mjs), from a state report's measures, above its
