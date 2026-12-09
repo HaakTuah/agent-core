@@ -1,4 +1,4 @@
-// The description check ("Each PR has the headings" in roles/shared/work-flow.md), for every project that takes the core, on every
+// The description check ("Each PR has the headings" in tasks/reviews.md), for every project that takes the core, on every
 // PR that is not a draft: it fails a description without a heading for each part the project names, by default "What
 // the owner can try" and "Readings taken". A part is there when a line of the description is a heading (one to six #)
 // that starts with its words, whatever the case, with no letter or digit right after them and whatever marks before
@@ -34,7 +34,7 @@
 // a queue planned from an outline, as outline.mjs reads it (pr-outline.mjs; #325; #1867, point 1).
 // It asks in the same way, of a pull request opened since the copy on its base held COST_SINCE, the line the cost script
 // prints (session-cost.mjs, beside this file), or in its place the mark NO_COST, so that a line left out by the rule can
-// be told from one forgotten ("An exemption leaves a mark" in roles/shared/work-flow.md; #302). And where the part
+// be told from one forgotten ("An exemption leaves a mark" in tasks/reviews.md; #302). And where the part
 // "What holds it" is asked and holds more than "None" and lines "Reads from:", of a pull request opened since the copy
 // on its base held
 // NUMBER_SINCE, a line under it that names a rule's number in its form ("Number: findings; outcome: robust";
