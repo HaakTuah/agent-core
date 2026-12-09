@@ -3246,13 +3246,17 @@ function madeAll(root, input) {
 // project's repository, commits: each folder a command names to it, and each the script itself adds as it runs, kept
 // among the hooks' private marks (marks), so that the commits made there are read before each later command as the
 // project's own are, in the hook's own setting whatever the command set up for the script; the newest 16 that are still
-// a work tree's top. A command that names the script with a folder that is not a whole path to a work tree's top is
-// refused.
-const CLONES = "core-trial-clones", CLONES_KEPT = 16, TRIAL_COMMIT = /(?:^|[\s;&|(`'"])(?:[^\s;&|()<>"'`]*\/)?node(?:js)?(?:\s+-\S+)*\s+["']?[^\s"']*trial-commit\.mjs(?=["'\s]|$)/gu;
+// a work tree's top. A command that names the script and runs node, or sets where the script's process keeps or reads
+// its marks and terms, is let through only in the one plain form the brief prints, alone in its command save a `cd`
+// before it.
+const CLONES = "core-trial-clones", CLONES_KEPT = 16;
+const PLAIN_RUN = /^\s*(?:cd\s+[^\s;&|()<>"'`$\\]+\s*&&\s*)?(?:\/[^\s;&|()<>"'`$\\]*\/)?node(?:js)?\s+(?:[^\s;&|()<>"'`$\\]*\/)?trial-commit\.mjs\s+([^\s;&|()<>"'`$\\]+)\s+(?:'[^']*'|"[^"$`\\]*")\s*$/u;
+const NODE_WORD = /(?:^|[\s;&|(`'"=])(?:[^\s;&|()<>"'`]*\/)?node(?:js)?(?=[\s"'`;&|)]|$)/u;
+const SETS_PLACES = /\b(?:TMPDIR|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|HOME|env|unset|export)\b/u;
 function clonesOf(input) {
   const named = trialFolders(input?.tool_input?.command);
   if (named !== null) return keptClones(named);
-  say(2, "Not run: the command runs the core's trial-commit.mjs in a form the commit hook does not read, or with a folder that is not the whole path of a work tree's top, written out, so the commit hook could not keep it to read what is committed there (floor rules 1 and 11). Mend: name the clone's folder by its whole path, as the trial's brief prints it (node <the core>/scripts/trial-commit.mjs <the clone's whole path> \"<the message>\").");
+  say(2, "Not run: the command names the core's trial-commit.mjs and runs node, or sets a folder of the environment, in a form other than the one the trial's brief prints, or with a folder that is not the whole path of a work tree's top, so the commit hook could not keep the clone to read what is committed there (floor rules 1 and 11). Mend: run the script alone in its command, as the brief prints it (node <the core>/scripts/trial-commit.mjs <the clone's whole path> \"<the message>\"), the message holding no $, ` or \\; or name the script in a command of its own that runs no node.");
   return [];
 }
 /** The trial's clones kept, `added` (whole paths) among them: read through recordOf, as the hook reads each mark, and
@@ -3265,27 +3269,16 @@ export function keptClones(added = []) {
   if (all.join("\n") !== kept.join("\n")) record(dir, CLONES, all.join("\n"));
   return all;
 }
-// The folders a command names to trial-commit.mjs, run by node: the word after each, a whole path to a work tree's top,
-// its links followed; none where the command runs it not; null where a folder so named is not one, or where the
-// command runs node and names the script in a form the pattern does not take.
+// The folder a command names to trial-commit.mjs: in the plain form alone, a whole path to a work tree's top, its links
+// followed; none where the command names the script but runs no node and sets no folder of the environment (a grep, a
+// `git add`); null for any other command that names it, since what it runs, and where the script keeps its clone,
+// cannot be told from its text.
 function trialFolders(command) {
   if (typeof command !== "string" || !command.includes("trial-commit.mjs")) return [];
-  const folders = [];
-  let seen = false;
-  for (const m of command.matchAll(TRIAL_COMMIT)) {
-    seen = true;
-    const rest = command.slice(m.index + m[0].length);
-    // (the brief's own words, `<n>` for the folder, as a message may quote them: no folder, nothing run)
-    if (/^["']?\s+<[^<>\s]+>/u.test(rest)) continue;
-    const word = /^["']?\s+(["']?)([^\s"'`$;&|()<>]+)\1(?=\s|$)/u.exec(rest);
-    if (!word || !path.isAbsolute(word[2]) || !workTop(word[2])) return null;
-    folders.push(real(word[2]));
-  }
-  // (a command that names the script and runs node in a form the pattern does not take, a flag with a value or an
-  // import say, is refused too, since its folder cannot be told)
-  return seen || !NODE_WORD.test(command) ? folders : null;
+  const plain = PLAIN_RUN.exec(command);
+  if (plain) return path.isAbsolute(plain[1]) && workTop(plain[1]) ? [real(plain[1])] : null;
+  return NODE_WORD.test(command) || SETS_PLACES.test(command) ? null : [];
 }
-const NODE_WORD = /(?:^|[\s;&|(`'"=])(?:[^\s;&|()<>"'`]*\/)?node(?:js)?(?=[\s"'`;&|)]|$)/u;
 // Whether a folder is the top of a work tree, its links followed.
 const workTop = dir => { const at = git(dir, ["rev-parse", "--show-toplevel"]); return at.status === 0 && real(at.stdout.trim()) === real(dir); };
 // The tips of the remote's branches the commits made are read against: as first looked at, kept in a mark; taken

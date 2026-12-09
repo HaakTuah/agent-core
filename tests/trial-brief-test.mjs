@@ -132,13 +132,17 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   const late = git(n, "rev-parse", "HEAD").stdout.trim(), next = hook("ls", session);
   ok(next.status === 2 && next.stderr.includes(late.slice(0, 12)) && /late\.txt:1 holds a GitHub token/.test(next.stderr), "a commit in a kept clone, made by a route the hook does not follow, is named before the next command runs", next.stderr);
   const loose = hook(`node ${ROOT}/scripts/trial-commit.mjs scratch/example-owner--game-one "x"`, session);
-  ok(loose.status === 2 && /not the whole path of a work tree's top/.test(loose.stderr) && / Mend: name the clone.s folder by its whole path/.test(loose.stderr), "a run of trial-commit.mjs the hook reads as naming its clone by no whole path is refused", loose.stderr);
+  ok(loose.status === 2 && /not the whole path of a work tree's top/.test(loose.stderr) && / Mend: run the script alone in its command, as the brief prints it/.test(loose.stderr), "a run of trial-commit.mjs the hook reads as naming its clone by no whole path is refused", loose.stderr);
   const script = `${ROOT}/scripts/trial-commit.mjs`;
-  for (const form of [`/usr/bin/env node -r ./x.cjs ${script} ${n} "x"`, `node -e "import('${script}')" ${n} "x"`, `nodejs ${script} ${tmp}/no-such-folder "x"`]) {
+  for (const form of [`/usr/bin/env node -r ./x.cjs ${script} ${n} "x"`, `node -e "import('${script}')" ${n} "x"`, `nodejs ${script} ${tmp}/no-such-folder "x"`,
+    `node ${script} <n> "x"`, `node ${script} </dev/null ${n} "x"`, `TMPDIR=${tmp} node ${script} ${n} "x"`, `XDG_CONFIG_HOME=${tmp} node ${script} ${n} "x"`,
+    `ls && node ${script} ${n} "x"`, `node ${script} ${n} "$(echo x)"`, `echo 'node <scratch>/core/scripts/trial-commit.mjs <n> "x"'`]) {
     const r = hook(form, session);
-    ok(r.status === 2 && /in a form the commit hook does not read, or with a folder/.test(r.stderr), `\`${form.replace(tmp, "<tmp>").replace(ROOT, "<core>")}\` is refused: a run of the script the hook cannot take a whole folder from`, r.stderr);
+    ok(r.status === 2 && /in a form other than the one the trial's brief prints/.test(r.stderr), `\`${form.replaceAll(tmp, "<tmp>").replaceAll(ROOT, "<core>")}\` is refused: only the brief's plain form, alone in its command, runs the script`, r.stderr);
   }
-  for (const form of ["git add scripts/trial-commit.mjs", `echo 'node <scratch>/core/scripts/trial-commit.mjs <n> "x"'`, `cat ${script}`]) {
+  const plain = hook(`/usr/bin/node ${script} ${n} 'a message'`, session);
+  ok(plain.status !== 2, "the plain form with node by its whole path and a message in single quotes is let through", plain.stderr);
+  for (const form of ["git add scripts/trial-commit.mjs", `grep -n trial-commit.mjs scripts/trial-brief.mjs`, `cat ${script}`]) {
     const r = hook(form, session);
     ok(r.status !== 2 || !/trial-commit\.mjs in a form/.test(r.stderr), `\`${form.replace(ROOT, "<core>")}\` names the script but runs it not, and is not refused for it`, r.stderr);
   }
