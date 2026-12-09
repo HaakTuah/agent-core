@@ -163,6 +163,30 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   }
 }
 
+// the folder named in another form than the one git gives its top: through a link, and on Windows by its short name,
+// which a temporary folder's path there often holds; the same folders refused as when named outright (#2394)
+{
+  const at = clone(), before = head(at), link = path.join(tmp, "linked-clone"), subLink = path.join(tmp, "linked-sub");
+  fs.mkdirSync(path.join(at, "sub"));
+  fs.writeFileSync(path.join(at, "sub", "x.txt"), "x\n");
+  fs.symlinkSync(at, link, "junction");
+  fs.symlinkSync(path.join(at, "sub"), subLink, "junction");
+  const linkSub = commitIn(subLink, "x");
+  ok(linkSub.status !== 0 && head(at) === before && /no work tree's top/.test(linkSub.stderr), "a link to a folder inside a work tree is refused, as the folder is", linkSub.stderr);
+  const linked = commitIn(link, "Through a link");
+  ok(linked.status === 0 && head(at) !== before && git(at, "log", "-1", "--format=%s").stdout.trim() === "Through a link", "the top of a work tree named through a link is committed", linked.stderr);
+  const long = fs.realpathSync.native(at);
+  const short = process.platform === "win32" ? spawnSync("cmd.exe", ["/d", "/c", `for %I in ("${long}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).stdout?.trim() : "";
+  if (!short || short.toLowerCase() === long.toLowerCase()) console.log(`not run: a clone named by its short name: ${process.platform === "win32" ? "the system gave its folder none" : "only Windows has them"}`);
+  else {
+    fs.writeFileSync(path.join(at, "sub", "y.txt"), "y\n");
+    const was = head(at), shortSub = commitIn(path.join(short, "sub"), "x");
+    ok(shortSub.status !== 0 && head(at) === was && /no work tree's top/.test(shortSub.stderr), "a folder inside a work tree named by its short name is refused", shortSub.stderr);
+    const byShort = commitIn(short, "By its short name");
+    ok(byShort.status === 0 && head(at) !== was && git(at, "log", "-1", "--format=%s").stdout.trim() === "By its short name", "the top of a work tree named by its short name is committed", `${short} ${byShort.stderr}`);
+  }
+}
+
 // git's variables that point it elsewhere are left out, so the commit read is the one made, in the folder named
 {
   const at = clone(), other = clone(), before = head(at), otherBefore = head(other);

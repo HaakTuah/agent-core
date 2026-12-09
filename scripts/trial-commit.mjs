@@ -44,7 +44,9 @@ function who(dir) {
     return found ? ["-c", `${key}=${found.stdout.trim()}`] : [];
   })];
 }
-const real = dir => { try { return fs.realpathSync(dir); } catch { return null; } };
+// (each folder in the one form the system gives, its links followed and, on Windows, a short name such as RUNNER~1 made
+// long, so that the folder named and the work tree's top git gives are compared alike; #2394)
+const real = dir => { try { return fs.realpathSync.native(dir); } catch { return null; } };
 const USAGE = 'node scripts/trial-commit.mjs <the clone\'s folder> "<the message>"';
 
 const failed = line => ({ code: 1, out: "", err: line });

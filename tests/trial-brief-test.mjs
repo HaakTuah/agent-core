@@ -109,7 +109,10 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   git(n, "fetch", "-q", "origin");
   git(n, "switch", "-q", "-c", "core-trial");
   // (the brief's names filled in: the clone, the scratch folder, the project, and the core at the commit tried, this one)
-  const filled = span => span.replaceAll("<scratch>/core", ROOT).replaceAll("<n>", n).replaceAll("<scratch>", scratch).replaceAll("<owner>/<name>", OWN[0]).replaceAll("<name>", "game-one");
+  // (each path as the disk holds it, links followed and a short name of Windows's made long, with forward slashes, which
+  // bash keeps as they stand where it drops a backslash; #2394)
+  const shell = p => fs.realpathSync.native(p).replaceAll("\\", "/");
+  const filled = span => span.replaceAll("<scratch>/core", shell(ROOT)).replaceAll("<n>", shell(n)).replaceAll("<scratch>", shell(scratch)).replaceAll("<owner>/<name>", OWN[0]).replaceAll("<name>", "game-one");
   const spans = s => [...step(s).matchAll(/`([^`]+)`/g)].map(m => m[1]).filter(c => /(?:^|&& )git (?:-C \S+ )?(?:commit|push)\b|trial-commit\.mjs/.test(c));
   const writes = [4, 6, 7].map(s => [s, spans(s)]);
   ok(writes.every(([, c]) => c.length > 0), "steps 4 and 7 each commit, and step 6 pushes, in a command the brief prints", JSON.stringify(writes));
@@ -129,7 +132,7 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   // hook's own setting, as the session's own repository's are)
   const list = path.join(env.TMPDIR, `core-hooks-${process.getuid?.() ?? "user"}`, "core-trial-clones");
   const kept = fs.readFileSync(list, "utf8");
-  ok(kept.split("\n").includes(n), "a command that runs trial-commit.mjs leaves its clone kept for the hook to read", kept);
+  ok(kept.split("\n").includes(fs.realpathSync.native(n)), "a command that runs trial-commit.mjs leaves its clone kept for the hook to read", kept);
   fs.writeFileSync(path.join(n, "late.txt"), `${["gh", "p_", "Z9y8X7w6V5u4T3s2R1q0".repeat(2)].join("")}\n`);
   git(n, "add", "-A");
   git(n, "commit", "-q", "-m", "made by another route");
@@ -154,11 +157,11 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   fs.writeFileSync(list, "");
   fs.symlinkSync(n, path.join(tmp, "linked"));
   const linked = hook(`node ${script} ${path.join(tmp, "linked")} "x"`, session);
-  ok(fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync(n)), "a clone named by a path through a link is kept as the disk holds it", `${linked.status} ${linked.stderr}`);
+  ok(fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync.native(n)), "a clone named by a path through a link is kept as the disk holds it", `${linked.status} ${linked.stderr}`);
   // (the script keeps its own clone as it runs, whatever form the command that started it took)
   fs.writeFileSync(list, "");
   const self = spawnSync(process.execPath, [path.join(ROOT, "scripts", "trial-commit.mjs"), n, "x"], { cwd: tmp, encoding: "utf8", env });
-  ok(self.status !== 0 && /late\.txt:1 holds a GitHub token/.test(self.stderr) && fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync(n)), "a run of trial-commit.mjs keeps its own clone for the hook, with no command for the hook to read, before it reads what is committed there", `${self.status} ${self.stderr}`);
+  ok(self.status !== 0 && /late\.txt:1 holds a GitHub token/.test(self.stderr) && fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync.native(n)), "a run of trial-commit.mjs keeps its own clone for the hook, with no command for the hook to read, before it reads what is committed there", `${self.status} ${self.stderr}`);
 }
 
 // the host's answers on the core's runs, as stand-ins: the commit's push checks and the tests' runs on it, main's tip
