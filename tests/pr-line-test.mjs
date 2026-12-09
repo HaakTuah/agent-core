@@ -1,5 +1,5 @@
 // Checks that a pull request naming its line's issue closes it or names a part of it (scripts/pr-line.mjs;
-// tasks/planning.md, "A pull request that builds its line's issue whole closes it"; #2375); run by the core's tests
+// tasks/planning.md, "A pull request that completes its line's issue closes it"; #2375); run by the core's tests
 // workflow (.github/workflows/tests.yml).
 //
 //   node tests/pr-line-test.mjs
@@ -35,6 +35,10 @@ ok(passes("Fixes #6. It lands after #5, which waits on it."), "a line's issue na
 ok(passes("Part of #6; #5's builder reads it next."), "and beside the one it names a part of");
 const bug = run("Fixes #12, a bug found while building #5.");
 ok(bug.mends.length === 0 && bug.notes.some(n => n.includes("#12") && n.includes("#5")), "one that closes an issue no line names builds no line: a line's issue it names is read as named in passing, and said");
+ok(fails("Builds #5. Fixes #12, a bug found on the way.") && fails("Builds #5, the milestone's last line. Fixes #8."), "one that opens with its line's issue is asked of it, whatever else it closes: a bug found on the way, a milestone it ends");
+ok(run("Builds #5. Fixes #12.").notes.length === 0, "and it is never said to build no line");
+ok(fails("Step 3 of 3 of #5.") && fails("step 2 of 2 of #5") && passes("Step 3 of 3 of #5. Fixes #5."), "the last step completes its line's issue, so it closes it: \"Step k of k\" is no part");
+ok(run("Step 3 of 3 of #5.").mends[0]?.includes("last step"), "and the mend says the last step writes \"Fixes\"");
 ok(passes("Queues #13 and takes out #5's closed line.", ["QUEUE.md"]) && run("Takes out #5.", ["QUEUE.md"]).notes.length === 1, "one that changes the progress file alone builds no line, and says so");
 ok(fails("Builds #5, and takes out its line.", ["QUEUE.md", "scripts/x.mjs"]), "one that changes it and more is asked");
 ok(fails("Builds #5.", null) && fails("Builds #5.", []), "where the changed paths cannot be read, or none, it is asked");

@@ -1,10 +1,10 @@
-// What a pull request says of its line's issue (tasks/planning.md, "A pull request that builds its line's issue whole
+// What a pull request says of its line's issue (tasks/planning.md, "A pull request that completes its line's issue
 // closes it"; #2375): of one whose description names an issue that a line of the *progress file* on its base names first
 // (queue.mjs's linesOf: a row's first cell, an item's text before what it waits on), that it closes one such issue with
-// GitHub's closing words ("Fixes #n"), or names a part of one ("Part of #n", "Step k of #n", "Step k of m of #n"). It
-// asks nothing of one that changes the progress file alone (a queue's own pull request, which names the issues it queues
-// or takes out), nor of one that closes an issue no line names (a bug's fix outside the queue), whose lines' issues it
-// reads as named in passing, and says so. It reads the words, never whether the pull request built the whole: that stays
+// GitHub's closing words ("Fixes #n"), or names an earlier part of one ("Part of #n", "Step k of #n", "Step k of m of
+// #n", never "Step m of m"). It asks nothing of one that changes the progress file alone (a queue's own pull request,
+// which names the issues it queues or takes out), nor of one whose first issue named is one it closes and no line names
+// (a bug's fix outside the queue), whose lines' issues it reads as named in passing, and says so. It reads the words, never whether the pull request built the whole: that stays
 // with the reviews. pr-description.mjs, beside this file, says what the check asks as a whole, runs this one and exports
 // what it holds; its test, tests/pr-line-test.mjs. Node's own modules and git.
 import { closes, takesIt } from "./done-when.mjs";
@@ -15,21 +15,24 @@ import { own } from "./own-mend.mjs";
 
 // The issues a description names, never one another repository's name leads (`owner/name#n`) nor an entity (`&#12;`).
 const named = body => [...new Set([...String(body ?? "").matchAll(/(?<![\w/&])#(\d{1,9})(?!\d)/gu)].map(m => Number(m[1])))];
-// The issues it names a part of, each form with single blanks, as the mend writes them.
-const parts = body => new Set([...String(body ?? "").matchAll(/\b(?:part|step \d{1,4}(?: of \d{1,4})?) of #(\d{1,9})(?!\d)/giu)].map(m => Number(m[1])));
+// The issues it names a part of, each form with single blanks, as the mend writes them; never the last step ("Step 3 of
+// 3 of #n"), which completes its issue.
+const parts = body => new Set([...String(body ?? "").matchAll(/\b(?:part|step (\d{1,4})(?: of (\d{1,4}))?) of #(\d{1,9})(?!\d)/giu)]
+  .filter(m => m[2] === undefined || Number(m[1]) !== Number(m[2])).map(m => Number(m[3])));
 const shown = list => list.map(n => `#${n}`).join(", ");
 
 // { mends, notes }: `before`, the progress file's text on the base; `file`, its path; `changed`, the paths the pull
 // request changes, null where they could not be read.
 export function lineMends({ body, before, changed, file, at = "" }) {
   if (changed?.length && changed.every(f => f === file)) return { mends: [], notes: [`it changes ${file} alone, so it builds no line and is not asked to close one`] };
-  const lines = new Set(linesOf(before).flatMap(l => l.issues)), theirs = named(body).filter(n => lines.has(n));
+  const all = named(body), lines = new Set(linesOf(before).flatMap(l => l.issues)), theirs = all.filter(n => lines.has(n));
   if (!theirs.length) return { mends: [], notes: [] };
   const closed = closes(body).map(i => Number(i.slice(1))), part = parts(body);
   if (theirs.some(n => closed.includes(n) || part.has(n))) return { mends: [], notes: [] };
-  if (closed.length) return { mends: [], notes: [`it closes ${shown(closed)}, which no line of ${file} names, so it builds no line, and ${shown(theirs)} it names in passing`] };
+  // (only where the first issue it names is one it closes and no line names, a bug's fix outside the queue)
+  if (!lines.has(all[0]) && closed.includes(all[0])) return { mends: [], notes: [`it opens by closing #${all[0]}, which no line of ${file} names, so it is read as building no line, and ${shown(theirs)} as named in passing`] };
   const n = theirs[0];
-  return { mends: [own`the description names ${shown(theirs)}, the issue of a line of ${file}, with neither GitHub's closing words nor "Part of". Mend: where the pull request builds the whole of its line's issue, write "Fixes #${n}", so that the issue closes when it merges; where it builds a part, write "Part of #${n}" (or "Step k of #${n}"), and the issue stays open (${at}tasks/planning.md)`], notes: [] };
+  return { mends: [own`the description names ${shown(theirs)}, the issue of a line of ${file}, with neither GitHub's closing words nor "Part of". Mend: where the pull request completes its line's issue, building the whole or its last step, write "Fixes #${n}", so that the issue closes when it merges; where it builds an earlier part, write "Part of #${n}" (or "Step k of #${n}"), and the issue stays open (${at}tasks/planning.md)`], notes: [] };
 }
 
 // What the description check does of it (pr-description.mjs runs it): `asked`, its day come and the base's copy holding
