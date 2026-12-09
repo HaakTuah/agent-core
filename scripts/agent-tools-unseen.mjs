@@ -87,10 +87,42 @@ const leadsTo = (root, rev, l) => {
 // "#[[file:a path]]" from the root, with a line range after it or without. Read from every file a tool takes its
 // instructions from, a code span's text and a word's trailing mark too, since reading more only holds more.
 const importsOf = (at, text) => [
-  ...[...text.matchAll(/(?:^|\s)@([^\s@]+)/gu)].flatMap(([, n]) => [n, n.replace(/[.,;:!?)\]}"'`>]+$/u, "")]).map(n => [at, n]),
-  ...[...text.matchAll(/@\[[^\]\n]*\]\(([^)\s]+)\)/gu)].map(([, n]) => [at, n]),
-  ...[...text.matchAll(/#\[\[file:([^\]\n]+)\]\]/gu)].flatMap(([, n]) => [n.trim(), n.split(":")[0].trim()]).map(n => [".", n]),
+  ...[...text.matchAll(/(?:^|\s)@([^\s@]+)/gu)].flatMap(([, n]) => [n, bare(n)]).map(n => [at, n]),
+  ...bracketed(text, "@[", (from, end, path) => {
+    const stop = text[end + 1] === "(" ? path(end + 2) : -1;
+    return stop > end + 2 && text[stop] === ")" ? [text.slice(end + 2, stop), stop + 1] : null;
+  }).map(n => [at, n]),
+  ...bracketed(text, "#[[file:", (from, end) => (end > from && text[end + 1] === "]" ? [text.slice(from, end), end + 2] : null))
+    .flatMap(n => [n.trim(), n.split(":")[0].trim()]).map(n => [".", n]),
 ];
+// The name `n` without the marks a sentence puts after a word.
+const TRAILING = new Set(".,;:!?)]}\"'`>");
+function bare(n) {
+  let end = n.length;
+  while (end > 0 && TRAILING.has(n[end - 1])) end--;
+  return n.slice(0, end);
+}
+// A function that gives the first place at or after `from` where `stops` holds, for a `from` that never goes back, so
+// each part of `text` is read once however many starts share it (tests/backtracking-test.mjs).
+function scanner(text, stops) {
+  let last = -1;
+  return from => {
+    if (from > last) for (last = from; last < text.length && !stops(text[last]); last++);
+    return last;
+  };
+}
+// Each name `after` reads in `text` where `open` starts a label that a "]" ends on its line: `after(from, end, path)` is
+// given where the label starts and ends, and a scanner() to a ")" or a space, and gives the name and where the next
+// `open` may start, or null. One pass: a label's end and a path's are each found once for every start before them.
+function bracketed(text, open, after) {
+  const label = scanner(text, c => c === "]" || c === "\n"), path = scanner(text, c => c === ")" || /\s/u.test(c)), names = [];
+  for (let at = text.indexOf(open); at !== -1; ) {
+    const from = at + open.length, end = label(from), found = text[end] === "]" ? after(from, end, path) : null;
+    if (found) names.push(found[0]);
+    at = text.indexOf(open, found ? found[1] : at + 1);
+  }
+  return names;
+}
 // What each file of `files` imports (importsOf()), and what those import in turn, each as the files of the commit it
 // leads to (leadsTo()).
 function imported(root, rev, l, files, to) {
