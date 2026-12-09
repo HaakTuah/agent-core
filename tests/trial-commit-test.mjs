@@ -78,6 +78,13 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   fs.writeFileSync(path.join(bare, "b.txt"), "b\n");
   const none = commitIn(bare, "x", { HOME: nowhere, XDG_CONFIG_HOME: nowhere });
   ok(none.status !== 0 && head(bare) === before && mended(none.stderr.trim().split("\n").at(-1)), "with no user.name or user.email set anywhere git reads them, nothing is committed under a name guessed from the machine, and the failure says the mend", `${none.status} ${none.stderr}`);
+  // (an identity set only in a file the user's settings include is not followed, and the mend says where it must stand)
+  const included = path.join(tmp, "included"), inner = path.join(included, "identity");
+  fs.mkdirSync(path.join(included, "git"), { recursive: true });
+  fs.writeFileSync(inner, "[user]\n\tname = example-builder\n\temail = builder@example.com\n");
+  fs.writeFileSync(path.join(included, "git", "config"), `[include]\n\tpath = ${inner}\n`);
+  const via = commitIn(bare, "x", { HOME: nowhere, XDG_CONFIG_HOME: included });
+  ok(via.status !== 0 && head(bare) === before && /in the clone's own settings, or in your git settings file itself, not in a file it includes/.test(via.stderr), "an identity set only in a file the user's settings include is not read, and the mend says to set it in the file itself or the clone's own", `${via.status} ${via.stderr}`);
 }
 
 // a secret in a line it adds: the commit undone, the work left staged, the file and line named, never the key

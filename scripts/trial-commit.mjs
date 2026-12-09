@@ -30,7 +30,8 @@ const OWN = ["--no-optional-locks", "-c", "core.quotePath=false", "-c", "commit.
 const gitIn = (dir, input, ...args) => gitSync([...OWN, ...args], { cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, input: input ?? "", env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
 const git = (dir, ...args) => gitIn(dir, undefined, ...args);
 // (git's settings of who commits, for the commit: each of user.name and user.email the clone does not set, from the
-// last of the user's settings files git reads by default that sets it; and no identity guessed where none is set)
+// last of the user's settings files git reads by default that sets it, read as written, no file it includes followed, so
+// the script reads no file but those; and no identity guessed where none is set)
 function who(dir) {
   const home = process.env.HOME || os.homedir();
   const files = [path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git", "config"), path.join(home, ".gitconfig")].filter(f => fs.existsSync(f));
@@ -80,7 +81,7 @@ export function trialCommit(args) {
   if (git(dir, "add", "-A").status !== 0) return failed(own`FAIL: git could not stage the work in ${args[0]}. Mend: read git status there, mend what it names, then run it again`);
   // (with nothing to commit, the commits already made are read all the same, so that it says none passes that would not)
   const none = git(dir, "diff", "--cached", "--quiet").status === 0;
-  if (!none && git(dir, ...who(dir), "commit", "-q", "--no-verify", "-m", args[1]).status !== 0) return failed(own`FAIL: git could not commit in ${args[0]}, so nothing is committed. Mend: read git status there, mend what it names (where it is who commits, set user.name and user.email in your git settings or the clone's own), then run it again`);
+  if (!none && git(dir, ...who(dir), "commit", "-q", "--no-verify", "-m", args[1]).status !== 0) return failed(own`FAIL: git could not commit in ${args[0]}, so nothing is committed. Mend: read git status there, mend what it names (where it is who commits, set user.name and user.email in the clone's own settings, or in your git settings file itself, not in a file it includes), then run it again`);
   const sha = git(dir, "rev-parse", "HEAD").stdout.trim().slice(0, 12), faults = faultsIn(dir, terms);
   if (!faults.length) return { code: 0, out: none ? `Nothing to commit in ${args[0]}: its work tree holds no change.` : `Committed ${sha} in ${args[0]}: ${args[1]}`, err: "" };
   return failed([...faults.map(f => `FAIL: ${f} (floor rules 1 and 11)`), undoneSay(dir, args[0], none, sha)].join("\n"));
