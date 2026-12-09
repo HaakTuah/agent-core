@@ -5,9 +5,9 @@
 //   a tool reads its files in each folder from the one it works in up to the root, and through such a link it works
 //   among files this check never reads. One that leads to a file or folder the commit holds is read where that stands.
 // - an attribute .gitattributes gives a file that makes what a checkout writes differ from what git holds (a filter, Git
-//   LFS's among them, or a working-tree encoding), on every file this check read (readProject() keeps each), so nothing
-//   it reads differs from what a tool reads, wherever the file stands, and on each file a tool reads besides, itself or
-//   through a link.
+//   LFS's among them, a working-tree encoding or an ident), on every file this check read (readProject() keeps each), so
+//   nothing it reads differs from what a tool reads, wherever the file stands, and on each file a tool takes its
+//   instructions from besides, by its name, through a link or as an import of another.
 // Each fails where the pull request adds or changes it and is noted where the base held it the same way, as the links'
 // problems are (agent-tools-project.mjs).
 import path from "node:path";
@@ -58,29 +58,49 @@ export function linksOut(root, rev) {
   }).map(at => [own`${show(at)} is a link that leads where this commit holds no file or folder of the project's own (out of the checkout, a whole path, past another link, into a submodule, or to what an install or a build fills, as node_modules), so an agent tool that works through it reads files this check never reads. Mend: point it at a file or folder the project commits, with no link or submodule on the way, or replace it with what it leads to, committed in the project, in this pull request`, `${at}\0${l.ids.get(at)}`]);
 }
 // The names of the files an agent tool takes its instructions from in any folder, folded, beside those whereToolsRead()
-// names: floor rule 3's, as tool-hooks.mjs's protectedPath() reads them, and Claude Code's CLAUDE.local.md.
+// names: floor rule 3's, as tool-hooks.mjs's protectedPath() reads them, and Claude Code's CLAUDE.local.md. Each tool
+// names its own, so no reading of a commit can find them without the tools' names; what such a file imports by its own
+// text is read from it (imported()).
 const ENTRY_NAMES = new Set(["agents.md", "agents.override.md", "claude.md", "claude.local.md", "gemini.md", "review.md"]);
 const toolReads = at => whereToolsRead(at) || ENTRY_NAMES.has(fold(path.posix.basename(at)));
-// The attributes that make what a checkout writes differ from what git holds, beyond line ends.
-const CHANGERS = ["filter", "working-tree-encoding"];
-// Each link of the listing `l` of the commit `rev` that stands where no tool reads its files, with each file of the
-// commit it leads to, as Linux or Windows reads its text, followed through further links, each way held as linksOut()
-// reads it. A link to a folder needs nothing more: each file below it keeps its name, and a link below it is read as
-// itself.
-function linkedFiles(root, rev, l) {
-  const to = new Map(l.links.map(at => {
+// The attributes that make what a checkout writes differ from what git holds, beyond line ends: all git's others that
+// act on a checkout (gitattributes(5), "Effects", "Checking-out and checking-in").
+const CHANGERS = ["filter", "working-tree-encoding", "ident"];
+// The files of the listing `l` of the commit `rev` that the path `at`, of a file or a link, leads to, as Linux or Windows
+// reads a link's text, followed through further links, each way held as linksOut() reads it; a folder leads to none,
+// each file below it keeping its name and a link below it read as itself.
+const leadsTo = (root, rev, l) => {
+  const ends = (at, seen) => {
+    if (l.blobs.has(at)) return [at];
+    if (!l.linked.has(at) || seen.has(at)) return [];
+    seen.add(at);
     const text = textAt(root, rev, at) ?? null;
-    return [at, [...new Set([false, true].map(win => namedWay(at, text, win)).filter(way => heldWay(l, way)).map(way => way.to))]];
-  }));
-  const ends = (at, seen) => (seen.has(at) ? [] : (seen.add(at), to.get(at).flatMap(t => (l.linked.has(t) ? ends(t, seen) : l.blobs.has(t) ? [t] : []))));
-  return l.links.filter(at => !whereToolsRead(at)).map(at => [at, ends(at, new Set())]);
+    return [...new Set([false, true].map(win => namedWay(at, text, win)).filter(way => heldWay(l, way)).map(way => way.to))].flatMap(to => ends(to, seen));
+  };
+  return at => ends(at, new Set());
+};
+// What each file of `files` imports by its own text, as Claude Code and Gemini CLI read an "@" and a path from the
+// file's folder, and what those import in turn, each as the files of the commit it leads to (leadsTo()). Read from
+// every file a tool takes its instructions from, a code span's text and a word's trailing mark too, since reading more
+// only holds more.
+function imported(root, rev, l, files, to) {
+  const held = new Set(files), work = [...files];
+  while (work.length) {
+    const at = work.pop();
+    for (const [, name] of (textAt(root, rev, at) ?? "").matchAll(/(?:^|\s)@([^\s@]+)/gu))
+      for (const way of [name, name.replace(/[.,;:!?)\]}"'`>]+$/u, "")].flatMap(n => [namedWay(at, n), namedWay(at, n, true)]))
+        for (const f of way ? to(way.to) : []) if (!held.has(f)) { held.add(f); work.push(f); }
+  }
+  return held;
 }
-// Each file of the commit `rev` that this check read (`readFrom`) or a tool reads, itself or through a link that stands
-// where it reads, to which its .gitattributes give such an attribute, as [its problem, the file, its object and the
-// attribute], read by git's own reader from the commit's attributes; one problem where git cannot read them.
+// Each file of the commit `rev` that this check read (`readFrom`) or a tool reads (by its name, through a link that
+// stands where it reads, or as an import of one it reads) to which its .gitattributes give such an attribute, as [its
+// problem, the file, its object and the attribute], read by git's own reader from the commit's attributes; one problem
+// where git cannot read them.
 export function attributesChanging(root, rev, readFrom = new Set()) {
-  const l = listing(root, rev), read = at => readFrom.has(at) || toolReads(at);
-  const files = [...new Set([...[...l.blobs].filter(read), ...linkedFiles(root, rev, l).filter(([at]) => read(at)).flatMap(([, ends]) => ends)])].sort();
+  const l = listing(root, rev), to = leadsTo(root, rev, l);
+  const tools = [...l.blobs, ...l.links].filter(toolReads).flatMap(to);
+  const files = [...new Set([...[...l.blobs].filter(at => readFrom.has(at)), ...imported(root, rev, l, tools, to)])].sort();
   if (!files.length) return [];
   let out;
   try { out = gitExec(["--no-replace-objects", "check-attr", `--source=${rev}`, "-z", "--stdin", ...CHANGERS], { cwd: root, encoding: "utf8", input: `${files.join("\0")}\0`, stdio: ["pipe", "pipe", "ignore"], maxBuffer: LISTING_MAX }); } catch {

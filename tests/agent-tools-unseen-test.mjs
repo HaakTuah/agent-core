@@ -39,7 +39,8 @@ const { passes, fails } = asserting(ok);
   // read as the one it carries)
   const moving = project({ ...listing() });
   const moved = run(prWith(moving, { "core-manifest.md": carried("lib"), ".gitmodules": modules(["lib", ADDRESS]) }, ["lib"]));
-  ok(moved.status === 0 && moved.out.includes(UNREAD), "a library added where the base carried the core from none is said not read, never failed", moved.out);
+  ok(moved.status === 0 && moved.out.includes(UNREAD) && moved.out.includes("taken on this pull request's own word") && !moved.out.includes(ADDRESS), "a library added where the base carried the core from none is said not read, taken on the pull request's word, never failed, its address not printed", moved.out);
+  ok(!kept.out.includes("own word"), "while one the base carried is not said to be taken on the pull request's word", kept.out);
   // (in the core's own repository, which carries no core, a manifest naming a library leaves nothing out)
   const own = carrying({ "scripts/core-path.mjs": "// the core's own\n" });
   fails(run(prWith(own, { "README.md": "a change of its own\n" }), "--core"), "in the core's own repository the library a manifest names is a submodule as any other", "lib is a submodule, whose files this check reads none of");
@@ -85,7 +86,13 @@ if (LINKS) {
     for (const [links, where] of [[{ "web/AGENTS.md": link("../docs/notes.md") }, "in a folder"], [{ "CLAUDE.md": link("docs/notes.md") }, "at the root"], [{ "web/AGENTS.md": link("../docs/way.md"), "docs/way.md": link("notes.md") }, "past a second link"]])
       fails(run(pr(notes(), { ...links, ".gitattributes": "docs/*.md filter=lfs\n" })), `a filter on the file a tool reads through a link ${where} fails`, `"docs/notes.md", ${SAYS} filter (lfs)`);
     passes(run(pr(notes(), { "web": link("docs/sub"), ".gitattributes": "docs/**/*.md filter=lfs\n" })), "a filter on a file only a folder link leads to, under a name no tool reads, passes");
+    fails(run(pr(notes(), { "web/CLAUDE.md": "# web\n@rules.md\n", "web/rules.md": "See @../docs/way.md.\n", "docs/way.md": link("notes.md"), ".gitattributes": "docs/*.md filter=lfs\n" })), "and so does one an import of an import leads to, past a link", `"docs/notes.md", ${SAYS} filter (lfs)`);
   }
+  // (a file a tool takes its instructions from as an import of one it reads, "@" and its path from that file's folder,
+  // is held as the file it reads; an "@" that names no file of the commit, or one no instruction file imports, is not)
+  fails(run(pr(project({ ...listing(), "docs/rules.md": "# rules\n" }), { "CLAUDE.md": "# project\n@docs/rules.md\n", ".gitattributes": "docs/*.md filter=lfs\n" })), "a filter on a file an instruction file imports fails", `"docs/rules.md", ${SAYS} filter (lfs)`);
+  passes(run(pr(project({ ...listing(), "docs/rules.md": "# rules\n" }), { "CLAUDE.md": "# project, by someone@example.invalid, @missing.md\n", "docs/other.md": "@rules.md\n", ".gitattributes": "docs/*.md filter=lfs\n" })), "and one no instruction file imports passes");
+  fails(run(pr(project({ ...listing(), ...agent }), { ".gitattributes": ".claude/agents/*.md ident\n" })), "an ident on a file a tool reads fails too", `".claude/agents/review.md", ${SAYS} ident (set)`);
   const held = project({ ...listing(), ...agent, ".gitattributes": ".claude/agents/*.md filter=lfs\n" });
   const heldRun = run(pr(held, { "README.md": "a change of its own\n" }));
   ok(heldRun.status === 0 && heldRun.out.includes(SAYS), "one the base held, on the same file as it stood, is noted, not failed", heldRun.out);

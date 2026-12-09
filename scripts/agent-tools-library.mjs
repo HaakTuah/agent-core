@@ -26,7 +26,8 @@ export function addressOf(root, rev, at) {
   try { out = gitExec(["--no-replace-objects", "config", "--no-includes", "--blob", `${rev}:.gitmodules`, "-z", "--get-regexp", "^submodule\\."], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; }
   const vars = new Map();
   for (const entry of out.split("\0").filter(Boolean)) {
-    const cut = entry.indexOf("\n"), key = entry.slice(0, cut), value = entry.slice(cut + 1), dot = key.lastIndexOf(".");
+    // (a key with no value git prints alone, with no newline)
+    const cut = entry.includes("\n") ? entry.indexOf("\n") : entry.length, key = entry.slice(0, cut), value = entry.slice(cut + 1), dot = key.lastIndexOf(".");
     const name = key.slice("submodule.".length, dot);
     if (!vars.has(name)) vars.set(name, {});
     vars.get(name)[key.slice(dot + 1)] = value;
@@ -45,5 +46,6 @@ export function carriedLibrary(root, rev, base = null) {
   return was === at && listing(root, base).gitlinks.has(at) && addressOf(root, base, at) === addressOf(root, rev, at) ? at : null;
 }
 // The note that the library carrying the core is not read, where the commit `rev` holds one (carriedLibrary()), as a list
-// of none or one.
-export const libraryUnread = (root, rev, base = null) => [carriedLibrary(root, rev, base)].filter(Boolean).map(at => `${at} is the submodule that carries the core, as the manifest names it, and this check reads none of what it holds beside the core's hooks' scripts: core.yml holds the core it carries to the library's own pin, and the library's own repository checks the rest`);
+// of none or one; where the base carried the core from no library, the note says the path and address are the pull
+// request's own word, for the review of the manifest's change to weigh.
+export const libraryUnread = (root, rev, base = null) => [carriedLibrary(root, rev, base)].filter(Boolean).map(at => `${at} is the submodule that carries the core, as the manifest names it, and this check reads none of what it holds beside the core's hooks' scripts: core.yml holds the core it carries to the library's own pin, and the library's own repository checks the rest${base && namedLibrary(root, base) === null ? `; the base carried the core from no library, so its path and address are taken on this pull request's own word, for its review to weigh` : ""}`);
