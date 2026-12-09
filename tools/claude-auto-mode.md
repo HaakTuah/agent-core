@@ -63,28 +63,33 @@ allowed. Reason: on 20 and 21 November 2026 auto mode refused the run of a pinne
 staged case and the deletion of a scratch branch, each then waiting on the owner. Held by nothing a check reads, since
 the entries stand in the owner's settings, outside every repository.
 
-**The repository's settings allow the routine host calls** (#2259). By default the classifier judges each step as
-"Auto mode may refuse" says. The one condition that changes it: where the tool loads them, a call that matches an entry
-under `permissions.allow` in the project's `.claude/settings.json`, which the kit writes with the project's *owner's
-account*, runs without the classifier; one that matches an entry under `deny` is blocked in every mode, wherever the
-session runs (the tool's documentation, "Configure permissions" and "Configure auto mode", read on 8 December 2026). A
-session whose log says it dropped the allow entries, its folder not trusted, has none of them. The entries allow two
-kinds of host call, in a repository of the owner's account: turning on auto-merge, and posting a comment, a review that
-only comments or a reply to a review's comment. The `deny` entries block a command written as a push to `main`, its
-deletion by a push or a host call, or a push on `agents-stop` or gh step that names it, a second line beside the host's
-protection, which alone holds `main`. Since every entry matches the command's words
-alone, which can carry more than its kind, the hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in
-every mode, a step an allow entry matches that is not its kind's plain form, each refusal saying why and its mend;
-what it reads to tell so, `SECURITY.md`, rule 5, lists. The trigger is
-a session's call; the actor is the tool, which reads the settings, and no session adds or widens an entry (floor rule
-3). It does not mean that a session reads an entry as leave beyond its kind: it writes each call as
-`tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells none
-from an outsider's (floor rule 4); nor that a commit, a push, an edit of a text or anything that deletes on the host
-is allowed so, each judged as the rules before say; nor that what guards a merge changes: the host's protection of
-`main` still guards every merge; nor that a session makes a folder trusted to load them, which is the owner's choice.
-Reason: on the night of 7 December 2026 auto mode held three routine steps for the owner, and each line stood still
-until the owner came back, while a cloud session reads no user settings, where the owner's own `autoMode` entries
-stand. Held by `tests/init-test.mjs`, which reads that every allow entry is a call to the owner's account's
+**The repository's settings allow the routine host calls** (#2259). By default the classifier judges each step as "Auto
+mode may refuse" says. The one condition that changes it: where the tool loads them, a call that matches an entry under
+`permissions.allow` in the project's `.claude/settings.json`, which the kit writes with the project's *owner's account*,
+runs without the classifier; one that matches an entry under `deny` is blocked in every mode, wherever the session runs
+(the tool's documentation, "Configure permissions" and "Configure auto mode", read on 8 December 2026). The tool loads
+the allow entries only in a folder the owner has trusted through its trust dialog, which only a session in a terminal
+shows: a cloud session, and any other the SDK or `claude -p` starts, never trusts its folder, so there the allow entries
+are not used and the classifier judges every call, while the `deny` entries and the hooks hold in every session (the
+same documentation, "Project allow rules and workspace trust", read on 9 December 2026). The entries allow two kinds of
+host call, in a repository of the owner's account: turning on auto-merge, and posting a comment, a review that only
+comments or a reply to a review's comment. The `deny` entries block a command written as a push to `main`, its deletion
+by a push or a host call, or a push on `agents-stop` or gh step that names it, a second line beside the host's
+protection, which alone holds `main`. Since every entry matches the command's words alone, which can carry more than its
+kind, the hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a step an allow entry matches
+that is not its kind's plain form, each refusal saying why and its mend; what it reads to tell so, `SECURITY.md`, rule
+5, lists. The trigger is a session's call; the actor is the tool, which reads the settings, and no session adds or
+widens an entry (floor rule 3). It does not mean that a session reads an entry as leave beyond its kind: it writes each
+call as `tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells
+none from an outsider's (floor rule 4); nor that a commit, a push, an edit of a text or anything that deletes on the
+host is allowed so, each judged as the rules before say; nor that what guards a merge changes: the host's protection of
+`main` still guards every merge; nor that a session makes a folder trusted to load them, which is the owner's choice;
+nor that a call the classifier refuses is tried again or reached another way because an entry matches it: it takes the
+route "Auto mode may refuse" sets. Reason: on the night of 7 December 2026 auto mode held three routine steps for the
+owner, and each line stood still until the owner came back, while a cloud session reads no user settings, where the
+owner's own `autoMode` entries stand; on 8 December 2026 a cloud session's comment post that matched an entry was judged
+by the classifier, as its record shows, and later a cloud session's turning on of auto-merge that matched one was
+refused (#2373). Held by `tests/init-test.mjs`, which reads that every allow entry is a call to the owner's account's
 repositories that neither commits, pushes, edits, merges nor deletes, and that the deny entries stand, and by
 `tests/tool-hooks-test.mjs`, which reads that the hook lets each allowed kind through in its plain form and refuses it
 in any other.
