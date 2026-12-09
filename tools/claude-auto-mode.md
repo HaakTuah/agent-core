@@ -91,10 +91,11 @@ another way because an entry matches it: the session gives the refusal word for 
 which neither makes the call nor hands it on but takes it to the owner, or else names the step to the owner on its pull
 request's `Waits on:` line, and goes on with the rest of its task. Reason: on the night of 7 December 2026 auto mode
 held three routine steps for the owner, and each line stood still until the owner came back, while a cloud session reads
-no user settings, where the owner's own `autoMode` entries stand. Held by `tests/init-test.mjs`, which reads that every
-allow entry is a call to the owner's account's repositories that neither commits, pushes, edits, merges nor deletes, and
-that the deny entries stand, and by `tests/tool-hooks-test.mjs`, which reads that the hook lets each allowed kind
-through in its plain form and refuses it in any other.
+no user settings, where the owner's own `autoMode` entries stand. Held, in part, by `tests/init-test.mjs`, which reads
+that every allow entry is a call to the owner's account's repositories that neither commits, pushes, edits, merges nor
+deletes, and that the deny entries stand, and by `tests/tool-hooks-test.mjs`, which reads that the hook lets each
+allowed kind through in its plain form and refuses it in any other; where the tool loads the allow entries, and the
+route a refused call takes, by nothing yet.
 
 **A yes the adviser carries meets the tool's limits** (#2242). By default a session takes a yes the adviser carries as
 the adviser's rule on the yeses it carries says (`roles/adviser.md`). The one condition that changes it: in Claude Code
