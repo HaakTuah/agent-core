@@ -166,8 +166,9 @@ export function body(s, mark) {
 }
 
 // The scheduled look's reader (look.mjs, DUE): its issue, its body null where no bug that counts stands past the mark,
-// so the look closes it, and `unread` where the bugs, the open pull requests or, with none past the mark, an opener's
-// right could not be read, so it stands as it is. The fixes in flight are read from the open pull requests the look lists (`pulls`); `issues`, the look's reach,
+// so the look closes it, and `unread` where the bugs or the open pull requests could not be read, so it stands as it
+// is; an opener whose right was not read keeps no issue open, as none of theirs is counted, and is said in the body and
+// the state report's line. The fixes in flight are read from the open pull requests the look lists (`pulls`); `issues`, the look's reach,
 // and `owner`, its owner's account, as bugsOf takes them.
 export function dueIssue({ repo, manifest, pulls, owner = "", issues = true }, root = process.cwd(), read = r => bugsOf(r, root, { issues, owner }), now = Date.now()) {
   if (!readable(repo, root, issues)) return null;
@@ -177,7 +178,7 @@ export function dueIssue({ repo, manifest, pulls, owner = "", issues = true }, r
   try { bugs = read(repo); } catch (e) { return { title: TITLE, body: null, unread: `the open bugs could not be read: ${String(e?.message ?? e).slice(0, 200)}` }; }
   const s = sorted(bugs, inFlight(pulls), mark, now);
   if (s.past.length) return { title: TITLE, owner: false, body: body(s, mark) };
-  return s.unread ? { title: TITLE, body: null, unread: unreadOf(s.unread) } : { title: TITLE, body: null };
+  return { title: TITLE, body: null };
 }
 
 function main(argv) {

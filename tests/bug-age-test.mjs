@@ -14,6 +14,7 @@ import { BUG_HEADING, bugsOf, dueIssue, fileBugs, inFlight, issueBugs, line, LIS
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { BUG_AGE } from "../scripts/shape-config.mjs";
 import { DUE } from "../scripts/look.mjs";
+import { writersAmong } from "../scripts/review-writers.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -86,6 +87,13 @@ const crowd = [
 ];
 const crowdBugs = issueBugs("org/n", "", route => (route.startsWith("repos/org/n/issues") ? JSON.stringify(crowd) : JSON.stringify(rights[route.split("/")[4]] ?? right("x", "read"))));
 ok(same(crowdBugs.map(b => b.key), ["#80"]) && crowdBugs.unread === 0, "outsiders' older bugs, however many, take none of the OPENERS places, so a writer's newer bug still counts", JSON.stringify(crowdBugs));
+const among = (logins, most, answers) => writersAmong(logins, login => { if (!(login in answers)) throw new Error("HTTP 404"); return answers[login]; }, most);
+const fewer = among(["ally", "reader"], 10, { ally: right("ally", "write"), reader: right("reader", "read") });
+ok(same([...fewer.writers], ["ally"]) && fewer.unread === 0, "writersAmong: fewer logins than its most, each read, a reader's answer not counted", JSON.stringify([...fewer.writers]));
+const none = among(["ally", "keeper"], 0, { ally: right("ally", "write"), keeper: right("keeper", "maintain") });
+ok(none.writers.size === 0 && none.unread === 2, "writersAmong: a most of 0 reads no right, and counts each login as not read");
+const thrown = among(["gone", "ally", "lost"], 2, { ally: right("ally", "write") });
+ok(same([...thrown.writers], ["ally"]) && thrown.unread === 2, "writersAmong: a read that fails counts once, as does a login past its most", String(thrown.unread));
 
 // A fix in flight: an open pull request of the repository's own, into its default branch, closing it; a fork's, one
 // into another branch and one with no base hide none.
@@ -169,7 +177,7 @@ ok(fixing.body === null && !fixing.unread, "where the fix is in flight, the look
 ok(dueIssue({ repo: "o/n", manifest, pulls: [] }, project(30), read(old), NOW).body === null, "under the project's own mark, the look closes its issue");
 ok(dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), read([{ ...old[0], state: "needs-owner" }]), NOW).body === null, "a bug past the mark whose state waits keeps no issue open");
 const unreadNone = dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), read(Object.assign([], { unread: 2 })), NOW);
-ok(unreadNone.body === null && /rights of 2 of the repository's other openers were not read/u.test(unreadNone.unread), "where no bug that counts stands past the mark but an opener's right was not read, the issue stands as it is", JSON.stringify(unreadNone));
+ok(unreadNone.body === null && !unreadNone.unread, "where no bug that counts stands past the mark, the look closes its issue though an opener's right was not read, so no stale list stands", JSON.stringify(unreadNone));
 const unreadPast = dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), read(Object.assign([...old], { unread: 1 })), NOW);
 ok(/#5: 20 days/u.test(unreadPast.body) && /\n\nNot counted: the rights of 1 of the repository's other openers were not read/u.test(unreadPast.body), "past the mark, the issue lists its bugs and says how many openers' rights were not read", JSON.stringify(unreadPast));
 const refused = dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), () => { throw new Error("HTTP 403"); }, NOW);
