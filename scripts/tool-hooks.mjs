@@ -2678,19 +2678,20 @@ const say = (code, text) => { if (text) { said = true; (code ? process.stderr : 
 const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
 const runGit = (root, args, max, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
 // (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
-// repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs and settings)
+// repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs and
+// settings)
 const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "ls-files", "show"]);
 const git = (root, args, max = 64 * 1024 * 1024, input) => GIT_READS.has(args.find(a => !a.startsWith("-"))) || !heldOff(root).length
   ? runGit(root, args, max, input) : { status: 1, stdout: "", stderr: "", error: new Error("git not run") };
 // The settings git may take from a repository's own files, and from the caller's environment, here and in every script
 // that runs git (scripts/revision.mjs's ALLOWED, which takes this list): none names a program for git to run. A key is
 // matched as git prints it, its section and name in lower case. Those a project's checkout commonly holds are here
-// (git's own, a host's checkout, an editor's, a hooks manager's, large-file storage's); the fsmonitor and hooks settings
-// are allowed since the settings git is given on its command line stand over them, and an include is allowed since the
-// settings it brings in are read and held to the same list, where it holds whatever branch is out or remote is set
-// (plain, or on the repository's folder), so what was read is what git reads later in the same folder; the garbage
-// collector's are named one by one, since one of them (its hook for recent objects) runs a command. Anything else is
-// refused.
+// (git's own, a host's checkout, an editor's, a hooks manager's, large-file storage's); the fsmonitor and hooks
+// settings are allowed since the settings git is given on its command line stand over them, and an include is allowed
+// since the settings it brings in are read and held to the same list, where it holds whatever branch is out or remote
+// is set (plain, or on the repository's folder), so what was read is what git reads later in the same folder; the
+// garbage collector's are named one by one, since one of them (its hook for recent objects) runs a command. Anything
+// else is refused.
 export const KEPT_KEYS = [
   /^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|checkstat|trustctime|longpaths|untrackedcache|splitindex|commitgraph|multipackindex|preloadindex|abbrev|compression|loosecompression|bigfilethreshold|sparsecheckout|sparsecheckoutcone|sharedrepository|warnambiguousrefs|worktree|excludesfile|attributesfile|fsmonitor|hookspath)$/,
   /^extensions\.[a-z]+$/,
@@ -2706,10 +2707,10 @@ export const KEPT_KEYS = [
   /^lfs\.(repositoryformatversion|url)$/, /^lfs\..+\.(access|locksverify)$/,
   /^include\.path$/, /^includeif\.gitdir(\/i)?:.+\.path$/,
 ];
-// The keys of a folder's repository's own settings (its own files and those they include) outside KEPT_KEYS, read once a
-// folder by a listing that runs nothing; one named "a listing git could not give" where the listing failed, since then
-// none is known. An include of any kind is kept: the listing reads the file it brings in as git does now, each key held
-// to the same list.
+// The keys of a folder's repository's own settings (its own files and those they include) outside KEPT_KEYS, read once
+// a folder by a listing that runs nothing; one named "a listing git could not give" where the listing failed, since
+// then none is known. An include of any kind is kept: the listing reads the file it brings in as git does now, each key
+// held to the same list.
 const HELD_KEYS = new Map(), INCLUDE = /^include(?:if\..+)?\.path$/u;
 function heldOff(root) {
   const at = path.resolve(root ?? ".");
@@ -3897,9 +3898,9 @@ function pushOf(root, command, at, made) {
 }
 
 // A commit whose additions cannot be read: asked once where the commit is all the command does and it runs nothing as
-// the repository is set up (commitRuns: a hook, a filter, an editor...), since the next command reads it as made, before
-// anything could send it; refused every time otherwise, since whatever else runs could send it unread, a push the
-// command's text does not show among them.
+// the repository is set up (commitRuns: a hook, a filter, an editor...), since the next command reads it as made,
+// before anything could send it; refused every time otherwise, since whatever else runs could send it unread, a push
+// the command's text does not show among them.
 function unreadDiff(root, input, command, made) {
   const said = joined(command), alone = !moreThanCommit(command) && !pushesAll(partsRead(said, said !== command));
   const runs = alone ? madeRunsAll(root, made, command) : [];
