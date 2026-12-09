@@ -11,6 +11,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 import { cancel, coreOwn, facts, follows, main, override } from "../scripts/merge-line.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -88,6 +89,14 @@ f = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: "not 
 ok(f.newest.state === null && /read them before a merge/.test(follows(f)), "checks that cannot be read are said so, and read before a merge", follows(f));
 f = facts({ repo: "o/n", gh: host({ rules: [], newest: runsOf(["failure"]) }) });
 ok(f.users === "merges" && f.newest.state === "failed" && /published on a merge alone/.test(follows(f)) && /no pull request but its fix merges/.test(follows(f)) && /auto-merge off on every other open pull request/.test(follows(f)), "where users get each merge, a failed check on the newest commit stops every merge but the fix all the same", follows(f));
+// In the core its release workflow's runs are no check of the commit, so a cut refused never reads as a red main; in a
+// project its own release workflow is one of its checks (#2355).
+const cutRefused = { total_count: 2, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: "completed", conclusion: "success" }, { name: "release", path: ".github/workflows/release.yml", status: "completed", conclusion: "failure" }] };
+const asCore = gh => route => gh(route.replace(`repos/${CORE}`, "repos/o/n"));
+const inCore = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused })) });
+const inProject = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused }) });
+ok(inCore.newest.state === "passed" && inProject.newest.state === "failed" && /release: failure/.test(inProject.said.at(-1)),
+  "a release run refused on the core's main is no failed check there, where a project's own one is", `${inCore.said.at(-1)} | ${inProject.said.at(-1)}`);
 // The core's own row, read from its AGENTS.md where no manifest stands.
 const root = scratchDir("merge-line-core-");
 fs.mkdirSync(path.join(root, "scripts"));

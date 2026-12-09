@@ -4,23 +4,27 @@ Read in the core by whoever builds a release, its trial or a check of either, or
 report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `trial-*`, `daily-try*`, `toolchain.mjs`,
 `state-report.mjs`, `core-cost.mjs`, `evidence.mjs`, `staged-rates.mjs` and `EVIDENCE.md`.
 
-- **A release is cut on the owner's word:** another owner's project takes the core only from a release (`README.md`,
-  "How a project takes the core", point 1), so one is cut on criteria the owner set: the owner's standing
-  word is that the core may be handed on for each batch whose trial is due ("One batch, then one
-  release") and has passed (#2355). The owner tags nothing by hand: the `release` workflow
-  (`.github/workflows/release.yml`) starts by itself when the trial's record changes on `main`, and cuts it only where
-  every check on the commit it stands on has passed and, once the staged cases hold a release ("Staged cases hold what
-  no check reads"), no case failed in its last run: the tag `release-N` on that commit, never moved or deleted
-  afterwards; where one does not hold, it cuts nothing and says the mend in its run. While the owner's stop switch, the
-  branch `agents-stop`, stands on the core's repository, it cuts nothing; the owner can turn it off, or start it, on its
-  page under Actions. No session starts it or holds a cut by its own choice.
-  Reason: a cut that waited once its criteria held held back every fix in the batch and added no check (#2242). Held by
-  `tests/release-test.mjs`. `node scripts/release.mjs` says what the next one would carry. **A release is cut from the commit its trial tried** (#1413, point 3). By default the `release`
+- **A release is cut on the owner's word** (#2355). By default a release of the core is cut by the `release` workflow
+  (`.github/workflows/release.yml`) by itself, on criteria the owner set, since another owner's project takes the core
+  only from a release (`README.md`, "How a project takes the core", point 1): the owner's standing word is that the core
+  may be handed on for each batch whose trial is due ("One batch, then one release") and has passed. The owner tags
+  nothing by hand. It cuts only where every check on the commit it stands on has passed and, once the staged cases hold
+  a release ("Staged cases hold what no check reads"), no case failed in its last run: the tag `release-N` on that
+  commit, never moved or deleted afterwards; where one does not hold, it cuts nothing and says the mend in its run. The
+  one condition that changes it: while the owner's stop switch, the branch `agents-stop`, stands on the core's
+  repository, it cuts nothing, its run passing and saying so; the owner can also turn the workflow off, or start it,
+  on its page under Actions. The trigger is the trial's record changing on `main`, or the workflow's daily run where
+  that record names a commit no release stands on yet, a cut held once, which it tries again. It does not mean that a
+  session starts it, runs again a run of it that tried a cut or holds a cut by its own choice, nor that a cut the
+  record's merge started is a check of the commit it runs on: in the core such runs are set aside where `main`'s checks are read (`scripts/merge-line.mjs`,
+  `scripts/look-checks.mjs`), its own run saying the mend and its daily run trying again. Reason: a cut that waited
+  once its criteria held held back every fix in the batch and added no check (#2242). Held by `tests/release-test.mjs`,
+  `tests/merge-line-test.mjs` and `tests/look-test.mjs`. `node scripts/release.mjs` says what the next one would carry. **A release is cut from the commit its trial tried** (#1413, point 3). By default the `release`
   workflow tags the commit of `main` that the trial's record on `main`'s newest commit names, where every check on it
   passed, its tests in full and the Windows upgrade test among them, not `main`'s newest commit, so pull requests keep
   merging while a trial runs. The one condition that changes it: the commit named is not of `main`, or does not follow
   the newest release; then the workflow cuts nothing and says the mend, a trial on a newer commit. The trigger is the
-  trial's record merging on `main`, or the owner's start by hand. A fix the trial finds moves the trial to a newer commit, whose
+  trial's record merging on `main`, the daily run where a cut was held, or the owner's start by hand. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
   commit tried, or that a release is cut on a merge alone or from a commit whose push's checks failed (floor rule 12).
   Reason: while the cut had to be on `main`'s newest commit, merging stopped for the length of a trial, or the trial ran
@@ -42,7 +46,9 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   it records the counts alone (`node scripts/release.mjs --trial`) in a pull request of its own. Another owner's project
   has its own code run only where no sign-in or key of the owner's is held (floor rule 18). The one condition that
   changes it: no such project allows a trial; the record says so, and so does the release. It does not mean that
-  another owner's project is written to, that a project's private code leaves it, or that a project is named anywhere. Reason: #1079 passed every check
+  another owner's project is written to, that a project's private code leaves it, or that a project is named anywhere.
+  Its builder records the trial as passed only once each step the release's issue adds is done, so the record's review
+  holds them, the cut following its merge (#2355). Reason: #1079 passed every check
   of the core and failed only on a real project, and the sync's proof was first met on one after the cut (#1261). Held
   by `scripts/release.mjs` with `scripts/release-trial.mjs`, which say the trial has not run, and cut nothing, where its
   record does not stand for the commit, cut nothing where a check passed before, or ran not before, and failed after, or

@@ -5,6 +5,8 @@
 //   node tests/look-test.mjs
 import { BOT, checksOf, noticesOf, stillFinding, DUE, dueNow, idleBody, inboxFile, LABELS, lastRun, mine, OWNERS, plan, relabelled, reopening, slug, staleFinding, lateFinding, LATE_PAGES, LATE_PULLS, text, TITLES, updating, FAILED, redBody } from "../scripts/look.mjs";
 import * as facade from "../scripts/look.mjs";
+import { cutsOf } from "../scripts/look-checks.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 import { parse } from "../scripts/choices-records.mjs";
 import { signKey, tripped, trippedBody } from "../scripts/choices-look.mjs";
 import os from "node:os";
@@ -85,6 +87,14 @@ ok(red.includes("`suites (windows-latest, core)`: failure (https://github.com/o/
   "a check failed on the default branch's newest commit is listed, its address only where it is GitHub's own; one passed, cancelled or still running is not");
 ok(redBody([job("a", "success"), job("b", "skipped"), job("c", "cancelled")], "main") === null && redBody([], "main") === null && plan(null, { state: "open" }) === "close" && FAILED.includes("startup_failure"),
   "where none failed there is nothing, and the issue the look keeps closes");
+// in the core, a job of a run of its release workflow that a push started, a cut, is left out; elsewhere none is read (#2355)
+const cutJob = job("release", "failure", { html_url: "https://github.com/o/r/actions/runs/77/job/9" });
+const asked = [];
+const cuts = cutsOf(CORE, SHA, route => { asked.push(route); return JSON.stringify({ workflow_runs: [{ id: 77 }, { id: "x" }] }); });
+ok(redBody([cutJob, job("tests", "success")], "main", cuts) === null && redBody([cutJob, job("tests", "failure")], "main", cuts).includes("`tests`: failure") && !redBody([cutJob, job("tests", "failure")], "main", cuts).includes("`release`")
+  && JSON.stringify(cuts) === "[77]" && asked.length === 1 && asked[0] === `repos/${CORE}/actions/workflows/release.yml/runs?head_sha=${SHA}&event=push&per_page=100`
+  && cutsOf("o/n", SHA, () => { throw new Error("not asked"); }).length === 0 && cutsOf(CORE, SHA, () => { throw new Error("HTTP 403"); }).length === 0 && redBody([cutJob], "main", []).includes("`release`: failure"),
+  "a cut refused on the core's main is no red check there, its runs read only in the core; where they cannot be read, each counts as any check");
 ok(!redBody([job("x`\n@team", "failure")], "ma`in").includes("\n@team") && redBody([job("x`y", "failure")], "main").includes("`x'y`"),
   "a check's name and the branch are written as data: no line break or backtick of theirs reaches the issue");
 

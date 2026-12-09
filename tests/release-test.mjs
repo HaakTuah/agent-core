@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { OWN, STOP, costed, fullRun, held, inTheCore, next, older, stopSwitch, told, tried } from "../scripts/release.mjs";
+import { OWN, STOP, costed, decide, fullRun, held, inTheCore, next, older, stopSwitch, told, tried } from "../scripts/release.mjs";
 import { TRIAL, trialRecord } from "../scripts/release-trial.mjs";
 import { CASES, RECORD, TOOL } from "../scripts/staged.mjs";
 import { STEPS } from "../scripts/steps.mjs";
@@ -147,7 +147,7 @@ ok(costed(`- **${STEPS[0].lead}.** Done when one.`).endsWith(`\n  Cost: ${STEPS[
 // the workflow's wiring: a release stands on the commit its trial tried, as the record on main names it (#1413, point 3)
 const release = parseYaml(fs.readFileSync(fileURLToPath(new URL("../.github/workflows/release.yml", import.meta.url)), "utf8"));
 const atRun = release.jobs.main.steps.find(s => s.id === "at")?.run ?? "", AT = "${{ needs.main.outputs.at }}", cut = release.jobs.release.steps.at(-1).run ?? "";
-ok(release.jobs.main.outputs?.at === "${{ steps.at.outputs.at }}" && /reports\/release-trial\.json\?ref=\$GITHUB_SHA" \| jq -r '\.commit \/\/ empty'/.test(atRun) && /\[\[ "\$at" =~ \^\[0-9a-f\]\{40\}\$ \]\] \|\| \{ echo "::error::[^"]*Mend: /.test(atRun) && /^ *at="\$GITHUB_SHA"$/m.test(atRun)
+ok(release.jobs.main.outputs?.at === "${{ steps.at.outputs.at }}" && /reports\/release-trial\.json\?ref=\$GITHUB_SHA" \| jq -r '\.commit \/\/ empty'/.test(atRun) && /\[\[ "\$at" =~ \^\[0-9a-f\]\{40\}\$ \]\] \|\| \{ echo "::error::[^"]*Mend: /.test(atRun) && /^ *at="\$GITHUB_SHA" cut=true$/m.test(atRun)
   && release.jobs.release.steps.at(-1).env?.AT === AT && /--cut --at "\$AT" /.test(cut) && !/GITHUB_SHA/.test(cut) && release.jobs.upgrade.steps.find(s => /actions\/checkout@/.test(s.uses ?? ""))?.with?.ref === AT,
   "a release stands on the commit its trial tried, as the record on main names it (a full SHA held whole, else a failure and its mend); the Windows test, the runs and the cut take it (#1413, point 3)", atRun);
 
@@ -158,15 +158,49 @@ const stood = stopSwitch(dir, core);
 git(core, "branch", "-D", STOP);
 let unread = null;
 try { stopSwitch(dir, path.join(tmp, "no-such-core")); } catch (e) { unread = e; }
-ok(free === null && /the branch agents-stop, stands on the core's repository, so the release workflow cuts nothing/.test(stood ?? "") && /owner starts the release workflow on main by hand/.test(stood ?? "") && unread !== null && stopSwitch(dir, core) === null,
+ok(free === null && /the branch agents-stop, stands on the core's repository, so the release workflow cuts nothing/.test(stood ?? "") && /tries the cut again by itself in its daily run/.test(stood ?? "") && unread !== null && stopSwitch(dir, core) === null,
   "the cut is held while the owner's stop switch stands on the core's repository, and goes on once it is deleted; a switch that cannot be read is never taken for none", `${free} | ${stood} | ${unread}`);
 
-// the workflow starts by itself as the trial's record merges on main, cuts on any start but the daily one, and a cut started so
-// shares its group with one started by hand (#2355, point 1)
+// what the cut does: the stop switch holds it first, the run passing and saying so; a check that holds it fails, with
+// its mend; else it cuts (#2355, points 1 and 2)
+const heldCut = decide("release-9", "the switch stands", "a check failed"), checkHeld = decide("release-9", null, "a check failed"), cutIt = decide("release-9", null, null);
+ok(heldCut.cut === false && heldCut.said === "release-9 is not cut: the switch stands." && !("failed" in heldCut)
+  && checkHeld.cut === false && checkHeld.failed === "a check failed" && !("said" in checkHeld) && cutIt.cut === true && !("said" in cutIt) && !("failed" in cutIt),
+  "the stop switch holds the cut before any check is weighed, and the run passes; a check that holds it fails the run with its mend; else it is cut", JSON.stringify({ heldCut, checkHeld, cutIt }));
+
+// the workflow starts by itself as the trial's record merges on main; a cut and the daily run that tries a held one
+// again wait on each other, so two never race for one tag (#2355, point 1)
 ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], paths: ["reports/release-trial.json"] }) && "workflow_dispatch" in release.on && Array.isArray(release.on.schedule)
-  && release.jobs.release.if === "${{ github.event_name != 'schedule' }}" && /if \[ "\$EVENT" != schedule \]; then/.test(atRun)
+  && release.jobs.main.outputs?.cut === "${{ steps.at.outputs.cut }}" && release.jobs.release.if === "${{ needs.main.outputs.cut == 'true' }}"
+  && release.jobs.upgrade.if === "${{ needs.main.outputs.cut == 'true' || needs.main.outputs.public == 'true' }}"
+  && release.jobs.release.concurrency?.group === "release-tag" && release.jobs.release.concurrency?.["cancel-in-progress"] === false
   && release.concurrency?.group === "release-${{ github.event_name == 'schedule' && 'daily' || 'cut' }}",
-  "the release workflow starts by itself when the trial's record changes on main, cuts on any start but the daily run, and two cuts never race", JSON.stringify(release.on));
+  "the release workflow starts by itself when the trial's record changes on main, cuts where its first job says so, and two cuts never race", JSON.stringify(release.on));
+
+// the first job's step, run under bash as the runner runs it, gh and jq stood in for: a start by the record or by hand
+// cuts on the commit the record names; the daily run tests main's newest commit and cuts nothing, save where the record
+// names a commit no release tag stands on, a cut held once, which it tries again; where the tags cannot be read, it cuts
+// nothing (#2355, point 1)
+{
+  const bin = path.join(tmp, "at-bin"), out = path.join(tmp, "at-output"), named = "b".repeat(40), tip = "c".repeat(40);
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "jq"), "#!/bin/sh\ncat\n", { mode: 0o755 });
+  const step = (event, { record = named, tags = "", unread = false } = {}) => {
+    fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncase "$*" in\n  *release-trial.json*) printf '%s\\n' '${record}' ;;\n  *matching-refs/tags/release-*) ${unread ? "exit 1" : `printf '%s\\n' ${tags ? `'${tags}'` : "''"}`} ;;\n  *) exit 3 ;;\nesac\n`, { mode: 0o755 });
+    fs.writeFileSync(out, "");
+    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", atRun], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_SHA: tip, GITHUB_REPOSITORY: "o/n", EVENT: event } });
+    return { status: r.status, said: fs.readFileSync(out, "utf8") };
+  };
+  const pushed = step("push"), byHand = step("workflow_dispatch"), noRecord = step("push", { record: "" });
+  const held = step("schedule", { tags: "a".repeat(40) }), cutAlready = step("schedule", { tags: `${"a".repeat(40)}\n${named}` });
+  const tagsUnread = step("schedule", { unread: true }), recordUnread = step("schedule", { record: "" });
+  const at = (sha, cut) => `at=${sha}\ncut=${cut}\n`;
+  ok(pushed.status === 0 && pushed.said === at(named, true) && byHand.said === at(named, true) && noRecord.status !== 0 && !/at=/.test(noRecord.said)
+    && held.status === 0 && held.said === at(named, true) && cutAlready.status === 0 && cutAlready.said === at(tip, false)
+    && tagsUnread.status === 0 && tagsUnread.said === at(tip, false) && recordUnread.status === 0 && recordUnread.said === at(tip, false),
+    "a start by the record or by hand cuts on the commit it names; the daily run tries a held cut again where no release stands on that commit, and else, or where the tags or the record cannot be read, tests main's newest and cuts nothing",
+    JSON.stringify({ pushed, byHand, noRecord, held, cutAlready, tagsUnread, recordUnread }));
+}
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on cutting a release`);
 process.exitCode = failed ? 1 : 0;

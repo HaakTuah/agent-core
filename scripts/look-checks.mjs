@@ -10,6 +10,8 @@ import { codexFind } from "./review-record.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { plain, TITLES } from "./look-kinds.mjs";
 import { parseBounded } from "./guards.mjs";
+import { CORE } from "./core-address.mjs";
+import { OWN } from "./releases.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -26,8 +28,10 @@ export const FAILED = ["failure", "timed_out", "startup_failure", "action_requir
 // The red issue's body, from the latest check runs of the default branch's newest commit (GitHub's "latest" filter, so
 // a job run again and passed counts as passed): each that failed, its name as data and its address where it is
 // GitHub's own; null where none failed.
-export function redBody(runs, branch) {
-  const red = runs.filter(r => r?.status === "completed" && FAILED.includes(r.conclusion));
+// A job of a run in `aside` (cutsOf, below) is left out.
+export function redBody(runs, branch, aside = []) {
+  const ofAside = r => aside.some(id => String(r?.html_url ?? "").includes(`/actions/runs/${id}/job/`));
+  const red = runs.filter(r => r?.status === "completed" && FAILED.includes(r.conclusion) && !ofAside(r));
   if (!red.length) return null;
   const sha = String(red[0].head_sha ?? "");
   const at = /^[0-9a-f]{40}$/u.test(sha) ? `, \`${sha.slice(0, 7)}\`` : "";
@@ -36,12 +40,25 @@ export function redBody(runs, branch) {
     "", ...red.map(r => `- \`${plain(r.name).replace(/`/g, "'")}\`: ${r.conclusion}${link(r)}.`)].join("\n");
 }
 
+// In the core alone, the ids of the runs of its release workflow that a push of `sha` started, the cuts the trial's
+// record starts: they are no check of the commit (releases.mjs, OWN), so a cut refused never reads as a red default
+// branch, its own run saying the mend and the daily run trying it again (#2355). None where they cannot be read: each
+// is then counted as any check is.
+export function cutsOf(repo, sha, ask = ghApi) {
+  if (String(repo).toLowerCase() !== CORE.toLowerCase() || !/^[0-9a-f]{40}$/u.test(String(sha))) return [];
+  try {
+    const runs = parseBounded(ask(`repos/${repo}/actions/workflows/${OWN.split("/").at(-1)}/runs?head_sha=${sha}&event=push&per_page=100`)).workflow_runs;
+    return Array.isArray(runs) ? runs.map(r => r?.id).filter(Number.isSafeInteger) : [];
+  } catch { return []; }
+}
+
 // The checks failed on the default branch's newest commit, through `add`, or why they could not be read.
 export function redFinding(repo, add) {
   try {
     const branch = JSON.parse(ghApi(`repos/${repo}`)).default_branch;
     if (typeof branch !== "string" || !branch) throw new Error("no default branch");
-    add(TITLES.red, redBody(pagesOf(`repos/${repo}/commits/${encodeURIComponent(branch)}/check-runs`, (...a) => JSON.stringify(parseBounded(ghApi(...a)).check_runs ?? [])), branch));
+    const runs = pagesOf(`repos/${repo}/commits/${encodeURIComponent(branch)}/check-runs`, (...a) => JSON.stringify(parseBounded(ghApi(...a)).check_runs ?? []));
+    add(TITLES.red, redBody(runs, branch, cutsOf(repo, runs[0]?.head_sha)));
   } catch {
     add(TITLES.red, null, `the default branch's checks could not be read: the token here may not read them. A project's daily job reads them where it calls the core's \`look.yml\` with \`checks: read\`, as \`core/setup/template/workflows/look.yml.tmpl\` has it`);
   }
