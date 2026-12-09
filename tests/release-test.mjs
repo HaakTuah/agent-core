@@ -19,6 +19,7 @@ import { NOTICE } from "../scripts/sync-notes.mjs";
 import { scratchCore, victimRepo } from "../scripts/releases-scratch.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { NULL_DEVICE, gitEnv } from "../scripts/revision.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 
 
 let failed = 0, count = 0;
@@ -159,10 +160,10 @@ if (process.platform !== "win32") {
   const bin = path.join(tmp, "cut-bin"), token = "ghs_" + "x".repeat(8) + "y".repeat(8);
   fs.mkdirSync(bin);
   for (const [name, body] of [["gh", "exit 0"], ["jq", "exit 0"], ["node", "env | grep '^GIT_CONFIG_' | sort"]]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", cut], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GH_TOKEN: token, AT: "a".repeat(40), GITHUB_REPOSITORY: "o/n", GITHUB_STEP_SUMMARY: path.join(tmp, "summary") } });
+  const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", cut], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GH_TOKEN: token, AT: "a".repeat(40), GITHUB_REPOSITORY: CORE, GITHUB_STEP_SUMMARY: path.join(tmp, "summary") } });
   const given = Object.fromEntries(r.stdout.split("\n").filter(l => l.startsWith("GIT_CONFIG_")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   const kept = gitEnv(given);
-  ok(r.status === 0 && !/git config/.test(cut) && !cut.includes(token) && kept.GIT_CONFIG_COUNT === "1" && kept.GIT_CONFIG_KEY_0 === "http.https://github.com/o/n/.extraheader"
+  ok(r.status === 0 && !/git config/.test(cut) && !cut.includes(token) && kept.GIT_CONFIG_COUNT === "1" && kept.GIT_CONFIG_KEY_0 === `http.https://github.com/${CORE}/.extraheader`
     && kept.GIT_CONFIG_VALUE_0 === `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}` && kept.GIT_CONFIG_GLOBAL === NULL_DEVICE,
     "the cut gives the tag's upload the token as an auth header scoped to the repository, in git's environment, which the guarded git entry keeps; no global config", `${r.status} ${r.stderr} ${JSON.stringify(given)}`);
 }
