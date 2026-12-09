@@ -3250,13 +3250,15 @@ function madeAll(root, input) {
 // its marks and terms, is let through only in the one plain form the brief prints, alone in its command save a `cd`
 // before it.
 const CLONES = "core-trial-clones", CLONES_KEPT = 16;
-const PLAIN_RUN = /^\s*(?:cd\s+[^\s;&|()<>"'`$\\]+\s*&&\s*)?(?:\/[^\s;&|()<>"'`$\\]*\/)?node(?:js)?\s+(?:[^\s;&|()<>"'`$\\]*\/)?trial-commit\.mjs\s+([^\s;&|()<>"'`$\\]+)\s+(?:'[^']*'|"[^"$`\\]*")\s*$/u;
+// (each word of plain characters the shell takes as they stand, the script and the folder by whole paths, the words
+// parted by spaces alone, so that what the hook keeps is what the script is handed)
+const PLAIN_RUN = /^ *(?:cd +\/[\w/.-]* *&& *)?(?:\/[\w/.-]*\/)?node(?:js)? +\/[\w/.-]*\/trial-commit\.mjs +(\/[\w/.-]+) +(?:'[^'\n]*'|"[^"$`\\\n]*") *$/u;
 const NODE_WORD = /(?:^|[\s;&|(`'"=])(?:[^\s;&|()<>"'`]*\/)?node(?:js)?(?=[\s"'`;&|)]|$)/u;
 const SETS_PLACES = /\b(?:TMPDIR|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|HOME|env|unset|export)\b/u;
 function clonesOf(input) {
   const named = trialFolders(input?.tool_input?.command);
   if (named !== null) return keptClones(named);
-  say(2, "Not run: the command names the core's trial-commit.mjs and runs node, or sets a folder of the environment, in a form other than the one the trial's brief prints, or with a folder that is not the whole path of a work tree's top, so the commit hook could not keep the clone to read what is committed there (floor rules 1 and 11). Mend: run the script alone in its command, as the brief prints it (node <the core>/scripts/trial-commit.mjs <the clone's whole path> \"<the message>\"), the message holding no $, ` or \\; or name the script in a command of its own that runs no node.");
+  say(2, "Not run: the command names the core's trial-commit.mjs and runs node, or sets a folder of the environment, in a form other than the one the trial's brief prints, or with a folder that is not the whole path of a work tree's top, so the commit hook could not keep the clone to read what is committed there (floor rules 1 and 11). Mend: run the script alone in its command, as the brief prints it (node <the core's whole path>/scripts/trial-commit.mjs <the clone's whole path> \"<the message>\"), its paths of letters, digits, _ . - and / alone, its words parted by spaces, its message on one line holding no $, ` or \\; or name the script in a command of its own that runs no node and names none of TMPDIR, XDG_RUNTIME_DIR, XDG_CONFIG_HOME, HOME, env, unset or export.");
   return [];
 }
 /** The trial's clones kept, `added` (whole paths) among them: read through recordOf, as the hook reads each mark, and
