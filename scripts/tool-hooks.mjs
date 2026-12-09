@@ -336,11 +336,12 @@ function unsureOf(words) {
 // being a folder of the session's; a folder git reads its settings from (`HOME`, `XDG_CONFIG_HOME`), whatever its
 // value; and what git or a shell
 // loads and runs on its own, set the same ways: a library (`LD_PRELOAD` and their like), git's programs or settings
-// (`GIT_EXEC_PATH`, `GIT_CONFIG_COUNT` and their like, `BASH_ENV`), or among git's own words a setting that runs a
+// (`GIT_EXEC_PATH`, `GIT_CONFIG_COUNT` and their like, `BASH_ENV`), where git reads attributes (`GIT_ATTR_SOURCE` and
+// its like), or among git's own words a setting that runs a
 // program (`-c core.hooksPath=…`, `--config-env`, hiddenOf's SETTING) or `--exec-path=`; read where a commit word or a
 // push may reach it, as unsureOf's readings are)
 const UNDER = "a command run under another's name, or a program git loads, that the command sets up (a shell function, an alias, a `hash`, an `enable`, a PATH, a library, or a setting or variable of git's)";
-const LOADERS = /^(?:LD_PRELOAD|LD_AUDIT|DYLD_\w+|GIT_EXEC_PATH|GIT_CONFIG\w*|BASH_ENV)\+?=/u;
+const LOADERS = /^(?:LD_PRELOAD|LD_AUDIT|DYLD_\w+|GIT_EXEC_PATH|GIT_CONFIG\w*|GIT_ATTR_\w+|BASH_ENV)\+?=/u;
 const NAMERS = new Set(["alias", "hash", "enable", "function"]), SETTERS = new Set(["export", "env", "declare", "typeset", "readonly", "local"]);
 const READERS = new Set(["read", "mapfile", "readarray", "printf", "getopts"]), NAMEREFS = new Set(["declare", "typeset", "local"]);
 const PATH_SET = /^(?:PATH(?:\[[^\]]*\])?|LD_LIBRARY_PATH)(\+?)=(.*)$/su, TABLES = /^BASH_(?:CMDS|ALIASES)\[/u;

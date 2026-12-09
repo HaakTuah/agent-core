@@ -913,9 +913,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\nnotes from quorvexdale\n", "utf16le"));
     const sent = [`git --attr-source=${wideAt} commit -qam v && git push`, `git --attr-source ${wideAt} add -u && git commit -qm v && git push`,
       `git -c attr.tree=${wideAt} commit -qam v && git push`, "git -c core.attributesFile=attrs commit -qam v && git push",
-      "git --config-env=core.attributesFile=A commit -qam v && git push", "git -c include.path=more commit -qam v && git push"]
+      "git --config-env=core.attributesFile=A commit -qam v && git push", "git -c include.path=more commit -qam v && git push",
+      `GIT_ATTR_SOURCE=${wideAt} git commit -qam v`, `export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
       .map(c => [c, from(dir, c)]).filter(([c, r]) => !(r.status === 2 && (/^Not run: the command commits and does more/u.test(r.stderr)
-        || (/include\.path/u.test(c) && /^Not committed: the command names a command run under another's name, or a program git loads/u.test(r.stderr)))));
+        || (/include\.path|GIT_ATTR/u.test(c) && /^Not committed: the command names a command run under another's name, or a program git loads/u.test(r.stderr)))));
     const alone = from(dir, `git --attr-source=${wideAt} commit -qam v`);
     if (!(alone.status === 2 && /where to read its attributes/u.test(alone.stderr))) sent.push(["the commit alone", alone]);
     git(dir, "reset", "-q", "--hard", base);
