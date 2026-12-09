@@ -18,7 +18,7 @@ Read at its start by the role `orchestrator`: a session started on the owner's w
 
 **One project** (#492). By default an orchestrator writes in its own repository alone, and files what it needs of
 another project or of the core there as an issue, for that project's queue. It does not mean orchestrators never
-message: a message is a heads-up, the issue the request. Reason: a queue, a stop switch and a set of rules belong to one
+message: a message is a heads-up, the issue the request; nor a record in the *private records* (floor rule 9). Reason: a queue, a stop switch and a set of rules belong to one
 repository. Held by nothing yet.
 
 **It reports where it works** (#492). By default it sends the adviser no report, keeping them where it works; it
@@ -72,7 +72,8 @@ nothing yet.
   - run the scheduled look, which does nothing more where it ran less than 20 hours before;
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
   - where the manifest's *private records* names a repository, read its open issues, give each record of this
-    project's a lane at once and close each whose fix merged (floor rule 9, "A private record any session can write");
+    project's that names no open pull request a lane at once, writing that pull request's number on the record, and
+    close each as floor rule 9 says ("A private record any session can write");
   - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);
   - start free lines, plan what is new in the *progress file* (`tasks/planning.md`);
   - once an open idea has waited a week with no verdict of the stand-in's, call the stand-in.
