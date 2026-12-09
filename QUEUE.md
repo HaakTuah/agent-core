@@ -14,12 +14,13 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
 | #2262 | rule builder | #2259 |
 | #2265, points 1 to 10, 1 with #1909 | each by its kind; 1 on Opus at high | |
-| #2217, #2222 | rule builder; one PR each | |
+| #2222 | rule builder | |
 | #2322, #2323 | rule builder; #2323 two security reviews | |
 | #2336, #2338 | rule builder | #2315, rule 8's move |
 | #2337 | rule builder | #2323 |
 | #2251 | rule builder at high; two security reviews | |
 | #2350 | rule builder; two security reviews | #2251 |
+| #2355, then #2356 | rule builder at high; one PR each | |
 | #2278, #2306, #2307, #2324 | rule builder | release 9's cut |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
@@ -31,8 +32,7 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
 | #308, #457 | rule builder; one PR each | |
-| #484, points 8 to 10 | rule builder | |
-| #441, with #484, points 6 and 7 | rule builder | |
+| #441, with #484, points 6 to 10 | rule builder | |
 | #355 | builder | #530 |
 | #542, point 5 | rule builder | #457 |
 | #486, point 5 | builder | the types record reopening |
