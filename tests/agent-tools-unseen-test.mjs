@@ -90,6 +90,8 @@ if (LINKS) {
   fails(run(pr(project({ ...listing(), "web/CLAUDE.md": "# web\n" }), { ".gitattributes": "*.md working-tree-encoding=ISO-8859-1\n" })), "and so does a working-tree encoding on an entry file in any folder", `"web/CLAUDE.md", ${SAYS} working-tree-encoding (ISO-8859-1)`);
   for (const name of ["AGENTS.override.md", "CLAUDE.local.md", "REVIEW.md"])
     fails(run(pr(project({ ...listing(), [`web/${name}`]: "# web\n" }), { ".gitattributes": "*.md filter=lfs\n" })), `and on ${name}, which a tool reads too, in any folder`, `"web/${name}", ${SAYS} filter (lfs)`);
+  for (const at of [".kiro/steering/core.md", ".kiro/agents/a.md", ".agents/rules/core.md", ".agent/rules/core.md", ".github/copilot-instructions.md", "web/.kiro/steering/web.md"])
+    fails(run(pr(project({ ...listing(), [at]: "# rules\n" }), { ".gitattributes": "*.md filter=lfs\n" })), `and on ${at}, in a folder a tool takes its instructions from`, `"${at}", ${SAYS} filter (lfs)`);
   fails(run(pr(project({ ...listing(), ...agent, ".gitattributes": "*.png filter=lfs\n" }), { ".claude/agents/.gitattributes": "* filter=anything\n" })), "a folder's own .gitattributes counts too", `".claude/agents/review.md", ${SAYS} filter (anything)`);
   passes(run(pr(project({ ...listing(), ...agent }), { ".gitattributes": "*.png filter=lfs\n*.md text eol=lf\n.claude/** -filter\n" })), "one on files no tool reads, line ends and an attribute taken off pass");
   if (LINKS) {
@@ -105,6 +107,9 @@ if (LINKS) {
   // is held as the file it reads; an "@" that names no file of the commit, or one no instruction file imports, is not)
   fails(run(pr(project({ ...listing(), "docs/rules.md": "# rules\n" }), { "CLAUDE.md": "# project\n@docs/rules.md\n", ".gitattributes": "docs/*.md filter=lfs\n" })), "a filter on a file an instruction file imports fails", `"docs/rules.md", ${SAYS} filter (lfs)`);
   passes(run(pr(project({ ...listing(), "docs/rules.md": "# rules\n" }), { "CLAUDE.md": "# project, by someone@example.invalid, @missing.md\n", "docs/other.md": "@rules.md\n", ".gitattributes": "docs/*.md filter=lfs\n" })), "and one no instruction file imports passes");
+  fails(run(pr(project({ ...listing(), "docs/x.md": "# x\n" }), { ".kiro/steering/core.md": "#[[file:docs/x.md]]\n", ".gitattributes": "docs/*.md filter=lfs\n" })), "and one Kiro's steering file imports, from the root", `"docs/x.md", ${SAYS} filter (lfs)`);
+  fails(run(pr(project({ ...listing(), "docs/x.md": "# x\n" }), { ".kiro/steering/core.md": "#[[file:docs/x.md:1-5]]\n", ".gitattributes": "docs/*.md filter=lfs\n" })), "or part of it, by a line range", `"docs/x.md", ${SAYS} filter (lfs)`);
+  fails(run(pr(project({ ...listing(), "docs/x.md": "# x\n" }), { ".agents/rules/core.md": "@[x](../../docs/x.md)\n", ".gitattributes": "docs/*.md filter=lfs\n" })), "and one Antigravity's rule file imports, from its folder", `"docs/x.md", ${SAYS} filter (lfs)`);
   fails(run(pr(project({ ...listing(), ...agent }), { ".gitattributes": ".claude/agents/*.md ident\n" })), "an ident on a file a tool reads fails too", `".claude/agents/review.md", ${SAYS} ident (set)`);
   const held = project({ ...listing(), ...agent, ".gitattributes": ".claude/agents/*.md filter=lfs\n" });
   const heldRun = run(pr(held, { "README.md": "a change of its own\n" }));

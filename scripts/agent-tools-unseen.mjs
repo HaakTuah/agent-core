@@ -15,7 +15,8 @@ import { textAt } from "./git-objects.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
 import { whereToolsRead } from "./agent-tools-links.mjs";
-import { show, fold } from "./agent-tools-entries.mjs";
+import { ruleByName } from "./rule-files.mjs";
+import { show } from "./agent-tools-entries.mjs";
 import { own } from "./own-mend.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -59,12 +60,12 @@ export function linksOut(root, rev) {
     return ![false, true].every(win => heldWay(l, namedWay(at, text, win)));
   }).map(at => [own`${show(at)} is a link that leads where this commit holds no file or folder of the project's own (out of the checkout, a whole path, past another link, into a submodule, or to what an install or a build fills, as node_modules), so an agent tool that works through it reads files this check never reads. Mend: point it at a file or folder the project commits, with no link or submodule on the way, or replace it with what it leads to, committed in the project, in this pull request`, `${at}\0${l.ids.get(at)}`]);
 }
-// The names of the files an agent tool takes its instructions from in any folder, folded, beside those whereToolsRead()
-// names: floor rule 3's, as tool-hooks.mjs's protectedPath() reads them, and Claude Code's CLAUDE.local.md. Each tool
-// names its own, so no reading of a commit can find them without the tools' names; what such a file imports by its own
-// text is read from it (imported()).
-const ENTRY_NAMES = new Set(["agents.md", "agents.override.md", "claude.md", "claude.local.md", "gemini.md", "review.md"]);
-const toolReads = at => whereToolsRead(at) || ENTRY_NAMES.has(fold(path.posix.basename(at)));
+// Whether a tool takes its instructions from the path `at`, beside the files whereToolsRead() names: a rule file by its
+// name, as rule-files.mjs's ruleByName() reads one (an entry file's name in any folder, and every file in a tool's own
+// folder of instructions, Kiro's, Antigravity's, Copilot's in .github and the rest). Each tool names its own, so no
+// reading of a commit finds them without the core's one list of those names; what such a file imports by its own text
+// is read from it (imported()).
+const toolReads = at => whereToolsRead(at) || ruleByName(at);
 // The attributes that make what a checkout writes differ from what git holds, beyond line ends: all git's others that
 // act on a checkout (gitattributes(5), "Effects", "Checking-out and checking-in").
 const CHANGERS = ["filter", "working-tree-encoding", "ident"];
@@ -81,16 +82,23 @@ const leadsTo = (root, rev, l) => {
   };
   return at => ends(at, new Set());
 };
-// What each file of `files` imports by its own text, as Claude Code and Gemini CLI read an "@" and a path from the
-// file's folder, and what those import in turn, each as the files of the commit it leads to (leadsTo()). Read from
-// every file a tool takes its instructions from, a code span's text and a word's trailing mark too, since reading more
-// only holds more.
+// The paths a file's text `text` imports, as [the path the import is read from, the name]: Claude Code's and Gemini
+// CLI's "@" and a path, and Antigravity's "@[a label](a path)", each from the file `at`'s folder, and Kiro's
+// "#[[file:a path]]" from the root, with a line range after it or without. Read from every file a tool takes its
+// instructions from, a code span's text and a word's trailing mark too, since reading more only holds more.
+const importsOf = (at, text) => [
+  ...[...text.matchAll(/(?:^|\s)@([^\s@]+)/gu)].flatMap(([, n]) => [n, n.replace(/[.,;:!?)\]}"'`>]+$/u, "")]).map(n => [at, n]),
+  ...[...text.matchAll(/@\[[^\]\n]*\]\(([^)\s]+)\)/gu)].map(([, n]) => [at, n]),
+  ...[...text.matchAll(/#\[\[file:([^\]\n]+)\]\]/gu)].flatMap(([, n]) => [n.trim(), n.split(":")[0].trim()]).map(n => [".", n]),
+];
+// What each file of `files` imports (importsOf()), and what those import in turn, each as the files of the commit it
+// leads to (leadsTo()).
 function imported(root, rev, l, files, to) {
   const held = new Set(files), work = [...files];
   while (work.length) {
     const at = work.pop();
-    for (const [, name] of (textAt(root, rev, at) ?? "").matchAll(/(?:^|\s)@([^\s@]+)/gu))
-      for (const way of [name, name.replace(/[.,;:!?)\]}"'`>]+$/u, "")].flatMap(n => [namedWay(at, n), namedWay(at, n, true)]))
+    for (const [from, name] of importsOf(at, textAt(root, rev, at) ?? ""))
+      for (const way of [namedWay(from, name), namedWay(from, name, true)])
         for (const f of way ? to(way.to) : []) if (!held.has(f)) { held.add(f); work.push(f); }
   }
   return held;
