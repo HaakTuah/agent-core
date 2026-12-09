@@ -392,7 +392,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      owner's terms file are read for a secret or a personal term alone, nothing in them run or followed, and so is what a
      step an entry under `permissions.allow` of the project's `.claude/settings.json` matches sends: its fields, its
      input and a file it names in the project, none the project's git ignores, or the temporary folder, and the owner's
-     account in the entries of `main`'s copy of that file (#2259); where a command pushes,
+     account in the entries of `main`'s copy of that file (#2259), those entries again, with whether the tool's variable
+     `CLAUDECODE` is `1`, to answer `allow` for such a step alone in its plain form (#2379); where a command pushes,
      git's configuration (the hooks folder, the settings that run a program at a commit or beside it, and where the
      files it includes lie) and the hooks folder's entries, their modes and where each link on their way leads are read
      to tell what may run, as names and places alone, nothing in them run or opened, and the files a command writes are

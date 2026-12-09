@@ -25,7 +25,9 @@
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
 //   A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read as
-//   a commit is (#2259; allowedCallOf).
+//   a commit is (#2259; allowedCallOf); in Claude Code, a command that is one such step alone, in that form, matched by
+//   an entry of main's copy and writing to a repository of an account it names, is answered `allow`, as a trial
+//   (#2379; allowedKind).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -71,7 +73,8 @@
 // - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
 //   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
 //   plain form, refused, the entries read from the working tree's settings, as the tool reads them, and from main's;
-//   every command refused where the working tree's settings stand but cannot be read in full.
+//   every command refused where the working tree's settings stand but cannot be read in full; and `allow` answered
+//   for no command but one such step alone, in its plain form, that main's entries match and that writes (#2379).
 // - stop. Last line: no, behind it: the code review floor rule 8 asks before a merge, with the check `tests`. Done: a
 //   reply ending while the quick check fails on work the session changed, kept going twice at most.
 //
@@ -2657,7 +2660,9 @@ const LONGEST = 64 * 1024;
 // The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
 const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
 
-const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
+// (`said` once any text is written, so the commit hook's answer of `allow` is given only where it said nothing else)
+let said = false;
+const say = (code, text) => { if (text) { said = true; (code ? process.stderr : process.stdout).write(`${text}\n`); } process.exitCode = code; };
 // (git's own settings that would run code are off: fsmonitor, hooks and submodules' recursion here, an external diff
 // and text conversion where a diff is read. A clean filter the repository's config names still runs on a diff of the
 // working tree, as the session's own `git status` and `git add` run it: the hooks guard the session's own project,
@@ -2792,6 +2797,30 @@ export function allowedCallOf(text, at, root) {
     if (why) return why;
   }
   return null;
+}
+// The answer `allow` (#2379, a trial): the tool loads no entry in a folder it does not trust (#2373), so for each call
+// of a kind an entry allows, written in its plain form, the hook answers `allow` itself. Only for a command that is one
+// such step alone, which allowedCallOf passed, an entry of `main`'s copy of the settings matches and that writes (a call
+// that only reads goes on as before), in a repository of an account `main`'s copy names; any other goes on to the
+// classifier as before. The tool's deny and ask entries still win over it.
+const ALLOW = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "The core's commit hook: a host call of a kind the repository's settings allow, in its plain form (#2259; #2379, a trial)." } };
+function allowedKind(text, root) {
+  const lits = soleApiStep(text, root), call = lits && apiArgsOf(lits.slice(2));
+  if (!call || call.why || call.routes.length !== 1) return false;
+  const m = /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]);
+  const method = call.method ?? (call.fields.length ? "POST" : "GET"), kind = m && API_KINDS.find(k => k.route.test(m[2]));
+  return Boolean(kind && kind.method === method && ownersOn(root)?.has(m[1]));
+}
+// (the words of a command that is one `gh api` step alone, all literal and none before its program, which an entry of
+// `main`'s copy of the settings matches; else null)
+function soleApiStep(text, root) {
+  let entries;
+  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return null; }
+  const forms = bodiesOf(entries).map(entryMatch), st = text.length > ALLOWED_BYTES ? null : scanned(text);
+  if (!forms.length || !st || st.unsure !== null || st.cmds.length !== 1 || coprocOf(st)) return null;
+  const { lits, before } = stepLits(st.cmds[0]);
+  if (before || lits.some(l => l === null) || lits[0] !== "gh" || lits[1] !== "api") return null;
+  return forms.some(f => f(lits.join(" "))) ? lits : null;
 }
 // (a command the scan cannot read (a function's definition, an arithmetic command among them) or holding a coproc, whose
 // steps and redirections it does not give in full, where any part of its text between the shell's separators an entry
@@ -3679,13 +3708,15 @@ const unreadText = command => {
 };
 // (what is refused once the commit's own readings let the command through: a run before the push, then the class rule)
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
-// (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf)
+// (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf;
+// and where the command is an allowed kind's plain form alone, in Claude Code, the answer `allow`: allowedKind)
 function commit(input) {
   commitChecks(input);
   const command = input.tool_input?.command;
   if (process.exitCode === 2 || typeof command !== "string") return;
-  const why = allowedCallOf(command, startOf(input), rootOf(input) ?? fromOf(input));
-  if (why) say(2, why);
+  const root = rootOf(input), why = allowedCallOf(command, startOf(input), root ?? fromOf(input));
+  if (why) return say(2, why);
+  if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root)) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
 }
 function commitChecks(input) {
   const early = rootOf(input);
