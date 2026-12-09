@@ -36,7 +36,7 @@ function firstNamed(words) {
   return null;
 }
 // (a redirection, `2>&1` or `> file`, names no file of the tests)
-const REDIRECTION = /&>>?\s*[^\s;&|)<>]*|\d*>>?&\d+-?|\d*(?:>>?|<)\s*[^\s;&|)<>]*/gu;
+const REDIRECTION = /&>>?[ \t]*[^\s;&|)<>]*|(?<!\d)\d*>>?&\d+-?|(?<!\d)\d*(?:>>?|<)[ \t]*[^\s;&|)<>]*/gu;
 const nodeNamed = run => [...run.replace(REDIRECTION, " ").matchAll(/\bnode\s+--test\b([^\n;&|)]*)/gu)]
   .map(m => firstNamed(m[1].trim().split(/\s+/u).filter(Boolean)))
   .some(w => w !== null && !/^[$]|^(fi|then|else|done)$/u.test(w));
@@ -59,7 +59,9 @@ function runsTests(run, nodeTests) {
 
 // Whether a job whose test command is not known still looks to run tests: a step of it runs a make or just target, or a
 // script (`./x`, `bash x`), whose words say `test`, `tests` or `check`.
-const TESTED_RUN = /(^|[;&|(]\s*|\bthen\s+)(?:(?:make|just|task|bash|sh|pwsh)\b|\.\/(?!node_modules\/))[^\n;&|)]*\b(tests?|check)\b/imu;
+// (read a command at a time, each cut at the shell's separators, so no start reads past its own command)
+const RUNNER_START = /^(?:then\s+)?(?:(?:make|just|task|bash|sh|pwsh)\b|\.\/(?!node_modules\/))/iu;
+const TESTED_RUN = { test: text => String(text ?? "").split(/[\n;&|()]+/u).some(c => RUNNER_START.test(c.trim()) && /\b(tests?|check)\b/iu.test(c)) };
 const looksTested = steps => steps.some(st => typeof st?.run === "string" && TESTED_RUN.test(st.run));
 
 // The systems the project's test jobs run on: { systems, unknown, files }, a job whose runner names no system, or one
