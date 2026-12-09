@@ -10,7 +10,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
 import { FLOOR, MAKE, START } from "../scripts/reading.mjs";
@@ -179,6 +179,18 @@ execFileSync("git", ["init", "-q"], { cwd: proj });
 const inProject = spawnSync(process.execPath, [path.join(copy, "read-total.mjs"), "--compare", "HEAD"], { cwd: proj, encoding: "utf8" });
 fs.rmSync(proj, { recursive: true, force: true });
 ok(inProject.status === 0 && /^not run: the total read reads the core's own repository alone/.test(inProject.stdout), "in a project's copy of the core it reads nothing, says so, and fails nothing", inProject.stdout + inProject.stderr);
+
+// (the core's folder named by a short name, as a path on Windows often is, runs as the core's own, not as a copy: node's
+// fs.realpathSync keeps a short name as given where git gives the long one, so a stand-in keeps a name with "~1" so, on
+// every system, and the core is run through a link of that name; #2401)
+{
+  const short = scratchDir("read-total-short-"), alias = path.join(short, "CORE~1"), preload = path.join(short, "short-names.mjs");
+  fs.writeFileSync(preload, 'import fs from "node:fs";\nconst js = fs.realpathSync;\nfs.realpathSync = Object.assign(p => (/~\\d/.test(String(p)) ? String(p) : js(p)), js);\n');
+  fs.symlinkSync(path.dirname(path.dirname(script)), alias, "junction");
+  const run = spawnSync(process.execPath, ["--preserve-symlinks-main", "--import", pathToFileURL(preload).href, path.join(alias, "scripts", "read-total.mjs"), "--line"], { cwd: short, encoding: "utf8" });
+  fs.rmSync(short, { recursive: true, force: true });
+  ok(run.status === 0 && /^The total read: /.test(run.stdout), "the core named by a short name is the core's own, not a copy", run.stdout + run.stderr);
+}
 
 // (a link the system reads out of the tree, though its spelling stays inside: no file)
 const folded = scratchDir("read-total-folded-");
