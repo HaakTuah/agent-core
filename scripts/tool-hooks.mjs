@@ -3210,11 +3210,11 @@ function workEntry(root, entry, stat, { kind, written, left, dirs }) {
   return now === base.blob ? { ...base, now } : { ...base, now, bytes };
 }
 // (whether `file`, a path of the index, stays in the work tree and each folder on its way is one, no link: each folder's
-// answer kept in `dirs`; on Windows none holding a character it reads as a folder's end or a drive's, which git takes
-// only where a setting lets it)
+// answer kept in `dirs`; on Windows none holding a character it reads as a folder's end or a drive's, nor a part ending
+// in a space or a dot, which it trims, all of which git takes only where a setting lets it)
 function staysIn(root, file, dirs) {
   const parts = file.split("/");
-  if (parts.some(p => ["", ".", ".."].includes(p)) || (process.platform === "win32" && /[\\:]/u.test(file))) return false;
+  if (parts.some(p => ["", ".", ".."].includes(p)) || (process.platform === "win32" && /[\\:]|[ .](?:\/|$)/u.test(file))) return false;
   for (let i = 1; i < parts.length; i++) {
     const dir = parts.slice(0, i).join("/");
     if (!dirs.has(dir)) dirs.set(dir, fs.lstatSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory() === true);

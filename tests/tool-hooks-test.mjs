@@ -914,7 +914,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     const sent = [`git --attr-source=${wideAt} commit -qam v && git push`, `git --attr-source ${wideAt} add -u && git commit -qm v && git push`,
       `git -c attr.tree=${wideAt} commit -qam v && git push`, "git -c core.attributesFile=attrs commit -qam v && git push",
       "git --config-env=core.attributesFile=A commit -qam v && git push", "git -c include.path=more commit -qam v && git push",
-      `GIT_ATTR_SOURCE=${wideAt} git commit -qam v`, `export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
+      `GIT_ATTR_SOURCE=${wideAt} git commit -qam v`, `env GIT_ATTR_SOURCE=${wideAt} git commit -qam v`, `export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
       .map(c => [c, from(dir, c)]).filter(([c, r]) => !(r.status === 2 && (/^Not run: the command commits and does more/u.test(r.stderr)
         || (/include\.path|GIT_ATTR/u.test(c) && /^Not committed: the command names a command run under another's name, or a program git loads/u.test(r.stderr)))));
     const alone = from(dir, `git --attr-source=${wideAt} commit -qam v`);
@@ -957,12 +957,16 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const [looseSwapped, loose] = swapping(() => untrackedLines(dir));
   const leaked = !swapped || (raced ?? []).some(e => e.bytes?.includes(key)) || !looseSwapped || (loose ?? []).some(l => l.text.includes(key));
   // (and on Windows, one whose path climbs out by a backslash, which git takes where its setting is off for the call)
+  // (or by a part ending in a space or a dot, which Windows trims)
   let climbs = null;
   if (process.platform === "win32") {
-    const up = path.relative(dir, path.join(outside, "s.txt")).split(path.sep).join("\\");
-    git(dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${empty},${up}`);
-    climbs = from(dir, "git commit -qm l");
-    git(dir, "-c", "core.protectNTFS=false", "update-index", "--force-remove", up);
+    const steps = path.relative(dir, path.join(outside, "s.txt")).split(path.sep);
+    for (const up of [steps.join("\\"), steps.map(p => p === ".." ? ".. " : p).join("/")]) {
+      git(dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${empty},${up}`);
+      const r = from(dir, "git commit -qm l");
+      if (!(r.status === 0 && !/holds a GitHub token/u.test(r.stderr)) || climbs === null) climbs = r;
+      git(dir, "-c", "core.protectNTFS=false", "update-index", "--force-remove", up);
+    }
   }
   ok(behind.status === 0 && !/holds a GitHub token/u.test(behind.stderr) && (climbs === null || climbs.status === 0 && !/holds a GitHub token/u.test(climbs.stderr)) && !leaked,
     "a file of the index behind a link to a folder outside the work tree, or one swapped for such a link as the hook reads, or on Windows one whose path climbs out of it, is read as gone, as git reads it: nothing outside is read",
