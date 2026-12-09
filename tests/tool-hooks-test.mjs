@@ -867,6 +867,59 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     "the hook's own git fetches nothing a partial clone lacks: a made commit it cannot read so is asked once, and nothing is fetched", `${unfetched} ${lazy.map(r => `${r.status} ${r.stderr}`).join(" / ")} ${local()}`);
 }
 
+// The hook's own reads run nothing the repository's settings name and read a commit's text as it was made; a push is
+// read only where it sends from the project's own repository.
+{
+  const dir = project("reads"), t = TOOLS["Claude Code"];
+  const from = (cwd, command) => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "reads", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const made = (name, body) => git(dir, "update-ref", `refs/heads/${name}`, execFileSync("git", ["hash-object", "-t", "commit", "-w", "--stdin"], { cwd: dir, env, input: `tree ${git(dir, "write-tree").trim()}\nparent ${git(dir, "rev-parse", "HEAD").trim()}\nauthor t <t@example.invalid> 1700000000 +0000\ncommitter t <t@example.invalid> 1700000000 +0000\n${body}`, encoding: "utf8" }).trim());
+  const ran = path.join(tmp, "reads-ran"), prog = path.join(tmp, "reads-prog.sh");
+  fs.writeFileSync(prog, `#!/bin/sh\necho ran >> "${ran}"\nexit 1\n`, { mode: 0o755 });
+  // (a commit not yet on main that the settings would have git check as it is shown)
+  made("signed", "gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEz\n -----END PGP SIGNATURE-----\n\nsigned\n");
+  git(dir, "config", "gpg.program", prog); git(dir, "config", "log.showSignature", "true");
+  const signed = from(dir, "ls");
+  git(dir, "config", "--unset", "gpg.program"); git(dir, "config", "--unset", "log.showSignature"); git(dir, "update-ref", "-d", "refs/heads/signed");
+  // (a commit whose text git would change before the hook reads it: by its own header, or by the settings')
+  made("coded", "encoding UTF-16\n\nplain\n");
+  const coded = from(dir, "ls");
+  git(dir, "update-ref", "-d", "refs/heads/coded");
+  const terms = path.join(home, "agent-core", "personal-terms"), aside = `${terms}-reads`;
+  let had = true;
+  try { fs.renameSync(terms, aside); } catch { had = false; }
+  fs.mkdirSync(path.dirname(terms), { recursive: true }); fs.writeFileSync(terms, "quorvexdale\n");
+  made("worded", "\nnotes from quorvexdale\n");
+  git(dir, "config", "i18n.logOutputEncoding", "UTF-16");
+  const worded = from(dir, "ls");
+  git(dir, "config", "--unset", "i18n.logOutputEncoding"); git(dir, "update-ref", "-d", "refs/heads/worded");
+  fs.rmSync(terms);
+  if (had) fs.renameSync(aside, terms);
+  // (a diff of the working tree where the settings name a program for it: not read, asked once, naming the setting)
+  git(dir, "config", "filter.x.clean", prog); fs.writeFileSync(path.join(dir, ".git", "info", "attributes"), "app.js filter=x\n");
+  fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
+  const held = [from(dir, "git commit -qam x"), from(dir, "git commit -qam x")];
+  git(dir, "config", "--unset", "filter.x.clean"); fs.rmSync(path.join(dir, ".git", "info", "attributes")); git(dir, "checkout", "-q", "--", "app.js");
+  ok(!fs.existsSync(ran) && signed.status === 0 && coded.status === 2 && /an encoding other than UTF-8/u.test(coded.stderr) && worded.status === 2 && /message holds/u.test(worded.stderr)
+    && held[0].status === 2 && /settings hold filter\.x\.clean/u.test(held[0].stderr) && held[1].status === 0,
+    "the hook's own reads run no program the repository's settings name, and read a commit's text in the one encoding the hook reads; a diff they would run one for is not read, asked once, naming the setting",
+    `${fs.existsSync(ran)} / ${[signed, coded, worded, ...held].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);
+  // (a push from another repository's folder, or named so the hook cannot follow where it sends from, is refused; from a
+  // folder of the project, or from another work tree of its repository, it goes through)
+  const out = path.join(tmp, "reads-out");
+  git(tmp, "init", "-q", out); git(out, "commit", "-q", "--allow-empty", "-m", "out");
+  fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
+  const away = [`git -C ${out} push`, `cd ${out} && git push`, `pushd ${out} && git push`, `git --git-dir=${out}/.git push`, `GIT_DIR=${out}/.git git push`,
+    `git -c core.worktree=${out} push`, `bash -c 'cd ${out} && git push'`, `builtin cd ${out} && git push`, "cd && git push", "cd - && git push",
+    `eval 'cd ${out}; git push'`, `D=${out}; cd $D && git push`].map(c => [c, from(dir, c)]).concat([["git push, from another repository's folder", from(out, "git push")]]);
+  const tree = path.join(tmp, "reads-tree");
+  git(dir, "worktree", "add", "-q", tree);
+  const near = [...["git -C sub push", "cd ./sub && git push", "git push", "git -C . push origin HEAD"].map(c => [c, from(dir, c)]), ["git push, from another work tree", from(tree, "git push")]];
+  git(dir, "worktree", "remove", "--force", tree);
+  const wrong = [...away.filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes from a folder outside/u.test(r.stderr))), ...near.filter(([, r]) => r.status !== 0)];
+  ok(!wrong.length, "a push the hook cannot read as sent from the project's own repository is refused, saying to push from its folder; one from a folder of the project or another work tree of its repository goes through",
+    wrong.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
+}
+
 // A command that commits and pushes is refused where its commit runs something as the repository stands when the
 // command starts (#2152): a commit's hook that can run, in git's folder or the one the configuration names, through a
 // file it includes too; an editor where the commit may open one; a program that watches the index, a filter, a

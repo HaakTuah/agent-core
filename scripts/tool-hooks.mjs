@@ -2656,14 +2656,64 @@ const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK
 
 const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
 // (git's own settings that would run code are off: fsmonitor, hooks and submodules' recursion here, an external diff
-// and text conversion where a diff is read. A clean filter the repository's config names still runs on a diff of the
-// working tree, as the session's own `git status` and `git add` run it: the hooks guard the session's own project,
-// never a `.git` another handed over.)
+// and text conversion where a diff is read; no signature is checked, and git gives its text in UTF-8, the one the hook
+// reads. A clean filter the repository's config names would run on a diff of the working tree, so that diff, and any
+// git but those that read only objects, refs and settings (GIT_READS), runs only where the repository's own settings hold
+// nothing outside KEPT_KEYS (heldOff): the hooks run outside the session's sandbox.)
 // Nor does git fetch an object a partial clone lacks, which would run the repository's own ssh command or credential
 // helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read. A
 // git older than the setting that stops the fetch (2.44, and the fixes of 2024 brought back) is allowed no way to fetch.
 const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
-const git = (root, args, max = 64 * 1024 * 1024, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
+const runGit = (root, args, max, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
+// (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
+// repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs and settings)
+const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "ls-files", "show"]);
+const git = (root, args, max = 64 * 1024 * 1024, input) => GIT_READS.has(args.find(a => !a.startsWith("-"))) || !heldOff(root).length
+  ? runGit(root, args, max, input) : { status: 1, stdout: "", stderr: "", error: new Error("git not run") };
+// The settings git may take from a repository's own files, as scripts/revision.mjs's ALLOWED lists them, written out
+// here since the hook stands alone (tests/revision-test.mjs holds the two the same): none names a program for git to run.
+export const KEPT_KEYS = [
+  /^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|checkstat|trustctime|longpaths|untrackedcache|splitindex|commitgraph|multipackindex|preloadindex|abbrev|compression|loosecompression|bigfilethreshold|sparsecheckout|sparsecheckoutcone|sharedrepository|warnambiguousrefs|worktree|excludesfile|attributesfile|fsmonitor|hookspath)$/,
+  /^extensions\.[a-z]+$/,
+  /^remote\..+\.(url|pushurl|fetch|push|tagopt|prune|prunetags|mirror|promisor|partialclonefilter|skipdefaultupdate|skipfetchall|gh-resolved)$/,
+  /^branch\..+\.(?!mergeoptions$)[a-z][a-z0-9-]*$/,
+  /^(user|author|committer)\.(name|email)$/, /^user\.(signingkey|useconfigonly)$/, /^(commit|tag)\.gpgsign$/, /^gpg\.format$/, /^commit\.template$/,
+  /^gc\.((.+\.)?reflogexpire(unreachable)?|aggressivedepth|aggressivewindow|auto|autopacklimit|autodetach|bigpackthreshold|writecommitgraph|logexpiry|packrefs|cruftpacks|maxcruftsize|pruneexpire|worktreepruneexpire|rerereresolved|rerereunresolved)$/, /^(maintenance|color|column|i18n)\./, /^(pack|index|feature|advice|status|rerere|fetch|push|blame)\.[a-z]+$/, /^pull\.(ff|rebase)$/,
+  /^init\.defaultbranch$/, /^merge\.(ff|conflictstyle|renames|log|stat|autostash|renamelimit|directoryrenames|verbosity)$/,
+  /^diff\.(renames|algorithm|indentheuristic|mnemonicprefix|noprefix|relative|statgraphwidth|submodule|colormoved|context|interhunkcontext|renamelimit|ignoresubmodules)$/, /^diff\..+\.(xfuncname|funcname|wordregex|binary)$/, /^merge\..+\.name$/,
+  /^submodule\..+\.(url|active|branch|shallow|ignore|fetchrecursesubmodules)$/, /^submodule\.(active|recurse|fetchjobs)$/,
+  /^http\.(.+\.)?extraheader$/, /^http\.(postbuffer|version|lowspeedlimit|lowspeedtime|maxrequests)$/,
+  /^url\..+\.(insteadof|pushinsteadof)$/, /^safe\.(barerepository|directory)$/, /^credential\.interactive$/,
+  /^lfs\.(repositoryformatversion|url)$/, /^lfs\..+\.(access|locksverify)$/,
+  /^include\.path$/, /^includeif\.gitdir(\/i)?:.+\.path$/,
+];
+// The keys of a folder's repository's own settings (its own files and those they include) outside KEPT_KEYS, read once a
+// folder by a listing that runs nothing; one named "a listing git could not give" where the listing failed, since then
+// none is known. An include of any kind is kept: the listing reads the file it brings in as git does now, each key held
+// to the same list.
+const HELD_KEYS = new Map(), INCLUDE = /^include(?:if\..+)?\.path$/u;
+function heldOff(root) {
+  const at = path.resolve(root ?? ".");
+  if (HELD_KEYS.has(at)) return HELD_KEYS.get(at);
+  const r = runGit(at, ["config", "--list", "--null", "--show-scope", "--show-origin"], 4 * 1024 * 1024), off = [];
+  if (r.status !== 0 || r.error) off.push("a listing git could not give");
+  else {
+    const parts = r.stdout.split("\0");
+    for (let i = 0; i + 2 < parts.length; i += 3) {
+      const [scope, origin, entry] = parts.slice(i, i + 3), key = entry.split("\n")[0].toLowerCase();
+      if ((scope === "local" || scope === "worktree" || (scope === "command" && origin.startsWith("file:"))) && !INCLUDE.test(key) && !KEPT_KEYS.some(re => re.test(key)) && !off.includes(key)) off.push(key);
+    }
+  }
+  HELD_KEYS.set(at, off);
+  return off;
+}
+// (why a diff failed, as the ask says it: the settings that held it off, shown in printable characters, else git's)
+function diffFailed(root) {
+  const off = heldOff(root);
+  if (!off.length) return "git's diff failed";
+  const shown = off.slice(0, 3).map(k => k.replace(/[^\x21-\x7e]/gu, "?").slice(0, 80)).join(", ");
+  return `the repository's own settings hold ${shown}${off.length > 3 ? ` and ${off.length - 3} more` : ""}, which may name a program for git to run, so the hook reads no diff there; to have it read, take ${off.length > 1 ? "them" : "it"} out (git config --unset)`;
+}
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
 // The folder of marks: the user's own under the temp folder, else under the user's runtime folder, else under the
@@ -3162,7 +3212,7 @@ function copiesFor(root, file) {
 // again going on.
 function unreadCommit(root, input, command, what) {
   askOnce(marks(root), [sessionOf(input), "commit", command], what === "diff"
-    ? `The core's commit hook could not read what this commit adds (git's diff failed), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through`
+    ? `The core's commit hook could not read what this commit adds (${diffFailed(root)}), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through`
     : `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it could not look for one (floor rule 11): mend the file, or read the staged diff yourself, then run the same command again, which goes through`);
 }
 
@@ -3298,15 +3348,17 @@ function nameMade(root, dir, faults, seen) {
 }
 // What a commit made holds that may not be committed, ten at most; null where it cannot be read. Its diff from git's
 // show, a merge's combined, so a line it takes from a parent is not read again; a copyright line of LICENSE or NOTICE
-// as faultsOf reads one, against the copy the commit holds. Its author and committer are not read where GitHub
-// committed it and a remote's branch holds it, as personal-terms.yml leaves out a commit GitHub made (floor rule 11's
-// exception: an "update branch" merge, an edit on github.com, under the owner's profile name): the hook cannot check
-// GitHub's key, so that check, which does, holds such a commit before main.
+// as faultsOf reads one, against the copy the commit holds; one that names an encoding for its text other than UTF-8,
+// in which git gives it to the hook, is named, since git's change of it could hide a term. Its author and committer
+// are not read where GitHub committed it and a remote's branch holds it, as personal-terms.yml leaves out a commit
+// GitHub made (floor rule 11's exception: an "update branch" merge, an edit on github.com, under the owner's profile
+// name): the hook cannot check GitHub's key, so that check, which does, holds such a commit before main.
 const GITHUB = "GitHub <noreply@github.com>";
 function madeFaults(root, sha, terms, core) {
-  const shown = git(root, ["--no-replace-objects", "show", "--cc", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=%P%x00%an <%ae>%x00%cn <%ce>%x00%B%x00", sha]);
+  const shown = git(root, ["--no-replace-objects", "show", "--cc", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=%P%x00%e%x00%an <%ae>%x00%cn <%ce>%x00%B%x00", sha]);
   if (shown.status !== 0 || shown.error) return null;
-  const [parents, author, committer, message, ...rest] = shown.stdout.split("\0"), faults = [];
+  const [parents, encoding, author, committer, message, ...rest] = shown.stdout.split("\0"), faults = [];
+  if (!/^(?:utf-?8)?$/iu.test(encoding.trim())) faults.push("it names an encoding other than UTF-8 for its message, the one the hook reads it in: make it again in UTF-8");
   if (terms.length && found(`${author} ${committer}`, terms) && !(committer === GITHUB && remoteHolds(root, sha))) faults.push("the name or address it holds as its author or committer holds a personal term");
   const said = found(message, terms);
   if (said) faults.push(`its message holds ${said}`);
@@ -3626,6 +3678,37 @@ const unreadText = command => {
   if (unread?.hosted) return `Not run: the command holds ${HOSTED} (floor rules 1 and 11).`;
   return unread && `Not run: the command pushes, commits or writes to the host, and holds ${unread.why}, which the hook cannot read in full, so what it sends could go unread (floor rules 1 and 11). ${unread.mend ?? "Run the push, the commit or the write to the host in a command of its own, with literal words."}`;
 };
+// (where a command pushes, the folders it may push from: the shell's own and each a move leads to, and from each a
+// git's `-C`; refused where one lies outside the project's repository, as the commits read before each command are only
+// its own (a linked work tree shares them, so it is read as the project's), or where the command names a folder in a
+// way the hook does not follow: a move to one the shell keeps, a move with no folder or more than one, an option, a
+// home or a variable, a move behind a word (`builtin cd`), a git that names its folders (`--git-dir`, `--work-tree`,
+// `core.worktree`), a variable of git's that does, or a word that holds any of these as a script; past LED folders too)
+const AWAY_MOVES = /(?:^|[\s;&|(`])(?:cd|pushd|popd|-C)(?=[\s;&|)`]|$)/u;
+const AWAY_NAMED = /--git-dir|--work-tree|core\.worktree|GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR)/iu;
+const commonOf = dir => { const [common] = revParse(dir, ["--git-common-dir"]); return common ? real(common) : null; };
+function sentOff(root, text, at) {
+  const command = joined(text), parts = partsRead(command, command !== text);
+  messagesOf(parts);
+  if (!pushesAll(parts)) return null;
+  const why = "a folder outside the project's repository, or one named in a way the hook does not follow";
+  const named = parts.some(words => {
+    const heads = headsOf(words);
+    return keptMove(words) || gitsOf(words).some(o => o.named || o.dirs.some(d => !/^[\w./-]+$/u.test(d) || d.startsWith("-")))
+      || words.some((w, i) => !words.texts?.has(i) && (MOVES.has(w) ? heads[i] !== i || !oneOperand(words, heads, i) : AWAY_NAMED.test(w) || (/\s/u.test(w) && AWAY_MOVES.test(w))));
+  });
+  const led = named ? [] : ledTo(parts, at), dirs = [...new Set([...led, ...parts.flatMap(gitsOf).flatMap(o => o.dirs.length ? led.map(d => o.dirs.reduce((a, c) => path.resolve(a, c), d)) : [])])];
+  const own = commonOf(root);
+  if (named || dirs.length > LED || own === null || dirs.some(d => commonOf(d) !== own)) {
+    return `Not run: the command pushes from ${why} (a move, a \`-C\`, \`--git-dir\`, \`--work-tree\` or a variable of git's), so it could send commits the hook never read, as it reads before each command only those of the project's own repository (floor rules 1 and 11). Push from the project's own folder, in a command of its own, with none of these.`;
+  }
+  return null;
+}
+// (whether the move at `i` takes one operand, a folder written out: no option, home or variable)
+const oneOperand = (words, heads, i) => {
+  const operands = words.filter((x, j) => heads[j] === i && j > i && redirectAt(words, j) === undefined);
+  return operands.length === 1 && /^[\w./-]+$/u.test(operands[0]) && !operands[0].startsWith("-");
+};
 // (what is refused once the commit's own readings let the command through: a run before the push, then the class rule)
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
 // (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf)
@@ -3647,6 +3730,8 @@ function commitChecks(input) {
   if (typeof command !== "string") return;
   const made = commitOf(command, away, startOf(input), early, folders), root = early;
   if (root === null) return;
+  const sent = sentOff(root, command, startOf(input));
+  if (sent) return say(2, sent);
   if (made?.pushed) {
     return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`);
   }

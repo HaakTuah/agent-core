@@ -9,8 +9,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { REVISION, SAFE, TRANSPORTS, allowed, elsewhere, gitEnv, guardedEnv, parameters, refusedSettings, stopped } from "../scripts/revision.mjs";
+import { ALLOWED, REVISION, SAFE, TRANSPORTS, allowed, elsewhere, gitEnv, guardedEnv, parameters, refusedSettings, stopped } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
+import { KEPT_KEYS } from "../scripts/tool-hooks.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600)}`}`); } };
@@ -106,6 +107,9 @@ for (const alone of ALONE) {
   const drops = `/${elsewhere.source}/${elsewhere.flags}`;
   ok(code.some(l => l.includes(drops)), `${alone} drops git's variables that point it elsewhere as scripts/revision.mjs's \`elsewhere\` names them`, drops);
 }
+
+// (the commit hook runs standalone, so it cannot import the list: it keeps a copy, the same patterns in the same order)
+ok(KEPT_KEYS.length === ALLOWED.length && KEPT_KEYS.every((re, i) => String(re) === String(ALLOWED[i])), "the commit hook keeps the same list of a repository's own settings as this script allows", `${KEPT_KEYS.length} / ${ALLOWED.length}`);
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;
