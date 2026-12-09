@@ -49,7 +49,7 @@ const { passes, fails } = asserting(ok);
 if (LINKS) {
   const SAYS = "is a link that leads where this commit holds no file or folder of the project's own";
   const base = () => project({ ...listing(), "docs/guide.md": "# guide\n", "README.md": "# readme\n" });
-  for (const [to, what] of [["../node_modules/pkg", "to what an install fills"], ["/etc", "to a whole path"], ["../../elsewhere", "out of the checkout"], ["missing/../../README.md", "past a folder the commit does not hold"]])
+  for (const [to, what] of [["../node_modules/pkg", "to what an install fills"], ["/etc", "to a whole path"], ["../../elsewhere", "out of the checkout"], ["missing/../../README.md", "past a folder the commit does not hold"], ["missing/../..", "to the root past a folder the commit does not hold"]])
     fails(run(pr(base(), { "docs/vendor": link(to) })), `a link at an ordinary folder that leads ${what} fails`, `"docs/vendor" ${SAYS}`, "Mend: point it at a file or folder the project commits");
   passes(run(pr(base(), { "docs/readme.md": link("../README.md"), "docs/here": link("."), "docs/up": link("..") })), "a link to a file or folder the commit holds passes, read where that stands");
   fails(run(pr(base(), { "docs/way": link("../README.md"), "docs/past": link("way/x") })), "and one whose way passes another link fails", `"docs/past" ${SAYS}`);
@@ -65,6 +65,8 @@ if (LINKS) {
   const agent = { ".claude/agents/review.md": "---\nname: review\n---\n# review\n" };
   fails(run(pr(project({ ...listing(), ...agent }), { ".gitattributes": ".claude/agents/*.md filter=lfs diff=lfs merge=lfs -text\n" })), "a filter on a file a tool reads fails", `".claude/agents/review.md", ${SAYS} filter (lfs)`, "Mend: take that attribute off the file");
   fails(run(pr(project({ ...listing(), "web/CLAUDE.md": "# web\n" }), { ".gitattributes": "*.md working-tree-encoding=ISO-8859-1\n" })), "and so does a working-tree encoding on an entry file in any folder", `"web/CLAUDE.md", ${SAYS} working-tree-encoding (ISO-8859-1)`);
+  for (const name of ["AGENTS.override.md", "CLAUDE.local.md", "REVIEW.md"])
+    fails(run(pr(project({ ...listing(), [`web/${name}`]: "# web\n" }), { ".gitattributes": "*.md filter=lfs\n" })), `and on ${name}, which a tool reads too, in any folder`, `"web/${name}", ${SAYS} filter (lfs)`);
   fails(run(pr(project({ ...listing(), ...agent, ".gitattributes": "*.png filter=lfs\n" }), { ".claude/agents/.gitattributes": "* filter=anything\n" })), "a folder's own .gitattributes counts too", `".claude/agents/review.md", ${SAYS} filter (anything)`);
   passes(run(pr(project({ ...listing(), ...agent }), { ".gitattributes": "*.png filter=lfs\n*.md text eol=lf\n.claude/** -filter\n" })), "one on files no tool reads, line ends and an attribute taken off pass");
   const held = project({ ...listing(), ...agent, ".gitattributes": ".claude/agents/*.md filter=lfs\n" });

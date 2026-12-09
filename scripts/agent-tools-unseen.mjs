@@ -34,11 +34,11 @@ export function namedWay(at, text, win = false) {
   return { to: here.join("/") || ".", via };
 }
 // Whether the way `way` ends at what the listing `l` holds of the project's own, read plainly: each folder a ".." steps
-// out of and each folder on the way to where it ends a plain folder of the commit's, and where it ends the root, a folder,
-// a file or a link (read where it stands), never a submodule or nothing.
+// out of and each folder on the way to where it ends a plain folder of the commit's, the root's way too, and where it
+// ends the root, a folder, a file or a link (read where it stands), never a submodule or nothing.
 const heldWay = (l, way) => {
   if (!way) return false;
-  if (way.to === ".") return true;
+  if (way.to === ".") return way.via.every(p => l.dirs.has(p));
   const steps = way.to.split("/").slice(0, -1).map((_, i, s) => s.slice(0, i + 1).join("/"));
   return [...way.via, ...steps].every(p => l.dirs.has(p)) && (l.dirs.has(way.to) || (l.ids.has(way.to) && !l.gitlinks.has(way.to)));
 };
@@ -53,8 +53,8 @@ export function linksOut(root, rev) {
   }).map(at => [own`${show(at)} is a link that leads where this commit holds no file or folder of the project's own (out of the checkout, a whole path, past another link, into a submodule, or to what an install or a build fills, as node_modules), so an agent tool that works through it reads files this check never reads. Mend: point it at a file or folder the project commits, with no link or submodule on the way, or replace it with what it leads to, committed in the project, in this pull request`, `${at}\0${l.ids.get(at)}`]);
 }
 // The names of the files an agent tool takes its instructions from in any folder, folded, beside those whereToolsRead()
-// names: the entry files.
-const ENTRY_NAMES = new Set(["agents.md", "claude.md", "gemini.md"]);
+// names: floor rule 3's, as tool-hooks.mjs's protectedPath() reads them, and Claude Code's CLAUDE.local.md.
+const ENTRY_NAMES = new Set(["agents.md", "agents.override.md", "claude.md", "claude.local.md", "gemini.md", "review.md"]);
 const toolReads = at => whereToolsRead(at) || ENTRY_NAMES.has(fold(path.posix.basename(at)));
 // The attributes that make what a checkout writes differ from what git holds, beyond line ends.
 const CHANGERS = ["filter", "working-tree-encoding"];
