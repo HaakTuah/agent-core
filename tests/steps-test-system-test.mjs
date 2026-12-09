@@ -110,6 +110,30 @@ ok(!nodeOptions.length, "a `node --test` with options alone, a value joined by `
 ok(nodeNone?.includes("Windows alone") && !nodeFiles.length && inCopy?.includes("Windows alone"),
   "a job on Linux that runs `node --test` alone is read as running tests only where a file Node's default patterns name stands outside the copy of the core", `${nodeNone}\n${nodeFiles.join("; ")}\n${inCopy}`);
 
+// ---- shapes the first reading missed (#2353) ----
+const two = linuxRun => {
+  const job = (id, os, run) => `  ${id}:\n    runs-on: ${os}\n    steps:\n      - run: ${run}\n`;
+  put(FLOW, `name: own-tests\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n${job("linux-test", "ubuntu-latest", linuxRun)}${job("win-test", "windows-latest", "dotnet test")}`);
+  const m = mendOf(); drop(FLOW); return m;
+};
+const unknownCommand = ["make check", "./scripts/run-tests.sh", "just test"].filter(run => two(run) !== null);
+ok(!unknownCommand.length, "a job on Linux whose test command is unknown (a make target, a script of the project's own) leaves the jobs unread as one system", unknownCommand.join("; "));
+ok(two("npm test") === null, "a Linux job that runs a known test command, beside the Windows one, still reads done");
+put(TESTS, csproj("<TargetFramework>net8.0</TargetFramework><![CDATA[<TargetFramework>net8.0-windows</TargetFramework>]]>"));
+const inCdata = mendOf(); drop(TESTS);
+put(TESTS, csproj("<![CDATA[<TargetFramework>net8.0-windows</TargetFramework>"));
+const cdataOpen = mendOf(); drop(TESTS);
+ok(inCdata === null && cdataOpen === null, "a framework inside a CDATA section, closed or not, is text and not read", `${inCdata}\n${cdataOpen}`);
+const tsFiles = ["test/a.test.ts", "b.test.mts", "c-test.cts"].filter(f => { put(f, "\n"); const m = two("node --test"); drop(f); return m !== null; });
+ok(!tsFiles.length, "a TypeScript file of Node's default patterns makes `node --test` run tests", tsFiles.join("; "));
+const redirected = ["node --test 2>&1", "node --test > out.txt 2>&1", "node --test 2>/dev/null"].filter(run => !two(run)?.includes("Windows alone"));
+ok(!redirected.length, "a redirection after `node --test` names no file, so with no file of Node's patterns the job runs no tests", redirected.join("; "));
+put(TESTS, csproj("<TargetFramework>net8.0-windows</TargetFramework>"));
+const manifestFile = path.join(dir, "core-manifest.md"), wasM = fs.readFileSync(manifestFile, "utf8");
+fs.writeFileSync(manifestFile, `${wasM.trimEnd()}\n  | *test system* | \`windows\` |\n`);
+const indentedMend = mendOf(); fs.writeFileSync(manifestFile, wasM); drop(TESTS);
+ok(indentedMend === null, "a row indented as the hooks read it is read done", indentedMend);
+
 // ---- the row ----
 put(TESTS, csproj("<TargetFramework>net8.0-windows</TargetFramework>"));
 const manifest = path.join(dir, "core-manifest.md"), was = fs.readFileSync(manifest, "utf8");
