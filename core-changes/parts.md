@@ -50,10 +50,11 @@ Read in the core by whoever replaces a part of the core, weighs one, fixes a bug
 - **Nothing duplicates the host** (#2251, point 4). By default the core builds no check, hook, workflow or settings
   entry for a job the host already does for the repositories it runs in (a rule that protects a branch, deleting a
   merged pull request's branch, CodeQL's built-in setup), and takes out any it has. The one condition that changes it:
-  where the host, or a project's plan, lacks the feature, the core's own stands, and says in its own file (a settings entry, in
-  `SECURITY.md`) which feature it stands in for. The trigger is a check, hook, workflow or settings entry written or widened, and a part of the core
-  found to do a job the host does: whoever builds the first looks for the host's feature before building, and whoever
-  finds the second files its removal, built in a pull request of its own. It does not mean that the policy a check
+  where the host, or a project's plan, lacks the feature, the core's own stands, and says in its own file (a settings
+  entry, in the module that describes it) which feature it stands in for. The trigger is a check, hook, workflow or
+  settings entry written or widened, and a part of the core found to do a job the host does: whoever builds the first
+  looks for the host's feature before building, and whoever finds the second files its removal, built in a pull
+  request of its own. It does not mean that the policy a check
   applies gives way (what is allowed, its lists; "A part of the core gives way to what is maintained"), nor that a
   project is asked for a paid plan, nor that an agent turns on a feature of the host that its owner alone sets. Reason:
   what the core builds for a job the host does, it maintains in every project and reviews round after round, where the

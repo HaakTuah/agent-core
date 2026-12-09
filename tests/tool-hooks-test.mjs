@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -2190,9 +2190,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     const linked = at("gh api repos/elsewhere-x/r/issues/1/comments -f body=hi"), linkedPlain = at(`${post} -f body=hi`);
     fs.rmSync(settings);
     fs.writeFileSync(settings, `{"x":"${"y".repeat(4 * 1024 * 1024)}"}`);
-    const big = at(`${post} -f body=hi`) ?? "", other = at("ls") ?? "";
-    ok(/owner's account/u.test(linked ?? "") && linkedPlain === null && /cannot read them in full/u.test(big) && /cannot read them in full/u.test(other),
-      "settings that are a link are read through it, an entry only the linked file holds checked, and settings past 4 MB refuse every command, the plain form too", `${linked} | ${big}`);
+    const big = at(`${post} -f body=hi`) ?? "", other = at("ls") ?? "", bigHead = allowedHeadIn("ls", repo);
+    ok(/owner's account/u.test(linked ?? "") && linkedPlain === null && /cannot read them in full/u.test(big) && /cannot read them in full/u.test(other) && bigHead === true,
+      "settings that are a link are read through it, an entry only the linked file holds checked, and settings past 4 MB refuse every command, the plain form too, a long one as well", `${linked} | ${big}`);
   } finally { fs.writeFileSync(settings, kept); }
 }
 

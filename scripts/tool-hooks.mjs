@@ -48,7 +48,8 @@
 // failing check costs. Exit 0 lets the call or the end go on; exit 2 refuses it, the reason on stderr, which Claude
 // Code, Codex and Kiro each give the agent. Node's own modules.
 // Its guards (floor topic 9, "A guard says whether it is the last line of defence"; #2251), each `no` below only where
-// the host protects main, as owner-settings.mjs reads it (its `ruleset`), else `yes` (floor/threat-model.md, "The guards"):
+// the host's rules for main require a pull request, block force pushes and deletion and require the checks it names,
+// else `yes` (floor/threat-model.md, "The guards"):
 // - edit. Last line: yes, for a file an agent tool reads from the working tree as it runs (its settings, hooks and
 //   instruction files), which a session acts on before any review; for any other, no, behind it: the reviews floor
 //   rule 3 asks of a protected file's change, and the host's protection of main. Done: the first edit in a session,
@@ -2737,7 +2738,7 @@ const entryMatch = body => {
 // written or with its quotes and escapes taken out)
 const ALLOWED_BYTES = 64 * 1024;
 const headIn = (allowed, text) => { const bare = text.replace(/["'\\]/gu, ""); return allowed.heads.some(h => h.every(x => text.includes(x)) || h.every(x => bare.includes(x))); };
-export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && headIn(a, text); };
+export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && (a.unread === true || headIn(a, text)); };
 export const allowedFault = why => `Not run: the core's commit hook ${why}, on a command an entry the repository's settings allow (#2259) may match, which would run it without auto mode's classifier, so it refuses it every time (floor rule 12). Write it shorter, in its plain form, in a command of its own.`;
 const bodiesOf = entries => (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
 // (the owner's account is read from `main`'s copy of the settings, not the working tree's the tool matches, so a
@@ -2765,7 +2766,7 @@ const unreadMatch = (st, text, matches, any) => (st.unsure !== null && any) || b
 export function allowedCallOf(text, at, root) {
   const allowed = allowedOf(root);
   if (allowed === null) return null;
-  if (allowed.unread) return "Not run: the repository's settings (.claude/settings.json) stand but the hook cannot read them in full (past 4 MB, no regular file, or refused), so which calls they let run without auto mode's classifier (#2259) cannot be checked. Mend: put the file back as a regular file under 4 MB with the tool's own file edit, then run the command again.";
+  if (allowed.unread) return "Not run: the repository's settings (.claude/settings.json) stand but the hook cannot read them in full (past 4 MB, no regular file, or refused), so which calls they let run without auto mode's classifier (#2259) cannot be checked. Mend: put the file back as a regular file under 4 MB with the tool's own file edit (where the path holds no regular file, which that edit cannot replace, from outside this checkout), then run the command again.";
   if (text.length > ALLOWED_BYTES && headIn(allowed, text)) return `${ALLOWED} past 64 KB, which the hook does not read. Write it shorter, in its plain form, in a command of its own.`;
   const matches = t => allowed.forms.some(f => f(t)), whole = matches(text.trim());
   const st = scanned(text), steps = st.cmds.map(stepLits);

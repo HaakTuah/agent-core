@@ -19,8 +19,9 @@ Rules cited: the floor's.
   so known, the sender the host stamps and each yes's limit, the same in log and message; the project's own inputs (rule
   5); in a team, the account of any person the host lets write, whose words the agents follow (rule 4).
 - **The guards** (a hook, a gate, a check that stops a step) each say in their own file whether they are the last line
-  of defence and what stands behind them (floor topic 9). Behind a hook an agent tool runs, for a change that
-  reaches `main`, stand the host's protection of `main`, where the core's `scripts/owner-settings.mjs` reads it given (its setting
-  `ruleset`), and the checks on a pull request; for a step that acts before any merge (a call to the host, a pushed
-  branch, a file the tool acts on as it runs), and where that protection is not given or cannot be read, the hook is
+  of defence and what stands behind them (floor topic 9). Behind a hook an agent tool runs, for a change that reaches
+  `main`, stand the host's protection of `main` and the checks on a pull request, where the host's rules for `main`
+  (`gh api repos/<owner>/<repo>/rules/branches/main`) require a pull request, block force pushes and deletion, and
+  require each check the hook's line names; for a step that acts before any merge (a call to the host, a pushed
+  branch, a file the tool acts on as it runs), and where those rules cannot be read or lack any of these, the hook is
   the last line, and a `no` that rests on them reads `yes` there.
