@@ -372,6 +372,8 @@
     "process: tests/test-record-test.mjs -> node:child_process": true,
     "process: tests/tests-run-test.mjs -> node:child_process": true,
     "process: tests/codex-windows-test.mjs -> node:child_process": true,
+    "process: tests/trial-commit-test.mjs -> node:child_process": true,
+    "process: tests/trial-brief-test.mjs -> node:child_process": true,
     "process: tests/tool-hooks-test.mjs -> node:child_process": true,
     "process: tests/tool-ways-test.mjs -> node:child_process": true,
     "process: tests/tools-read-test.mjs -> node:child_process": true,
