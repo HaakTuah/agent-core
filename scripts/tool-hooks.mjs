@@ -3253,7 +3253,8 @@ const CLONES = "core-trial-clones", CLONES_KEPT = 16;
 // (each word of plain characters the shell takes as they stand, the script and the folder by whole paths, the words
 // parted by spaces alone, so that what the hook keeps is what the script is handed)
 const PLAIN_RUN = /^ *(?:cd +\/[\w/.-]* *&& *)?(?:\/[\w/.-]*\/)?node(?:js)? +\/[\w/.-]*\/trial-commit\.mjs +(\/[\w/.-]+) +(?:'[^'\n]*'|"[^"$`\\\n]*") *$/u;
-const NODE_WORD = /(?:^|[\s;&|(`'"=])(?:[^\s;&|()<>"'`]*\/)?node(?:js)?(?=[\s"'`;&|)]|$)/u;
+// (node by itself or at the end of any path, read from each start in a step's time)
+const NODE_WORD = /(?:^|[\s;&|(`'"=/])node(?:js)?(?=[\s"'`;&|)]|$)/u;
 const SETS_PLACES = /\b(?:TMPDIR|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|HOME|env|unset|export)\b/u;
 function clonesOf(input) {
   const named = trialFolders(input?.tool_input?.command);

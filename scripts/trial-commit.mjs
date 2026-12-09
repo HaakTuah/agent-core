@@ -6,22 +6,40 @@
 // repository; this script is the trial's one way to commit in its clone, reading the very repository it commits in, and
 // the hook, which keeps the clone this script adds before it commits, as it keeps one a command running the script
 // names, reads it again in its own setting before each later command (tool-hooks.mjs, keptClones). Git's variables that point it at another repository, index or folder are
-// left out, and the clone's own hooks never run. Git and Node's own modules.
+// left out, and the clone's own hooks never run: git is started through git-entry.mjs, the process guarded as every
+// script's is. The user's and the system's settings files are off there, so who commits is read for it: the clone's own
+// user.name and user.email, else those of the user's settings files git reads by default (`$XDG_CONFIG_HOME/git/config`,
+// else `~/.config/git/config`, then `~/.gitconfig`), never guessed from the machine (user.useConfigOnly), git's own
+// variables of who commits standing over both.
 //
 //   node scripts/trial-commit.mjs <the clone's folder> <the message>
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { guardProcess } from "./revision.mjs";
 import { started } from "./started.mjs";
 import { copiesOf, keptClones, madeFaults, mainFile, readTerms } from "./tool-hooks.mjs";
+guardProcess();
 
-// (git's own variables kept: those of its configuration files and of who commits, which the reading reads; every other,
-// GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and the rest, left out of this process, so the hook's reading takes them neither)
-const KEPT = /^GIT_(?:CONFIG_GLOBAL|CONFIG_NOSYSTEM|CONFIG_SYSTEM|(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE))$/u;
-const SAFE = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", "-c", "commit.gpgSign=false"];
-const gitIn = (dir, input, ...args) => spawnSync("git", [...SAFE, ...args], { cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, input: input ?? "", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } });
+// (git's own variables kept: those the guard sets and those of who commits; every other, GIT_DIR, GIT_WORK_TREE,
+// GIT_INDEX_FILE, the caller's settings and the rest, left out of this process, so the hook's reading takes them neither)
+const KEPT = /^GIT_(?:CONFIG_(?:GLOBAL|NOSYSTEM)|EDITOR|PAGER|TERMINAL_PROMPT|(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE))$/u;
+const OWN = ["--no-optional-locks", "-c", "core.quotePath=false", "-c", "commit.gpgSign=false"];
+const gitIn = (dir, input, ...args) => gitSync([...OWN, ...args], { cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, input: input ?? "", env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
 const git = (dir, ...args) => gitIn(dir, undefined, ...args);
+// (git's settings of who commits, for the commit: each of user.name and user.email the clone does not set, from the
+// last of the user's settings files git reads by default that sets it; and no identity guessed where none is set)
+function who(dir) {
+  const home = process.env.HOME || os.homedir();
+  const files = [path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git", "config"), path.join(home, ".gitconfig")].filter(f => fs.existsSync(f));
+  return ["-c", "user.useConfigOnly=true", ...["user.name", "user.email"].flatMap(key => {
+    if (git(dir, "config", "--get", key).status === 0) return [];
+    const found = files.map(f => git(dir, "config", "--no-includes", "--file", f, "--get", key)).filter(r => r.status === 0).at(-1);
+    return found ? ["-c", `${key}=${found.stdout.trim()}`] : [];
+  })];
+}
 const real = dir => { try { return fs.realpathSync(dir); } catch { return null; } };
 const USAGE = 'node scripts/trial-commit.mjs <the clone\'s folder> "<the message>"';
 
@@ -62,7 +80,7 @@ export function trialCommit(args) {
   if (git(dir, "add", "-A").status !== 0) return failed(own`FAIL: git could not stage the work in ${args[0]}. Mend: read git status there, mend what it names, then run it again`);
   // (with nothing to commit, the commits already made are read all the same, so that it says none passes that would not)
   const none = git(dir, "diff", "--cached", "--quiet").status === 0;
-  if (!none && git(dir, "commit", "-q", "--no-verify", "-m", args[1]).status !== 0) return failed(own`FAIL: git could not commit in ${args[0]}, so nothing is committed. Mend: read git status there, mend what it names, then run it again`);
+  if (!none && git(dir, ...who(dir), "commit", "-q", "--no-verify", "-m", args[1]).status !== 0) return failed(own`FAIL: git could not commit in ${args[0]}, so nothing is committed. Mend: read git status there, mend what it names (where it is who commits, set user.name and user.email in your git settings or the clone's own), then run it again`);
   const sha = git(dir, "rev-parse", "HEAD").stdout.trim().slice(0, 12), faults = faultsIn(dir, terms);
   if (!faults.length) return { code: 0, out: none ? `Nothing to commit in ${args[0]}: its work tree holds no change.` : `Committed ${sha} in ${args[0]}: ${args[1]}`, err: "" };
   return failed([...faults.map(f => `FAIL: ${f} (floor rules 1 and 11)`), undoneSay(dir, args[0], none, sha)].join("\n"));
@@ -77,7 +95,10 @@ function undoneSay(dir, folder, none, sha) {
 }
 
 if (started(import.meta.url)) {
-  const { code, out, err } = trialCommit(process.argv.slice(2));
+  // (git-entry.mjs, refusing to start git in a clone whose own settings may name a program, says why itself)
+  let done;
+  try { done = trialCommit(process.argv.slice(2)); } catch (error) { if (!error.refused) throw error; done = { code: 1, out: "", err: "" }; }
+  const { code, out, err } = done;
   if (out) console.log(out);
   if (err) console.error(err);
   process.exitCode = code;

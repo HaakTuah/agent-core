@@ -86,9 +86,11 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   const tmp = scratchDir("trial-brief-");
   const config = path.join(tmp, "config");
   fs.mkdirSync(config);
-  // (the hooks' marks, the trial's clones kept among them, in a folder of the test's own, never the session's that runs it)
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_") && k !== "XDG_RUNTIME_DIR")), XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "gitconfig"), TMPDIR: path.join(tmp, "marks") };
+  // (the hooks' marks, the trial's clones kept among them, the home and the user's settings file of who commits, where
+  // the commit script reads it, in folders of the test's own, never the session's that runs it)
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_") && k !== "XDG_RUNTIME_DIR")), HOME: tmp, XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(config, "git", "config"), TMPDIR: path.join(tmp, "marks") };
   fs.mkdirSync(env.TMPDIR);
+  fs.mkdirSync(path.dirname(env.GIT_CONFIG_GLOBAL));
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, "[user]\n\tname = example-builder\n\temail = builder@example.com\n[init]\n\tdefaultBranch = main\n");
   const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env });
   const session = path.join(tmp, "session"), scratch = path.join(tmp, "scratch"), remote = path.join(tmp, "remote.git");

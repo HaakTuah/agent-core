@@ -23,9 +23,11 @@ const config = path.join(tmp, "config"), termsFile = path.join(config, "agent-co
 fs.mkdirSync(path.dirname(termsFile), { recursive: true });
 const TERM = "quillborough";
 fs.writeFileSync(termsFile, `${TERM}\n`);
-// (no variable of git's from the session that runs the tests, the terms file and the hooks' marks the test's own)
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_") && k !== "XDG_RUNTIME_DIR")), XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "gitconfig"), TMPDIR: path.join(tmp, "marks") };
+// (no variable of git's from the session that runs the tests, the terms file, the hooks' marks, the home and the user's
+// settings file of who commits, where the script reads it, the test's own)
+const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_") && k !== "XDG_RUNTIME_DIR")), HOME: tmp, XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(config, "git", "config"), TMPDIR: path.join(tmp, "marks") };
 fs.mkdirSync(env.TMPDIR);
+fs.mkdirSync(path.dirname(env.GIT_CONFIG_GLOBAL));
 fs.writeFileSync(env.GIT_CONFIG_GLOBAL, "[user]\n\tname = example-builder\n\temail = builder@example.com\n[init]\n\tdefaultBranch = main\n");
 const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env });
 const commitIn = (folder, message, extra = {}) => spawnSync(process.execPath, [SCRIPT, folder, message], { cwd: tmp, encoding: "utf8", env: { ...env, ...extra } });
@@ -61,6 +63,21 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   fs.writeFileSync(path.join(at, "later.txt"), "the steps' writes\n");
   const rel = spawnSync(process.execPath, [SCRIPT, path.basename(at), "The steps' writes"], { cwd: tmp, encoding: "utf8", env });
   ok(rel.status === 0 && git(at, "log", "-1", "--format=%s").stdout.trim() === "The steps' writes", "a folder named by a relative path is committed too", rel.stderr);
+  ok(git(at, "log", "-1", "--format=%an %ae").stdout.trim() === "example-builder builder@example.com", "who commits is the user's, from the settings file git reads by default", git(at, "log", "-1", "--format=%an %ae").stdout);
+}
+
+// who commits: the clone's own setting over the user's; and none guessed where none is set
+{
+  const at = clone();
+  git(at, "config", "user.email", "clone@example.com");
+  fs.writeFileSync(path.join(at, "a.txt"), "a\n");
+  const r = commitIn(at, "x");
+  ok(r.status === 0 && git(at, "log", "-1", "--format=%an %ae").stdout.trim() === "example-builder clone@example.com", "the clone's own user.email stands over the user's, the user's user.name still read", `${r.stderr} ${git(at, "log", "-1", "--format=%an %ae").stdout}`);
+  const bare = clone(), before = head(bare), nowhere = path.join(tmp, "nowhere");
+  fs.mkdirSync(nowhere);
+  fs.writeFileSync(path.join(bare, "b.txt"), "b\n");
+  const none = commitIn(bare, "x", { HOME: nowhere, XDG_CONFIG_HOME: nowhere });
+  ok(none.status !== 0 && head(bare) === before && mended(none.stderr.trim().split("\n").at(-1)), "with no user.name or user.email set anywhere git reads them, nothing is committed under a name guessed from the machine, and the failure says the mend", `${none.status} ${none.stderr}`);
 }
 
 // a secret in a line it adds: the commit undone, the work left staged, the file and line named, never the key
@@ -148,12 +165,17 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   fs.writeFileSync(path.join(at, "b.txt"), "b\n");
   const set = commitIn(at, "y", { GIT_CONFIG_PARAMETERS: "'user.name'='Left Out'", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.email", GIT_CONFIG_VALUE_0: "left-out@example.invalid" });
   ok(set.status === 0 && git(at, "log", "-1", "--format=%an %ae").stdout.trim() !== "Left Out left-out@example.invalid" && !/Left Out|left-out@/.test(git(at, "log", "-1", "--format=%an %ae").stdout), "git's settings given in its environment (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT) are left out too", `${set.stderr} ${git(at, "log", "-1", "--format=%an %ae").stdout}`);
-  // (a clone that asks every commit be signed, by a program that fails: the trial's commit is made unsigned all the same)
+  // (a clone that asks every commit be signed: the trial's commit is made unsigned all the same; one whose own settings
+  // name a program for git to run is refused before git starts, as git-entry.mjs refuses it)
   git(at, "config", "commit.gpgSign", "true");
-  git(at, "config", "gpg.program", "false");
   fs.writeFileSync(path.join(at, "c.txt"), "c\n");
   const signed = commitIn(at, "z");
   ok(signed.status === 0 && git(at, "log", "-1", "--format=%s").stdout.trim() === "z", "a clone's own setting that every commit be signed does not stop the trial's commit", signed.stderr);
+  git(at, "config", "gpg.program", "false");
+  const atProgram = head(at);
+  fs.writeFileSync(path.join(at, "d.txt"), "d\n");
+  const program = commitIn(at, "w");
+  ok(program.status !== 0 && head(at) === atProgram && /gpg\.program/.test(program.stderr) && mended(program.stderr.trim().split("\n").at(-1)) && !/at .+\.mjs:\d+/.test(program.stderr), "a clone whose own settings name a program for git is refused, nothing committed, naming the setting and the mend with no trace of the script's code", program.stderr);
 }
 
 // the clone's own hooks never run, so nothing commits beside what is read
@@ -178,7 +200,8 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   const unread = commitIn(at, "x", { XDG_CONFIG_HOME: folderTerms });
   ok(unread.status !== 0 && head(at) === before && /personal terms/.test(unread.stderr) && mended(unread.stderr.trim().split("\n").at(-1)), "where the terms file stands but cannot be read, nothing is committed, and the failure says the mend", unread.stderr);
   const noTerms = path.join(tmp, "config-none");
-  fs.mkdirSync(noTerms);
+  fs.mkdirSync(path.join(noTerms, "git"), { recursive: true });
+  fs.copyFileSync(env.GIT_CONFIG_GLOBAL, path.join(noTerms, "git", "config"));
   const none = commitIn(at, "x", { XDG_CONFIG_HOME: noTerms });
   ok(none.status === 0 && head(at) !== before, "where there is no terms file, the secrets alone are read, as the hook reads them", none.stderr);
 }
