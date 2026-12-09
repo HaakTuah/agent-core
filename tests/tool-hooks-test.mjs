@@ -918,6 +918,18 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const wrong = [...away.filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes from a folder outside/u.test(r.stderr))), ...near.filter(([, r]) => r.status !== 0)];
   ok(!wrong.length, "a push the hook cannot read as sent from the project's own repository is refused, saying to push from its folder; one from a folder of the project or another work tree of its repository goes through",
     wrong.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
+  // (where the settings hold the diff back, a stop still tells changed work from the work its check passed on)
+  const hooked = (h, input) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify({ session_id: "reads", cwd: dir, ...input }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const stop = () => hooked(t.stop, { hook_event_name: "Stop", stop_hook_active: false });
+  git(dir, "config", "core.editor", prog);
+  hooked(t.edit, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
+  const passed = stop();
+  fs.writeFileSync(path.join(dir, "quick.txt"), "fail\n");
+  const failed = stop();
+  git(dir, "config", "--unset", "core.editor"); git(dir, "checkout", "-q", "--", "quick.txt");
+  ok(passed.status === 0 && failed.status === 2 && /the quick check failed/u.test(failed.stderr) && !fs.existsSync(ran),
+    "where the repository's settings hold back the diff of its work, a stop after a passed check still runs it again once a tracked file changes, running no program they name",
+    `${passed.status} ${passed.stderr} / ${failed.status} ${failed.stderr} / ${fs.existsSync(ran)}`);
 }
 
 // A command that commits and pushes is refused where its commit runs something as the repository stands when the

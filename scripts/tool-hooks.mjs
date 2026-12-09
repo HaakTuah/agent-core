@@ -3847,13 +3847,16 @@ export function testsElsewhere(manifest, platform = process.platform) {
 // What is said where they do: where those tests run, whose run on the pull request stands for the quick check here.
 export const ranOn = name => `the project's tests run on ${name} alone, in its CI on that system (its manifest's row *test system*), whose run on the pull request stands for the quick check here`;
 
-// What the session's work stands at: the commit, the changes to it and the files git does not track yet.
+// What the session's work stands at: the commit, the changes to it and the files git does not track yet. Where the diff
+// cannot be read (the repository's settings hold it back, or git fails), the index and each tracked file's size and time
+// stand for it, read with nothing run, so a change is still told and unchanged work is still one value.
 function standing(root) {
   const head = git(root, ["rev-parse", "-q", "--verify", "HEAD"]).stdout ?? "";
   const diff = git(root, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "--binary"]);
-  const others = (git(root, ["ls-files", "-o", "--exclude-standard", "-z"]).stdout ?? "").split("\0").filter(Boolean)
+  const files = more => (git(root, ["ls-files", ...more, "-z"]).stdout ?? "").split("\0").filter(Boolean)
     .map(f => { try { const s = fs.statSync(path.join(root, f)); return `${f}:${s.size}:${s.mtimeMs}`; } catch { return f; } });
-  return hash(head, diff.status === 0 ? diff.stdout : "unread", ...others); // (an unread diff one value, so it never makes each stop new)
+  const changes = diff.status === 0 ? diff.stdout : [git(root, ["ls-files", "-s", "-z"]).stdout ?? "", ...files([])].join("\0");
+  return hash(head, changes, ...files(["-o", "--exclude-standard"]));
 }
 
 // Whether a branch was made here: one tracking no remote but origin or this repository, and no pull request's head; or,
