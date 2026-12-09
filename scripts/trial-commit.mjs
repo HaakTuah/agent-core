@@ -23,35 +23,44 @@ const git = (dir, ...args) => spawnSync("git", [...SAFE, ...args], { cwd: dir, e
 const real = dir => { try { return fs.realpathSync(dir); } catch { return null; } };
 const USAGE = 'node scripts/trial-commit.mjs <the clone\'s folder> "<the message>"';
 
+const failed = line => ({ code: 1, out: "", err: line });
+
+// For the command line `args`, { why } nothing may be committed, a failure's line (the words, the folder, the owner's
+// terms); else { dir, terms }, the folder made real and the terms.
+function setUp(args) {
+  if (args.length !== 2 || !args[1].trim()) return { why: own`FAIL: it takes the clone's folder and a message, no more, the message not empty. Mend: run ${USAGE}` };
+  const dir = real(path.resolve(args[0])), top = dir && git(dir, "rev-parse", "--show-toplevel");
+  if (!top || top.status !== 0 || real(top.stdout.trim()) !== dir) return { why: own`FAIL: ${args[0]} is no work tree's top, so nothing is committed. Mend: name the clone's own folder, the top of its work tree` };
+  const terms = readTerms();
+  if (terms === null) return { why: own`FAIL: the owner's file of personal terms is there but is no file it can read, so nothing is committed. Mend: mend the file ($XDG_CONFIG_HOME/agent-core/personal-terms, else ~/.config/agent-core/personal-terms), then run it again` };
+  return { dir, terms };
+}
+
+// What each commit in `dir` that no remote's branch holds may not hold, a line each, as the hook reads a commit made.
+function faultsIn(dir, terms) {
+  const list = git(dir, "--no-replace-objects", "rev-list", "HEAD", "--not", "--remotes");
+  if (list.status !== 0) return ["git could not list the commits no remote's branch holds"];
+  const core = copiesOf(mainFile(dir, "core-manifest.md")).core;
+  return list.stdout.split("\n").filter(Boolean).flatMap(sha => {
+    const found = madeFaults(dir, sha, terms, core);
+    return (found ?? ["git could not show what it adds, so it could not be read"]).map(f => `${sha.slice(0, 12)}: ${f}`);
+  });
+}
+
 // What it did, as { code, out, err }: 0 where committed or nothing to commit, 1 where refused.
 export function trialCommit(args) {
   for (const k of Object.keys(process.env)) if (k.startsWith("GIT_") && !KEPT.test(k)) delete process.env[k];
-  const fail = lines => ({ code: 1, out: "", err: lines.join("\n") });
-  if (args.length !== 2 || !args[1].trim()) return fail([own`FAIL: it takes the clone's folder and a message, no more, the message not empty. Mend: run ${USAGE}`]);
-  const dir = real(path.resolve(args[0]));
-  const top = dir && git(dir, "rev-parse", "--show-toplevel");
-  if (!top || top.status !== 0 || real(top.stdout.trim()) !== dir) return fail([own`FAIL: ${args[0]} is no work tree's top, so nothing is committed. Mend: name the clone's own folder, the top of its work tree`]);
-  const terms = readTerms();
-  if (terms === null) return fail([own`FAIL: the owner's file of personal terms is there but is no file it can read, so nothing is committed. Mend: mend the file ($XDG_CONFIG_HOME/agent-core/personal-terms, else ~/.config/agent-core/personal-terms), then run it again`]);
-  const added = git(dir, "add", "-A");
-  if (added.status !== 0) return fail([own`FAIL: git could not stage the work in ${args[0]}. Mend: read git status there, mend what it names, then run it again`]);
+  const { why, dir, terms } = setUp(args);
+  if (why) return failed(why);
+  if (git(dir, "add", "-A").status !== 0) return failed(own`FAIL: git could not stage the work in ${args[0]}. Mend: read git status there, mend what it names, then run it again`);
   if (git(dir, "diff", "--cached", "--quiet").status === 0) return { code: 0, out: `Nothing to commit in ${args[0]}: its work tree holds no change.`, err: "" };
-  const made = git(dir, "commit", "-q", "--no-verify", "-m", args[1]);
-  if (made.status !== 0) return fail([own`FAIL: git could not commit in ${args[0]}, so nothing is committed. Mend: read git status there, mend what it names, then run it again`]);
-  const sha = git(dir, "rev-parse", "HEAD").stdout.trim();
-  const list = git(dir, "--no-replace-objects", "rev-list", "HEAD", "--not", "--remotes");
-  const core = copiesOf(mainFile(dir, "core-manifest.md")).core, faults = [];
-  if (list.status !== 0) faults.push(`${sha.slice(0, 12)}: git could not list the commits no remote's branch holds`);
-  else for (const each of list.stdout.split("\n").filter(Boolean)) {
-    const found = madeFaults(dir, each, terms, core);
-    if (found === null) faults.push(`${each.slice(0, 12)}: git could not show what it adds, so it could not be read`);
-    else for (const f of found) faults.push(`${each.slice(0, 12)}: ${f}`);
-  }
-  if (!faults.length) return { code: 0, out: `Committed ${sha.slice(0, 12)} in ${args[0]}: ${args[1]}`, err: "" };
+  if (git(dir, "commit", "-q", "--no-verify", "-m", args[1]).status !== 0) return failed(own`FAIL: git could not commit in ${args[0]}, so nothing is committed. Mend: read git status there, mend what it names, then run it again`);
+  const sha = git(dir, "rev-parse", "HEAD").stdout.trim().slice(0, 12), faults = faultsIn(dir, terms);
+  if (!faults.length) return { code: 0, out: `Committed ${sha} in ${args[0]}: ${args[1]}`, err: "" };
   const undone = git(dir, "reset", "-q", "--soft", "HEAD~1").status === 0;
-  return fail([...faults.map(f => `FAIL: ${f} (floor rules 1 and 11)`), undone
+  return failed([...faults.map(f => `FAIL: ${f} (floor rules 1 and 11)`), undone
     ? own`FAIL: its own commit is undone, the work left staged. Mend: take out what each line names (a commit made before, rewrite before it is pushed: git commit --amend, or git rebase), and tell the owner at once of a key, to revoke; then run it again`
-    : own`FAIL: its own commit ${sha.slice(0, 12)} could not be undone. Mend: undo it yourself (git reset --soft HEAD~1 in ${args[0]}), take out what each line names, then run it again`]);
+    : own`FAIL: its own commit ${sha} could not be undone. Mend: undo it yourself (git reset --soft HEAD~1 in ${args[0]}), take out what each line names, then run it again`].join("\n"));
 }
 
 if (started(import.meta.url)) {
