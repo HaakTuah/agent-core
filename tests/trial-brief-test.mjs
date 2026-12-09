@@ -123,10 +123,11 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   // Windows's do, so there it refuses a run of trial-commit.mjs, as it does any form it cannot read: it fails closed;
   // #2394, the form's widening #2399)
   const drive = /^[A-Za-z]:\//.test(shell(n));
-  if (drive) console.log("not run: steps 4 and 7, the plain form and a clone through a link, let through by the commit hook: it keeps a trial's clone named by a whole path from / alone, and a clone's path here starts at a drive, so each is asserted refused instead (#2399)");
+  if (drive) console.log("not run: steps 4, 6 and 7, the plain form and a clone through a link, let through by the commit hook: it keeps a trial's clone named by a whole path from / alone, and a clone's path here starts at a drive, so each is asserted refused instead (#2399), step 6's push as one from a folder the hook does not keep");
   for (const [s, commands] of writes) for (const c of commands) {
     const command = filled(c), as = hook(command, session), from = hook(`cd ${n} && ${command}`, session);
     if (drive && /trial-commit\.mjs/.test(c)) ok([as, from].every(r => r.status === 2 && /not the whole path of a work tree's top/.test(r.stderr)), `step ${s}'s \`${c.slice(0, 60)}\`, its clone named from a drive, is refused by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
+    else if (drive && s === 6) ok([as, from].every(r => r.status === 2 && /pushes from a folder outside/.test(r.stderr)), `step ${s}'s \`${c.slice(0, 60)}\`, its clone named from a drive and so not kept, is refused by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
     else ok(as.status === 0 && from.status === 0, `step ${s}'s \`${c.slice(0, 60)}\` is let through by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
   }
   for (const [s, commands] of writes.filter(([s]) => s !== 6)) for (const c of commands) {

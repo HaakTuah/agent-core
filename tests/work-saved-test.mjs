@@ -325,7 +325,7 @@ ok(!/STOP|floor's own copy/.test(hook("start", project).stdout), "a project whos
   fs.mkdirSync(path.join(pkg, "core", ".packages"));
   const npmAt = (...f) => path.join(pkg, "core", ".packages", ...f);
   fs.copyFileSync(fileURLToPath(new URL("../scripts/work-saved.sh", import.meta.url)), path.join(pkg, "core", "scripts", "work-saved.sh"));
-  for (const f of ["packages.mjs", "own-read.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "git-entry.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(pkg, "core", "scripts", f));
+  for (const f of ["packages.mjs", "own-read.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(pkg, "core", "scripts", f));
   for (const f of ["package.json", "package-lock.json", ".npmrc"]) fs.copyFileSync(fileURLToPath(new URL(`../.packages/${f}`, import.meta.url)), npmAt(f));
   // (the cases ask for one package, yaml: the list and lock file keep it alone, so that the start's install, which the
   // hook cuts off at 20 s, takes the time of one package, not of every one the core names, as a slow runner's does)
