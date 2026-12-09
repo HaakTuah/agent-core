@@ -48,6 +48,7 @@
 //
 //   node tests/upgrade-test.mjs [--part all | older | newer | older-npm | older-dotnet | older-pre | newer-npm | newer-dotnet]
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -837,7 +838,7 @@ function upgrade(p, from, ownChanges, expect) {
     if (asked.includes(PYTHON_LEAD)) {
       const config = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.config), "utf8"));
       const held = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.baseline), "utf8"));
-      ok(config.language === "python" && config.paths.includes("src") && held["src/py/tool.py"]?.reportAssignmentType === 1 && /Pyright read/u.test(outOf(onMend)),
+      ok(config.language === "python" && config.paths.includes("src") && held[`sha256:${createHash("sha256").update("src/py/tool.py").digest("hex")}`]?.reportAssignmentType === 1 && /Pyright read/u.test(outOf(onMend)),
         `${p.name}: Python's step writes its config and a baseline that counts the error a \`# type: ignore\` hid, and the copies job runs Pyright, passing`, JSON.stringify({ config, held }) + outOf(onMend).split(/\r?\n/u).filter(l => /Pyright|type/iu.test(l)).join("\n"));
       const mended = git(p.dir, "rev-parse", "HEAD");
       fs.writeFileSync(path.join(p.dir, "src/py/wrong.py"), "typed_wrong_1110: int = \"none\"\n");
