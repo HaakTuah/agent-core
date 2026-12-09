@@ -87,13 +87,14 @@ none from an outsider's (floor rule 4); nor that a commit, a push, an edit of a 
 host is allowed so, each judged as the rules before say; nor that what guards a merge changes: the host's protection of
 `main` still guards every merge; nor that a session makes a folder trusted to load them, by the dialog or by writing the
 owner's configuration, which is the owner's choice; nor that a call the classifier refuses is tried again or reached
-another way because an entry matches it: the session gives the refusal word for word to the session that started it, or
-else names the step to the owner on its pull request's `Waits on:` line, and goes on with the rest of its task. Reason:
-on the night of 7 December 2026 auto mode held three routine steps for the owner, and each line stood still until the
-owner came back, while a cloud session reads no user settings, where the owner's own `autoMode` entries stand. Held by
-`tests/init-test.mjs`, which reads that every allow entry is a call to the owner's account's repositories that neither
-commits, pushes, edits, merges nor deletes, and that the deny entries stand, and by `tests/tool-hooks-test.mjs`, which
-reads that the hook lets each allowed kind through in its plain form and refuses it in any other.
+another way because an entry matches it: the session gives the refusal word for word to the session that started it,
+which neither makes the call nor hands it on but takes it to the owner, or else names the step to the owner on its pull
+request's `Waits on:` line, and goes on with the rest of its task. Reason: on the night of 7 December 2026 auto mode
+held three routine steps for the owner, and each line stood still until the owner came back, while a cloud session reads
+no user settings, where the owner's own `autoMode` entries stand. Held by `tests/init-test.mjs`, which reads that every
+allow entry is a call to the owner's account's repositories that neither commits, pushes, edits, merges nor deletes, and
+that the deny entries stand, and by `tests/tool-hooks-test.mjs`, which reads that the hook lets each allowed kind
+through in its plain form and refuses it in any other.
 
 **A yes the adviser carries meets the tool's limits** (#2242). By default a session takes a yes the adviser carries as
 the adviser's rule on the yeses it carries says (`roles/adviser.md`). The one condition that changes it: in Claude Code
