@@ -117,9 +117,15 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   const writes = [4, 6, 7].map(s => [s, spans(s)]);
   ok(writes.every(([, c]) => c.length > 0), "steps 4 and 7 each commit, and step 6 pushes, in a command the brief prints", JSON.stringify(writes));
   const hook = (command, cwd) => spawnSync(process.execPath, [path.join(ROOT, "scripts", "tool-hooks.mjs"), "commit"], { cwd: session, input: JSON.stringify({ session_id: "brief", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: session } });
+  // (the hook's plain form takes a clone by a whole path that starts at /, never by one that starts at a drive, as
+  // Windows's do, so there it refuses a run of trial-commit.mjs, as it does any form it cannot read: it fails closed;
+  // #2394, the form's widening #2399)
+  const drive = /^[A-Za-z]:\//.test(shell(n));
+  if (drive) console.log("not run: steps 4 and 7 let through by the commit hook: it keeps a trial's clone named by a whole path from / alone, and a clone's path here starts at a drive, so it is asserted refused instead (#2399)");
   for (const [s, commands] of writes) for (const c of commands) {
     const command = filled(c), as = hook(command, session), from = hook(`cd ${n} && ${command}`, session);
-    ok(as.status === 0 && from.status === 0, `step ${s}'s \`${c.slice(0, 60)}\` is let through by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
+    if (drive && /trial-commit\.mjs/.test(c)) ok([as, from].every(r => r.status === 2 && /not the whole path of a work tree's top/.test(r.stderr)), `step ${s}'s \`${c.slice(0, 60)}\`, its clone named from a drive, is refused by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
+    else ok(as.status === 0 && from.status === 0, `step ${s}'s \`${c.slice(0, 60)}\` is let through by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
   }
   for (const [s, commands] of writes.filter(([s]) => s !== 6)) for (const c of commands) {
     fs.writeFileSync(path.join(n, `step-${s}.txt`), "what the step wrote\n");
