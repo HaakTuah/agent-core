@@ -125,6 +125,16 @@ and by whoever builds a line in more than one pull request, or design-checks one
   a large change must be split into steps, nor that a project whose *releasable main* is not `yes`, as by default, is
   held to it. Reason: a release is cut from whatever commit its trial tried, and none should carry half a rewrite.
   Held by nothing yet: whether a step works by itself is the design check's reading.
+- **A pull request that builds its line's issue whole closes it** (#2375). By default the builder whose pull request
+  builds the whole of the issue its line of the *progress file* names writes GitHub's closing words for it in the
+  description ("Fixes #n"), so that the issue closes when the pull request merges; one that builds a part writes "Part
+  of #n" (or "Step k of #n"), and the issue stays open. Nothing changes it. The trigger is a ready pull request whose
+  description names the issue of a line of the *progress file* on its base. It does not mean that an issue left open
+  before is closed for it, nor that a pull request that names no such issue, changes the *progress file* alone, or
+  closes an issue no line names (a bug's fix outside the queue) is asked anything of a line's issue it names in
+  passing. Reason: on 9 December 2026 a pull request built the whole of its line's issue, saying "Builds #n", the issue
+  stayed open, and its close went to the owner. Held by the description check (`scripts/pr-line.mjs`), which fails a
+  ready pull request that names such an issue and neither closes nor names a part of any of them.
 - **Finding out is a task of its own.** By default, where a task is the *hard work* and no one can name its approach
   before it starts (which of two ways will do, whether a tool can, a number not yet measured), whoever queues it queues
   first a trial, a task whose pull request carries its *report* (what was tried, measured and found), and the build

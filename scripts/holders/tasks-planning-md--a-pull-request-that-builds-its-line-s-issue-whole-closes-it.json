@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/planning.md: A pull request that builds its line's issue whole closes it",
+  "holder": "check: scripts/pr-line.mjs",
+  "behind": ["#2375"],
+  "number": "check fires; outcome: fast"
+}
