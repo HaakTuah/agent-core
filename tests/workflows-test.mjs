@@ -619,6 +619,17 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   const kinds = JSON.parse(declared?.[1] ?? "[]").filter(x => x.startsWith("older-"));
   ok(upgrades && kinds.length === 3 && [upgrades[0], upgrades[2]].every(l => linux(l) === [...kinds, "newer"].join()),
     "on Linux the upgrade test's part older runs as its three kinds, a job each, beside the part newer, since whole it ran to its job's limit (#2367)", JSON.stringify(upgrades?.map(linux)));
+  // (#2392: on Windows the steps case took 17 of the 24 minutes of the part that ran it with the first third, so it is a
+  // file of its own; each file the staged step runs is one Windows part's alone, and the Linux part staged runs them all)
+  const stagedStep = tests.jobs.upgrade.steps.find(s => /tests\/staged-/.test(s.run ?? ""));
+  const runs = new Map([...String(stagedStep?.run).matchAll(/\*" (\w+) "\*\) .*node (tests\/staged-[\w-]+-test\.mjs)/g)].map(m => [m[1], m[2]]));
+  const words = new Map([...String(stagedStep?.env?.STAGED).matchAll(/matrix\.part == '([\w-]+)' && '([\w ]+)'/g)].map(m => [m[1], m[2].split(" ")]));
+  const windows = (upgrades?.[1] ?? []).map(x => x.part), stagedHolds = (file, re) => re.test(fs.readFileSync(path.join(wfDir, "..", "..", file), "utf8"));
+  ok(runs.get("steps") === "tests/staged-steps-test.mjs" && stagedHolds(runs.get("steps"), /^check\("steps",/m) && ![...runs].some(([w, f]) => w !== "steps" && stagedHolds(f, /^check\("steps",/m))
+    && windows.length === runs.size && windows.every(p => words.get(p)?.length === 1 && runs.has(words.get(p)[0])) && new Set(windows.map(p => words.get(p)?.[0])).size === runs.size
+    && words.get("staged")?.join() === [...runs.keys()].join(),
+    "the staged cases' steps case runs in a file and a Windows job of its own, each staged file in one Windows part alone and all in the Linux part staged, since with the first third it ran its job past 70% of its limit (#2392)",
+    JSON.stringify({ runs: [...runs], words: [...words], windows }));
 }
 
 // (#802: the copy's check removes the folders it fetched into, so no fetch there may leave git's own upkeep running
