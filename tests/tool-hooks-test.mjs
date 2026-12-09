@@ -932,6 +932,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
       `X="- GIT_ATTR_SOURCE=${wideAt}"; export -$X; git commit -qam v`, `X=" GIT_ATTR_SOURCE=${wideAt}"; declare -x +r$X; git commit -qam v`,
       `X="v GIT_ATTR_SOURCE"; set -a; printf -$X %s ${wideAt}; git commit -qam v`, `export \`echo GIT_ATTR_SOURCE=${wideAt}\`; git commit -qam v`,
       `set -a; read \`echo GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`, `set -a; read -\`echo r GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`,
+      `set -a; read -t \`echo 1 GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`, `set -a; read -t "\`echo 1\`" GIT_ATTR_SOURCE <<< ${wideAt}; git commit -qam v`,
+      `set -a; mapfile -n \`echo 1 GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`, `export \`echo GIT_ATTR_SOURCE\`=${wideAt}; git commit -qam v`,
       `export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
       .map(c => [c, from(dir, c)]).filter(([c, r]) => !(r.status === 2 && (/^Not run: the command commits and does more/u.test(r.stderr)
         || (/include\.path|GIT_ATTR|GIT_CONFIG/u.test(c) && /^Not committed: the command names a command run under another's name, or a program git loads/u.test(r.stderr)))));
