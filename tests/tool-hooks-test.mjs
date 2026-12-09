@@ -41,7 +41,7 @@ ok(new RegExp(`^(?:${TOOLS["Claude Code"].edit.matcher})$`).test("Write") && new
 
 const tmp = scratchDir("tool-hooks-test-");
 const remote = path.join(tmp, "remote.git"), home = path.join(tmp, "home");
-const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR)$/i.test(name)));
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|CLAUDECODE|XDG_RUNTIME_DIR)$/i.test(name)));
 const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: path.join(tmp, "marks") };
 fs.mkdirSync(env.TMPDIR);
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -2352,6 +2352,43 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ok(/owner's account/u.test(linked ?? "") && linkedPlain === null && /cannot read them in full/u.test(big) && /cannot read them in full/u.test(other) && bigHead === true,
       "settings that are a link are read through it, an entry only the linked file holds checked, and settings past 4 MB refuse every command, the plain form too, a long one as well", `${linked} | ${big}`);
   } finally { fs.writeFileSync(settings, kept); }
+  // (the hook answers `allow`, as Claude Code reads a hook's answer, for a command that is one step alone, an allowed
+  // kind's plain form that an entry of `main`'s copy matches, in a repository of the owner's account; any other command
+  // it lets go on to the classifier with nothing said, and one it refuses it refuses as before: #2379's trial)
+  const hookFile = fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url));
+  const answer = (command, more = {}) => spawnSync(process.execPath, [hookFile, "commit"], { cwd: repo, input: JSON.stringify({ session_id: "allow", cwd: repo, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: repo, CLAUDECODE: "1", ...more } });
+  const allows = r => { try { const o = JSON.parse(r.stdout), h = o.hookSpecificOutput; return r.status === 0 && Object.keys(o).length === 1 && h.hookEventName === "PreToolUse" && h.permissionDecision === "allow" && /#2379/u.test(h.permissionDecisionReason); } catch { return false; } };
+  const quiet = r => r.status === 0 && r.stdout === "" && r.stderr === "";
+  const show = r => `${r.status} ${r.stdout.trim()} ${r.stderr.trim()}`.slice(0, 400);
+  const each = [`${post} -f body=hi`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash`,
+    `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`,
+    `gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=1`, `${post} -F body=@body.md`, `${post} -F body=@- <<'EOF'\nfix it\nEOF`, `${post} -f body=hi --jq .id`];
+  const allowed = each.map(c => [c, answer(c)]).filter(([, r]) => !allows(r));
+  ok(allowed.length === 0, "the hook answers allow for each allowed kind in its plain form, one step alone", allowed.map(([c, r]) => `${c}: ${show(r)}`).join(" | "));
+  // (a command no entry matches, a read of the host, two steps, an empty command and one that is no string go on unsaid)
+  const passing = ["ls", "git status", `gh api repos/${O}/r/pulls/2`, `gh api repos/${O}/r/pulls/2 --jq .head.sha`, `ls && ${post} -f body=hi`, `${post} -f body=hi; ${post} -f body=hi`, "gh api repos/elsewhere-x/r/issues/1/comments -f body=hi", `gh api repos/${O}/r/issues/1/comments`, ""]
+    .map(c => [c, answer(c)]).filter(([, r]) => !quiet(r));
+  const typed = spawnSync(process.execPath, [hookFile, "commit"], { cwd: repo, input: JSON.stringify({ session_id: "allow", cwd: repo, tool_name: "Bash", tool_input: { command: 5 } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: repo, CLAUDECODE: "1" } });
+  ok(passing.length === 0 && quiet(typed), "a command no entry matches (another account's among them), a read, two steps, an empty command and one that is no string are let go on to the classifier with nothing said", [...passing.map(([c, r]) => `${c}: ${show(r)}`), show(typed)].join(" | "));
+  // (a form the hook refuses, a secret, a file outside the project and a padded call are refused as before, never allowed)
+  const refused = [`${post} -f body=hi -H X:y`, `${post} -f body=${fake}`, `${post} -F body=@/etc/hostname`, `${post} -f body="$B"`, `GH_HOST=h ${post} -f body=hi`, `${post} -f body=hi | cat`,
+    `${post} -f body=${"x".repeat(70000)}`].map(c => [c, answer(c)]).filter(([, r]) => r.status !== 2 || /"allow"/u.test(r.stdout));
+  ok(refused.length === 0, "a form the hook refuses is refused as before, with no allow", refused.map(([c, r]) => `${c.slice(0, 80)}: ${show(r)}`).join(" | "));
+  // (in another tool's session, where no `CLAUDECODE` says the tool is Claude Code, nothing is said)
+  const { CLAUDECODE: _, ...bare } = env, other = spawnSync(process.execPath, [hookFile, "commit"], { cwd: repo, input: JSON.stringify({ session_id: "allow", cwd: repo, tool_name: "Bash", tool_input: { command: `${post} -f body=hi` } }), encoding: "utf8", timeout: 60_000, env: { ...bare, CLAUDE_PROJECT_DIR: repo } });
+  ok(quiet(other), "in another tool's session the plain form goes on with nothing said", show(other));
+  // (an entry the working tree's settings hold that `main`'s copy lacks lets the plain form through, never allows it)
+  const mainRefAllow = "refs/remotes/origin/main", heldMain = g("rev-parse", mainRefAllow).trim(), narrow = JSON.parse(kept);
+  narrow.permissions.allow = narrow.permissions.allow.filter(e => !/auto_merge/u.test(e));
+  fs.writeFileSync(settings, JSON.stringify(narrow));
+  g("add", ".claude/settings.json");
+  g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "narrow");
+  g("update-ref", mainRefAllow, "HEAD");
+  fs.writeFileSync(settings, kept);
+  const treeOnly = answer(`gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`), mainHeld = answer(`${post} -f body=hi`);
+  g("update-ref", mainRefAllow, heldMain);
+  g("reset", "-q", "--soft", heldMain);
+  ok(quiet(treeOnly) && allows(mainHeld), "a call only the working tree's entries match is not allowed, and one `main`'s copy matches is", `${show(treeOnly)} | ${show(mainHeld)}`);
 }
 
 // The message hook (#2323), Claude Code's alone: a message to another session past MESSAGE_BYTES of text is refused,
