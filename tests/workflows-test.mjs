@@ -601,7 +601,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   const testsUpgrade = tests.jobs.upgrade.steps.find(s => /tests\/upgrade-test\.mjs/.test(s.run ?? ""));
   ok(release.on.schedule?.length === 1 && /^\d{1,2} \d{1,2} \* \* \*$/.test(release.on.schedule[0].cron) && "workflow_dispatch" in release.on
     && release.jobs.upgrade["runs-on"] === "windows-latest" && upgradeStep
-    && release.jobs.upgrade.if === "${{ github.event_name != 'schedule' || needs.main.outputs.public == 'true' }}"
+    && release.jobs.upgrade.if === "${{ needs.main.outputs.commits != '[]' }}"
     && [release.jobs.release.needs].flat().includes("upgrade") && !Object.keys(release.on).some(e => e.startsWith("pull_request"))
     && /^\$\{\{ runner\.os == 'Linux' && (matrix\.part != '[\w ]+' && )?\(env\.RUN == 'all' \|\| contains\(env\.RUN, ' tests\/upgrade-test\.mjs '\)\) \}\}$/.test(String(testsUpgrade?.if)),
     "the upgrade test runs on Windows in the release workflow alone, once a day where minutes are free and before each release, never in a pull request's run (tasks/tests.md, \"A test that guards only what a release brings runs where the release is made\")",
@@ -613,6 +613,12 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   ok(declared && parts.join() === JSON.parse(declared[1]).join() && parts.length === 5 && /--suite "upgrade-\$PART" -- node tests\/upgrade-test\.mjs --part "\$PART"$/.test(upgradeStep?.run ?? "")
     && parts.every(x => shape.suites[`upgrade-${x}`]?.win32 > 0 && shape.suites[`upgrade-${x}`].win32 + 5 * 60 <= release.jobs.upgrade["timeout-minutes"] * 60) && release.jobs.upgrade["timeout-minutes"] <= 60,
     "the upgrade test's Windows job in the release workflow is five parts, a release's project kind each and the copy older than the first, each its own suite with a mark in .github/shape.json, five minutes or more inside its job's time, which is an hour at most (#1718)", JSON.stringify({ parts, limit: release.jobs.upgrade["timeout-minutes"] }));
+  // (#2367: on Linux the part older, whole, ran to its job's limit of 30 minutes, its three projects some 7, 8 and 10
+  // minutes each, so a pull request's run, a push's and a start by hand's take it as its three kinds, a job each)
+  const linux = l => (l ?? []).filter(x => x.os === "ubuntu-latest" && x.part !== "staged").map(x => x.part).join();
+  const kinds = JSON.parse(declared?.[1] ?? "[]").filter(x => x.startsWith("older-"));
+  ok(upgrades && kinds.length === 3 && [upgrades[0], upgrades[2]].every(l => linux(l) === [...kinds, "newer"].join()),
+    "on Linux the upgrade test's part older runs as its three kinds, a job each, beside the part newer, since whole it ran to its job's limit (#2367)", JSON.stringify(upgrades?.map(linux)));
 }
 
 // (#802: the copy's check removes the folders it fetched into, so no fetch there may leave git's own upkeep running

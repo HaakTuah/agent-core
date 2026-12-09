@@ -55,7 +55,8 @@
 // project), and "none", those of the files no test reads; "wait", the time mark in seconds on the checks of one push
 // (wait.mjs), which rises only as a suite's does; "merge-wait", the mark in hours on the median from a pull request's
 // last marking ready to its merge (merge-wait.mjs; 8 where none is given), which rises only with a reason under
-// "grown"; and "long", the seconds from which a measurement runs as a job of its own, outside the session (an hour
+// "grown"; "bug-age", the mark in days past which the scheduled look counts an open bug (bug-age.mjs; 7 where none is
+// given), which rises only so too; and "long", the seconds from which a measurement runs as a job of its own, outside the session (an hour
 // where none is given).
 //
 //   node core/scripts/shape.mjs [<config>]            the check; with no config named, the one the manifest's *shape

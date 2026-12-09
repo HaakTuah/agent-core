@@ -1,0 +1,9 @@
+{
+  "rule": "tasks/tools.md: Files pass between sessions through a pushed branch, never in a message",
+  "holder": "check: scripts/tool-hooks.mjs",
+  "behind": [
+    "#2323"
+  ],
+  "number": "check fires; outcome: fast",
+  "moment": "fires before the post"
+}

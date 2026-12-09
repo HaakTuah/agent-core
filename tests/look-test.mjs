@@ -5,6 +5,8 @@
 //   node tests/look-test.mjs
 import { BOT, checksOf, noticesOf, stillFinding, DUE, dueNow, idleBody, inboxFile, LABELS, lastRun, mine, OWNERS, plan, relabelled, reopening, slug, staleFinding, lateFinding, LATE_PAGES, LATE_PULLS, text, TITLES, updating, FAILED, redBody } from "../scripts/look.mjs";
 import * as facade from "../scripts/look.mjs";
+import { cutsOf } from "../scripts/look-checks.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 import { parse } from "../scripts/choices-records.mjs";
 import { signKey, tripped, trippedBody } from "../scripts/choices-look.mjs";
 import os from "node:os";
@@ -23,8 +25,8 @@ ok(plan(null, open, true) === "nothing" && plan("b", open, true) === "nothing", 
 const readers = [() => null, () => ({ title: "One", body: "a" }), () => ({ title: "Two", body: null, unread: "its file is no file" }), () => ({ title: "Three", body: "c", owner: true })];
 ok(JSON.stringify(dueNow({}, readers)) === JSON.stringify([{ title: "One", what: "a", unread: null }, { title: "Two", what: null, unread: "its file is no file" }, { title: "Three", what: "c", unread: null, owner: true }]),
   "each reader of what is due gives its issue, one that has nothing to say gives none, and one says whether it is the owner's to see");
-ok(DUE.length === 12 && dueNow({ manifest: "# Core manifest\n", at: "2026-11-16T05:00:00Z", root: os.tmpdir() }).map(d => d.title).join("; ") === "Choices to read again; A choice's measured sign to act on; Cleaning due: how the code is put together; An audit of how the code is put together is due",
-  "the look keeps an issue for the pass over the choices, for a sign of theirs that has tripped, for cleaning and for the audit by a reader (and, in the core alone, the staged cases, a cap passed and a release's trial due; where a repository is named, the wait from ready to merge)");
+ok(DUE.length === 13 && dueNow({ manifest: "# Core manifest\n", at: "2026-11-16T05:00:00Z", root: os.tmpdir() }).map(d => d.title).join("; ") === "Choices to read again; A choice's measured sign to act on; Cleaning due: how the code is put together; An audit of how the code is put together is due",
+  "the look keeps an issue for the pass over the choices, for a sign of theirs that has tripped, for cleaning and for the audit by a reader (and, in the core alone, the staged cases, a cap passed and a release's trial due; where a repository is named, the wait from ready to merge and the bugs past their mark)");
 ok(relabelled(["queued", "by:look"], false) === null && relabelled(["needs-owner", "by:look"], true) === null && relabelled(["queued", "by:look", "cleaning"], true).join() === "by:look,cleaning,needs-owner"
   && relabelled(["needs-owner", "by:look"], false).join() === `by:look,${LABELS[0]}` && relabelled(["queued", "needs-owner"], true).join() === OWNERS && relabelled([], false).join() === "queued" && relabelled(["later", "by:look"], true) === null && relabelled(["on-hold"], false) === null,
   "an issue that is the owner's to see carries needs-owner in place of queued, and queued again once it is not; its other labels stay");
@@ -85,6 +87,20 @@ ok(red.includes("`suites (windows-latest, core)`: failure (https://github.com/o/
   "a check failed on the default branch's newest commit is listed, its address only where it is GitHub's own; one passed, cancelled or still running is not");
 ok(redBody([job("a", "success"), job("b", "skipped"), job("c", "cancelled")], "main") === null && redBody([], "main") === null && plan(null, { state: "open" }) === "close" && FAILED.includes("startup_failure"),
   "where none failed there is nothing, and the issue the look keeps closes");
+// in the core, the cut of a run of its release workflow is left out, GitHub Actions' own job of that run; its Windows
+// test, whichever commit it tested, is counted as any check; elsewhere none is read (#2355)
+const ofRelease = (name, id, extra = {}) => job(name, "failure", { html_url: `https://github.com/o/r/actions/runs/77/job/${id}`, app: { slug: "github-actions" }, ...extra });
+const cutJob = ofRelease("release", 9), heldTest = ofRelease("upgrade (windows-latest, older-pre, the release)", 11), mainTest = ofRelease("upgrade (windows-latest, older-pre, main)", 12);
+const forged = [ofRelease("release", 13, { app: { slug: "other-app" } }), ofRelease("release", 14, { html_url: "https://example.invalid/o/r/actions/runs/77/job/14" }), ofRelease("release", 15, { html_url: "https://github.com/o/r/actions/runs/770/job/15" })];
+const asked = [];
+const cuts = cutsOf(CORE, SHA, route => { asked.push(route); return JSON.stringify({ workflow_runs: [{ id: 77 }, { id: "x" }] }); });
+const tests = redBody([cutJob, heldTest, mainTest], "main", cuts) ?? "";
+ok(redBody([cutJob, job("tests", "success")], "main", cuts) === null && redBody([cutJob, job("tests", "failure")], "main", cuts).includes("`tests`: failure") && !redBody([cutJob, job("tests", "failure")], "main", cuts).includes("`release`")
+  && tests.includes("`upgrade (windows-latest, older-pre, main)`: failure") && tests.includes("`upgrade (windows-latest, older-pre, the release)`: failure") && !tests.includes("`release`")
+  && forged.every(f => (redBody([f], "main", cuts) ?? "").includes("`release`: failure"))
+  && JSON.stringify(cuts) === "[77]" && asked.length === 1 && asked[0] === `repos/${CORE}/actions/workflows/release.yml/runs?head_sha=${SHA}&per_page=100`
+  && cutsOf("o/n", SHA, () => { throw new Error("not asked"); }).length === 0 && cutsOf(CORE, SHA, () => { throw new Error("HTTP 403"); }).length === 0 && redBody([cutJob], "main", []).includes("`release`: failure"),
+  "a cut refused on the core's main is no red check there, its Windows test counted as any check, and only GitHub Actions' own job of that run is left out; its runs are read only in the core, and where they cannot be read, each cut counts as any check");
 ok(!redBody([job("x`\n@team", "failure")], "ma`in").includes("\n@team") && redBody([job("x`y", "failure")], "main").includes("`x'y`"),
   "a check's name and the branch are written as data: no line break or backtick of theirs reaches the issue");
 

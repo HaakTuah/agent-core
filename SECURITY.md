@@ -93,7 +93,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      inbox (`scripts/inbox.mjs`, which sends GitHub GETs alone, and in a GitHub job reads its token's grant of issues
      from the workflow that started it, at the commit GitHub names, through `scripts/parse-yaml.mjs`; #1363) and the
      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
-     insider's text), and the orchestrator's lease (`scripts/lease.mjs`, at each wake and in the look); limits: 256 MB
+     insider's text), the orchestrator's lease (`scripts/lease.mjs`, at each wake and in the look), and the age of the
+     open bugs (`scripts/bug-age.mjs`, in the look: of each open bug its number, above 0, opening time, labels and
+     opener alone, one counted only where an owner or GitHub's job opened it, the right of at most 10 other openers
+     GitHub calls the repository's, each a person's login, read as the security-review check reads one, oldest bug
+     first, one not read counting as none and their number said; of the open pull requests the
+     look already lists, the first 65,536 characters of a description, for the issues and the inbox's files it closes
+     or names; where issues cannot be read and the inbox is its folder, each file of the repository's own, at most
+     1 MiB, and git's time of the commit that added it; and 100 bugs of each kind in its issue); limits: 256 MB
      of an answer (16 MB for the inbox's own), 500 pages of 100, for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
      30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call;
@@ -104,7 +111,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      is said unread, a commit dated past the look's own time, which is not read, and 65,536 characters of a message,
      past which it names no session;
      hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
-     `tests/lease-test.mjs`, and for the commits `tests/built-itself-test.mjs`.
+     `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
      and authors, and the bug issues' titles and authors: read by the daily reading of the alerts (`scripts/alerts.mjs`),
      which counts a pull request only of Dependabot's own login and reads its description only ahead of the first
@@ -374,11 +381,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      the script runs in, nothing printed but ids, links, counts, costs and minutes; limits: 1 MB of the file, which
      bounds the count of records, read as JSON nested no deeper than `scripts/guards.mjs` allows, in one pass with no
      call out; hostile tests: `tests/session-watch-test.mjs`.
-   - what an agent tool hands the core's hooks before an edit, before a shell command and at a stop, which the tool
+   - what an agent tool hands the core's hooks before an edit, before a shell command, before a message to another session and at a stop, which the tool
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
-     `scripts/tool-hooks.mjs` (#1115, #1861), run from `main`'s copy alone, so past the shared reader below, as the
+     `scripts/tool-hooks.mjs` (#1115, #1861, #2323), run from `main`'s copy alone, so past the shared reader below, as the
      merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
-     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, the
+     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; the
      whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
      lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,
      with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE and the
@@ -407,7 +414,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      followed, else one it cannot read; 15 s of a safety hook's own work before an edit and 25 s before a command
      (`BUDGET`), each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
      its work ended, it refuses once; and of the quick check, `main`'s command, 240 s and 16 MB of its output
-     (`QUICK_TIME`), past which the reply ends unchecked; hostile tests: `tests/tool-hooks-test.mjs`.
+     (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; hostile tests: `tests/tool-hooks-test.mjs`.
    - what Claude Code hands the helper hook before a helper starts (`scripts/helper-call.mjs`; `tools/claude.md`, "Pass
      both model and effort"), run as the hooks above are: only the call's tool name, its type, model, effort and
      prompt and the session's id are taken, as text, the prompt and the id only hashed to name a mark, with the names

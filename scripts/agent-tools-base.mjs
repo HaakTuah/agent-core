@@ -7,6 +7,7 @@ import { canonical, show, markOf, fold, describe, SKILL_FOLDERS } from "./agent-
 import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
 import { whereToolsRead, TOOL_FILES, READS, OPENAI, PLUGIN_AT, SERVER_WAY, SERVER_FILE, nestedSkill, startingWith } from "./agent-tools-links.mjs";
 import { agentFile, readProject } from "./agent-tools-project.mjs";
+import { namedWay } from "./agent-tools-unseen.mjs";
 import { parseBounded } from "./guards.mjs";
 import { asNote } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -71,22 +72,6 @@ export function sortSources({ sources, marked }, { head, baseProject, baseList, 
     else if (!baseProject || stood(k)) notes.push(`${said}: its entry lists it in the baseline ("from": ${show(mark)}), to be worked down`);
     else fail.push(own`${said}, and its entry says "from": ${show(mark)}, but the base held no such hook in that file, and the baseline lists only what stood before. Mend: ${how}, and take "from" out of its entry, in this pull request`);
   }
-}
-// The way the text `text` of the link `at` names from the checkout's root, read as a string and nothing followed: as
-// Linux reads it, a backslash part of a name, and with `win`, as Windows does, either slash a separator; as { to, via },
-// `to` the path it ends at ("." the checkout's root) and `via` each path a ".." steps back out of on the way, which Linux
-// reads as what stands there, a link among them; null where it leaves the checkout or is a whole path.
-function namedWay(at, text, win = false) {
-  if (text === null || path.posix.isAbsolute(text) || path.win32.isAbsolute(text) || /^[A-Za-z]:/u.test(text)) return null;
-  const here = path.posix.dirname(at).split("/").filter(n => n && n !== "."), via = [];
-  for (const n of (win ? text.replace(/\\/gu, "/") : text).split("/")) {
-    if (n === "" || n === ".") continue;
-    if (n !== "..") { here.push(n); continue; }
-    if (!here.length) return null;
-    via.push(here.join("/"));
-    here.pop();
-  }
-  return { to: here.join("/") || ".", via };
 }
 // The object git holds at `rev:at`, a folder's or a file's; null where it holds none there. Taken from the long-lived
 // `cat-file --batch-check` where it finds one, else asked of `git rev-parse` alone (the batch says "missing" of a

@@ -1,0 +1,5 @@
+{
+  "rule": "core-changes/parts.md: Nothing duplicates the host",
+  "behind": ["#2251"],
+  "number": "findings; outcome: fast"
+}

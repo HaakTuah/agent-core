@@ -23,6 +23,9 @@
 // Exit 0 lets the turn end; exit 2 refuses it once, the reason on stderr, which Claude Code gives the session. Run by a
 // Stop hook in .claude/settings.json from the copy merged into main, its command COMMAND below, as the starter kit
 // writes it (setup/template/claude-settings.json.tmpl; the core's own reads scripts/). Node's own modules.
+// Its guard (floor topic 9, "A guard says whether it is the last line of defence"; #2251). Last line: yes. Done: the
+// turn of a builder an orchestrator started ending, once, while its record shows its pull request on auto-merge and no
+// check-in since.
 // Before a shell command, given the word "commit" (COMMIT_COMMAND; where node is given this text itself, its first
 // argument, else its second), it holds "Cleared reviews end the edits" (tasks/reviews.md,
 // point 5; #2043, point 2) from the same record, in any session but a helper's (the hook's input names one by
@@ -32,6 +35,9 @@
 // again at once, the last shell call before it refused so, goes on. The head stands cleared from the call that turned
 // auto-merge on until a merge of that pull request, or a command so made again, ends it; a call that turns auto-merge
 // off does not, since roles/shared/work-flow.md, point 1, has every push after auto-merge turn it off first.
+// Its second guard, "Cleared reviews end the edits". Last line: yes. Done: a command that commits, pushes or turns
+// auto-merge off, or is too long to read, made by the session, never a helper, while its pull request stands cleared,
+// refused once.
 //
 //   node core/scripts/merge-report.mjs --command [commit]   prints the hook's command as .claude/settings.json holds it (JSON)
 //   echo '{"transcript_path":"<the record>","stop_hook_active":false}' | node core/scripts/merge-report.mjs
