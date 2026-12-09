@@ -12,6 +12,7 @@
 // where it is installed, which reads no file outside the project and its install.
 //
 //   node tests/types-test.mjs
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,7 +65,8 @@ const run = (dir, args = [".github/types.json"], install = path.join(dir, ".pack
   const r = types(args, { root: dir, env: {}, own: fs.existsSync(path.join(dir, "tests")), install });
   return { code: r.code, text: [...r.out, ...r.err].join("\n") };
 };
-const baseline = dir => JSON.parse(fs.readFileSync(path.join(dir, ".github/types-baseline.json"), "utf8"));
+const KEY = file => `sha256:${createHash("sha256").update(file).digest("hex")}`;
+const baseline = dir => { const b = JSON.parse(fs.readFileSync(path.join(dir, ".github/types-baseline.json"), "utf8")); return new Proxy(b, { get: (t, k) => t[k] ?? t[KEY(String(k))] }); };
 const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "scripts/a.mjs(9,2): error TS2339: Property 'y' does not exist."];
 
 {
@@ -149,6 +151,25 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
     "a package the compiler cannot find is not counted, whether the project's packages are installed or not; a module by a path is", JSON.stringify(r.by));
 }
 
+// #2388: the baseline names no file of the project by its path, so that a project's own check that counts a path named in
+// a tracked file as a use of it reads nothing new in it; a baseline of an earlier sync, keyed by path, still holds.
+{
+  const dir = project();
+  give(dir, ...two);
+  let r = run(dir, [".github/types.json", "--write"]);
+  const text = fs.readFileSync(path.join(dir, ".github/types-baseline.json"), "utf8");
+  ok(r.code === 0 && !/scripts|a\.mjs/u.test(text) && Object.keys(JSON.parse(text)).length === 1, "the baseline written names no file by its path", text);
+  r = run(dir);
+  ok(r.code === 0 && /2 errors, none above the baseline/u.test(r.text), "a baseline without paths holds the same counts", r.text);
+  give(dir, ...two, "scripts/a.mjs(20,1): error TS2339: Property 'z' does not exist.");
+  r = run(dir);
+  ok(r.code === 1 && /scripts\/a\.mjs TS2339 3 \(baseline 2\)/u.test(r.text) && /scripts\/a\.mjs:20 TS2339/u.test(r.text), "and an error above it fails, naming the file", r.text);
+  give(dir, ...two);
+  fs.writeFileSync(path.join(dir, ".github/types-baseline.json"), JSON.stringify({ "scripts/a.mjs": { TS2339: 2 } }));
+  r = run(dir);
+  ok(r.code === 0 && /2 errors, none above the baseline/u.test(r.text), "a baseline of an earlier sync, keyed by path, still holds", r.text);
+}
+
 // In a project: the config at .github/types.json with the tool in its copy and the baseline in checks/, as the sync's
 // step writes it, read where no config is named, as checks.mjs runs it; and a project with none.
 {
@@ -159,7 +180,7 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   give(dir, two[0]);
   const copy = path.join(dir, "core/.packages/types");
   let r = run(dir, ["--write"], copy);
-  ok(r.code === 0 && JSON.parse(fs.readFileSync(path.join(dir, "checks/types-baseline.json"), "utf8"))["scripts/a.mjs"].TS2339 === 1, "in a project, with no config named, .github/types.json is read and its baseline written, its folder made where none stood", r.text);
+  ok(r.code === 0 && JSON.parse(fs.readFileSync(path.join(dir, "checks/types-baseline.json"), "utf8"))[KEY("scripts/a.mjs")].TS2339 === 1, "in a project, with no config named, .github/types.json is read and its baseline written, its folder made where none stood", r.text);
   give(dir, ...two);
   r = run(dir, [], copy);
   ok(r.code === 1 && /scripts\/a\.mjs TS2339 2 \(baseline 1\)/u.test(r.text) && mended(r.text, { from: root }), "and an error above it fails there, as in the core", r.text);
