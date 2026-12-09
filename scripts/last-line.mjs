@@ -47,7 +47,7 @@ export function failures(root) {
     const text = ownText(path.join(root, script), { root });
     if (text === null) { out.push(own`FAIL: ${script}, which a hook of an agent tool runs, is not there to read. Mend: add it, or take the hook out of its settings`); continue; }
     const opening = openingOf(text);
-    for (const [form, line] of [[LAST, "`Last line: yes` or `Last line: no, behind it: <what stops the same harm>`"], [DONE, "`Done: <what it must stop>`"]]) {
+    for (const { form, line } of [{ form: LAST, line: "`Last line: yes` or `Last line: no, behind it: <what stops the same harm>`" }, { form: DONE, line: "`Done: <what it must stop>`" }]) {
       if (!form.test(opening)) out.push(own`FAIL: ${script}, which a hook of an agent tool runs, says in its opening comment no ${line}. Mend: add the line for each guard it holds, as floor/topics/weaknesses.md, "A guard says whether it is the last line of defence", asks`);
     }
   }
