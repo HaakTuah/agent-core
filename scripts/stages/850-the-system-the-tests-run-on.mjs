@@ -3,11 +3,14 @@
 import { read, write } from "../stage-helpers.mjs";
 import paceStep from "../steps/680-the-project-s-tests-at-the-pace-of-a-release.mjs";
 import baseStep from "../steps/831-a-bug-s-test-fails-on-its-base.mjs";
+import reachStep from "../steps/440-the-tests-a-change-can-reach.mjs";
+import passedStep from "../steps/630-a-tree-that-passed-is-not-run-again.mjs";
 
 export default {
   // (the steps whose stages write a job of the project's own that runs its tests on Linux: taken out beside this one,
-  // the tests run on Linux too, so this one is not asked)
-  hiddenBy: [paceStep.lead, baseStep.lead],
+  // the tests run on Linux too, so this one is not asked; the job 630's stage writes runs `node --test` on Linux, which
+  // counts as tests only where a test file stands, as 440's stage adds one: those two together do the same)
+  hiddenBy: [paceStep.lead, baseStep.lead, [reachStep.lead, passedStep.lead]],
   // (a job that runs the tests on Windows alone, started by hand so that no step of a pull request's checks reads it,
   // and no row *test system*)
   stage: dir => write(dir, ".github/workflows/own-tests.yml", "name: own-tests\n\non:\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\njobs:\n  test:\n    runs-on: windows-latest\n    steps:\n      - run: dotnet test\n"),
