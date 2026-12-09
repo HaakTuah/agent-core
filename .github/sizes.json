@@ -249,10 +249,6 @@
       "mark": 33900,
       "why": "A baseline the shape check reads and writes whole (--write), in the form every project's baseline takes; 'grown' gives the reason for some of the keys 'listed' holds, so a split along the two parts would make two files to keep in step, and none along who reads it was found."
     },
-    "tests/staged-first-test.mjs": {
-      "mark": 32413,
-      "why": "#937: the first third of the staged cases' tests: the rules the cases name, the cases up to order-for-now and the steps case; one case's script and its three readings are read together, so a split inside would separate them."
-    },
     "tests/staged-second-test.mjs": {
       "mark": 31300,
       "why": "#937: the second third: stack-choice, carried, weakness and no-floor, each case with its three readings; a task that changes one reads that case's lines here."
