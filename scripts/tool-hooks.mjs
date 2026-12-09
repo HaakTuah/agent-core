@@ -2673,8 +2673,15 @@ const runGit = (root, args, max, input) => spawnSync("git", ["--no-optional-lock
 const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "ls-files", "show"]);
 const git = (root, args, max = 64 * 1024 * 1024, input) => GIT_READS.has(args.find(a => !a.startsWith("-"))) || !heldOff(root).length
   ? runGit(root, args, max, input) : { status: 1, stdout: "", stderr: "", error: new Error("git not run") };
-// The settings git may take from a repository's own files, as scripts/revision.mjs's ALLOWED lists them, written out
-// here since the hook stands alone (tests/revision-test.mjs holds the two the same): none names a program for git to run.
+// The settings git may take from a repository's own files, and from the caller's environment, here and in every script
+// that runs git (scripts/revision.mjs's ALLOWED, which takes this list): none names a program for git to run. A key is
+// matched as git prints it, its section and name in lower case. Those a project's checkout commonly holds are here
+// (git's own, a host's checkout, an editor's, a hooks manager's, large-file storage's); the fsmonitor and hooks settings
+// are allowed since the settings git is given on its command line stand over them, and an include is allowed since the
+// settings it brings in are read and held to the same list, where it holds whatever branch is out or remote is set
+// (plain, or on the repository's folder), so what was read is what git reads later in the same folder; the garbage
+// collector's are named one by one, since one of them (its hook for recent objects) runs a command. Anything else is
+// refused.
 export const KEPT_KEYS = [
   /^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|checkstat|trustctime|longpaths|untrackedcache|splitindex|commitgraph|multipackindex|preloadindex|abbrev|compression|loosecompression|bigfilethreshold|sparsecheckout|sparsecheckoutcone|sharedrepository|warnambiguousrefs|worktree|excludesfile|attributesfile|fsmonitor|hookspath)$/,
   /^extensions\.[a-z]+$/,
