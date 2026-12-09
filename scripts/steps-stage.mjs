@@ -6,7 +6,9 @@
 // list to write): upgrade-test.mjs sees it reported after the sync, alone, and done by its mend. `after`, where a stage
 // has one, takes out what its mend leaves that a later stage would read again. `last`, where a stage has it, puts the
 // stage after all others, for a mend that reads what the others' mends write. `hiddenBy`, where a stage has it, names
-// the steps whose stage, taken out beside this one, leaves it unasked (the upgrade test then expects it unreported); an entry that is a list hides it only where every step of the list is taken out (two stages that together write a Linux test job).
+// the steps whose stage, taken out beside this one, leaves it unasked (the upgrade test then expects it unreported);
+// an entry that is a list hides it only where every step of the list is taken out (two stages that together write a
+// Linux test job).
 // Each stage stands in a file of its own in stages/ beside this file, named as the file of its step in steps/ is
 // (#750, point 1; #841), and is read in the order of the steps' names.
 import fs from "node:fs";

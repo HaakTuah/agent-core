@@ -174,8 +174,8 @@ for (const lead of some) STAGES[lead].after?.(lockProject);
 {
   const SYSTEM = "8 December 2026, the system the tests run on", pair = ["16 November 2026, the tests a change can reach", "18 November 2026, a tree that passed is not run again"];
   let made = 0;
-  const asked = leads => { const d = kit(`a-dotnet-project-system-${made++}`, { nuget: "src", private: true }); for (const l of leads) STAGES[l].stage(d); return notDone(d).some(m => m.lead === SYSTEM); };
-  ok(asked([SYSTEM]) && asked([SYSTEM, pair[0]]) && asked([SYSTEM, pair[1]]) && !asked([SYSTEM, ...pair]) && hidden(SYSTEM, [SYSTEM, ...pair]) && !hidden(SYSTEM, [SYSTEM, pair[0]]),
+  const asked = leads => { const d = kit(`a-dotnet-project-system-${made++}`, { nuget: "src", private: true }, { held: false }); for (const l of leads) STAGES[l].stage(d); return notDone(d, only(SYSTEM)).length > 0; };
+  ok(asked([SYSTEM]) && asked([SYSTEM, pair[0]]) && asked([SYSTEM, pair[1]]) && !asked([SYSTEM, ...pair]) && hidden(SYSTEM, [SYSTEM, ...pair]) && !hidden(SYSTEM, [SYSTEM, pair[0]]) && !hidden(SYSTEM, [SYSTEM, pair[1]]),
     "the system the tests run on is asked alone and beside either of the two, and unasked beside both, as hiddenBy says");
 }
 
