@@ -967,7 +967,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
       return open(file, ...rest);
     };
     try { got = read(); } finally { fs.openSync = open; }
-    fs.rmSync(path.join(dir, "lnk")); fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
+    // (the link taken out as a link: rmSync refuses a link to a folder on Windows, and rmdirSync takes one out there,
+    // where unlinkSync takes it out elsewhere)
+    (process.platform === "win32" ? fs.rmdirSync : fs.unlinkSync)(path.join(dir, "lnk")); fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
     return [swapped, got];
   };
   git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
