@@ -1596,8 +1596,15 @@ function optionsOf(words, i) {
     else if (config !== undefined && ALIAS.test(config)) { named ??= "an alias set in the command"; aliased = true; }
     else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
   }
-  return { next: aliased ? "commit" : words[j], end: j, built: builtIn(words, i, j), named, dirs, signs: configs.some(signing) };
+  return { next: aliased ? "commit" : words[j], end: j, built: builtIn(words, i, j), named, dirs, signs: configs.some(signing),
+    attrs: words.slice(i, j).some(w => /^--attr-source(?:=|$)/u.test(w)) || configs.some(([, config]) => config !== undefined && ATTRS.test(config)) };
 }
+// (a setting given on git's command line that changes where it reads its attributes from, or brings in a file of
+// settings that may: the hook reads them from the repository's own files alone)
+const ATTRS = /^(?:core\.attributesfile|attr\.[^=]*|include\.path|includeif\..*\.path)(?:=|$)/isu;
+// (whether any git in a command takes its attributes from where the hook does not read them, so a file it would turn
+// from another encoding as it stages it may be read unturned)
+const shiftsAttrs = command => { const said = joined(command); return partsRead(said, said !== command).some(words => gitsOf(words).some(o => o.attrs)); };
 // (whether a word from one place to another, both kept, the shell builds)
 function builtIn(words, from, to) {
   for (let k = from; k <= to; k++) if (words.built.has(k)) return true;
@@ -2727,8 +2734,10 @@ function heldOff(root) {
   HELD_KEYS.set(at, off);
   return off;
 }
-// (why a diff failed, as the ask says it: the settings that held it off, shown in printable characters, else git's)
-function diffFailed(root) {
+// (why a diff failed, as the ask says it: an option of the command's own that moves git's attributes, the settings
+// that held it off, shown in printable characters, else git's)
+function diffFailed(root, command) {
+  if (shiftsAttrs(command)) return "the command tells git where to read its attributes (`--attr-source`, or a setting of attributes or an include given by `-c`), which the hook does not follow; set them in the repository's own files instead";
   const off = heldOff(root);
   if (!off.length) return "git's diff failed, or a file it changes is one git turns from another encoding as it stages it (`working-tree-encoding`), which the hook does not decode";
   const shown = off.slice(0, 3).map(k => k.replace(/[^\x21-\x7e]/gu, "?").slice(0, 80)).join(", ");
@@ -3153,7 +3162,7 @@ function linesAdded(file, before, after) {
 // inode are those the index recorded, from before the index was written, is read as its blob, as git reads it. Null
 // where the index cannot be read, names a path that is not UTF-8, or the files to read pass 64 MB.
 const STAT_AT = / {2}ctime: (\d+):(\d+)\n {2}mtime: (\d+):(\d+)\n {2}dev: \d+\tino: (\d+)\n {2}uid: \d+\tgid: \d+\n {2}size: (\d+)\tflags: [0-9a-f]+\n/uy;
-function workOf(root) {
+export function workOf(root) {
   const r = git(root, ["ls-files", "-s", "--debug", "-z"]), [kind, index] = revParse(root, ["--show-object-format", "--git-path", "index"]);
   if (r.status !== 0 || r.error || !["sha1", "sha256"].includes(kind) || !index) return null;
   const written = fs.statSync(index, { bigint: true, throwIfNoEntry: false })?.mtimeNs ?? 0n, entries = new Map(), left = { bytes: 64 * 1024 * 1024 }, dirs = new Map();
@@ -3190,23 +3199,41 @@ function workEntry(root, entry, stat, { kind, written, left, dirs }) {
   base.run = s.isFile() && (s.mode & 0o100n) !== 0n;
   if (stage === "0" && asIndexed(s, stat, written)) return { ...base, now: blob };
   let bytes;
-  try { bytes = s.isSymbolicLink() ? fs.readlinkSync(at, { encoding: "buffer" }) : heldBytes(at, left.bytes); } catch { return undefined; }
+  try { bytes = readIn(root, file, name => s.isSymbolicLink() ? fs.readlinkSync(name, { encoding: "buffer" }) : heldBytes(name, left.bytes)); } catch { return undefined; }
   if (!(bytes instanceof Buffer)) return undefined;
   left.bytes -= bytes.length;
   const now = createHash(kind).update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
   return now === base.blob ? { ...base, now } : { ...base, now, bytes };
 }
 // (whether `file`, a path of the index, stays in the work tree and each folder on its way is one, no link: each folder's
-// answer kept in `dirs`)
+// answer kept in `dirs`; on Windows none holding a character it reads as a folder's end or a drive's, which git takes
+// only where a setting lets it)
 function staysIn(root, file, dirs) {
   const parts = file.split("/");
-  if (parts.some(p => ["", ".", ".."].includes(p))) return false;
+  if (parts.some(p => ["", ".", ".."].includes(p)) || (process.platform === "win32" && /[\\:]/u.test(file))) return false;
   for (let i = 1; i < parts.length; i++) {
     const dir = parts.slice(0, i).join("/");
     if (!dirs.has(dir)) dirs.set(dir, fs.lstatSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory() === true);
     if (!dirs.get(dir)) return false;
   }
   return true;
+}
+// (what `read` gives of a file of the work tree by its own name, from inside the folder that holds it, reached a folder
+// at a time, each checked to be the one entered, so a folder swapped for a link while the hook reads, by anything
+// running beside it, leads nowhere outside: undefined where one is no longer what it was)
+function readIn(root, file, read) {
+  const back = process.cwd(), parts = file.split("/"), name = parts.pop();
+  try {
+    process.chdir(root);
+    for (const part of parts) {
+      const was = fs.lstatSync(part, { bigint: true });
+      if (!was.isDirectory()) return undefined;
+      process.chdir(part);
+      const now = fs.statSync(".", { bigint: true });
+      if (now.dev !== was.dev || now.ino !== was.ino) return undefined;
+    }
+    return read(name);
+  } finally { process.chdir(back); }
 }
 // (whether a file's size, times and inode are those the index recorded for it, each as the index keeps it, in 32 bits,
 // and it was last written before the index was: else git reads it again to tell)
@@ -3343,7 +3370,7 @@ function copiesFor(root, file) {
 // again going on.
 function unreadCommit(root, input, command, what) {
   askOnce(marks(root), [sessionOf(input), "commit", command], what === "diff"
-    ? `The core's commit hook could not read what this commit adds (${diffFailed(root)}), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through`
+    ? `The core's commit hook could not read what this commit adds (${diffFailed(root, command)}), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through`
     : `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it could not look for one (floor rule 11): mend the file, or read the staged diff yourself, then run the same command again, which goes through`);
 }
 
@@ -3654,12 +3681,14 @@ const editsAt = (verb, args) => (verb === "rebase" && args.some(a => /^(?:-[A-Za
 const editorAt = (verb, args) => (verb === "merge" && args.some(a => /^(?:-e|--edit)$/u.test(a))) || (verb === "branch" && args.includes("--edit-description"))
   || (verb === "tag" && args.some(a => /^(?:-[A-Za-z]*[as]|--annotate|--sign)$/u.test(a)) && !args.some(a => /^(?:-[A-Za-z]*[mF]|--message|--file)/u.test(a)));
 const onlyLists = (verb, args) => (verb === "branch" || verb === "tag") && (args.some(a => LISTS.test(a)) || args.every(a => a.startsWith("-")));
-const OFF = /^(?:false|no|off|0|)$/iu, ON = /^(?:true|yes|on|1)$/iu;
+// (a setting git reads as true or false read as on unless it is one of the words for off, as git reads any number but
+// none, and a key with no value, as on)
+const OFF = /^(?:false|no|off|0|)$/iu, ON = /^(?:true|yes|on|1)$/iu, isOn = v => v !== undefined && !OFF.test(v);
 const STEPS = new Set([...TREE_SUBS, "am", "config", "worktree", "submodule"]);
 const runnable = p => { try { const s = fs.statSync(p); return s.isFile() && (process.platform === "win32" || (s.mode & 0o111) !== 0); } catch { return false; } };
 function commitRuns(root, made, hooks, runs, set, [top, common]) {
   const has = k => runs.kinds.includes(k);
-  const signs = made.signs || runs.signs || (has("makes") && ON.test(set.get("commit.gpgsign") ?? "")) || (has("tags") && ON.test(set.get("tag.gpgsign") ?? ""));
+  const signs = made.signs || runs.signs || (has("makes") && isOn(set.get("commit.gpgsign"))) || (has("tags") && isOn(set.get("tag.gpgsign")));
   return [[made.edits, "an editor"], [runs.hooks.some(h => runnable(path.join(hooks, h))), "a hook"], ...settingsRun(set, has),
     [(has("recurses") || runs.kinds.some(k => k.startsWith("checks") && followsSubs(set, k))) && submoduleHooks(common, top), "a submodule's own hook"],
     [signs, "a program that signs"], [runs.aliased, "a word after git that is not git's own (an alias, or a program git finds by its name), which may run anything"]]
@@ -3682,9 +3711,9 @@ const OWN_PROGRAMS = /^(?:core\.editor|sequence\.editor|gpg\.(?:.+\.)?program|gp
 const ownNamed = (set, has) => (key => [[has("any") && key, `the program the repository's settings name at ${key}`]])(set.own.find(e => OWN_PROGRAMS.test(e.key))?.key);
 // (whether the repository follows its submodules at a step of the kind given: `submodule.recurse` at any, a push's own
 // setting at a push, a fetch's at a fetch or a pull)
-const followsSubs = (set, kind) => ON.test(set.get("submodule.recurse") ?? "")
-  || (kind === "checks-push" && /^(?:on-demand|only)$/iu.test(set.get("push.recursesubmodules") ?? ""))
-  || (kind === "checks-fetch" && /^(?:on-demand|true|yes|on|1)$/iu.test(set.get("fetch.recursesubmodules") ?? ""));
+const followsSubs = (set, kind) => isOn(set.get("submodule.recurse"))
+  || (kind === "checks-push" && isOn(set.get("push.recursesubmodules")) && !/^check$/iu.test(set.get("push.recursesubmodules")))
+  || (kind === "checks-fetch" && isOn(set.get("fetch.recursesubmodules")));
 // (whether a submodule of the repository holds a hook that may run, in its own git folder under `modules` or at the
 // path `.gitmodules` gives it, a folder `.git` there or the folder its `.git` file names, or sets its hooks' folder
 // elsewhere, or includes another file, which may; 64 folders read at most, past which one may)
@@ -3926,7 +3955,7 @@ function unreadDiff(root, input, command, made) {
   const said = joined(command), alone = !moreThanCommit(command) && !pushesAll(partsRead(said, said !== command));
   const runs = alone ? madeRunsAll(root, made, command) : [];
   if (alone && !runs.length) return unreadCommit(root, input, command, "diff");
-  const failed = `the core's commit hook could not read what the commit adds (${diffFailed(root)})`;
+  const failed = `the core's commit hook could not read what the commit adds (${diffFailed(root, command)})`;
   say(2, alone
     ? `Not run: ${failed}, and the commit runs ${runs.join(", ")}, as the repository is set up, which could send it unread (floor rules 1 and 11). Take the setting that holds the diff back out of the repository's own configuration (\`git config --unset\`), or set it in your own (\`--global\`) where it is yours, so the hook reads the diff.`
     : `Not run: the command commits and does more, and ${failed}, so what it does besides could send the commit unread (floor rules 1 and 11). Commit in a command of its own, with nothing else in it, then go on in the next, once the hook has read what it made.`);
@@ -3959,7 +3988,7 @@ function commitChecks(input) {
   if (off) return say(2, off);
   const runs = laterOf(root, made, command, input);
   if (runs) return say(2, runs);
-  const lines = added(root, moreThanCommit(command)), terms = readTerms();
+  const lines = shiftsAttrs(command) ? null : added(root, moreThanCommit(command)), terms = readTerms();
   if (lines === null) return unreadDiff(root, input, command, made);
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
   const faults = faultsOf(root, command, lines, terms ?? []);

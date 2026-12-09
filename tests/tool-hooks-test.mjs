@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -900,10 +900,30 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "add", ".gitattributes", "wide.txt"); git(dir, "commit", "-qm", "wide");
   fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\nnotes from quorvexdale\n", "utf16le"));
   const wide = [from(dir, "git commit -qam w"), from(dir, "git commit -qam w"), from(dir, "git commit -qam v && git push"), from(dir, "git commit -qam v && git push")];
+  const wideTip = git(dir, "rev-parse", "HEAD").trim();
   git(dir, "reset", "-q", "--hard", base);
   ok(wide[0].status === 2 && /another encoding/u.test(wide[0].stderr) && wide[1].status === 0 && wide.slice(2).every(r => r.status === 2 && /^Not run: the command commits and does more/u.test(r.stderr)),
     "a file git re-encodes as it stages it is never read as UTF-8: its commit alone is asked once, and one that pushes too is refused every time",
     wide.map(r => `${r.status} ${r.stderr}`).join(" / "));
+  // (and where the command itself tells git where to read its attributes, which the hook does not follow: read as
+  // unread the same way, whatever the repository's own files say)
+  const attrsGiven = wideAt => {
+    fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\n", "utf16le"));
+    git(dir, "add", "wide.txt"); git(dir, "commit", "-qm", "plain wide");
+    fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\nnotes from quorvexdale\n", "utf16le"));
+    const sent = [`git --attr-source=${wideAt} commit -qam v && git push`, `git --attr-source ${wideAt} add -u && git commit -qm v && git push`,
+      `git -c attr.tree=${wideAt} commit -qam v && git push`, "git -c core.attributesFile=attrs commit -qam v && git push",
+      "git --config-env=core.attributesFile=A commit -qam v && git push", "git -c include.path=more commit -qam v && git push"]
+      .map(c => [c, from(dir, c)]).filter(([c, r]) => !(r.status === 2 && (/^Not run: the command commits and does more/u.test(r.stderr)
+        || (/include\.path/u.test(c) && /^Not committed: the command names a command run under another's name, or a program git loads/u.test(r.stderr)))));
+    const alone = from(dir, `git --attr-source=${wideAt} commit -qam v`);
+    if (!(alone.status === 2 && /where to read its attributes/u.test(alone.stderr))) sent.push(["the commit alone", alone]);
+    git(dir, "reset", "-q", "--hard", base);
+    return sent;
+  };
+  const shifted = attrsGiven(wideTip);
+  ok(!shifted.length, "a commit whose command tells git where to read its attributes is read as unread: refused every time where it does more, asked once alone",
+    shifted.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
   fs.rmSync(terms);
   if (had) fs.renameSync(aside, terms);
   // (an entry of the index behind a link to a folder outside the work tree: git reads it as gone, and so does the hook,
@@ -915,9 +935,31 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
   const behind = from(dir, "git commit -qm l");
   git(dir, "update-index", "--force-remove", "lnk/s.txt"); fs.rmSync(path.join(dir, "lnk"));
-  ok(behind.status === 0 && !/holds a GitHub token/u.test(behind.stderr),
-    "a file of the index behind a link to a folder outside the work tree is read as gone, as git reads it: nothing outside is read",
-    `${behind.status} ${behind.stderr}`);
+  // (and one whose folder is swapped for that link by something running beside the hook, between its check and its
+  // read: the read stays in the folder checked)
+  fs.mkdirSync(path.join(dir, "lnk")); fs.writeFileSync(path.join(dir, "lnk", "s.txt"), "x\n");
+  git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
+  const open = fs.openSync;
+  let swapped = false;
+  fs.openSync = (file, ...rest) => {
+    if (!swapped && String(file).endsWith("s.txt")) { swapped = true; fs.renameSync(path.join(dir, "lnk"), path.join(dir, "lnk-was")); fs.symlinkSync(outside, path.join(dir, "lnk"), "dir"); }
+    return open(file, ...rest);
+  };
+  let raced;
+  try { raced = workOf(dir); } finally { fs.openSync = open; }
+  git(dir, "update-index", "--force-remove", "lnk/s.txt"); fs.rmSync(path.join(dir, "lnk")); fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
+  const leaked = !swapped || (raced ?? []).some(e => e.bytes?.includes(key));
+  // (and on Windows, one whose path climbs out by a backslash, which git takes where its setting is off for the call)
+  let climbs = null;
+  if (process.platform === "win32") {
+    const up = path.relative(dir, path.join(outside, "s.txt")).split(path.sep).join("\\");
+    git(dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${empty},${up}`);
+    climbs = from(dir, "git commit -qm l");
+    git(dir, "-c", "core.protectNTFS=false", "update-index", "--force-remove", up);
+  }
+  ok(behind.status === 0 && !/holds a GitHub token/u.test(behind.stderr) && (climbs === null || climbs.status === 0 && !/holds a GitHub token/u.test(climbs.stderr)) && !leaked,
+    "a file of the index behind a link to a folder outside the work tree, or one swapped for such a link as the hook reads, or on Windows one whose path climbs out of it, is read as gone, as git reads it: nothing outside is read",
+    `${behind.status} ${behind.stderr} / swapped ${swapped}, read ${raced === null ? "none" : (raced ?? []).filter(e => e.bytes).map(e => e.file).join(",")} / ${climbs?.status} ${climbs?.stderr}`);
   // (a diff of the working tree where the settings name a program for it: not read, asked once, naming the setting)
   git(dir, "config", "filter.x.clean", prog); fs.writeFileSync(path.join(dir, ".git", "info", "attributes"), "app.js filter=x\n");
   fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
@@ -1017,11 +1059,11 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // (a push that follows the gitlink into the nested repository sends from a folder the hook never reads: refused
   // however it is asked for, and let through where it is turned off or never asked for)
   const deep = [["git push --recurse-submodules=on-demand origin main", null], ["git -c push.recurseSubmodules=on-demand push", null], ["git -c submodule.recurse=true push", null],
-    ["git push", "push.recurseSubmodules"], ["git push", "submodule.recurse"]].map(([c, key]) => {
-    if (key) git(dir, "config", key, key === "submodule.recurse" ? "true" : "on-demand");
+    ["git push", "push.recurseSubmodules", "on-demand"], ...["true", "2", "-1", "0x1", "1k"].map(v => ["git push", "submodule.recurse", v])].map(([c, key, value]) => {
+    if (key) git(dir, "config", key, value);
     const r = from(dir, c);
     if (key) git(dir, "config", "--unset", key);
-    return [`${c}${key ? ` with ${key} set` : ""}`, r];
+    return [`${c}${key ? ` with ${key} set to ${value}` : ""}`, r];
   });
   git(dir, "config", "push.recurseSubmodules", "on-demand");
   const shallow = [["git push --no-recurse-submodules", from(dir, "git push --no-recurse-submodules")], ["git push --recurse-submodules=check", from(dir, "git push --recurse-submodules=check")]];
