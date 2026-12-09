@@ -25,9 +25,12 @@ import { gitSync } from "./git-entry.mjs";
 import { rulesOf } from "./dose.mjs";
 import { notLinked, where } from "./shape-files.mjs";
 import { BUG_AGE, parseConfig } from "./shape-config.mjs";
-import { readOwn } from "./own-read.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { named as asNamed } from "./mend.mjs";
+import { own as ownMend } from "./own-mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const TITLE = "Bugs left open past the mark";
 // The state labels that say a bug waits: listed apart, counted toward nothing.
@@ -59,9 +62,8 @@ export function fileBugs(root = ".", added = addedAt) {
   const out = [];
   for (const name of items(root)) {
     const file = `${FOLDER}/${name}`;
-    let text;
-    try { text = fs.readFileSync(path.join(root, file), "utf8"); } catch { continue; }
-    if (!text.split(/\r?\n/u).some(l => l.trim() === BUG_HEADING)) continue;
+    const text = ownText(path.join(root, file), { root });
+    if (text === null || !text.split(/\r?\n/u).some(l => l.trim() === BUG_HEADING)) continue;
     const opened = added(root, file);
     if (opened === null) continue;
     const state = /^State:[ \t]*(\S*)/mu.exec(text)?.[1] ?? "";
@@ -154,7 +156,7 @@ export function dueIssue({ repo, manifest, pulls }, root = process.cwd(), read =
 
 function main(argv) {
   const i = argv.indexOf("--repo"), repo = i >= 0 ? argv[i + 1] : undefined;
-  if (!aRepository(repo)) { console.error(`No repository was named. Mend: run node ${asNamed(import.meta.url)} --repo <owner>/<name>.`); return 1; }
+  if (!aRepository(repo)) { console.error(ownMend`No repository was named. Mend: run node ${asNamed(import.meta.url)} --repo <owner>/<name>.`); return 1; }
   const mark = markOf(".", null), s = sorted(bugsOf(repo, "."), inFlight(pullsOf(repo)), mark);
   console.log(line(s, mark));
   for (const b of s.past) console.log(`  ${row(b).slice(2)}`);
