@@ -49,21 +49,23 @@
 // Code, Codex and Kiro each give the agent. Node's own modules.
 // Its guards (floor topic 9, "A guard says whether it is the last line of defence"; #2251), each `no` below only where
 // the host's rules for main require a pull request, block force pushes and deletion and require the checks it names,
-// else `yes` (floor/threat-model.md, "The guards"):
+// by the names they list, and none lets the sessions' account bypass it, else `yes` (floor/threat-model.md, "The
+// guards"):
 // - edit. Last line: yes, for a file an agent tool reads from the working tree as it runs (its settings, hooks and
-//   instruction files), which a session acts on before any review; for any other, no, behind it: the reviews floor
-//   rule 3 asks of a protected file's change, and the host's protection of main. Done: the first edit in a session,
-//   by the tool's own edit, of a file floor rule 3 protects, refused once, naming it.
-// - commit. Last line: yes, for a key or a term on a pushed branch; for main no, behind it: personal-terms.yml and the
-//   security review on the pull request. Done: a commit or push the session makes in the project's checkout, on any
-//   path git is reached, that adds a key of SECRETS' kinds or a term of TERMS, refused before the push, where
-//   refs/remotes/origin/main holds this script (where it does not, the start hook says so: work-saved.sh).
+//   instruction files), which a session acts on before any review; for any other, no, behind it: the reviews floor rule
+//   3 asks of a protected file's change, held by the check `security-review`, and the host's protection of main. Done:
+//   the first edit in a session, by the tool's own edit, of a file floor rule 3 protects, refused once, naming it.
+// - commit. Last line: yes, for a key or a term on a pushed branch; for main no, behind it: the checks `check`
+//   (personal-terms.yml) and `security-review` on the pull request. Done: a commit or push the session makes in the
+//   project's checkout, on any path git is reached, that adds a key of SECRETS' kinds or a term of TERMS, refused
+//   before the push, where refs/remotes/origin/main holds this script (where it does not, the start hook says so:
+//   work-saved.sh).
 // - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
 //   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
 //   plain form, refused, the entries read from the working tree's settings, as the tool reads them, and from main's;
 //   every command refused where the working tree's settings stand but cannot be read in full.
-// - stop. Last line: no, behind it: the tests on the pull request. Done: a reply ending while the quick check fails on
-//   work the session changed, kept going twice at most.
+// - stop. Last line: no, behind it: the check `tests` on the pull request. Done: a reply ending while the quick check
+//   fails on work the session changed, kept going twice at most.
 //
 //   echo '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"AGENTS.md"}}' | node core/scripts/tool-hooks.mjs edit
 //   echo '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' | node core/scripts/tool-hooks.mjs commit
