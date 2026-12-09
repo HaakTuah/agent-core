@@ -382,11 +382,14 @@ function disguiseOf(words) {
   const heads = headsOf(words);
   for (let i = 0, setter = false; i < words.length; i++) {
     const head = words[heads[i]] ?? "";
-    setter = heads[i] === i ? SETTERS.has(nameOf(head)) : heads[i] >= 0 && (setter || envAt(words[i], head));
+    setter = heads[i] === i ? SETTERS.has(nameOf(head)) || valueOfWrap(words, heads, i) : heads[i] >= 0 && (setter || envAt(words[i], head));
     if (heads[i] === i ? NAMERS.has(nameOf(head)) : setUpAt(words, i, heads[i] < 0 || setter, head, heads)) return UNDER;
   }
   return null;
 }
+// (whether a command's word may be the value of a wrapper's option before it (`env -u X`, `sudo -u me`): what stands
+// past it is read as set by the wrapper, as past a setter)
+const valueOfWrap = (words, heads, i) => heads.wrapped.has(i) && wrapValued(words, i - 1);
 // (whether a word of a command whose word is `head` sets one up: where it is set before a command or by a setter (`set`),
 // a table's item, a loader or a PATH that may lead to a file of the session's; a PATH a reader reads into, a name made
 // by `declare -n`; among git's words, a setting that runs a program or `--exec-path=`; and a variable that names a
