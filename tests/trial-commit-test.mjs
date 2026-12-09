@@ -23,8 +23,9 @@ const config = path.join(tmp, "config"), termsFile = path.join(config, "agent-co
 fs.mkdirSync(path.dirname(termsFile), { recursive: true });
 const TERM = "quillborough";
 fs.writeFileSync(termsFile, `${TERM}\n`);
-// (no variable of git's from the session that runs the tests, the terms file the test's own)
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))), XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "gitconfig") };
+// (no variable of git's from the session that runs the tests, the terms file and the hooks' marks the test's own)
+const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_") && k !== "XDG_RUNTIME_DIR")), XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "gitconfig"), TMPDIR: path.join(tmp, "marks") };
+fs.mkdirSync(env.TMPDIR);
 fs.writeFileSync(env.GIT_CONFIG_GLOBAL, "[user]\n\tname = example-builder\n\temail = builder@example.com\n[init]\n\tdefaultBranch = main\n");
 const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env });
 const commitIn = (folder, message, extra = {}) => spawnSync(process.execPath, [SCRIPT, folder, message], { cwd: tmp, encoding: "utf8", env: { ...env, ...extra } });

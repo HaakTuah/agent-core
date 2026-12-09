@@ -4,8 +4,8 @@
 // for the owner's personal terms. One that holds either, or cannot be read, fails it: its own commit undone, the work
 // left staged, each file and line named, never what it found. The hook refuses a commit outside the session's own
 // repository; this script is the trial's one way to commit in its clone, reading the very repository it commits in, and
-// the hook, which keeps the clone a command running this script names, reads it again in its own setting before each
-// later command (tool-hooks.mjs, clonesOf). Git's variables that point it at another repository, index or folder are
+// the hook, which keeps the clone this script adds before it commits, as it keeps one a command running the script
+// names, reads it again in its own setting before each later command (tool-hooks.mjs, keptClones). Git's variables that point it at another repository, index or folder are
 // left out, and the clone's own hooks never run. Git and Node's own modules.
 //
 //   node scripts/trial-commit.mjs <the clone's folder> <the message>
@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { own } from "./own-mend.mjs";
 import { started } from "./started.mjs";
-import { copiesOf, madeFaults, mainFile, readTerms } from "./tool-hooks.mjs";
+import { copiesOf, keptClones, madeFaults, mainFile, readTerms } from "./tool-hooks.mjs";
 
 // (git's own variables kept: those of its configuration files and of who commits, which the reading reads; every other,
 // GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and the rest, left out of this process, so the hook's reading takes them neither)
@@ -58,6 +58,7 @@ export function trialCommit(args) {
   for (const k of Object.keys(process.env)) if (k.startsWith("GIT_") && !KEPT.test(k)) delete process.env[k];
   const { why, dir, terms } = setUp(args);
   if (why) return failed(why);
+  keptClones([dir]);
   if (git(dir, "add", "-A").status !== 0) return failed(own`FAIL: git could not stage the work in ${args[0]}. Mend: read git status there, mend what it names, then run it again`);
   // (with nothing to commit, the commits already made are read all the same, so that it says none passes that would not)
   const none = git(dir, "diff", "--cached", "--quiet").status === 0;

@@ -86,7 +86,9 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trial-brief-"));
   const config = path.join(tmp, "config");
   fs.mkdirSync(config);
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))), XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "gitconfig") };
+  // (the hooks' marks, the trial's clones kept among them, in a folder of the test's own, never the session's that runs it)
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_") && k !== "XDG_RUNTIME_DIR")), XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "gitconfig"), TMPDIR: path.join(tmp, "marks") };
+  fs.mkdirSync(env.TMPDIR);
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, "[user]\n\tname = example-builder\n\temail = builder@example.com\n[init]\n\tdefaultBranch = main\n");
   const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env });
   const session = path.join(tmp, "session"), scratch = path.join(tmp, "scratch"), remote = path.join(tmp, "remote.git");
@@ -121,7 +123,8 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   ok(!/git (?:-C \S+ )?commit\b/.test(text), "the brief commits only through trial-commit.mjs, never by git's own commit, which the hook refuses outside the session's repository");
   // (the clone the hook kept from step 4: a commit made there by any route is read before the next command, in the
   // hook's own setting, as the session's own repository's are)
-  const kept = fs.readFileSync(path.resolve(session, git(session, "rev-parse", "--git-path", "core-trial-clones").stdout.trim()), "utf8");
+  const list = path.join(env.TMPDIR, `core-hooks-${process.getuid?.() ?? "user"}`, "core-trial-clones");
+  const kept = fs.readFileSync(list, "utf8");
   ok(kept.split("\n").includes(n), "a command that runs trial-commit.mjs leaves its clone kept for the hook to read", kept);
   fs.writeFileSync(path.join(n, "late.txt"), `${["gh", "p_", "Z9y8X7w6V5u4T3s2R1q0".repeat(2)].join("")}\n`);
   git(n, "add", "-A");
@@ -129,7 +132,24 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   const late = git(n, "rev-parse", "HEAD").stdout.trim(), next = hook("ls", session);
   ok(next.status === 2 && next.stderr.includes(late.slice(0, 12)) && /late\.txt:1 holds a GitHub token/.test(next.stderr), "a commit in a kept clone, made by a route the hook does not follow, is named before the next command runs", next.stderr);
   const loose = hook(`node ${ROOT}/scripts/trial-commit.mjs scratch/example-owner--game-one "x"`, session);
-  ok(loose.status === 2 && /not the whole path of a work tree's top/.test(loose.stderr) && / Mend: name the clone.s folder by its whole path/.test(loose.stderr), "a run of trial-commit.mjs naming its clone by no whole path is refused, so the hook keeps every clone it commits in", loose.stderr);
+  ok(loose.status === 2 && /not the whole path of a work tree's top/.test(loose.stderr) && / Mend: name the clone.s folder by its whole path/.test(loose.stderr), "a run of trial-commit.mjs the hook reads as naming its clone by no whole path is refused", loose.stderr);
+  const script = `${ROOT}/scripts/trial-commit.mjs`;
+  for (const form of [`/usr/bin/env node -r ./x.cjs ${script} ${n} "x"`, `node -e "import('${script}')" ${n} "x"`, `nodejs ${script} ${tmp}/no-such-folder "x"`]) {
+    const r = hook(form, session);
+    ok(r.status === 2 && /in a form the commit hook does not read, or with a folder/.test(r.stderr), `\`${form.replace(tmp, "<tmp>").replace(ROOT, "<core>")}\` is refused: a run of the script the hook cannot take a whole folder from`, r.stderr);
+  }
+  for (const form of ["git add scripts/trial-commit.mjs", `echo 'node <scratch>/core/scripts/trial-commit.mjs <n> "x"'`, `cat ${script}`]) {
+    const r = hook(form, session);
+    ok(r.status !== 2 || !/trial-commit\.mjs in a form/.test(r.stderr), `\`${form.replace(ROOT, "<core>")}\` names the script but runs it not, and is not refused for it`, r.stderr);
+  }
+  fs.writeFileSync(list, "");
+  fs.symlinkSync(n, path.join(tmp, "linked"));
+  const linked = hook(`node ${script} ${path.join(tmp, "linked")} "x"`, session);
+  ok(fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync(n)), "a clone named by a path through a link is kept as the disk holds it", `${linked.status} ${linked.stderr}`);
+  // (the script keeps its own clone as it runs, whatever form the command that started it took)
+  fs.writeFileSync(list, "");
+  const self = spawnSync(process.execPath, [path.join(ROOT, "scripts", "trial-commit.mjs"), n, "x"], { cwd: tmp, encoding: "utf8", env });
+  ok(self.status !== 0 && /late\.txt:1 holds a GitHub token/.test(self.stderr) && fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync(n)), "a run of trial-commit.mjs keeps its own clone for the hook, with no command for the hook to read, before it reads what is committed there", `${self.status} ${self.stderr}`);
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
