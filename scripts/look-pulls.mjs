@@ -8,7 +8,7 @@ import { WAITS, waitsOn } from "./pr-description.mjs";
 import { copyOf, readCore } from "./core-path.mjs";
 import { parseBounded } from "./guards.mjs";
 import { LARGEST, fileAt, statesOf, unplaced } from "./queue.mjs";
-import { writersOf } from "./review-writers.mjs";
+import { writersAmong } from "./review-writers.mjs";
 import { plain, TITLES } from "./look-kinds.mjs";
 import { readOwn } from "./own-read.mjs";
 
@@ -51,10 +51,9 @@ export function idleBody(lanes, hours) {
 // accounts; a right not read counts as none, so the look errs toward reporting, never toward silence.
 export const NOTICE_LOGINS = 5;
 export function noticesOf(opened, owner, right) {
-  const mine = String(owner).toLowerCase(), rights = [];
+  const mine = String(owner).toLowerCase();
   const logins = [...new Set(opened.map(i => String(i?.login ?? "").toLowerCase()).filter(l => l && l !== mine && /^[a-z0-9-]{1,39}$/u.test(l)))];
-  for (const login of logins.slice(0, NOTICE_LOGINS)) { try { rights.push(right(login)); } catch { /* counted as none */ } }
-  const writers = writersOf(rights);
+  const { writers } = writersAmong(logins, right, NOTICE_LOGINS);
   return opened.filter(i => { const l = String(i?.login ?? "").toLowerCase(); return l === mine || writers.has(l); }).map(i => String(i.title));
 }
 

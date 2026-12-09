@@ -3,7 +3,7 @@
 // (floor rule 14): led by the five outcomes and what the work cost (outcomes.mjs, beside this file; #302), each measure that keeps a baseline against the last report, in the core the rules of the floor and
 // the modules by what holds them, and in a project its own rules (#662), those with none listed (holders.mjs, beside this file), whether the rules' pruning is
 // due (pruning.mjs, beside this file; #303), which rules each role cited in
-// the month before (cited.mjs, beside this file), what the look keeps open past a week, and the step that files a check
+// the month before (cited.mjs, beside this file), what the look keeps open past a week, the open bugs and their age (bug-age.mjs, beside this file; #2222), and the step that files a check
 // for each rule the reviews found twice or each finding a reviewer named a missing check on one (#1120) and the step that adds the rounds of review the pull requests took (#477), both
 // read by review-record.mjs, the step that adds the merge line's measure (merge-line.mjs, beside this file; #702), beside it the wait from ready to merge (merge-wait.mjs, beside this file; #2217), which GitHub's job reads, and in the core the step that writes the evidence page again (evidence.mjs, beside this file; #1114). In a project it ends with its counts for the core,
 // counts and conclusions only: the commit its copy holds and how far behind the core's main that is, the steps of a
@@ -119,14 +119,20 @@ function totalRead(now, previous) {
     `- The last report's: ${last === undefined ? "none" : `${last} KB`}.`];
 }
 
+// What is overdue, and the open bugs' line below it where bug-age.mjs gave one.
+const overdueLines = (overdue, bugs) => ["**What is overdue**",
+  ...(overdue.length ? overdue.map(o => `- #${o.number} ${o.title}: open since ${o.since.slice(0, 10)}.`) : ["- Nothing: no task the look keeps has stood open past a week."]),
+  ...(bugs ? ["", "**The open bugs**", bugs] : [])];
+
 // The report's text. `core`: whether this is the core's own repository; `previous`: the last report's text, or null;
 // `overdue`: [{ number, title, since }]; `counts` (a project): { pin, behind, steps, merged, held } as readCounts gives them;
 // `holders`: the lines holders.mjs gives, in the core the rules of the floor and the modules by what holds them, read
 // here where left out, and in a project its own rules (--own; #662), and null where they could not be read; `cited`: the lines cited.mjs gives for the month before,
 // null where they were not counted; `outcomes`: the lines outcomes-read.mjs gives for the month before, which the report
 // leads with (#302), null where they were not read; `pruning` (the core): the lines pruning.mjs gives for `month`;
-// `read` (the core): the total read in KB, null where it could not be read.
-export function body({ core, month, measures, shape: shaped = null, wait = null, ready = null, previous, overdue, counts = null, holders = core ? heldNow() : null, cited = null, outcomes = null, pruning = core ? pruningSaid({ month }) : null, read = core ? totalNow() : null, scripts }) {
+// `read` (the core): the total read in KB, null where it could not be read; `ready` and `bugs`: the lines merge-wait.mjs
+// and bug-age.mjs give, each left out where null.
+export function body({ core, month, measures, shape: shaped = null, wait = null, ready = null, bugs = null, previous, overdue, counts = null, holders = core ? heldNow() : null, cited = null, outcomes = null, pruning = core ? pruningSaid({ month }) : null, read = core ? totalNow() : null, scripts }) {
   const lines = [
     `The state of ${core ? "the core" : "this project"} for ${month}, as the scheduled look reads it on its first run of the month (\`${scripts}/state-report.mjs\`). It reports and asks nothing: whatever is due already has its task. A session that reads it files as a task anything it shows that has none, and closes it.`,
     "",
@@ -145,8 +151,7 @@ export function body({ core, month, measures, shape: shaped = null, wait = null,
     `**${CITED}**`,
     ...(cited ?? [`- Not counted: \`${scripts}/cited.mjs\` was not run for ${before(month)}.`]),
     "",
-    "**What is overdue**",
-    ...(overdue.length ? overdue.map(o => `- #${o.number} ${o.title}: open since ${o.since.slice(0, 10)}.`) : ["- Nothing: no task the look keeps has stood open past a week."]),
+    ...overdueLines(overdue, bugs),
   ];
   if (core) lines.push("", `**Changes to the floor and the review guidelines merged in ${before(month)}, and whether each quoted the owner's yes**`,
     `- Not read by GitHub's job. The session that takes this report adds, as a note, what \`node scripts/meaning-kept.mjs --month ${before(month)}\` prints, so the owner can look them over (#886, point 2).`);

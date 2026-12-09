@@ -159,12 +159,13 @@ export function split(p, span, owner) {
   return Object.fromEntries(Object.entries(out).map(([k, h]) => [k, tenth(h)]));
 }
 
-// The mark of the project at `root`: its shape check config's "merge-wait", else MERGE_WAIT.
-export function markOf(root, manifest) {
+// The mark of the project at `root`: its shape check config's `key` ("merge-wait" by default; bug-age.mjs reads
+// "bug-age"), else `fallback`.
+export function markOf(root, manifest, key = "mergeWait", fallback = MERGE_WAIT) {
   try {
     const where_ = where(rulesOf(manifest, root).rules);
-    return fs.existsSync(notLinked(where_, root)) ? parseConfig(readOwn(path.join(root, where_), { root }), where_).mergeWait : MERGE_WAIT;
-  } catch { return MERGE_WAIT; }
+    return fs.existsSync(notLinked(where_, root)) ? parseConfig(readOwn(path.join(root, where_), { root }), where_)[key] : fallback;
+  } catch { return fallback; }
 }
 
 // The state report's line of the measure.
