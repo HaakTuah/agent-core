@@ -379,15 +379,31 @@ function headsOf(words) {
 const envAt = (w, head) => nameOf(w) === "env" && !DATA.has(nameOf(head)) && !isGit(head);
 function disguiseOf(words) {
   if (words.defines) return UNDER;
-  const heads = headsOf(words);
-  if (envOdd(words, heads)) return UNDER;
+  const heads = headsOf(words), ticks = words.opens && words.cut === "`";
+  if (envOdd(words, heads) || (ticks && tickedName(words, heads))) return UNDER;
   for (let i = 0, setter = false; i < words.length; i++) {
     const head = words[heads[i]] ?? "";
     setter = heads[i] === i ? SETTERS.has(nameOf(head)) || valueOfWrap(words, heads, i) : heads[i] >= 0 && (setter || envAt(words[i], head));
-    if (heads[i] !== i && namedByShell(words, i, nameOf(head))) return UNDER;
-    if (heads[i] === i ? NAMERS.has(nameOf(head)) : setUpAt(words, i, heads[i] < 0 || setter, head, heads)) return UNDER;
+    if (wordUnder(words, heads, i, setter, ticks)) return UNDER;
   }
   return null;
+}
+// (whether a word, read in disguiseOf's pass, names a command that sets names, or is one a setter or a reader takes
+// that names one the hook cannot read, or sets one up)
+function wordUnder(words, heads, i, setter, ticks) {
+  const head = words[heads[i]] ?? "";
+  if (heads[i] === i) return NAMERS.has(nameOf(head));
+  return namedByShell(words, i, nameOf(head), ticks && !words.blankEnd && i === words.length - 1) || setUpAt(words, i, heads[i] < 0 || setter, head, heads);
+}
+// (whether a backtick's substitution that a part opens is a word of a setter's or a reader's of its own, or goes on
+// from the command's name: what it prints is a word the shell builds, which may hold a name; one that goes on from an
+// argument is read with it, by builtName)
+function tickedName(words, heads) {
+  const n = words.length - 1, h = heads[n] === n ? n : heads[n] ?? -1, name = nameOf(words[h] ?? "");
+  if (h < 0 || !(SETTERS.has(name) || READERS.has(name))) return false;
+  if (h === n) return true;
+  if (!words.blankEnd || aloneAt(words, n)) return false;
+  return name !== "printf" || words[n] === "-v" || printfOption(words, n + 1);
 }
 // (env's options the hook knows: those that clear, print or end the options, and those that take a name or a folder,
 // joined or as the next word; any other, such as one whose value env splits into a command, hides what env runs)
@@ -411,20 +427,26 @@ function envOdd(words, heads) {
 // and its target are no name)
 // (a reader's options whose value is not a name: read's prompt, delimiter, time and counts, mapfile's too; and
 // getopts' first word, its option letters; such a value is read as one only where the shell leaves it one word, with
-// no pattern, braces or expansion, else what it expands to may hold a name)
+// no pattern, braces or expansion, else what it expands to may hold a name; so is a setter's or a reader's option word,
+// which the shell may split into an option and a name; printf's options stand only before its format)
 const PLAIN_NAME = /^[A-Za-z_]\w*$/u, ARRAY_VALUED = /^-[A-Za-z]*[dnOsuCc]$/u;
 const READ_VALUED = new Map([["read", /^-[A-Za-z]*[pdtunNi]$/u], ["mapfile", ARRAY_VALUED], ["readarray", ARRAY_VALUED]]);
-const namedByShell = (words, i, name) => builtName(words, i, name) && redirectOf(words, i) === null && !aloneAt(words, i - 1);
-function builtName(words, i, name) {
-  const w = words[i];
-  if (name === "printf") return (/^-v./su.test(w) || words[i - 1] === "-v") && !PLAIN_NAME.test(intoAt(words, i, name));
-  if (READERS.has(name)) {
-    if (/^-/u.test(w)) return false;
-    if (READ_VALUED.get(name)?.test(words[i - 1]) || (name === "getopts" && nameOf(words[i - 1]) === name)) return words.patterned.has(i) || words.fills.has(i);
-    return !PLAIN_NAME.test(w);
-  }
-  if (!SETTERS.has(name) || /^[-+]/u.test(w)) return false;
+const namedByShell = (words, i, name, fed) => builtName(words, i, name, fed) && redirectOf(words, i) === null && !aloneAt(words, i - 1);
+const printfOption = (words, i) => nameOf(words[i - 1]) === "printf" || /^-/u.test(words[i - 1]) || words[i - 2] === "-v";
+function builtName(words, i, name, fed = false) {
+  const w = words[i], expands = fed || words.patterned.has(i) || words.fills.has(i);
+  if (name === "printf") return printfName(words, i, expands, fed);
+  if (READERS.has(name)) return readName(words, i, name, expands, fed);
+  if (!SETTERS.has(name)) return false;
+  if (/^[-+]/u.test(w)) return expands;
+  if (fed && !w.includes("=")) return true;
   return name === "env" ? /[$`]/u.test(w.split("=")[0]) : !PLAIN_NAME.test(w.split(/\+?=/u)[0]);
+}
+const printfName = (words, i, expands, fed) => (/^-/u.test(words[i]) && expands && printfOption(words, i))
+  || ((/^-v./su.test(words[i]) || words[i - 1] === "-v") && (fed || !PLAIN_NAME.test(intoAt(words, i, "printf"))));
+function readName(words, i, name, expands, fed) {
+  const valued = READ_VALUED.get(name)?.test(words[i - 1]) || (name === "getopts" && nameOf(words[i - 1]) === name);
+  return /^-/u.test(words[i]) || valued ? expands : fed || !PLAIN_NAME.test(words[i]);
 }
 // (whether a command's word may be the value of a wrapper's option before it (`env -u X`, `sudo -u me`): what stands
 // past it is read as set by the wrapper, as past a setter)

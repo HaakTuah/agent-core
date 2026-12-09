@@ -926,7 +926,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
       `set -a; read -d {X,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`, `set -a; read -s {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`,
       `set -a; read -p {X,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`, `set -a; read -p -d {X,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`,
       `set -a; X="x GIT_ATTR_SOURCE"; read -t $X <<< ${wideAt}; git commit -qam v`, `set -a; read -dp {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`,
-      `set -a; read -pxi {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`, `set -a; read -N {99,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`,`export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
+      `set -a; read -pxi {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`, `set -a; read -N {99,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`,
+      `set -a; X="r GIT_ATTR_SOURCE"; read -$X <<< ${wideAt}; git commit -qam v`, `set -a; X=" GIT_ATTR_SOURCE"; read -p -$X <<< ${wideAt}; git commit -qam v`,
+      `set -a; read -$(echo r GIT_ATTR_SOURCE) <<< ${wideAt}; git commit -qam v`, `X=" GIT_ATTR_SOURCE=${wideAt}"; declare -x$X; git commit -qam v`,
+      `X="- GIT_ATTR_SOURCE=${wideAt}"; export -$X; git commit -qam v`, `X=" GIT_ATTR_SOURCE=${wideAt}"; declare -x +r$X; git commit -qam v`,
+      `X="v GIT_ATTR_SOURCE"; set -a; printf -$X %s ${wideAt}; git commit -qam v`, `export \`echo GIT_ATTR_SOURCE=${wideAt}\`; git commit -qam v`,
+      `set -a; read \`echo GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`, `set -a; read -\`echo r GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`,
+      `export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
       .map(c => [c, from(dir, c)]).filter(([c, r]) => !(r.status === 2 && (/^Not run: the command commits and does more/u.test(r.stderr)
         || (/include\.path|GIT_ATTR|GIT_CONFIG/u.test(c) && /^Not committed: the command names a command run under another's name, or a program git loads/u.test(r.stderr)))));
     const alone = from(dir, `git --attr-source=${wideAt} commit -qam v`);
