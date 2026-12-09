@@ -1,6 +1,6 @@
 // The age of the open bugs (roles/shared/inbox.md, "Bugs don't wait"; #2222), for every project that takes the core:
-// of the open issues labelled bug that the owner's account or GitHub's job opened (anyone else's is data, floor rule 4,
-// and counts toward nothing), each one's days from its opening, its state label and whether a fix is in flight,
+// of the open issues labelled bug that an owner (in a team, any account the host lets write) or GitHub's job opened
+// (anyone else's is data, floor rule 4, and counts toward nothing), each one's days from its opening, its state label and whether a fix is in flight,
 // one being where an open pull request of the repository's own, into its default branch, closes it ("Fixes #n",
 // "Closes #n", "Resolves #n", as done-when.mjs reads them), read from the open pull requests the look already lists, so
 // no call is spent per bug. Where issues cannot be read (the look's reach) and the inbox is its folder (inbox.mjs), the same is read from
@@ -18,7 +18,7 @@
 //       the inbox's files; reads only.
 import path from "node:path";
 import fs from "node:fs";
-import { aRepository } from "./guards.mjs";
+import { aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { FOLDER, items, STATES } from "./inbox.mjs";
@@ -27,6 +27,7 @@ import { gitSync } from "./git-entry.mjs";
 import { markOf as markIn, medianOf } from "./merge-wait.mjs";
 import { BUG_AGE } from "./shape-config.mjs";
 import { ownText } from "./own-read.mjs";
+import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { named as asNamed } from "./mend.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -47,12 +48,21 @@ const JOB = "github-actions[bot]";
 // (a bug's state: the first state label it holds, else none)
 const stateOf = labels => STATES.find(s => labels.includes(s)) ?? null;
 
-// The open bugs of the repository, read through gh: each { key ("#n"), opened (ms), state }, of those the owner's
-// account (`owner`, else the repository's) or GitHub's job opened alone.
+// The open bugs of the repository, read through gh: each { key ("#n"), opened (ms), state }, of those an owner opened
+// alone: the owner's account (`owner`, else the repository's), in a team another account the host lets write
+// (roles/shared/teams.md), its right read as the security-review check reads one (writersOf), at most OPENERS accounts,
+// those whose bugs are oldest first, a right not read counting as none; or GitHub's job (the core's own workflows).
+export const OPENERS = 10;
 export function issueBugs(repo, owner = "", gh = ghApi) {
-  const trusted = new Set([owner || repo.split("/")[0], JOB].map(l => l.toLowerCase()));
-  return pagesOf(`repos/${repo}/issues?state=open&labels=bug`, gh)
-    .filter(i => i && typeof i === "object" && !i.pull_request && Number.isSafeInteger(i.number) && i.number > 0 && timeOf(i.created_at) !== null && trusted.has(String(i.user?.login ?? "").toLowerCase()))
+  const loginOf = i => String(i.user?.login ?? "").toLowerCase();
+  const valid = pagesOf(`repos/${repo}/issues?state=open&labels=bug`, gh)
+    .filter(i => i && typeof i === "object" && !i.pull_request && Number.isSafeInteger(i.number) && i.number > 0 && timeOf(i.created_at) !== null)
+    .sort((a, b) => timeOf(a.created_at) - timeOf(b.created_at));
+  const trusted = new Set([owner || repo.split("/")[0], JOB].map(l => l.toLowerCase())), rights = [];
+  const others = [...new Set(valid.map(loginOf).filter(l => !trusted.has(l) && /^[a-z0-9-]{1,39}$/u.test(l)))];
+  for (const login of others.slice(0, OPENERS)) { try { rights.push(parseBounded(gh(`repos/${repo}/collaborators/${login}/permission`))); } catch { /* counted as none */ } }
+  const writers = writersOf(rights);
+  return valid.filter(i => trusted.has(loginOf(i)) || writers.has(loginOf(i)))
     .map(i => ({ key: `#${i.number}`, opened: timeOf(i.created_at), state: stateOf((Array.isArray(i.labels) ? i.labels : []).map(l => (typeof l === "string" ? l : l?.name))) }));
 }
 

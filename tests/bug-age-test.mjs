@@ -10,7 +10,7 @@
 //   node tests/bug-age-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { BUG_HEADING, bugsOf, dueIssue, fileBugs, inFlight, issueBugs, line, LISTED, markOf, pullsOf, reportLine, sorted, TITLE, WAITING, body } from "../scripts/bug-age.mjs";
+import { BUG_HEADING, bugsOf, dueIssue, fileBugs, inFlight, issueBugs, line, LISTED, markOf, OPENERS, pullsOf, reportLine, sorted, TITLE, WAITING, body } from "../scripts/bug-age.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { BUG_AGE } from "../scripts/shape-config.mjs";
 import { DUE } from "../scripts/look.mjs";
@@ -23,8 +23,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 ok(DUE.includes(dueIssue), "the scheduled look reads it among what is due");
 
-// The open bugs through gh: a pull request, an issue with no number, a number below 1 or no time left out, and one any
-// account but the owner's or GitHub's job opened; the first state label kept.
+// The open bugs through gh, oldest first: a pull request, an issue with no number, a number below 1 or no time left out,
+// and one any account opened but an owner (the owner's account, or one the host lets write) or GitHub's job; the first
+// state label kept.
 const mine = { login: "O" }, job = { login: "github-actions[bot]" }, stranger = { login: "someone-else" };
 const issues = [
   { number: 5, created_at: ago(20), labels: [{ name: "bug" }, { name: "queued" }], user: mine },
@@ -43,10 +44,34 @@ const issues = [
 let asked = [];
 const gh = route => { asked.push(route); return JSON.stringify(route.startsWith("repos/o/n/issues") ? issues : []); };
 const bugs = issueBugs("o/n", "", gh);
-ok(asked[0].startsWith("repos/o/n/issues?state=open&labels=bug") && same(bugs.map(b => [b.key, b.state]), [["#5", "queued"], ["#6", null], ["#7", "on-hold"], ["#11", null]]),
+ok(asked[0].startsWith("repos/o/n/issues?state=open&labels=bug") && same(bugs.map(b => [b.key, b.state]), [["#5", "queued"], ["#7", "on-hold"], ["#11", null], ["#6", null]]),
   "the open issues labelled bug are read, each its key and first state label, a pull request, a number below 1 and one in no form left out", JSON.stringify(bugs));
 ok(!bugs.some(b => b.key === "#12" || b.key === "#13"), "a bug another account opened, or one with no opener, counts toward nothing (floor rule 4)", JSON.stringify(bugs));
-ok(same(issueBugs("o/n", "someone-else", gh).map(b => b.key), ["#6", "#12"]), "the owner's account the look names is the one trusted, beside GitHub's job");
+ok(same(issueBugs("o/n", "someone-else", gh).map(b => b.key), ["#12", "#6"]), "the owner's account the look names is trusted, beside GitHub's job, and the repository's account only where the host lets it write");
+
+// In a team, or a repository an organisation holds, another owner's bug counts: an account whose right the host gives
+// as write or above; one that only reads, one whose right could not be read and one past OPENERS count toward nothing.
+const right = (login, role) => ({ role_name: role, permission: role === "maintain" ? "write" : role, user: { type: "User", login, permissions: { push: role !== "read" } } });
+const team = [
+  { number: 20, created_at: ago(15), labels: [{ name: "bug" }], user: { login: "Ally" } },
+  { number: 21, created_at: ago(14), labels: [{ name: "bug" }], user: { login: "reader" } },
+  { number: 22, created_at: ago(13), labels: [{ name: "bug" }], user: { login: "gone" } },
+  { number: 23, created_at: ago(12), labels: [{ name: "bug" }], user: { login: "keeper" } },
+  ...Array.from({ length: OPENERS }, (_, k) => ({ number: 30 + k, created_at: ago(11 - k / 100), labels: [{ name: "bug" }], user: { login: `late-${k}` } })),
+];
+const rights = { ally: right("Ally", "write"), reader: right("reader", "read"), keeper: right("keeper", "maintain") };
+let rightsRead = [];
+const teamGh = route => {
+  if (route.startsWith("repos/org/n/issues")) return JSON.stringify(team);
+  const login = route.match(/^repos\/org\/n\/collaborators\/([^/]+)\/permission$/u)?.[1] ?? "";
+  rightsRead.push(login);
+  if (login === "gone") throw new Error("HTTP 404");
+  return JSON.stringify(rights[login] ?? right(login, "write"));
+};
+const teamBugs = issueBugs("org/n", "", teamGh);
+ok(same(teamBugs.map(b => b.key), ["#20", "#23", "#30", "#31", "#32", "#33", "#34", "#35"]),
+  "a bug a writer or maintainer opened counts, in a repository an organisation holds too; a reader's, one whose right was not read and one past OPENERS do not", JSON.stringify(teamBugs));
+ok(rightsRead.length === OPENERS && rightsRead[0] === "ally" && !rightsRead.includes("late-6"), "at most OPENERS rights are read, those whose bugs are oldest first", JSON.stringify(rightsRead));
 
 // A fix in flight: an open pull request of the repository's own, into its default branch, closing it; a fork's, one
 // into another branch and one with no base hide none.
@@ -116,7 +141,7 @@ fs.writeFileSync(path.join(outside, "far.md"), `State: queued\n\n${BUG_HEADING}\
 const hostile = project(undefined, { "big.md": `State: queued\n\n${BUG_HEADING}\n${"x".repeat(1100000)}\n` });
 fs.symlinkSync(path.join(outside, "far.md"), path.join(hostile, "inbox", "far.md"));
 ok(fileBugs(hostile, () => NOW - 9 * D).length === 0, "an inbox file that links out of the repository, or one past its bound, is read as none");
-ok(same(bugsOf("o/n", project(undefined, { "README.md": "The inbox.\n" }), { gh }).map(b => b.key), ["#5", "#6", "#7", "#11"]), "where issues can be read, they are, though an inbox folder stands");
+ok(same(bugsOf("o/n", project(undefined, { "README.md": "The inbox.\n" }), { gh }).map(b => b.key), ["#5", "#7", "#11", "#6"]), "where issues can be read, they are, though an inbox folder stands");
 ok(bugsOf("o/n", project(), { issues: false, gh }).length === 0, "where issues cannot be read and the inbox is no folder, no bug is read");
 
 // The look's issue: opened past the mark, closed under it or where every one past it has a fix in flight, left as it

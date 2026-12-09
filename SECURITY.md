@@ -95,7 +95,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
      insider's text), the orchestrator's lease (`scripts/lease.mjs`, at each wake and in the look), and the age of the
      open bugs (`scripts/bug-age.mjs`, in the look: of each open bug its number, above 0, opening time, labels and
-     opener alone, one counted only where the owner's account or GitHub's job opened it; of the open pull requests the
+     opener alone, one counted only where an owner or GitHub's job opened it, the right of at most 10 other openers
+     read as the security-review check reads one, oldest bug first; of the open pull requests the
      look already lists, the first 65,536 characters of a description, for the issues and the inbox's files it closes
      or names; where issues cannot be read and the inbox is its folder, each file of the repository's own, at most
      1 MiB, and git's time of the commit that added it; and 100 bugs of each kind in its issue); limits: 256 MB
