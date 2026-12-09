@@ -100,6 +100,8 @@ ok(r.status === 0 && /  core-changes\/holders\.md +the kind audit\n/.test(r.out)
 const procedure = [["--kind", "rule"], ["--kind", "security-review"], ...["SECURITY.md", "floor/security.md", "roles/shared/review-guidelines.md", ".claude/settings.json", "setup/template/claude-settings.json.tmpl"].map(p => ["--path", p])];
 const unreached = procedure.filter(a => !/  floor\/topics\/protected-files\.md +the (kind|path) /.test(run(root, "builder", ...a).out));
 ok(unreached.length === 0, "floor rule 3's owner's yes and its line on .claude/settings.json, moved to floor/topics/protected-files.md (#2265, point 1; #1796), are called for in each of their cases: a change to the floor, the review guidelines or .claude/settings.json (a project's, or the kit's template of it), and a security review", unreached.map(a => a.join(" ")).join("; "));
+const spared = [["--kind", "review"], ["--kind", "security-review"]].filter(a => !/  floor\/topics\/reviews\.md +the kind /.test(run(root, "builder", ...a).out));
+ok(spared.length === 0, "floor rule 8's PRs that a check spares a review, moved to floor/topics/reviews.md (#2265, point 1), are called for by a review and a security review", spared.map(a => a.join(" ")).join("; "));
 ok(run(root, "--kinds").status === 0 && /^screen +tasks\/game-design\.md, tasks\/screens\.md$/m.test(run(root, "--kinds").out) && /^workflow +tasks\/tests\.md, floor\/topics\/workflows\.md$/m.test(run(root, "--kinds").out), "--kinds lists each kind with its files");
 
 const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `import ${JSON.stringify(new URL("../scripts/reading.mjs", import.meta.url).href)}; console.log("imported")`, "builder"], { cwd: root, encoding: "utf8" });

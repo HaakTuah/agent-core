@@ -18,7 +18,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { REPO } from "./core-cost.mjs";
-import { parseBounded } from "./guards.mjs";
+import { jsonWithin, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { read } from "./queue.mjs";
 import { reviewEvents } from "./review-comments.mjs";
@@ -49,9 +49,8 @@ const STATES_MAX = 1 << 20;
 // STATES): a Map of each key to its state, or { problem } saying what is wrong and its mend.
 export function readStates(text) {
   const mend = ownMend`Mend: write the file as one JSON object of each lane's pull request number or branch to ${STATES.slice(0, -1).join(", ")} or ${STATES.at(-1)}, as the way reports it, and no larger than ${STATES_MAX} bytes`;
-  if (typeof text !== "string" || text.length > STATES_MAX) return { problem: `the states given are no text, or past ${STATES_MAX} bytes. ${mend}` };
-  let value;
-  try { value = parseBounded(text); } catch (e) { return { problem: `the states given cannot be read as JSON (${plain(e.message).slice(0, 200)}). ${mend}` }; }
+  const { value, problem } = jsonWithin(text, { bound: STATES_MAX, what: "the states given", mend });
+  if (problem) return { problem };
   if (!value || typeof value !== "object" || Array.isArray(value)) return { problem: `the states given are no JSON object. ${mend}` };
   const out = new Map();
   for (const [key, state] of Object.entries(value)) {

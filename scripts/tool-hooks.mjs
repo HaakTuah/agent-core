@@ -35,6 +35,11 @@
 //   stop in a row the tool says it kept going, so a failure the session cannot mend (one main has too) never traps it.
 //   What the check starts goes with it. It runs the project's code as the session's own commands do, through the same path, so
 //   on the machine where agents run side by side the wrappers put it in the test box (setup/server.md, point 7).
+// - message (before a call that sends another session a message; a hook of cost: #2323): a message whose text is past
+//   MESSAGE_BYTES is refused, every time, naming its size and saying to push the text to a branch and send the
+//   branch's name and paths (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a
+//   message"); the text is counted, never kept or quoted. It reads the calls of MESSAGE_FIELDS alone, and lets any
+//   other call, and an input it cannot read, go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
 // where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault or runs
@@ -51,6 +56,7 @@
 //   echo '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"AGENTS.md"}}' | node core/scripts/tool-hooks.mjs edit
 //   echo '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' | node core/scripts/tool-hooks.mjs commit
 //   echo '{"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false}' | node core/scripts/tool-hooks.mjs stop
+//   echo '{"session_id":"s1","tool_name":"SendMessage","tool_input":{"to":"a","message":"see the branch x"}}' | node core/scripts/tool-hooks.mjs message
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -2725,10 +2731,11 @@ export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return
 export const allowedFault = why => `Not run: the core's commit hook ${why}, on a command an entry the repository's settings allow (#2259) may match, which would run it without auto mode's classifier, so it refuses it every time (floor rule 12). Write it shorter, in its plain form, in a command of its own.`;
 const bodiesOf = entries => (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
 // (the owner's account is read from `main`'s copy of the settings, not the working tree's the tool matches, so a
-// branch whose settings name another account widens no host call to it; where `main` holds none, no call is let through)
+// branch whose settings name another account widens no host call to it; where `main` holds none, or one that is not
+// JSON, no call is let through, and the refusal says so: null)
 const ownersOn = root => {
   let entries;
-  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { entries = []; }
+  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return null; }
   return new Set(bodiesOf(entries).flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? []));
 };
 function allowedOf(root) {
@@ -2775,6 +2782,7 @@ function stepWhy(lits, alone, before, ctx) {
   if (before) return `${ALLOWED} with words before its program, a variable set or a program that runs it. Write it with none, in a command of its own.`;
   if (ctx.writes) return `${ALLOWED} in a command that sends output to a file, which may overwrite one the hook guards. Send it nowhere, or to \`/dev/null\`, in a command of its own.`;
   const why = formWhy(lits, ctx);
+  if (why?.includes("the hook cannot read:")) return `${ALLOWED} ${why}.`;
   return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
 }
 // (why a step a matching entry would pass is not its kind's plain form, or null where it is or is no host call)
@@ -2812,7 +2820,9 @@ function apiFormWhy(args, ctx) {
   const call = apiArgsOf(args);
   if (call.why) return call.why;
   const m = call.routes.length === 1 ? /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]) : null;
-  if (m === null || !ctx.owners().has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
+  const owners = m === null ? null : ctx.owners();
+  if (m !== null && owners === null) return "a host call whose owner's account the hook cannot read: `main`'s copy of `.claude/settings.json` is missing or not JSON in this clone. Mend it in a command of its own: `git remote set-branches --add origin main && git fetch origin` (or, where the remote has another name, fetch `main` from it the same way)";
+  if (m === null || !owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
   const route = heldWhy(call.routes[0], "a route");
   if (route !== null || ((call.method === null || call.method === "GET") && !call.fields.length)) return route;
   return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, ctx);
@@ -3829,8 +3839,8 @@ const unread = why => `could not read what the tool passed it (${why})`;
 // A safety hook's own time, inside the tool's timeout for it (20 seconds for edit, 30 for commit, as the kit's settings
 // give every tool), since a run past that timeout, as any exit but 2, lets the call through: its work runs in a
 // process of its own (`--within`), ended at its budget, and one that passes it or ends on a fault of the hook's (an
-// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop hook, one of
-// quality that fails open, runs as it is.
+// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop and message
+// hooks, of quality and of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
 // invocation, so the same call made again finds its mark; by its bytes alone where they are no JSON object)
@@ -3853,11 +3863,37 @@ function guarded(which, bytes) {
   askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
 
-const HOOKS = { edit, commit, stop };
+// The message hook (#2323): the calls of Claude Code that carry text to another session, by the tool's name, and the
+// fields of each that carry it: its own SendMessage, and the cloud's send_message and create_session (the new
+// session's first message, and what it adds to that session's prompt).
+export const MESSAGE_BYTES = 8 * 1024;
+export const MESSAGE_FIELDS = Object.freeze({
+  SendMessage: ["message"],
+  "mcp__claude-code-remote__send_message": ["message"],
+  "mcp__claude-code-remote__create_session": ["prompt", "append_system_prompt"],
+});
+// (the bytes of text a call carries to another session, a field's string as UTF-8 and any other value as its JSON; null
+// for a call of no tool MESSAGE_FIELDS names)
+export function messageBytes(input) {
+  const name = input?.tool_name, given = input?.tool_input;
+  if (typeof name !== "string" || !Object.hasOwn(MESSAGE_FIELDS, name)) return null;
+  if (given === null || typeof given !== "object") return 0;
+  return MESSAGE_FIELDS[name].reduce((n, f) => {
+    const v = Object.hasOwn(given, f) ? given[f] : undefined;
+    return v === undefined || v === null ? n : n + Buffer.byteLength(typeof v === "string" ? v : JSON.stringify(v) ?? "");
+  }, 0);
+}
+function message(input) {
+  const n = messageBytes(input);
+  if (n === null || n <= MESSAGE_BYTES) return;
+  say(2, `The core's message hook refused this message to another session: its text is ${(Math.ceil(n / 102.4) / 10).toFixed(1)} KB (${n} bytes), past the ${MESSAGE_BYTES / 1024} KB a message carries (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a message"). Push the text to a branch, then send the branch's name and the paths instead, never the text split across messages; what is pushed holds nothing secret or personal (floor rules 1 and 11), and what cannot be kept out is summed up in the message instead. Where you cannot push, say so in a short message, and whoever started you sees to the repository.`);
+}
+
+const HOOKS = { edit, commit, stop, message };
 // (only where this file was started itself, as every hook's command starts it, by its own name: a script that imports
 // it, as bug-fails-first.mjs does, starts no hook, whatever its own arguments)
 const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? process.argv.slice(2).find(a => Object.hasOwn(HOOKS, a)) : undefined;
-if (which && which !== "stop" && !process.argv.includes("--within")) {
+if (which && Object.hasOwn(BUDGET, which) && !process.argv.includes("--within")) {
   try { guarded(which, inputBytes()); }
   catch { say(2, `The core's ${which} hook stopped on a fault of its own outside its work, where it can keep no mark, so it could not check this call and refuses it every time (floor rules 1, 3 and 11): check it yourself and say so to whoever started you, who reports the fault to the core`); }
 } else if (which) {
@@ -3867,7 +3903,7 @@ if (which && which !== "stop" && !process.argv.includes("--within")) {
   else if (bytes !== null && tooDeep(bytes)) why = "one nested past 200 deep";
   else try { input = JSON.parse(raw); } catch {}
   if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
-  else if (which === "stop") say(0, `Not run: the stop hook ${unread(why)}.`);
+  else if (!Object.hasOwn(BUDGET, which)) say(0, `Not run: the ${which} hook ${unread(why)}.`);
   else if (which === "commit" && raw.length > LONG_CALL && allowedHeadIn(raw, rootOf({}) ?? fromOf({}))) say(2, allowedFault(unread(why)));
   else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook ${unread(why)}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
 }

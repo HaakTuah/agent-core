@@ -14,6 +14,7 @@ Read at its start by the role `orchestrator`: a session started on the owner's w
 - the stand-in: the call; back, a verdict on each open idea.
 - the design session: nothing; back, the lines it adds to the *progress file*.
 - the adviser: the messages of "It reports where it works"; back, orders (floor rule 4).
+- each: a file or long text by a pushed branch, never in a message (`tasks/tools.md`; #2323).
 
 **One project** (#492). By default an orchestrator writes in its own repository alone, and files what it needs of
 another project or of the core there as an issue, for that project's queue. It does not mean orchestrators never
@@ -67,6 +68,7 @@ nothing yet.
   - each step `core/scripts/steps.mjs` reports not done, and each difference `core/scripts/fresh.mjs` lists, gets a
     lane, one only the owner can do labelled `needs-owner`;
   - sync the core in a routine lane;
+  - run `core/scripts/session-watch.mjs` on the running sessions the core started that it can read (`tasks/ways.md`);
   - run the scheduled look, which does nothing more where it ran less than 20 hours before;
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
   - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);

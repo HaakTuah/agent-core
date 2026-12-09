@@ -372,11 +372,20 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      deep (`DEEPEST`, written again from `scripts/guards.mjs`, a test holding the two in step), a line past either read
      as no JSON; no bound yet on the input's bytes, which it reads whole: it waits for a reader the hooks that run
      alone can share (#2107); hostile tests: `tests/merge-report-test.mjs`.
-   - what an agent tool hands the core's hooks before an edit, before a shell command and at a stop, which the tool
+   - what the cloud's session tool reports of the running sessions the core started, written to a file by the
+     orchestrator or the adviser, with titles and states other sessions' text may shape: read by `scripts/session-watch.mjs`
+     (#2322) through the shared reader; only an id, a string of the form `session_` and at most 64 letters or digits, a
+     status and a bucket read as their last word, a time in ISO 8601, two whole counts of tokens up to 100,000,000, a
+     cost up to $1,000,000 and whether any source has a repository's address are taken, a record with any other id
+     refused and named by its place alone, a figure in no such form taken as not given, the file named from the folder
+     the script runs in, nothing printed but ids, links, counts, costs and minutes; limits: 1 MB of the file, which
+     bounds the count of records, read as JSON nested no deeper than `scripts/guards.mjs` allows, in one pass with no
+     call out; hostile tests: `tests/session-watch-test.mjs`.
+   - what an agent tool hands the core's hooks before an edit, before a shell command, before a message to another session and at a stop, which the tool
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
-     `scripts/tool-hooks.mjs` (#1115, #1861), run from `main`'s copy alone, so past the shared reader below, as the
+     `scripts/tool-hooks.mjs` (#1115, #1861, #2323), run from `main`'s copy alone, so past the shared reader below, as the
      merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
-     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, the
+     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; the
      whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
      lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,
      with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE and the
@@ -405,7 +414,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      followed, else one it cannot read; 15 s of a safety hook's own work before an edit and 25 s before a command
      (`BUDGET`), each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
      its work ended, it refuses once; and of the quick check, `main`'s command, 240 s and 16 MB of its output
-     (`QUICK_TIME`), past which the reply ends unchecked; hostile tests: `tests/tool-hooks-test.mjs`.
+     (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; hostile tests: `tests/tool-hooks-test.mjs`.
    - what Claude Code hands the helper hook before a helper starts (`scripts/helper-call.mjs`; `tools/claude.md`, "Pass
      both model and effort"), run as the hooks above are: only the call's tool name, its type, model, effort and
      prompt and the session's id are taken, as text, the prompt and the id only hashed to name a mark, with the names

@@ -483,10 +483,11 @@ jobs:
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && (github.event_name != 'schedule' || needs.moved.outputs.run == 'true') && (github.event_name != 'workflow_dispatch' || inputs.only == '' || needs.pick.result == 'success' && needs.pick.outputs.upgrade != '[]') }}
     strategy:
       fail-fast: false
-      # (as the suites: on a pull request and a push the three on Linux, on the hourly run the three on Windows, on a
-      # start by hand all six, or those of them the parts named pick; #733, points 3 and 6; #954)
+      # (as the suites: on a pull request and a push the five on Linux, on the hourly run the three on Windows, on a
+      # start by hand all eight, or those of them the parts named pick; #733, points 3 and 6; #954. On Linux the release
+      # older runs as its three kinds, a job each, since whole it ran to the job's limit; #2367)
       matrix:
-        include: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '[{"os":"ubuntu-latest","part":"older"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"}]' || inputs.only != '' && needs.pick.outputs.upgrade || '[{"os":"ubuntu-latest","part":"older"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"},{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"}]') }}
+        include: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"}]' || inputs.only != '' && needs.pick.outputs.upgrade || '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"},{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -506,7 +507,7 @@ jobs:
         env:
           SELECT_BASE: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN --first off # (the suites' job second and third runs them on the base)
-      - name: A project of each of the last two releases, or of the one this job's part names, synced to this commit, passes every check unchanged (on Linux; on Windows, the release workflow)
+      - name: A project of each of the last two releases, or of the one or the kind of one this job's part names, synced to this commit, passes every check unchanged (on Linux; on Windows, the release workflow)
         if: ${{ runner.os == 'Linux' && matrix.part != 'staged' && (env.RUN == 'all' || contains(env.RUN, ' tests/upgrade-test.mjs ')) }}
         env:
           PART: ${{ matrix.part }}
