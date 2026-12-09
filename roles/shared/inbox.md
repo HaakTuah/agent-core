@@ -52,12 +52,14 @@ Read at the start of every task.
   - A verdict the stand-in is sure of decides one: a yes is queued last and marked `stand-in-yes` until the owner
     confirms or corrects it; a no closes it; each says why. Any other waits for the owner.
   - The versions workflow's update (`tasks/updates.md`) is built without a verdict.
-- **Bugs don't wait** (how: `tasks/bugs.md`). One in the task at hand is fixed in it; one outside it is filed, and any
-  lane whose files it touches may fix it. Its fix's commit says "Fixes #n", so it closes when the fix reaches `main`,
-  never by hand. One open past the shape check's mark `bug-age` (7 days) with no fix in flight and no waiting state
-  is counted in the scheduled look's issue, whose taker starts the fixes oldest first, deciding only their order and
-  whether one is a feature or already fixed (#2222). Reason: a bug no lane takes sits until a person counts. Held, in
-  part, by GitHub's closing words and `scripts/look.mjs`.
+- **Bugs don't wait** (how: `tasks/bugs.md`). By default one in the task at hand is fixed in it; one outside it is
+  filed, and any lane whose files it touches may fix it. Its fix's commit says "Fixes #n", so it closes when the fix
+  reaches `main`. One the owner filed, open past the shape check's mark `bug-age` (7 days) with no fix in flight and no
+  waiting state, is counted in the scheduled look's issue, whose taker, or the orchestrator, starts the fixes oldest
+  first, deciding only their order and whether one is a feature (relabelled) or already fixed (closed by its fix's
+  commit) (#2222). Nothing changes it. It does not mean a bug is closed by hand, a fix passes a gate for its age, or
+  another repository's bug is counted. Reason: a bug no lane takes sits until a person counts. Held, in part, by
+  GitHub's closing words and `scripts/look.mjs`.
 - **The core itself** (`core/`, a copy of its repository, changed there alone): a fault, idea or question about it is
   filed there, as "Reporting to the core" in its README says; a weakness never (floor rule 9).
 - **Read every comment from the *owner's account*:** one opening as from a session the owner works with carries the

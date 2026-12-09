@@ -135,9 +135,10 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
 // queued where an update brings a key the issue did not hold (`updating`).
 export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample, mergeWaitDue, bugAgeDue];
 
-// What the look gives each reader of what is due: its repository, manifest, time, the owner's account and the open pull
-// requests it listed (null where it could not).
-export const dueContext = ({ repo, manifest, at, owner, pulls = null }) => ({ repo, manifest, at, owner, pulls });
+// What the look gives each reader of what is due: its repository, manifest, time, the owner's account, the open pull
+// requests it listed (null where it could not) and whether it reads the issues (`issues`, its reach; else the inbox's
+// files).
+export const dueContext = ({ repo, manifest, at, owner, pulls = null, issues = true }) => ({ repo, manifest, at, owner, pulls, issues });
 
 export const dueNow = (ctx, readers = DUE) => readers.map(read => read(ctx)).filter(Boolean).map(d => ({ title: d.title, what: d.body, unread: d.unread ?? null, owner: d.owner, ...(typeof d.requeue === "function" ? { requeue: d.requeue } : {}) }));
 
@@ -226,7 +227,7 @@ function findingsOf(ctx, reach, last) {
   // a missed run
   if (last && hoursBetween(last, at) > MISSED) add(TITLES.missed, `The look before this one ran at ${last}, ${hoursBetween(last, at)} h before this run at ${at}: over ${MISSED} h. Find why and mend it, then close this issue: GitHub switches a scheduled workflow off after 60 days with no activity in the repository (\`gh workflow enable\` turns it back on, as an orchestrator's wake does), a run can fail, and an orchestrator that carries the look may not have woken.`);
   // what else is due, as each rule that sets it comes
-  findings.push(...dueNow(dueContext(ctx)));
+  findings.push(...dueNow(dueContext({ ...ctx, issues: reach.yes })));
   return { findings, stepsLeft };
 }
 
@@ -245,7 +246,7 @@ function monthlyOf({ repo, owner, manifest, at, scripts, pulls }, reach, kept, s
     const overdue = [...kept.entries()].filter(([t, i]) => i.state === "open" && t !== RECORD && !t.startsWith(`${REPORT}, `) && hoursBetween(i.created_at, at) > 7 * 24)
       .map(([t, i]) => ({ number: i.number, title: t, since: reopenedSince(repo, i) })).filter(o => hoursBetween(o.since, at) > 7 * 24);
     const counts = manifest === null ? null : readCounts({ repo, manifest, month, steps: stepsLeft }), last = previous?.body ?? null;
-    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), ready: readyLine(repo, process.cwd(), manifest), bugs: bugsLine(repo, process.cwd(), manifest, pulls), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
+    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), ready: readyLine(repo, process.cwd(), manifest), bugs: bugsLine(repo, process.cwd(), manifest, pulls, { issues: reach.yes, owner }), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
   }
   return { reportTitle, reportFile, monthly };
 }

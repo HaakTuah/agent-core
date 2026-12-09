@@ -1,15 +1,16 @@
 // Tests the age of the open bugs (scripts/bug-age.mjs; #2222) through a stand-in for gh and scratch projects: the open
-// issues labelled bug read with their age and state label, pull requests and labels in a hostile form read without a
-// throw; a fix in flight only where an open pull request of the repository's own, into its default branch, closes it;
+// issues labelled bug read with their age and state label, of the owner's account and GitHub's job alone, pull requests,
+// numbers and labels in a hostile form read without a throw; a fix in flight only where an open pull request of the
+// repository's own, into its default branch, closes it within GitHub's limit;
 // those past the mark oldest first, the waiting ones apart; the mark read from the shape check's config; the files of
-// an inbox that is its folder read for the bug form's heading, their age from the commit that added them; the look's
-// issue opened past the mark and closed under it, left as it stands where the bugs could not be read; and the state
-// report's line. Run by the core's tests workflow (.github/workflows/tests.yml).
+// an inbox that is its folder read for the bug form's heading, only where issues cannot be read, a link out of it or a
+// file past its bound read as none; the look's issue opened past the mark and closed under it, left as it stands where
+// the bugs or the pull requests could not be read; and the state report's line. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/bug-age-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { BUG_HEADING, dueIssue, fileBugs, inFlight, issueBugs, line, LISTED, markOf, pullsOf, reportLine, sorted, TITLE, WAITING, body } from "../scripts/bug-age.mjs";
+import { BUG_HEADING, bugsOf, dueIssue, fileBugs, inFlight, issueBugs, line, LISTED, markOf, pullsOf, reportLine, sorted, TITLE, WAITING, body } from "../scripts/bug-age.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { BUG_AGE } from "../scripts/shape-config.mjs";
 import { DUE } from "../scripts/look.mjs";
@@ -22,22 +23,30 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 ok(DUE.includes(dueIssue), "the scheduled look reads it among what is due");
 
-// The open bugs through gh: a pull request, an issue with no number or no time left out; the first state label kept.
+// The open bugs through gh: a pull request, an issue with no number, a number below 1 or no time left out, and one any
+// account but the owner's or GitHub's job opened; the first state label kept.
+const mine = { login: "O" }, job = { login: "github-actions[bot]" }, stranger = { login: "someone-else" };
 const issues = [
-  { number: 5, created_at: ago(20), labels: [{ name: "bug" }, { name: "queued" }] },
-  { number: 6, created_at: ago(3), labels: [{ name: "bug" }] },
-  { number: 7, created_at: ago(12), labels: [{ name: "bug" }, { name: "on-hold" }] },
-  { number: 8, created_at: ago(30), labels: [{ name: "bug" }], pull_request: {} },
-  { number: "9", created_at: ago(30), labels: [] },
-  { number: 10, created_at: "not a time", labels: [] },
+  { number: 5, created_at: ago(20), labels: [{ name: "bug" }, { name: "queued" }], user: mine },
+  { number: 6, created_at: ago(3), labels: [{ name: "bug" }], user: job },
+  { number: 7, created_at: ago(12), labels: [{ name: "bug" }, { name: "on-hold" }], user: mine },
+  { number: 8, created_at: ago(30), labels: [{ name: "bug" }], pull_request: {}, user: mine },
+  { number: "9", created_at: ago(30), labels: [], user: mine },
+  { number: 10, created_at: "not a time", labels: [], user: mine },
   null, "text",
-  { number: 11, created_at: ago(9), labels: "bug" },
+  { number: 11, created_at: ago(9), labels: "bug", user: mine },
+  { number: 0, created_at: ago(40), labels: [], user: mine },
+  { number: -3, created_at: ago(40), labels: [], user: mine },
+  { number: 12, created_at: ago(50), labels: [{ name: "bug" }], user: stranger },
+  { number: 13, created_at: ago(50), labels: [{ name: "bug" }] },
 ];
 let asked = [];
 const gh = route => { asked.push(route); return JSON.stringify(route.startsWith("repos/o/n/issues") ? issues : []); };
-const bugs = issueBugs("o/n", gh);
+const bugs = issueBugs("o/n", "", gh);
 ok(asked[0].startsWith("repos/o/n/issues?state=open&labels=bug") && same(bugs.map(b => [b.key, b.state]), [["#5", "queued"], ["#6", null], ["#7", "on-hold"], ["#11", null]]),
-  "the open issues labelled bug are read, each its key and first state label, a pull request and one in no form left out", JSON.stringify(bugs));
+  "the open issues labelled bug are read, each its key and first state label, a pull request, a number below 1 and one in no form left out", JSON.stringify(bugs));
+ok(!bugs.some(b => b.key === "#12" || b.key === "#13"), "a bug another account opened, or one with no opener, counts toward nothing (floor rule 4)", JSON.stringify(bugs));
+ok(same(issueBugs("o/n", "someone-else", gh).map(b => b.key), ["#6", "#12"]), "the owner's account the look names is the one trusted, beside GitHub's job");
 
 // A fix in flight: an open pull request of the repository's own, into its default branch, closing it; a fork's, one
 // into another branch and one with no base hide none.
@@ -50,25 +59,26 @@ const flight = inFlight([
 ]);
 ok(same([...flight].sort(), ["#5", "#6", "inbox/broken-thing.md"]), "a fix is in flight only from an open pull request of the repository's own into its default branch", JSON.stringify([...flight]));
 ok(inFlight(null).size === 0 && inFlight("text").size === 0, "where the look could not list the pull requests, no fix is in flight");
+ok(inFlight([{ own: true, base: "main", trunk: "main", body: `${"x".repeat(65536)} Fixes #5` }]).size === 0, "a closing word past GitHub's limit of a description hides no bug");
 const shaped = pullsOf("o/n", () => JSON.stringify([{ head: { repo: { full_name: "O/N" } }, base: { ref: "main", repo: { default_branch: "main" } }, body: "Fixes #1" }, { head: null, base: null, body: null }, 3]));
 ok(same(shaped, [{ own: true, base: "main", trunk: "main", body: "Fixes #1" }, { own: false, base: "", trunk: "", body: "" }]), "a run of its own reads the open pull requests in the same form, one in no form read as no one's", JSON.stringify(shaped));
 
 // Against the mark: past it, oldest first, unless a fix is in flight; those whose state waits apart; the mark itself not past.
 const s = sorted([
-  { key: "#1", opened: NOW - 8 * D, state: "queued" },
+  { key: "#1", opened: NOW - 7 * D - 3600000, state: "queued" },
   { key: "#2", opened: NOW - 30 * D, state: null },
-  { key: "#3", opened: NOW - 7 * D - 1000, state: "queued" },
+  { key: "#3", opened: NOW - 7 * D, state: "queued" },
   { key: "#4", opened: NOW - 40 * D, state: "queued" },
   ...WAITING.map((w, i) => ({ key: `#${20 + i}`, opened: NOW - (10 + i) * D, state: w })),
   { key: "#30", opened: NOW + D, state: "queued" },
 ], new Set(["#4"]), 7, NOW);
 ok(same(s.past.map(b => b.key), ["#2", "#1"]) && same(s.waiting.map(b => b.key), ["#22", "#21", "#20"]) && s.open.length === 8 && s.open[0].key === "#4" && s.open.at(-1).days === 0,
-  "past the mark, oldest first, none with a fix in flight, a bug of exactly the mark's days not past, the waiting ones apart", JSON.stringify(s));
+  "past the mark, oldest first, none with a fix in flight, a bug of exactly the mark's days not past and one an hour beyond it past, the waiting ones apart", JSON.stringify(s));
 ok(line(s, 7) === "- the open bugs: 8, a median age of 10.5 days, 2 past the mark of 7 days with no fix in flight (and 3 more whose state says they wait), the oldest #4 at 40 days (`bug-age.mjs`).",
   "the state report's line: the open bugs, their median age, how many past the mark and the oldest", line(s, 7));
 ok(line(sorted([], new Set(), 7, NOW), 7) === "- the open bugs: none, against the mark of 7 days (`bug-age.mjs`).", "no open bug is said so");
 const text = body(s, 7);
-ok(text.indexOf("#2: 30 days, no state label") < text.indexOf("#1: 8 days, `queued`") && text.indexOf("#1: 8 days") < text.indexOf("count toward nothing") && /#22: 12 days, `needs-owner`/.test(text) && !/#4\b/.test(text),
+ok(text.indexOf("#2: 30 days, no state label") < text.indexOf("#1: 7 days, `queued`") && text.indexOf("#1: 7 days") < text.indexOf("count toward nothing") && /#22: 12 days, `needs-owner`/.test(text) && !/#4\b/.test(text),
   "the issue lists those past the mark oldest first, with age and state label, then the waiting ones apart", text);
 const many = body({ past: Array.from({ length: LISTED + 3 }, (_, i) => ({ key: `#${i + 1}`, days: 9, state: "queued" })), waiting: [] }, 7);
 ok(/^- #100: /m.test(many) && !/^- #101: /m.test(many) && /^- and 3 more$/m.test(many), "the issue lists at most LISTED of each kind, then how many more");
@@ -101,28 +111,40 @@ const added = (root, file) => ({ "inbox/broken.md": NOW - 9 * D, "inbox/waits.md
 const filed = fileBugs(inbox, added);
 ok(same(filed.map(b => [b.key, b.state]), [["inbox/broken.md", "queued"], ["inbox/odd-state.md", null], ["inbox/waits.md", "later"]]), "the inbox's bugs are its files with the bug form's heading, each its state", JSON.stringify(filed));
 ok(fileBugs(project(), added).length === 0, "with no inbox folder, no file is a bug");
+const outside = scratchDir("bug-age-out-");
+fs.writeFileSync(path.join(outside, "far.md"), `State: queued\n\n${BUG_HEADING}\n`);
+const hostile = project(undefined, { "big.md": `State: queued\n\n${BUG_HEADING}\n${"x".repeat(1100000)}\n` });
+fs.symlinkSync(path.join(outside, "far.md"), path.join(hostile, "inbox", "far.md"));
+ok(fileBugs(hostile, () => NOW - 9 * D).length === 0, "an inbox file that links out of the repository, or one past its bound, is read as none");
+ok(same(bugsOf("o/n", project(undefined, { "README.md": "The inbox.\n" }), { gh }).map(b => b.key), ["#5", "#6", "#7", "#11"]), "where issues can be read, they are, though an inbox folder stands");
+ok(bugsOf("o/n", project(), { issues: false, gh }).length === 0, "where issues cannot be read and the inbox is no folder, no bug is read");
 
 // The look's issue: opened past the mark, closed under it or where every one past it has a fix in flight, left as it
 // stands where the bugs could not be read, none where no repository is named and the inbox is no folder.
 const read = list => () => list;
 const old = [{ key: "#5", opened: NOW - 20 * D, state: "queued" }];
-const open = dueIssue({ repo: "o/n", manifest }, project(), read(old), NOW);
+const open = dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), read(old), NOW);
 ok(open.title === TITLE && open.owner === false && /#5: 20 days/.test(open.body), "past the mark, the look keeps its issue open, queued", JSON.stringify(open));
 const fixing = dueIssue({ repo: "o/n", manifest, pulls: [{ own: true, base: "main", trunk: "main", body: "Fixes #5" }] }, project(), read(old), NOW);
 ok(fixing.body === null && !fixing.unread, "where the fix is in flight, the look closes its issue", JSON.stringify(fixing));
-ok(dueIssue({ repo: "o/n", manifest }, project(30), read(old), NOW).body === null, "under the project's own mark, the look closes its issue");
-ok(dueIssue({ repo: "o/n", manifest }, project(), read([{ ...old[0], state: "needs-owner" }]), NOW).body === null, "a bug past the mark whose state waits keeps no issue open");
-const refused = dueIssue({ repo: "o/n", manifest }, project(), () => { throw new Error("HTTP 403"); }, NOW);
+ok(dueIssue({ repo: "o/n", manifest, pulls: [] }, project(30), read(old), NOW).body === null, "under the project's own mark, the look closes its issue");
+ok(dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), read([{ ...old[0], state: "needs-owner" }]), NOW).body === null, "a bug past the mark whose state waits keeps no issue open");
+const refused = dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), () => { throw new Error("HTTP 403"); }, NOW);
 ok(refused.body === null && /could not be read: HTTP 403/.test(refused.unread), "where the bugs could not be read, the issue stands as it is", JSON.stringify(refused));
-ok(dueIssue({ manifest }, project(), read(old), NOW) === null && dueIssue({ repo: "o/.." }, project(), read(old), NOW) === null, "no repository named in its form and no inbox folder, no issue");
-const files = dueIssue({ manifest }, inbox, () => fileBugs(inbox, added), NOW);
-ok(/inbox\/broken\.md: 9 days, `queued`/.test(files?.body ?? "") && /count toward nothing:\n- inbox\/waits\.md/.test(files.body), "where the inbox is its folder, its files are read, with no repository named", JSON.stringify(files));
+const unlisted = dueIssue({ repo: "o/n", manifest, pulls: null }, project(), read(old), NOW);
+ok(unlisted.body === null && /pull requests could not be listed/.test(unlisted.unread), "where the look could not list the pull requests, the issue stands as it is", JSON.stringify(unlisted));
+ok(dueIssue({ manifest, pulls: [] }, project(), read(old), NOW) === null && dueIssue({ repo: "o/..", pulls: [] }, project(), read(old), NOW) === null && dueIssue({ repo: "o/n", manifest, pulls: [], issues: false }, project(), read(old), NOW) === null,
+  "no repository named in its form where issues are read, and no inbox folder where they cannot be, no issue");
+const files = dueIssue({ manifest, pulls: [], issues: false }, inbox, () => fileBugs(inbox, added), NOW);
+ok(/inbox\/broken\.md: 9 days, `queued`/.test(files?.body ?? "") && /count toward nothing:\n- inbox\/waits\.md/.test(files.body), "where issues cannot be read and the inbox is its folder, its files are read, with no repository named", JSON.stringify(files));
 
 // The state report's line: read, and "not read" where GitHub did not answer or nothing can be read.
-ok(/^- the open bugs: 4, /.test(reportLine("o/n", project(), manifest, [], gh)), "the state report's line is read through gh", reportLine("o/n", project(), manifest, [], gh));
-const no = reportLine("o/n", project(), manifest, null, () => { throw new Error("HTTP 403"); });
+ok(/^- the open bugs: 4, /.test(reportLine("o/n", project(), manifest, [], { gh })), "the state report's line is read through gh", reportLine("o/n", project(), manifest, [], { gh }));
+ok(/; the open pull requests could not be listed, so no fix in flight could be told\.$/.test(reportLine("o/n", project(), manifest, null, { gh })), "where the pull requests could not be listed, the line says so");
+const no = reportLine("o/n", project(), manifest, null, { gh: () => { throw new Error("HTTP 403"); } });
 ok(/^- the open bugs: not read \(GitHub did not answer .*`issues: read`\)\.$/.test(no), "where GitHub did not answer, the line says not read, and what the job needs", no);
-ok(/not read \(no repository/.test(reportLine(undefined, project(), manifest, null, gh)), "with no repository and no inbox folder, the line says not read");
+ok(/not read \(no repository/.test(reportLine(undefined, project(), manifest, null, { gh })), "with no repository named, the line says not read");
+ok(/not read \(issues cannot be read here, and the inbox is no folder\)/.test(reportLine("o/n", project(), manifest, [], { issues: false, gh })), "where issues cannot be read and the inbox is no folder, the line says not read");
 
 console.log(`\n${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

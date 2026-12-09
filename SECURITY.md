@@ -94,10 +94,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      from the workflow that started it, at the commit GitHub names, through `scripts/parse-yaml.mjs`; #1363) and the
      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
      insider's text), the orchestrator's lease (`scripts/lease.mjs`, at each wake and in the look), and the age of the
-     open bugs (`scripts/bug-age.mjs`, in the look: of each open bug its number, opening time and labels alone; of the
-     open pull requests the look already lists, the first 65,536 characters of a description, for the issues and the
-     inbox's files it closes or names; in an inbox that is its folder, each file of the repository's own and git's time
-     of the commit that added it; and 100 bugs of each kind in its issue); limits: 256 MB
+     open bugs (`scripts/bug-age.mjs`, in the look: of each open bug its number, above 0, opening time, labels and
+     opener alone, one counted only where the owner's account or GitHub's job opened it; of the open pull requests the
+     look already lists, the first 65,536 characters of a description, for the issues and the inbox's files it closes
+     or names; where issues cannot be read and the inbox is its folder, each file of the repository's own, at most
+     1 MiB, and git's time of the commit that added it; and 100 bugs of each kind in its issue); limits: 256 MB
      of an answer (16 MB for the inbox's own), 500 pages of 100, for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
      30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call;

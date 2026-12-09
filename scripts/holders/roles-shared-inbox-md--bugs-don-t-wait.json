@@ -7,5 +7,5 @@
     "check: GitHub's closing of an issue whose \"Fixes #n\" reaches the default branch, in part",
     "check: scripts/look.mjs, in part"
   ],
-  "number": "check fires; outcome: fast"
+  "number": "findings; outcome: fast"
 }
