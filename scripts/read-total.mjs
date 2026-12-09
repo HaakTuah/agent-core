@@ -309,8 +309,10 @@ export function candidates(t, given = []) {
 }
 
 // Whether this file stands in the core's own repository (its root git's top), not in a project's copy.
+// (each folder in the one form the system gives, its links followed and, on Windows, a short name such as RUNNER~1 made
+// long, so that git's top and the core's folder are compared alike; #2401, as #2394)
 function own() {
-  try { return fs.realpathSync(git(["rev-parse", "--show-toplevel"]).trim()) === fs.realpathSync(ROOT); } catch { return false; }
+  try { return fs.realpathSync.native(git(["rev-parse", "--show-toplevel"]).trim()) === fs.realpathSync.native(ROOT); } catch { return false; }
 }
 
 if (guard(import.meta.url)) {
