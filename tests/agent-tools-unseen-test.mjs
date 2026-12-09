@@ -67,6 +67,19 @@ if (LINKS) {
   git(long, "update-index", "--add", "--cacheinfo", `120000,${text},vendored/AGENTS.md`);
   const commit = git(long, "commit-tree", git(long, "write-tree"), "-p", "HEAD", "-m", "a link too long to follow");
   ok(linksOut(long, commit).length === 1 && attributesChanging(long, commit).length === 0, "and one too long for any file system to follow is read at once as leading nowhere");
+  // (one whose text steps down and back up as many times, read at once as well, whatever its steps would cost)
+  const stored = (at, linkText, from) => {
+    fs.writeFileSync(file, linkText);
+    const blob = git(long, "hash-object", "-w", file);
+    fs.rmSync(file);
+    git(long, "read-tree", from);
+    git(long, "update-index", "--add", "--cacheinfo", `120000,${blob},${at}`);
+    return git(long, "commit-tree", git(long, "write-tree"), "-p", from, "-m", "a link");
+  };
+  const deep = stored("vendored/AGENTS.md", `${"a/".repeat(40000)}${"../".repeat(40000)}README.md`, "HEAD");
+  ok(linksOut(long, deep).length === 1 && attributesChanging(long, deep).length === 0, "and one whose text steps down and back up as often is read at once too");
+  const over = stored("far", `${"./".repeat(2050)}checks/licences.json`, "HEAD"), under = stored("far", "./checks/licences.json", "HEAD");
+  ok(linksOut(long, over).length === 1 && linksOut(long, under).length === 0, "a text past Linux's bound for a link leads nowhere, though it names a file the commit holds");
 }
 
 // ---- an attribute that makes a checkout differ from what git holds ----

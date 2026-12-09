@@ -23,9 +23,11 @@ guardProcess();
 // The way the text `text` of the link `at` names from the checkout's root, read as a string and nothing followed: as
 // Linux reads it, a backslash part of a name, and with `win`, as Windows does, either slash a separator; as { to, via },
 // `to` the path it ends at ("." the checkout's root) and `via` each path a ".." steps back out of on the way, which Linux
-// reads as what stands there, a link among them; null where it leaves the checkout or is a whole path.
+// reads as what stands there, a link among them; null where it leaves the checkout, is a whole path or is longer than
+// Linux lets a link's text be (4095 bytes), so no text costs more than that bound to read.
+const LINK_TEXT_MAX = 4095;
 export function namedWay(at, text, win = false) {
-  if (text === null || path.posix.isAbsolute(text) || path.win32.isAbsolute(text) || /^[A-Za-z]:/u.test(text)) return null;
+  if (text === null || Buffer.byteLength(text) > LINK_TEXT_MAX || path.posix.isAbsolute(text) || path.win32.isAbsolute(text) || /^[A-Za-z]:/u.test(text)) return null;
   const here = path.posix.dirname(at).split("/").filter(n => n && n !== "."), via = [];
   for (const n of (win ? text.replace(/\\/gu, "/") : text).split("/")) {
     if (n === "" || n === ".") continue;
