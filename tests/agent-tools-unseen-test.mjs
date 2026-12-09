@@ -11,7 +11,7 @@ import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { run, pr, project, listing, git, link, LINKS, asserting } from "../scripts/agent-tools-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
-import { attributesChanging } from "../scripts/agent-tools-unseen.mjs";
+import { attributesChanging, linksOut } from "../scripts/agent-tools-unseen.mjs";
 
 const { ok, done } = tally();
 const { passes, fails } = asserting(ok);
@@ -57,6 +57,15 @@ if (LINKS) {
   const heldRun = run(pr(held, { "README.md": "a change of its own\n" }));
   ok(heldRun.status === 0 && heldRun.out.includes(`"docs/vendor" ${SAYS}`), "one the base held, the same link to the same text, is noted, not failed", heldRun.out);
   fails(run(pr(held, { "docs/vendor": link("../node_modules/other") })), "but not once the pull request changes where it leads", `"docs/vendor" ${SAYS}`);
+  // (a link whose text is longer than any file system follows, written as git stores one, is read at once as leading
+  // nowhere the commit holds, and the attributes after it)
+  const long = project({ ...listing() }), file = path.join(long, "long.txt");
+  fs.writeFileSync(file, "a/".repeat(300000));
+  const text = git(long, "hash-object", "-w", file);
+  fs.rmSync(file);
+  git(long, "update-index", "--add", "--cacheinfo", `120000,${text},vendored/AGENTS.md`);
+  const commit = git(long, "commit-tree", git(long, "write-tree"), "-p", "HEAD", "-m", "a link too long to follow");
+  ok(linksOut(long, commit).length === 1 && attributesChanging(long, commit).length === 0, "and one too long for any file system to follow is read at once as leading nowhere");
 }
 
 // ---- an attribute that makes a checkout differ from what git holds ----
@@ -69,6 +78,14 @@ if (LINKS) {
     fails(run(pr(project({ ...listing(), [`web/${name}`]: "# web\n" }), { ".gitattributes": "*.md filter=lfs\n" })), `and on ${name}, which a tool reads too, in any folder`, `"web/${name}", ${SAYS} filter (lfs)`);
   fails(run(pr(project({ ...listing(), ...agent, ".gitattributes": "*.png filter=lfs\n" }), { ".claude/agents/.gitattributes": "* filter=anything\n" })), "a folder's own .gitattributes counts too", `".claude/agents/review.md", ${SAYS} filter (anything)`);
   passes(run(pr(project({ ...listing(), ...agent }), { ".gitattributes": "*.png filter=lfs\n*.md text eol=lf\n.claude/** -filter\n" })), "one on files no tool reads, line ends and an attribute taken off pass");
+  if (LINKS) {
+    // (a file a tool reads through a link, in a folder or at the root, through one link or two, is held as the file it
+    // reads; one only a folder link leads to, under a name no tool reads, is not)
+    const notes = () => project({ ...listing(), "docs/notes.md": "# notes\n", "docs/sub/notes.md": "# notes\n" });
+    for (const [links, where] of [[{ "web/AGENTS.md": link("../docs/notes.md") }, "in a folder"], [{ "CLAUDE.md": link("docs/notes.md") }, "at the root"], [{ "web/AGENTS.md": link("../docs/way.md"), "docs/way.md": link("notes.md") }, "past a second link"]])
+      fails(run(pr(notes(), { ...links, ".gitattributes": "docs/*.md filter=lfs\n" })), `a filter on the file a tool reads through a link ${where} fails`, `"docs/notes.md", ${SAYS} filter (lfs)`);
+    passes(run(pr(notes(), { "web": link("docs/sub"), ".gitattributes": "docs/**/*.md filter=lfs\n" })), "a filter on a file only a folder link leads to, under a name no tool reads, passes");
+  }
   const held = project({ ...listing(), ...agent, ".gitattributes": ".claude/agents/*.md filter=lfs\n" });
   const heldRun = run(pr(held, { "README.md": "a change of its own\n" }));
   ok(heldRun.status === 0 && heldRun.out.includes(SAYS), "one the base held, on the same file as it stood, is noted, not failed", heldRun.out);

@@ -6,7 +6,8 @@
 //   among files this check never reads. One that leads to a file or folder the commit holds is read where that stands.
 // - an attribute .gitattributes gives a file that makes what a checkout writes differ from what git holds (a filter, Git
 //   LFS's among them, or a working-tree encoding), on every file this check read (readProject() keeps each), so nothing
-//   it reads differs from what a tool reads, wherever the file stands, and on each file a tool reads besides.
+//   it reads differs from what a tool reads, wherever the file stands, and on each file a tool reads besides, itself or
+//   through a link.
 // Each fails where the pull request adds or changes it and is noted where the base held it the same way, as the links'
 // problems are (agent-tools-project.mjs).
 import path from "node:path";
@@ -37,12 +38,14 @@ export function namedWay(at, text, win = false) {
 }
 // Whether the way `way` ends at what the listing `l` holds of the project's own, read plainly: each folder a ".." steps
 // out of and each folder on the way to where it ends a plain folder of the commit's, the root's way too, and where it
-// ends the root, a folder, a file or a link (read where it stands), never a submodule or nothing.
+// ends the root, a folder, a file or a link (read where it stands), never a submodule or nothing; each step read only
+// once those before it hold, so a way of any length costs no more than the folders the commit holds.
 const heldWay = (l, way) => {
-  if (!way) return false;
-  if (way.to === ".") return way.via.every(p => l.dirs.has(p));
-  const steps = way.to.split("/").slice(0, -1).map((_, i, s) => s.slice(0, i + 1).join("/"));
-  return [...way.via, ...steps].every(p => l.dirs.has(p)) && (l.dirs.has(way.to) || (l.ids.has(way.to) && !l.gitlinks.has(way.to)));
+  if (!way || !way.via.every(p => l.dirs.has(p))) return false;
+  if (way.to === ".") return true;
+  const names = way.to.split("/");
+  for (let i = 1; i < names.length; i++) if (!l.dirs.has(names.slice(0, i).join("/"))) return false;
+  return l.dirs.has(way.to) || (l.ids.has(way.to) && !l.gitlinks.has(way.to));
 };
 // Each link of the commit `rev` that stands where no tool reads its files (those are linkProblems()'s) and leads, as
 // Linux or Windows reads its text, where the commit holds nothing of the project's own, as [its problem, the link and
@@ -60,11 +63,24 @@ const ENTRY_NAMES = new Set(["agents.md", "agents.override.md", "claude.md", "cl
 const toolReads = at => whereToolsRead(at) || ENTRY_NAMES.has(fold(path.posix.basename(at)));
 // The attributes that make what a checkout writes differ from what git holds, beyond line ends.
 const CHANGERS = ["filter", "working-tree-encoding"];
-// Each file of the commit `rev` that this check read (`readFrom`) or a tool reads to which its .gitattributes give such
-// an attribute, as [its problem, the file, its object and the attribute], read by git's own reader from the commit's
-// attributes; one problem where git cannot read them.
+// Each link of the listing `l` of the commit `rev` that stands where no tool reads its files, with each file of the
+// commit it leads to, as Linux or Windows reads its text, followed through further links, each way held as linksOut()
+// reads it. A link to a folder needs nothing more: each file below it keeps its name, and a link below it is read as
+// itself.
+function linkedFiles(root, rev, l) {
+  const to = new Map(l.links.map(at => {
+    const text = textAt(root, rev, at) ?? null;
+    return [at, [...new Set([false, true].map(win => namedWay(at, text, win)).filter(way => heldWay(l, way)).map(way => way.to))]];
+  }));
+  const ends = (at, seen) => (seen.has(at) ? [] : (seen.add(at), to.get(at).flatMap(t => (l.linked.has(t) ? ends(t, seen) : l.blobs.has(t) ? [t] : []))));
+  return l.links.filter(at => !whereToolsRead(at)).map(at => [at, ends(at, new Set())]);
+}
+// Each file of the commit `rev` that this check read (`readFrom`) or a tool reads, itself or through a link that stands
+// where it reads, to which its .gitattributes give such an attribute, as [its problem, the file, its object and the
+// attribute], read by git's own reader from the commit's attributes; one problem where git cannot read them.
 export function attributesChanging(root, rev, readFrom = new Set()) {
-  const l = listing(root, rev), files = [...l.blobs].filter(at => readFrom.has(at) || toolReads(at)).sort();
+  const l = listing(root, rev), read = at => readFrom.has(at) || toolReads(at);
+  const files = [...new Set([...[...l.blobs].filter(read), ...linkedFiles(root, rev, l).filter(([at]) => read(at)).flatMap(([, ends]) => ends)])].sort();
   if (!files.length) return [];
   let out;
   try { out = gitExec(["--no-replace-objects", "check-attr", `--source=${rev}`, "-z", "--stdin", ...CHANGERS], { cwd: root, encoding: "utf8", input: `${files.join("\0")}\0`, stdio: ["pipe", "pipe", "ignore"], maxBuffer: LISTING_MAX }); } catch {
