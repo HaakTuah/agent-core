@@ -14,10 +14,11 @@ const commit = v => typeof v === "string" && COMMIT.test(v);
 // (how a "ref" or "sha" that pins nothing reads: none, a branch or tag, or what is no text at all)
 const takes = (v, none) => (v === undefined ? none : typeof v === "string" ? `the branch or tag ${show(v)}` : `the value ${show(v)}, which names no commit`);
 // The pins of the plug-ins turned on and the tool servers, by their "kind name" keys, where their configuration gives
-// one (pluginPin() and serverPin(), below); `servers` holds each as [key, file, name, its entry].
-export function pinsOf(plugins, markets, servers) {
+// one (pluginPin() and serverPin(), below); `sets` holds each tool's plug-ins with the marketplaces its settings declare
+// (agent-tools-plugins.mjs), `servers` each server as [key, file, name, its entry].
+export function pinsOf(sets, servers) {
   const pins = new Map();
-  for (const name of plugins) { const p = pluginPin(name, markets); if (p) pins.set(`plugin ${name}`, p); }
+  for (const { tool, markets, plugins } of sets) for (const name of plugins) { const p = pluginPin(name, markets); if (p) pins.set(`plugin ${tool}${name}`, p); }
   for (const [key, file, name, server] of servers) { const p = serverPin(file, name, server); if (p) pins.set(key, p); }
   return pins;
 }
