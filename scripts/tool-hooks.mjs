@@ -405,9 +405,21 @@ function envOdd(words, heads) {
   }
   return false;
 }
-// (whether a setter's word sets a name the shell builds (`export $G=…`, `declare -x ${G}=…`, `export $G`), or a reader
-// reads into one (`printf -v "$G"`, `read $G`): what it sets cannot be read, so it counts as set up)
-const namedByShell = (words, i, name) => (SETTERS.has(name) && /[$`]/u.test(words[i].split("=")[0])) || (READERS.has(name) && /[$`]/u.test(intoAt(words, i, name)));
+// (whether a setter's word, but an option, sets a name that is not written out as a plain name, or a reader's reads into
+// one: a name the shell builds, by any expansion (`export $G=…`, `declare -x {A,B}=…`, `export A?=…`), cannot be read, so
+// it counts as set up; env's words past its settings are a command's, so only a name env sets is read; a redirection
+// and its target are no name)
+// (a reader's options whose value is not a name: read's prompt, delimiter, time and counts, mapfile's too; and
+// getopts' first word, its option letters)
+const PLAIN_NAME = /^[A-Za-z_]\w*$/u, READ_VALUED = /^-[A-Za-z]*[pdtunNiOsCc]$/u;
+const namedByShell = (words, i, name) => builtName(words, i, name) && redirectOf(words, i) === null && !aloneAt(words, i - 1);
+function builtName(words, i, name) {
+  const w = words[i];
+  if (name === "printf") return (/^-v./su.test(w) || words[i - 1] === "-v") && !PLAIN_NAME.test(intoAt(words, i, name));
+  if (READERS.has(name)) return !/^-/u.test(w) && !READ_VALUED.test(words[i - 1]) && !(name === "getopts" && nameOf(words[i - 1]) === name) && !PLAIN_NAME.test(w);
+  if (!SETTERS.has(name) || /^[-+]/u.test(w)) return false;
+  return name === "env" ? /[$`]/u.test(w.split("=")[0]) : !PLAIN_NAME.test(w.split(/\+?=/u)[0]);
+}
 // (whether a command's word may be the value of a wrapper's option before it (`env -u X`, `sudo -u me`): what stands
 // past it is read as set by the wrapper, as past a setter)
 const valueOfWrap = (words, heads, i) => heads.wrapped.has(i) && wrapValued(words, i - 1);
