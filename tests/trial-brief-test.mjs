@@ -107,7 +107,7 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   const spans = s => [...step(s).matchAll(/`([^`]+)`/g)].map(m => m[1]).filter(c => /(?:^|&& )git (?:-C \S+ )?(?:commit|push)\b|trial-commit\.mjs/.test(c));
   const writes = [4, 6, 7].map(s => [s, spans(s)]);
   ok(writes.every(([, c]) => c.length > 0), "steps 4 and 7 each commit, and step 6 pushes, in a command the brief prints", JSON.stringify(writes));
-  const hook = (command, cwd) => spawnSync(process.execPath, [path.join(ROOT, "scripts", "tool-hooks.mjs"), "commit"], { cwd: session, input: JSON.stringify({ session_id: `brief-${cwd === session ? "s" : "n"}`, cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: session } });
+  const hook = (command, cwd) => spawnSync(process.execPath, [path.join(ROOT, "scripts", "tool-hooks.mjs"), "commit"], { cwd: session, input: JSON.stringify({ session_id: "brief", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: session } });
   for (const [s, commands] of writes) for (const c of commands) {
     const command = filled(c), as = hook(command, session), from = hook(`cd ${n} && ${command}`, session);
     ok(as.status === 0 && from.status === 0, `step ${s}'s \`${c.slice(0, 60)}\` is let through by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
@@ -119,6 +119,17 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
     ok(r.status === 0 && git(n, "rev-parse", "HEAD").stdout !== before && git(n, "status", "--porcelain").stdout === "", `step ${s}'s commit, run, is made in the clone`, `${r.status} ${r.stderr}`);
   }
   ok(!/git (?:-C \S+ )?commit\b/.test(text), "the brief commits only through trial-commit.mjs, never by git's own commit, which the hook refuses outside the session's repository");
+  // (the clone the hook kept from step 4: a commit made there by any route is read before the next command, in the
+  // hook's own setting, as the session's own repository's are)
+  const kept = fs.readFileSync(path.resolve(session, git(session, "rev-parse", "--git-path", "core-trial-clones").stdout.trim()), "utf8");
+  ok(kept.split("\n").includes(n), "a command that runs trial-commit.mjs leaves its clone kept for the hook to read", kept);
+  fs.writeFileSync(path.join(n, "late.txt"), `${["gh", "p_", "Z9y8X7w6V5u4T3s2R1q0".repeat(2)].join("")}\n`);
+  git(n, "add", "-A");
+  git(n, "commit", "-q", "-m", "made by another route");
+  const late = git(n, "rev-parse", "HEAD").stdout.trim(), next = hook("ls", session);
+  ok(next.status === 2 && next.stderr.includes(late.slice(0, 12)) && /late\.txt:1 holds a GitHub token/.test(next.stderr), "a commit in a kept clone, made by a route the hook does not follow, is named before the next command runs", next.stderr);
+  const loose = hook(`node ${ROOT}/scripts/trial-commit.mjs scratch/example-owner--game-one "x"`, session);
+  ok(loose.status === 2 && /not the whole path of a work tree's top/.test(loose.stderr) && / Mend: name the clone.s folder by its whole path/.test(loose.stderr), "a run of trial-commit.mjs naming its clone by no whole path is refused, so the hook keeps every clone it commits in", loose.stderr);
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

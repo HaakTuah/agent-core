@@ -109,6 +109,16 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   ok(gone.status !== 0 && head(at) === before && /could not ask its remote origin/.test(gone.stderr), "where its remote cannot be asked, its commit is undone", gone.stderr);
 }
 
+// with nothing to commit, a commit made before is read all the same, and the run fails on it
+{
+  const at = clone();
+  fs.writeFileSync(path.join(at, "early.txt"), `${key}\n`);
+  git(at, "add", "-A");
+  git(at, "commit", "-q", "-m", "early");
+  const early = head(at), r = commitIn(at, "The steps' writes");
+  ok(r.status !== 0 && head(at) === early && /early\.txt:1 holds a GitHub token/.test(r.stderr) && /made no commit/.test(r.stderr) && mended(r.stderr.trim().split("\n").at(-1)), "where nothing is left to commit, a commit made before that holds a key still fails it, saying the mend", r.stderr);
+}
+
 // the folder: only the top of a work tree, named outright
 {
   const at = clone(), before = head(at);
@@ -134,6 +144,15 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   fs.writeFileSync(path.join(at, "a.txt"), "a\n");
   const r = commitIn(at, "x", { GIT_DIR: path.join(other, ".git"), GIT_WORK_TREE: other, GIT_INDEX_FILE: path.join(tmp, "index") });
   ok(r.status === 0 && head(at) !== before && head(other) === otherBefore, "a GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE in its environment is left out: the commit is made in the folder named", r.stderr);
+  fs.writeFileSync(path.join(at, "b.txt"), "b\n");
+  const set = commitIn(at, "y", { GIT_CONFIG_PARAMETERS: "'user.name'='Left Out'", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.email", GIT_CONFIG_VALUE_0: "left-out@example.invalid" });
+  ok(set.status === 0 && git(at, "log", "-1", "--format=%an %ae").stdout.trim() !== "Left Out left-out@example.invalid" && !/Left Out|left-out@/.test(git(at, "log", "-1", "--format=%an %ae").stdout), "git's settings given in its environment (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT) are left out too", `${set.stderr} ${git(at, "log", "-1", "--format=%an %ae").stdout}`);
+  // (a clone that asks every commit be signed, by a program that fails: the trial's commit is made unsigned all the same)
+  git(at, "config", "commit.gpgSign", "true");
+  git(at, "config", "gpg.program", "false");
+  fs.writeFileSync(path.join(at, "c.txt"), "c\n");
+  const signed = commitIn(at, "z");
+  ok(signed.status === 0 && git(at, "log", "-1", "--format=%s").stdout.trim() === "z", "a clone's own setting that every commit be signed does not stop the trial's commit", signed.stderr);
 }
 
 // the clone's own hooks never run, so nothing commits beside what is read

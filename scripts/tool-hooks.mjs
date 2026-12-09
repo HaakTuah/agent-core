@@ -18,7 +18,9 @@
 //   longer than the hook reads in its time (64 KB), or of more commits or folders on their way than it checks (32).
 //   That reading of the command's text is the early line; behind it, before every shell command and at a stop, each
 //   commit the repository holds that main does not and no call read yet is read as made (madeOf), on whatever path
-//   git was reached: a script, a program, a form of command the text gate does not follow. Since that reading comes
+//   git was reached: a script, a program, a form of command the text gate does not follow; and so is each commit of a
+//   release trial's clone a command that runs the core's trial-commit.mjs names, read the same way, the clone kept
+//   from then on (clonesOf; #2368). Since that reading comes
 //   only at the next command, a command that pushes and runs anything but git's own that stage, commit and push, a
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
@@ -3234,6 +3236,46 @@ function madeOf(root, input) {
   }
   if (terms === null) askOnce(dir, [session, "made-terms", ...unread], `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it read the commits not yet on main for secrets alone (floor rule 11): mend the file, or read them yourself, then make the same call again, which goes through`);
 }
+// The commits made in the project's repository and in each release trial's clone it keeps (clonesOf), read as madeOf
+// reads them; true where one refused the call.
+function madeAll(root, input) {
+  const clones = clonesOf(root, input);
+  return process.exitCode === 2 || [root, ...clones].some(dir => (madeOf(dir, input), process.exitCode === 2));
+}
+// The release trial's clones (#2368): each folder a command names to scripts/trial-commit.mjs, the trial's one way to
+// commit outside the project's repository, kept in the project's git folder, so that the commits made there are read
+// before each later command as the project's own are, in the hook's own setting whatever the command set up for the
+// script; the newest 16 that are still a work tree's top. A command that names the script with a folder that is not a
+// whole path to a work tree's top is refused.
+const CLONES = "core-trial-clones", CLONES_KEPT = 16, TRIAL_COMMIT = /(?:^|[\s;&|(`'"])node(?:\s+-\S+)*\s+["']?[^\s"']*trial-commit\.mjs(?=["'\s]|$)/gu;
+function clonesOf(root, input) {
+  const at = git(root, ["rev-parse", "--git-path", CLONES]), file = at.status === 0 && path.resolve(root, at.stdout.trim());
+  if (!file) return [];
+  let kept = [];
+  try { kept = fs.readFileSync(file, "utf8").split("\n").filter(Boolean); } catch {}
+  const named = trialFolders(input?.tool_input?.command);
+  if (named === null) {
+    say(2, "Not run: the command runs the core's trial-commit.mjs with a folder that is not the whole path of a work tree's top, written out, so the commit hook could not keep it to read what is committed there (floor rules 1 and 11). Mend: name the clone's folder by its whole path, as the trial's brief prints it (node <the core>/scripts/trial-commit.mjs <the clone's whole path> \"<the message>\").");
+    return [];
+  }
+  const all = [...new Set([...kept, ...named].filter(workTop))].slice(-CLONES_KEPT);
+  if (all.join("\n") !== kept.join("\n")) record(path.dirname(file), path.basename(file), all.join("\n"));
+  return all;
+}
+// The folders a command names to trial-commit.mjs, run by node: the word after each, a whole path to a work tree's top;
+// none where the command runs it not; null where a folder so named is not one.
+function trialFolders(command) {
+  if (typeof command !== "string" || !command.includes("trial-commit.mjs")) return [];
+  const folders = [];
+  for (const m of command.matchAll(TRIAL_COMMIT)) {
+    const word = /^["']?\s+(["']?)([^\s"'`$;&|()<>]+)\1(?=\s|$)/u.exec(command.slice(m.index + m[0].length));
+    if (!word || !path.isAbsolute(word[2]) || !workTop(word[2])) return null;
+    folders.push(word[2]);
+  }
+  return folders;
+}
+// Whether a folder is the top of a work tree, named as the disk holds it.
+const workTop = dir => { const at = git(dir, ["rev-parse", "--show-toplevel"]); return at.status === 0 && real(at.stdout.trim()) === real(dir) && real(dir) === path.resolve(dir); };
 // The tips of the remote's branches the commits made are read against: as first looked at, kept in a mark; taken
 // again, where `again` says every commit since is read clean; null where git cannot list them.
 function baseOf(root, dir, again = false) {
@@ -3606,7 +3648,7 @@ function commit(input) {
 }
 function commitChecks(input) {
   const early = rootOf(input);
-  if (early !== null && (madeOf(early, input), process.exitCode === 2)) return;
+  if (early !== null && madeAll(early, input)) return;
   const command = input.tool_input?.command;
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
@@ -3780,7 +3822,7 @@ function answer(root, dir, ids, command, run, kept) {
 
 async function stop(input) {
   const root = rootOf(input);
-  if (root === null || (madeOf(root, input), process.exitCode === 2)) return;
+  if (root === null || madeAll(root, input)) return;
   const session = sessionOf(input), dir = marks(root);
   if (dir === null || !marked(dir, `edited-${hash(root, session)}`)) return; // (no edit of this session's: nothing of its to check)
   if (!ownWork(root)) return say(0, "Not run: what is checked out is no branch of this repository's own, as the hook can tell (a detached head, a branch of another remote's or one made from a fetched head, a fork's read as data; or a branch pushed where origin's fetch mapping is wider than its branches, or its refs keep no log), whose code the stop hook never runs by itself (floor rule 4); run the quick check yourself where the work is yours.");
