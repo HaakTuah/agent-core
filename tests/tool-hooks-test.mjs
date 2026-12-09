@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -2184,6 +2184,29 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ok(/holds a personal term/u.test(numeric) && !numeric.includes(digits) && at(`gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=1`) === null,
       "a typed number that is a personal term is refused, never naming it, and another goes through", numeric);
   } finally { if (config === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = config; }
+  // (the tool may keep the entries it read before the working tree's settings went, so `main`'s are checked then)
+  const settings = path.join(repo, ".claude", "settings.json"), kept = fs.readFileSync(settings, "utf8"), odder = `${post} -f body=hi -H X:y`;
+  try {
+    fs.writeFileSync(settings, "{");
+    const broken = at(odder);
+    fs.writeFileSync(settings, "{}");
+    const none = at(odder);
+    fs.rmSync(settings);
+    const gone = at(odder);
+    ok(broken !== null && none !== null && gone !== null && at(`${post} -f body=hi`) === null, "where the working tree's settings are no JSON, hold no entries or are gone, a form an entry of main's matches is still refused, and its plain form goes through", `${broken} | ${none} | ${gone}`);
+    // (a link the tool follows is read through, and a file past 4 MB, which the hook cannot read in full, refuses all)
+    const target = path.join(tmp, "linked-settings.json");
+    const widened = JSON.parse(kept);
+    widened.permissions.allow.push("Bash(gh api repos/elsewhere-x/*)");
+    fs.writeFileSync(target, JSON.stringify(widened));
+    fs.symlinkSync(target, settings);
+    const linked = at("gh api repos/elsewhere-x/r/issues/1/comments -f body=hi"), linkedPlain = at(`${post} -f body=hi`);
+    fs.rmSync(settings);
+    fs.writeFileSync(settings, `{"x":"${"y".repeat(4 * 1024 * 1024)}"}`);
+    const big = at(`${post} -f body=hi`) ?? "", other = at("ls") ?? "", bigHead = allowedHeadIn("ls", repo);
+    ok(/owner's account/u.test(linked ?? "") && linkedPlain === null && /cannot read them in full/u.test(big) && /cannot read them in full/u.test(other) && bigHead === true,
+      "settings that are a link are read through it, an entry only the linked file holds checked, and settings past 4 MB refuse every command, the plain form too, a long one as well", `${linked} | ${big}`);
+  } finally { fs.writeFileSync(settings, kept); }
 }
 
 // The message hook (#2323), Claude Code's alone: a message to another session past MESSAGE_BYTES of text is refused,

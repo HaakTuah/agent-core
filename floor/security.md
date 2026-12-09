@@ -59,7 +59,7 @@ under the same numbers what only it has. Who might attack: `floor/threat-model.m
 - Every agent that posts under an owner's login ends with its tool's attribution line.
 
 **8. Reviews look for breaks of any floor rule** and any new way in (an input, request, dependency, script, sign-in or
-saved data; a weakened check).
+saved data; a weakened check); one past a guard that is not the last line holds no merge (floor topic 9).
 - A PR that touches one merges only after its security review has run, and none with a blocking security finding open.
   - Dependabot's own: rule 17.
 - One that changes a protected file also gets a code review.

@@ -9,6 +9,8 @@
 # turned off; the start asks origin for the switch with the user's own SSH and sign-in setup, never a prompt, and with
 # origin's settings that run commands set aside. Claude Code runs the copy merged into main (the project's
 # .claude/settings.json; floor rule 3), never the working tree's, so an edit runs once it is reviewed.
+# Its guard (floor topic 9, "A guard says whether it is the last line of defence"; #2251). Last line: yes. Done: a
+# reply ending, once, while the session's work is uncommitted, unpushed or stashed.
 mode=$1
 # (--plugin: run by the core's Claude Code plugin from its own copy, in a repository that may be anyone's, so nothing
 # the repository holds is run: neither its packages' install nor its reading script, below, and the quick check is named

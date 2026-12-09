@@ -1,5 +1,5 @@
 {
   "rule": "floor/security.md: 8. Reviews look for breaks of any floor rule",
   "holder": "check: .github/workflows/security-review.yml, in part",
-  "behind": [21, 139, 174, 179]
+  "behind": [21, 139, 174, 179, "#2251"]
 }

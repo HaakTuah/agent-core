@@ -52,6 +52,25 @@
 // does not matter, by the checks on the pull request (security-review.yml, personal-terms.yml); a hook saves the work a
 // failing check costs. Exit 0 lets the call or the end go on; exit 2 refuses it, the reason on stderr, which Claude
 // Code, Codex and Kiro each give the agent. Node's own modules.
+// Its guards (floor topic 9, "A guard says whether it is the last line of defence"; #2251), each `no` below only where
+// the host's rules for main require a pull request, block force pushes and deletion and require the checks it names,
+// by the names they list and from the app that runs each, and none lets the sessions' account bypass it, else `yes`
+// (floor/threat-model.md, "The guards"):
+// - edit. Last line: yes, for a file an agent tool reads from the working tree as it runs (its settings, hooks and
+//   instruction files), which a session acts on before any review; for any other, no, behind it: the reviews floor rule
+//   3 asks of a protected file's change, with the check `security-review`, and the host's protection of main. Done:
+//   the first edit in a session, by the tool's own edit, of a file floor rule 3 protects, refused once, naming it.
+// - commit. Last line: yes, for a key or a term on a pushed branch; for main no, behind it: the security review floor
+//   rule 8 asks before a merge, with the checks `check` (personal-terms.yml) and `security-review`. Done: a commit or
+//   push the session makes in the project's checkout, on any path git is reached, that adds a key of SECRETS' kinds or
+//   a term of TERMS, refused before the push, where refs/remotes/origin/main holds this script (where it does not, the
+//   start hook says so: work-saved.sh).
+// - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
+//   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
+//   plain form, refused, the entries read from the working tree's settings, as the tool reads them, and from main's;
+//   every command refused where the working tree's settings stand but cannot be read in full.
+// - stop. Last line: no, behind it: the code review floor rule 8 asks before a merge, with the check `tests`. Done: a
+//   reply ending while the quick check fails on work the session changed, kept going twice at most.
 //
 //   echo '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"AGENTS.md"}}' | node core/scripts/tool-hooks.mjs edit
 //   echo '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' | node core/scripts/tool-hooks.mjs commit
@@ -2727,7 +2746,7 @@ const entryMatch = body => {
 // written or with its quotes and escapes taken out)
 const ALLOWED_BYTES = 64 * 1024;
 const headIn = (allowed, text) => { const bare = text.replace(/["'\\]/gu, ""); return allowed.heads.some(h => h.every(x => text.includes(x)) || h.every(x => bare.includes(x))); };
-export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && headIn(a, text); };
+export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && (a.unread === true || headIn(a, text)); };
 export const allowedFault = why => `Not run: the core's commit hook ${why}, on a command an entry the repository's settings allow (#2259) may match, which would run it without auto mode's classifier, so it refuses it every time (floor rule 12). Write it shorter, in its plain form, in a command of its own.`;
 const bodiesOf = entries => (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
 // (the owner's account is read from `main`'s copy of the settings, not the working tree's the tool matches, so a
@@ -2738,10 +2757,16 @@ const ownersOn = root => {
   try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return null; }
   return new Set(bodiesOf(entries).flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? []));
 };
+// (the tool matches the working tree's entries, or, where those are gone, unreadable or none, may still hold those it
+// read before, which `main`'s copy stands for: the entries of both are checked, whatever either holds; the working
+// tree's file read as the tool reads it, through a link, and where it stands but cannot be read in full (past 4 MB, no
+// regular file, refused), `unread`, so the gate fails closed)
 function allowedOf(root) {
-  let entries;
-  try { entries = JSON.parse(fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8")).permissions?.allow; } catch { return null; }
-  const bodies = bodiesOf(entries);
+  const entriesIn = text => { try { return bodiesOf(JSON.parse(text ?? "").permissions?.allow); } catch { return []; } };
+  let tree;
+  try { tree = heldText(path.join(root, ".claude", "settings.json"), 4 * 1024 * 1024, true); } catch { tree = null; }
+  if (tree === null) return { unread: true };
+  const bodies = [...new Set([...entriesIn(tree), ...entriesIn(mainFile(root, ".claude/settings.json"))])];
   const heads = bodies.map(b => b.split(" ").slice(0, 2)).filter(h => h.length === 2 && h.every(x => x !== "" && !x.includes("*")));
   return bodies.length ? { forms: bodies.map(entryMatch), heads, owners: () => ownersOn(root) } : null;
 }
@@ -2750,6 +2775,7 @@ const unreadMatch = (st, text, matches, any) => (st.unsure !== null && any) || b
 export function allowedCallOf(text, at, root) {
   const allowed = allowedOf(root);
   if (allowed === null) return null;
+  if (allowed.unread) return "Not run: the repository's settings (.claude/settings.json) stand but the hook cannot read them in full (past 4 MB, no regular file, or refused), so which calls they let run without auto mode's classifier (#2259) cannot be checked. Mend: put the file back as a regular file under 4 MB with the tool's own file edit (where the path holds no regular file, which that edit cannot replace, from outside this checkout), then run the command again.";
   if (text.length > ALLOWED_BYTES && headIn(allowed, text)) return `${ALLOWED} past 64 KB, which the hook does not read. Write it shorter, in its plain form, in a command of its own.`;
   const matches = t => allowed.forms.some(f => f(t)), whole = matches(text.trim());
   const st = scanned(text), steps = st.cmds.map(stepLits);
