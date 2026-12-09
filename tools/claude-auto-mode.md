@@ -83,12 +83,17 @@ that is not its kind's plain form, each refusal saying why and its mend; what it
 5, lists. In Claude Code the same hook answers `allow`, where it says nothing else, for a command that is one such call
 alone, written in its plain form, that an entry of `main`'s copy of the settings matches, in a repository of an account
 that copy names, the entries loaded or not; a call that only reads, and any other form, go on to the classifier. This is
-a trial (#2379), since the documentation does not say a hook's `allow` skips the classifier: it is read on the calls of
-these kinds sessions make once it merges, and where one the hook answered `allow` for is still refused, that answer
-comes out in a pull request of its own and #2379 records it; where none is, the answer stays and goes to the projects
-with the next release, and where a trial does not settle it, a further one may run within the same limits, never
-through a route that rests on one account or session. The allow entries stay, for a session the hook does not
-answer so. The trigger is a session's call; the actor is the tool, which reads the settings, and no session adds or
+a trial (#2379), since the documentation does not say a hook's `allow` skips the classifier. The orchestrator reads it
+at its first wake once seven days have passed since its merge or ten of the repository's pull requests have merged
+after it, whichever comes first, and at each such moment after while it stands unsettled: from the host, the calls of
+each kind made since the merge, and the refusals of such calls that sessions gave it word for word. Where such a call,
+made in its plain form from a session of Claude Code, was refused, the trial fails and the answer comes out in a pull
+request the orchestrator gives a lane; where each kind was made at least three times and none was refused, it succeeds
+and the answer stays; otherwise it is not settled, and a further trial may run within the same limits, never through
+a route that rests on one account or session. Each result is recorded on #2379. The answer goes to the projects with
+the next release, as any change does, and a removal with the release after it. The allow entries stay, for a session
+the hook does not answer so. The trigger is a session's call; the actor is the tool, which reads the settings, and no
+session adds or
 widens an entry (floor rule 3). It does not mean that a session reads an entry as leave beyond its kind: it writes each
 call as `tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells
 none from an outsider's (floor rule 4); nor that a commit, a push, an edit of a text or anything that deletes on the
@@ -99,12 +104,14 @@ another way because an entry matches it: the session gives the refusal word for 
 which neither makes the call nor hands it on but takes it to the owner, or else names the step to the owner on its pull
 request's `Waits on:` line, and goes on with the rest of its task. Reason: on the night of 7 December 2026 auto mode
 held three routine steps for the owner, and each line stood still until the owner came back, while a cloud session reads
-no user settings, where the owner's own `autoMode` entries stand. Held, in part, by `tests/init-test.mjs`, which reads
+no user settings, where the owner's own `autoMode` entries stand; and on 9 December 2026, since a cloud session loads no
+allow entry (#2373), the classifier's refusals of these calls left finished pull requests waiting on the owner. Held,
+in part, by `tests/init-test.mjs`, which reads
 that every allow entry is a call to the owner's account's repositories that neither commits, pushes, edits, merges nor
 deletes, and that the deny entries stand, and by `tests/tool-hooks-test.mjs`, which reads that the hook lets each
 allowed kind through in its plain form and refuses it in any other, and that it answers `allow` for that form alone, in
 Claude Code; where the tool loads the allow entries, whether a hook's `allow` skips the classifier, which the trial
-reads, and the route a refused call takes, by nothing yet.
+reads, that the orchestrator reads the trial, and the route a refused call takes, by nothing yet.
 
 **A yes the adviser carries meets the tool's limits** (#2242). By default a session takes a yes the adviser carries as
 the adviser's rule on the yeses it carries says (`roles/adviser.md`). The one condition that changes it: in Claude Code
