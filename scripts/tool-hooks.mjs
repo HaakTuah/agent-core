@@ -64,7 +64,8 @@
 //   the first edit in a session, by the tool's own edit, of a file floor rule 3 protects, refused once, naming it.
 // - commit. Last line: yes, for a key or a term on a pushed branch; for main no, behind it: the security review floor
 //   rule 8 asks before a merge, with the checks `check` (personal-terms.yml) and `security-review`. Done: a commit or
-//   push the session makes in the project's checkout, on any path git is reached, that adds a key of SECRETS' kinds or
+//   push the session makes in the project's checkout, or in a release trial's clone it keeps (keptClones), on any path
+//   git is reached, that adds a key of SECRETS' kinds or
 //   a term of TERMS, refused before the push, where refs/remotes/origin/main holds this script (where it does not, the
 //   start hook says so: work-saved.sh).
 // - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts

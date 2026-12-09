@@ -11,6 +11,9 @@
 // user.name and user.email, else those of the user's settings files git reads by default (`$XDG_CONFIG_HOME/git/config`,
 // else `~/.config/git/config`, then `~/.gitconfig`), never guessed from the machine (user.useConfigOnly), git's own
 // variables of who commits standing over both.
+// Last line: no, behind it: the commit hook, which reads the clone again before each later command and at a stop and
+// refuses the brief's push of what it finds (tool-hooks.mjs, commit). Done: a commit in the trial's clone holding a key
+// or a personal term, in a line it adds, its message, its author or its committer.
 //
 //   node scripts/trial-commit.mjs <the clone's folder> <the message>
 import fs from "node:fs";
