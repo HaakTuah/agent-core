@@ -86,6 +86,7 @@
     "tests/wait-test.mjs": "rest",
     "tests/merge-line-test.mjs": "rest",
     "tests/merge-line-measure-test.mjs": "rest",
+    "tests/merge-wait-test.mjs": "rest",
     "tests/runners-test.mjs": "rest",
     "tests/strength-test.mjs": "rest",
     "tests/strength-report-test.mjs": "rest",

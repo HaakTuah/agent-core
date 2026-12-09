@@ -316,6 +316,21 @@ reads is the *shape check*'s config.
   merged past before it passes. Reason: once a pull request is ready, its checks set its pace, and in the core one
   push waited about 11 minutes, mostly on one platform's suites. Held by the shape check, which fails a mark raised
   with no reason, and by the scheduled look, whose state report gives the median.
+- **Ready work has a time mark** (#2217). By default the median hours from a pull request's last marking ready (its
+  opening, where it was never a draft) to its merge, over the last 30 merged into the default branch, stay under the
+  mark the config gives under "merge-wait", 8 where it gives none, which rises only with a reason, as "wait" does.
+  Nothing changes it. The trigger is the scheduled look, in every project that runs it: while the median stands past the mark it keeps
+  the issue "Ready pull requests wait past the mark" open, and closes it once the median is back under. The issue
+  splits each slow pull request's hours, from its timeline, into the waits for its reviews, its rounds of fixes, its
+  turn in the line, its checks and the owner (`needs-owner`), gives the sums and names the slowest
+  (`core/scripts/merge-wait.mjs`); the session that takes it decides only the fix and files it as the task (#692,
+  point 8), and while it stands the orchestrator starts no new lane (`roles/orchestrator.md`, "A new lane only where
+  it merges sooner"), as its first line says. The monthly state report gives the measure beside the merge line's. It
+  does not mean that a pull request fails or merges past a gate for its time, that a review or a check is cut to meet
+  the mark, that a bug's fix waits, nor that a builder holds back its own fixes. Reason: on 7 December 2026 the core's
+  last 30 merged in a median of 1.3 hours from opening, while a project that takes it, 47 pull requests open, took
+  16.6, and nothing said so. Held, in part, by the scheduled look and by the shape check, as "wait" is; that the
+  orchestrator starts no lane while the issue stands, by nothing yet.
 - **A long measurement runs outside the session.** By default a measurement that may run for "long" seconds or more
   (the config's, an hour where it gives none: a first guess) runs neither in a suite nor in the checks of a pull
   request, nor while a session waits on it. The trigger is such a run: its session starts it as a job of the
