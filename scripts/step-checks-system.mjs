@@ -19,7 +19,7 @@ const runsATest = text => TEST_RUN.test(text) || String(text ?? "").toLowerCase(
 // test run is `node --test` runs tests only where such a file stands (the starter kit's `tests-pushed.yml` runs it on
 // Linux in every project, a .NET one too).
 function nodeTestFile(f) {
-  const parts = f.split("/"), stem = parts.at(-1).replace(/\.[cm]?js$/u, "");
+  const parts = f.split("/"), stem = parts.at(-1).replace(/\.[cm]?[jt]s$/u, "");
   if (stem === parts.at(-1)) return false;
   return parts.slice(0, -1).includes("test") || stem === "test" || stem.startsWith("test-") || /[.\-_]test$/u.test(stem);
 }
@@ -35,7 +35,9 @@ function firstNamed(words) {
   }
   return null;
 }
-const nodeNamed = run => [...run.matchAll(/\bnode\s+--test\b([^\n;&|)]*)/gu)]
+// (a redirection, `2>&1` or `> file`, names no file of the tests)
+const REDIRECTION = /&>>?[ \t]*[^\s;&|)<>]*|(?<!\d)\d*>>?&\d+-?|(?<!\d)\d*(?:>>?|<)[ \t]*[^\s;&|)<>]*/gu;
+const nodeNamed = run => [...run.replace(REDIRECTION, " ").matchAll(/\bnode\s+--test\b([^\n;&|)]*)/gu)]
   .map(m => firstNamed(m[1].trim().split(/\s+/u).filter(Boolean)))
   .some(w => w !== null && !/^[$]|^(fi|then|else|done)$/u.test(w));
 const WORDS = { windows: "Windows", macos: "macOS", linux: "Linux" };
@@ -55,15 +57,27 @@ function runsTests(run, nodeTests) {
   return nodeTests || nodeNamed(run) || runsATest(run.replace(/\bnode\s+--test\b/giu, ""));
 }
 
+// Whether a job whose test command is not known still looks to run tests: a step of it runs a make or just target, or a
+// script (`./x`, `bash x`), whose words say `test`, `tests` or `check`.
+// (read a command at a time, each cut at the shell's separators, so no start reads past its own command)
+const RUNNER_START = /^(?:then\s+)?(?:(?:make|just|task|bash|sh|pwsh)\b|\.\/(?!node_modules\/))/iu;
+const TESTED_RUN = { test: text => String(text ?? "").split(/[\n;&|()]+/u).some(c => RUNNER_START.test(c.trim()) && /\b(tests?|check)\b/iu.test(c)) };
+const looksTested = steps => steps.some(st => typeof st?.run === "string" && TESTED_RUN.test(st.run));
+
 // The systems the project's test jobs run on: { systems, unknown, files }, a job whose runner names no system, or one
 // not read, making it unknown.
 function jobsSay(p) {
-  readable(p, runsATest);
+  readable(p, text => runsATest(text) || TESTED_RUN.test(text));
   const out = { systems: new Set(), unknown: false, files: [] };
   const copy = copyAt(p), nodeTests = p.files.some(f => !f.startsWith(copy) && !/(^|\/)node_modules\//u.test(f) && nodeTestFile(f));
   for (const [f, { yaml }] of Object.entries(p.workflows)) {
     for (const job of Object.values(yaml?.jobs && typeof yaml.jobs === "object" ? yaml.jobs : {})) {
-      if (!(Array.isArray(job?.steps) ? job.steps : []).some(st => runsTests(st?.run, nodeTests))) continue;
+      const steps = Array.isArray(job?.steps) ? job.steps : [];
+      if (!steps.some(st => runsTests(st?.run, nodeTests))) {
+        // a job that looks to run tests by a command not known (`make check`, a script of the project's own) is a job not read
+        if (!steps.some(st => runsATest(st?.run)) && looksTested(steps)) out.unknown = true;
+        continue;
+      }
       const named = labelsOf(job).labels.map(systemOf);
       if (named.includes(undefined) || !named.some(Boolean)) out.unknown = true;
       for (const s of named.filter(Boolean)) out.systems.add(s);
@@ -73,8 +87,19 @@ function jobsSay(p) {
   return out;
 }
 
-// A build file's text, its comments taken out, and all after a comment that is never closed (XML's comments do not nest).
-const plain = text => (text ?? "").split("<!--").map((part, i) => (i === 0 ? part : part.includes("-->") ? part.slice(part.indexOf("-->") + 3) : "")).join("");
+// A build file's text, its comments and CDATA sections taken out (text, not elements, as scripts/nuget.mjs reads them),
+// and all after one that is never closed (neither nests; the first to open is the one read).
+function plain(text) {
+  let out = "", rest = text ?? "";
+  for (;;) {
+    const at = [["<!--", "-->"], ["<![CDATA[", "]]>"]].map(([open, close]) => [rest.indexOf(open), open, close]).filter(([i]) => i >= 0).sort((a, b) => a[0] - b[0])[0];
+    if (!at) return out + rest;
+    const end = rest.indexOf(at[2], at[0] + at[1].length);
+    if (end < 0) return out + rest.slice(0, at[0]);
+    out += rest.slice(0, at[0]);
+    rest = rest.slice(end + at[2].length);
+  }
+}
 
 // Whether a .NET project file builds tests: the test platform or a test framework referenced, or marked so.
 const isTests = text => /<PackageReference\b[^<>]*\bInclude\s*=\s*"(Microsoft\.NET\.Test\.Sdk|xunit(\.v3)?|NUnit|MSTest(\.TestFramework)?|TUnit)"/iu.test(text)
@@ -116,7 +141,7 @@ function windowsTests(p) {
 // The step: done where the manifest has a row *test system*, or where neither the build files nor the test jobs say
 // the tests run on one system other than Linux; else its mend, which names what said it.
 export function systemNamed(p) {
-  if (/^\|[ \t]*\*test system\*[ \t]*\|/mu.test(p.manifest ?? "")) return null;
+  if (/^[ \t]*\|[ \t]*\*test system\*[ \t]*\|/mu.test(p.manifest ?? "")) return null;
   const windows = windowsTests(p), jobs = jobsSay(p);
   const [only] = jobs.systems.size === 1 && !jobs.unknown ? [...jobs.systems] : [];
   const system = windows.length ? "windows" : only && only !== "linux" ? only : null;
