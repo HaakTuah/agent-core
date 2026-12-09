@@ -18,8 +18,8 @@ Read at its start by the role `orchestrator`: a session started on the owner's w
 
 **One project** (#492). By default an orchestrator writes in its own repository alone, and files what it needs of
 another project or of the core there as an issue, for that project's queue. It does not mean orchestrators never
-message: a message is a heads-up, the issue the request; nor a record in the *private records* (floor rule 9). Reason: a queue, a stop switch and a set of rules belong to one
-repository. Held by nothing yet.
+message: a message is a heads-up, the issue the request; nor a record in the *private records* (floor rule 9).
+Reason: a queue, a stop switch and a set of rules belong to one repository. Held by nothing yet.
 
 **It reports where it works** (#492). By default it sends the adviser no report, keeping them where it works; it
 messages the adviser only for a yes of the owner's (floor rule 14), its milestone, its stop, a weakness sent
