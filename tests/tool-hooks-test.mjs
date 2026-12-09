@@ -892,6 +892,18 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "config", "i18n.logOutputEncoding", "UTF-16");
   const worded = from(dir, "ls");
   git(dir, "config", "--unset", "i18n.logOutputEncoding"); git(dir, "update-ref", "-d", "refs/heads/worded");
+  // (a file git turns from another encoding as it stages it, which the hook does not decode: a commit of it alone is
+  // asked once, and one that does more is refused every time)
+  const base = git(dir, "rev-parse", "HEAD").trim();
+  fs.writeFileSync(path.join(dir, ".gitattributes"), "wide.txt working-tree-encoding=UTF-16LE\n");
+  fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\n", "utf16le"));
+  git(dir, "add", ".gitattributes", "wide.txt"); git(dir, "commit", "-qm", "wide");
+  fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\nnotes from quorvexdale\n", "utf16le"));
+  const wide = [from(dir, "git commit -qam w"), from(dir, "git commit -qam w"), from(dir, "git commit -qam v && git push"), from(dir, "git commit -qam v && git push")];
+  git(dir, "reset", "-q", "--hard", base);
+  ok(wide[0].status === 2 && /another encoding/u.test(wide[0].stderr) && wide[1].status === 0 && wide.slice(2).every(r => r.status === 2 && /^Not run: the command commits and does more/u.test(r.stderr)),
+    "a file git re-encodes as it stages it is never read as UTF-8: its commit alone is asked once, and one that pushes too is refused every time",
+    wide.map(r => `${r.status} ${r.stderr}`).join(" / "));
   fs.rmSync(terms);
   if (had) fs.renameSync(aside, terms);
   // (a diff of the working tree where the settings name a program for it: not read, asked once, naming the setting)
@@ -961,7 +973,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     const halted = viaShim(t.stop, { hook_event_name: "Stop", stop_hook_active: false });
     git(dir, "checkout", "-q", "--", "app.js");
     const own = (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "").split("\n").filter(l => l.startsWith("--no-optional-locks "));
-    const onTree = own.filter(l => / (diff|status|add|stash|update-index|check-attr|hash-object)( |$)/u.test(l) && !/ diff --cached /u.test(l));
+    const onTree = own.filter(l => / (diff|status|add|stash|update-index|hash-object)( |$)/u.test(l) && !/ diff --cached /u.test(l));
     ok(keyed.status === 2 && /app\.js:1 holds a GitHub token/u.test(keyed.stderr) && !keyed.stderr.includes(key) && halted.status === 0 && !onTree.length,
       "no git the hooks start reads the work tree's files, and what a commit adds there is still read",
       `${keyed.status} ${keyed.stderr} / ${halted.status} ${halted.stderr} / ${onTree.join(" | ")}`);
@@ -1001,9 +1013,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "config", "--unset", "push.recurseSubmodules");
   shallow.push(["git push", from(dir, "git push")]);
   const astray = [...deep.filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes from/u.test(r.stderr))), ...shallow.filter(([, r]) => r.status !== 0)];
-  ok(!astray.length, "a push that would follow a nested repository's gitlink is refused, however it is asked for; one that does not, or only checks it, goes through",
+  // (and so where the branch out holds none, as git follows the gitlinks of the commits it sends)
+  git(dir, "checkout", "-q", "main");
+  const gone = from(dir, "git push --recurse-submodules=on-demand origin nested");
+  if (!(gone.status === 2 && /^Not run: the command pushes from/u.test(gone.stderr))) astray.push(["a push of a branch holding a gitlink from one that holds none", gone]);
+  ok(!astray.length, "a push that would follow a nested repository's gitlink is refused, however it is asked for and whatever the branch out holds; one that does not, or only checks it, goes through",
     astray.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
-  git(dir, "checkout", "-q", "main"); fs.rmSync(nest, { recursive: true, force: true }); git(dir, "branch", "-q", "-D", "nested");
+  fs.rmSync(nest, { recursive: true, force: true }); git(dir, "branch", "-q", "-D", "nested");
   ok(!runs.some(Boolean) && moved.status === 0 && dirty.status === 0 && stopped.status === 0,
     "a repository nested in the work tree runs no program its own settings name under the hook's reads: a made commit that moves it, and the diffs of a commit and a stop while it is changed",
     `${runs.join(" ")} / ${[moved, dirty, stopped].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);

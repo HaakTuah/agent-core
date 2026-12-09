@@ -2680,7 +2680,7 @@ const runGit = (root, args, max, input) => spawnSync("git", ["--no-optional-lock
 // (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
 // repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs and
 // settings)
-const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "ls-files", "show"]);
+const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "check-attr", "ls-files", "show"]);
 const git = (root, args, max = 64 * 1024 * 1024, input) => GIT_READS.has(args.find(a => !a.startsWith("-"))) || !heldOff(root).length
   ? runGit(root, args, max, input) : { status: 1, stdout: "", stderr: "", error: new Error("git not run") };
 // The settings git may take from a repository's own files, and from the caller's environment, here and in every script
@@ -2730,7 +2730,7 @@ function heldOff(root) {
 // (why a diff failed, as the ask says it: the settings that held it off, shown in printable characters, else git's)
 function diffFailed(root) {
   const off = heldOff(root);
-  if (!off.length) return "git's diff failed";
+  if (!off.length) return "git's diff failed, or a file it changes is one git turns from another encoding as it stages it (`working-tree-encoding`), which the hook does not decode";
   const shown = off.slice(0, 3).map(k => k.replace(/[^\x21-\x7e]/gu, "?").slice(0, 80)).join(", ");
   return `the repository's own settings hold ${shown}${off.length > 3 ? ` and ${off.length - 3} more` : ""}, which may name a program for git to run, so the hook reads no diff there; to have it read, take ${off.length > 1 ? "them" : "it"} out (git config --unset)`;
 }
@@ -3166,7 +3166,17 @@ function workOf(root) {
     if (read === undefined) return null;
     if (read) entries.set(head[4], read);
   }
-  return [...entries.values()];
+  const work = [...entries.values()];
+  return encoded(root, work.filter(e => e.bytes).map(e => e.file)) ? null : work;
+}
+// (whether git would turn any of `files` from another encoding as it stages them, by the attribute it reads with no
+// program, which the hook does not decode; so where the attributes cannot be read)
+function encoded(root, files) {
+  if (!files.length) return false;
+  const r = git(root, ["check-attr", "-z", "--stdin", "working-tree-encoding"], undefined, `${files.join("\0")}\0`);
+  if (r.status !== 0 || r.error) return true;
+  const said = r.stdout.split("\0");
+  return said.length < files.length * 3 || said.some((v, i) => i % 3 === 2 && i < files.length * 3 && !["unspecified", "unset"].includes(v));
 }
 // (one entry of the index as the work tree holds it, as workOf says: none for a nested repository, read by its commit
 // alone; undefined where its file cannot be read in full)
@@ -3217,8 +3227,9 @@ function unquoted(name) {
 function untrackedLines(root) {
   const others = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
   if (others.status !== 0 || others.error) return null;
-  const out = [];
-  for (const file of others.stdout.split("\0").filter(Boolean)) {
+  const out = [], files = others.stdout.split("\0").filter(Boolean);
+  if (encoded(root, files)) return null;
+  for (const file of files) {
     let text;
     try { text = heldText(path.join(root, file), 4 * 1024 * 1024); } catch { return null; }
     if (text === undefined) return null;
@@ -3854,24 +3865,18 @@ function sentOff(root, text, at) {
   const led = named ? [] : ledTo(parts, at), dirs = [...new Set([...led, ...parts.flatMap(gitsOf).flatMap(o => o.dirs.length ? led.map(d => o.dirs.reduce((a, c) => path.resolve(a, c), d)) : [])])];
   const own = commonOf(root), read = new Set([own, ...keptClones().map(commonOf)].filter(Boolean));
   if (named || dirs.length > LED || own === null || dirs.some(d => !read.has(commonOf(d))) || subsSent(root, parts)) {
-    return `Not run: the command pushes from ${why} (a move, a \`-C\`, \`--git-dir\`, \`--work-tree\`, a variable of git's, or a submodule the push follows), so it could send commits the hook never read, as it reads before each command only those of the project's own repository and of the trial's clones it keeps (floor rules 1 and 11). Push from the project's own folder, in a command of its own, with none of these (\`--no-recurse-submodules\` where the repository holds a submodule).`;
+    return `Not run: the command pushes from ${why} (a move, a \`-C\`, \`--git-dir\`, \`--work-tree\`, a variable of git's, or a submodule the push follows), so it could send commits the hook never read, as it reads before each command only those of the project's own repository and of the trial's clones it keeps (floor rules 1 and 11). Push from the project's own folder, in a command of its own, with none of these (\`--no-recurse-submodules\` where git's settings follow submodules).`;
   }
   return null;
 }
-// (whether a push may follow the repository's submodules and send their commits, each from a submodule's own git
-// folder, which the hook never reads: by the last of its options on it, a `-c` before it among them, else by the
-// settings; where the repository holds a submodule, a nested repository's commit in its index, `.gitmodules` or a
-// submodule's git folder)
-function subsSent(root, parts) {
-  const follows = parts.some(words => gitsOf(words).some(o => {
-    if (o.next !== "push") return false;
-    const said = [...words.slice(0, o.end).filter(w => subsSet(w, "push")).map(() => "--recurse-submodules"), ...words.slice(o.end + 1)].filter(followOption);
-    return said.length ? recurses(said.at(-1)) && !/=check$/iu.test(said.at(-1)) : followsSubs(setOf(root), "checks-push");
-  }));
-  if (!follows) return false;
-  const [top, common] = revParse(root, ["--show-toplevel", "--git-common-dir"]);
-  return /^160000 /mu.test(git(root, ["ls-files", "-s"]).stdout ?? "") || fs.existsSync(path.join(top ?? root, ".gitmodules")) || entriesOf(path.join(common ?? root, "modules")).length > 0;
-}
+// (whether a push may follow submodules and send their commits, each from a nested repository's own git folder, which
+// the hook never reads: by the last of its options on it, a `-c` before it among them, else by the settings; whatever
+// the repository holds now, as git follows the nested repositories the commits it sends name)
+const subsSent = (root, parts) => parts.some(words => gitsOf(words).some(o => {
+  if (o.next !== "push") return false;
+  const said = [...words.slice(0, o.end).filter(w => subsSet(w, "push")).map(() => "--recurse-submodules"), ...words.slice(o.end + 1)].filter(followOption);
+  return said.length ? recurses(said.at(-1)) && !/=check$/iu.test(said.at(-1)) : followsSubs(setOf(root), "checks-push");
+}));
 const followOption = a => { const opt = a.split("=")[0]; return opt.length > 5 && ["--recurse-submodules", "--no-recurse-submodules"].some(o => o.startsWith(opt)); };
 // (whether the move at `i` takes one operand, a folder written out: no option, home or variable)
 const oneOperand = (words, heads, i) => {
