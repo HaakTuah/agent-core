@@ -966,7 +966,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     fs.openSync = (file, ...rest) => {
       if (!swapped && String(file).endsWith("s.txt")) {
         swapped = true;
-        try { fs.renameSync(path.join(dir, "lnk"), path.join(dir, "lnk-was")); } catch (e) { if (process.platform !== "win32") throw e; held = true; }
+        try { fs.renameSync(path.join(dir, "lnk"), path.join(dir, "lnk-was")); } catch (e) { if (process.platform !== "win32" || !["EPERM", "EBUSY", "EACCES"].includes(e.code)) throw e; held = true; }
         if (!held) fs.symlinkSync(outside, path.join(dir, "lnk"), "dir");
       }
       return open(file, ...rest);
