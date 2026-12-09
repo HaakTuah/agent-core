@@ -91,8 +91,8 @@ Read before a task takes up a security alert or a weakness, and by a security re
   - Not meant: a secret or personal detail in a message (rules 1 and 11); a weakness of another repository fixed here
     (rule 13), which goes to that repository's orchestrator, through the adviser, or as a record ("A private record any
     session can write"); or, where no orchestrator runs or the session cannot message it and no record can be written,
-    a wait, said by message to the session that started this one, which takes its part, and with none held by this one,
-    never in a public text.
+    a wait: the session that started this one, told by message and never in a public text, takes its part, and with
+    none, this one does.
   - Reason: on 30 November 2026 the private report was refused from every session, and three public review comments
     described working attacks. Held by nothing yet.
 - **A private record any session can write** (#2356, point 2).
