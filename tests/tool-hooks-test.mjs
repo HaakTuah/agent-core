@@ -906,6 +906,18 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     wide.map(r => `${r.status} ${r.stderr}`).join(" / "));
   fs.rmSync(terms);
   if (had) fs.renameSync(aside, terms);
+  // (an entry of the index behind a link to a folder outside the work tree: git reads it as gone, and so does the hook,
+  // reading nothing outside)
+  const outside = path.join(tmp, "reads-outside"), key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
+  fs.mkdirSync(outside); fs.writeFileSync(path.join(outside, "s.txt"), `export const token = "${key}";\n`);
+  fs.symlinkSync(outside, path.join(dir, "lnk"), "dir");
+  const empty = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, env, input: "", encoding: "utf8" }).trim();
+  git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
+  const behind = from(dir, "git commit -qm l");
+  git(dir, "update-index", "--force-remove", "lnk/s.txt"); fs.rmSync(path.join(dir, "lnk"));
+  ok(behind.status === 0 && !/holds a GitHub token/u.test(behind.stderr),
+    "a file of the index behind a link to a folder outside the work tree is read as gone, as git reads it: nothing outside is read",
+    `${behind.status} ${behind.stderr}`);
   // (a diff of the working tree where the settings name a program for it: not read, asked once, naming the setting)
   git(dir, "config", "filter.x.clean", prog); fs.writeFileSync(path.join(dir, ".git", "info", "attributes"), "app.js filter=x\n");
   fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
@@ -952,10 +964,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const passed = stop();
   fs.writeFileSync(path.join(dir, "quick.txt"), "fail\n");
   const failed = stop();
+  // (and again once only a tracked file's mode changes, which a file system that keeps no mode cannot show)
+  const moded = process.platform === "win32" ? null : (fs.chmodSync(path.join(dir, "quick.txt"), 0o755), stop());
   git(dir, "config", "--unset", "core.editor"); git(dir, "checkout", "-q", "--", "quick.txt");
-  ok(passed.status === 0 && failed.status === 2 && /the quick check failed/u.test(failed.stderr) && !fs.existsSync(ran),
-    "where the repository's settings hold back the diff of its work, a stop after a passed check still runs it again once a tracked file changes, running no program they name",
-    `${passed.status} ${passed.stderr} / ${failed.status} ${failed.stderr} / ${fs.existsSync(ran)}`);
+  if (moded) fs.chmodSync(path.join(dir, "quick.txt"), 0o644);
+  ok(passed.status === 0 && failed.status === 2 && /the quick check failed/u.test(failed.stderr) && (moded === null || moded.status === 2 && /the quick check failed/u.test(moded.stderr)) && !fs.existsSync(ran),
+    "where the repository's settings hold back the diff of its work, a stop after a check still runs it again once a tracked file changes, its mode alone too, running no program they name",
+    `${passed.status} ${passed.stderr} / ${failed.status} ${failed.stderr} / ${moded?.status} ${moded?.stderr} / ${fs.existsSync(ran)}`);
   // (no git the hooks start reads the work tree's files, which a clean filter set between the hook's look at the settings
   // and its read could run through: the hook reads them itself, and what a commit adds there is still read)
   const shim = path.join(tmp, "reads-shim"), calls = path.join(tmp, "reads-calls");

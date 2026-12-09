@@ -3156,13 +3156,13 @@ const STAT_AT = / {2}ctime: (\d+):(\d+)\n {2}mtime: (\d+):(\d+)\n {2}dev: \d+\ti
 function workOf(root) {
   const r = git(root, ["ls-files", "-s", "--debug", "-z"]), [kind, index] = revParse(root, ["--show-object-format", "--git-path", "index"]);
   if (r.status !== 0 || r.error || !["sha1", "sha256"].includes(kind) || !index) return null;
-  const written = fs.statSync(index, { bigint: true, throwIfNoEntry: false })?.mtimeNs ?? 0n, entries = new Map(), left = { bytes: 64 * 1024 * 1024 };
+  const written = fs.statSync(index, { bigint: true, throwIfNoEntry: false })?.mtimeNs ?? 0n, entries = new Map(), left = { bytes: 64 * 1024 * 1024 }, dirs = new Map();
   for (let at = 0; at < r.stdout.length; at = STAT_AT.lastIndex) {
     const end = r.stdout.indexOf("\0", at), head = /^(\d{6}) ([0-9a-f]+) (\d)\t(.+)$/su.exec(end < 0 ? "" : r.stdout.slice(at, end));
     STAT_AT.lastIndex = end + 1;
     const stat = STAT_AT.exec(r.stdout);
     if (!head || !stat || head[4].includes("�")) return null;
-    const read = entries.has(head[4]) ? null : workEntry(root, head.slice(1), stat.slice(1).map(BigInt), { kind, written, left });
+    const read = entries.has(head[4]) ? null : workEntry(root, head.slice(1), stat.slice(1).map(BigInt), { kind, written, left, dirs });
     if (read === undefined) return null;
     if (read) entries.set(head[4], read);
   }
@@ -3179,12 +3179,15 @@ function encoded(root, files) {
   return said.length < files.length * 3 || said.some((v, i) => i % 3 === 2 && i < files.length * 3 && !["unspecified", "unset"].includes(v));
 }
 // (one entry of the index as the work tree holds it, as workOf says: none for a nested repository, read by its commit
-// alone; undefined where its file cannot be read in full)
-function workEntry(root, entry, stat, { kind, written, left }) {
+// alone; undefined where its file cannot be read in full; a path that leaves the work tree, or passes a link or anything
+// but a folder on its way, read as gone, as git reads it, so nothing outside is ever read)
+function workEntry(root, entry, stat, { kind, written, left, dirs }) {
   const [mode, blob, stage, file] = entry;
   if (mode === "160000") return null;
-  const at = path.join(root, file), s = fs.lstatSync(at, { bigint: true, throwIfNoEntry: false }), base = { file, mode, blob: stage === "0" ? blob : null };
+  const at = path.join(root, file), base = { file, mode, blob: stage === "0" ? blob : null };
+  const s = staysIn(root, file, dirs) && fs.lstatSync(at, { bigint: true, throwIfNoEntry: false });
   if (!s || !(s.isFile() || s.isSymbolicLink())) return { ...base, now: null };
+  base.run = s.isFile() && (s.mode & 0o100n) !== 0n;
   if (stage === "0" && asIndexed(s, stat, written)) return { ...base, now: blob };
   let bytes;
   try { bytes = s.isSymbolicLink() ? fs.readlinkSync(at, { encoding: "buffer" }) : heldBytes(at, left.bytes); } catch { return undefined; }
@@ -3192,6 +3195,18 @@ function workEntry(root, entry, stat, { kind, written, left }) {
   left.bytes -= bytes.length;
   const now = createHash(kind).update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
   return now === base.blob ? { ...base, now } : { ...base, now, bytes };
+}
+// (whether `file`, a path of the index, stays in the work tree and each folder on its way is one, no link: each folder's
+// answer kept in `dirs`)
+function staysIn(root, file, dirs) {
+  const parts = file.split("/");
+  if (parts.some(p => ["", ".", ".."].includes(p))) return false;
+  for (let i = 1; i < parts.length; i++) {
+    const dir = parts.slice(0, i).join("/");
+    if (!dirs.has(dir)) dirs.set(dir, fs.lstatSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory() === true);
+    if (!dirs.get(dir)) return false;
+  }
+  return true;
 }
 // (whether a file's size, times and inode are those the index recorded for it, each as the index keeps it, in 32 bits,
 // and it was last written before the index was: else git reads it again to tell)
@@ -3993,14 +4008,14 @@ export function testsElsewhere(manifest, platform = process.platform) {
 export const ranOn = name => `the project's tests run on ${name} alone, in its CI on that system (its manifest's row *test system*), whose run on the pull request stands for the quick check here`;
 
 // What the session's work stands at: the commit, the index, what the work tree holds at each tracked path (workOf) and
-// the files git does not track yet. Where the work tree cannot be read so (past its size, say), each tracked file's
-// size and time stand for it, so a change is still told; else unchanged work is one value, a file written again as it
-// was included.
+// whether it runs, and the files git does not track yet. Where the work tree cannot be read so (past its size, say),
+// each tracked file's size and time stand for it, so a change is still told; else unchanged work is one value, a file
+// written again as it was included.
 function standing(root) {
   const head = git(root, ["rev-parse", "-q", "--verify", "HEAD"]).stdout ?? "", work = workOf(root);
   const files = more => (git(root, ["ls-files", ...more, "-z"]).stdout ?? "").split("\0").filter(Boolean)
     .map(f => { try { const s = fs.statSync(path.join(root, f)); return `${f}:${s.size}:${s.mtimeMs}`; } catch { return f; } });
-  const tree = work === null ? files([]) : work.map(e => `${e.file}:${e.mode}:${e.blob}:${e.now}`);
+  const tree = work === null ? files([]) : work.map(e => `${e.file}:${e.mode}:${e.blob}:${e.now}:${e.run}`);
   return hash(head, git(root, ["ls-files", "-s", "-z"]).stdout ?? "", ...tree, ...files(["-o", "--exclude-standard"]));
 }
 
