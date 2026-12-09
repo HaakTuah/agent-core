@@ -2766,7 +2766,7 @@ const mark = (dir, name) => { try { fs.closeSync(fs.openSync(path.join(dir, name
 // not there; a fault of any other kind thrown.
 function heldText(file, limit, linked = false) {
   const bytes = heldBytes(file, limit, linked);
-  return bytes instanceof Buffer ? bytes.toString("utf8") : bytes;
+  return Buffer.isBuffer(bytes) ? bytes.toString("utf8") : bytes;
 }
 function heldBytes(file, limit, linked = false) {
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
@@ -3170,7 +3170,8 @@ function workOf(root) {
 }
 // (one entry of the index as the work tree holds it, as workOf says: none for a nested repository, read by its commit
 // alone; undefined where its file cannot be read in full)
-function workEntry(root, [mode, blob, stage, file], stat, { kind, written, left }) {
+function workEntry(root, entry, stat, { kind, written, left }) {
+  const [mode, blob, stage, file] = entry;
   if (mode === "160000") return null;
   const at = path.join(root, file), s = fs.lstatSync(at, { bigint: true, throwIfNoEntry: false }), base = { file, mode, blob: stage === "0" ? blob : null };
   if (!s || !(s.isFile() || s.isSymbolicLink())) return { ...base, now: null };
