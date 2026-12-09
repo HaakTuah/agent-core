@@ -50,14 +50,17 @@ ok(!bugs.some(b => b.key === "#12" || b.key === "#13"), "a bug another account o
 ok(same(issueBugs("o/n", "someone-else", gh).map(b => b.key), ["#12", "#6"]), "the owner's account the look names is trusted, beside GitHub's job, and the repository's account only where the host lets it write");
 
 // In a team, or a repository an organisation holds, another owner's bug counts: an account whose right the host gives
-// as write or above; one that only reads, one whose right could not be read and one past OPENERS count toward nothing.
+// as write or above; one that only reads, one whose right could not be read, one past OPENERS, one whose login is no
+// person's and one GitHub calls none of the repository's count toward nothing, the last two with no right read.
 const right = (login, role) => ({ role_name: role, permission: role === "maintain" ? "write" : role, user: { type: "User", login, permissions: { push: role !== "read" } } });
 const team = [
-  { number: 20, created_at: ago(15), labels: [{ name: "bug" }], user: { login: "Ally" } },
-  { number: 21, created_at: ago(14), labels: [{ name: "bug" }], user: { login: "reader" } },
-  { number: 22, created_at: ago(13), labels: [{ name: "bug" }], user: { login: "gone" } },
-  { number: 23, created_at: ago(12), labels: [{ name: "bug" }], user: { login: "keeper" } },
-  ...Array.from({ length: OPENERS }, (_, k) => ({ number: 30 + k, created_at: ago(11 - k / 100), labels: [{ name: "bug" }], user: { login: `late-${k}` } })),
+  { number: 20, created_at: ago(15), labels: [{ name: "bug" }], user: { login: "Ally" }, author_association: "MEMBER" },
+  { number: 21, created_at: ago(14), labels: [{ name: "bug" }], user: { login: "reader" }, author_association: "COLLABORATOR" },
+  { number: 22, created_at: ago(13), labels: [{ name: "bug" }], user: { login: "gone" }, author_association: "MEMBER" },
+  { number: 23, created_at: ago(12), labels: [{ name: "bug" }], user: { login: "keeper" }, author_association: "OWNER" },
+  ...["../../x", "a".repeat(40), "some-app[bot]", "", "a/b", "passer"].map((login, k) => ({ number: 50 + k, created_at: ago(40), labels: [{ name: "bug" }], user: { login }, author_association: k === 5 ? "NONE" : "MEMBER" })),
+  { number: 56, created_at: ago(40), labels: [{ name: "bug" }], author_association: "MEMBER" },
+  ...Array.from({ length: OPENERS }, (_, k) => ({ number: 30 + k, created_at: ago(11 - k / 100), labels: [{ name: "bug" }], user: { login: `late-${k}` }, author_association: "COLLABORATOR" })),
 ];
 const rights = { ally: right("Ally", "write"), reader: right("reader", "read"), keeper: right("keeper", "maintain") };
 let rightsRead = [];
@@ -71,7 +74,18 @@ const teamGh = route => {
 const teamBugs = issueBugs("org/n", "", teamGh);
 ok(same(teamBugs.map(b => b.key), ["#20", "#23", "#30", "#31", "#32", "#33", "#34", "#35"]),
   "a bug a writer or maintainer opened counts, in a repository an organisation holds too; a reader's, one whose right was not read and one past OPENERS do not", JSON.stringify(teamBugs));
+ok(!teamBugs.some(b => Number(b.key.slice(1)) >= 50) && !rightsRead.some(l => /[^a-z0-9-]/u.test(l) || l.length > 39 || l === "" || l === "passer"),
+  "an opener whose login is no person's (a path, past 39 characters, an app's, none) or whom GitHub calls none of the repository's has no right read, and its bug counts toward nothing (floor rule 4)", JSON.stringify(rightsRead));
 ok(rightsRead.length === OPENERS && rightsRead[0] === "ally" && !rightsRead.includes("late-6"), "at most OPENERS rights are read, those whose bugs are oldest first", JSON.stringify(rightsRead));
+const notRead = line(sorted(teamBugs, new Set(), 7, NOW), 7);
+ok(teamBugs.unread === 5 && /; the rights of 5 of the repository's other openers were not read, so their bugs are not counted \(`bug-age\.mjs`\)\.$/u.test(notRead),
+  "the openers whose right was not read, past OPENERS or with no answer, are counted, and the line says so", `${teamBugs.unread} ${notRead}`);
+const crowd = [
+  ...Array.from({ length: OPENERS + 2 }, (_, k) => ({ number: 60 + k, created_at: ago(60 - k), labels: [{ name: "bug" }], user: { login: `outsider-${k}` }, author_association: k % 2 ? "NONE" : "CONTRIBUTOR" })),
+  { number: 80, created_at: ago(10), labels: [{ name: "bug" }], user: { login: "Ally" }, author_association: "MEMBER" },
+];
+const crowdBugs = issueBugs("org/n", "", route => (route.startsWith("repos/org/n/issues") ? JSON.stringify(crowd) : JSON.stringify(rights[route.split("/")[4]] ?? right("x", "read"))));
+ok(same(crowdBugs.map(b => b.key), ["#80"]) && crowdBugs.unread === 0, "outsiders' older bugs, however many, take none of the OPENERS places, so a writer's newer bug still counts", JSON.stringify(crowdBugs));
 
 // A fix in flight: an open pull request of the repository's own, into its default branch, closing it; a fork's, one
 // into another branch and one with no base hide none.
@@ -154,6 +168,10 @@ const fixing = dueIssue({ repo: "o/n", manifest, pulls: [{ own: true, base: "mai
 ok(fixing.body === null && !fixing.unread, "where the fix is in flight, the look closes its issue", JSON.stringify(fixing));
 ok(dueIssue({ repo: "o/n", manifest, pulls: [] }, project(30), read(old), NOW).body === null, "under the project's own mark, the look closes its issue");
 ok(dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), read([{ ...old[0], state: "needs-owner" }]), NOW).body === null, "a bug past the mark whose state waits keeps no issue open");
+const unreadNone = dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), read(Object.assign([], { unread: 2 })), NOW);
+ok(unreadNone.body === null && /rights of 2 of the repository's other openers were not read/u.test(unreadNone.unread), "where no bug that counts stands past the mark but an opener's right was not read, the issue stands as it is", JSON.stringify(unreadNone));
+const unreadPast = dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), read(Object.assign([...old], { unread: 1 })), NOW);
+ok(/#5: 20 days/u.test(unreadPast.body) && /\n\nNot counted: the rights of 1 of the repository's other openers were not read/u.test(unreadPast.body), "past the mark, the issue lists its bugs and says how many openers' rights were not read", JSON.stringify(unreadPast));
 const refused = dueIssue({ repo: "o/n", manifest, pulls: [] }, project(), () => { throw new Error("HTTP 403"); }, NOW);
 ok(refused.body === null && /could not be read: HTTP 403/.test(refused.unread), "where the bugs could not be read, the issue stands as it is", JSON.stringify(refused));
 const unlisted = dueIssue({ repo: "o/n", manifest, pulls: null }, project(), read(old), NOW);
