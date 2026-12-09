@@ -1,8 +1,10 @@
 # Cuts a release of the core (core-changes/releases.md, "A release is cut on the owner's word"; README.md, "How a project takes the
 # core", point 1): the tag `release-N` on the commit of main its trial tried, as the trial's record on main's newest
-# commit names it, main moving on meanwhile (#1413, point 3), which the owner never pushes by hand. It cuts only when
-# started by hand, which takes write access to this repository: the owner, or a session the owner told to and whose own
-# limits let it, starts it on main (its page under Actions has the button). On any other branch it fails before
+# commit names it, main moving on meanwhile (#1413, point 3), which the owner never pushes by hand. It starts by itself
+# when the trial's record (reports/release-trial.json) changes on main, as its pull request merges, so a cut whose
+# criteria hold waits on no one (#2355); the owner can also start it by hand on main (its page under Actions has the
+# button), as once a hold is lifted, and turn it off there. While the owner's stop switch, the branch agents-stop,
+# stands on this repository, it cuts nothing (scripts/release.mjs, stopSwitch). On any other branch it fails before
 # anything is read. Before the cut it runs the upgrade test on Windows on that commit (tests/upgrade-test.mjs, which on
 # Linux runs on every pull request and push in tests.yml), since what it guards reaches a project only through a
 # release and on Windows it set the length of every pull request's run (#715); it runs it too once a day on main, where
@@ -11,17 +13,20 @@
 # push of that commit to main started has finished and passed, the newest run of the core's tests on that commit, once
 # an hour or started by hand, has passed too, so the Windows suites passed there (#733, points 3 and 6: a pull
 # request's run and a push's are on Linux alone), and the trial's record on main's newest commit, when the cut reads
-# it, still names that commit (scripts/release.mjs, which also numbers the release and never moves a tag that exists); otherwise it fails, says which check holds it, and is started again
-# later. This repository only; no project calls it. The cut may write this repository's contents, which the tag needs,
+# it, still names that commit (scripts/release.mjs, which also numbers the release and never moves a tag that exists); otherwise it fails and says which check holds it, with its mend. This repository only; no project calls it. The cut may write this repository's contents, which the tag needs,
 # and read its Actions runs; that token reaches the one step that cuts, through git's own credential helper, and is
 # never written into a command or a file. The first job's token, which reads only, asks whether the repository is
 # public and, for a release, reads the commit the trial tried; the upgrade test has none. It takes no input: a run's inputs are shown to anyone who can read the repository
-# before any step could check them, so the owner's word for a release is not written here (floor rule 11), and no text
-# of anyone's reaches a step.
+# before any step could check them, so no word of anyone's is written here (floor rule 11), and no text
+# of anyone's reaches a step: of the record, a commit alone, held to a full SHA.
 name: release
 run-name: ${{ github.event_name == 'schedule' && 'the upgrade test on Windows, daily (no release)' || 'release' }}
 
 on:
+  # (the trial's record merged on main: the release it stands for is cut by itself, #2355)
+  push:
+    branches: [main]
+    paths: [reports/release-trial.json]
   workflow_dispatch:
   schedule:
     - cron: '41 4 * * *'
@@ -29,9 +34,10 @@ on:
 permissions:
   contents: read
 
-# (the daily run and a release each a group of their own, so neither waits on or replaces the other)
+# (the daily run and a release each a group of their own, so neither waits on or replaces the other; a cut the record's
+# merge started and one started by hand share theirs, so two never race for one tag)
 concurrency:
-  group: release-${{ github.event_name }}
+  group: release-${{ github.event_name == 'schedule' && 'daily' || 'cut' }}
   cancel-in-progress: false
 
 jobs:
@@ -65,9 +71,9 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           at="$GITHUB_SHA"
-          if [ "$EVENT" = workflow_dispatch ]; then
+          if [ "$EVENT" != schedule ]; then
             at=$(gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/reports/release-trial.json?ref=$GITHUB_SHA" | jq -r '.commit // empty' || true)
-            [[ "$at" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the trial's record on main's newest commit (reports/release-trial.json) names no commit that was tried, or could not be read. Mend: try the release on a real project and record it with node scripts/release.mjs --trial, in a pull request of its own, as core-changes/releases.md says (\"A release is cut on the owner's word\"); then start the release workflow again"; exit 1; }
+            [[ "$at" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the trial's record on main's newest commit (reports/release-trial.json) names no commit that was tried, or could not be read. Mend: try the release on a real project and record it with node scripts/release.mjs --trial, in a pull request of its own, as core-changes/releases.md says (\"Each release is tried on a real project first\"); its merge starts the release workflow again"; exit 1; }
           fi
           echo "the commit: $at"
           echo "at=$at" >> "$GITHUB_OUTPUT"
@@ -109,7 +115,7 @@ jobs:
 
   release:
     needs: [main, upgrade]
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -127,7 +133,7 @@ jobs:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages, installed from its lock file for the release (#654)
         run: node scripts/printer.mjs node scripts/install.mjs
-      - name: The release, cut on the commit its trial tried where the upgrade test on Windows, every check on that commit and the newest of its hourly or hand-started runs of the tests have passed, none of them unfinished, and the trial on a real project stands for it with no check failed after the update
+      - name: The release, cut on the commit its trial tried where the owner's stop switch does not stand, the upgrade test on Windows, every check on that commit and the newest of its hourly or hand-started runs of the tests have passed, none of them unfinished, and the trial on a real project stands for it with no check failed after the update
         env:
           GH_TOKEN: ${{ github.token }}
           AT: ${{ needs.main.outputs.at }}

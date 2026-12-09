@@ -5,25 +5,28 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
 `state-report.mjs`, `core-cost.mjs`, `evidence.mjs`, `staged-rates.mjs` and `EVIDENCE.md`.
 
 - **A release is cut on the owner's word:** another owner's project takes the core only from a release (`README.md`,
-  "How a project takes the core", point 1), so one is cut when the owner says the core as it stands may be handed on,
-  never by a session's own choice: the owner's standing word is that it may for each batch whose trial is due ("One
-  batch, then one release"). The owner tags nothing by hand: the owner, or a session the owner tells and whose own
-  limits let it, starts the `release` workflow on `main` (its page under Actions has the button;
-  `.github/workflows/release.yml`), and the workflow cuts it only where every check on the commit it stands on has passed
-  and, once the staged cases hold a release ("Staged cases hold what no check reads"), no case failed in its last run:
-  the tag `release-N` on that commit, never moved or deleted afterwards. `node scripts/release.mjs` says what the next
-  one would carry. **A release is cut from the commit its trial tried** (#1413, point 3). By default the `release`
+  "How a project takes the core", point 1), so one is cut on criteria the owner set: the owner's standing
+  word is that the core may be handed on for each batch whose trial is due ("One batch, then one
+  release") and has passed (#2355). The owner tags nothing by hand: the `release` workflow
+  (`.github/workflows/release.yml`) starts by itself when the trial's record changes on `main`, and cuts it only where
+  every check on the commit it stands on has passed and, once the staged cases hold a release ("Staged cases hold what
+  no check reads"), no case failed in its last run: the tag `release-N` on that commit, never moved or deleted
+  afterwards; where one does not hold, it cuts nothing and says the mend in its run. While the owner's stop switch, the
+  branch `agents-stop`, stands on the core's repository, it cuts nothing; the owner can turn it off, or start it, on its
+  page under Actions. No session starts it or holds a cut by its own choice.
+  Reason: a cut that waited once its criteria held held back every fix in the batch and added no check (#2242). Held by
+  `tests/release-test.mjs`. `node scripts/release.mjs` says what the next one would carry. **A release is cut from the commit its trial tried** (#1413, point 3). By default the `release`
   workflow tags the commit of `main` that the trial's record on `main`'s newest commit names, where every check on it
   passed, its tests in full and the Windows upgrade test among them, not `main`'s newest commit, so pull requests keep
   merging while a trial runs. The one condition that changes it: the commit named is not of `main`, or does not follow
   the newest release; then the workflow cuts nothing and says the mend, a trial on a newer commit. The trigger is the
-  start of the `release` workflow, by whoever starts it. A fix the trial finds moves the trial to a newer commit, whose
+  trial's record merging on `main`, or the owner's start by hand. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
   commit tried, or that a release is cut on a merge alone or from a commit whose push's checks failed (floor rule 12).
   Reason: while the cut had to be on `main`'s newest commit, merging stopped for the length of a trial, or the trial ran
   again on a newer commit. Held by `tests/release-test.mjs`, for the commit read, the refusals and the step that reads it, and
-  by `tests/workflows-test.mjs`, for the runs read on it. **Each release is tried on a real project first** (#1084). By default, before the `release` workflow
-  is started, the orchestrator has a builder at the strongest tier try the release on a copy of a project that takes the
+  by `tests/workflows-test.mjs`, for the runs read on it. **Each release is tried on a real project first** (#1084). By default, before its record
+  merges, the orchestrator has a builder at the strongest tier try the release on a copy of a project that takes the
   core and whose owner allows it, the owner's own as `scripts/state-report.mjs --projects` finds them, read-only,
   nothing written there: its checks run as on a pull request (`scripts/check.mjs --base <its main> --own --own-repository --verdicts <a
   file outside every repository>`, the flag only for the owner's own projects, and only where the copy's `check.mjs` knows it) once before the update, as a baseline, and again after it, the sync between; where

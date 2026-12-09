@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { OWN, costed, fullRun, held, inTheCore, next, older, told, tried } from "../scripts/release.mjs";
+import { OWN, STOP, costed, fullRun, held, inTheCore, next, older, stopSwitch, told, tried } from "../scripts/release.mjs";
 import { TRIAL, trialRecord } from "../scripts/release-trial.mjs";
 import { CASES, RECORD, TOOL } from "../scripts/staged.mjs";
 import { STEPS } from "../scripts/steps.mjs";
@@ -150,6 +150,23 @@ const atRun = release.jobs.main.steps.find(s => s.id === "at")?.run ?? "", AT = 
 ok(release.jobs.main.outputs?.at === "${{ steps.at.outputs.at }}" && /reports\/release-trial\.json\?ref=\$GITHUB_SHA" \| jq -r '\.commit \/\/ empty'/.test(atRun) && /\[\[ "\$at" =~ \^\[0-9a-f\]\{40\}\$ \]\] \|\| \{ echo "::error::[^"]*Mend: /.test(atRun) && /^ *at="\$GITHUB_SHA"$/m.test(atRun)
   && release.jobs.release.steps.at(-1).env?.AT === AT && /--cut --at "\$AT" /.test(cut) && !/GITHUB_SHA/.test(cut) && release.jobs.upgrade.steps.find(s => /actions\/checkout@/.test(s.uses ?? ""))?.with?.ref === AT,
   "a release stands on the commit its trial tried, as the record on main names it (a full SHA held whole, else a failure and its mend); the Windows test, the runs and the cut take it (#1413, point 3)", atRun);
+
+// the owner's stop switch holds the cut while it stands on the core's repository, and a read that fails throws (#2355, point 2)
+const free = stopSwitch(dir, core);
+git(core, "branch", STOP, "main");
+const stood = stopSwitch(dir, core);
+git(core, "branch", "-D", STOP);
+let unread = null;
+try { stopSwitch(dir, path.join(tmp, "no-such-core")); } catch (e) { unread = e; }
+ok(free === null && /the branch agents-stop, stands on the core's repository, so the release workflow cuts nothing/.test(stood ?? "") && /owner starts the release workflow on main by hand/.test(stood ?? "") && unread !== null && stopSwitch(dir, core) === null,
+  "the cut is held while the owner's stop switch stands on the core's repository, and goes on once it is deleted; a switch that cannot be read is never taken for none", `${free} | ${stood} | ${unread}`);
+
+// the workflow starts by itself as the trial's record merges on main, cuts on any start but the daily one, and a cut started so
+// shares its group with one started by hand (#2355, point 1)
+ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], paths: ["reports/release-trial.json"] }) && "workflow_dispatch" in release.on && Array.isArray(release.on.schedule)
+  && release.jobs.release.if === "${{ github.event_name != 'schedule' }}" && /if \[ "\$EVENT" != schedule \]; then/.test(atRun)
+  && release.concurrency?.group === "release-${{ github.event_name == 'schedule' && 'daily' || 'cut' }}",
+  "the release workflow starts by itself when the trial's record changes on main, cuts on any start but the daily run, and two cuts never race", JSON.stringify(release.on));
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on cutting a release`);
 process.exitCode = failed ? 1 : 0;

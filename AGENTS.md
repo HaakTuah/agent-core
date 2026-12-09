@@ -137,16 +137,16 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   wake are not this repository's: the sync of the core, since `scripts/core-moved.mjs` and `scripts/sync.mjs` run from
   a project's root and there is no copy here, and what `setup/sync-notes.md` asks, which it asks of projects.
 - **One batch, then one release** (#1413, point 4). By default a batch is the lines of the file merged since the
-  commit the newest release stands on, and the release after it is the owner's (`core-changes/releases.md`, "A release is cut on the owner's
-  word"), that word given for every batch. Its trial is due once ten lines have merged since that commit, or seven
+  commit the newest release stands on, and the release after it is cut on the owner's standing word (`core-changes/releases.md`, "A release is cut
+  on the owner's word"; #2355). Its trial is due once ten lines have merged since that commit, or seven
   days have passed since it with at least one merged, as `node scripts/release-due.mjs` counts them, a line merged
   where its issue's close was made by a merged pull request or an account that can write, a close it cannot read so
   is not counted and is named. The one condition
   that changes it: the file holds no line a session can take, no PR of a session's is open, every check on `main`'s
   newest commit has passed and no open issue is left that is to be queued; then the trial is due whatever the count.
   The trigger is the scheduled look's issue "A release's trial is due", or the orchestrator finding the queue worked
-  through at the end of its work: the orchestrator gives the trial a lane, and once its record merges starts the
-  `release` workflow ("A release is cut on the owner's word"); the lines that merge after the commit tried go to the
+  through at the end of its work: the orchestrator gives the trial a lane, and the cut follows its record's merge by
+  itself (`.github/workflows/release.yml`); the lines that merge after the commit tried go to the
   next batch. It does not mean that a second trial is due while a trial's
   record that holds no cut, past the newest release, stands, nor that a line waits for a release. Reason: a big batch
   held every fix in it back for weeks, and points 1, 3 and 5 of #1413 made each release cheaper. Held by `tests/release-due-test.mjs` (the

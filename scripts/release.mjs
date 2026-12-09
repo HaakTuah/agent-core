@@ -7,7 +7,8 @@
 // what it would ask of a project (the sync notes it carries, each with roughly what it costs a project where it is not
 // done yet: steps.mjs, beside this file) and how a copy older than release-1 would take it, and cuts nothing; with
 // --cut it says the same, and how such a copy takes it once it is cut. The owner tags nothing by hand: the release
-// workflow (.github/workflows/release.yml) runs the cut, started by a session on the owner's word, once its own jobs of
+// workflow (.github/workflows/release.yml) runs the cut, started by itself as the trial's record merges on main, or by
+// the owner by hand (#2355), and held while the owner's stop switch stands (stopSwitch), once its own jobs of
 // the upgrade test on Windows have passed on that commit (#715), and hands it that commit and GitHub's list of the
 // checks that ran there; the cut is refused where that commit is no commit of main's or does not follow the newest
 // release, where a check on it has not passed; and, once the staged cases hold a release (staged.mjs, beside this
@@ -78,7 +79,7 @@ export function next(dir, at = null) {
 // one the trial's record on main names where that follows `before`, the newest release, else main's newest.
 function standsOn(dir, at, tip, before) {
   if (at !== null) {
-    if (!past(at, tip, dir)) throw new Error(`${String(at).slice(0, 7)} is no commit of main's: start the release again once the trial's record on main names a commit of main`);
+    if (!past(at, tip, dir)) throw new Error(`${String(at).slice(0, 7)} is no commit of main's: record a trial on a commit of main, whose record's merge starts the release again`);
     return at;
   }
   const named = tried(dir);
@@ -149,8 +150,8 @@ export const inFull = list => (Array.isArray(list?.workflow_runs) ? list.workflo
 export function fullRun(list, behind = false) {
   const runs = inFull(list);
   if (!runs.length) return behind
-    ? "the tests have not run in full on it, the Windows suites with them, and main has moved on from it, so no run can be started there any more: try the release on a newer commit of main whose tests in full have passed, record that trial, and start the release again"
-    : "the tests have not run in full on it yet, the Windows suites with them: start the tests workflow on main by hand (its page under Actions), naming no part, or wait for its hourly run, and start the release again once it has passed";
+    ? "the tests have not run in full on it, the Windows suites with them, and main has moved on from it, so no run can be started there any more: try the release on a newer commit of main whose tests in full have passed, record that trial, whose record's merge starts the release again"
+    : "the tests have not run in full on it yet, the Windows suites with them: start the tests workflow on main by hand (its page under Actions), naming no part, or wait for its hourly run; once it has passed, the owner starts the release workflow again (its page under Actions)";
   const going = runs.find(r => r?.status !== "completed");
   if (going) return `the tests in full (their ${going?.event === "schedule" ? "hourly" : "hand-started"} run): ${going?.status ?? "unreadable"}`;
   const last = lastOf(runs), how = last?.event === "schedule" ? "hourly" : "hand-started";
@@ -165,7 +166,16 @@ function whyNot(name, sha, tip, staged, trialed, runs, fullFile) {
   const list = readList(runs), full = readList(fullFile);
   const notFull = Array.isArray(full?.workflow_runs) ? fullRun(full, sha !== tip) : "the tests' runs on it could not be read";
   const reasons = [...held(list), ...notFull ? [notFull] : []];
-  return reasons.length ? `${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed. Start the release again once they have.\n${reasons.map(r => `  ${r}`).join("\n")}` : null;
+  return reasons.length ? `${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed. Once they have, the owner starts the release workflow again (its page under Actions).\n${reasons.map(r => `  ${r}`).join("\n")}` : null;
+}
+
+// The owner's stop switch on the core's repository (#2355, point 2; roles/shared/work-flow.md): why the cut is held while
+// the branch stands, or null where it does not. Read with git at `url`, the core's own; a read that fails throws, so
+// nothing read is never taken for no switch.
+export const STOP = "agents-stop";
+export function stopSwitch(dir, url = `https://github.com/${CORE}`) {
+  const stands = inBare(dir, ["ls-remote", "--heads", url, `refs/heads/${STOP}`]).trim() !== "";
+  return stands ? `the owner's stop switch, the branch ${STOP}, stands on the core's repository, so the release workflow cuts nothing. Once the owner deletes it, the owner starts the release workflow on main by hand (its page under Actions), or the next trial's record, merged, starts it` : null;
 }
 
 // Prints what the release is, what it asks of a project, and what the staged cases and the trial on a real project say
@@ -205,7 +215,10 @@ function main(argv) {
     if (!release) { console.log(`the newest release, ${releasesIn(dir)[0].name}, already stands on the commit a release would stand on: nothing to release`); return; }
     const { name, sha } = release;
     const { staged, trialed } = told(release, dir);
-    if (!cut) { console.log(older(name, sha)); console.log("Not cut: the release workflow cuts it, started on the owner's word."); return; }
+    if (!cut) { console.log(older(name, sha)); console.log("Not cut: the release workflow cuts it by itself once the trial's record for it merges on main."); return; }
+    // (a hold, not a fault: the run passes, and says so)
+    const hold = stopSwitch(dir);
+    if (hold) { console.log(`${name} is not cut: ${hold}.`); return; }
     const stop = whyNot(name, sha, release.tip, staged, trialed, runs, full);
     if (stop) return fail(stop);
     // (the commit goes straight to the new tag on the core's repository: a tag that exists is never moved)
