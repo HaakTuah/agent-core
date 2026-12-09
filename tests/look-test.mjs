@@ -5,6 +5,8 @@
 //   node tests/look-test.mjs
 import { BOT, checksOf, noticesOf, stillFinding, DUE, dueNow, idleBody, inboxFile, LABELS, lastRun, mine, OWNERS, plan, relabelled, reopening, slug, staleFinding, lateFinding, LATE_PAGES, LATE_PULLS, text, TITLES, updating, FAILED, redBody } from "../scripts/look.mjs";
 import * as facade from "../scripts/look.mjs";
+import { cutsOf } from "../scripts/look-checks.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 import { parse } from "../scripts/choices-records.mjs";
 import { signKey, tripped, trippedBody } from "../scripts/choices-look.mjs";
 import os from "node:os";
@@ -85,6 +87,20 @@ ok(red.includes("`suites (windows-latest, core)`: failure (https://github.com/o/
   "a check failed on the default branch's newest commit is listed, its address only where it is GitHub's own; one passed, cancelled or still running is not");
 ok(redBody([job("a", "success"), job("b", "skipped"), job("c", "cancelled")], "main") === null && redBody([], "main") === null && plan(null, { state: "open" }) === "close" && FAILED.includes("startup_failure"),
   "where none failed there is nothing, and the issue the look keeps closes");
+// in the core, the cut of a run of its release workflow is left out, GitHub Actions' own job of that run; its Windows
+// test, whichever commit it tested, is counted as any check; elsewhere none is read (#2355)
+const ofRelease = (name, id, extra = {}) => job(name, "failure", { html_url: `https://github.com/o/r/actions/runs/77/job/${id}`, app: { slug: "github-actions" }, ...extra });
+const cutJob = ofRelease("release", 9), heldTest = ofRelease("upgrade (windows-latest, older-pre, the release)", 11), mainTest = ofRelease("upgrade (windows-latest, older-pre, main)", 12);
+const forged = [ofRelease("release", 13, { app: { slug: "other-app" } }), ofRelease("release", 14, { html_url: "https://example.invalid/o/r/actions/runs/77/job/14" }), ofRelease("release", 15, { html_url: "https://github.com/o/r/actions/runs/770/job/15" })];
+const asked = [];
+const cuts = cutsOf(CORE, SHA, route => { asked.push(route); return JSON.stringify({ workflow_runs: [{ id: 77 }, { id: "x" }] }); });
+const tests = redBody([cutJob, heldTest, mainTest], "main", cuts) ?? "";
+ok(redBody([cutJob, job("tests", "success")], "main", cuts) === null && redBody([cutJob, job("tests", "failure")], "main", cuts).includes("`tests`: failure") && !redBody([cutJob, job("tests", "failure")], "main", cuts).includes("`release`")
+  && tests.includes("`upgrade (windows-latest, older-pre, main)`: failure") && tests.includes("`upgrade (windows-latest, older-pre, the release)`: failure") && !tests.includes("`release`")
+  && forged.every(f => (redBody([f], "main", cuts) ?? "").includes("`release`: failure"))
+  && JSON.stringify(cuts) === "[77]" && asked.length === 1 && asked[0] === `repos/${CORE}/actions/workflows/release.yml/runs?head_sha=${SHA}&per_page=100`
+  && cutsOf("o/n", SHA, () => { throw new Error("not asked"); }).length === 0 && cutsOf(CORE, SHA, () => { throw new Error("HTTP 403"); }).length === 0 && redBody([cutJob], "main", []).includes("`release`: failure"),
+  "a cut refused on the core's main is no red check there, its Windows test counted as any check, and only GitHub Actions' own job of that run is left out; its runs are read only in the core, and where they cannot be read, each cut counts as any check");
 ok(!redBody([job("x`\n@team", "failure")], "ma`in").includes("\n@team") && redBody([job("x`y", "failure")], "main").includes("`x'y`"),
   "a check's name and the branch are written as data: no line break or backtick of theirs reaches the issue");
 

@@ -196,6 +196,11 @@ export function greenMain(dir, ask = route => execFileSync("gh", ["api", route],
 // This repository's own release workflow: its runs on a commit are no check of that commit.
 export const OWN = ".github/workflows/release.yml";
 
+// The job of the release workflow that cuts: in the core, where `main`'s checks are read, a run of it whose failed
+// jobs are this one alone is set aside, a cut refused, its other jobs, the Windows test among them, counted as any
+// check is (#2355).
+export const CUT_JOB = "release";
+
 // Why a release may not stand on a commit yet, each reason a line, from GitHub's list of the workflow runs that the
 // push of that commit to main started (repos/<core>/actions/runs?head_sha=<sha>&branch=main&event=push); none where
 // it may. It may where every such run has finished and passed, and at least one did more than skip: a run still going,

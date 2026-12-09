@@ -14,6 +14,7 @@ Read at its start by the role `orchestrator`: a session started on the owner's w
 - the stand-in: the call; back, a verdict on each open idea.
 - the design session: nothing; back, the lines it adds to the *progress file*.
 - the adviser: the messages of "It reports where it works"; back, orders (floor rule 4).
+- each: a file or long text by a pushed branch, never in a message (`tasks/tools.md`; #2323).
 
 **One project** (#492). By default an orchestrator writes in its own repository alone, and files what it needs of
 another project or of the core there as an issue, for that project's queue. It does not mean orchestrators never
