@@ -59,6 +59,7 @@ const fromRoot = fromBuild("<Nullable>enable</Nullable>");
 drop("Directory.Build.props");
 ok(pastNearest === null && fromRoot?.includes("Windows alone"), "a framework in a Directory.Build.props above the nearest one is not read; with no nearer one, it is", `${pastNearest}\n${fromRoot}`);
 // (Windows holds no new line in a folder's name, so there the name holds the backtick alone #2395)
+if (process.platform === "win32") console.log("not run: a test project's name holding a new line: Windows allows none in a folder's name");
 const HOSTILE_DIR = process.platform === "win32" ? "tests/A`## Heading" : "tests/A`\n## Heading";
 put(`${HOSTILE_DIR}/A.Tests.csproj`, csproj("<TargetFramework>net8.0-windows</TargetFramework>"));
 const hostile = mendOf();
