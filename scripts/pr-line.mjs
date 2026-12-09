@@ -12,6 +12,9 @@ import { linesOf } from "./queue.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { whole } from "./reading.mjs";
 import { own } from "./own-mend.mjs";
+import { guardProcess } from "./revision.mjs";
+
+guardProcess();
 
 // The issues a description names, never one another repository's name leads (`owner/name#n`) nor an entity (`&#12;`).
 const named = body => [...new Set([...String(body ?? "").matchAll(/(?<![\w/&])#(\d{1,9})(?!\d)/gu)].map(m => Number(m[1])))];
