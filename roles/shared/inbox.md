@@ -56,7 +56,8 @@ Read at the start of every task.
   lane whose files it touches may fix it. Its fix's commit says "Fixes #n", so it closes when the fix reaches `main`,
   never by hand. One open past the shape check's mark `bug-age` (7 days) with no fix in flight and no waiting state
   is counted in the scheduled look's issue, whose taker starts the fixes oldest first, deciding only their order and
-  whether one is a feature or already fixed (#2222).
+  whether one is a feature or already fixed (#2222). Reason: a bug no lane takes sits until a person counts. Held, in
+  part, by GitHub's closing words and `scripts/look.mjs`.
 - **The core itself** (`core/`, a copy of its repository, changed there alone): a fault, idea or question about it is
   filed there, as "Reporting to the core" in its README says; a weakness never (floor rule 9).
 - **Read every comment from the *owner's account*:** one opening as from a session the owner works with carries the
