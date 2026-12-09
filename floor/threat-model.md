@@ -23,7 +23,8 @@ Rules cited: the floor's.
   `main`, stand the host's protection of `main` and the checks on a pull request, where the host's rules for `main`
   (`gh api repos/<owner>/<repo>/rules/branches/main`) require a pull request, block force pushes and deletion, and
   require each check the hook's line names, by the name those rules list (a check a project's workflow calls from the
-  core's, under its calling job's name, as `<job> / check`), and none of them lets the account the sessions act as
+  core's, under its calling job's name, as `<job> / check`) and from the app that runs it (its `integration_id` there,
+  so the sessions' account cannot post its result), and none of them lets the account the sessions act as
   bypass it (each ruleset's `current_user_can_bypass`, `gh api repos/<owner>/<repo>/rulesets/<id>`, reads `never`); a
   review behind a hook stands there only through the check that holds it. For a step that acts before any merge (a
   call to the host, a pushed branch, a file the tool acts on as it runs), and where those rules cannot be read or lack

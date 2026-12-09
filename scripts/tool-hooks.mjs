@@ -49,8 +49,8 @@
 // Code, Codex and Kiro each give the agent. Node's own modules.
 // Its guards (floor topic 9, "A guard says whether it is the last line of defence"; #2251), each `no` below only where
 // the host's rules for main require a pull request, block force pushes and deletion and require the checks it names,
-// by the names they list, and none lets the sessions' account bypass it, else `yes` (floor/threat-model.md, "The
-// guards"):
+// by the names they list and from the app that runs each, and none lets the sessions' account bypass it, else `yes`
+// (floor/threat-model.md, "The guards"):
 // - edit. Last line: yes, for a file an agent tool reads from the working tree as it runs (its settings, hooks and
 //   instruction files), which a session acts on before any review; for any other, no, behind it: the reviews floor rule
 //   3 asks of a protected file's change, held by the check `security-review`, and the host's protection of main. Done:
