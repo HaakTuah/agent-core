@@ -71,6 +71,7 @@ const skipOf = file => `${NOT_RUN} ${file} -> ${NOT_RUN}`;
   ok(skipsAlone(was, now({ [skipOf(T[0])]: true }, { [skipOf(T[0])]: "why" }), T), "an entry and its reason for a changed test's `not run:` line are the baseline's change alone");
   ok(!skipsAlone(was, now({ [skipOf(T[0])]: { lines: 1 } }), T) && !skipsAlone(was, now({ [skipOf(T[0])]: true }, { [skipOf(T[0])]: 1 }), T), "an added entry of another value under \"listed\" or \"grown\" is not");
   ok(!skipsAlone(was, now({ [skipOf("t/a.test.mjs.x")]: true }), T) && !skipsAlone(was, now({ [skipOf("t/a")]: true }), T), "an entry for a file whose name only begins or is begun by the test's is not");
+  ok(!skipsAlone(was, now({ [`${NOT_RUN} ${T[0]} -> b.test.mjs -> ${NOT_RUN}`]: true }), T) && !skipsAlone(was, now({ [NOT_RUN + " " + T[0]]: true }), T), "an entry the shape check files under another name (one holding \" -> \"), or with no \" -> \", is not");
   ok(!skipsAlone(was, `{"__proto__": true, ${now({ [skipOf(T[0])]: true }).slice(1)}`, T) && !skipsAlone(was, `{"reads": ["skips"], "listed": {"__proto__": true}}`, T) && !skipsAlone(was, was, T) && !skipsAlone(was, "[]", T) && !skipsAlone(was, "null", T), "a key named __proto__, nothing added, or a baseline that is no object is not");
 }
 

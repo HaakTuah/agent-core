@@ -44,9 +44,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { closes, entryFaults, entryOf, isFeature, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
 import { KIND, MOST, NO_TEST, said } from "./pr-bugs.mjs";
-import { isDeepStrictEqual } from "node:util";
 import { baseOf, configAt, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
 import { linkInstalled, run, takeAway } from "./mutate.mjs";
@@ -59,6 +59,8 @@ import { own } from "./own-mend.mjs";
 import { MANIFEST } from "./core-path.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
 import { NOT_RUN } from "./tests-run.mjs";
+import { groupOf } from "./shape-baseline.mjs";
+import { isObject } from "./shape-config.mjs";
 guardProcess();
 
 // The seconds a test file may run on the base: past them it is stopped, and counts as no failure.
@@ -127,12 +129,12 @@ export function skipsAlone(was, now, tests) {
   try { b = JSON.parse(was); h = JSON.parse(now); } catch { return false; }
   if (!isObject(b) || !isObject(h)) return false;
   if ([...new Set([...Object.keys(b), ...Object.keys(h)])].some(k => !Object.hasOwn(SKIP_PARTS, k) && !isDeepStrictEqual(b[k], h[k]))) return false;
-  const keyed = id => tests.some(f => id.startsWith(`${NOT_RUN} ${f} -> `));
+  // (each entry's test file as the shape check itself reads it, by groupOf; an id with no " -> " is no skip of a file)
+  const keyed = id => { const { kind, group } = groupOf(id); return `${kind}:` === NOT_RUN && id.includes(" -> ") && tests.includes(group); };
   const counts = Object.entries(SKIP_PARTS).map(([part, fits]) => skipsAdded(b[part], h[part], keyed, fits));
   return counts.every(n => n >= 0) && counts.some(n => n > 0);
 }
 
-const isObject = o => o !== null && typeof o === "object" && !Array.isArray(o);
 // The parts of the baseline a test's `not run:` line adds to, each with the value its entry takes there.
 const SKIP_PARTS = { grown: v => typeof v === "string", listed: v => v === true };
 
