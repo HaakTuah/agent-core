@@ -3770,6 +3770,14 @@ function commit(input) {
   const why = allowedCallOf(command, startOf(input), rootOf(input) ?? fromOf(input));
   if (why) say(2, why);
 }
+// Why a push in the command is not run: one sent from outside the project's repository, or one in the same command as
+// a run whose commits the hook reads only at the next; none where it may run.
+function pushOf(root, command, at, made) {
+  const sent = sentOff(root, command, at);
+  if (sent || !made?.pushed) return sent;
+  return `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`;
+}
+
 function commitChecks(input) {
   const early = rootOf(input);
   if (early !== null && madeAll(early, input)) return;
@@ -3781,11 +3789,8 @@ function commitChecks(input) {
   if (typeof command !== "string") return;
   const made = commitOf(command, away, startOf(input), early, folders), root = early;
   if (root === null) return;
-  const sent = sentOff(root, command, startOf(input));
+  const sent = pushOf(root, command, startOf(input), made);
   if (sent) return say(2, sent);
-  if (made?.pushed) {
-    return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`);
-  }
   if (made === null) return refuse(laterOf(root, null, command, input));
   // (the folders each commit runs in on its way: the shell's own, then each the command moves to; one that is not there,
   // or names a home or a variable the hook does not read, is in no repository)
