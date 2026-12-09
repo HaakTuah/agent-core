@@ -15,3 +15,4 @@ The index, and how an item is written: `archive/instructions.md`.
         and three public review comments described working attacks. It stands behind "A weakness a session cannot
         report privately goes to the orchestrator, which has it fixed" in `floor/topics/weaknesses.md`.
      Changes: 164.
+     Changed by: #2356.

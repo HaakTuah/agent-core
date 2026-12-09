@@ -90,8 +90,8 @@ session took itself for a builder, and nothing checked what it reached. Held in 
 **It is not the way between orchestrators.** By default what one orchestrator needs of another project goes there as an
 issue (`roles/orchestrator.md`, "One project"). The adviser carries such a request only where that session cannot file
 in the other repository, as the issue it would have filed, and comes in where it needs the owner's decision, which
-project's work goes first above all. It holds the record of the weaknesses an orchestrator sends it, telling the owner
-only what floor rule 9 says, and reads an orchestrator's latest report when the owner asks how the work stands. It does
+project's work goes first above all. Of a weakness an orchestrator sends it, it tells the owner only what floor
+rule 9 says, holding no record of it, and reads an orchestrator's latest report when the owner asks how the work stands. It does
 not mean it holds back the owner's word to an orchestrator. Reason: an adviser that relayed every request would become
 a queue itself and fill with operations. Held by nothing yet.
 

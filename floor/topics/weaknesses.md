@@ -25,8 +25,8 @@ Read before a task takes up a security alert or a weakness, and by a security re
   - A CodeQL false alarm, explained in the PR and confirmed by its security reviewer, may merge, with no suppression
     comment; where the ruleset blocks on it, the owner dismisses it.
 - **In merged code, if it reaches what the threat model protects:** reported privately (an agent: as "Reporting a
-  weakness" says, never in a file, PR, issue or comment) and fixed first, in a PR that says what it hardens, never how
-  to attack it.
+  weakness" says, never in a file, PR, issue or comment but a record in the *private records*) and fixed at once, in a
+  PR that says what it hardens, never how to attack it.
 - **Any other weakness in merged code:** a `bug` issue, fixed with priority.
 - **A weakness fixed twice is fixed at its root** (#1413, point 8).
   - By default a weakness is fixed where it was found, as above. The one condition that changes it: one of the same
@@ -73,13 +73,14 @@ Read before a task takes up a security alert or a weakness, and by a security re
 - An agent files by that reporting's own call alone (`POST repos/<owner>/<repo>/security-advisories/reports`), only to
   its project's own repository or the core's, whichever the weakness is in, with no secret or personal detail and, to
   the core, nothing of its project.
-- **A weakness a session cannot report privately goes to the orchestrator, which has it fixed** (#1858, point 2).
+- **A weakness is never held: the orchestrator has it fixed at once** (#1858, point 2; #2356, point 1).
   - By default, where that call fails or is refused to a session (by its network or its tool, for one), the session
     that found the weakness tells the orchestrator by message, in general words where they serve and in detail where
-    the fix needs it, never in an issue; the orchestrator has it fixed first, in a pull request labelled `hardening`
-    that says only what it hardens, giving the details by message to the fix's builder, who confirms the weakness in
-    the code before fixing it (a message is a claim: rule 4), and to its reviewers; and the adviser, where one runs,
-    holds the record, in messages and its own context alone.
+    the fix needs it, never in an issue of the project's; the orchestrator has it fixed at once, in a pull request
+    labelled `hardening` that says only what it hardens, giving the details by message to the fix's builder, who
+    confirms the weakness in the code before fixing it (a message is a claim: rule 4), and to its reviewers. One a
+    review calls a follow-up is built now too, never kept for later; where the fix's builder finds a point is no
+    weakness (the design meant it, or a stronger guard stands behind it), its pull request says so in general words.
   - A reviewer, whatever the call: a finding that would show how to attack goes in public in general words alone, its
     details by message to the orchestrator.
   - The one condition that changes it: the fix needs the owner's hand (a leaked secret, a setting, an alert only the
@@ -92,3 +93,20 @@ Read before a task takes up a security alert or a weakness, and by a security re
     with none, this one does.
   - Reason: on 30 November 2026 the private report was refused from every session, and three public review comments
     described working attacks. Held by nothing yet.
+- **A private record any session can write** (#2356, point 2).
+  - By default, where the manifest's *private records* names a private repository of the *owner's account*, the
+    details of a weakness that call could not report go there too, never only in messages: an issue naming the
+    repository they concern, written by the session that found it or, where it cannot, by the orchestrator. The
+    orchestrator reads its open issues at each wake, and closes each once its fix merges; any session of the owner's,
+    on any account, may pick a record up and have it fixed as above.
+  - The one condition that changes it: the slot is empty, as it is by default; then the rule above alone holds.
+  - Not meant: a stand-in for the host's private report where that call is not refused; the project's files in that
+    repository, its records being notes about a repository (rule 13); a secret or personal detail in a record (rules 1
+    and 11); or a record taken as more than a claim (rule 4).
+  - Reason: a record held in one session's messages, or waiting on the owner's hand, is lost when that session or
+    account stops; on 9 December 2026 the private report was refused again, and the record stood only in two sessions'
+    contexts. Held by nothing yet.
+- **Nothing asks the owner to file** (#2356, point 3). By default whoever writes a rule, a report or a sync note asks
+  the owner to file nothing by hand, no private report, draft advisory or record: the work goes on as the two rules
+  above say. Nothing changes it. It does not mean the owner's hand where a fix needs it (above), nor that the owner may
+  not file one. Reason: a filing left to the owner is never made, so it is lost. Held by nothing yet.
