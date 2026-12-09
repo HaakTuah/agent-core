@@ -473,21 +473,22 @@ jobs:
 
   # (on Linux the upgrade test runs in two jobs side by side, each a part of it under the test's time mark: the older
   # of the two releases with the copy older than the first, and the newer release; on Windows it runs in the release
-  # workflow alone, daily and before each release, and three jobs there run the staged cases' test alone (#715). It
-  # runs in thirds, each under the suite's own mark: on Windows a job each, since in halves the longer took 805 s of
-  # its 900 and set the pull request's time; on Linux the three one after another in a job of their own, each under
-  # the mark, since after the upgrade test's parts they made those jobs the longest; #304, #508, #515, #715)
+  # workflow alone, daily and before each release, and four jobs there run the staged cases' test alone (#715). It
+  # runs in thirds and the steps case, each under the suite's own mark: on Windows a job each, since in halves the longer
+  # took 805 s of its 900 and set the pull request's time, and with the first third the steps case took 17 of its job's
+  # 24 minutes (#2392); on Linux the four one after another in a job of their own, each under the mark, since after the
+  # upgrade test's parts they made those jobs the longest; #304, #508, #515, #715)
   upgrade:
     name: ${{ (matrix.os == 'windows-latest' || matrix.part == 'staged') && 'staged' || 'upgrade' }} (${{ matrix.os }}, ${{ matrix.part }})
     needs: [moved, pick]
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && (github.event_name != 'schedule' || needs.moved.outputs.run == 'true') && (github.event_name != 'workflow_dispatch' || inputs.only == '' || needs.pick.result == 'success' && needs.pick.outputs.upgrade != '[]') }}
     strategy:
       fail-fast: false
-      # (as the suites: on a pull request and a push the five on Linux, on the hourly run the three on Windows, on a
-      # start by hand all eight, or those of them the parts named pick; #733, points 3 and 6; #954. On Linux the release
+      # (as the suites: on a pull request and a push the five on Linux, on the hourly run the four on Windows, on a
+      # start by hand all nine, or those of them the parts named pick; #733, points 3 and 6; #954. On Linux the release
       # older runs as its three kinds, a job each, since whole it ran to the job's limit; #2367)
       matrix:
-        include: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"}]' || inputs.only != '' && needs.pick.outputs.upgrade || '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"},{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"}]') }}
+        include: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"},{"os":"windows-latest","part":"steps"}]' || inputs.only != '' && needs.pick.outputs.upgrade || '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"},{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"},{"os":"windows-latest","part":"steps"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -513,17 +514,18 @@ jobs:
           PART: ${{ matrix.part }}
         run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/upgrade-test.mjs --part "$PART"
       # (here, not in the suites: a scratch project each, which on Windows would run the suites past their time; a third
-      # each, a job of its own on Windows, and on Linux the first, the second and the third, each under the mark, in the
-      # job "staged"; none after the upgrade test's parts; #715, #937)
+      # each and the steps case, a job of its own on Windows, and on Linux the first, the second, the third and the steps
+      # case, each under the mark, in the job "staged"; none after the upgrade test's parts; #715, #937, #2392)
       - name: The staged cases, each read as set, kept and broken; what is due, and when they hold a release
-        if: ${{ !cancelled() && (runner.os != 'Linux' || matrix.part == 'staged') && (env.RUN == 'all' || contains(env.RUN, ' tests/staged-first-test.mjs ') || contains(env.RUN, ' tests/staged-second-test.mjs ') || contains(env.RUN, ' tests/staged-third-test.mjs ')) }}
+        if: ${{ !cancelled() && (runner.os != 'Linux' || matrix.part == 'staged') && (env.RUN == 'all' || contains(env.RUN, ' tests/staged-first-test.mjs ') || contains(env.RUN, ' tests/staged-second-test.mjs ') || contains(env.RUN, ' tests/staged-third-test.mjs ') || contains(env.RUN, ' tests/staged-steps-test.mjs ')) }}
         env:
-          STAGED: ${{ matrix.part == 'staged' && 'first second third' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || 'first second third' }}
+          STAGED: ${{ matrix.part == 'staged' && 'first second third steps' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || matrix.part == 'steps' && 'steps' || 'first second third steps' }}
         run: | # (each part its own run and its own measure, words of the matrix's alone; every part runs though one failed)
           failed=0
           case " $STAGED " in *" first "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-first-test.mjs || failed=1;; esac
           case " $STAGED " in *" second "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-second-test.mjs || failed=1;; esac
           case " $STAGED " in *" third "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-third-test.mjs || failed=1;; esac
+          case " $STAGED " in *" steps "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-steps-test.mjs || failed=1;; esac
           exit "$failed"
 
   # (the one check the ruleset asks for by name: it passes only where the suites, the staged cases and the upgrade test

@@ -89,8 +89,10 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   const config = path.join(tmp, "config");
   fs.mkdirSync(config);
   // (the hooks' marks, the trial's clones kept among them, the home and the user's settings file of who commits, where
-  // the commit script reads it, in folders of the test's own, never the session's that runs it)
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_") && k !== "XDG_RUNTIME_DIR")), HOME: tmp, XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(config, "git", "config"), TMPDIR: path.join(tmp, "marks") };
+  // the commit script reads it, in folders of the test's own, never the session's that runs it; the temp folder by each
+  // name a system reads it by, TEMP and TMP on Windows; #2394)
+  const marksAt = path.join(tmp, "marks");
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_") && k !== "XDG_RUNTIME_DIR")), HOME: tmp, XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(config, "git", "config"), TMPDIR: marksAt, TEMP: marksAt, TMP: marksAt };
   fs.mkdirSync(env.TMPDIR);
   fs.mkdirSync(path.dirname(env.GIT_CONFIG_GLOBAL));
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, "[user]\n\tname = example-builder\n\temail = builder@example.com\n[init]\n\tdefaultBranch = main\n");
@@ -109,14 +111,23 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   git(n, "fetch", "-q", "origin");
   git(n, "switch", "-q", "-c", "core-trial");
   // (the brief's names filled in: the clone, the scratch folder, the project, and the core at the commit tried, this one)
-  const filled = span => span.replaceAll("<scratch>/core", ROOT).replaceAll("<n>", n).replaceAll("<scratch>", scratch).replaceAll("<owner>/<name>", OWN[0]).replaceAll("<name>", "game-one");
+  // (each path as the disk holds it, links followed and a short name of Windows's made long, with forward slashes, which
+  // bash keeps as they stand where it drops a backslash; #2394)
+  const shell = p => fs.realpathSync.native(p).replaceAll("\\", "/");
+  const filled = span => span.replaceAll("<scratch>/core", shell(ROOT)).replaceAll("<n>", shell(n)).replaceAll("<scratch>", shell(scratch)).replaceAll("<owner>/<name>", OWN[0]).replaceAll("<name>", "game-one");
   const spans = s => [...step(s).matchAll(/`([^`]+)`/g)].map(m => m[1]).filter(c => /(?:^|&& )git (?:-C \S+ )?(?:commit|push)\b|trial-commit\.mjs/.test(c));
   const writes = [4, 6, 7].map(s => [s, spans(s)]);
   ok(writes.every(([, c]) => c.length > 0), "steps 4 and 7 each commit, and step 6 pushes, in a command the brief prints", JSON.stringify(writes));
   const hook = (command, cwd) => spawnSync(process.execPath, [path.join(ROOT, "scripts", "tool-hooks.mjs"), "commit"], { cwd: session, input: JSON.stringify({ session_id: "brief", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: session } });
+  // (the hook's plain form takes a clone by a whole path that starts at /, never by one that starts at a drive, as
+  // Windows's do, so there it refuses a run of trial-commit.mjs, as it does any form it cannot read: it fails closed;
+  // #2394, the form's widening #2399)
+  const drive = /^[A-Za-z]:\//.test(shell(n));
+  if (drive) console.log("not run: steps 4 and 7, the plain form and a clone through a link, let through by the commit hook: it keeps a trial's clone named by a whole path from / alone, and a clone's path here starts at a drive, so each is asserted refused instead (#2399)");
   for (const [s, commands] of writes) for (const c of commands) {
     const command = filled(c), as = hook(command, session), from = hook(`cd ${n} && ${command}`, session);
-    ok(as.status === 0 && from.status === 0, `step ${s}'s \`${c.slice(0, 60)}\` is let through by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
+    if (drive && /trial-commit\.mjs/.test(c)) ok([as, from].every(r => r.status === 2 && /not the whole path of a work tree's top/.test(r.stderr)), `step ${s}'s \`${c.slice(0, 60)}\`, its clone named from a drive, is refused by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
+    else ok(as.status === 0 && from.status === 0, `step ${s}'s \`${c.slice(0, 60)}\` is let through by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
   }
   for (const [s, commands] of writes.filter(([s]) => s !== 6)) for (const c of commands) {
     fs.writeFileSync(path.join(n, `step-${s}.txt`), "what the step wrote\n");
@@ -129,7 +140,7 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   // hook's own setting, as the session's own repository's are)
   const list = path.join(env.TMPDIR, `core-hooks-${process.getuid?.() ?? "user"}`, "core-trial-clones");
   const kept = fs.readFileSync(list, "utf8");
-  ok(kept.split("\n").includes(n), "a command that runs trial-commit.mjs leaves its clone kept for the hook to read", kept);
+  ok(kept.split("\n").includes(fs.realpathSync.native(n)), "a command that runs trial-commit.mjs leaves its clone kept for the hook to read", kept);
   fs.writeFileSync(path.join(n, "late.txt"), `${["gh", "p_", "Z9y8X7w6V5u4T3s2R1q0".repeat(2)].join("")}\n`);
   git(n, "add", "-A");
   git(n, "commit", "-q", "-m", "made by another route");
@@ -146,19 +157,21 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
     ok(r.status === 2 && /in a form other than the one the trial's brief prints/.test(r.stderr), `\`${form.replaceAll(tmp, "<tmp>").replaceAll(ROOT, "<core>")}\` is refused: only the brief's plain form, alone in its command, runs the script`, r.stderr);
   }
   const plain = hook(`/usr/bin/node ${script} ${n} 'a message'`, session);
-  ok(plain.status !== 2, "the plain form with node by its whole path and a message in single quotes is let through", plain.stderr);
+  if (drive) ok(plain.status === 2 && /not the whole path of a work tree's top/.test(plain.stderr), "the plain form with node by its whole path and a message in single quotes, its clone named from a drive, is refused", plain.stderr);
+  else ok(plain.status !== 2, "the plain form with node by its whole path and a message in single quotes is let through", plain.stderr);
   for (const form of ["git add scripts/trial-commit.mjs", `grep -n trial-commit.mjs scripts/trial-brief.mjs`, `cat ${script}`]) {
     const r = hook(form, session);
     ok(r.status !== 2 || !/in a form other than the one the trial's brief prints/.test(r.stderr), `\`${form.replace(ROOT, "<core>")}\` names the script but runs it not, and is not refused for it`, r.stderr);
   }
   fs.writeFileSync(list, "");
-  fs.symlinkSync(n, path.join(tmp, "linked"));
+  fs.symlinkSync(n, path.join(tmp, "linked"), "junction");
   const linked = hook(`node ${script} ${path.join(tmp, "linked")} "x"`, session);
-  ok(fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync(n)), "a clone named by a path through a link is kept as the disk holds it", `${linked.status} ${linked.stderr}`);
+  if (drive) ok(linked.status === 2 && /not the whole path of a work tree's top/.test(linked.stderr) && fs.readFileSync(list, "utf8") === "", "a clone named through a link from a drive is refused, and kept by the hook not at all", `${linked.status} ${linked.stderr}`);
+  else ok(fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync.native(n)), "a clone named by a path through a link is kept as the disk holds it", `${linked.status} ${linked.stderr}`);
   // (the script keeps its own clone as it runs, whatever form the command that started it took)
   fs.writeFileSync(list, "");
   const self = spawnSync(process.execPath, [path.join(ROOT, "scripts", "trial-commit.mjs"), n, "x"], { cwd: tmp, encoding: "utf8", env });
-  ok(self.status !== 0 && /late\.txt:1 holds a GitHub token/.test(self.stderr) && fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync(n)), "a run of trial-commit.mjs keeps its own clone for the hook, with no command for the hook to read, before it reads what is committed there", `${self.status} ${self.stderr}`);
+  ok(self.status !== 0 && /late\.txt:1 holds a GitHub token/.test(self.stderr) && fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync.native(n)), "a run of trial-commit.mjs keeps its own clone for the hook, with no command for the hook to read, before it reads what is committed there", `${self.status} ${self.stderr}`);
 }
 
 // the host's answers on the core's runs, as stand-ins: the commit's push checks and the tests' runs on it, main's tip

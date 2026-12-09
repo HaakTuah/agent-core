@@ -217,6 +217,7 @@
     "tests/check-sync-test.mjs": "projects",
     "tests/copy-left-out-test.mjs": "hostile",
     "tests/pure-sync-test.mjs": "sync",
+    "tests/pure-sync-later-test.mjs": "hostile",
     "tests/converge-test.mjs": "converge",
     "tests/round-trip-test.mjs": "converge",
     "tests/comment-only-test.mjs": "third",
