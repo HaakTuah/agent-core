@@ -410,14 +410,19 @@ function envOdd(words, heads) {
 // it counts as set up; env's words past its settings are a command's, so only a name env sets is read; a redirection
 // and its target are no name)
 // (a reader's options whose value is not a name: read's prompt, delimiter, time and counts, mapfile's too; and
-// getopts' first word, its option letters)
+// getopts' first word, its option letters; such a value is read as one only where the shell leaves it one word, with
+// no pattern, braces or expansion, else what it expands to may hold a name)
 const PLAIN_NAME = /^[A-Za-z_]\w*$/u, ARRAY_VALUED = /^-[A-Za-z]*[dnOsuCc]$/u;
 const READ_VALUED = new Map([["read", /^-[A-Za-z]*[pdtunNi]$/u], ["mapfile", ARRAY_VALUED], ["readarray", ARRAY_VALUED]]);
 const namedByShell = (words, i, name) => builtName(words, i, name) && redirectOf(words, i) === null && !aloneAt(words, i - 1);
 function builtName(words, i, name) {
   const w = words[i];
   if (name === "printf") return (/^-v./su.test(w) || words[i - 1] === "-v") && !PLAIN_NAME.test(intoAt(words, i, name));
-  if (READERS.has(name)) return !/^-/u.test(w) && !READ_VALUED.get(name)?.test(words[i - 1]) && !(name === "getopts" && nameOf(words[i - 1]) === name) && !PLAIN_NAME.test(w);
+  if (READERS.has(name)) {
+    if (/^-/u.test(w)) return false;
+    if (READ_VALUED.get(name)?.test(words[i - 1]) || (name === "getopts" && nameOf(words[i - 1]) === name)) return words.patterned.has(i) || words.fills.has(i);
+    return !PLAIN_NAME.test(w);
+  }
   if (!SETTERS.has(name) || /^[-+]/u.test(w)) return false;
   return name === "env" ? /[$`]/u.test(w.split("=")[0]) : !PLAIN_NAME.test(w.split(/\+?=/u)[0]);
 }
