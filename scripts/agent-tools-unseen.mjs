@@ -16,6 +16,8 @@ import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
 import { whereToolsRead } from "./agent-tools-links.mjs";
 import { show, fold } from "./agent-tools-entries.mjs";
 import { own } from "./own-mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The way the text `text` of the link `at` names from the checkout's root, read as a string and nothing followed: as
 // Linux reads it, a backslash part of a name, and with `win`, as Windows does, either slash a separator; as { to, via },

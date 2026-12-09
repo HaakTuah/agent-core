@@ -9,6 +9,8 @@ import { coreItself, readCore, MANIFEST } from "./core-path.mjs";
 import { textAt } from "./git-objects.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { listing } from "./agent-tools-listing.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The path of the library the manifest the commit `rev` holds names as carrying the core, where it names one; else null.
 // In the core's own repository, which carries no core, none is.
