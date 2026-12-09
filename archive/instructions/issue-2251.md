@@ -9,6 +9,10 @@ The index, and how an item is written: `archive/instructions.md`.
         behind it is filed as a follow-up and holds no merge. Before it, floor rule 8 made any new way in blocking and
         the root-fix rules blocked a fix that adds a case to a list, so nothing said when such a guard was done: of
         the 228 pull requests merged in the core from 30 November to 7 December 2026, the 32 labelled `hardening`
-        took 214 of the 838 rounds of review. It stands behind "A guard says whether it is the last line of defence"
-        in `floor/topics/weaknesses.md`, and narrows floor rule 8 and "Loops end by themselves" in `tasks/reviews.md`.
+        took 214 of the 838 rounds of review. The same day the owner agreed to a fourth point, from the adviser's
+        check of what the core does that the host already does: the core builds no check, hook, workflow or settings
+        entry for a job the host already does, and takes out any it has, save where the host or a project's plan
+        lacks the feature. It stands behind "A guard says whether it is the last line of defence" in
+        `floor/topics/weaknesses.md` and "Nothing duplicates the host" in `core-changes/parts.md`, and narrows floor
+        rule 8 and "Loops end by themselves" in `tasks/reviews.md`.
      Changes: #1413.8, #1858.3.
