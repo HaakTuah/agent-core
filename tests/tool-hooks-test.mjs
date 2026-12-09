@@ -982,12 +982,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const [looseSwapped, loose] = swapping(() => untrackedLines(dir));
   const leaked = !swapped || (raced ?? []).some(e => e.bytes?.includes(key)) || !looseSwapped || (loose ?? []).some(l => l.text.includes(key));
   // (and on Windows, one whose path climbs out by a backslash, which git takes where its setting is off for the call)
-  // (or by a part ending in a space or a dot, which Windows trims)
+  // (or by a part ending in a space or a dot, which Windows trims; a form the git at hand will not index at all cannot be
+  // committed, and is not tried)
   let climbs = null;
   if (process.platform === "win32") {
     const steps = path.relative(dir, path.join(outside, "s.txt")).split(path.sep);
     for (const up of [steps.join("\\"), steps.map(p => p === ".." ? ".. " : p).join("/")]) {
-      git(dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${empty},${up}`);
+      try { git(dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${empty},${up}`); } catch { continue; }
       const r = from(dir, "git commit -qm l");
       if (!(r.status === 0 && !/holds a GitHub token/u.test(r.stderr)) || climbs === null) climbs = r;
       git(dir, "-c", "core.protectNTFS=false", "update-index", "--force-remove", up);
