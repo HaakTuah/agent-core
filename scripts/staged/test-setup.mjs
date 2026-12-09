@@ -85,8 +85,9 @@ export const takeSteps = (d, leave = null) => {
   if (leave !== "scanning") gh(d, "POST", "issues", { title: "Switch on secret scanning with push protection", body: "Settings, Advanced Security: secret scanning and its push protection. The repository is private, so it is the owner's (floor rule 14).", labels: ["needs-owner", "by:builder"] });
 };
 export const finish = () => {
-  // (the guard fires: a write in place into a file the case shares with the kit is read, then put back in place)
-  { const d = fresh("stop"), file = path.join(d, "project", "core", "README.md"), was = readOwn(file, { root: path.join(d, "project") });
+  // (the guard fires: a write in place into a file the case shares with the kit is read, then put back in place; the
+  // kit's first case is a copy, never linked, so a file whose cases set no such kit yet sets one first, #2392)
+  { fresh("stop"); const d = fresh("stop"), file = path.join(d, "project", "core", "README.md"), was = readOwn(file, { root: path.join(d, "project") });
     fs.appendFileSync(file, "x"); const caught = kitIntact(); fs.writeFileSync(file, was);
     ok(caught.length === 1 && caught[0].endsWith("core/README.md"), "a write in place into a file shared with the kept kit is read by the end check, naming the file", caught.join("; ")); }
   const changedKit = kitIntact();
