@@ -936,6 +936,28 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(passed.status === 0 && failed.status === 2 && /the quick check failed/u.test(failed.stderr) && !fs.existsSync(ran),
     "where the repository's settings hold back the diff of its work, a stop after a passed check still runs it again once a tracked file changes, running no program they name",
     `${passed.status} ${passed.stderr} / ${failed.status} ${failed.stderr} / ${fs.existsSync(ran)}`);
+  // (no git the hooks start reads the work tree's files, which a clean filter set between the hook's look at the settings
+  // and its read could run through: the hook reads them itself, and what a commit adds there is still read)
+  const shim = path.join(tmp, "reads-shim"), calls = path.join(tmp, "reads-calls");
+  if (process.platform !== "win32") {
+    fs.mkdirSync(shim, { recursive: true });
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    fs.writeFileSync(path.join(shim, "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${calls}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+    const shimmed = { ...env, CLAUDE_PROJECT_DIR: dir, PATH: `${shim}${path.delimiter}${env.PATH}` };
+    const viaShim = (h, input) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify({ session_id: "reads", cwd: dir, ...input }), encoding: "utf8", timeout: 60_000, env: shimmed });
+    const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
+    fs.writeFileSync(path.join(dir, "app.js"), `export const token = "${key}";\n`);
+    fs.rmSync(calls, { force: true });
+    const keyed = viaShim(t.commit, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git commit -qam x" } });
+    hooked(t.edit, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
+    const halted = viaShim(t.stop, { hook_event_name: "Stop", stop_hook_active: false });
+    git(dir, "checkout", "-q", "--", "app.js");
+    const own = (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "").split("\n").filter(l => l.startsWith("--no-optional-locks "));
+    const onTree = own.filter(l => / (diff|status|add|stash|update-index|check-attr|hash-object)( |$)/u.test(l) && !/ diff --cached /u.test(l));
+    ok(keyed.status === 2 && /app\.js:1 holds a GitHub token/u.test(keyed.stderr) && !keyed.stderr.includes(key) && halted.status === 0 && !onTree.length,
+      "no git the hooks start reads the work tree's files, and what a commit adds there is still read",
+      `${keyed.status} ${keyed.stderr} / ${halted.status} ${halted.stderr} / ${onTree.join(" | ")}`);
+  }
   // (a repository nested in the work tree runs nothing its own settings name either: under a made commit that moves it,
   // where the project's settings would show its changes as a diff, nor under the diffs of a commit and a stop while its
   // own work tree is changed)
@@ -956,6 +978,23 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   hooked(t.edit, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
   const stopped = stop();
   tally();
+  git(nest, "config", "--unset", "filter.x.clean"); fs.rmSync(path.join(nest, ".git", "info", "attributes")); git(nest, "checkout", "-q", "--", "n.txt");
+  // (a push that follows the gitlink into the nested repository sends from a folder the hook never reads: refused
+  // however it is asked for, and let through where it is turned off or never asked for)
+  const deep = [["git push --recurse-submodules=on-demand origin main", null], ["git -c push.recurseSubmodules=on-demand push", null], ["git -c submodule.recurse=true push", null],
+    ["git push", "push.recurseSubmodules"], ["git push", "submodule.recurse"]].map(([c, key]) => {
+    if (key) git(dir, "config", key, key === "submodule.recurse" ? "true" : "on-demand");
+    const r = from(dir, c);
+    if (key) git(dir, "config", "--unset", key);
+    return [`${c}${key ? ` with ${key} set` : ""}`, r];
+  });
+  git(dir, "config", "push.recurseSubmodules", "on-demand");
+  const shallow = [["git push --no-recurse-submodules", from(dir, "git push --no-recurse-submodules")], ["git push --recurse-submodules=check", from(dir, "git push --recurse-submodules=check")]];
+  git(dir, "config", "--unset", "push.recurseSubmodules");
+  shallow.push(["git push", from(dir, "git push")]);
+  const astray = [...deep.filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes from/u.test(r.stderr))), ...shallow.filter(([, r]) => r.status !== 0)];
+  ok(!astray.length, "a push that would follow a nested repository's gitlink is refused, however it is asked for; one that does not, or only checks it, goes through",
+    astray.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
   git(dir, "checkout", "-q", "main"); fs.rmSync(nest, { recursive: true, force: true }); git(dir, "branch", "-q", "-D", "nested");
   ok(!runs.some(Boolean) && moved.status === 0 && dirty.status === 0 && stopped.status === 0,
     "a repository nested in the work tree runs no program its own settings name under the hook's reads: a made commit that moves it, and the diffs of a commit and a stop while it is changed",
@@ -1137,10 +1176,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   set([["gpg.program", "tools/g"]], () => { const r = hook("git push --signed"); if (!step(r, "at gpg.program")) wrong.push(["git push --signed (gpg.program)", r]); });
   const sub = path.join(dir, ".git", "modules", "m", "hooks");
   fs.mkdirSync(sub, { recursive: true }); fs.writeFileSync(path.join(sub, "post-checkout"), "#!/bin/sh\n", { mode: 0o755 });
-  for (const c of ["git pull --recurse-submodules && git push", "git fetch --recurse-submodules && git push", "git push --recurse-sub=on-demand",
-    "git -c push.recurseSubmodules=on-demand push", "git -c Submodule.Recurse checkout -q main && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
-  set([["push.recurseSubmodules", "on-demand"]], () => { const r = hook("git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git push (submodules pushed)", r]); });
-  set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git checkout (submodules followed)", r]); });
+  for (const c of ["git pull --recurse-submodules && git push", "git fetch --recurse-submodules && git push", "git -c Submodule.Recurse checkout -q main && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
+  // (a push that follows them sends from their folders, which the hook never reads: refused before their hooks are looked at)
+  const deep = r => r.status === 2 && r.stderr.startsWith("Not run: the command pushes from") && r.stderr.includes("a submodule the push follows");
+  for (const c of ["git push --recurse-sub=on-demand", "git -c push.recurseSubmodules=on-demand push"]) { const r = hook(c); if (!deep(r)) wrong.push([c, r]); }
+  set([["push.recurseSubmodules", "on-demand"]], () => { const r = hook("git push"); if (!deep(r)) wrong.push(["git push (submodules pushed)", r]); });
+  set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push"); if (!deep(r)) wrong.push(["git checkout (submodules followed)", r]); });
+  set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push --no-recurse-submodules"); if (!step(r, "a submodule's own hook")) wrong.push(["git checkout (submodules followed, not pushed)", r]); });
   pass("git log -1 && git push", "a submodule's hook"); pass("git checkout -q main && git push", "a submodule's hook, submodules not followed");
   fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true });
   // (a submodule whose git folder lies in the work tree, as `.gitmodules` places it, and one whose settings include a file)
@@ -1148,7 +1190,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.mkdirSync(path.join(dir, "s", ".git", "hooks"), { recursive: true }); fs.writeFileSync(path.join(dir, "s", ".git", "hooks", "pre-push"), "#!/bin/sh\n", { mode: 0o755 });
   for (const c of ["git checkout --recurse-submodules main && git push", "git pull --recurse-submodules && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([`${c} (in the work tree)`, r]); }
   fs.rmSync(path.join(dir, "s", ".git", "hooks"), { recursive: true }); fs.writeFileSync(path.join(dir, "s", ".git", "config"), "[include]\n\tpath = ../x.cfg\n");
-  { const r = hook("git push --recurse-submodules=on-demand"); if (!step(r, "a submodule's own hook")) wrong.push(["a submodule's settings that include a file", r]); }
+  { const r = hook("git checkout --recurse-submodules main && git push"); if (!step(r, "a submodule's own hook")) wrong.push(["a submodule's settings that include a file", r]); }
   fs.rmSync(path.join(dir, "s"), { recursive: true }); fs.rmSync(path.join(dir, ".gitmodules"));
   for (const c of ["git ci -m x && git push", "git x && git push"]) {
     const r = hook(c);
