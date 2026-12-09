@@ -6,9 +6,9 @@
 //   node tests/trial-brief-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, briefFor, carryWhy, run } from "../scripts/trial-brief.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
@@ -83,7 +83,7 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
 // repository, the core's say, the scratch clone outside it (#2368): run through the hook as it stands, from that
 // repository, as written and from the clone's own folder; and each commit, run, is made in the clone
 {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trial-brief-"));
+  const tmp = scratchDir("trial-brief-");
   const config = path.join(tmp, "config");
   fs.mkdirSync(config);
   // (the hooks' marks, the trial's clones kept among them, in a folder of the test's own, never the session's that runs it)
@@ -150,7 +150,6 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   fs.writeFileSync(list, "");
   const self = spawnSync(process.execPath, [path.join(ROOT, "scripts", "trial-commit.mjs"), n, "x"], { cwd: tmp, encoding: "utf8", env });
   ok(self.status !== 0 && /late\.txt:1 holds a GitHub token/.test(self.stderr) && fs.readFileSync(list, "utf8").split("\n").includes(fs.realpathSync(n)), "a run of trial-commit.mjs keeps its own clone for the hook, with no command for the hook to read, before it reads what is committed there", `${self.status} ${self.stderr}`);
-  fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 // the host's answers on the core's runs, as stand-ins: the commit's push checks and the tests' runs on it, main's tip

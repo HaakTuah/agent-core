@@ -8,17 +8,17 @@
 //   node tests/trial-commit-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = path.join(ROOT, "scripts", "trial-commit.mjs");
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trial-commit-"));
+const tmp = scratchDir("trial-commit-");
 const config = path.join(tmp, "config"), termsFile = path.join(config, "agent-core", "personal-terms");
 fs.mkdirSync(path.dirname(termsFile), { recursive: true });
 const TERM = "quillborough";
@@ -183,6 +183,5 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   ok(none.status === 0 && head(at) !== before, "where there is no terms file, the secrets alone are read, as the hook reads them", none.stderr);
 }
 
-fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`${count} assertions on the trial's commit${failed ? `, ${failed} failed` : ""}`);
 if (failed) process.exit(1);
