@@ -106,6 +106,7 @@
     "tests/replay-results-test.mjs": "rest",
     "tests/trial-setups-test.mjs": "rest",
     "tests/stalled-test.mjs": "rest",
+    "tests/session-watch-test.mjs": "rest",
     "tests/look-test.mjs": "rest",
     "tests/state-report-test.mjs": "rest",
     "tests/evidence-test.mjs": "rest",

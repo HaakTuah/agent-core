@@ -41,3 +41,17 @@ blocks it points to were measured in that record. This section moves nothing.
 | --- | --- | --- | --- | --- | --- |
 | `3a8ed64fd4` | 526 | What protects the owner's accounts, repositories, system… | (what the file holds) | none | stays |
 | `c52bf91bb2` | 118 | When the owner's yes is needed in the PR, and what `.cla… | (a pointer) | none | stays |
+
+## Measured again for #2265's point 1, step 5
+
+The same measure, taken for the blocks of `floor/security.md` that step 5 changes, on 9 December 2026: rule 8's bullet
+on the PRs that `scripts/pure-sync.mjs`, `queue-only.mjs` or `pure-revert.mjs` proves, with its three kinds, moves
+word for word to `floor/topics/reviews.md`, on the owner's yes recorded in #2265's current text under point 1 (note
+7529658241), so the rule binds as before wherever it is read; rule 8 keeps a pointer to it, and the file's opening now
+names that topic. Rule 3's two security reviews stay at the start. Every other block stays, unchanged. A pointer states
+no rule of its own, so it is no candidate. This section moves nothing.
+
+| Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `10685c75e0` | 554 | What protects the owner's accounts, repositories, system… | (what the file holds) | none | stays |
+| `b4a4a4f273` | 77 | Which PRs a check spares a review of their own: `floor/t… | (a pointer) | none | stays |

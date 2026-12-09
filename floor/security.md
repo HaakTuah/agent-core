@@ -3,8 +3,8 @@
 What protects the owner's accounts, repositories, systems, money, privacy and rights, and what cannot be undone. Every
 project takes it whole; nothing of its own loosens it. This file holds the rules any task can break, read at the start
 of every task; `floor/topics/` holds the rest, a file a topic, read before a task touches it (workflows, input,
-dependencies, alerts, licences, accounts, protected files). A project's `SECURITY.md` adds under the same numbers what
-only it has. Who might attack: `floor/threat-model.md`.
+dependencies, alerts, licences, accounts, protected files, the PRs a review is spared). A project's `SECURITY.md` adds
+under the same numbers what only it has. Who might attack: `floor/threat-model.md`.
 
 ## The rules
 
@@ -65,13 +65,7 @@ saved data; a weakened check); one past a guard that is not the last line holds 
 - One that changes a protected file also gets a code review.
 - A security review that starts by itself when a PR opens or is marked ready is waited for and read on every PR
   (how long: `tasks/reviews.md`, point 3).
-- A PR that `scripts/pure-sync.mjs`, `queue-only.mjs` or `pure-revert.mjs`, run from the core's `main`, proves one of
-  these, merged only at the head checked, needs no review of its own, nor rule 3's two:
-  - a pure sync, reviewed in the core's PR: its diff only the core's copy, its pin and the pins of calls to the
-    core's workflows, moved forward to one commit of the core's `main`, and the core's own files and parts as that
-    commit's kit renders them for the project;
-  - the *progress file* alone;
-  - a pure revert: one commit, the exact reverse of the newest merge on `main`.
+- Which PRs a check spares a review of their own: `floor/topics/reviews.md`.
 - **Nothing is reviewed twice:** a later commit is reviewed only for what it changes.
 - **Nothing runs on the owner's computer unless the owner starts it:** no poller, scheduled task or service of an
   agent's making.

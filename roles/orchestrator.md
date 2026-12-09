@@ -67,6 +67,7 @@ nothing yet.
   - each step `core/scripts/steps.mjs` reports not done, and each difference `core/scripts/fresh.mjs` lists, gets a
     lane, one only the owner can do labelled `needs-owner`;
   - sync the core in a routine lane;
+  - run `core/scripts/session-watch.mjs` on the running sessions the core started that it can read (`tasks/ways.md`);
   - run the scheduled look, which does nothing more where it ran less than 20 hours before;
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
   - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);

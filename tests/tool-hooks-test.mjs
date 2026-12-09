@@ -2155,6 +2155,19 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const elsewhere = at("gh api repos/elsewhere-x/r/issues/1/comments -f body=hi");
   fs.writeFileSync(path.join(repo, ".claude", "settings.json"), own);
   ok(/owner's account/u.test(elsewhere ?? ""), "a call to an account only the working tree's settings name is refused, the account read from `main`'s copy", elsewhere ?? "");
+  // (where `main`'s copy of the settings cannot be read, or is not JSON, the refusal names that and its mend)
+  const mainRef = "refs/remotes/origin/main", goodMain = g("rev-parse", mainRef).trim(), ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+  g("update-ref", "-d", mainRef);
+  const noMain = at(`${post} -f body=hi`) ?? "";
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), "not json");
+  g("add", ".claude/settings.json");
+  g(...ident, "commit", "-qm", "bad settings");
+  g("update-ref", mainRef, "HEAD");
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), own);
+  const badMain = at(`${post} -f body=hi`) ?? "";
+  g("update-ref", mainRef, goodMain);
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), own);
+  ok([noMain, badMain].every(r => /cannot read: `main`'s copy of `\.claude\/settings\.json`.*set-branches --add origin main/u.test(r) && !/plain form/u.test(r)), "where `main` has no copy of the settings, or one that is not JSON, the refusal names that and its mend", `${noMain} | ${badMain}`);
   ok(/`git status`, which no entry matches/u.test(at(`${post} -f body=hi && git status`) ?? ""), "a step no entry matches, in a command an entry matches whole, is refused, the refusal naming its kind");
   // (where the owner's terms cannot be read, a text an entry matches is not let through as if none were held)
   const config = process.env.XDG_CONFIG_HOME, unread = fs.mkdtempSync(path.join(tmp, "unread-"));
