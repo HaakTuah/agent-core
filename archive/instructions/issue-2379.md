@@ -13,4 +13,5 @@ The index, and how an item is written: `archive/instructions.md`.
      stays and goes to the projects with the next release, and that where it does not settle it a further trial may
      run without asking, within the same limits, never by a route that rests on one account or session such as a mod
      in one account's app (note 7540703886). It stands behind "The repository's settings allow the routine host calls" in
-     `tools/claude-auto-mode.md`.
+     `tools/claude-auto-mode.md`, and "The orchestrator reads the hook's trial" in the core's `AGENTS.md`, which names
+     who reads the trial, when and what each result brings.

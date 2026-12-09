@@ -84,10 +84,10 @@ that is not its kind's plain form, each refusal saying why and its mend; what it
 alone, written in its plain form, that an entry of `main`'s copy of the settings matches, in a repository of an account
 that copy names, the entries loaded or not; a call that only reads, and any other form, go on to the classifier. This is
 the core's trial (#2379), since the documentation does not say a hook's `allow` skips the classifier; a call it allowed
-that is still refused takes the route below, and a call the classifier passed is no refusal. The answer goes to the
-projects with the core's next release, as any change does, and its removal, where the trial finds it, with the release
-after it. The allow entries stay, for a session the hook does not answer so. The trigger is a session's call; the actor
-is the tool, which reads the settings, and no session adds or
+that is still refused takes the route below. The answer goes to the projects with the core's next release, as any
+change does, and its removal, where the trial finds it, with the release after it. The allow entries stay, for a
+session the hook does not answer so. The trigger is a session's call; the actor is the tool, which reads the settings,
+and no session adds or
 widens an entry (floor rule 3). It does not mean that a session reads an entry as leave beyond its kind: it writes each
 call as `tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells
 none from an outsider's (floor rule 4); nor that a commit, a push, an edit of a text or anything that deletes on the
