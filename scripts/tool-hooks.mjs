@@ -2669,7 +2669,7 @@ const say = (code, text) => { if (text) { said = true; (code ? process.stderr : 
 // settings no listing here reads: no diff of it is shown, and its work tree is never looked at. No git
 // the hooks start reads the work tree's files, where a clean filter the repository's settings name would run, which no
 // reading of the settings before could hold off, as they may change in between: the hook reads those files itself
-// (workOf). And any git but those that read only objects, refs and settings (GIT_READS) runs only where the
+// (workOf). And any git but those that read only objects, refs, settings and attributes (GIT_READS) runs only where the
 // repository's own settings hold nothing outside KEPT_KEYS (heldOff), a second line: the hooks run outside the
 // session's sandbox.)
 // Nor does git fetch an object a partial clone lacks, which would run the repository's own ssh command or credential
@@ -2678,8 +2678,8 @@ const say = (code, text) => { if (text) { said = true; (code ? process.stderr : 
 const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
 const runGit = (root, args, max, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
 // (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
-// repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs and
-// settings)
+// repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs, settings
+// and attributes)
 const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "check-attr", "ls-files", "show"]);
 const git = (root, args, max = 64 * 1024 * 1024, input) => GIT_READS.has(args.find(a => !a.startsWith("-"))) || !heldOff(root).length
   ? runGit(root, args, max, input) : { status: 1, stdout: "", stderr: "", error: new Error("git not run") };
