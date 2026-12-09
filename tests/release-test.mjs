@@ -18,6 +18,7 @@ import { STEPS } from "../scripts/steps.mjs";
 import { NOTICE } from "../scripts/sync-notes.mjs";
 import { scratchCore, victimRepo } from "../scripts/releases-scratch.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
+import { NULL_DEVICE, gitEnv } from "../scripts/revision.mjs";
 
 
 let failed = 0, count = 0;
@@ -150,6 +151,21 @@ const atRun = release.jobs.main.steps.find(s => s.id === "at")?.run ?? "", AT = 
 ok(release.jobs.main.outputs?.at === "${{ steps.at.outputs.at }}" && /reports\/release-trial\.json\?ref=\$GITHUB_SHA" \| jq -r '\.commit \/\/ empty'/.test(atRun) && /\[\[ "\$at" =~ \^\[0-9a-f\]\{40\}\$ \]\] \|\| \{ echo "::error::[^"]*Mend: /.test(atRun) && /^ *at="\$GITHUB_SHA" cut=true tested=\(\)$/m.test(atRun)
   && release.jobs.release.steps.at(-1).env?.AT === AT && /--cut --at "\$AT" /.test(cut) && !/GITHUB_SHA/.test(cut) && release.jobs.upgrade.steps.find(s => /actions\/checkout@/.test(s.uses ?? ""))?.with?.ref === "${{ matrix.commit }}",
   "a release stands on the commit its trial tried, as the record on main names it (a full SHA held whole, else a failure and its mend); the Windows test, the runs and the cut take it (#1413, point 3)", atRun);
+
+// the cut's token reaches the tag's upload as an auth header in git's environment, scoped to the repository, which the guarded
+// git entry keeps (gitEnv), never through the global config it no longer reads (#2410); the step run under bash, gh, jq and
+// node stood in for, and the token in no command's argument
+if (process.platform !== "win32") {
+  const bin = path.join(tmp, "cut-bin"), token = "ghs_" + "x".repeat(8) + "y".repeat(8);
+  fs.mkdirSync(bin);
+  for (const [name, body] of [["gh", "exit 0"], ["jq", "exit 0"], ["node", "env | grep '^GIT_CONFIG_' | sort"]]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", cut], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GH_TOKEN: token, AT: "a".repeat(40), GITHUB_REPOSITORY: "o/n", GITHUB_STEP_SUMMARY: path.join(tmp, "summary") } });
+  const given = Object.fromEntries(r.stdout.split("\n").filter(l => l.startsWith("GIT_CONFIG_")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  const kept = gitEnv(given);
+  ok(r.status === 0 && !/git config/.test(cut) && !cut.includes(token) && kept.GIT_CONFIG_COUNT === "1" && kept.GIT_CONFIG_KEY_0 === "http.https://github.com/o/n/.extraheader"
+    && kept.GIT_CONFIG_VALUE_0 === `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}` && kept.GIT_CONFIG_GLOBAL === NULL_DEVICE,
+    "the cut gives the tag's upload the token as an auth header scoped to the repository, in git's environment, which the guarded git entry keeps; no global config", `${r.status} ${r.stderr} ${JSON.stringify(given)}`);
+}
 
 // the owner's stop switch holds the cut while it stands on the core's repository, and a read that fails throws (#2355, point 2)
 const free = stopSwitch(dir, core);
