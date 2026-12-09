@@ -3268,15 +3268,16 @@ function unquoted(name) {
     ? Buffer.from(all.split("\\").slice(1).map(o => parseInt(o, 8))).toString("utf8") : esc[c] ?? c);
 }
 // The lines of each file git does not track yet, read whole, but a link, a large file, one that is no regular file or
-// one that is not text, which the pull request's checks read; null where one cannot be read or is gone.
-function untrackedLines(root) {
+// one that is not text, which the pull request's checks read; null where one cannot be read or is gone (read a folder at
+// a time, as the tracked files are, so one swapped for a link meanwhile reads as gone).
+export function untrackedLines(root) {
   const others = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
   if (others.status !== 0 || others.error) return null;
   const out = [], files = others.stdout.split("\0").filter(Boolean);
   if (encoded(root, files)) return null;
   for (const file of files) {
     let text;
-    try { text = heldText(path.join(root, file), 4 * 1024 * 1024); } catch { return null; }
+    try { text = readIn(root, file, name => heldText(name, 4 * 1024 * 1024)); } catch { return null; }
     if (text === undefined) return null;
     if (text !== null && !text.includes("\0")) text.split("\n").forEach((t, i) => out.push({ file, line: i + 1, text: t }));
   }

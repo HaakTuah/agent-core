@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, workOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -937,18 +937,24 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "update-index", "--force-remove", "lnk/s.txt"); fs.rmSync(path.join(dir, "lnk"));
   // (and one whose folder is swapped for that link by something running beside the hook, between its check and its
   // read: the read stays in the folder checked)
-  fs.mkdirSync(path.join(dir, "lnk")); fs.writeFileSync(path.join(dir, "lnk", "s.txt"), "x\n");
-  git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
-  const open = fs.openSync;
-  let swapped = false;
-  fs.openSync = (file, ...rest) => {
-    if (!swapped && String(file).endsWith("s.txt")) { swapped = true; fs.renameSync(path.join(dir, "lnk"), path.join(dir, "lnk-was")); fs.symlinkSync(outside, path.join(dir, "lnk"), "dir"); }
-    return open(file, ...rest);
+  const swapping = read => {
+    fs.mkdirSync(path.join(dir, "lnk")); fs.writeFileSync(path.join(dir, "lnk", "s.txt"), "x\n");
+    const open = fs.openSync;
+    let swapped = false, got;
+    fs.openSync = (file, ...rest) => {
+      if (!swapped && String(file).endsWith("s.txt")) { swapped = true; fs.renameSync(path.join(dir, "lnk"), path.join(dir, "lnk-was")); fs.symlinkSync(outside, path.join(dir, "lnk"), "dir"); }
+      return open(file, ...rest);
+    };
+    try { got = read(); } finally { fs.openSync = open; }
+    fs.rmSync(path.join(dir, "lnk")); fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
+    return [swapped, got];
   };
-  let raced;
-  try { raced = workOf(dir); } finally { fs.openSync = open; }
-  git(dir, "update-index", "--force-remove", "lnk/s.txt"); fs.rmSync(path.join(dir, "lnk")); fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
-  const leaked = !swapped || (raced ?? []).some(e => e.bytes?.includes(key));
+  git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
+  const [swapped, raced] = swapping(() => workOf(dir));
+  git(dir, "update-index", "--force-remove", "lnk/s.txt");
+  // (and so is a file git does not track yet, read the same way)
+  const [looseSwapped, loose] = swapping(() => untrackedLines(dir));
+  const leaked = !swapped || (raced ?? []).some(e => e.bytes?.includes(key)) || !looseSwapped || (loose ?? []).some(l => l.text.includes(key));
   // (and on Windows, one whose path climbs out by a backslash, which git takes where its setting is off for the call)
   let climbs = null;
   if (process.platform === "win32") {
@@ -959,7 +965,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   }
   ok(behind.status === 0 && !/holds a GitHub token/u.test(behind.stderr) && (climbs === null || climbs.status === 0 && !/holds a GitHub token/u.test(climbs.stderr)) && !leaked,
     "a file of the index behind a link to a folder outside the work tree, or one swapped for such a link as the hook reads, or on Windows one whose path climbs out of it, is read as gone, as git reads it: nothing outside is read",
-    `${behind.status} ${behind.stderr} / swapped ${swapped}, read ${raced === null ? "none" : (raced ?? []).filter(e => e.bytes).map(e => e.file).join(",")} / ${climbs?.status} ${climbs?.stderr}`);
+    `${behind.status} ${behind.stderr} / swapped ${swapped}, read ${raced === null ? "none" : (raced ?? []).filter(e => e.bytes).map(e => e.file).join(",")} / untracked swapped ${looseSwapped}, read ${JSON.stringify(loose)} / ${climbs?.status} ${climbs?.stderr}`);
   // (a diff of the working tree where the settings name a program for it: not read, asked once, naming the setting)
   git(dir, "config", "filter.x.clean", prog); fs.writeFileSync(path.join(dir, ".git", "info", "attributes"), "app.js filter=x\n");
   fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
