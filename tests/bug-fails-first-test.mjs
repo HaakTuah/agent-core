@@ -17,7 +17,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { MOST } from "../scripts/pr-bugs.mjs";
-import { bugsOf, readsNone, runnable, testFirst, verdict } from "../scripts/bug-fails-first.mjs";
+import { bugsOf, readsNone, runnable, skipsAlone, testFirst, verdict } from "../scripts/bug-fails-first.mjs";
+import { NOT_RUN } from "../scripts/tests-run.mjs";
 import { entryOf } from "../scripts/done-when.mjs";
 import { takeAway } from "../scripts/mutate.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
@@ -61,6 +62,17 @@ const one = verdict([{ file: "t.mjs", result: "passed" }, { file: "u.mjs", resul
 ok(one.line && !one.mend && one.line.includes("#7") && one.line.includes("0123456789ab"), "one test that fails on the base passes", one.line);
 const none = verdict([{ file: "t.mjs", result: "passed" }, { file: "u.mjs", result: "timeout" }], { base: "0123456789abcdef" });
 ok(!none.line && mended(`FAIL ${none.mend}`, { from: projectOf() }) && /No test|closes nothing/u.test(none.mend), "none failing, a stop at the limit counted as none, fails, saying its mend", none.mend);
+
+// ---- the baseline beside a bug's tests: only the entries their own `not run:` lines need (#2403) ----
+const skipOf = file => `${NOT_RUN} ${file} -> ${NOT_RUN}`;
+{
+  const was = JSON.stringify({ reads: ["skips"], listed: {} }), T = ["t/a.test.mjs"];
+  const now = (listed, grown) => JSON.stringify({ reads: ["skips"], listed, ...(grown ? { grown } : {}) });
+  ok(skipsAlone(was, now({ [skipOf(T[0])]: true }, { [skipOf(T[0])]: "why" }), T), "an entry and its reason for a changed test's `not run:` line are the baseline's change alone");
+  ok(!skipsAlone(was, now({ [skipOf(T[0])]: { lines: 1 } }), T) && !skipsAlone(was, now({ [skipOf(T[0])]: true }, { [skipOf(T[0])]: 1 }), T), "an added entry of another value under \"listed\" or \"grown\" is not");
+  ok(!skipsAlone(was, now({ [skipOf("t/a.test.mjs.x")]: true }), T) && !skipsAlone(was, now({ [skipOf("t/a")]: true }), T), "an entry for a file whose name only begins or is begun by the test's is not");
+  ok(!skipsAlone(was, `{"__proto__": true, ${now({ [skipOf(T[0])]: true }).slice(1)}`, T) && !skipsAlone(was, `{"reads": ["skips"], "listed": {"__proto__": true}}`, T) && !skipsAlone(was, was, T) && !skipsAlone(was, "[]", T) && !skipsAlone(was, "null", T), "a key named __proto__, nothing added, or a baseline that is no object is not");
+}
 
 // ---- the run on a merge commit, in a scratch repository ----
 const script = fileURLToPath(new URL("../scripts/bug-fails-first.mjs", import.meta.url));
@@ -197,17 +209,17 @@ ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: t
     ok(doc.written === "bugs=#7\n" && !/changes nothing but/u.test(doc.out), "tests changed beside a file that is no test, with the line \"No test:\", still ask the bug", JSON.stringify(doc));
     // (#2403: beside the tests, the shape check's baseline may add only the entries a changed test's `not run:` line
     // needs; an entry of another kind or another file, one changed or taken out, or code beside it, asks the bug)
-    const BASELINE = "checks/shape-baseline.json", SKIP = "not run: test/old.test.mjs -> not run:";
+    const BASELINE = "checks/shape-baseline.json", SKIP = skipOf("test/old.test.mjs");
     const baseline = { reads: ["skips"], grown: { [SKIP]: "old" }, listed: { [SKIP]: true, "function: src/sum.mjs#sum": { lines: 1 } } };
     const withEntries = (grown, listed, from = baseline) => JSON.stringify({ ...from, grown: { ...from.grown, ...grown }, listed: { ...from.listed, ...listed } }, null, 2);
     git("checkout", "-q", "main"); put(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`); git("add", "-A"); git("commit", "-q", "-m", "a baseline");
-    const NEW = "not run: test/more.test.mjs -> not run:", more = () => put("test/more.test.mjs", test("false"));
+    const NEW = skipOf("test/more.test.mjs"), more = () => put("test/more.test.mjs", test("false"));
     const asked = (branch, change, what) => { merged(branch, change); const got = bugsRun(`Fixes #7\n\n${run}`); ok(got.written === "bugs=#7\n" && !/changes nothing but/u.test(got.out), what, JSON.stringify(got)); };
     merged("tests-and-their-skip", () => { more(); put(BASELINE, withEntries({ [NEW]: "Windows holds no such name." }, { [NEW]: true })); });
     const skip = bugsRun(`Fixes #7\n\n${run}`);
     ok(skip.written === "bugs=\n" && /changes nothing but its test files \(1\)/u.test(skip.out), "tests beside the baseline entries their own `not run:` line needs, with the line \"No test:\", leave the bug unasked", JSON.stringify(skip));
     asked("tests-and-another-entry", () => { more(); put(BASELINE, withEntries({}, { [NEW]: true, "function: src/sum.mjs#other": { lines: 9 } })); }, "a baseline entry of another kind beside them still asks the bug");
-    asked("tests-and-an-unchanged-file's-skip", () => { more(); put(BASELINE, withEntries({}, { "not run: test/third.test.mjs -> not run:": true })); }, "a `not run:` entry naming a test file the change leaves as it was still asks the bug");
+    asked("tests-and-an-unchanged-file's-skip", () => { more(); put(BASELINE, withEntries({}, { [skipOf("test/third.test.mjs")]: true })); }, "a `not run:` entry naming a test file the change leaves as it was still asks the bug");
     asked("tests-and-an-entry-changed", () => { more(); put(BASELINE, withEntries({ [NEW]: "a reason" }, { [NEW]: true, "function: src/sum.mjs#sum": { lines: 40 } })); }, "an entry the baseline held, changed beside the test's own, still asks the bug");
     asked("tests-and-an-entry-gone", () => { more(); const { [SKIP]: _gone, ...kept } = baseline.listed; put(BASELINE, withEntries({}, { [NEW]: true }, { ...baseline, listed: kept })); }, "an entry the baseline held, taken out beside the test's own, still asks the bug");
     asked("tests-and-a-reads-change", () => { more(); put(BASELINE, withEntries({}, { [NEW]: true }, { ...baseline, reads: [] })); }, "a baseline whose readers changed beside the test's own entry still asks the bug");

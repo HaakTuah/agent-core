@@ -58,6 +58,7 @@ import { guardProcess } from "./revision.mjs";
 import { own } from "./own-mend.mjs";
 import { MANIFEST } from "./core-path.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
+import { NOT_RUN } from "./tests-run.mjs";
 guardProcess();
 
 // The seconds a test file may run on the base: past them it is stopped, and counts as no failure.
@@ -124,22 +125,24 @@ export function verdict(results, { base, bugs = "the bug it closes" }) {
 export function skipsAlone(was, now, tests) {
   let b, h;
   try { b = JSON.parse(was); h = JSON.parse(now); } catch { return false; }
-  const isObject = o => o !== null && typeof o === "object" && !Array.isArray(o), PARTS = { grown: v => typeof v === "string", listed: v => v === true };
   if (!isObject(b) || !isObject(h)) return false;
-  if ([...new Set([...Object.keys(b), ...Object.keys(h)])].some(k => !Object.hasOwn(PARTS, k) && !isDeepStrictEqual(b[k], h[k]))) return false;
-  const keyed = id => tests.some(f => id.startsWith(`not run: ${f} -> `));
-  let added = 0;
-  for (const [part, fits] of Object.entries(PARTS)) {
-    const before = b[part] ?? {}, after = h[part] ?? {};
-    if (!isObject(before) || !isObject(after)) return false;
-    if (Object.entries(before).some(([id, v]) => !Object.hasOwn(after, id) || !isDeepStrictEqual(after[id], v))) return false;
-    for (const [id, v] of Object.entries(after)) {
-      if (Object.hasOwn(before, id)) continue;
-      if (!keyed(id) || !fits(v)) return false;
-      added++;
-    }
-  }
-  return added > 0;
+  if ([...new Set([...Object.keys(b), ...Object.keys(h)])].some(k => !Object.hasOwn(SKIP_PARTS, k) && !isDeepStrictEqual(b[k], h[k]))) return false;
+  const keyed = id => tests.some(f => id.startsWith(`${NOT_RUN} ${f} -> `));
+  const counts = Object.entries(SKIP_PARTS).map(([part, fits]) => skipsAdded(b[part], h[part], keyed, fits));
+  return counts.every(n => n >= 0) && counts.some(n => n > 0);
+}
+
+const isObject = o => o !== null && typeof o === "object" && !Array.isArray(o);
+// The parts of the baseline a test's `not run:` line adds to, each with the value its entry takes there.
+const SKIP_PARTS = { grown: v => typeof v === "string", listed: v => v === true };
+
+// Of one part of the baseline, its entries at the base `before` and at HEAD `after`: the count added, each `keyed` and
+// `fits`, every entry before kept as it was; else -1.
+function skipsAdded(before = {}, after = {}, keyed, fits) {
+  if (!isObject(before) || !isObject(after)) return -1;
+  if (Object.entries(before).some(([id, v]) => !Object.hasOwn(after, id) || !isDeepStrictEqual(after[id], v))) return -1;
+  const added = Object.entries(after).filter(([id]) => !Object.hasOwn(before, id));
+  return added.every(([id, v]) => keyed(id) && fits(v)) ? added.length : -1;
 }
 
 // The count of the test files the pull request in the checkout at `root` changes against `base`, as the *shape
