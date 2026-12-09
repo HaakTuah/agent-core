@@ -925,7 +925,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
       `G=GIT_ATTR_SOURCE; set -a; read -rs $G <<< ${wideAt}; git commit -qam v`, `G=GIT_ATTR_SOURCE; set -a; readarray -t $G <<< ${wideAt}; git commit -qam v`,
       `set -a; read -d {X,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`, `set -a; read -s {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`,
       `set -a; read -p {X,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`, `set -a; read -p -d {X,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`,
-      `set -a; X="x GIT_ATTR_SOURCE"; read -t $X <<< ${wideAt}; git commit -qam v`, `export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
+      `set -a; X="x GIT_ATTR_SOURCE"; read -t $X <<< ${wideAt}; git commit -qam v`, `set -a; read -dp {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`,
+      `set -a; read -pxi {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`, `set -a; read -N {99,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`,`export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
       .map(c => [c, from(dir, c)]).filter(([c, r]) => !(r.status === 2 && (/^Not run: the command commits and does more/u.test(r.stderr)
         || (/include\.path|GIT_ATTR|GIT_CONFIG/u.test(c) && /^Not committed: the command names a command run under another's name, or a program git loads/u.test(r.stderr)))));
     const alone = from(dir, `git --attr-source=${wideAt} commit -qam v`);
