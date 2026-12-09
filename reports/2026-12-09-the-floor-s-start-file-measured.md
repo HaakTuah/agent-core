@@ -1,7 +1,7 @@
 # The floor's start file, measured again (9 December 2026)
 
 The measure of #692's point 6, taken again for the block #2251 changes in `floor/security.md` (rule 8's heading, which
-now ends "save past a guard that is not the last line (floor topic 9)"), put to the same test as
+now ends "one past a guard that is not the last line holds no merge (floor topic 9)"), put to the same test as
 `reports/2026-11-30-the-floor-s-start-file-measured.md` puts each block, read as that record says: can any task break
 it? And would no check catch the breach at that moment, with its mend? The other blocks are unchanged, and the rows of
 the earlier records stand for them. This record moves nothing.
@@ -24,4 +24,4 @@ Empty: no block is a candidate, so nothing is asked of the owner.
 
 | Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| `b10ecc2633` | 211 | 8. Reviews look for breaks of any floor rule and any new… | yes | none | stays |
+| `476e52f501` | 225 | 8. Reviews look for breaks of any floor rule and any new… | yes | none | stays |

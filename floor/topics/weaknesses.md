@@ -62,9 +62,9 @@ Read before a task takes up a security alert or a weakness, and by a security re
     stronger thing that stops the same harm there (a setting of the host's, a check a branch cannot change, a
     review), and on a line `Done:` what it must stop, and nothing more.
   - The one condition that changes it: a way around a guard whose line says `no`; then the review that finds it marks
-    it not blocking and files it as a follow-up issue for the pull request (its builder, where the reviewer cannot
-    file one), in the general words "Reporting a weakness" asks; it holds no merge in any round, and counts as no fix
-    of a kind under "A weakness fixed twice is fixed at its root".
+    it not blocking and reports it as a follow-up of the pull request, as "Reporting a weakness" says, never in an
+    issue; it holds no merge in any round, and counts as no fix of a kind under "A weakness fixed twice is fixed at
+    its root".
   - The trigger is a pull request that adds or changes a guard, or a review that finds a way around one: that pull
     request writes the guard's two lines where they are missing, and its security reviewer says whether what the line
     names stands behind it and stops the same harm, a finding that blocks where it does not.

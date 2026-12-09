@@ -15,4 +15,4 @@ The index, and how an item is written: `archive/instructions.md`.
         lacks the feature. It stands behind "A guard says whether it is the last line of defence" in
         `floor/topics/weaknesses.md` and "Nothing duplicates the host" in `core-changes/parts.md`, and narrows floor
         rule 8 and "Loops end by themselves" in `tasks/reviews.md`.
-     Changes: #1413.8, #1858.3.
+     Changes: #1134.5, #1413.8, #1858.3.

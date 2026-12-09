@@ -2176,9 +2176,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   try {
     fs.writeFileSync(settings, "{");
     const broken = at(odder);
+    fs.writeFileSync(settings, "{}");
+    const none = at(odder);
     fs.rmSync(settings);
     const gone = at(odder);
-    ok(broken !== null && gone !== null && at(`${post} -f body=hi`) === null, "where the working tree's settings are no JSON or gone, a form an entry of main's matches is still refused, and its plain form goes through", `${broken} | ${gone}`);
+    ok(broken !== null && none !== null && gone !== null && at(`${post} -f body=hi`) === null, "where the working tree's settings are no JSON, hold no entries or are gone, a form an entry of main's matches is still refused, and its plain form goes through", `${broken} | ${none} | ${gone}`);
   } finally { fs.writeFileSync(settings, kept); }
 }
 

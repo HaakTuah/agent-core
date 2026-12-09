@@ -47,18 +47,19 @@
 // does not matter, by the checks on the pull request (security-review.yml, personal-terms.yml); a hook saves the work a
 // failing check costs. Exit 0 lets the call or the end go on; exit 2 refuses it, the reason on stderr, which Claude
 // Code, Codex and Kiro each give the agent. Node's own modules.
-// Its guards (floor topic 9, "A guard says whether it is the last line of defence"; #2251), each against a session's
-// slip, never a session turned against its rules, each `no` only where the host protects main, else `yes`
-// (floor/threat-model.md, "The guards"):
-// - edit. Last line: no, behind it: the reviews floor rule 3 asks of a protected file's change, and the host's
-//   protection of main. Done: the first edit in a session of a file floor rule 3 protects, refused once, naming it.
+// Its guards (floor topic 9, "A guard says whether it is the last line of defence"; #2251), each `no` below only where
+// the host protects main, else `yes` (floor/threat-model.md, "The guards"):
+// - edit. Last line: yes, for a file an agent tool reads from the working tree as it runs (its settings, hooks and
+//   instruction files), which a session acts on before any review; for any other, no, behind it: the reviews floor
+//   rule 3 asks of a protected file's change, and the host's protection of main. Done: the first edit in a session,
+//   by the tool's own edit, of a file floor rule 3 protects, refused once, naming it.
 // - commit. Last line: yes, for a key or a term on a pushed branch; for main no, behind it: personal-terms.yml and the
 //   security review on the pull request. Done: a commit or push the session makes in the project's checkout, on any
 //   path git is reached, that adds a key of SECRETS' kinds or a term of TERMS, refused before the push, where
 //   refs/remotes/origin/main holds this script (where it does not, the start hook says so: work-saved.sh).
 // - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
 //   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
-//   plain form, refused, the entries read from the working tree's settings or, where those are gone or no JSON, main's.
+//   plain form, refused, the entries read from the working tree's settings and from main's.
 // - stop. Last line: no, behind it: the tests on the pull request. Done: a reply ending while the quick check fails on
 //   work the session changed, kept going twice at most.
 //
@@ -2745,15 +2746,13 @@ const ownersOn = root => {
   try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { entries = []; }
   return new Set(bodiesOf(entries).flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? []));
 };
-// (where the working tree's settings are gone or no JSON, the tool may still hold the entries it read before, so
-// `main`'s copy's are checked; where neither reads, none)
+// (the tool matches the working tree's entries, or, where those are gone, unreadable or none, may still hold those it
+// read before, which `main`'s copy stands for: the entries of both are checked, whatever either holds)
 function allowedOf(root) {
-  const entriesIn = text => { try { return { entries: JSON.parse(text ?? "").permissions?.allow }; } catch { return null; } };
-  let tree = null;
-  try { tree = fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8"); } catch { tree = null; }
-  const read = entriesIn(tree) ?? entriesIn(mainFile(root, ".claude/settings.json"));
-  if (read === null) return null;
-  const bodies = bodiesOf(read.entries);
+  const entriesIn = text => { try { return bodiesOf(JSON.parse(text ?? "").permissions?.allow); } catch { return []; } };
+  let tree;
+  try { tree = heldText(path.join(root, ".claude", "settings.json"), 4 * 1024 * 1024); } catch { tree = undefined; }
+  const bodies = [...new Set([...entriesIn(tree), ...entriesIn(mainFile(root, ".claude/settings.json"))])];
   const heads = bodies.map(b => b.split(" ").slice(0, 2)).filter(h => h.length === 2 && h.every(x => x !== "" && !x.includes("*")));
   return bodies.length ? { forms: bodies.map(entryMatch), heads, owners: () => ownersOn(root) } : null;
 }

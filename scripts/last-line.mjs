@@ -17,7 +17,7 @@ const SETTINGS = [".claude/settings.json", ".codex/hooks.json"], KIRO = ".kiro/h
 // (the path a hook's command has git show from main, in any of the kit's forms: hook-source.mjs's FETCHED)
 const FETCHED = /refs\/remotes\/origin\/main:([\w-][\w.-]*(?:\/[\w-][\w.-]*)*)/gu;
 // (a guard's two lines, each anywhere in a line of the opening comment)
-export const LAST = /Last line: (?:yes|no, behind it: \S)/u, DONE = /Done: \S/u;
+export const LAST = /Last line: (?:yes\b|no, behind it: \S)/u, DONE = /Done: \S/u;
 
 // The settings files at `root` that stand.
 function settingsAt(root) {

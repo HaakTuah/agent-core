@@ -37,6 +37,8 @@ const LINES = "// Last line: no, behind it: the host's protection of main. Done:
   ok(!got.some(f => f.includes("scripts/d.mjs")), "a script no hook runs is not read", got.join("\n"));
   write(dir, "scripts/b.mjs", "// Last line: no.\n// Done: a step.\n");
   ok(failures(dir).some(f => f.includes("scripts/b.mjs") && f.includes("Last line:")), "`no` without what stands behind it fails", failures(dir).join("\n"));
+  write(dir, "scripts/b.mjs", "// Last line: yesterday's.\n// Done: a step.\n");
+  ok(failures(dir).some(f => f.includes("scripts/b.mjs") && f.includes("Last line:")), "a word that only starts with `yes` fails", failures(dir).join("\n"));
   fs.rmSync(path.join(dir, "scripts/a.mjs"));
   ok(failures(dir).some(f => f.includes("scripts/a.mjs") && f.includes("is not there")), "a script a hook names that is not there fails", failures(dir).join("\n"));
   ok(mended(failures(dir).join("\n"), { from: root }), "each failure says its mend", failures(dir).join("\n"));
