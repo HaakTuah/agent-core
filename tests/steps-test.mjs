@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { differences, fresh } from "../scripts/fresh.mjs";
 import { FOLDER, NOTES, NOTICE, POINTER, entries, notes as notesWhole } from "../scripts/sync-notes.mjs";
-import { STAGES } from "../scripts/steps-stage.mjs";
+import { STAGES, hidden } from "../scripts/steps-stage.mjs";
 import { only, heldKitIn } from "../scripts/steps-kit.mjs";
 import { COST, STEPS, leads, notDone, project, report } from "../scripts/steps.mjs";
 import { shapeReadsParsed, shapeWritten } from "../scripts/step-checks-shape.mjs";
@@ -166,6 +166,16 @@ for (const lead of some) STAGES[lead].after?.(lockProject);
   for (const lead of Object.keys(STAGES).filter(l => pair.includes(l))) STAGES[lead].mend(lockProject);
   ok(!notDone(lockProject).length, "and their mends make both done", report(notDone(lockProject)));
   for (const lead of pair) STAGES[lead].after?.(lockProject);
+}
+
+// (the system the tests run on, taken out beside the two whose stages together write a Linux test job: the tests a
+// change can reach adds a test file, a tree that passed is not run again writes the job that runs `node --test` there,
+// so the step is unasked; either alone leaves it asked, as the upgrade test's random draw of #2362 found)
+{
+  const SYSTEM = "8 December 2026, the system the tests run on", pair = ["16 November 2026, the tests a change can reach", "18 November 2026, a tree that passed is not run again"];
+  const asked = leads => { const d = kit("a-dotnet-project-system", { nuget: "src", private: true }); for (const l of leads) STAGES[l].stage(d); return notDone(d).some(m => m.lead === SYSTEM); };
+  ok(asked([SYSTEM]) && asked([SYSTEM, pair[0]]) && asked([SYSTEM, pair[1]]) && !asked([SYSTEM, ...pair]) && hidden(SYSTEM, [SYSTEM, ...pair]) && !hidden(SYSTEM, [SYSTEM, pair[0]]),
+    "the system the tests run on is asked alone and beside either of the two, and unasked beside both, as hiddenBy says");
 }
 
 // ---- no step of the shape check asks for its config or baseline while the owner's `none` turns it off (#1107) ----

@@ -55,7 +55,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { fill, oneJob, readyOnly } from "../scripts/kit-files.mjs";
 import { ghStandIn, hostSays, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { where } from "../scripts/shape.mjs";
-import { STAGES } from "../scripts/steps-stage.mjs";
+import { STAGES, hidden } from "../scripts/steps-stage.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
 import { FORMS } from "../scripts/kit-skills.mjs";
@@ -911,8 +911,8 @@ function upgrade(p, from, ownChanges, expect) {
   for (const lead of out) STAGES[lead].stage(p.dir);
   r = stepsIn(p.dir);
   // (a step whose stage says that another taken out beside it hides it, as no shape check's config leaves the run of a bug's test on its base unasked, is not among those)
-  const shown = STEP_LEADS.filter(l => out.includes(l) && !STAGES[l].hiddenBy?.some(h => out.includes(h)));
-  ok(JSON.stringify(reported(r.out)) === JSON.stringify(shown), `${p.name}: steps taken out at random are reported, exactly those (${out.length})`, `${out.join("\n")}\n---\n${r.out}`);
+  const shown = STEP_LEADS.filter(l => out.includes(l) && !hidden(l, out));
+  ok(JSON.stringify(reported(r.out)) === JSON.stringify(shown), `${p.name}: steps taken out at random are reported, exactly those (${out.length})`, `missing: ${shown.filter(l => !reported(r.out).includes(l)).join("; ") || "none"}\nextra: ${reported(r.out).filter(l => !shown.includes(l)).join("; ") || "none"}\n${out.join("\n")}\n---\n${r.out}`);
   // (#1091: the steps' writers on them, committed, as a sync finds a project: each step a writer says is done reads
   // done, no step reads undone that did not before, and no rule file's words changed)
   git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "steps taken out");
