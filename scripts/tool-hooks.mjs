@@ -2805,18 +2805,22 @@ export function allowedCallOf(text, at, root) {
 // classifier as before. The tool's deny and ask entries still win over it.
 const ALLOW = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "The core's commit hook: a host call of a kind the repository's settings allow, in its plain form (#2259; #2379, a trial)." } };
 function allowedKind(text, root) {
-  let entries;
-  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return false; }
-  const forms = bodiesOf(entries).map(entryMatch);
-  if (!forms.length || text.length > ALLOWED_BYTES) return false;
-  const st = scanned(text);
-  if (st.unsure !== null || st.cmds.length !== 1 || coprocOf(st)) return false;
-  const { lits, before } = stepLits(st.cmds[0]);
-  if (before || lits.some(l => l === null) || lits[0] !== "gh" || lits[1] !== "api" || !forms.some(f => f(lits.join(" ")))) return false;
-  const call = apiArgsOf(lits.slice(2));
-  const m = call.why || call.routes.length !== 1 ? null : /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]);
+  const lits = soleApiStep(text, root), call = lits && apiArgsOf(lits.slice(2));
+  if (!call || call.why || call.routes.length !== 1) return false;
+  const m = /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]);
   const method = call.method ?? (call.fields.length ? "POST" : "GET"), kind = m && API_KINDS.find(k => k.route.test(m[2]));
   return Boolean(kind && kind.method === method && ownersOn(root)?.has(m[1]));
+}
+// (the words of a command that is one `gh api` step alone, all literal and none before its program, which an entry of
+// `main`'s copy of the settings matches; else null)
+function soleApiStep(text, root) {
+  let entries;
+  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return null; }
+  const forms = bodiesOf(entries).map(entryMatch), st = text.length > ALLOWED_BYTES ? null : scanned(text);
+  if (!forms.length || !st || st.unsure !== null || st.cmds.length !== 1 || coprocOf(st)) return null;
+  const { lits, before } = stepLits(st.cmds[0]);
+  if (before || lits.some(l => l === null) || lits[0] !== "gh" || lits[1] !== "api") return null;
+  return forms.some(f => f(lits.join(" "))) ? lits : null;
 }
 // (a command the scan cannot read (a function's definition, an arithmetic command among them) or holding a coproc, whose
 // steps and redirections it does not give in full, where any part of its text between the shell's separators an entry
