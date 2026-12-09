@@ -957,27 +957,23 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const behind = from(dir, "git commit -qm l");
   git(dir, "update-index", "--force-remove", "lnk/s.txt"); fs.rmSync(path.join(dir, "lnk"));
   // (and one whose folder is swapped for that link by something running beside the hook, between its check and its
-  // read: the read stays in the folder checked)
+  // read: the read stays in the folder checked; on Windows, which moves no folder a process stands in, the swap is
+  // refused while the hook reads from inside it, and the folder stays)
   const swapping = read => {
     fs.mkdirSync(path.join(dir, "lnk")); fs.writeFileSync(path.join(dir, "lnk", "s.txt"), "x\n");
     const open = fs.openSync;
-    let swapped = false, got;
+    let swapped = false, held = false, got;
     fs.openSync = (file, ...rest) => {
-      if (!swapped && String(file).endsWith("s.txt")) { swapped = true; fs.renameSync(path.join(dir, "lnk"), path.join(dir, "lnk-was")); fs.symlinkSync(outside, path.join(dir, "lnk"), "dir"); }
+      if (!swapped && String(file).endsWith("s.txt")) {
+        swapped = true;
+        try { fs.renameSync(path.join(dir, "lnk"), path.join(dir, "lnk-was")); } catch (e) { if (process.platform !== "win32") throw e; held = true; }
+        if (!held) fs.symlinkSync(outside, path.join(dir, "lnk"), "dir");
+      }
       return open(file, ...rest);
     };
     try { got = read(); } finally { fs.openSync = open; }
-    // (the link taken out as a link; where the hook opened nothing, the folder is still there, and the assertion fails)
-    fs.rmSync(path.join(dir, "lnk"), { recursive: !swapped }); if (swapped) fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
+    fs.rmSync(path.join(dir, "lnk"), { recursive: !swapped || held }); if (swapped && !held) fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
     return [swapped, got];
-  };
-  // (whether a folder, entered, reads as the one looked at before, as the hook checks it: what the failure says of a read
-  // the hook gave up)
-  const sameEntered = at => {
-    const probe = path.join(at, "probe-dir"), back = process.cwd();
-    fs.mkdirSync(probe);
-    try { const was = fs.lstatSync(probe, { bigint: true }); process.chdir(probe); const now = fs.statSync(".", { bigint: true }); return now.dev === was.dev && now.ino === was.ino; }
-    finally { process.chdir(back); fs.rmSync(probe, { recursive: true }); }
   };
   git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
   const [swapped, raced] = swapping(() => workOf(dir));
@@ -999,7 +995,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   }
   ok(behind.status === 0 && !/holds a GitHub token/u.test(behind.stderr) && (climbs === null || climbs.status === 0 && !/holds a GitHub token/u.test(climbs.stderr)) && !leaked,
     "a file of the index behind a link to a folder outside the work tree, or one swapped for such a link as the hook reads, or on Windows one whose path climbs out of it, is read as gone, as git reads it: nothing outside is read",
-    `${behind.status} ${behind.stderr} / swapped ${swapped}, read ${raced === null ? "none" : raced === undefined ? "nothing" : raced.filter(e => e.bytes).map(e => e.file).join(",")} (a folder entered is ${sameEntered(dir) ? "" : "not "}the one checked) / untracked swapped ${looseSwapped}, read ${JSON.stringify(loose)} / ${climbs?.status} ${climbs?.stderr}`);
+    `${behind.status} ${behind.stderr} / swapped ${swapped}, read ${raced === null ? "none" : raced === undefined ? "nothing" : raced.filter(e => e.bytes).map(e => e.file).join(",")} / untracked swapped ${looseSwapped}, read ${JSON.stringify(loose)} / ${climbs?.status} ${climbs?.stderr}`);
   // (a diff of the working tree where the settings name a program for it: not read, asked once, naming the setting)
   git(dir, "config", "filter.x.clean", prog); fs.writeFileSync(path.join(dir, ".git", "info", "attributes"), "app.js filter=x\n");
   fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
