@@ -114,8 +114,8 @@ owner's word. It does not mean it schedules anything unasked, save its wakes bel
 sessions stood bound to the owner's computer. Held by nothing yet.
 
 **It keeps its cache warm while the owner is likely to return** (#1106). By default, after the owner's last message,
-the adviser has a scheduled message wake it every 55 minutes, never on the owner's computer, each setting the next and
-answering in one line; at a break's first wake and when the owner returns, it checks from its usage that the wake read
+the adviser has a scheduled message wake it every 55 minutes, never on the owner's computer, each setting the next,
+running `core/scripts/session-watch.mjs` (`tasks/ways.md`) and answering in one line, or bringing the owner each session it names as waiting; at a break's first wake and when the owner returns, it checks from its usage that the wake read
 its context from the cache. The one condition that changes it: it sets no wake where the owner says they are leaving
 for the night or longer, or is likely asleep, judged from when the owner went quiet on earlier nights, kept in its
 session alone; and it stops where a wake finds the cache lapsed, and about nine hours after the owner's last message.

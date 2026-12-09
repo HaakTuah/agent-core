@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { commitReader, listing, notFile, shownNotBlob, libraryHolds, LISTING_MAX } from "./agent-tools-listing.mjs";
 import { configured } from "./agent-tools-configured.mjs";
-import { commitProblems, SERVER_FILE } from "./agent-tools-links.mjs";
+import { commitProblems, libraryUnread, SERVER_FILE } from "./agent-tools-links.mjs";
 import { fold } from "./agent-tools-entries.mjs";
 import { ignoredAt, ignoredDone } from "./git-objects.mjs";
 import { ownText } from "./own-read.mjs";
@@ -52,6 +52,7 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   // (read at the commit, the working tree's at HEAD, the pull request's head: a file not committed, ignored or not, is
   // no file of the project's, and the base is read the same way)
   for (const [problem, text] of commitProblems(root, commitRev)) { project.problems.push(problem); project.texts.set(problem, text); project.baselined.add(problem); }
+  libraryUnread(root, commitRev).forEach(note => project.notRead.add(note));
   if (!rev && listing(root, "HEAD").failed) project.problems.push(ownMend`the commit HEAD cannot be listed by git (an error, or names past ${LISTING_MAX} bytes), so this check cannot read the tools' files there. Mend: run the check again; where it fails the same way, take out of this pull request what makes its tree too large to list`);
   return project;
 }
