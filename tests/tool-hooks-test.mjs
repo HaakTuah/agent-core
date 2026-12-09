@@ -902,13 +902,21 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // (and one that pushes in the same command, where a setting that runs nothing at a commit holds the diff back, is
   // refused every time, since what it commits would be sent unread)
   git(dir, "config", "alias.zz", "status");
-  const sent = [from(dir, "git commit -qam y && git push"), from(dir, "git commit -qam y && git push")];
+  const sent = [from(dir, "git commit -qam y && git push"), from(dir, "git commit -qam y && git push"), from(dir, "git commit -qam y && bash push.sh"), from(dir, "git commit -qam y && bash push.sh")];
+  // (and the commit alone, asked once where it runs nothing, refused every time where it runs a hook, which could push)
+  const lone = [from(dir, "git commit -qam z"), from(dir, "git commit -qam z")];
+  const posted = path.join(dir, ".git", "hooks", "post-commit");
+  fs.mkdirSync(path.dirname(posted), { recursive: true }); fs.writeFileSync(posted, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const hooked1 = [from(dir, "git commit -qam w"), from(dir, "git commit -qam w")];
+  fs.rmSync(posted);
   git(dir, "config", "--unset", "alias.zz"); fs.rmSync(path.join(dir, ".git", "info", "attributes")); git(dir, "checkout", "-q", "--", "app.js");
   ok(!fs.existsSync(ran) && signed.status === 0 && coded.status === 2 && /an encoding other than UTF-8/u.test(coded.stderr) && worded.status === 2 && /message holds/u.test(worded.stderr)
-    && held[0].status === 2 && /settings hold filter\.x\.clean/u.test(held[0].stderr) && held[1].status === 0
-    && sent.every(r => r.status === 2 && /^Not run: the command commits and pushes/u.test(r.stderr) && /settings hold alias\.zz/u.test(r.stderr)),
-    "the hook's own reads run no program the repository's settings name, and read a commit's text in the one encoding the hook reads; a diff they would run one for is not read, asked once, naming the setting, and refused where the command also pushes",
-    `${fs.existsSync(ran)} / ${[signed, coded, worded, ...held, ...sent].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);
+    && held.every(r => r.status === 2 && /settings hold filter\.x\.clean/u.test(r.stderr) && /the commit runs a filter/u.test(r.stderr))
+    && sent.every(r => r.status === 2 && /^Not run: the command commits and does more/u.test(r.stderr) && /settings hold alias\.zz/u.test(r.stderr))
+    && lone[0].status === 2 && /settings hold alias\.zz/u.test(lone[0].stderr) && lone[1].status === 0
+    && hooked1.every(r => r.status === 2 && /the commit runs a hook/u.test(r.stderr)),
+    "the hook's own reads run no program the repository's settings name, and read a commit's text in the one encoding the hook reads; a diff they would run one for is not read, naming the setting; a commit whose diff is unread is asked once only where it is the whole command and runs nothing, else refused every time",
+    `${fs.existsSync(ran)} / ${[signed, coded, worded, ...held, ...sent, ...lone, ...hooked1].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);
   // (a push from another repository's folder, or named so the hook cannot follow where it sends from, is refused; from a
   // folder of the project, or from another work tree of its repository, it goes through)
   const out = path.join(tmp, "reads-out");

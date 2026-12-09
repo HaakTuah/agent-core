@@ -3865,13 +3865,25 @@ function pushOf(root, command, at, made) {
   return `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`;
 }
 
-// A commit whose additions cannot be read: asked once where the commit is all the command does, since the next command
-// reads it as made, before any push; refused every time where the command also pushes, since what it commits would be
-// sent unread.
-function unreadDiff(root, input, command) {
-  const said = joined(command);
-  if (!pushesAll(partsRead(said, said !== command))) return unreadCommit(root, input, command, "diff");
-  say(2, `Not run: the command commits and pushes, and the core's commit hook could not read what the commit adds (${diffFailed(root)}), so it would be sent unread (floor rules 1 and 11). Commit in a command of its own, then push in the next, once the hook has read what it made.`);
+// A commit whose additions cannot be read: asked once where the commit is all the command does and it runs nothing as
+// the repository is set up (commitRuns: a hook, a filter, an editor...), since the next command reads it as made, before
+// anything could send it; refused every time otherwise, since whatever else runs could send it unread, a push the
+// command's text does not show among them.
+function unreadDiff(root, input, command, made) {
+  const said = joined(command), alone = !moreThanCommit(command) && !pushesAll(partsRead(said, said !== command));
+  const runs = alone ? madeRunsAll(root, made, command) : [];
+  if (alone && !runs.length) return unreadCommit(root, input, command, "diff");
+  const failed = `the core's commit hook could not read what the commit adds (${diffFailed(root)})`;
+  say(2, alone
+    ? `Not run: ${failed}, and the commit runs ${runs.join(", ")}, as the repository is set up, which could send it unread (floor rules 1 and 11). Take the setting that holds the diff back out of the repository's own configuration (\`git config --unset\`), or set it in your own (\`--global\`) where it is yours, so the hook reads the diff.`
+    : `Not run: the command commits and does more, and ${failed}, so what it does besides could send the commit unread (floor rules 1 and 11). Commit in a command of its own, with nothing else in it, then go on in the next, once the hook has read what it made.`);
+}
+// (what a commit runs as the repository stands, whether or not the command pushes, as runsBefore reads it for one that
+// does; something where the repository's folders cannot be read)
+function madeRunsAll(root, made, command) {
+  const [top, common] = revParse(root, ["--show-toplevel", "--git-common-dir"]);
+  if (!common) return ["what the hook could not read"];
+  return commitRuns(root, made, hooksOf(root, common), madeRuns(made, stepsIn(command).runs), setOf(root), [top, common]);
 }
 
 function commitChecks(input) {
@@ -3895,7 +3907,7 @@ function commitChecks(input) {
   const runs = laterOf(root, made, command, input);
   if (runs) return say(2, runs);
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
-  if (lines === null) return unreadDiff(root, input, command);
+  if (lines === null) return unreadDiff(root, input, command, made);
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
   const faults = faultsOf(root, command, lines, terms ?? []);
   if (!faults.length) return terms === null ? unreadCommit(root, input, command, "terms") : undefined;
