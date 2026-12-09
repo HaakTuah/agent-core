@@ -973,13 +973,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     };
     try { got = read(); } finally { fs.openSync = open; }
     fs.rmSync(path.join(dir, "lnk"), { recursive: !swapped || held }); if (swapped && !held) fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
-    return [swapped, got];
+    return [swapped, got, held];
   };
   git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
-  const [swapped, raced] = swapping(() => workOf(dir));
+  const [swapped, raced, rawHeld] = swapping(() => workOf(dir));
   git(dir, "update-index", "--force-remove", "lnk/s.txt");
   // (and so is a file git does not track yet, read the same way)
-  const [looseSwapped, loose] = swapping(() => untrackedLines(dir));
+  const [looseSwapped, loose, looseHeld] = swapping(() => untrackedLines(dir));
+  if (rawHeld || looseHeld) console.log("not run: a folder swapped for a link as the hook reads: Windows moves no folder a process stands in");
   const leaked = !swapped || (raced ?? []).some(e => e.bytes?.includes(key)) || !looseSwapped || (loose ?? []).some(l => l.text.includes(key));
   // (and on Windows, one whose path climbs out by a backslash, which git takes where its setting is off for the call)
   // (or by a part ending in a space or a dot, which Windows trims; a form the git at hand will not index at all cannot be
@@ -988,11 +989,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   if (process.platform === "win32") {
     const steps = path.relative(dir, path.join(outside, "s.txt")).split(path.sep);
     for (const up of [steps.join("\\"), steps.map(p => p === ".." ? ".. " : p).join("/")]) {
-      try { git(dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${empty},${up}`); } catch { continue; }
+      try { git(dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${empty},${up}`); } catch (e) { if (/invalid path/iu.test(String(e.stderr))) continue; throw e; }
       const r = from(dir, "git commit -qm l");
       if (!(r.status === 0 && !/holds a GitHub token/u.test(r.stderr)) || climbs === null) climbs = r;
       git(dir, "-c", "core.protectNTFS=false", "update-index", "--force-remove", up);
     }
+    if (climbs === null) console.log("not run: a path that climbs out of the work tree: the git at hand indexes none of its forms");
   }
   ok(behind.status === 0 && !/holds a GitHub token/u.test(behind.stderr) && (climbs === null || climbs.status === 0 && !/holds a GitHub token/u.test(climbs.stderr)) && !leaked,
     "a file of the index behind a link to a folder outside the work tree, or one swapped for such a link as the hook reads, or on Windows one whose path climbs out of it, is read as gone, as git reads it: nothing outside is read",
