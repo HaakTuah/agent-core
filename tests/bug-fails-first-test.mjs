@@ -6,7 +6,8 @@
 // alone (#2265, point 5) asks nothing; the copy's links taken away though it was
 // never finished; and its --bugs step through a stand-in gh, writing the bugs to its output, and with them a feature's
 // issue whose "Done when" names a test written first as its proof (tasks/done-when.md; #1109), and a bug left unasked
-// where the change is of test files alone and its description holds the line "No test:" (#2205). Node's own modules and
+// where the change is of test files alone, with at most the baseline entries their `not run:` lines need (#2403), and its
+// description holds the line "No test:" (#2205). Node's own modules and
 // git.
 //
 //   node tests/bug-fails-first-test.mjs
@@ -194,6 +195,24 @@ ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: t
     merged("tests-and-a-doc", () => { put("test/old.test.mjs", test("sum([]) !== 0 && sum([]) !== -0")); put("README.md", "# Sum\n"); });
     const doc = bugsRun(`Fixes #7\n\n${run}`);
     ok(doc.written === "bugs=#7\n" && !/changes nothing but/u.test(doc.out), "tests changed beside a file that is no test, with the line \"No test:\", still ask the bug", JSON.stringify(doc));
+    // (#2403: beside the tests, the shape check's baseline may add only the entries a changed test's `not run:` line
+    // needs; an entry of another kind or another file, one changed or taken out, or code beside it, asks the bug)
+    const BASELINE = "checks/shape-baseline.json", SKIP = "not run: test/old.test.mjs -> not run:";
+    const baseline = { reads: ["skips"], grown: { [SKIP]: "old" }, listed: { [SKIP]: true, "function: src/sum.mjs#sum": { lines: 1 } } };
+    const withEntries = (grown, listed, from = baseline) => JSON.stringify({ ...from, grown: { ...from.grown, ...grown }, listed: { ...from.listed, ...listed } }, null, 2);
+    git("checkout", "-q", "main"); put(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`); git("add", "-A"); git("commit", "-q", "-m", "a baseline");
+    const NEW = "not run: test/more.test.mjs -> not run:", more = () => put("test/more.test.mjs", test("false"));
+    const asked = (branch, change, what) => { merged(branch, change); const got = bugsRun(`Fixes #7\n\n${run}`); ok(got.written === "bugs=#7\n" && !/changes nothing but/u.test(got.out), what, JSON.stringify(got)); };
+    merged("tests-and-their-skip", () => { more(); put(BASELINE, withEntries({ [NEW]: "Windows holds no such name." }, { [NEW]: true })); });
+    const skip = bugsRun(`Fixes #7\n\n${run}`);
+    ok(skip.written === "bugs=\n" && /changes nothing but its test files \(1\)/u.test(skip.out), "tests beside the baseline entries their own `not run:` line needs, with the line \"No test:\", leave the bug unasked", JSON.stringify(skip));
+    asked("tests-and-another-entry", () => { more(); put(BASELINE, withEntries({}, { [NEW]: true, "function: src/sum.mjs#other": { lines: 9 } })); }, "a baseline entry of another kind beside them still asks the bug");
+    asked("tests-and-an-unchanged-file's-skip", () => { more(); put(BASELINE, withEntries({}, { "not run: test/third.test.mjs -> not run:": true })); }, "a `not run:` entry naming a test file the change leaves as it was still asks the bug");
+    asked("tests-and-an-entry-changed", () => { more(); put(BASELINE, withEntries({ [NEW]: "a reason" }, { [NEW]: true, "function: src/sum.mjs#sum": { lines: 40 } })); }, "an entry the baseline held, changed beside the test's own, still asks the bug");
+    asked("tests-and-an-entry-gone", () => { more(); const { [SKIP]: _gone, ...kept } = baseline.listed; put(BASELINE, withEntries({}, { [NEW]: true }, { ...baseline, listed: kept })); }, "an entry the baseline held, taken out beside the test's own, still asks the bug");
+    asked("tests-and-a-reads-change", () => { more(); put(BASELINE, withEntries({}, { [NEW]: true }, { ...baseline, reads: [] })); }, "a baseline whose readers changed beside the test's own entry still asks the bug");
+    asked("tests-skip-and-code", () => { more(); put(BASELINE, withEntries({}, { [NEW]: true })); put("src/sum.mjs", "export const sum = () => 0;\n"); }, "tests, their `not run:` entry and code still ask the bug");
+    asked("tests-and-a-bad-baseline", () => { more(); put(BASELINE, "{ not json"); }, "a baseline that is no JSON beside the tests still asks the bug");
   }
   const noRepo = bugsRun("Fixes #7", { GITHUB_REPOSITORY: "../x" });
   ok(noRepo.status === 0 && noRepo.written === "bugs=\n" && /names no repository/u.test(noRepo.out), "a GITHUB_REPOSITORY that names no repository reads no issue and asks nothing", JSON.stringify(noRepo));
