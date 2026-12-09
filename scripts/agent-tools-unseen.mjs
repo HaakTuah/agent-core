@@ -1,0 +1,77 @@
+// What an agent tool may read that the commit's own files do not show, for the agent-tools check, beside the links where
+// a tool reads its files and the submodules (agent-tools-links.mjs) (#2348):
+// - a link in any other folder that leads where the commit holds nothing of the project's own: out of the checkout, to a
+//   whole path, past another link, into a submodule, or to what an install or a build fills (node_modules, say), since
+//   a tool reads its files in each folder from the one it works in up to the root, and through such a link it works
+//   among files this check never reads. One that leads to a file or folder the commit holds is read where that stands.
+// - an attribute .gitattributes gives a file that makes what a checkout writes differ from what git holds (a filter, Git
+//   LFS's among them, or a working-tree encoding), on every file this check read (readProject() keeps each), so nothing
+//   it reads differs from what a tool reads, wherever the file stands, and on each file a tool reads besides.
+// Each fails where the pull request adds or changes it and is noted where the base held it the same way, as the links'
+// problems are (agent-tools-project.mjs).
+import path from "node:path";
+import { textAt } from "./git-objects.mjs";
+import { gitExec } from "./git-entry.mjs";
+import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
+import { whereToolsRead } from "./agent-tools-links.mjs";
+import { show, fold } from "./agent-tools-entries.mjs";
+import { own } from "./own-mend.mjs";
+
+// The way the text `text` of the link `at` names from the checkout's root, read as a string and nothing followed: as
+// Linux reads it, a backslash part of a name, and with `win`, as Windows does, either slash a separator; as { to, via },
+// `to` the path it ends at ("." the checkout's root) and `via` each path a ".." steps back out of on the way, which Linux
+// reads as what stands there, a link among them; null where it leaves the checkout or is a whole path.
+export function namedWay(at, text, win = false) {
+  if (text === null || path.posix.isAbsolute(text) || path.win32.isAbsolute(text) || /^[A-Za-z]:/u.test(text)) return null;
+  const here = path.posix.dirname(at).split("/").filter(n => n && n !== "."), via = [];
+  for (const n of (win ? text.replace(/\\/gu, "/") : text).split("/")) {
+    if (n === "" || n === ".") continue;
+    if (n !== "..") { here.push(n); continue; }
+    if (!here.length) return null;
+    via.push(here.join("/"));
+    here.pop();
+  }
+  return { to: here.join("/") || ".", via };
+}
+// Whether the way `way` ends at what the listing `l` holds of the project's own, read plainly: each folder a ".." steps
+// out of and each folder on the way to where it ends a plain folder of the commit's, and where it ends the root, a folder,
+// a file or a link (read where it stands), never a submodule or nothing.
+const heldWay = (l, way) => {
+  if (!way) return false;
+  if (way.to === ".") return true;
+  const steps = way.to.split("/").slice(0, -1).map((_, i, s) => s.slice(0, i + 1).join("/"));
+  return [...way.via, ...steps].every(p => l.dirs.has(p)) && (l.dirs.has(way.to) || (l.ids.has(way.to) && !l.gitlinks.has(way.to)));
+};
+// Each link of the commit `rev` that stands where no tool reads its files (those are linkProblems()'s) and leads, as
+// Linux or Windows reads its text, where the commit holds nothing of the project's own, as [its problem, the link and
+// its target].
+export function linksOut(root, rev) {
+  const l = listing(root, rev);
+  return l.links.filter(at => !whereToolsRead(at)).filter(at => {
+    const text = textAt(root, rev, at) ?? null;
+    return ![false, true].every(win => heldWay(l, namedWay(at, text, win)));
+  }).map(at => [own`${show(at)} is a link that leads where this commit holds no file or folder of the project's own (out of the checkout, a whole path, past another link, into a submodule, or to what an install or a build fills, as node_modules), so an agent tool that works through it reads files this check never reads. Mend: point it at a file or folder the project commits, with no link or submodule on the way, or replace it with what it leads to, committed in the project, in this pull request`, `${at}\0${l.ids.get(at)}`]);
+}
+// The names of the files an agent tool takes its instructions from in any folder, folded, beside those whereToolsRead()
+// names: the entry files.
+const ENTRY_NAMES = new Set(["agents.md", "claude.md", "gemini.md"]);
+const toolReads = at => whereToolsRead(at) || ENTRY_NAMES.has(fold(path.posix.basename(at)));
+// The attributes that make what a checkout writes differ from what git holds, beyond line ends.
+const CHANGERS = ["filter", "working-tree-encoding"];
+// Each file of the commit `rev` that this check read (`readFrom`) or a tool reads to which its .gitattributes give such
+// an attribute, as [its problem, the file, its object and the attribute], read by git's own reader from the commit's
+// attributes; one problem where git cannot read them.
+export function attributesChanging(root, rev, readFrom = new Set()) {
+  const l = listing(root, rev), files = [...l.blobs].filter(at => readFrom.has(at) || toolReads(at)).sort();
+  if (!files.length) return [];
+  let out;
+  try { out = gitExec(["--no-replace-objects", "check-attr", `--source=${rev}`, "-z", "--stdin", ...CHANGERS], { cwd: root, encoding: "utf8", input: `${files.join("\0")}\0`, stdio: ["pipe", "pipe", "ignore"], maxBuffer: LISTING_MAX }); } catch {
+    return [[own`git could not read the attributes this commit's .gitattributes give the files an agent tool or this check reads, so whether a checkout writes them as git holds them is not known. Mend: run the check again with git 2.40 or later; where it fails the same way, mend what git says of .gitattributes, in this pull request`, `attributes\0${rev}`]];
+  }
+  const parts = out.split("\0"), found = [];
+  for (let i = 0; i + 2 < parts.length; i += 3) {
+    const [at, name, value] = parts.slice(i, i + 3);
+    if (value !== "unspecified" && value !== "unset") found.push([own`${show(at)}, which an agent tool or this check reads, has the attribute ${name} (${value}) from .gitattributes, so what a checkout writes there may differ from what git holds, which is all this check reads. Mend: take that attribute off the file, in this pull request`, `${at}\0${l.ids.get(at)}\0${name}\0${value}`]);
+  }
+  return found;
+}
