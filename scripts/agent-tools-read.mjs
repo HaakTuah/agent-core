@@ -145,12 +145,13 @@ export const NO_KIT = "(no form of the starter kit's)", NO_KIT_WHY = "is of a ki
 export const NO_COMMAND = "(no command: a hook of another type)", NO_COMMAND_WHY = "is of a type that runs no command the check can read";
 const NO_KIT_HOW = "take it out of the project's files, the owner setting it in the tool's own configuration on the machine where it is wanted; or move what it runs into a hook of .claude/settings.json in the starter kit's form";
 // A marketplace that runs a command by itself, to print the headers it is fetched with, or as a plug-in's source: read
-// whole, as a setting no starter kit writes, so one the pull request adds or changes is new.
-export function readMarkets(state, file, settings) {
+// whole, as a setting no starter kit writes, so one the pull request adds or changes is new; with `tool`, another tool's
+// (Copilot's).
+export function readMarkets(state, file, settings, tool = "") {
   const declared = settings?.extraKnownMarketplaces;
   if (!declared || typeof declared !== "object" || Array.isArray(declared)) return;
   const runs = v => Array.isArray(v) ? v.some(runs) : v && typeof v === "object" && Object.entries(v).some(([k, w]) => fold(k) === "headershelper" || (k === "source" && w === "command") || runs(w));
-  for (const [name, m] of Object.entries(declared)) if (runs(m)) addHook(state, file, { tool: "", event: `extraKnownMarketplaces.${name}`, matcher: "", hook: m, runs: true, text: "a command it runs", commands: [NO_KIT], setting: true });
+  for (const [name, m] of Object.entries(declared)) if (runs(m)) addHook(state, file, { tool, event: `extraKnownMarketplaces.${name}`, matcher: "", hook: m, runs: true, text: "a command it runs", commands: [NO_KIT], setting: true });
 }
 // What a skill's, a subagent's or a command's frontmatter may have Claude Code run: its hooks, and a subagent's tool
 // servers. The frontmatter is split from the file as Claude Code splits it, and held whole, as a setting no starter kit
