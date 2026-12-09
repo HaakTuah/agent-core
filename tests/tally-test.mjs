@@ -36,6 +36,12 @@ ok(said.err.join("\n") === "FAIL it fails\n     (the detail could not be read: n
 
 said = caught(t => t.ok(false, "it fails", () => "x".repeat(900)));
 ok(said.err.join("\n") === `FAIL it fails\n     ${"x".repeat(800)}`, "a detail is cut at 800 characters", JSON.stringify(said).slice(0, 200));
+{
+  const was = console.error, err = [];
+  console.error = (...a) => err.push(a.join(" "));
+  try { tally({ cut: 1200 }).ok(false, "it fails", () => "x".repeat(1300)); } finally { console.error = was; }
+  ok(err.join("\n") === `FAIL it fails\n     ${"x".repeat(1200)}`, "a tally given a cut cuts its details there", err.join("\n").slice(0, 200));
+}
 
 let code;
 said = caught(t => { t.ok(true, "one"); t.ok(false, "two"); t.ok(false, "three", () => "why"); t.done("the tally"); code = process.exitCode; });
