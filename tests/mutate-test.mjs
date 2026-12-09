@@ -164,8 +164,10 @@ try {
 {
   const scratchCore = path.join(path.dirname(SCRIPT), "scratch-core.mjs");
   const code = `import { scratchDir } from ${JSON.stringify(pathToFileURL(scratchCore).href)}; console.log(scratchDir("stopped-test-")); if (process.argv[1] === "wait") setInterval(() => {}, 1000);`;
-  const start = mode => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["--input-type=module", "-e", code, mode], { stdio: ["ignore", "pipe", "inherit"] });
+  // (each child's own runner, never this run's: a GitHub-hosted runner's would keep the folder of one that ends)
+  const start = (mode, runner = "") => new Promise((resolve, reject) => {
+    const env = { ...process.env, RUNNER_ENVIRONMENT: runner };
+    const child = spawn(process.execPath, ["--input-type=module", "-e", code, mode], { stdio: ["ignore", "pipe", "inherit"], env });
     let out = "";
     child.stdout.on("data", d => { out += d; if (out.includes("\n")) resolve({ child, dir: out.trim() }); });
     child.on("error", reject);
@@ -185,9 +187,16 @@ try {
   fs.writeFileSync(path.join(foreign, OWNER), `${os.hostname()}-elsewhere:999999999`);
   await ended((await start("end")).child);
   ok(fs.existsSync(foreign), "the scratch folder of a process on another machine is left where it is", foreign);
+  // (a machine GitHub hosts is thrown away at its job's end: removing the folder there only spent the job's time, over
+  // two minutes of a Windows job of the staged cases, #2392; one left there is taken away by the next test that starts)
+  const hosted = await start("end", "github-hosted");
+  await ended(hosted.child);
+  ok(fs.existsSync(hosted.dir), "a test that ends on a runner GitHub hosts leaves its scratch folder, which the machine takes with it", hosted.dir);
+  await ended((await start("end", "self-hosted")).child);
+  ok(!fs.existsSync(hosted.dir), "the next test to start takes it away, on a runner of one's own too", hosted.dir);
   running.child.kill("SIGKILL");
   await ended(running.child);
-  for (const dir of [running.dir, stopped.dir, foreign]) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of [running.dir, stopped.dir, foreign, hosted.dir]) fs.rmSync(dir, { recursive: true, force: true });
 }
 
 // ---- no test makes its own folder under the temporary one (#965) ----

@@ -8,14 +8,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../core-address.mjs";
 import { parseBounded } from "../guards.mjs";
-import { scratch } from "../scratch-core.mjs";
+import { scratch, tally } from "../scratch-core.mjs";
 import { caseOf, setCase } from "../staged.mjs";
 import { LABELS, OWNER, REPO, keepKits, kitIntact, put } from "./scratch.mjs";
 import { readOwn } from "../own-read.mjs";
 import { own } from "../own-mend.mjs";
 
-let failed = 0, count = 0;
-export const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
+// (a detail given as a function, a case read again, is read only for a failure: #2392)
+const { ok, done } = tally({ cut: 1200 });
+export { ok };
 export const s = scratch("staged-test-");
 // (the starter kit runs once for each commit and options, its output copied into each later case: #715)
 keepKits(path.join(s.tmp, "kits"));
@@ -91,6 +92,6 @@ export const finish = () => {
   const changedKit = kitIntact();
   ok(changedKit.length === 0, "no case wrote in place into a file of the kept starter kits, which the cases after the first share as hard links", own`${changedKit.slice(0, 8).join("; ")}. Mend: make the writer replace the file (remove it, then write it) instead of writing into it, as git does`);
 
-  console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
-  process.exit(failed ? 1 : 0);
+  done("the staged cases");
+  process.exit(process.exitCode);
 };
