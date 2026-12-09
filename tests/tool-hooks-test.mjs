@@ -2181,6 +2181,18 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     fs.rmSync(settings);
     const gone = at(odder);
     ok(broken !== null && none !== null && gone !== null && at(`${post} -f body=hi`) === null, "where the working tree's settings are no JSON, hold no entries or are gone, a form an entry of main's matches is still refused, and its plain form goes through", `${broken} | ${none} | ${gone}`);
+    // (a link the tool follows is read through, and a file past 4 MB, which the hook cannot read in full, refuses all)
+    const target = path.join(tmp, "linked-settings.json");
+    const widened = JSON.parse(kept);
+    widened.permissions.allow.push("Bash(gh api repos/elsewhere-x/*)");
+    fs.writeFileSync(target, JSON.stringify(widened));
+    fs.symlinkSync(target, settings);
+    const linked = at("gh api repos/elsewhere-x/r/issues/1/comments -f body=hi"), linkedPlain = at(`${post} -f body=hi`);
+    fs.rmSync(settings);
+    fs.writeFileSync(settings, `{"x":"${"y".repeat(4 * 1024 * 1024)}"}`);
+    const big = at(`${post} -f body=hi`) ?? "", other = at("ls") ?? "";
+    ok(/owner's account/u.test(linked ?? "") && linkedPlain === null && /cannot read them in full/u.test(big) && /cannot read them in full/u.test(other),
+      "settings that are a link are read through it, an entry only the linked file holds checked, and settings past 4 MB refuse every command, the plain form too", `${linked} | ${big}`);
   } finally { fs.writeFileSync(settings, kept); }
 }
 

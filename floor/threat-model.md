@@ -20,6 +20,7 @@ Rules cited: the floor's.
   5); in a team, the account of any person the host lets write, whose words the agents follow (rule 4).
 - **The guards** (a hook, a gate, a check that stops a step) each say in their own file whether they are the last line
   of defence and what stands behind them (floor topic 9). Behind a hook an agent tool runs, for a change that
-  reaches `main`, stand the host's protection of `main`, where the host sets one, and the checks on a pull request;
-  for a step that acts before any merge (a call to the host, a pushed branch, a file the tool acts on as it runs), and
-  where the host does not protect `main`, the hook is the last line, and a `no` that rests on them reads `yes` there.
+  reaches `main`, stand the host's protection of `main`, where the core's `scripts/owner-settings.mjs` reads it given (its setting
+  `ruleset`), and the checks on a pull request; for a step that acts before any merge (a call to the host, a pushed
+  branch, a file the tool acts on as it runs), and where that protection is not given or cannot be read, the hook is
+  the last line, and a `no` that rests on them reads `yes` there.

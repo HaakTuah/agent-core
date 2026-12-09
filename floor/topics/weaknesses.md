@@ -1,7 +1,8 @@
 # The floor, by topic: alerts and weaknesses
 
-Read before a task takes up a security alert or a weakness, and by a security review: the kinds `alert` and
-`security-review`.
+Read before a task takes up a security alert or a weakness or adds or changes a guard, and by a security review: the
+kinds `alert` and `security-review`; the paths `.claude/`, `.codex/`, `.kiro/hooks/`, `scripts/tool-hooks.mjs`,
+`scripts/helper-call.mjs`, `scripts/merge-report.mjs` and `scripts/work-saved.sh`.
 
 **9. Security alerts and reported weaknesses.**
 - **Sessions read the Dependabot alerts; the rest of the Security tab stays the owner's** (#1142).
@@ -58,18 +59,19 @@ Read before a task takes up a security alert or a weakness, and by a security re
     called the root fix, before the structural fix was filed (#1825). Held by nothing yet.
 - **A guard says whether it is the last line of defence** (#2251).
   - By default a new way in that a review finds blocks the merge (rule 8). Each guard (a hook, a gate, a check that
-    stops a step) says in its own file's opening comment, on a line `Last line:`, `yes` or `no, behind it:` and the
+    stops a step) says in its own file's opening comment (one whose file holds no comment, such as a settings entry, in the
+    project's `SECURITY.md`, under rule 9), on a line `Last line:`, `yes` or `no, behind it:` and the
     stronger thing that stops the same harm there (a setting of the host's, a check a branch cannot change, a
     review), and on a line `Done:` what it must stop, and nothing more.
   - The one condition that changes it: a way around a guard whose line says `no`; then the review that finds it marks
     it not blocking and reports it as a follow-up of the pull request, as "Reporting a weakness" says, never in an
-    issue; it holds no merge in any round, and counts as no fix of a kind under "A weakness fixed twice is fixed at
-    its root".
+    issue; it holds no merge in any round, and a fix of it counts toward no kind's fixes under "A weakness fixed twice
+    is fixed at its root".
   - The trigger is a pull request that adds or changes a guard, or a review that finds a way around one: that pull
     request writes the guard's two lines where they are missing, and its security reviewer says whether what the line
     names stands behind it and stops the same harm, a finding that blocks where it does not.
   - Not meant: that a way around a guard whose line says `yes`, or that has no line, holds no merge, one past what
-    its `Done:` names included; that a `no` stands where what it names does not; that a guard's
+    its `Done:` names included; that a `no` stands where what it names does not stand or cannot be read to; that a guard's
     lines narrow what a floor rule asks; or that the details of a way around go anywhere but where "Reporting a
     weakness" says.
   - Reason: of the core's merges from 30 November to 7 December 2026, the 14% labelled `hardening` took 26% of the

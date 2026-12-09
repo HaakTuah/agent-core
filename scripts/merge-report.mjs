@@ -36,7 +36,8 @@
 // auto-merge on until a merge of that pull request, or a command so made again, ends it; a call that turns auto-merge
 // off does not, since roles/shared/work-flow.md, point 1, has every push after auto-merge turn it off first.
 // Its second guard, "Cleared reviews end the edits". Last line: yes. Done: a command that commits, pushes or turns
-// auto-merge off, or is too long to read, made while the session's pull request stands cleared, refused once.
+// auto-merge off, or is too long to read, made by the session, never a helper, while its pull request stands cleared,
+// refused once.
 //
 //   node core/scripts/merge-report.mjs --command [commit]   prints the hook's command as .claude/settings.json holds it (JSON)
 //   echo '{"transcript_path":"<the record>","stop_hook_active":false}' | node core/scripts/merge-report.mjs
