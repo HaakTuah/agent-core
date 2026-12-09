@@ -101,7 +101,7 @@ saved data; a weakened check).
   - rule 10's licence exception;
   - the approvals rule 12 names.
 - In a team, only an owner with the host's higher right gives the first three.
-- A release of the core is the core's owner's own choice, which no task waits on.
+- A release of the core is cut on the criteria its owner set, by no session's choice, and no task waits on it.
 - Everything else is done on the best reading, said in the PR, and stays correctable.
 - A failing check that guards against harm (agents' isolation, `main`, keys, spending) stops its step, and the owner is
   told.
