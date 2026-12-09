@@ -383,10 +383,27 @@ function disguiseOf(words) {
   for (let i = 0, setter = false; i < words.length; i++) {
     const head = words[heads[i]] ?? "";
     setter = heads[i] === i ? SETTERS.has(nameOf(head)) || valueOfWrap(words, heads, i) : heads[i] >= 0 && (setter || envAt(words[i], head));
+    if (envOddAt(words, heads, i) || (heads[i] !== i && namedByShell(words, i, nameOf(head)))) return UNDER;
     if (heads[i] === i ? NAMERS.has(nameOf(head)) : setUpAt(words, i, heads[i] < 0 || setter, head, heads)) return UNDER;
   }
   return null;
 }
+// (env's options the hook knows: those that clear, print or end the options, and those that take a name or a folder,
+// joined or as the next word; any other, such as one whose value env splits into a command, hides what env runs)
+const ENV_KNOWN = /^(?:-[iv0]*(?:[uC].*)?|--(?:ignore-environment|null|debug)?|--(?:unset|chdir)(?:=.*)?)$/su;
+// (whether a word is an option of an env that runs what follows it, among env's options and their values, that the
+// hook does not know: wherever that env stands, as `envAt` reads it)
+const envOddAt = (words, heads, i) => {
+  if (!/^-/u.test(words[i]) || ENV_KNOWN.test(words[i])) return false;
+  for (let j = i - 1; j >= 0; j--) {
+    if (nameOf(words[j]) === "env") return heads[j] < 0 || heads[j] === j || envAt(words[j], words[heads[j]] ?? "");
+    if (!/^-/u.test(words[j]) && !wrapValued(words, j - 1)) return false;
+  }
+  return false;
+};
+// (whether a setter's word sets a name the shell builds (`export $G=…`, `declare -x ${G}=…`, `export $G`), or a reader
+// reads into one (`printf -v "$G"`, `read $G`): what it sets cannot be read, so it counts as set up)
+const namedByShell = (words, i, name) => (SETTERS.has(name) && /[$`]/u.test(words[i].split("=")[0])) || (READERS.has(name) && /[$`]/u.test(intoAt(words, i, name)));
 // (whether a command's word may be the value of a wrapper's option before it (`env -u X`, `sudo -u me`): what stands
 // past it is read as set by the wrapper, as past a setter)
 const valueOfWrap = (words, heads, i) => heads.wrapped.has(i) && wrapValued(words, i - 1);

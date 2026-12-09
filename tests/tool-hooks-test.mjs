@@ -915,7 +915,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
       `git -c attr.tree=${wideAt} commit -qam v && git push`, "git -c core.attributesFile=attrs commit -qam v && git push",
       "git --config-env=core.attributesFile=A commit -qam v && git push", "git -c include.path=more commit -qam v && git push",
       `GIT_ATTR_SOURCE=${wideAt} git commit -qam v`, `env GIT_ATTR_SOURCE=${wideAt} git commit -qam v`, `env -u X GIT_ATTR_SOURCE=${wideAt} git commit -qam v`,
-      "env -u X GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.attributesFile GIT_CONFIG_VALUE_0=attrs git commit -qam v", `export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
+      "env -u X GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.attributesFile GIT_CONFIG_VALUE_0=attrs git commit -qam v",
+      `env -S 'GIT_ATTR_SOURCE=${wideAt} git commit -qam v'`, `G=GIT_ATTR_SOURCE; export $G=${wideAt}; git commit -qam v`,
+      `G=GIT_ATTR_SOURCE; declare -x \${G}=${wideAt}; git commit -qam v`, `G=GIT_ATTR_SOURCE; printf -v "$G" %s ${wideAt}; git commit -qam v`, `export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
       .map(c => [c, from(dir, c)]).filter(([c, r]) => !(r.status === 2 && (/^Not run: the command commits and does more/u.test(r.stderr)
         || (/include\.path|GIT_ATTR|GIT_CONFIG/u.test(c) && /^Not committed: the command names a command run under another's name, or a program git loads/u.test(r.stderr)))));
     const alone = from(dir, `git --attr-source=${wideAt} commit -qam v`);
