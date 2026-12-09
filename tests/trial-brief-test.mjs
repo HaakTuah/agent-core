@@ -70,7 +70,7 @@ ok(/`--own-repository` says the clone is of the owner's own project, so that its
 
 // the record
 const nine = step(9);
-ok(/^9\. \*\*The clean-up\.\*\* Once the record's pull request merges/.test(nine) && nine.includes("`rm -rf <scratch>`") && /each machine that held one/.test(nine) && /fresh scratch folder, the old one removed as step 9 says/.test(six) && text.indexOf("9. **The clean-up") > text.indexOf("8. **The record"), "the brief ends by removing the scratch folder, so the hook stops reading its clones, and a trial moved forward removes the old one", nine);
+ok(/^9\. \*\*The clean-up\.\*\* Once the record's pull request merges/.test(nine) && nine.includes("`rm -rf <scratch>`") && /each machine that held one/.test(nine) && six.includes("fresh scratch folder, the old one removed at once (`rm -rf <scratch>`, as step 9 does)") && text.indexOf("9. **The clean-up") > text.indexOf("8. **The record"), "the brief ends by removing the scratch folder, so the hook stops reading its clones, and a trial moved forward removes the old one", nine);
 const eight = step(8);
 ok(/changes `reports\/release-trial\.json` alone/.test(eight) && /--sync <scratch>\/<name>-sync\.txt --draft <scratch>\/<name>-draft\.txt/.test(eight) && /naming no project/.test(eight) && new RegExp(`release\\.mjs --trial ${SHA}\` alone`).test(eight), "the record is written by release.mjs --trial with each project's four files, in a pull request of its own that names no project");
 
