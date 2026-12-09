@@ -155,6 +155,7 @@
     "tests/offline-test.mjs": "second",
     "tests/release-install-test.mjs": "second",
     "tests/core-moved-test.mjs": "second",
+    "tests/tool-hooks-test.mjs": "second",
     "tests/checks-test.mjs": "rest",
     "tests/checks-signatures-test.mjs": "rest",
     "tests/checks-nuget-test.mjs": "rest",
