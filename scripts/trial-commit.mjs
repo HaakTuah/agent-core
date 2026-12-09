@@ -1,6 +1,6 @@
 // The commit of a release's trial in a project's scratch clone (#2368; trial-brief.mjs, steps 4 and 7): every change in
 // the one folder named, the top of a work tree, committed with the message given, then read as the core's commit hook
-// reads a commit made (tool-hooks.mjs, madeFaults), each commit there that no remote's branch holds read for a secret and
+// reads a commit made (tool-hooks.mjs, madeFaults), each commit there that no ref its remote origin names holds read for a secret and
 // for the owner's personal terms. One that holds either, or cannot be read, fails it: its own commit undone, the work
 // left staged, each file and line named, never what it found. The hook refuses a commit outside the session's own
 // repository, since it reads only that one; this script is the trial's one way to commit in its clone, reading the very
@@ -19,7 +19,8 @@ import { copiesOf, madeFaults, mainFile, readTerms } from "./tool-hooks.mjs";
 // GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and the rest, left out of this process, so the hook's reading takes them neither)
 const KEPT = /^GIT_(?:CONFIG_GLOBAL|CONFIG_NOSYSTEM|CONFIG_SYSTEM|(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE))$/u;
 const SAFE = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false"];
-const git = (dir, ...args) => spawnSync("git", [...SAFE, ...args], { cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } });
+const gitIn = (dir, input, ...args) => spawnSync("git", [...SAFE, ...args], { cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, input: input ?? "", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } });
+const git = (dir, ...args) => gitIn(dir, undefined, ...args);
 const real = dir => { try { return fs.realpathSync(dir); } catch { return null; } };
 const USAGE = 'node scripts/trial-commit.mjs <the clone\'s folder> "<the message>"';
 
@@ -36,10 +37,14 @@ function setUp(args) {
   return { dir, terms };
 }
 
-// What each commit in `dir` that no remote's branch holds may not hold, a line each, as the hook reads a commit made.
+// What each commit in `dir` that no ref of its remote `origin` holds may not hold, a line each, as the hook reads a
+// commit made. The refs are asked of the remote itself, never read from the clone's own, which anything run there can move.
 function faultsIn(dir, terms) {
-  const list = git(dir, "--no-replace-objects", "rev-list", "HEAD", "--not", "--remotes");
-  if (list.status !== 0) return ["git could not list the commits no remote's branch holds"];
+  const tips = git(dir, "ls-remote", "origin");
+  if (tips.status !== 0) return ["git could not ask its remote origin which commits it holds"];
+  const held = tips.stdout.split("\n").map(line => line.split("\t")[0]).filter(sha => /^[0-9a-f]{40,64}$/u.test(sha));
+  const list = gitIn(dir, `${["HEAD", ...held.map(sha => `^${sha}`)].join("\n")}\n`, "--no-replace-objects", "rev-list", "--ignore-missing", "--stdin");
+  if (list.status !== 0) return ["git could not list the commits its remote origin does not hold"];
   const core = copiesOf(mainFile(dir, "core-manifest.md")).core;
   return list.stdout.split("\n").filter(Boolean).flatMap(sha => {
     const found = madeFaults(dir, sha, terms, core);

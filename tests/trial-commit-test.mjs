@@ -96,6 +96,17 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   fs.writeFileSync(path.join(at, "later.txt"), "fine\n");
   const r = commitIn(at, "The steps' writes");
   ok(r.status !== 0 && head(at) === early && early !== before && /early\.txt:1 holds a GitHub token/.test(r.stderr) && r.stderr.includes(early.slice(0, 12)), "a commit made before, not on any remote's branch, holding a key is named by its hash, and the new commit is undone", r.stderr);
+  // (the clone's own record of its remote moved over it, as anything run there can: the remote is asked, so it is read still)
+  git(at, "update-ref", "refs/remotes/origin/main", early);
+  const moved = commitIn(at, "The steps' writes");
+  ok(moved.status !== 0 && head(at) === early && /early\.txt:1 holds a GitHub token/.test(moved.stderr), "a commit the clone's own refs of its remote are moved over is read still, since the remote itself is asked what it holds", moved.stderr);
+  // (its remote gone: what it holds cannot be asked, so nothing is committed)
+  git(at, "update-ref", "refs/remotes/origin/main", before);
+  git(at, "reset", "-q", "--hard", before);
+  git(at, "remote", "set-url", "origin", path.join(tmp, "no-such-remote.git"));
+  fs.writeFileSync(path.join(at, "later.txt"), "fine\n");
+  const gone = commitIn(at, "The steps' writes");
+  ok(gone.status !== 0 && head(at) === before && /could not ask its remote origin/.test(gone.stderr), "where its remote cannot be asked, its commit is undone", gone.stderr);
 }
 
 // the folder: only the top of a work tree, named outright
