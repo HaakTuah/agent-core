@@ -20,12 +20,13 @@ Rules cited: the floor's.
   5); in a team, the account of any person the host lets write, whose words the agents follow (rule 4).
 - **The guards** (a hook, a gate, a check that stops a step) each say in their own file whether they are the last line
   of defence and what stands behind them (floor topic 9). Behind a hook an agent tool runs, for a change that reaches
-  `main`, stand the host's protection of `main` and the checks on a pull request, where the host's rules for `main`
-  (`gh api repos/<owner>/<repo>/rules/branches/main`) require a pull request, block force pushes and deletion, and
-  require each check the hook's line names, by the name those rules list (a check a project's workflow calls from the
-  core's, under its calling job's name, as `<job> / check`) and from the app that runs it (its `integration_id` there,
-  so the sessions' account cannot post its result), and none of them lets the account the sessions act as
-  bypass it (each ruleset's `current_user_can_bypass`, `gh api repos/<owner>/<repo>/rulesets/<id>`, reads `never`); a
-  review behind a hook stands there only through the check that holds it. For a step that acts before any merge (a
-  call to the host, a pushed branch, a file the tool acts on as it runs), and where those rules cannot be read or lack
-  any of these, the hook is the last line, and a `no` that rests on them reads `yes` there.
+  `main`, stand the reviews floor rules 3 and 8 ask before a merge, as reviews, and the host's protection of `main`,
+  where the host's rules for `main` (`gh api repos/<owner>/<repo>/rules/branches/main`) require a pull request, block
+  force pushes and deletion, and require each check the hook's line names, by the name those rules list (a check a
+  project's workflow calls from another's as `<calling job> / <called job>`, such as `<job> / check`) and from the app
+  that runs it (its `integration_id` there), and none of them lets the account the sessions act as bypass it (each
+  ruleset's `current_user_can_bypass`, `gh api repos/<owner>/<repo>/rulesets/<id>`, reads `never`). A check required
+  from its app alone is not one a branch cannot change: a pull request's own workflows run under the same app, so such
+  a check stands behind a hook beside a review, never in its place. For a step that acts before any merge (a call to
+  the host, a pushed branch, a file the tool acts on as it runs), and where those rules cannot be read or lack any of
+  these, the hook is the last line, and a `no` that rests on them reads `yes` there.
