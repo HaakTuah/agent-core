@@ -18,10 +18,14 @@ import { own } from "./own-mend.mjs";
 // The problems read from the commit `rev` itself, each as [its problem, what holds it]: a link where a tool reads its
 // files, a tool's file in another case, a submodule where a tool reads, a tool's folder below the root, and a skill
 // within a skill's folder.
-export const commitProblems = (root, rev) => [...linkProblems(root, rev), ...caseProblems(root, rev), ...submodules(root, rev), ...nestedFolders(root, rev), ...nestedSkills(root, rev)];
+export const commitProblems = (root, rev) => [...linkProblems(root, rev), ...caseProblems(root, rev), ...serverCase(root, rev), ...submodules(root, rev), ...nestedFolders(root, rev), ...nestedSkills(root, rev)];
 // Whether a path, in whatever case, is where an agent tool reads its files: a tool's file or folder, a step on the way to
-// one, or anything below a tool's folder.
-export const whereToolsRead = at => { const low = fold(at); return WAYS.has(low) || TOOL_FOLDERS.some(d => low.startsWith(d)); };
+// one, or anything below a tool's folder; in any folder, a .mcp.json, a .github folder and its mcp.json, which Copilot
+// reads in each folder up to the root (#2250).
+export const whereToolsRead = at => { const low = fold(at); return WAYS.has(low) || TOOL_FOLDERS.some(d => low.startsWith(d)) || SERVER_WAY.test(low); };
+// The tool-server files Copilot reads in any folder, as the commit names them (SERVER_FILE), and each, or the .github
+// folder on its way, folded (SERVER_WAY).
+export const SERVER_FILE = /(?:^|\/)(?:\.mcp\.json|\.github\/mcp\.json)$/u, SERVER_WAY = /(?:^|\/)(?:\.mcp\.json|\.github(?:\/mcp\.json)?)$/u;
 // Each link where an agent tool reads its files, as [its problem, the link and its target]. Git's own record says what
 // is a link (its mode 120000), and nothing is followed: a tool reaches through a link whatever the system it runs on
 // resolves (Linux, Windows, a file system that ignores case or folds Unicode's forms, an install that fills
@@ -39,6 +43,19 @@ function caseProblems(root, rev) {
   const below = p => belowDir(root, rev, p);
   return misnamed(toolPaths(names, typeOf, below)).map(([at, want]) =>
     [own`${at} is ${want} in another case, which an agent tool reads in its place where the file system ignores case, as macOS's and Windows' do, while this check reads ${want} alone. Mend: rename it to ${want}, in this pull request`, through(at, want, holds, names, typeOf, below)]);
+}
+// Each .mcp.json or .github/mcp.json below the root that the commit `rev` holds in another case, as [its problem, its
+// entry]: Copilot reads it where the file system ignores case, while this check reads the name as Copilot writes it
+// alone (SERVER_FILE). The root's are caseProblems()'s.
+function serverCase(root, rev) {
+  const l = listing(root, rev), out = [];
+  for (const [at, id] of l.ids) {
+    const low = fold(at), tail = /\/(\.mcp\.json|\.github\/mcp\.json)$/u.exec(low)?.[1];
+    if (!tail || SERVER_FILE.test(at)) continue;
+    const want = `${at.slice(0, at.length - tail.length)}${tail}`;
+    out.push([own`${at} is ${want} in another case, which an agent tool reads in its place where the file system ignores case, as macOS's and Windows' do, while this check reads ${want} alone. Mend: rename it to ${want}, in this pull request`, `${at}\0${id}`]);
+  }
+  return out;
 }
 // Each submodule where an agent tool reads its files, in whatever case, as [its problem, the commit it names]: git gives
 // this check none of what it holds, and a clone that brings in its submodules gives the tool all of it, so one the base

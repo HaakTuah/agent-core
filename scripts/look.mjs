@@ -39,6 +39,9 @@
 //     (release-due.mjs; #1413, point 4); and of the
 //     choices that are hard to undo (choices.mjs), the pass over them twice a year, and a sign written in a measure the
 //     shape check keeps, while it holds.
+//   - Ready pull requests that wait past the mark (merge-wait.mjs; #2217): while the median hours from the last merged
+//     pull requests' marking ready to their merge stand past the shape check's mark "merge-wait", in the core and in
+//     every project, with where the hours of those past it went; the orchestrator starts no new lane while it stands.
 //   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
 //     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
 //     file (built-itself.mjs; #1118).
@@ -84,6 +87,7 @@ import { dueIssue as trialDue } from "./release-due.mjs";
 import { dueIssue as leaseDue } from "./lease.mjs";
 import { dueIssue as builtItself } from "./built-itself.mjs";
 import { dueIssue as stagedCases } from "./staged.mjs";
+import { dueIssue as mergeWaitDue, reportLine as readyLine } from "./merge-wait.mjs";
 import { line as blindLine, reader as blindSample, shareNow, TITLE as BLIND } from "./blind-sample.mjs";
 import { ownReport } from "./holders.mjs";
 import { before as monthBefore, copies, monthOf, pushWait, readCounts, shape, body as stateReport, TITLE as REPORT } from "./state-report.mjs";
@@ -121,11 +125,11 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
 // (built-itself.mjs); a file past the split mark whose question stands
 // (look-split.mjs); the pass over
 // the choices that are hard to undo and a sign of theirs that has tripped (choices.mjs); and the cleaning and the audit
-// the dose makes due (dose.mjs); and the blind sample (blind-sample.mjs), whose draw is laid out on the first run of
-// each month. One that says `owner`, true or false, has its issue's state label kept to it:
+// the dose makes due (dose.mjs); the blind sample (blind-sample.mjs), whose draw is laid out on the first run of
+// each month; and the wait from ready to merge past its mark (merge-wait.mjs; #2217). One that says `owner`, true or false, has its issue's state label kept to it:
 // needs-owner where true, else queued; one that gives `requeue`, the key of a line of its lists, has it put back to
 // queued where an update brings a key the issue did not hold (`updating`).
-export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample];
+export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample, mergeWaitDue];
 
 // What the look gives each reader of what is due: its repository, manifest, time and the owner's account.
 export const dueContext = ({ repo, manifest, at, owner }) => ({ repo, manifest, at, owner });
@@ -235,7 +239,7 @@ function monthlyOf({ repo, owner, manifest, at, scripts }, reach, kept, stepsLef
     const overdue = [...kept.entries()].filter(([t, i]) => i.state === "open" && t !== RECORD && !t.startsWith(`${REPORT}, `) && hoursBetween(i.created_at, at) > 7 * 24)
       .map(([t, i]) => ({ number: i.number, title: t, since: reopenedSince(repo, i) })).filter(o => hoursBetween(o.since, at) > 7 * 24);
     const counts = manifest === null ? null : readCounts({ repo, manifest, month, steps: stepsLeft }), last = previous?.body ?? null;
-    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
+    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), ready: readyLine(repo, process.cwd(), manifest), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
   }
   return { reportTitle, reportFile, monthly };
 }
