@@ -119,6 +119,8 @@ const two = linuxRun => {
 const unknownCommand = ["make check", "./scripts/run-tests.sh", "just test"].filter(run => two(run) !== null);
 ok(!unknownCommand.length, "a job on Linux whose test command is unknown (a make target, a script of the project's own) leaves the jobs unread as one system", unknownCommand.join("; "));
 ok(two("npm test") === null, "a Linux job that runs a known test command, beside the Windows one, still reads done");
+const notUnknown = ["sha256sum --check SHA256SUMS", "./node_modules/.bin/prettier --check ."].filter(run => !two(run)?.includes("Windows alone"));
+ok(!notUnknown.length, "a command that only starts with a word of a runner (`sha256sum`) or is a path (`./node_modules/.bin/x --check`) is no unknown test command", notUnknown.join("; "));
 put(TESTS, csproj("<TargetFramework>net8.0</TargetFramework><![CDATA[<TargetFramework>net8.0-windows</TargetFramework>]]>"));
 const inCdata = mendOf(); drop(TESTS);
 put(TESTS, csproj("<![CDATA[<TargetFramework>net8.0-windows</TargetFramework>"));

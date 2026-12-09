@@ -59,7 +59,7 @@ function runsTests(run, nodeTests) {
 
 // Whether a job whose test command is not known still looks to run tests: a step of it runs a make or just target, or a
 // script (`./x`, `bash x`), whose words say `test`, `tests` or `check`.
-const TESTED_RUN = /(^|[;&|(]\s*|\bthen\s+)(make|just|task|bash|sh|pwsh|\.\/)[^\n;&|)]*\b(tests?|check)\b/imu;
+const TESTED_RUN = /(^|[;&|(]\s*|\bthen\s+)(?:(?:make|just|task|bash|sh|pwsh)\b|\.\/)[^\n;&|)]*\b(tests?|check)\b/imu;
 const looksTested = steps => steps.some(st => typeof st?.run === "string" && TESTED_RUN.test(st.run));
 
 // The systems the project's test jobs run on: { systems, unknown, files }, a job whose runner names no system, or one
