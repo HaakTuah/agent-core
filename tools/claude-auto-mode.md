@@ -85,7 +85,9 @@ alone, written in its plain form, that an entry of `main`'s copy of the settings
 that copy names, the entries loaded or not; a call that only reads, and any other form, go on to the classifier. This is
 a trial (#2379), since the documentation does not say a hook's `allow` skips the classifier: it is read on the calls of
 these kinds sessions make once it merges, and where one the hook answered `allow` for is still refused, that answer
-comes out in a pull request of its own and #2379 records it. The allow entries stay, for a session the hook does not
+comes out in a pull request of its own and #2379 records it; where none is, the answer stays and goes to the projects
+with the next release, and where a trial does not settle it, a further one may run within the same limits, never
+through a route that rests on one account or session. The allow entries stay, for a session the hook does not
 answer so. The trigger is a session's call; the actor is the tool, which reads the settings, and no session adds or
 widens an entry (floor rule 3). It does not mean that a session reads an entry as leave beyond its kind: it writes each
 call as `tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells

@@ -9,5 +9,8 @@ The index, and how an item is written: `archive/instructions.md`.
      never load the allow entries (#2373), so on 9 December the classifier's refusals of those calls left finished pull
      requests waiting on the owner; the documentation does not say a hook's `allow` skips the classifier, so only real
      use can settle it, and where a call the hook answered `allow` for is still refused, that answer comes out in a pull
-     request of its own. It stands behind "The repository's settings allow the routine host calls" in
+     request of its own. The owner agreed the same day, ahead of the result, that where the trial succeeds the hook
+     stays and goes to the projects with the next release, and that where it does not settle it a further trial may
+     run without asking, within the same limits, never by a route that rests on one account or session such as a mod
+     in one account's app (note 7540703886). It stands behind "The repository's settings allow the routine host calls" in
      `tools/claude-auto-mode.md`.
