@@ -25,6 +25,9 @@ export const LONG = 3600;
 // The hours from a pull request's last marking ready to its merge that their median stays under, where the config
 // gives none (merge-wait.mjs; #2217).
 export const MERGE_WAIT = 8;
+// The days an open bug stands before the scheduled look counts it past the mark, where the config gives none
+// (bug-age.mjs; #2222).
+export const BUG_AGE = 7;
 export const BUILTIN = new Set(builtinModules.flatMap(m => [m, `node:${m}`]));
 
 export class Refused extends Error {}
@@ -113,5 +116,5 @@ export function parseConfig(text, at = KIT) {
   const list = k => formed(c[k], strings, []), select = Object.fromEntries(SELECT_KEYS.map(k => [k, formed(c.select?.[k], strings, [])]));
   const marks = { ...MARKS, ...Object.fromEntries(Object.entries(formed(c.marks, isObject, {})).filter(([k, n]) => Object.hasOwn(MARKS, k) && Number.isInteger(n) && n > 0)) };
   const suites = Object.fromEntries(Object.entries(formed(c.suites, isObject, {})).filter(([, v]) => aSecond(v) || (isObject(v) && Object.keys(v).length > 0 && Object.values(v).every(aSecond))));
-  return { baseline: c.baseline, code: c.code, tests: list("tests"), systems, platform: list("platform"), screens: list("screens"), clocks: list("clocks"), processes: list("processes"), changes: [...Object.entries(CHANGE_MARKS), ...formed(c.changes, marked, []).map(p => [JSON.stringify(p).replaceAll(": ", ":\\u0020"), { test: t => t.includes(p) }])], select, wait: formed(c.wait, aSecond, undefined), mergeWait: formed(c["merge-wait"], aSecond, MERGE_WAIT), long: formed(c.long, aSecond, LONG), marks, aliases: formed(c.aliases, isObject, {}), suites, slow: list("slow"), wrapped: readTogether(systems, at) };
+  return { baseline: c.baseline, code: c.code, tests: list("tests"), systems, platform: list("platform"), screens: list("screens"), clocks: list("clocks"), processes: list("processes"), changes: [...Object.entries(CHANGE_MARKS), ...formed(c.changes, marked, []).map(p => [JSON.stringify(p).replaceAll(": ", ":\\u0020"), { test: t => t.includes(p) }])], select, wait: formed(c.wait, aSecond, undefined), mergeWait: formed(c["merge-wait"], aSecond, MERGE_WAIT), bugAge: formed(c["bug-age"], aSecond, BUG_AGE), long: formed(c.long, aSecond, LONG), marks, aliases: formed(c.aliases, isObject, {}), suites, slow: list("slow"), wrapped: readTogether(systems, at) };
 }
