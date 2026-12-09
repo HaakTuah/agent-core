@@ -20,5 +20,6 @@ Rules cited: the floor's.
   5); in a team, the account of any person the host lets write, whose words the agents follow (rule 4).
 - **The guards** (a hook, a gate, a check that stops a step) each say in their own file whether they are the last line
   of defence and what stands behind them (floor topic 9). A hook an agent tool runs stops a session's slip, never a
-  session turned against its rules, which can run any program: the host's protection of `main` and the checks on a
-  pull request stand behind it there.
+  session turned against its rules, which can run any program. Where the host protects `main`, that protection and
+  the checks on a pull request stand behind it; where it does not, the hook is the last line for a step that reaches
+  `main`, and a `no` that rests on them reads `yes` there.

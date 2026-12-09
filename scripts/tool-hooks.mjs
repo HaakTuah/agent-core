@@ -48,7 +48,8 @@
 // failing check costs. Exit 0 lets the call or the end go on; exit 2 refuses it, the reason on stderr, which Claude
 // Code, Codex and Kiro each give the agent. Node's own modules.
 // Its guards (floor topic 9, "A guard says whether it is the last line of defence"; #2251), each against a session's
-// slip, never a session turned against its rules (floor/threat-model.md, "The guards"):
+// slip, never a session turned against its rules, each `no` only where the host protects main, else `yes`
+// (floor/threat-model.md, "The guards"):
 // - edit. Last line: no, behind it: the reviews floor rule 3 asks of a protected file's change, and the host's
 //   protection of main. Done: the first edit in a session of a file floor rule 3 protects, refused once, naming it.
 // - commit. Last line: yes, for a key or a term on a pushed branch; for main no, behind it: personal-terms.yml and the
