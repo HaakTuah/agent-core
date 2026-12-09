@@ -50,7 +50,7 @@ the *mutation tool*: `node scripts/stryker.mjs --tool tests/mutation --report {r
 `tests/mutation/`'s lock file pins (#581), in `tests.yml`;
 the archive is `archive/instructions.md`, the items behind each rule listed in `scripts/holders/`; the *settling references* and the *descriptions*:
 `README.md`; the *copies check*: `scripts/copies.mjs` on `.github/copies.json`, in
-`tests.yml`, its baseline empty (#259); the *owner's account*: `HaakTuah`; the *users get*:
+`tests.yml`, its baseline empty (#259); the *owner's account*: `HaakTuah`; the *private records*: none until a session creates `HaakTuah/private-records`, private, on the owner's yes in that session, and then that repository (#2356, point 4); the *users get*:
 `releases`, its users taking the core from a release or, following `main`, from its newest commit whose checks all
 passed (#733); *one at a time*: the queue's lines
 that change the same file, and all that add to what a role reads at its start, whose caps they share; the
@@ -132,6 +132,12 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   Claude's map. Held, in part, by `scripts/builder-trial.mjs`, which counts each kind by its builder from what
   `scripts/review-record.mjs` reads and from the session-cost lines; which model and effort the orchestrator starts, by
   nothing yet.
+- **The orchestrator reads the hook's trial** (#2379). By default, at its first wake seven days or ten merges after
+  #2383's, and at each such wake till it settles, it reads the calls of #2259's kinds Claude Code sessions made since,
+  and each refusal of one, noted on #2379 by whoever meets it. A refusal of such a call in its plain form fails it, and
+  the hook's `allow` comes out in a lane it gives; each kind made three times, none refused, passes it; else a further
+  trial may run in the same limits, never resting on one account or session. Each result goes on #2379. Nothing
+  changes it. Reason: only use settles it. Held by nothing yet.
 - **An orchestrator may work the file** (`roles/orchestrator.md`) while it holds a line a session can take. The
   owner starts it, or the owner's adviser on the owner's word (`roles/adviser.md`); once none is left that a session can take, it says so and stops, keeping no wake. Two steps of its
   wake are not this repository's: the sync of the core, since `scripts/core-moved.mjs` and `scripts/sync.mjs` run from

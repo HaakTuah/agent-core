@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -160,6 +160,42 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   for (const args of [[], [at], [at, ""], [at, "x", "y"]]) {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: tmp, encoding: "utf8", env });
     ok(r.status !== 0 && head(at) === before && mended(r.stderr.trim()), `a command line of ${args.length} words${args[1] === "" ? ", its message empty" : ""} is refused, saying the mend`, r.stderr);
+  }
+}
+
+// the folder named in another form than the one git gives its top: through a link, and on Windows by its short name,
+// which a temporary folder's path there often holds; the same folders refused as when named outright (#2394)
+{
+  const at = clone(), before = head(at), link = path.join(tmp, "linked-clone"), subLink = path.join(tmp, "linked-sub");
+  fs.mkdirSync(path.join(at, "sub"));
+  fs.writeFileSync(path.join(at, "sub", "x.txt"), "x\n");
+  fs.symlinkSync(at, link, "junction");
+  fs.symlinkSync(path.join(at, "sub"), subLink, "junction");
+  const linkSub = commitIn(subLink, "x");
+  ok(linkSub.status !== 0 && head(at) === before && /no work tree's top/.test(linkSub.stderr), "a link to a folder inside a work tree is refused, as the folder is", linkSub.stderr);
+  const linked = commitIn(link, "Through a link");
+  ok(linked.status === 0 && head(at) !== before && git(at, "log", "-1", "--format=%s").stdout.trim() === "Through a link", "the top of a work tree named through a link is committed", linked.stderr);
+  // (a stand-in for Windows on every system: node's fs.realpathSync keeps a short name as it is given, where the system's
+  // own, fs.realpathSync.native, gives the long one git gives; here a link named as a short name is, which the first
+  // leaves as it stands)
+  const preload = path.join(tmp, "short-names.mjs"), alias = path.join(tmp, "CLONE~1");
+  fs.writeFileSync(preload, 'import fs from "node:fs";\nimport path from "node:path";\nconst js = fs.realpathSync;\nfs.realpathSync = Object.assign(p => { const at = path.resolve(String(p)); return /~\\d/.test(at) ? at : js(p); }, js);\n');
+  fs.symlinkSync(at, alias, "junction");
+  fs.writeFileSync(path.join(at, "sub", "z.txt"), "z\n");
+  const asShort = (folder, message) => spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, SCRIPT, folder, message], { cwd: tmp, encoding: "utf8", env });
+  const was = head(at), aliasSub = asShort(path.join(alias, "sub"), "x");
+  ok(aliasSub.status !== 0 && head(at) === was && /no work tree's top/.test(aliasSub.stderr), "a folder inside a work tree named in a form node's own realpath keeps is refused", aliasSub.stderr);
+  const aliased = asShort(alias, "In the form node keeps");
+  ok(aliased.status === 0 && head(at) !== was && git(at, "log", "-1", "--format=%s").stdout.trim() === "In the form node keeps", "the top of a work tree named in a form node's own realpath keeps, a short name's stand-in, is committed", aliased.stderr);
+  const long = fs.realpathSync.native(at);
+  const short = process.platform === "win32" ? spawnSync("cmd.exe", ["/d", "/c", `for %I in ("${long}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).stdout?.trim() : "";
+  if (!short || short.toLowerCase() === long.toLowerCase()) console.log(`not run: a clone named by its short name: ${process.platform === "win32" ? "the system gave its folder none" : "only Windows has them"}`);
+  else {
+    fs.writeFileSync(path.join(at, "sub", "y.txt"), "y\n");
+    const was = head(at), shortSub = commitIn(path.join(short, "sub"), "x");
+    ok(shortSub.status !== 0 && head(at) === was && /no work tree's top/.test(shortSub.stderr), "a folder inside a work tree named by its short name is refused", shortSub.stderr);
+    const byShort = commitIn(short, "By its short name");
+    ok(byShort.status === 0 && head(at) !== was && git(at, "log", "-1", "--format=%s").stdout.trim() === "By its short name", "the top of a work tree named by its short name is committed", `${short} ${byShort.stderr}`);
   }
 }
 
