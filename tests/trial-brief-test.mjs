@@ -4,7 +4,9 @@
 // found through a stand-in for gh, and no brief where gh gives no answer. Every name is invented. Node's own modules.
 //
 //   node tests/trial-brief-test.mjs
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { brief, briefFor, carryWhy, run } from "../scripts/trial-brief.mjs";
@@ -71,11 +73,54 @@ const eight = step(8);
 ok(/changes `reports\/release-trial\.json` alone/.test(eight) && /--sync <scratch>\/<name>-sync\.txt --draft <scratch>\/<name>-draft\.txt/.test(eight) && /naming no project/.test(eight) && new RegExp(`release\\.mjs --trial ${SHA}\` alone`).test(eight), "the record is written by release.mjs --trial with each project's four files, in a pull request of its own that names no project");
 
 // each script the brief runs is the core's, and takes the options the brief gives it
-const takes = { "check.mjs": ["--base", "--own", "--verdicts"], "pure-sync.mjs": ["--trial"], "trial-draft.mjs": ["none", "--gate"], "release.mjs": ["--trial", "--sync", "--draft"], "sync.mjs": [], "toolchain.mjs": [] };
+const takes = { "check.mjs": ["--base", "--own", "--verdicts"], "pure-sync.mjs": ["--trial"], "trial-draft.mjs": ["none", "--gate"], "release.mjs": ["--trial", "--sync", "--draft"], "sync.mjs": [], "toolchain.mjs": [], "trial-commit.mjs": [] };
 const named = [...new Set([...text.matchAll(/scripts\/([\w-]+\.mjs)/g)].map(m => m[1]))].filter(f => f !== "trial-brief.mjs");
 ok(named.length === Object.keys(takes).length && named.every(f => Object.hasOwn(takes, f)), "the brief runs the trial's scripts alone", named.join(", "));
 const missing = Object.entries(takes).flatMap(([f, opts]) => { const src = fs.readFileSync(path.join(ROOT, "scripts", f), "utf8"); return opts.filter(o => !src.includes(`"${o}"`) && !src.includes(`${o} `)).map(o => `${f} ${o}`); });
 ok(!missing.length, "each option the brief gives a script is one that script reads", missing.join(", "));
+
+// each step of the brief that commits or pushes is one the core's commit hook lets through from a session in another
+// repository, the core's say, the scratch clone outside it (#2368): run through the hook as it stands, from that
+// repository, as written and from the clone's own folder; and each commit, run, is made in the clone
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trial-brief-"));
+  const config = path.join(tmp, "config");
+  fs.mkdirSync(config);
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))), XDG_CONFIG_HOME: config, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "gitconfig") };
+  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, "[user]\n\tname = example-builder\n\temail = builder@example.com\n[init]\n\tdefaultBranch = main\n");
+  const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env });
+  const session = path.join(tmp, "session"), scratch = path.join(tmp, "scratch"), remote = path.join(tmp, "remote.git");
+  fs.mkdirSync(scratch);
+  git(tmp, "init", "-q", session);
+  git(session, "commit", "-q", "--allow-empty", "-m", "start");
+  git(tmp, "init", "-q", "--bare", remote);
+  const n = path.join(scratch, "example-owner--game-one");
+  git(tmp, "clone", "-q", remote, n);
+  fs.writeFileSync(path.join(n, "README.md"), "a project\n");
+  git(n, "add", "-A");
+  git(n, "commit", "-q", "-m", "start");
+  git(n, "push", "-q", "origin", "HEAD:main");
+  git(n, "fetch", "-q", "origin");
+  git(n, "switch", "-q", "-c", "core-trial");
+  // (the brief's names filled in: the clone, the scratch folder, the project, and the core at the commit tried, this one)
+  const filled = span => span.replaceAll("<scratch>/core", ROOT).replaceAll("<n>", n).replaceAll("<scratch>", scratch).replaceAll("<owner>/<name>", OWN[0]).replaceAll("<name>", "game-one");
+  const spans = s => [...step(s).matchAll(/`([^`]+)`/g)].map(m => m[1]).filter(c => /(?:^|&& )git (?:-C \S+ )?(?:commit|push)\b|trial-commit\.mjs/.test(c));
+  const writes = [4, 6, 7].map(s => [s, spans(s)]);
+  ok(writes.every(([, c]) => c.length > 0), "steps 4 and 7 each commit, and step 6 pushes, in a command the brief prints", JSON.stringify(writes));
+  const hook = (command, cwd) => spawnSync(process.execPath, [path.join(ROOT, "scripts", "tool-hooks.mjs"), "commit"], { cwd: session, input: JSON.stringify({ session_id: `brief-${cwd === session ? "s" : "n"}`, cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: session } });
+  for (const [s, commands] of writes) for (const c of commands) {
+    const command = filled(c), as = hook(command, session), from = hook(`cd ${n} && ${command}`, session);
+    ok(as.status === 0 && from.status === 0, `step ${s}'s \`${c.slice(0, 60)}\` is let through by the commit hook, run from the session's repository and from the clone's folder`, `${as.stderr}${from.stderr}`);
+  }
+  for (const [s, commands] of writes.filter(([s]) => s !== 6)) for (const c of commands) {
+    fs.writeFileSync(path.join(n, `step-${s}.txt`), "what the step wrote\n");
+    const before = git(n, "rev-parse", "HEAD").stdout;
+    const r = spawnSync("bash", ["-c", filled(c)], { cwd: session, encoding: "utf8", env });
+    ok(r.status === 0 && git(n, "rev-parse", "HEAD").stdout !== before && git(n, "status", "--porcelain").stdout === "", `step ${s}'s commit, run, is made in the clone`, `${r.status} ${r.stderr}`);
+  }
+  ok(!/git (?:-C \S+ )?commit\b/.test(text), "the brief commits only through trial-commit.mjs, never by git's own commit, which the hook refuses outside the session's repository");
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
 
 // the host's answers on the core's runs, as stand-ins: the commit's push checks and the tests' runs on it, main's tip
 const push = (...conclusions) => ({ total_count: conclusions.length, workflow_runs: conclusions.map(c => ({ name: "tests", path: ".github/workflows/tests.yml", status: c ? "completed" : "in_progress", conclusion: c })) });
