@@ -182,6 +182,7 @@
     "not run: tests/git-guard-test.mjs -> not run:": "#2041: a work tree whose folder's name ends in a space cannot exist on Windows, which takes the space from a folder's name, so the case runs on every other system and says so where it cannot.",
     "process: tests/nit-fix-test.mjs -> node:child_process": "What it guards is git's own answers in a repository (#2048): the diff from the commit the findings were made on to HEAD, read in a scratch git repository with commits made for each case, and the script's exit code and what it prints, which the note on a pull request carries.",
     "not run: tests/tool-hooks-test.mjs -> not run:": "#2041: three cases need what only some systems give: a file name with a quotation mark (not on Windows), a link and a .. read two ways (not on Windows, which reads a .. by its name) and the project folder's short name (only where Windows gives one), so each says so where it cannot run.",
+    "not run: tests/trial-commit-test.mjs -> not run:": "#2394: a clone named by its short name needs a short name, which only Windows gives (a platform), so elsewhere, and where Windows gives its folder none, it says so; its stand-in, a form node's own realpath keeps, runs on every system.",
     "not run: tests/trial-setups-test.mjs -> not run:": "#692, point 13, step 9: it proves each setup's tree from the trial's start commit, which only a full clone holds (a host's whole history), so in a shallow checkout, the suites' jobs among them, it says `not run:` and asserts the patches' paths alone."
   },
   "listed": {
@@ -224,6 +225,7 @@
     "not run: tests/stage-order-test.mjs -> not run:": true,
     "not run: tests/tool-hooks-test.mjs -> not run:": true,
     "not run: tests/toolchain-test.mjs -> not run:": true,
+    "not run: tests/trial-commit-test.mjs -> not run:": true,
     "not run: tests/trial-setups-test.mjs -> not run:": true,
     "not run: tests/upgrade-test.mjs -> not run:": true,
     "not run: tests/work-saved-test.mjs -> not run:": true,
