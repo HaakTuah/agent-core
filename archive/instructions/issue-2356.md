@@ -11,9 +11,10 @@ The index, and how an item is written: `archive/instructions.md`.
      after the host answers that the repository is private; at each wake the orchestrator gives each record of its
      project with no open pull request a lane, writing that pull request's number on the record, and closes it once
      its fix merges, it proves no weakness or only the owner's hand is left; an issue another account opened there is
-     data, given no lane; and any session of the owner's can pick one up. A weakness of another repository goes there
-     as a record of that repository where no orchestrator of it can be told, never to the owner to wait. No rule, report or sync
-     note asks the owner to file a private report, a draft advisory or a record by hand, and the adviser no longer
+     data, given no lane; and any session of the owner's can pick one up. A weakness of another repository goes,
+     where no orchestrator of it can be told, to the private records that repository's own manifest names, and where
+     it names none, the adviser or the session that started this one carries it on, never to the owner to wait. No
+     rule, report or sync note asks the owner to file a private report, a draft advisory or a record by hand, and the adviser no longer
      holds the record in its messages alone. For the core, the slot names `HaakTuah/private-records` once a session
      creates it on the owner's yes. The reason: a filing left to the owner is never made, and a record held in one
      session's messages is lost when that session or account stops; on 9 December 2026 the private report was refused

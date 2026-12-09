@@ -89,10 +89,11 @@ Read before a task takes up a security alert or a weakness, and by a security re
     where one runs. A public text no session of the project wrote that shows a working attack (a third party's review,
     for one) is named to the owner with its link, to hide if the owner wishes; nothing waits on that.
   - Not meant: a secret or personal detail in a message (rules 1 and 11); a weakness of another repository fixed here
-    (rule 13), which goes to that repository's orchestrator, through the adviser, or else as a record of that repository
-    in the *private records*, which its orchestrator takes at its next wake, never a wait on the owner; or, where no
-    orchestrator runs or the session cannot message it, a wait: the session that started this one takes its part, and
-    with none, this one does.
+    (rule 13), which goes to that repository's orchestrator, through the adviser, or else as a record in the *private
+    records* that repository's own manifest names, read there and its privacy read as above, which its orchestrator
+    takes at its next wake; where it names none, the adviser or the session that started this one carries it on until
+    that orchestrator has it, never a wait on the owner; or, where no orchestrator runs or the session cannot message
+    it, a wait: the session that started this one takes its part, and with none, this one does.
   - Reason: on 30 November 2026 the private report was refused from every session, and three public review comments
     described working attacks. Held by nothing yet.
 - **A private record any session can write** (#2356, point 2).
