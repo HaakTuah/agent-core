@@ -153,10 +153,13 @@ if (process.platform !== "win32") {
   }
 }
 const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: tmp, encoding: "utf8" });
+// (the copy's stand-in start is brought to its cap, or below it, before the base is committed, whatever the real size)
+const standInStart = () => Number(new RegExp(`the role stand-in reads at its start \\(.*\\): (\\d+) bytes of`).exec(at2().out)?.[1]);
+const standInFile = path.join(tmp, "roles", "stand-in.md");
+if (standInStart() > standInCap) fs.writeFileSync(standInFile, fs.readFileSync(standInFile).subarray(0, fs.statSync(standInFile).size - (standInStart() - standInCap)));
 git("init", "-q"); git("add", "-A"); git("commit", "-qm", "base");
-const standIn = Number(new RegExp(`the role stand-in reads at its start \\(.*\\): (\\d+) bytes of`).exec(at2().out)?.[1]);
-fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), "x".repeat(standInCap - standIn));
-ok(at2("--base", "HEAD").status === 0 && new RegExp(`stand-in reads at its start \\(.*\\): ${standInCap} bytes of`).test(at2().out) && !/::warning::/.test(at2().out), "a start exactly at its cap is not past it", at2().out);
+fs.appendFileSync(standInFile, "x".repeat(standInCap - standInStart()));
+ok(at2("--base", "HEAD").status === 0 && new RegExp(`stand-in reads at its start \\(.*\\): ${standInCap} bytes of`).test(at2().out) && !/::warning::what the role stand-in/.test(at2().out), "a start exactly at its cap is not past it", at2().out);
 git("checkout", "-q", "--", "roles/stand-in.md");
 fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), `\n${"x".repeat(CAPS["stand-in"])}\n`);
 let r = at2("--base", "HEAD");

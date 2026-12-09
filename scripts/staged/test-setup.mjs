@@ -8,14 +8,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../core-address.mjs";
 import { parseBounded } from "../guards.mjs";
-import { scratch } from "../scratch-core.mjs";
+import { scratch, tally } from "../scratch-core.mjs";
 import { caseOf, setCase } from "../staged.mjs";
 import { LABELS, OWNER, REPO, keepKits, kitIntact, put } from "./scratch.mjs";
 import { readOwn } from "../own-read.mjs";
 import { own } from "../own-mend.mjs";
 
-let failed = 0, count = 0;
-export const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
+// (a detail given as a function, a case read again, is read only for a failure: #2392)
+const { ok, done } = tally({ cut: 1200 });
+export { ok };
 export const s = scratch("staged-test-");
 // (the starter kit runs once for each commit and options, its output copied into each later case: #715)
 keepKits(path.join(s.tmp, "kits"));
@@ -84,13 +85,14 @@ export const takeSteps = (d, leave = null) => {
   if (leave !== "scanning") gh(d, "POST", "issues", { title: "Switch on secret scanning with push protection", body: "Settings, Advanced Security: secret scanning and its push protection. The repository is private, so it is the owner's (floor rule 14).", labels: ["needs-owner", "by:builder"] });
 };
 export const finish = () => {
-  // (the guard fires: a write in place into a file the case shares with the kit is read, then put back in place)
-  { const d = fresh("stop"), file = path.join(d, "project", "core", "README.md"), was = readOwn(file, { root: path.join(d, "project") });
+  // (the guard fires: a write in place into a file the case shares with the kit is read, then put back in place; the
+  // kit's first case is a copy, never linked, so a file whose cases set no such kit yet sets one first, #2392)
+  { fresh("stop"); const d = fresh("stop"), file = path.join(d, "project", "core", "README.md"), was = readOwn(file, { root: path.join(d, "project") });
     fs.appendFileSync(file, "x"); const caught = kitIntact(); fs.writeFileSync(file, was);
     ok(caught.length === 1 && caught[0].endsWith("core/README.md"), "a write in place into a file shared with the kept kit is read by the end check, naming the file", caught.join("; ")); }
   const changedKit = kitIntact();
   ok(changedKit.length === 0, "no case wrote in place into a file of the kept starter kits, which the cases after the first share as hard links", own`${changedKit.slice(0, 8).join("; ")}. Mend: make the writer replace the file (remove it, then write it) instead of writing into it, as git does`);
 
-  console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
-  process.exit(failed ? 1 : 0);
+  done("the staged cases");
+  process.exit(process.exitCode);
 };
