@@ -2660,14 +2660,15 @@ const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK
 const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
 // (git's own settings that would run code are off: fsmonitor, hooks and submodules' recursion here, an external diff
 // and text conversion where a diff is read; no signature is checked, and git gives its text in UTF-8, the one the hook
-// reads. A clean filter the repository's config names would run on a diff of the working tree, so that diff, and any
+// reads. A repository nested in the work tree is read by its commit alone, never by git started inside it, whose own
+// settings no listing here reads: no diff of it is shown, and where a diff is read its work tree is not looked at. A clean filter the repository's config names would run on a diff of the working tree, so that diff, and any
 // git but those that read only objects, refs and settings (GIT_READS), runs only where the repository's own settings hold
 // nothing outside KEPT_KEYS (heldOff): the hooks run outside the session's sandbox.)
 // Nor does git fetch an object a partial clone lacks, which would run the repository's own ssh command or credential
 // helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read. A
 // git older than the setting that stops the fetch (2.44, and the fixes of 2024 brought back) is allowed no way to fetch.
 const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
-const runGit = (root, args, max, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
+const runGit = (root, args, max, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
 // (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
 // repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs and settings)
 const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "ls-files", "show"]);
@@ -3086,7 +3087,7 @@ function edit(input) {
 function added(root, untracked) {
   const out = [];
   for (const args of [["diff", "--cached"], ["diff"]]) {
-    const d = git(root, [...args, "--text", "--no-color", "--no-ext-diff", "--no-textconv", "-U0"]);
+    const d = git(root, [...args, "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "-U0"]);
     if (d.status !== 0 || d.error) return null;
     for (const l of diffLines(d.stdout)) out.push(l); // (one by one: a large diff passes no limit on a call's arguments)
   }
@@ -3413,7 +3414,7 @@ function nameMade(root, dir, faults, seen) {
 // name): the hook cannot check GitHub's key, so that check, which does, holds such a commit before main.
 const GITHUB = "GitHub <noreply@github.com>";
 export function madeFaults(root, sha, terms, core) {
-  const shown = git(root, ["--no-replace-objects", "show", "--cc", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=%P%x00%e%x00%an <%ae>%x00%cn <%ce>%x00%B%x00", sha]);
+  const shown = git(root, ["--no-replace-objects", "show", "--cc", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--no-renames", "--format=%P%x00%e%x00%an <%ae>%x00%cn <%ce>%x00%B%x00", sha]);
   if (shown.status !== 0 || shown.error) return null;
   const [parents, encoding, author, committer, message, ...rest] = shown.stdout.split("\0"), faults = [];
   if (!/^(?:utf-?8)?$/iu.test(encoding.trim())) faults.push("it names an encoding other than UTF-8 for its message, the one the hook reads it in: make it again in UTF-8");
@@ -3786,6 +3787,15 @@ function pushOf(root, command, at, made) {
   return `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`;
 }
 
+// A commit whose additions cannot be read: asked once where the commit is all the command does, since the next command
+// reads it as made, before any push; refused every time where the command also pushes, since what it commits would be
+// sent unread.
+function unreadDiff(root, input, command) {
+  const said = joined(command);
+  if (!pushesAll(partsRead(said, said !== command))) return unreadCommit(root, input, command, "diff");
+  say(2, `Not run: the command commits and pushes, and the core's commit hook could not read what the commit adds (${diffFailed(root)}), so it would be sent unread (floor rules 1 and 11). Commit in a command of its own, then push in the next, once the hook has read what it made.`);
+}
+
 function commitChecks(input) {
   const early = rootOf(input);
   if (early !== null && madeAll(early, input)) return;
@@ -3807,7 +3817,7 @@ function commitChecks(input) {
   const runs = laterOf(root, made, command, input);
   if (runs) return say(2, runs);
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
-  if (lines === null) return unreadCommit(root, input, command, "diff");
+  if (lines === null) return unreadDiff(root, input, command);
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
   const faults = faultsOf(root, command, lines, terms ?? []);
   if (!faults.length) return terms === null ? unreadCommit(root, input, command, "terms") : undefined;
@@ -3859,7 +3869,7 @@ export const ranOn = name => `the project's tests run on ${name} alone, in its C
 // stand for it, read with nothing run, so a change is still told and unchanged work is still one value.
 function standing(root) {
   const head = git(root, ["rev-parse", "-q", "--verify", "HEAD"]).stdout ?? "";
-  const diff = git(root, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "--binary"]);
+  const diff = git(root, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--binary"]);
   const files = more => (git(root, ["ls-files", ...more, "-z"]).stdout ?? "").split("\0").filter(Boolean)
     .map(f => { try { const s = fs.statSync(path.join(root, f)); return `${f}:${s.size}:${s.mtimeMs}`; } catch { return f; } });
   const changes = diff.status === 0 ? diff.stdout : [git(root, ["ls-files", "-s", "-z"]).stdout ?? "", ...files([])].join("\0");

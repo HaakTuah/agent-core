@@ -6,7 +6,7 @@
 // project's repository gives them through git's environment (guardedEnv). Every script at the top of scripts/ that
 // starts a program guards its whole process first (guardProcess), and starts git through git-entry.mjs alone, which
 // gives git the environment gitEnv makes and refuses a repository whose own settings hold one outside ALLOWED
-// (refusedSettings), as tests/git-guard-test.mjs holds. It imports only that list, from the commit hook, which stands alone.
+// (refusedSettings), as tests/git-guard-test.mjs holds. It imports what owns its own mend (own-mend.mjs) and that list, from the commit hook, which stands alone.
 //
 //   import { REVISION, SAFE, elsewhere, guardProcess, guardedEnv } from "./revision.mjs";
 //   guardProcess();      (the first statement after a script's imports)

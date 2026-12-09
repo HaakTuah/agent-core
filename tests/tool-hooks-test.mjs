@@ -898,11 +898,17 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "config", "filter.x.clean", prog); fs.writeFileSync(path.join(dir, ".git", "info", "attributes"), "app.js filter=x\n");
   fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
   const held = [from(dir, "git commit -qam x"), from(dir, "git commit -qam x")];
-  git(dir, "config", "--unset", "filter.x.clean"); fs.rmSync(path.join(dir, ".git", "info", "attributes")); git(dir, "checkout", "-q", "--", "app.js");
+  git(dir, "config", "--unset", "filter.x.clean");
+  // (and one that pushes in the same command, where a setting that runs nothing at a commit holds the diff back, is
+  // refused every time, since what it commits would be sent unread)
+  git(dir, "config", "alias.zz", "status");
+  const sent = [from(dir, "git commit -qam y && git push"), from(dir, "git commit -qam y && git push")];
+  git(dir, "config", "--unset", "alias.zz"); fs.rmSync(path.join(dir, ".git", "info", "attributes")); git(dir, "checkout", "-q", "--", "app.js");
   ok(!fs.existsSync(ran) && signed.status === 0 && coded.status === 2 && /an encoding other than UTF-8/u.test(coded.stderr) && worded.status === 2 && /message holds/u.test(worded.stderr)
-    && held[0].status === 2 && /settings hold filter\.x\.clean/u.test(held[0].stderr) && held[1].status === 0,
-    "the hook's own reads run no program the repository's settings name, and read a commit's text in the one encoding the hook reads; a diff they would run one for is not read, asked once, naming the setting",
-    `${fs.existsSync(ran)} / ${[signed, coded, worded, ...held].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);
+    && held[0].status === 2 && /settings hold filter\.x\.clean/u.test(held[0].stderr) && held[1].status === 0
+    && sent.every(r => r.status === 2 && /^Not run: the command commits and pushes/u.test(r.stderr) && /settings hold alias\.zz/u.test(r.stderr)),
+    "the hook's own reads run no program the repository's settings name, and read a commit's text in the one encoding the hook reads; a diff they would run one for is not read, asked once, naming the setting, and refused where the command also pushes",
+    `${fs.existsSync(ran)} / ${[signed, coded, worded, ...held, ...sent].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);
   // (a push from another repository's folder, or named so the hook cannot follow where it sends from, is refused; from a
   // folder of the project, or from another work tree of its repository, it goes through)
   const out = path.join(tmp, "reads-out");
@@ -930,6 +936,30 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(passed.status === 0 && failed.status === 2 && /the quick check failed/u.test(failed.stderr) && !fs.existsSync(ran),
     "where the repository's settings hold back the diff of its work, a stop after a passed check still runs it again once a tracked file changes, running no program they name",
     `${passed.status} ${passed.stderr} / ${failed.status} ${failed.stderr} / ${fs.existsSync(ran)}`);
+  // (a repository nested in the work tree runs nothing its own settings name either: under a made commit that moves it,
+  // where the project's settings would show its changes as a diff, nor under the diffs of a commit and a stop while its
+  // own work tree is changed)
+  const nest = path.join(dir, "nest"), runs = [];
+  const tally = () => { runs.push(fs.existsSync(ran)); fs.rmSync(ran, { force: true }); };
+  git(dir, "checkout", "-q", "-b", "nested");
+  git(tmp, "init", "-q", nest); fs.writeFileSync(path.join(nest, "n.txt"), "one\n"); git(nest, "add", "n.txt"); git(nest, "commit", "-qm", "one");
+  git(dir, "add", "nest"); git(dir, "commit", "-qm", "nest");
+  fs.writeFileSync(path.join(nest, "n.txt"), "two\n"); git(nest, "commit", "-qam", "two"); git(dir, "add", "nest"); git(dir, "commit", "-qm", "moved");
+  git(dir, "config", "diff.submodule", "diff"); git(nest, "config", "diff.external", prog);
+  const moved = from(dir, "ls");
+  tally();
+  git(dir, "config", "--unset", "diff.submodule"); git(nest, "config", "--unset", "diff.external");
+  git(nest, "config", "filter.x.clean", prog); fs.writeFileSync(path.join(nest, ".git", "info", "attributes"), "n.txt filter=x\n");
+  fs.writeFileSync(path.join(nest, "n.txt"), "owt\n"); // (its size kept, so git reads it through the filter to tell)
+  const dirty = from(dir, "git commit -qam x");
+  tally();
+  hooked(t.edit, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
+  const stopped = stop();
+  tally();
+  git(dir, "checkout", "-q", "main"); fs.rmSync(nest, { recursive: true, force: true }); git(dir, "branch", "-q", "-D", "nested");
+  ok(!runs.some(Boolean) && moved.status === 0 && dirty.status === 0 && stopped.status === 0,
+    "a repository nested in the work tree runs no program its own settings name under the hook's reads: a made commit that moves it, and the diffs of a commit and a stop while it is changed",
+    `${runs.join(" ")} / ${[moved, dirty, stopped].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);
 }
 
 // A command that commits and pushes is refused where its commit runs something as the repository stands when the
