@@ -71,9 +71,8 @@ nothing yet.
   - run `core/scripts/session-watch.mjs` on the running sessions the core started that it can read (`tasks/ways.md`);
   - run the scheduled look, which does nothing more where it ran less than 20 hours before;
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
-  - where the manifest's *private records* names a repository, read its open issues, give each record of this
-    project's that names no open pull request a lane at once, writing that pull request's number on the record, and
-    close each as floor rule 9 says ("A private record any session can write");
+  - where the manifest's *private records* names a repository, read its open issues, and give each record of this
+    project's its lane and close it as floor rule 9 says ("A private record any session can write");
   - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);
   - start free lines, plan what is new in the *progress file* (`tasks/planning.md`);
   - once an open idea has waited a week with no verdict of the stand-in's, call the stand-in.

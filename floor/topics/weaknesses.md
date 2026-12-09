@@ -91,7 +91,8 @@ Read before a task takes up a security alert or a weakness, and by a security re
   - Not meant: a secret or personal detail in a message (rules 1 and 11); a weakness of another repository fixed here
     (rule 13), which goes to that repository's orchestrator, through the adviser, or as a record ("A private record any
     session can write"); or, where no orchestrator runs or the session cannot message it and no record can be written,
-    a wait, said in its report: the session that started this one takes its part, and with none, this one does.
+    a wait, said by message to the session that started this one, which takes its part, and with none held by this one,
+    never in a public text.
   - Reason: on 30 November 2026 the private report was refused from every session, and three public review comments
     described working attacks. Held by nothing yet.
 - **A private record any session can write** (#2356, point 2).
@@ -103,12 +104,13 @@ Read before a task takes up a security alert or a weakness, and by a security re
   - A weakness of another repository whose orchestrator cannot be told is written there too: in the *private records*
     that repository's manifest names on its default branch, where both repositories are the *owner's account*'s, for
     its orchestrator to take at its next wake, else in this project's own, naming it, for any session of the owner's
-    to pick up.
+    to pick up; each write after the same answer of the host's.
   - The orchestrator reads its open issues at each wake: a record of its own project's that names no open pull request
     gets a lane at once, and that pull request's number is written on the record there, never the record in the pull
-    request; it closes a record once its fix merges or once the fix's builder finds it no weakness, saying which on the
-    record, and one where all that is left is the owner's hand, told as above, stays open with no lane, saying so. Any
-    session of the owner's, on any account, may pick a record up and have it fixed as above.
+    request; it closes a record once its fix merges with nothing left for the owner's hand, or once the fix's builder
+    finds it no weakness, saying which on the record, and one where the owner's hand is left, told as above, stays open
+    with no lane, saying so. Any session of the owner's, on any account, may pick a record up and have it fixed as
+    above.
   - The one condition that changes it: the slot is empty, as it is by default, or the host does not answer that the
     repository it names is private and the *owner's account*'s; then nothing is written there and the rule above alone
     holds.
