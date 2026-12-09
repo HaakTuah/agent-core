@@ -154,6 +154,10 @@ v = judge({ now: {}, conf: cfg({ wait: 900 }), baseline: listed([]), base: baseO
 ok(mended(said(v)) && same(v.fail[0]?.slice(1), ["  mark: wait"]), "the wait's mark on a push's checks raised fails against the base, as a suite's does", said(v));
 v = judge({ now: {}, conf: cfg({ wait: 500 }), baseline: listed([]), base: baseOf(listed([]), {}, config({ wait: 600 })) });
 ok(v.fail.length === 0, "and lowered, passes", said(v));
+v = judge({ now: {}, conf: cfg({ "merge-wait": 12 }), baseline: listed([]), base: baseOf(listed([]), {}, config({})) });
+ok(mended(said(v)) && same(v.fail[0]?.slice(1), ["  mark: merge-wait"]), "the mark on the wait from ready to merge raised past its default fails against the base, as the wait's does (#2217)", said(v));
+v = judge({ now: {}, conf: cfg({ "merge-wait": 6 }), baseline: listed([]), base: baseOf(listed([]), {}, config({ "merge-wait": 12 })) });
+ok(v.fail.length === 0, "and lowered, passes", said(v));
 const view = { "src/view/b.js": "export const b = 1;\n" }, viewTest = { ...view, "src/view/b.test.js": "import { b } from './b.js';\nimport { chromium } from 'playwright';\n" };
 const screenJudge = (now, reads, baseTexts) => verdict({ config: screenCfg, at: "checks/shape.json", self: "core/scripts/shape.mjs", found: survey(now, screenCfg, new Set(Object.keys(now).filter(f => f.endsWith(".test.js")))), baselineText: JSON.stringify({ reads, listed: {} }),
   base: { name: "origin/main", baseline: JSON.stringify({ reads, listed: {} }), config: JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"] }), standing: () => ({ texts: baseTexts, tests: new Set(Object.keys(baseTexts).filter(f => f.endsWith(".test.js"))) }) } });

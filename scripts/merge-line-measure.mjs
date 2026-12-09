@@ -14,16 +14,20 @@ export class Refused extends Error {}
 export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 export const json = text => parseBounded(text || "null");
 
-// The times of a pull request's markings ready, read from its timeline: the last, or null where it was never a draft.
-function lastReady(repo, n, gh) {
-  let last = null;
+// A pull request's timeline, its first 10 pages of 100 events, each an object (merge-wait.mjs reads it too).
+export function timeline(repo, n, gh) {
+  const all = [];
   for (let page = 1; page <= 10; page++) {
-    const rows = json(gh(`repos/${repo}/issues/${n}/timeline?per_page=100&page=${page}`)) ?? [];
-    for (const e of rows) if (e?.event === "ready_for_review" && timeOf(e.created_at) !== null) last = Math.max(last ?? 0, timeOf(e.created_at));
+    const rows = json(gh(`repos/${repo}/issues/${n}/timeline?per_page=100&page=${page}`));
+    if (!Array.isArray(rows)) break;
+    all.push(...rows.filter(e => e && typeof e === "object"));
     if (rows.length < 100) break;
   }
-  return last;
+  return all;
 }
+
+// The time of a pull request's last marking ready, from its timeline, or null where it was never a draft.
+export const readyIn = rows => rows.reduce((last, e) => (e.event === "ready_for_review" && timeOf(e.created_at) !== null ? Math.max(last ?? 0, timeOf(e.created_at)) : last), null);
 
 // The head commits a pull request's checks were started on, from its branch's runs between its opening and its merge.
 function pushesRun(repo, p, gh) {
@@ -48,7 +52,7 @@ export function measure({ repo, count = COUNT, gh = ghApi }) {
   const pushes = [], minutes = [];
   merged.forEach((p, i) => {
     if (i === 0 && merged.length > count) return;
-    const ready = lastReady(repo, p.number, gh) ?? timeOf(p.created_at);
+    const ready = readyIn(timeline(repo, p.number, gh)) ?? timeOf(p.created_at);
     const turn = Math.max(ready ?? 0, i > 0 ? timeOf(merged[i - 1].merged_at) : 0);
     minutes.push(Math.max(0, (timeOf(p.merged_at) - turn) / 60000));
     pushes.push(pushesRun(repo, p, gh));

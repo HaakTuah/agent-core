@@ -100,6 +100,7 @@ function raised(config, old) {
     if (platforms.some(p => on(mark, p) !== undefined && !(on(now, p) <= on(mark, p)))) out.push(`mark: suite ${name}`);
   }
   if (old.wait !== undefined && !(config.wait <= old.wait)) out.push("mark: wait");
+  if (!(config.mergeWait <= old.mergeWait)) out.push("mark: merge-wait");
   return out;
 }
 
