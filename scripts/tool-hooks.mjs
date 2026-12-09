@@ -1597,14 +1597,17 @@ function optionsOf(words, i) {
     else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
   }
   return { next: aliased ? "commit" : words[j], end: j, built: builtIn(words, i, j), named, dirs, signs: configs.some(signing),
-    attrs: words.slice(i, j).some(w => /^--attr-source(?:=|$)/u.test(w)) || configs.some(([, config]) => config !== undefined && ATTRS.test(config)) };
+    attrs: givesAttrs(words.slice(i, j), configs) };
 }
+const givesAttrs = (opts, configs) => opts.some(w => /^--attr-source(?:=|$)/u.test(w)) || configs.some(([, config]) => config !== undefined && ATTRS.test(config));
 // (a setting given on git's command line that changes where it reads its attributes from, or brings in a file of
 // settings that may: the hook reads them from the repository's own files alone)
 const ATTRS = /^(?:core\.attributesfile|attr\.[^=]*|include\.path|includeif\..*\.path)(?:=|$)/isu;
 // (whether any git in a command takes its attributes from where the hook does not read them, so a file it would turn
 // from another encoding as it stages it may be read unturned)
 const shiftsAttrs = command => { const said = joined(command); return partsRead(said, said !== command).some(words => gitsOf(words).some(o => o.attrs)); };
+// (the lines a commit adds, none read where the command moves where git reads attributes from)
+const addedBy = (root, command) => shiftsAttrs(command) ? null : added(root, moreThanCommit(command));
 // (whether a word from one place to another, both kept, the shell builds)
 function builtIn(words, from, to) {
   for (let k = from; k <= to; k++) if (words.built.has(k)) return true;
@@ -3988,7 +3991,7 @@ function commitChecks(input) {
   if (off) return say(2, off);
   const runs = laterOf(root, made, command, input);
   if (runs) return say(2, runs);
-  const lines = shiftsAttrs(command) ? null : added(root, moreThanCommit(command)), terms = readTerms();
+  const lines = addedBy(root, command), terms = readTerms();
   if (lines === null) return unreadDiff(root, input, command, made);
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
   const faults = faultsOf(root, command, lines, terms ?? []);
