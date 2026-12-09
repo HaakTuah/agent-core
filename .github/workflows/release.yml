@@ -16,8 +16,8 @@
 # an hour or started by hand, has passed too, so the Windows suites passed there (#733, points 3 and 6: a pull
 # request's run and a push's are on Linux alone), and the trial's record on main's newest commit, when the cut reads
 # it, still names that commit (scripts/release.mjs, which also numbers the release and never moves a tag that exists); otherwise it fails and says which check holds it, with its mend. This repository only; no project calls it. The cut may write this repository's contents, which the tag needs,
-# and read its Actions runs; that token reaches the one step that cuts, through git's own credential helper, and is
-# never written into a command or a file. The first job's token, which reads only, asks whether the repository is
+# and read its Actions runs; that token reaches the one step that cuts, as an auth header scoped to this repository that
+# git reads from its environment, and is never written into a command or a file. The first job's token, which reads only, asks whether the repository is
 # public and, for a release, reads the commit the trial tried; the upgrade test has none. It takes no input: a run's inputs are shown to anyone who can read the repository
 # before any step could check them, so no word of anyone's is written here (floor rule 11), and no text
 # of anyone's reaches a step: of the record, a commit alone, held to a full SHA.
@@ -172,7 +172,10 @@ jobs:
           # (the tests' runs, every page of them, gathered into one list: a page that cannot be read stops the step)
           gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs" -f head_sha="$AT" -f branch=main -F per_page=100 --jq '.workflow_runs[]' > "$full.pages"
           jq -s '{ workflow_runs: . }' "$full.pages" > "$full"
-          # (git asks this helper for the push's password; it answers from the step's own environment)
-          git config --global credential.https://github.com.helper \
-            '!f() { test "$1" = get && printf "username=x-access-token\npassword=%s\n" "$GH_TOKEN"; }; f'
+          # (the tag's push takes the token as an auth header git reads from its environment, scoped to this repository's
+          # address, a setting the guarded git entry keeps; the global config it no longer reads is not used, and the token
+          # is no command's argument: printf is the shell's own, base64 reads it from its input, and the encoded form is masked)
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/$GITHUB_REPOSITORY/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
           node scripts/printer.mjs node scripts/release.mjs --cut --at "$AT" --runs "$runs" --full "$full" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
