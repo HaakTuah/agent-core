@@ -3730,8 +3730,9 @@ const unreadText = command => {
   return unread && `Not run: the command pushes, commits or writes to the host, and holds ${unread.why}, which the hook cannot read in full, so what it sends could go unread (floor rules 1 and 11). ${unread.mend ?? "Run the push, the commit or the write to the host in a command of its own, with literal words."}`;
 };
 // (where a command pushes, the folders it may push from: the shell's own and each a move leads to, and from each a
-// git's `-C`; refused where one lies outside the project's repository, as the commits read before each command are only
-// its own (a linked work tree shares them, so it is read as the project's), or where the command names a folder in a
+// git's `-C`; refused where one lies outside the project's repository and the release trial's clones the hook keeps,
+// as the commits read before each command are only theirs (madeAll; a linked work tree shares them, so it is read as
+// the project's), or where the command names a folder in a
 // way the hook does not follow: a move to one the shell keeps, a move with no folder or more than one, an option, a
 // home or a variable, a move behind a word (`builtin cd`), a git that names its folders (`--git-dir`, `--work-tree`,
 // `core.worktree`), a variable of git's that does, or a word that holds any of these as a script; past LED folders too)
@@ -3742,16 +3743,16 @@ function sentOff(root, text, at) {
   const command = joined(text), parts = partsRead(command, command !== text);
   messagesOf(parts);
   if (!pushesAll(parts)) return null;
-  const why = "a folder outside the project's repository, or one named in a way the hook does not follow";
+  const why = "a folder outside the project's repository (and the release trial's clones it keeps), or one named in a way the hook does not follow";
   const named = parts.some(words => {
     const heads = headsOf(words);
     return keptMove(words) || gitsOf(words).some(o => o.named || o.dirs.some(d => !/^[\w./-]+$/u.test(d) || d.startsWith("-")))
       || words.some((w, i) => !words.texts?.has(i) && (MOVES.has(w) ? heads[i] !== i || !oneOperand(words, heads, i) : AWAY_NAMED.test(w) || (/\s/u.test(w) && AWAY_MOVES.test(w))));
   });
   const led = named ? [] : ledTo(parts, at), dirs = [...new Set([...led, ...parts.flatMap(gitsOf).flatMap(o => o.dirs.length ? led.map(d => o.dirs.reduce((a, c) => path.resolve(a, c), d)) : [])])];
-  const own = commonOf(root);
-  if (named || dirs.length > LED || own === null || dirs.some(d => commonOf(d) !== own)) {
-    return `Not run: the command pushes from ${why} (a move, a \`-C\`, \`--git-dir\`, \`--work-tree\` or a variable of git's), so it could send commits the hook never read, as it reads before each command only those of the project's own repository (floor rules 1 and 11). Push from the project's own folder, in a command of its own, with none of these.`;
+  const own = commonOf(root), read = new Set([own, ...keptClones().map(commonOf)].filter(Boolean));
+  if (named || dirs.length > LED || own === null || dirs.some(d => !read.has(commonOf(d)))) {
+    return `Not run: the command pushes from ${why} (a move, a \`-C\`, \`--git-dir\`, \`--work-tree\` or a variable of git's), so it could send commits the hook never read, as it reads before each command only those of the project's own repository and of the trial's clones it keeps (floor rules 1 and 11). Push from the project's own folder, in a command of its own, with none of these.`;
   }
   return null;
 }
