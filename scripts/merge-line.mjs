@@ -23,7 +23,7 @@ import { ownText } from "./own-read.mjs";
 import { andHidden } from "./hidden.mjs";
 import { MANIFEST, rulesFile } from "./core-path.mjs";
 import { CORE } from "./core-address.mjs";
-import { OWN, held } from "./releases.mjs";
+import { OWN, held, CUT_JOB } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { COUNT } from "./wait.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -81,11 +81,30 @@ function newestOf(repo, branch, gh) {
   if (!/^[0-9a-f]{40}$/u.test(String(sha))) return { sha: null, state: null, said: `the default branch's newest commit: not read, so whether its checks passed is not known` };
   try { list = json(gh(`repos/${repo}/actions/runs?head_sha=${sha}&branch=${encodeURIComponent(branch)}&event=push&per_page=100`)); } catch { /* (held says so) */ }
   // (no workflow is set aside in a project: its own release workflow, run on a push, is one of its checks; in the core
-  // its release workflow's runs are no check of the commit, so a cut refused never reads as a red main: #2355)
-  const reasons = held(list, String(repo).toLowerCase() === CORE.toLowerCase() ? OWN : null), going = r => /: (?:queued|in_progress|waiting|pending|requested)$/u.test(r);
+  // a run of its release workflow that failed in its cut alone is no check of the commit, so a cut refused never reads
+  // as a red main, its Windows test counted as any check: #2355)
+  if (String(repo).toLowerCase() === CORE.toLowerCase()) list = withoutCuts(repo, list, gh);
+  const reasons = held(list, null), going = r => /: (?:queued|in_progress|waiting|pending|requested)$/u.test(r);
   const state = !reasons.length ? "passed" : list?.workflow_runs && reasons.every(r => going(r) || r === "no check has passed on it yet") ? "running" : reasons.some(r => /could not be read|were read/u.test(r)) ? null : "failed";
   const what = { passed: "its checks all passed", running: "its checks are still running", failed: `a check failed (${reasons.filter(r => !going(r)).map(r => oneLine(r).slice(0, 80)).join("; ")})` }[state] ?? "its checks could not be read";
   return { sha, state, said: `the default branch's newest commit, ${sha.slice(0, 7)}: ${what}` };
+}
+
+// `list` without the runs of the core's release workflow whose failed jobs are its cut alone (releases.mjs, CUT_JOB),
+// each run's jobs read through `gh`; a run whose jobs cannot be read is kept, counted as any check is.
+function withoutCuts(repo, list, gh) {
+  if (!Array.isArray(list?.workflow_runs)) return list;
+  const done = ["success", "skipped", "neutral"];
+  const refused = r => {
+    if (r?.path !== OWN || r.status !== "completed" || done.includes(r.conclusion) || !Number.isSafeInteger(r.id)) return false;
+    try {
+      const jobs = json(gh(`repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`))?.jobs;
+      const failed = Array.isArray(jobs) ? jobs.filter(j => !(j?.status === "completed" && done.includes(j.conclusion))) : [];
+      return failed.length > 0 && failed.every(j => j?.name === CUT_JOB);
+    } catch { return false; }
+  };
+  const kept = list.workflow_runs.filter(r => !refused(r));
+  return { ...list, workflow_runs: kept, total_count: list.total_count - (list.workflow_runs.length - kept.length) };
 }
 
 // The three facts of `repo`, read through `gh`, and overridden by `manifest`'s rows: { upToDate (true, false or null

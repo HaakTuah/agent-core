@@ -147,8 +147,8 @@ ok(costed(`- **${STEPS[0].lead}.** Done when one.`).endsWith(`\n  Cost: ${STEPS[
 // the workflow's wiring: a release stands on the commit its trial tried, as the record on main names it (#1413, point 3)
 const release = parseYaml(fs.readFileSync(fileURLToPath(new URL("../.github/workflows/release.yml", import.meta.url)), "utf8"));
 const atRun = release.jobs.main.steps.find(s => s.id === "at")?.run ?? "", AT = "${{ needs.main.outputs.at }}", cut = release.jobs.release.steps.at(-1).run ?? "";
-ok(release.jobs.main.outputs?.at === "${{ steps.at.outputs.at }}" && /reports\/release-trial\.json\?ref=\$GITHUB_SHA" \| jq -r '\.commit \/\/ empty'/.test(atRun) && /\[\[ "\$at" =~ \^\[0-9a-f\]\{40\}\$ \]\] \|\| \{ echo "::error::[^"]*Mend: /.test(atRun) && /^ *at="\$GITHUB_SHA" cut=true$/m.test(atRun)
-  && release.jobs.release.steps.at(-1).env?.AT === AT && /--cut --at "\$AT" /.test(cut) && !/GITHUB_SHA/.test(cut) && release.jobs.upgrade.steps.find(s => /actions\/checkout@/.test(s.uses ?? ""))?.with?.ref === AT,
+ok(release.jobs.main.outputs?.at === "${{ steps.at.outputs.at }}" && /reports\/release-trial\.json\?ref=\$GITHUB_SHA" \| jq -r '\.commit \/\/ empty'/.test(atRun) && /\[\[ "\$at" =~ \^\[0-9a-f\]\{40\}\$ \]\] \|\| \{ echo "::error::[^"]*Mend: /.test(atRun) && /^ *at="\$GITHUB_SHA" cut=true tested=\(\)$/m.test(atRun)
+  && release.jobs.release.steps.at(-1).env?.AT === AT && /--cut --at "\$AT" /.test(cut) && !/GITHUB_SHA/.test(cut) && release.jobs.upgrade.steps.find(s => /actions\/checkout@/.test(s.uses ?? ""))?.with?.ref === "${{ matrix.commit }}",
   "a release stands on the commit its trial tried, as the record on main names it (a full SHA held whole, else a failure and its mend); the Windows test, the runs and the cut take it (#1413, point 3)", atRun);
 
 // the owner's stop switch holds the cut while it stands on the core's repository, and a read that fails throws (#2355, point 2)
@@ -172,34 +172,37 @@ ok(heldCut.cut === false && heldCut.said === "release-9 is not cut: the switch s
 // again wait on each other, so two never race for one tag (#2355, point 1)
 ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], paths: ["reports/release-trial.json"] }) && "workflow_dispatch" in release.on && Array.isArray(release.on.schedule)
   && release.jobs.main.outputs?.cut === "${{ steps.at.outputs.cut }}" && release.jobs.release.if === "${{ needs.main.outputs.cut == 'true' }}"
-  && release.jobs.upgrade.if === "${{ needs.main.outputs.cut == 'true' || needs.main.outputs.public == 'true' }}"
+  && release.jobs.upgrade.if === "${{ needs.main.outputs.commits != '[]' }}" && release.jobs.main.outputs?.commits === "${{ steps.at.outputs.commits }}"
+  && release.jobs.upgrade.strategy?.matrix?.commit === "${{ fromJSON(needs.main.outputs.commits) }}" && /, \$\{\{ matrix\.commit == github\.sha && 'main' \|\| 'the release' \}\}\)$/.test(release.jobs.upgrade.name)
   && release.jobs.release.concurrency?.group === "release-tag" && release.jobs.release.concurrency?.["cancel-in-progress"] === false
   && release.concurrency?.group === "release-${{ github.event_name == 'schedule' && 'daily' || 'cut' }}",
   "the release workflow starts by itself when the trial's record changes on main, cuts where its first job says so, and two cuts never race", JSON.stringify(release.on));
 
 // the first job's step, run under bash as the runner runs it, gh and jq stood in for: a start by the record or by hand
-// cuts on the commit the record names; the daily run tests main's newest commit and cuts nothing, save where the record
-// names a commit no release tag stands on, a cut held once, which it tries again; where the tags cannot be read, it cuts
-// nothing (#2355, point 1)
+// cuts on the commit the record names, the Windows test on it; the daily run tests main's newest commit where minutes
+// are free and cuts nothing, save where the record names a commit no release tag stands on, a cut held once, which it
+// tests too and tries again; where the tags cannot be read, it cuts nothing (#2355, point 1)
 {
   const bin = path.join(tmp, "at-bin"), out = path.join(tmp, "at-output"), named = "b".repeat(40), tip = "c".repeat(40);
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, "jq"), "#!/bin/sh\ncat\n", { mode: 0o755 });
-  const step = (event, { record = named, tags = "", unread = false } = {}) => {
+  const step = (event, { record = named, tags = "", unread = false, open = true } = {}) => {
     fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncase "$*" in\n  *release-trial.json*) printf '%s\\n' '${record}' ;;\n  *matching-refs/tags/release-*) ${unread ? "exit 1" : `printf '%s\\n' ${tags ? `'${tags}'` : "''"}`} ;;\n  *) exit 3 ;;\nesac\n`, { mode: 0o755 });
     fs.writeFileSync(out, "");
-    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", atRun], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_SHA: tip, GITHUB_REPOSITORY: "o/n", EVENT: event } });
+    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", atRun], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_SHA: tip, GITHUB_REPOSITORY: "o/n", EVENT: event, PUBLIC: String(open) } });
     return { status: r.status, said: fs.readFileSync(out, "utf8") };
   };
   const pushed = step("push"), byHand = step("workflow_dispatch"), noRecord = step("push", { record: "" });
   const held = step("schedule", { tags: "a".repeat(40) }), cutAlready = step("schedule", { tags: `${"a".repeat(40)}\n${named}` });
   const tagsUnread = step("schedule", { unread: true }), recordUnread = step("schedule", { record: "" });
-  const at = (sha, cut) => `at=${sha}\ncut=${cut}\n`;
-  ok(pushed.status === 0 && pushed.said === at(named, true) && byHand.said === at(named, true) && noRecord.status !== 0 && !/at=/.test(noRecord.said)
-    && held.status === 0 && held.said === at(named, true) && cutAlready.status === 0 && cutAlready.said === at(tip, false)
-    && tagsUnread.status === 0 && tagsUnread.said === at(tip, false) && recordUnread.status === 0 && recordUnread.said === at(tip, false),
-    "a start by the record or by hand cuts on the commit it names; the daily run tries a held cut again where no release stands on that commit, and else, or where the tags or the record cannot be read, tests main's newest and cuts nothing",
-    JSON.stringify({ pushed, byHand, noRecord, held, cutAlready, tagsUnread, recordUnread }));
+  const heldPrivate = step("schedule", { open: false }), quietPrivate = step("schedule", { open: false, tags: named }), heldOnTip = step("schedule", { record: tip });
+  const at = (sha, cut, ...on) => `at=${sha}\ncut=${cut}\ncommits=[${on.map(c => `"${c}"`).join(",")}]\n`;
+  ok(pushed.status === 0 && pushed.said === at(named, true, named) && byHand.said === at(named, true, named) && noRecord.status !== 0 && !/at=/.test(noRecord.said)
+    && held.status === 0 && held.said === at(named, true, named, tip) && cutAlready.status === 0 && cutAlready.said === at(tip, false, tip)
+    && tagsUnread.status === 0 && tagsUnread.said === at(tip, false, tip) && recordUnread.status === 0 && recordUnread.said === at(tip, false, tip)
+    && heldPrivate.said === at(named, true, named) && quietPrivate.said === at(tip, false) && heldOnTip.said === at(tip, true, tip),
+    "a start by the record or by hand cuts on the commit it names, tested on Windows; the daily run tests main's newest where minutes are free, and tries a held cut again where no release stands on that commit, testing that commit too; else, or where the tags or the record cannot be read, it cuts nothing",
+    JSON.stringify({ pushed, byHand, noRecord, held, cutAlready, tagsUnread, recordUnread, heldPrivate, quietPrivate, heldOnTip }));
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on cutting a release`);

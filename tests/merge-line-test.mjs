@@ -26,7 +26,9 @@ const sha = letter => letter.repeat(40);
 // row, or null: refused), and an organisation's plan (null: refused).
 // `newest`: the runs the push of the default branch's newest commit started, as the host lists them (undefined: not
 // answered).
-const host = ({ owner = "User", priv = false, rules = [], classic = "404", plan = "free", newest = undefined }) => route => {
+const host = ({ owner = "User", priv = false, rules = [], classic = "404", plan = "free", newest = undefined, jobs = {} }) => route => {
+  const ofRun = /^repos\/o\/n\/actions\/runs\/(\d+)\/jobs\?per_page=100$/.exec(route);
+  if (ofRun) { if (!(ofRun[1] in jobs)) throw new Error("HTTP 403"); return JSON.stringify({ jobs: jobs[ofRun[1]] }); }
   if (route === "repos/o/n/commits/main" && newest !== undefined) return JSON.stringify({ sha: "c".repeat(40) });
   if (route.startsWith("repos/o/n/actions/runs?head_sha=") && newest !== undefined) return JSON.stringify(newest);
   if (route === "repos/o/n") return JSON.stringify({ default_branch: "main", private: priv, owner: { type: owner, login: "o" } });
@@ -89,14 +91,18 @@ f = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: "not 
 ok(f.newest.state === null && /read them before a merge/.test(follows(f)), "checks that cannot be read are said so, and read before a merge", follows(f));
 f = facts({ repo: "o/n", gh: host({ rules: [], newest: runsOf(["failure"]) }) });
 ok(f.users === "merges" && f.newest.state === "failed" && /published on a merge alone/.test(follows(f)) && /no pull request but its fix merges/.test(follows(f)) && /auto-merge off on every other open pull request/.test(follows(f)), "where users get each merge, a failed check on the newest commit stops every merge but the fix all the same", follows(f));
-// In the core its release workflow's runs are no check of the commit, so a cut refused never reads as a red main; in a
-// project its own release workflow is one of its checks (#2355).
-const cutRefused = { total_count: 2, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: "completed", conclusion: "success" }, { name: "release", path: ".github/workflows/release.yml", status: "completed", conclusion: "failure" }] };
+// In the core a run of its release workflow that failed in its cut alone is no check of the commit, so a cut refused
+// never reads as a red main, its Windows test counted as any check, and a run whose jobs cannot be read counted too;
+// in a project its own release workflow is one of its checks (#2355).
+const cutRefused = { total_count: 2, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: "completed", conclusion: "success" }, { id: 77, name: "release", path: ".github/workflows/release.yml", status: "completed", conclusion: "failure" }] };
+const ran = (test, cut) => [{ name: "upgrade (windows-latest, older-pre, main)", status: "completed", conclusion: test }, { name: "release", status: "completed", conclusion: cut }];
 const asCore = gh => route => gh(route.replace(`repos/${CORE}`, "repos/o/n"));
-const inCore = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused })) });
-const inProject = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused }) });
-ok(inCore.newest.state === "passed" && inProject.newest.state === "failed" && /release: failure/.test(inProject.said.at(-1)),
-  "a release run refused on the core's main is no failed check there, where a project's own one is", `${inCore.said.at(-1)} | ${inProject.said.at(-1)}`);
+const inCore = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } })) });
+const testFailed = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "skipped") } })) });
+const jobsUnread = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused })) });
+const inProject = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } }) });
+ok(inCore.newest.state === "passed" && testFailed.newest.state === "failed" && jobsUnread.newest.state === "failed" && inProject.newest.state === "failed" && /release: failure/.test(inProject.said.at(-1)),
+  "a cut refused on the core's main is no failed check there, where its Windows test failed is, as a run whose jobs cannot be read, and a project's own release run", `${inCore.said.at(-1)} | ${testFailed.said.at(-1)} | ${jobsUnread.said.at(-1)} | ${inProject.said.at(-1)}`);
 // The core's own row, read from its AGENTS.md where no manifest stands.
 const root = scratchDir("merge-line-core-");
 fs.mkdirSync(path.join(root, "scripts"));

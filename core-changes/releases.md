@@ -15,9 +15,10 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   repository, it cuts nothing, its run passing and saying so; the owner can also turn the workflow off, or start it,
   on its page under Actions. The trigger is the trial's record changing on `main`, or the workflow's daily run where
   that record names a commit no release stands on yet, a cut held once, which it tries again. It does not mean that a
-  session starts it, runs again a run of it that tried a cut or holds a cut by its own choice, nor that a cut the
-  record's merge started is a check of the commit it runs on: in the core such runs are set aside where `main`'s checks are read (`scripts/merge-line.mjs`,
-  `scripts/look-checks.mjs`), its own run saying the mend and its daily run trying again. Reason: a cut that waited
+  session starts a cut or holds one by its own choice, nor that a cut refused is a check of the commit it runs on: in
+  the core its job alone is set aside where `main`'s checks are read (`scripts/merge-line.mjs`,
+  `scripts/look-checks.mjs`), its own run saying the mend and its daily run trying again, its Windows test owned as any
+  check (`tasks/tests.md`), a run of that test again running the cut after it on the same criteria. Reason: a cut that waited
   once its criteria held held back every fix in the batch and added no check (#2242). Held by `tests/release-test.mjs`,
   `tests/merge-line-test.mjs` and `tests/look-test.mjs`. `node scripts/release.mjs` says what the next one would carry. **A release is cut from the commit its trial tried** (#1413, point 3). By default the `release`
   workflow tags the commit of `main` that the trial's record on `main`'s newest commit names, where every check on it

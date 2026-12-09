@@ -10,8 +10,8 @@
 # Linux runs on every pull request and push in tests.yml), since what it guards reaches a project only through a
 # release and on Windows it set the length of every pull request's run (#715); it runs it too once a day on main's
 # newest commit, where it cuts nothing, so a break is found among a day's merges, save while the trial's record names a
-# commit no release tag stands on, when the daily run tests that commit and tries its cut, and where minutes are billed (a private repository, or
-# one whose visibility could not be read) only before a release. It cuts only where that test passed, every check the
+# commit no release tag stands on, when the daily run tests that commit too and tries its cut; where minutes are billed (a private repository, or
+# one whose visibility could not be read), only before a release. It cuts only where that test passed, every check the
 # push of that commit to main started has finished and passed, the newest run of the core's tests on that commit, once
 # an hour or started by hand, has passed too, so the Windows suites passed there (#733, points 3 and 6: a pull
 # request's run and a push's are on Linux alone), and the trial's record on main's newest commit, when the cut reads
@@ -50,6 +50,7 @@ jobs:
       public: ${{ steps.visibility.outputs.public }}
       at: ${{ steps.at.outputs.at }}
       cut: ${{ steps.at.outputs.cut }}
+      commits: ${{ steps.at.outputs.commits }}
     steps:
       - name: Only on main
         run: |
@@ -66,30 +67,37 @@ jobs:
           echo "private: ${private:-not read}"
           echo "public=$([ "$private" = false ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       # (a release stands on the commit its trial tried, which the trial's record on main's newest commit names, read
-      # through GitHub's API and held to a full SHA before any job takes it; the daily run tests main's newest commit,
-      # save where that record names one no release tag stands on: a cut held once, which it tries again (#2355); where
-      # the tags cannot be read, it cuts nothing)
+      # through GitHub's API and held to a full SHA before any job takes it; the daily run tests main's newest commit
+      # where minutes are free, and where that record names one no release tag stands on, a cut held once, it tests that
+      # commit too and tries its cut again (#2355); where the tags cannot be read, it cuts nothing. The commits the
+      # Windows test runs on, a list of full SHAs, empty where it runs on none)
       - name: The commit the release would stand on, the one its trial tried (#1413, point 3)
         id: at
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          PUBLIC: ${{ steps.visibility.outputs.public }}
         run: |
-          at="$GITHUB_SHA" cut=true
+          at="$GITHUB_SHA" cut=true tested=()
           named=$(gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/reports/release-trial.json?ref=$GITHUB_SHA" | jq -r '.commit // empty' || true)
           if [ "$EVENT" = schedule ]; then
             cut=false
+            if [ "$PUBLIC" = true ]; then tested+=("$GITHUB_SHA"); fi
             if [[ "$named" =~ ^[0-9a-f]{40}$ ]] && tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/release-" --jq '.[].object.sha') && ! printf '%s\n' "$tags" | grep -x "$named" > /dev/null; then
-              at="$named" cut=true
+              at="$named" cut=true tested+=("$named")
               echo "the trial's record names a commit no release stands on yet: its cut is tried again"
             fi
           else
             at="$named"
             [[ "$at" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the trial's record on main's newest commit (reports/release-trial.json) names no commit that was tried, or could not be read. Mend: try the release on a real project and record it with node scripts/release.mjs --trial, in a pull request of its own, as core-changes/releases.md says (\"Each release is tried on a real project first\"); its merge starts the release workflow again"; exit 1; }
+            tested+=("$at")
           fi
-          echo "the commit: $at"
+          commits=""
+          if [ ${#tested[@]} -gt 0 ]; then commits=$(printf '"%s"\n' "${tested[@]}" | sort -u | paste -sd, -); fi
+          echo "the commit: $at; the Windows test on: [$commits]"
           echo "at=$at" >> "$GITHUB_OUTPUT"
           echo "cut=$cut" >> "$GITHUB_OUTPUT"
+          echo "commits=[$commits]" >> "$GITHUB_OUTPUT"
 
   # (the upgrade test on Windows in five jobs side by side, each a part of it under its own time mark in .github/shape.json,
   # "upgrade-" and the part's name, and well inside the job's time: a project kind of the older of the last two releases,
@@ -99,12 +107,14 @@ jobs:
   # #304, #515, #715, #1240, #1718)
   upgrade:
     needs: main
-    if: ${{ needs.main.outputs.cut == 'true' || needs.main.outputs.public == 'true' }}
-    name: upgrade (windows-latest, ${{ matrix.part }})
+    if: ${{ needs.main.outputs.commits != '[]' }}
+    # (which commit each job tests: "the release", the one the cut would stand on where it is not main's newest)
+    name: upgrade (windows-latest, ${{ matrix.part }}, ${{ matrix.commit == github.sha && 'main' || 'the release' }})
     strategy:
       fail-fast: false
       matrix:
         part: [older-npm, older-dotnet, older-pre, newer-npm, newer-dotnet]
+        commit: ${{ fromJSON(needs.main.outputs.commits) }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -113,7 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.main.outputs.at }} # the commit the release would stand on, a full SHA the first job checked
+          ref: ${{ matrix.commit }} # the commit the release would stand on or main's newest, a full SHA the first job checked
           persist-credentials: false # the test reads only
           fetch-depth: 0 # every release tag and the commits behind them: the test syncs from the last two releases
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
