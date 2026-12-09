@@ -55,9 +55,9 @@
 //   security review on the pull request. Done: a commit or push the session makes in the project's checkout, on any
 //   path git is reached, that adds a key of SECRETS' kinds or a term of TERMS, refused before the push, where
 //   refs/remotes/origin/main holds this script (where it does not, the start hook says so: work-saved.sh).
-// - allowed calls (allowedCallOf). Last line: no, behind it: the host's protection of main, and of the stop switch
-//   once the owner's host rule for it stands (until then, Claude Code's own deny entries for it). Done: a step an entry
-//   of the project's allowed calls matches that is not its kind's plain form, refused.
+// - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
+//   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
+//   plain form, refused, the entries read from the working tree's settings or, where those are gone or no JSON, main's.
 // - stop. Last line: no, behind it: the tests on the pull request. Done: a reply ending while the quick check fails on
 //   work the session changed, kept going twice at most.
 //
@@ -2744,10 +2744,15 @@ const ownersOn = root => {
   try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { entries = []; }
   return new Set(bodiesOf(entries).flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? []));
 };
+// (where the working tree's settings are gone or no JSON, the tool may still hold the entries it read before, so
+// `main`'s copy's are checked; where neither reads, none)
 function allowedOf(root) {
-  let entries;
-  try { entries = JSON.parse(fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8")).permissions?.allow; } catch { return null; }
-  const bodies = bodiesOf(entries);
+  const entriesIn = text => { try { return { entries: JSON.parse(text ?? "").permissions?.allow }; } catch { return null; } };
+  let tree = null;
+  try { tree = fs.readFileSync(path.join(root, ".claude", "settings.json"), "utf8"); } catch { tree = null; }
+  const read = entriesIn(tree) ?? entriesIn(mainFile(root, ".claude/settings.json"));
+  if (read === null) return null;
+  const bodies = bodiesOf(read.entries);
   const heads = bodies.map(b => b.split(" ").slice(0, 2)).filter(h => h.length === 2 && h.every(x => x !== "" && !x.includes("*")));
   return bodies.length ? { forms: bodies.map(entryMatch), heads, owners: () => ownersOn(root) } : null;
 }

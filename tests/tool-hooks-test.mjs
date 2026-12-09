@@ -2171,6 +2171,15 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ok(/holds a personal term/u.test(numeric) && !numeric.includes(digits) && at(`gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=1`) === null,
       "a typed number that is a personal term is refused, never naming it, and another goes through", numeric);
   } finally { if (config === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = config; }
+  // (the tool may keep the entries it read before the working tree's settings went, so `main`'s are checked then)
+  const settings = path.join(repo, ".claude", "settings.json"), kept = fs.readFileSync(settings, "utf8"), odder = `${post} -f body=hi -H X:y`;
+  try {
+    fs.writeFileSync(settings, "{");
+    const broken = at(odder);
+    fs.rmSync(settings);
+    const gone = at(odder);
+    ok(broken !== null && gone !== null && at(`${post} -f body=hi`) === null, "where the working tree's settings are no JSON or gone, a form an entry of main's matches is still refused, and its plain form goes through", `${broken} | ${gone}`);
+  } finally { fs.writeFileSync(settings, kept); }
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.
