@@ -14,13 +14,14 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
 | #2262 | rule builder | #2259 |
 | #2265, points 1 to 10, 1 with #1909 | each by its kind; 1 on Opus at high | |
-| #2222, #2322, #2323 | rule builder; #2323 two security reviews | |
-| #2336, #2338 | rule builder | #2315, rule 8's move |
-| #2337 | rule builder | #2323 |
+| #2336, #2338 | rule builder | |
+| #2337 | rule builder | |
 | #2251 | rule builder at high; two security reviews | |
 | #2350 | rule builder; two security reviews | #2251 |
-| #2355, then #2356 | rule builder at high; #2355 two security reviews | |
-| #2278, #2306, #2307, #2324 | rule builder | release 9's cut |
+| #2356 | rule builder at high | |
+| #2379 | rule builder at high; two security reviews | the second hardening PR |
+| #2375 | rule builder | |
+| #2278, #2306, #2307, #2324, #2370, #2371 | rule builder | release 9's cut |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
