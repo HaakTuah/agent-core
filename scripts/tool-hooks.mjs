@@ -2955,7 +2955,7 @@ function askOnce(dir, key, why) {
 const UNREAD_EDIT = "This edit names no file the core's edit hook can read (floor rule 3, the protected files): check yourself that it changes no protected file, or that you may change it (a session the owner started, never on an outsider's text), then make the same call again, which goes through";
 
 // A file as main holds it (the copy fetched last), never the branch's; null where main has none.
-const mainFile = (root, file) => { const r = git(root, ["--no-replace-objects", "show", `refs/remotes/origin/main:${file}`]); return r.status === 0 ? r.stdout : null; };
+export const mainFile = (root, file) => { const r = git(root, ["--no-replace-objects", "show", `refs/remotes/origin/main:${file}`]); return r.status === 0 ? r.stdout : null; };
 
 // Of the paths an edit touches inside the project, those floor rule 3 protects, as main's manifest places the core. With
 // no manifest, the core itself is the repository whose floor stands at its root (main's or the working tree's), every
@@ -3051,7 +3051,7 @@ export function termsOf(text) {
 }
 // (a file alone, of 1 MB at most, so a pipe or a device in its place never holds the hook; a link to one followed, as
 // the owner may keep it among files of their own)
-function readTerms() {
+export function readTerms() {
   try {
     const text = heldText(TERMS(), 1024 * 1024, true);
     return text === undefined ? [] : text === null ? null : termsOf(text);
@@ -3271,7 +3271,7 @@ function nameMade(root, dir, faults, seen) {
 // exception: an "update branch" merge, an edit on github.com, under the owner's profile name): the hook cannot check
 // GitHub's key, so that check, which does, holds such a commit before main.
 const GITHUB = "GitHub <noreply@github.com>";
-function madeFaults(root, sha, terms, core) {
+export function madeFaults(root, sha, terms, core) {
   const shown = git(root, ["--no-replace-objects", "show", "--cc", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=%P%x00%an <%ae>%x00%cn <%ce>%x00%B%x00", sha]);
   if (shown.status !== 0 || shown.error) return null;
   const [parents, author, committer, message, ...rest] = shown.stdout.split("\0"), faults = [];

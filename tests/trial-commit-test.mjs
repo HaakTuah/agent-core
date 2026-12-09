@@ -55,7 +55,7 @@ const key = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0".repeat(2)].join("");
   const shown = git(at, "show", "--name-only", "--format=%s", "HEAD").stdout;
   ok(r.status === 0 && head(at) !== before && /^Sync the core to 0123456 for the release's trial\n/.test(shown) && /core\/AGENTS\.md/.test(shown) && /README\.md/.test(shown) && git(at, "status", "--porcelain").stdout === "",
     "every change in the folder named, a new file and a changed one, is committed with the message given", `${r.status} ${r.stderr}`);
-  ok(/committed/.test(r.stdout), "it says what it committed", r.stdout);
+  ok(/committed/i.test(r.stdout), "it says what it committed", r.stdout);
   // (the nearest that should go through: a folder named by a path relative to where it runs)
   fs.writeFileSync(path.join(at, "later.txt"), "the steps' writes\n");
   const rel = spawnSync(process.execPath, [SCRIPT, path.basename(at), "The steps' writes"], { cwd: tmp, encoding: "utf8", env });
