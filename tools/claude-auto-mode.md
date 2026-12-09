@@ -83,17 +83,11 @@ that is not its kind's plain form, each refusal saying why and its mend; what it
 5, lists. In Claude Code the same hook answers `allow`, where it says nothing else, for a command that is one such call
 alone, written in its plain form, that an entry of `main`'s copy of the settings matches, in a repository of an account
 that copy names, the entries loaded or not; a call that only reads, and any other form, go on to the classifier. This is
-a trial (#2379), since the documentation does not say a hook's `allow` skips the classifier. The orchestrator reads it
-at its first wake once seven days have passed since its merge or ten of the repository's pull requests have merged
-after it, whichever comes first, and at each such moment after while it stands unsettled: from the host, the calls of
-each kind made since the merge, and the refusals of such calls that sessions gave it word for word. Where such a call,
-made in its plain form from a session of Claude Code, was refused, the trial fails and the answer comes out in a pull
-request the orchestrator gives a lane; where each kind was made at least three times and none was refused, it succeeds
-and the answer stays; otherwise it is not settled, and a further trial may run within the same limits, never through
-a route that rests on one account or session. Each result is recorded on #2379. The answer goes to the projects with
-the next release, as any change does, and a removal with the release after it. The allow entries stay, for a session
-the hook does not answer so. The trigger is a session's call; the actor is the tool, which reads the settings, and no
-session adds or
+the core's trial (#2379), since the documentation does not say a hook's `allow` skips the classifier; a call it allowed
+that is still refused takes the route below, and a call the classifier passed is no refusal. The answer goes to the
+projects with the core's next release, as any change does, and its removal, where the trial finds it, with the release
+after it. The allow entries stay, for a session the hook does not answer so. The trigger is a session's call; the actor
+is the tool, which reads the settings, and no session adds or
 widens an entry (floor rule 3). It does not mean that a session reads an entry as leave beyond its kind: it writes each
 call as `tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells
 none from an outsider's (floor rule 4); nor that a commit, a push, an edit of a text or anything that deletes on the
@@ -111,7 +105,7 @@ that every allow entry is a call to the owner's account's repositories that neit
 deletes, and that the deny entries stand, and by `tests/tool-hooks-test.mjs`, which reads that the hook lets each
 allowed kind through in its plain form and refuses it in any other, and that it answers `allow` for that form alone, in
 Claude Code; where the tool loads the allow entries, whether a hook's `allow` skips the classifier, which the trial
-reads, that the orchestrator reads the trial, and the route a refused call takes, by nothing yet.
+reads, and the route a refused call takes, by nothing yet.
 
 **A yes the adviser carries meets the tool's limits** (#2242). By default a session takes a yes the adviser carries as
 the adviser's rule on the yeses it carries says (`roles/adviser.md`). The one condition that changes it: in Claude Code

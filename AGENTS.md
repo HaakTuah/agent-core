@@ -132,6 +132,12 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   Claude's map. Held, in part, by `scripts/builder-trial.mjs`, which counts each kind by its builder from what
   `scripts/review-record.mjs` reads and from the session-cost lines; which model and effort the orchestrator starts, by
   nothing yet.
+- **The orchestrator reads the hook's trial** (#2379). By default, at its first wake seven days or ten merged pull
+  requests after #2383 merges, and at each such wake while it is unsettled, it reads the calls of #2259's kinds Claude
+  Code sessions made since, and each refusal of one, given it or on a `Waits on:` line. A refusal of such a call in its
+  plain form fails it, and the hook's `allow` comes out in a pull request it gives a lane; each kind made three times,
+  none refused, passes it; else a further trial may run within the same limits, never resting on one account or
+  session. It records each result on #2379. Held by nothing yet.
 - **An orchestrator may work the file** (`roles/orchestrator.md`) while it holds a line a session can take. The
   owner starts it, or the owner's adviser on the owner's word (`roles/adviser.md`); once none is left that a session can take, it says so and stops, keeping no wake. Two steps of its
   wake are not this repository's: the sync of the core, since `scripts/core-moved.mjs` and `scripts/sync.mjs` run from
