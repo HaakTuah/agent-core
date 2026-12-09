@@ -2372,8 +2372,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   fs.writeFileSync(path.join(repo, ".gitignore"), "ignored.md\n");
   fs.writeFileSync(path.join(repo, "ignored.md"), "a plain body\n");
   const O = OWNER, at = c => allowedCallOf(c, repo, repo), post = `gh api repos/${O}/r/issues/1/comments`;
+  // (a body file named by its whole path as a session writes it on any system: quoted, since the shell reads Windows'
+  // backslashes away where they stand bare, or with forward slashes; Windows' short name of the temp folder among them #2395)
+  const whole = path.join(repo, "body.md");
   const plain = [`${post} -f body=hi`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash`,
-    `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `${post} -F body=@body.md`, `${post} -F body=@${path.join(repo, "body.md")}`,
+    `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `${post} -F body=@body.md`, `${post} -F 'body=@${whole}'`, `${post} -F body=@${whole.replaceAll(path.sep, "/")}`,
     `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`, `${post} -f body='~'`, `${post} -f body=a~b`, "ls && git status",
     `${post} -f body=hi > /dev/null 2>&1`, `${post} -F body=@- <<'EOF'\nfix it\nEOF`, `${post} -F body=@- <<'EOF'\nfix \\\nit\nEOF`, `${post} -F body=@- <<< 'fix it'`,
     `${post} -f body='a coproc is refused'`, "git commit -qm x", "git push -u origin claude/x",

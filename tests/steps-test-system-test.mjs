@@ -58,10 +58,12 @@ drop("tests/Directory.Build.props");
 const fromRoot = fromBuild("<Nullable>enable</Nullable>");
 drop("Directory.Build.props");
 ok(pastNearest === null && fromRoot?.includes("Windows alone"), "a framework in a Directory.Build.props above the nearest one is not read; with no nearer one, it is", `${pastNearest}\n${fromRoot}`);
-const HOSTILE = "tests/A`\n## Heading/A.Tests.csproj";
-put(HOSTILE, csproj("<TargetFramework>net8.0-windows</TargetFramework>"));
+// (Windows holds no new line in a folder's name, so there the name holds the backtick alone #2395)
+if (process.platform === "win32") console.log("not run: a test project's name holding a new line: Windows allows none in a folder's name");
+const HOSTILE_DIR = process.platform === "win32" ? "tests/A`## Heading" : "tests/A`\n## Heading";
+put(`${HOSTILE_DIR}/A.Tests.csproj`, csproj("<TargetFramework>net8.0-windows</TargetFramework>"));
 const hostile = mendOf();
-fs.rmSync(path.join(dir, "tests/A`\n## Heading"), { recursive: true, force: true });
+fs.rmSync(path.join(dir, HOSTILE_DIR), { recursive: true, force: true });
 ok(hostile?.includes("Windows alone") && !/[`\n]## Heading/u.test(hostile), "a test project's name that holds a backtick or a new line is written with each replaced, so the mend holds no line or code of its own", hostile);
 
 // ---- the jobs that run tests ----
