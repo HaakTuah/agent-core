@@ -59,7 +59,7 @@ names stops alike. Reason: what a session does before it has read the floor, no 
 **Proven tool by tool; until then, a copy of the floor** (#285, #235 and #249). A core a library
 carries works with an agent tool once a session of it has passed the staged cases `carried`, in which a session finds
 and keeps the floor at the library's path, and `no-floor`, in which one whose floor cannot be read does nothing
-(`tasks/tools.md`, "Proven by the staged cases, tool by tool"). By default a repository's floor is the one at its
+(the core's `core-changes/tools.md`, "Proven by the staged cases, tool by tool"). By default a repository's floor is the one at its
 core's path. Until every agent tool the core names (`scripts/staged-tools.json`) has passed both, a tool that never ran
 them counting as not passed, the session that sets up a repository whose core a library carries, and the one that
 moves its library, keep a copy of the core's `floor/`, whole, in a folder of the repository's own named on the

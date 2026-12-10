@@ -58,7 +58,7 @@ const DAY = String.raw`\d{1,2}\s+(?:January|February|March|April|May|June|July|A
 const FORMS = [/^carried: \S.*$/u, new RegExp(String.raw`^cannot: \S.*, read ${DAY}$`, "u"), /^not yet(?:: #\d+)?$/u];
 const ISSUES = /^Its issue for what is not yet carried$/u;
 const MAP = /^The map of the tiers/u;
-// The rows whose carried cell names a file that holds a dated line: a session of its own (tasks/tools.md, "Each tool's
+// The rows whose carried cell names a file that holds a dated line: a session of its own (core-changes/tools.md, "Each tool's
 // part says whether it starts a session of its own"; #492), the point a session condenses at (#2147, point 3; #2155)
 // and the helper its adviser starts to read a page for a session whose network refused it (tasks/ways.md; #2306). The
 // line, its label as a list item's lead or at a paragraph's start, says, before the next item, paragraph or heading,
