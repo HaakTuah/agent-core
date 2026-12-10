@@ -279,7 +279,8 @@ r = hook("stop", project);
 ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.test(r.stderr), "a commit on a detached HEAD, on no branch at all, keeps the reply from ending", `${r.status} ${r.stderr}`);
 // A fresh clone's HEAD (#1201): the commit is one origin holds, while the clone's remote-tracking ref stands on an
 // older one, so the commits between are on no ref here and on origin all the same: the reply ends, on a detached HEAD
-// and on a branch alike; a commit the session makes there, on that commit or on an older one, keeps it from ending.
+// and on a branch alike, where origin's main stands on that commit and where it has moved on to one the clone lacks; a
+// commit the session makes there, on that commit or on an older one, keeps it from ending.
 {
   const fresh = path.join(tmp, "fresh");
   // (a copy of the project, with no fetch: its main stands on a commit origin holds, on its branch `task`, while
@@ -288,27 +289,78 @@ ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.t
   git(fresh, "checkout", "-q", "main");
   const stale = git(fresh, "rev-parse", "HEAD").trim();
   git(project, "checkout", "-q", "main");
-  fs.writeFileSync(path.join(project, "later.txt"), "x\n");
-  git(project, "add", "-A");
-  git(project, "commit", "-q", "-m", "a later commit of main");
-  git(project, "push", "-q", "origin", "main");
-  const tip = git(project, "rev-parse", "HEAD").trim();
+  const pushed = name => {
+    fs.writeFileSync(path.join(project, `${name}.txt`), "x\n");
+    git(project, "add", "-A");
+    git(project, "commit", "-q", "-m", `a later commit of main: ${name}`);
+    git(project, "push", "-q", "origin", "main");
+    return git(project, "rev-parse", "HEAD").trim();
+  };
+  const tip = pushed("later");
   git(fresh, "fetch", "-q", "origin");
   git(fresh, "checkout", "-q", "--detach", tip);
   git(fresh, "update-ref", "refs/remotes/origin/main", stale);
   r = hook("stop", fresh);
   ok(r.status === 0, "a detached HEAD at a commit origin holds, its remote-tracking ref older: the reply ends", `${r.status} ${r.stderr}`);
-  // (an origin of thousands of branches, each at a commit this clone has: the tips are tested in one process, so the
-  // stop ends well inside Claude Code's 30 seconds for it, with the same answer)
-  fs.appendFileSync(path.join(remote, "packed-refs"), Array.from({ length: 4000 }, (_, i) => `${tip} refs/heads/many/${i}\n`).join(""));
+  // (an origin of 20,000 branches, written through git: origin is asked of HEAD's commits alone, never for its branches,
+  // so the stop ends in seconds, well inside Claude Code's 30 for it, with the same answer)
+  const many = verb => execFileSync("git", ["update-ref", "--stdin"], { cwd: remote, env, input: Array.from({ length: 20000 }, (_, i) => `${verb} refs/heads/many/${i}${verb === "create" ? ` ${tip}` : ""}\n`).join(""), stdio: ["pipe", "ignore", "pipe"] });
+  many("create");
+  git(remote, "pack-refs", "--all");
   const crowded = Date.now();
   r = hook("stop", fresh);
-  ok(r.status === 0 && Date.now() - crowded < 10000, "an origin of 4000 branches holds the stop no longer than a few seconds, and the reply ends", `${r.status} ${Date.now() - crowded}ms ${r.stderr}`);
-  git(fresh, "reset", "-q", "--hard", tip);
+  ok(r.status === 0 && Date.now() - crowded < 5000, "an origin of 20000 branches holds the stop no longer than a few seconds, and the reply ends", `${r.status} ${Date.now() - crowded}ms ${r.stderr}`);
+  many("delete");
+  // (origin's main moves on, as a merge moves it, to a commit this clone lacks: what origin holds is read from HEAD's own
+  // commits, not from its tips, so the reply ends all the same, on a clone that is shallow and partial too, as a cloud
+  // session's may be; and the ask writes nothing into the repository)
+  const moved = pushed("moved");
+  const lacks = spawnSync("git", ["cat-file", "-e", moved], { cwd: fresh, env }).status !== 0;
+  const snapshot = dir => {
+    const seen = [];
+    const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else { const s = fs.statSync(p); seen.push(`${path.relative(dir, p)} ${s.size} ${s.mtimeMs}`); } } };
+    walk(path.join(dir, ".git"));
+    return seen.sort().join("\n");
+  };
+  // (a clone's fetch.bundleURI, which a fetch, --negotiate-only too, would download and write in, is set aside)
+  git(project, "bundle", "create", "-q", path.join(tmp, "main.bundle"), "main");
+  git(fresh, "config", "fetch.bundleURI", path.join(tmp, "main.bundle"));
+  const before = snapshot(fresh);
+  r = hook("stop", fresh);
+  ok(lacks && r.status === 0 && snapshot(fresh) === before, "origin's main moved on past it, to a commit this clone lacks: the reply ends, and the ask writes nothing into the repository, its bundle address set aside", `${lacks} ${r.status} ${r.stderr}`);
+  {
+    const thin = path.join(tmp, "fresh-thin");
+    fs.cpSync(fresh, thin, { recursive: true });
+    fs.writeFileSync(path.join(thin, ".git", "shallow"), `${stale}\n`);
+    git(thin, "config", "core.repositoryformatversion", "1");
+    git(thin, "config", "extensions.partialClone", "origin");
+    git(thin, "config", "remote.origin.promisor", "true");
+    git(thin, "config", "remote.origin.partialclonefilter", "blob:none");
+    const thinBefore = snapshot(thin);
+    r = hook("stop", thin);
+    const shallow = git(thin, "rev-parse", "--is-shallow-repository").trim();
+    ok(shallow === "true" && r.status === 0 && snapshot(thin) === thinBefore, "so does a shallow, partial clone in that state, and nothing is written into it", `${shallow} ${r.status} ${r.stderr}`);
+    fs.rmSync(thin, { recursive: true, force: true });
+  }
   git(fresh, "checkout", "-q", "main");
   git(fresh, "reset", "-q", "--hard", tip);
   r = hook("stop", fresh);
   ok(r.status === 0, "so does a branch at that commit, its upstream ref older", `${r.status} ${r.stderr}`);
+  // (the stop switch is read at the start where a commit is not pushed too, beside the count's ask)
+  git(fresh, "checkout", "-q", "--detach", tip);
+  git(fresh, "update-ref", "refs/remotes/origin/main", stale);
+  for (const [branch, set] of [["agents-stop", true], ["claude/agents-stop", false]]) {
+    git(project, "push", "-q", "origin", `main:${branch}`);
+    r = hook("start", fresh);
+    git(project, "push", "-q", "origin", "--delete", branch);
+    ok(r.status === 0 && /stop switch is set/.test(r.stdout) === set && !/could not be read|not pushed|no remote branch/.test(r.stdout),
+      set ? "with a commit origin holds on its remote-tracking ref's far side, the start reads the switch set" : "and a branch of another name that ends in agents-stop is no switch there", r.stdout);
+  }
+  // (an origin that cannot be reached: the count stands, the stop held once, as before)
+  git(fresh, "remote", "set-url", "origin", path.join(tmp, "nowhere.git"));
+  r = hook("stop", fresh);
+  ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.test(r.stderr), "where origin cannot be reached, the stale range is counted and the stop holds the reply, as before", `${r.status} ${r.stderr}`);
+  git(fresh, "remote", "set-url", "origin", remote);
   git(fresh, "checkout", "-q", "--detach", tip);
   fs.writeFileSync(path.join(fresh, "made.txt"), "x\n");
   git(fresh, "add", "-A");
@@ -328,34 +380,46 @@ ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.t
   git(fresh, "commit", "-q", "-m", "made on main");
   r = hook("stop", fresh);
   ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr), "and one made on the branch", `${r.status} ${r.stderr}`);
-  // (a branch of origin's at a commit this clone lacks changes nothing: the count stands)
-  git(project, "checkout", "-q", "--detach", tip);
-  fs.writeFileSync(path.join(project, "lacking.txt"), "x\n");
-  git(project, "add", "-A");
-  git(project, "commit", "-q", "-m", "a commit the fresh clone lacks");
-  git(project, "push", "-q", "origin", "HEAD:refs/heads/lacking");
-  git(project, "checkout", "-q", "main");
-  r = hook("stop", fresh);
-  ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr), "a tip of origin's that this clone lacks changes nothing", `${r.status} ${r.stderr}`);
   if (process.platform !== "win32") {
     // (an origin that never answers, with a commit not pushed: the stop holds the reply as before, the start waits for
-    // one ask and says its report, and neither a second stop in a row nor the plugin's copy asks it anything)
-    const bin = path.join(tmp, "bin-fresh"), marker = path.join(tmp, "asked-by-hook");
+    // one ask and says its report, neither a second stop in a row nor the plugin's copy asks it anything, and an ask
+    // stopped leaves no ssh of its own running)
+    const bin = path.join(tmp, "bin-fresh"), marker = path.join(tmp, "asked-by-hook"), pids = path.join(tmp, "ssh-pids");
     fs.mkdirSync(bin);
-    fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\ntouch '${marker}'\nsleep 45\n`, { mode: 0o755 });
+    const ssh = then => fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\n[ -e '${marker}' ] || touch '${marker}'\nsleep ${then ? 5 : 45} & echo $$ $! >> '${pids}'\nwait\n${then ?? ""}\n`, { mode: 0o755 });
+    // (alive, as a process not yet reaped is not)
+    const alive = pid => { try { process.kill(pid, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return true; } };
+    const leftOver = () => {
+      const listed = fs.existsSync(pids) ? fs.readFileSync(pids, "utf8").trim().split(/\s+/).map(Number) : [];
+      for (let i = 0; i < 20 && listed.some(alive); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+      fs.rmSync(pids, { force: true });
+      return listed.length === 0 ? "none asked" : listed.filter(alive).join(" ");
+    };
+    ssh();
     git(fresh, "remote", "set-url", "origin", "git@github.example:o/r.git");
     const withSsh = { ...env, PATH: `${bin}${path.delimiter}${env.PATH}`, CLAUDE_PROJECT_DIR: fresh };
     const run = (mode, input = "{}") => { const began = Date.now(); const out = spawnSync("sh", ["-c", command(mode)], { input, encoding: "utf8", env: withSsh }); return { ...out, took: Date.now() - began }; };
     r = run("stop");
-    ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr) && r.took < 15000, "an origin that never answers, a commit not pushed: the count stands, the stop holds the reply, in seconds", `${r.status} ${r.took}ms ${r.stderr}`);
+    const left = leftOver();
+    ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr) && r.took < 15000 && left === "", "an origin that never answers, a commit not pushed: the count stands, the stop holds the reply, in seconds, and the ssh it started is stopped with it", `${r.status} ${r.took}ms [${left}] ${r.stderr}`);
     fs.rmSync(marker, { force: true });
     r = run("stop", '{"stop_hook_active": true}');
     ok(r.status === 0 && r.took < 5000 && !fs.existsSync(marker), "a second stop in a row asks origin nothing", `${r.status} ${r.took}ms`);
     r = run("start");
-    ok(r.status === 0 && r.took < 15000 && /1 commit\(s\) on main not pushed/.test(r.stdout) && /could not be read/.test(r.stdout), "the start waits for one ask of an origin that never answers, and says both", `${r.status} ${r.took}ms ${r.stdout}`);
+    ok(r.status === 0 && r.took < 15000 && /1 commit\(s\) on main not pushed/.test(r.stdout) && /could not be read/.test(r.stdout) && leftOver() === "", "the start waits for one ask of an origin that never answers, and says both", `${r.status} ${r.took}ms ${r.stdout}`);
+    // (an origin that answers each ask after five seconds: the switch is read, and the count's ask, cut at the eight
+    // seconds the two share, leaves the count standing, so that the start's asks end inside them, not in ten)
+    git(fresh, "checkout", "-q", "--detach", tip);
+    ssh(`exec git upload-pack '${remote}'`);
+    fs.rmSync(marker, { force: true });
+    r = run("start");
+    const asking = Date.now() - fs.statSync(marker).mtimeMs;
+    ok(r.status === 0 && asking < 9500 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.test(r.stdout) && !/could not be read/.test(r.stdout) && leftOver() === "",
+      "an origin that answers slowly: the start's two asks end within the eight seconds they share, the switch read and the count standing", `${r.status} ${asking}ms ${r.stdout}`);
+    ssh();
     fs.rmSync(marker, { force: true });
     r = spawnSync("bash", [fileURLToPath(new URL("../scripts/work-saved.sh", import.meta.url)), "stop", "--plugin"], { input: "{}", encoding: "utf8", cwd: fresh, env: withSsh });
-    ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr) && !fs.existsSync(marker), "under --plugin the count stands as it was and origin is not asked", `${r.status} ${r.stderr}`);
+    ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.test(r.stderr) && !fs.existsSync(marker), "under --plugin the count stands as it was and origin is not asked", `${r.status} ${r.stderr}`);
     git(fresh, "remote", "set-url", "origin", remote);
   }
 }
