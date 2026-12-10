@@ -18,8 +18,8 @@
 //   the run goes;
 // - the report, in the open form strength.mjs reads, at the path given;
 // - what is measured, as stryker-choice.mjs, beside this file, says: Stryker is told each file in a plain alphabet and
-//   no lines, the plug-in picks the files and lines named, each compared as written, and a run that ended without
-//   Stryker reading a file it was told is refused, and leaves no report (#2425).
+//   no lines, the plug-in picks the files and lines named, each compared as written, and a run is refused, leaving
+//   no report, where Stryker read no file of a name told or the lines told are not counted as it counts (#2425).
 // Stryker itself is a tool that only runs, installed at one exact version from a lock file of the project's (the
 // core's: tests/mutation/), never with its install scripts (floor rules 7 and 15); --tool names that folder.
 //
@@ -28,8 +28,8 @@
 //       config is the one the shape check reads (shape.mjs, where()). A file of a language the core's list does not
 //       give Stryker (mutation-tools.json, beside this file) is left out, and the run says so, since a project in
 //       more than one is measured in its main language alone (#1247, point 5). A file Stryker never reads (in
-//       node_modules, say) is refused, with its mend. The budget, where none is given, is MUTATE_BUDGET's,
-//       else none.
+//       node_modules, say) is refused, with its mend, as are lines of a file one of whose lines ends by a lone CR,
+//       U+2028 or U+2029. The budget, where none is given, is MUTATE_BUDGET's, else none.
 // Reads the project; writes the report, and its working copy, which it takes away. git, Node's own modules and
 // Stryker.
 import { spawn, spawnSync } from "node:child_process";
@@ -42,7 +42,7 @@ import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
-import { linesOf, notTaken, told } from "./stryker-choice.mjs";
+import { linesOf, miscounted, told, untaken } from "./stryker-choice.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -197,7 +197,7 @@ function askedOf(argv) {
 
 // The run's files in `scratch`: the tests of each file wanted, the folder the tests' runs as they stand are kept in,
 // the folder the tests running are named in, and Stryker's options. Gives the options' path and the first folder.
-function setUp(scratch, { wanted, named, texts, testTexts, report, prefix }) {
+function setUp(scratch, { wanted, parts, texts, testTexts, report, prefix }) {
   const mapAt = path.join(scratch, "tests.json"), plan = path.join(scratch, "plan.json"), configAt = path.join(scratch, "stryker.json"), asIs = path.join(scratch, "as-is");
   fs.mkdirSync(asIs);
   fs.mkdirSync(path.join(scratch, "groups"));
@@ -205,9 +205,9 @@ function setUp(scratch, { wanted, named, texts, testTexts, report, prefix }) {
   // (each file's text as it stands, for the report: Stryker writes its own into the files in place)
   const sources = path.join(scratch, "sources.json"), lines = path.join(scratch, "lines.json"), took = path.join(scratch, "took");
   fs.writeFileSync(sources, JSON.stringify(Object.fromEntries([...wanted.keys()].map(f => [f, texts[f]]))));
-  fs.writeFileSync(lines, JSON.stringify(linesOf(named.length ? partsOf(named) : null, [...wanted.keys()])));
+  fs.writeFileSync(lines, JSON.stringify(linesOf(parts, [...wanted.keys()])));
   fs.writeFileSync(configAt, JSON.stringify(optionsOf({ mutate: [...new Set([...wanted.keys()].map(told))], mapAt, scratch, report, plan, sources, lines, took })));
-  return { configAt, asIs, took };
+  return { configAt, asIs, took, plan };
 }
 
 // The report of a run that measured nothing, in the open form strength.mjs reads.
@@ -245,21 +245,23 @@ async function main(argv) {
     console.log("stryker: no file of a language Stryker measures, so nothing was measured; the report is written");
     return 0;
   }
-  const wanted = wantedOf(named, code);
+  const wanted = wantedOf(named, code), parts = named.length ? partsOf(named) : null, odd = miscounted(parts, texts);
+  if (odd) refuse(odd.what, odd.mend);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")), copies = [];
   const stop = () => { stopStryker(); stopTests(path.join(scratch, "groups")); stopAll(); takeAway(copies, scratch); process.exit(130); };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
   try {
     copies.push(copyOf(path.join(scratch, "copy")));
-    const { configAt, asIs, took } = setUp(scratch, { wanted, named, texts, testTexts, report: out, prefix: program ? [program, "run"] : [] });
+    const { configAt, asIs, took, plan } = setUp(scratch, { wanted, parts, texts, testTexts, report: out, prefix: program ? [program, "run"] : [] });
     fs.rmSync(out, { force: true });
     const ran = await stryker(bin, configAt, copies[0], (until - Date.now()) / 1000);
     stopTests(path.join(scratch, "groups"));
     if (ran.ended && ran.code !== 0) refuse(`Stryker ended with ${ran.code}: ${ran.out.trim().split("\n").slice(-12).join("\n")}`, "run the tests that name the files as they stand, and Stryker by hand with the options above, and mend what it says");
-    const missed = ran.ended ? notTaken([...wanted.keys()], took) : [];
-    if (missed.length) {
+    // (asked once Stryker has planned its faults, ended or stopped: by then it has read every file it reads)
+    const missed = ran.ended || fs.existsSync(plan) ? untaken([...wanted.keys()], took) : null;
+    if (missed) {
       fs.rmSync(out, { force: true });
-      refuse(`Stryker read no file named ${missed.map(f => JSON.stringify(f)).join(", ")}, so nothing in ${missed.length > 1 ? "them" : "it"} was measured`, `move each out of a folder Stryker never reads (node_modules, .git, .next, .nuxt, .svelte-kit), or name it in letters, digits and . _ - alone (a \\ in a name is never read); where it is so named already, run with the temporary folder (TMPDIR, or TEMP on Windows) at a path of those alone, which Stryker reads as it is written`);
+      refuse(missed.what, missed.mend);
     }
     said(out, { asIs, ended: ran.ended, files: wanted.size });
   } finally { takeAway(copies, scratch); }

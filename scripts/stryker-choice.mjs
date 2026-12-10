@@ -7,12 +7,15 @@
 // - the files and lines the run was told are written beside the run's config (linesOf), and the plug-in compares each
 //   file and line with them, as written (chosen): it passes over a part of the code in a file not told, or that
 //   touches no line told, and keeps a fault only where its place lies within lines told;
-// - a run that ended without Stryker handing the plug-in a file it was told is refused by stryker.mjs (notTaken).
-// Last line: yes, the plug-in's comparison (chosen) with the refusal (notTaken); the names Stryker is told only bring
-// each file told before that comparison.
+// - a run told lines of a file in which the lines told and the parser's are not counted alike is refused by
+//   stryker.mjs before it starts (miscounted);
+// - a run in which Stryker got as far as its plan, ended or stopped, without handing the plug-in a file it was told
+//   is refused by stryker.mjs (untaken).
+// Last line: yes, the plug-in's comparison (chosen) with the two refusals (miscounted, untaken); the names Stryker is
+// told only bring each file told before that comparison.
 // Done: a file told is measured as that file, on the lines told, or the run is refused; no other file is, and no name
 // a project holds reaches Stryker with a character that means more than itself there.
-// Node's own modules, and own-read.mjs beside it.
+// Node's own modules, and guards.mjs and own-read.mjs beside it.
 import fs from "node:fs";
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
@@ -32,6 +35,26 @@ export function linesOf(parts, files) {
   return Object.fromEntries(out);
 }
 
+// The files told by lines whose lines cannot be compared as told. The lines a run is told are git's, which ends a line
+// at LF alone; a place in the code is the parser's, which ends one at each line end the language names: LF, CRLF, a
+// lone CR, U+2028 and U+2029. The two count alike in every text that holds none of the last three, and the comparison
+// (chosen) is made of such a text alone: what stryker.mjs refuses the run with where `parts` ([{ file, first, last }],
+// or null for no lines told) tell lines of a file whose text (`texts`, { file: text }) holds one, or null. A file
+// told whole is compared on no line, so it is never refused.
+const ODD = /\r(?!\n)|[\u2028\u2029]/u;
+export function miscounted(parts, texts) {
+  const odd = new Map();
+  for (const { file, first, last } of parts ?? []) {
+    const end = first > 1 || last !== Infinity ? ODD.exec(texts[file] ?? "") : null;
+    if (end) odd.set(file, texts[file].slice(0, end.index).split("\n").length);
+  }
+  if (!odd.size) return null;
+  return {
+    what: `the lines told of ${[...odd].map(([f, line]) => `${JSON.stringify(f)} (its line ${line})`).join(", ")} cannot be measured as told: a line there is ended by a lone CR, U+2028 or U+2029, which Stryker counts as a line's end and git, whose lines the run is told, does not`,
+    mend: "end each of its lines with LF or CRLF, and write those characters as escapes (\\r, \\u2028, \\u2029) where the code needs them; or tell the file whole, with no lines",
+  };
+}
+
 // The run's choice, from the lines it was told ({ file: [[first, last], ...] }): whether a file was `told`, and whether
 // a place in it (lines from 1, as Babel and the report count them) `touches` a line told or lies `within` them. Each
 // file is found by its name as written, never by a property the object was born with.
@@ -49,4 +72,15 @@ export function chosen(lines) {
 export function notTaken(files, took) {
   const taken = new Set(fs.existsSync(took) ? readOwn(took, { root: path.dirname(took), bound: 64 * MIB }).split("\n").filter(Boolean).map(l => parseBounded(l)) : []);
   return files.filter(f => !taken.has(f));
+}
+
+// What stryker.mjs refuses a run with where Stryker never handed the plug-in a file it was told, or null. Asked once
+// Stryker has planned its faults, whether the run then ended or was stopped: by then it has read every file it reads.
+export function untaken(files, took) {
+  const missed = notTaken(files, took);
+  if (!missed.length) return null;
+  return {
+    what: `Stryker read no file named ${missed.map(f => JSON.stringify(f)).join(", ")}, so nothing in ${missed.length > 1 ? "them" : "it"} was measured`,
+    mend: "move each out of a folder Stryker never reads (node_modules, .git, .next, .nuxt, .svelte-kit), or name it in letters, digits and . _ - alone (a \\ in a name is never read); where it is so named already, run with the temporary folder (TMPDIR, or TEMP on Windows) at a path of those alone, which Stryker reads as it is written",
+  };
 }

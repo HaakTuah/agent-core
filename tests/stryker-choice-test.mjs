@@ -1,13 +1,14 @@
 // Tests what a run of Stryker measures, as scripts/stryker-choice.mjs says it (#2425): the name of a file as Stryker
-// is told it, the lines told as the plug-in reads them, the comparison of a file and a place with them, and the files
-// told that Stryker never read. The run with Stryker itself, of files whose names hold a pattern's marks, is in
+// is told it, the lines told as the plug-in reads them, the comparison of a file and a place with them, the files told
+// that Stryker never read, and the two refusals: of lines told that are not counted as the parser counts, and of a file
+// never read. The run with Stryker itself, of files whose names hold a pattern's marks, is in
 // tests/stryker-test.mjs (with --tool).
 //
 //   node tests/stryker-choice-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { partsOf } from "../scripts/mutate.mjs";
-import { chosen, linesOf, notTaken, told } from "../scripts/stryker-choice.mjs";
+import { chosen, linesOf, miscounted, notTaken, told, untaken } from "../scripts/stryker-choice.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -43,6 +44,18 @@ try {
   fs.writeFileSync(tookAt, ["src/a.mjs", "src/l\na.mjs"].map(f => `${JSON.stringify(f)}\n`).join(""));
   ok(same(notTaken(["src/a.mjs", "src/l\na.mjs", "src/c.mjs", "src/l"], tookAt), ["src/c.mjs", "src/l"]) && same(notTaken(["src/a.mjs"], tookAt), []) && same(notTaken(["x.mjs"], path.join(scratch, "no-took")), ["x.mjs"]),
     "a file told that Stryker never handed the plug-in is found, by its name whole, a line break in it too; where the plug-in wrote none, each is");
+  const no = untaken(["src/a.mjs", "src/c.mjs", "src/l"], tookAt), mended = r => r.what.length > 0 && !/Mend:/.test(r.what) && r.mend.length > 0;
+  ok(untaken(["src/a.mjs", "src/l\na.mjs"], tookAt) === null && mended(no) && no.what.includes('"src/c.mjs", "src/l"') && !no.what.includes('"src/a.mjs"') && /in them was/.test(no.what) && /in it was/.test(untaken(["src/c.mjs"], tookAt).what),
+    "a run in which every file told was read is refused nothing; one that read none of a file is refused, naming each such file and no other, with the mend", JSON.stringify(no));
+
+  // ---- lines told of a file whose lines git and the parser count differently ----
+  const texts = { "lf.mjs": "a;\nb;\n", "crlf.mjs": "a;\r\nb;\r\n", "cr.mjs": "a;\nb;\rc;\n", "ls.mjs": "a;\n'\u2028';\n", "ps.mjs": "/*\u2029*/a;\n", "other.mjs": "a;\u0085\f\vb;\n" };
+  const all = Object.keys(texts), lined = partsOf(all.map(f => `${f}:1-1`)), odd = miscounted(lined, texts);
+  ok(miscounted(null, texts) === null && miscounted(partsOf(all), texts) === null && miscounted(partsOf(["lf.mjs:1-2", "crlf.mjs:2-2", "other.mjs:1-1", "gone.mjs:1-1"]), texts) === null,
+    "no run is refused for its lines where none are told, where each file is told whole, or where each line told ends by LF or CRLF");
+  ok(mended(odd) && ["\"cr.mjs\" (its line 2)", "\"ls.mjs\" (its line 2)", "\"ps.mjs\" (its line 1)"].every(f => odd.what.includes(f)) && !/lf\.mjs|other\.mjs/.test(odd.what)
+    && miscounted(partsOf(["ls.mjs:2-99999"]), texts) !== null && miscounted(partsOf(["lf.mjs", "ps.mjs,ps.mjs:3-4"]), texts) !== null,
+    "lines told of a file that holds a lone CR, U+2028 or U+2029 are refused, naming each such file and the line of its first, with the mend", JSON.stringify(odd));
 } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
 
 console.log(`${count - failed} of ${count} passed`);

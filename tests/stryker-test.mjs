@@ -244,11 +244,11 @@ try {
     const wrun = spawnSync(process.execPath, [SCRIPT, "--tool", TOOL, "--report", out, "src/v.js"], { cwd: w.dir, encoding: "utf8" });
     const inContext = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")).files["src/v.js"]?.mutants ?? [] : [];
     ok(wrun.status === 0 && inContext.some(m => m.status === "Killed"), "with Stryker: a fault in code a test runs in a vm context is caught by that test", `${wrun.stdout}${wrun.stderr}\n${inContext.map(m => m.status).join(", ")}`);
-    // (files whose names hold a mark Stryker's own reader of what to fault takes as more than a letter, or a line
-    // break, beside files such a name would lead that reader to, src/a.mjs and src/_a_.mjs: each is measured as
+    // (files whose names hold a mark Stryker's own reader of what to fault takes as more than a letter, a line break,
+    // or letters outside the alphabet Stryker is told, beside files such a name would lead that reader to, src/a.mjs and src/_a_.mjs: each is measured as
     // itself, on the lines told)
     const n = repoOf("names-repo", "test/a-test.mjs");
-    const marked = ["src/[a].mjs", "src/_a_.mjs", "src/(a)+@b!{1..2}.mjs", ...(process.platform === "win32" ? [] : ["src/a*.mjs", "src/a?.mjs", "src/x\nsrc/a.mjs"])];
+    const marked = ["src/[a].mjs", "src/_a_.mjs", "src/(a)+@b!{1..2}.mjs", "src/a ø😀.mjs", ...(process.platform === "win32" ? [] : ["src/a*.mjs", "src/a?.mjs", "src/x\nsrc/a.mjs"])];
     for (const f of marked) n.write(f, SOURCE);
     // (its test names each by its path from the root, where a test runs, since an import's own address drops a line break)
     n.write("test/marked-test.mjs", `import { pathToFileURL } from 'node:url';\nfor (const f of [${marked.map(f => `\`${f}\``).join(", ")}]) {\n  const m = await import(pathToFileURL(f).href);\n  if (m.big(5) || !m.big(20) || !m.same(1, 1) || m.same(1, 2)) process.exit(1);\n}\n`);
@@ -276,6 +276,14 @@ try {
     const inner = measuredIn(n, "src/deep.mjs:3-3"), innerFaults = inner.files["src/deep.mjs"]?.mutants ?? [];
     ok(inner.r.status === 0 && same(Object.keys(inner.files), ["src/deep.mjs"]) && innerFaults.length === 1 && innerFaults[0].mutatorName === "BooleanLiteral" && innerFaults[0].status === "Killed" && /stryker: 1 faults in 1 files: 1 caught, 0 survived/.test(inner.r.stdout),
       "with Stryker: lines told inside a part of the code that reaches past them give the faults within them alone", `${inner.said}\n${JSON.stringify(innerFaults)}`);
+    // (lines told of a file in which a line is ended as git counts no line's end: refused before Stryker starts,
+    // naming the file, the line and the mend; the same file told whole is measured)
+    n.write("src/ends.mjs", "/* a\u2028b */\nexport function big(x) { return x > 10; }\n");
+    n.git("add", "-A"); n.git("commit", "-q", "-m", "ends");
+    const byLines = measuredIn(n, "src/deep.mjs:3-3,src/ends.mjs:2-2"), wholeFile = measuredIn(n, "src/ends.mjs");
+    ok(byLines.r.status === 1 && byLines.r.stderr.includes(`the lines told of ${JSON.stringify("src/ends.mjs")} (its line 1) cannot be measured as told`) && !byLines.r.stderr.includes("deep.mjs") && mended(byLines.r.stderr) && !Object.keys(byLines.files).length
+      && wholeFile.r.status === 0 && same(Object.keys(wholeFile.files), ["src/ends.mjs"]) && wholeFile.files["src/ends.mjs"].mutants.length > 0,
+      "with Stryker: lines told of a file holding a line end git does not count are refused with the mend, no report left, and the file told whole is measured", `${byLines.said}\n${wholeFile.said}`);
     // (a file Stryker never reads, here for a \ in its name, which Stryker takes as between two folders: the run is
     // refused, saying the mend, and leaves no report that would read as measured)
     if (process.platform !== "win32") {
@@ -285,6 +293,13 @@ try {
       const refusedRun = measuredIn(lost, "src/a.mjs:1-1,src/b\\c.mjs:1-1");
       ok(refusedRun.r.status === 1 && refusedRun.r.stderr.includes(`Stryker read no file named ${JSON.stringify("src/b\\c.mjs")}, so nothing in it was measured`) && !refusedRun.r.stderr.includes("\"src/a.mjs\"") && mended(refusedRun.r.stderr) && !fs.existsSync(out),
         "with Stryker: a run told a file Stryker never reads is refused, naming the file and saying the mend, and leaves no report", refusedRun.said);
+      // (the same where the budget stops the run after Stryker planned its faults: the test ends at once as the code
+      // stands and never under a fault, so the run is stopped, which the time it took shows)
+      lost.write("test/a-test.mjs", `${fs.readFileSync(path.join(lost.dir, "test/a-test.mjs"), "utf8")}if (process.env.__STRYKER_ACTIVE_MUTANT__) await new Promise(r => setTimeout(r, 600000));\n`);
+      lost.git("add", "-A"); lost.git("commit", "-q", "-m", "slow under a fault");
+      const from = Date.now(), stoppedRun = measuredIn(lost, "--budget", "6", "src/a.mjs:1-2,src/b\\c.mjs:1-1"), took = Date.now() - from;
+      ok(took >= 6000 && stoppedRun.r.status === 1 && stoppedRun.r.stderr.includes(`Stryker read no file named ${JSON.stringify("src/b\\c.mjs")}, so nothing in it was measured`) && mended(stoppedRun.r.stderr) && !fs.existsSync(out),
+        "with Stryker: a run the budget stops after its faults were planned is refused the same, and leaves no report", `${stoppedRun.said}\nafter ${took} ms`);
     }
     // (tests vitest runs: a stand-in for its vitest runs the file and logs what it was asked)
     const v = repoOf("vitest-repo", "test/a.test.mjs");
