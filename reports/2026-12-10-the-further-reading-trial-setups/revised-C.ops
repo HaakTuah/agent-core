@@ -10,6 +10,7 @@ move `tasks/reviews.md: A pull request of the *progress file* alone needs no rev
 move `tasks/reviews.md: A pull request's rounds are read while it is reviewed` to hidden/tasks/reviews.md
 move `tasks/reviews.md: A check that asks a small model is measured before it binds` to hidden/tasks/reviews.md
 move `tasks/tests.md: A test opens a screen only where the screen is what it guards` to hidden/tasks/tests.md
+move `tasks/tests.md: A test reaches a real clock or another process only where it guards it` to hidden/tasks/tests.md
 move `tasks/tests.md: A test that did not run is counted as not run` to hidden/tasks/tests.md
 move `tasks/tools.md: One door in: `AGENTS.md`` to hidden/tasks/tools.md
 move `tasks/tools.md: Each tool loads what a task needs` to hidden/tasks/tools.md
