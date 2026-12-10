@@ -363,7 +363,7 @@ git(p, "reset", "-q", "--hard", LEGIT);
 // no Kiro; the sync that takes them out, as the process does, is pure; the deletion of one the project changed, which
 // the process leaves, is not, nor of one in a project that uses Kiro, whose sync that keeps them is pure
 const STEERING = ".kiro/steering/core.md", HOOK = ".kiro/hooks/work-saved.json", KIRO_SKILL = ".kiro/skills/core-tasks-reviews/SKILL.md";
-const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[./]/gu, "\\$&")}: deleted, and not a file the core's process at [0-9a-f]{40} takes out: [^\\n]*a part of a tool's own that a kit wrote where the project uses no such tool`, "u");
+const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, and not a file the core's process at [0-9a-f]{40} takes out: [^\\n]*a part of a tool's own that a kit wrote where the project uses no such tool`, "u");
 git(p, "checkout", "-q", "-B", "main-kiro", base);
 {
   // (written by the kit of main's own copy for a project whose manifest names Kiro in its "Tools" table, the row then gone)
