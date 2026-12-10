@@ -174,7 +174,7 @@ const plainMerge = (m, of) => plain(pathsOf(m), [setAt(m.sha, of), setAt(`${m.sh
 function builderRow(m, read, prices) {
   const body = read.bodies.get(m.number) ?? "", kind = cheaperKind(body, read.bugSet, changedAt(m), () => plainMerge(m, powerOf));
   if (!kind) return null;
-  const { reviews, cost, ...measures } = measuresOf(m, read);
+  const { reviews: _reviews, cost, ...measures } = measuresOf(m, read);
   const group = armGroupOf(builderOf(body, MODELS), effortOf(body), ARMS[kind]);
   const families = familiesOf(body);
   return { number: m.number, kind, group, ...measures, dollars: dollarsOf(cost, families, prices, sideOf(group, ARMS[kind])), bound: boundOf(families) };

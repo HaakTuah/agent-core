@@ -151,7 +151,7 @@ export function measuresOf(m, read) {
 function trialRow(m, mode, read) {
   const body = read.bodies.get(m.number) ?? "", kind = kindOf(body, read.bugSet, changedAt(m));
   if (!kind) return null;
-  const { reviews, cost, ...measures } = measuresOf(m, read);
+  const { reviews: _reviews, cost: _cost, ...measures } = measuresOf(m, read);
   return { number: m.number, kind, group: groupOf({ model: builderOf(body), effort: effortOf(body) }, mode), ...measures };
 }
 

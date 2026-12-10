@@ -98,7 +98,8 @@ export function readings(rows, repo, oldest) {
 // reading before belongs to both. Each priced one: the answers, the line's four counts and the tokens carried in (input,
 // cache written and read) it took.
 export const PARTS = ["answers", "input", "written", "read", "out"];
-export const less = (r, b) => { const d = Object.fromEntries(PARTS.map(k => [k, r[k] - (b?.[k] ?? 0)])); return { ...d, into: d.input + d.written + d.read }; };
+/** @typedef {{ answers: number, input: number, written: number, read: number, out: number, into: number }} Took */
+export const less = (r, b) => { const d = Object.fromEntries(PARTS.map(k => [k, r[k] - (b?.[k] ?? 0)])); return /** @type {Took} */ ({ ...d, into: d.input + d.written + d.read }); };
 export function priced(pulls) {
   const last = new Map(), took = new Map();
   for (const p of [...pulls].sort((a, b) => a.number - b.number)) {
