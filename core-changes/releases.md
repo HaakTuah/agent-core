@@ -193,6 +193,6 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   among the numbers: each stands as its script printed it, one that got worse as plainly as one that got better, and
   a script that failed with its failure; nor that a project writes one. Reason: no public project for agent-built
   development shows numbers for its effect, and the core had them and kept them inside. Held by `node
-  scripts/evidence.mjs --check`, which `tests/evidence-test.mjs` runs on the page as it stands, failing a line outside
-  a script's output that is not the page's fixed text; that the session writes it each month, by the state report's
-  step.
+  scripts/evidence.mjs --check`, which `tests/evidence-test.mjs` runs on the page as it stands, failing it where its
+  form is not the one `--write` writes; it compares no number; that the session writes it each month, by the state
+  report's step.
