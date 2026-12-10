@@ -26,8 +26,3 @@ repeats a way's *Task:* (`tasks/ways.md`). Reason: how a session is started diff
 every one is what results, and the adviser keeps its own session until a part says one outlives its starter. Held, in
 part, by `scripts/tools-offer.mjs`, which fails a `carried` cell of that row whose file has no such line with its day;
 that the line says what the documentation says, by nothing yet.
-
-**Kiro's includes pull in whole files.** By default, in Kiro's steering files (`.kiro/steering/`; its part:
-`tools/kiro.md`), `#[[file:<path>]]` pulls in a whole file; one with a line range pulls in part, and counts for nothing
-where a file is read whole. Nothing changes it. Reason: a part pulled in leaves the rest of the file unread at a Kiro
-session's start. Held by `scripts/entry-files.mjs`.

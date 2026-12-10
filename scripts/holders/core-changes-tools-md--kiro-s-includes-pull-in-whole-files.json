@@ -1,5 +1,0 @@
-{
-  "rule": "core-changes/tools.md: Kiro's includes pull in whole files",
-  "holder": "check: scripts/entry-files.mjs",
-  "number": "check fires; outcome: robust"
-}
