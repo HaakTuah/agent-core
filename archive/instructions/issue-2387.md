@@ -10,6 +10,6 @@ The index, and how an item is written: `archive/instructions.md`.
      rule changes. The reason, from another project's records as evidence: there the host's review alone found texts
      that said different things on such pull requests, and it costs the owner no usage. In the core every pull request
      gets its code review, every file being protected, so the measure reads what the host's review adds beside the
-     others on pull requests of Markdown alone. It stands behind "The host's review is measured" in the core's
-     `AGENTS.md`, which ends with ten notes on #2387; the rule of `tasks/reviews.md` and `tools/copilot.md` follows from
-     them in a pull request of its own.
+     others on pull requests of Markdown alone. It stands behind "The host's review is measured" in
+     `core-changes/reviews.md`, which ends with ten notes on #2387; the rule of `tasks/reviews.md` and `tools/copilot.md`
+     follows from them in a pull request of its own.

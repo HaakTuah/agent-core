@@ -174,9 +174,6 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
   says ("Git and GitHub", and point 1). A PR that changes a rule says what it changes in every project.
 - **Every PR gets Codex's code and security reviews,** save one `queue-only.mjs` or `pure-revert.mjs`
   proves (floor rule 8; `tasks/reviews.md`, point 3).
-- **The host's review is measured** (#2387). By default the builder of a pull request of Markdown alone asks
-  Copilot's review once ready (`tools/copilot.md`), holding no merge, and notes on #2387 its points: mended,
-  moved out, refuted, and those no other reviewer made. Ten notes end it. Reason: none counted here.
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
   the setup or a workflow has the heading "What it asks of a project", saying what happens in a project that changes
   nothing of its own: nothing, a baseline written, or an ask in the sync notes with its cost. It does not mean that

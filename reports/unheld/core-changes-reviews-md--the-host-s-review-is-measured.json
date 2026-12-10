@@ -1,5 +1,5 @@
 {
-  "rule": "AGENTS.md: The host's review is measured",
+  "rule": "core-changes/reviews.md: The host's review is measured",
   "mark": "check",
   "by": "#2518",
   "why": "a check on a ready pull request of the core whose changed files are all Markdown reads, from the host, whether the host's Copilot reviewer reviewed it or was asked, while the measure runs: the rule as worded, in part; whether the builder's note on #2387 sorts each point rightly stays unread"
