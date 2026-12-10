@@ -29,6 +29,9 @@ export function mendsFor(read) {
   return app ? { post: CHECKS, none: `wait ${begun ? "30 min for Codex's" : "5 min"}; then the fallback reviewer reviews, posts one` }
     : { post: `your reviewer reviews, ${POSTS}${FORM}`, none: "your security reviewer reviews; with Codex's app, the fallback reviewer after 5 min" };
 }
+// what a status says where a posted review of the head went uncounted since the host's rights of its poster went unread
+// (#792): the job's reading of them is capped (twenty accounts, thirty seconds) and can fail, and only its log said so
+export const rightsUnread = (login) => own`review of ${login} not counted, its rights unread. Mend: run this job again, or name it in the input reviewers`;
 export const CONTEXT = "security-review";
 
 // the code-review status's verdict folded in (#1339): the security-review status, which a ruleset requires (the core's; a

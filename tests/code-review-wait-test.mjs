@@ -381,7 +381,7 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   ok(is(had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [right("other", "write", "write", true)] }), false, "rights unread")
     && is(had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [right("reader", "read", "read", false)] }), false, "no code review")
     && is(had([member(`Code review: of ${OLD}\n${lines}`)], line, code, org, [], true, null, { rights: [] }), false, "no code review")
-    && is(had([member(`Security review: ${HEAD}`)], line, code, org, [], true, null, { rights: [] }), true, "a code review has run")
+    && is(had([member(`Security review: ${HEAD}`)], line, code, org, [], true, null, { rights: [] }), false, "no code review")
     && is(had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [right("reader", "write", "write", true)] }), true, "a code review has run"),
     "rights read as no right to write, a review of another commit, a review of another kind and rights read as write keep the verdict they had; another account's rights read do not stand for the poster's");
   // each mend says the whole form of what is to be posted within GitHub's 140 characters, advisory or waiting
