@@ -16,7 +16,7 @@
 //     a line whose pull request is still open, the two changing a file in common; and, in the same issue, a pull request off
 //     the default branch, one that merges into a branch other than the default one (#1118).
 //   - Checks failed on the default branch's newest commit, as GitHub lists that commit's latest check runs, so that
-//     a failure no session saw is still shown (#542; tasks/tests.md, "A check that fails on the default branch has an
+//     a failure no session saw is still shown (#542; tasks/test-runs.md, "A check that fails on the default branch has an
 //     owner").
 //   - Late review findings to answer (review-marks.mjs; tasks/reviews.md, "A late review is still read"): Codex's
 //     findings inline of the last LATE_DAYS days made after their pull request merged, with no reply from an account

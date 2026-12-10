@@ -1,4 +1,4 @@
-// Where a project's tests run and who pays for them (tasks/tests.md, "The slow suites run once per batch, wherever
+// Where a project's tests run and who pays for them (tasks/test-runs.md, "The slow suites run once per batch, wherever
 // they run"; #733, point 6), read and never asked (the core's core-changes/rules.md, "What can be read is never asked or
 // declared"). From the project's workflows (.github/workflows/, a folder that is no link, each a file of bytes of at
 // most LONGEST bytes that leads nowhere outside the checkout; what is not is said not read) it reads the jobs on a pull
@@ -174,7 +174,7 @@ function unseen(job, read, seen) {
 // A workflow's jobs, as a list; none where it holds no mapping of them.
 const jobsOf = wf => (wf?.jobs && typeof wf.jobs === "object" ? Object.values(wf.jobs) : []);
 
-// The platforms of the host's runners a job runs on, each once, as `linux`, `windows` or `macos` (tasks/tests.md, "The
+// The platforms of the host's runners a job runs on, each once, as `linux`, `windows` or `macos` (tasks/test-runs.md, "The
 // slow suites run once per batch, wherever they run"; #2216), read exactly: its runs-on the host's own labels, or
 // `${{ matrix.<key> }}` whose values the matrix lists plainly, an `include` a list and no `exclude`; null where it
 // runs on a runner of the owner's own or one not read so, as a matrix an expression chooses by the event.

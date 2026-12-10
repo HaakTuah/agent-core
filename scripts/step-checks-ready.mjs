@@ -12,7 +12,7 @@ import { draftHoles, foreignBreaks, reads11 } from "./workflows.mjs";
 import { onPullRequests, shown } from "./step-checks.mjs";
 
 // Each job of the project's own that starts a suite through the shape check on a pull request, as every suite is
-// started, starts once the pull request is marked ready and skips a draft (tasks/tests.md, "No test run on a draft";
+// started, starts once the pull request is marked ready and skips a draft (tasks/test-runs.md, "No test run on a draft";
 // #733, point 7): its trigger's types hold opened, synchronize, reopened and ready_for_review, and its job's `if:` skips
 // a draft: a condition of parts joined by && alone, one of them `!github.event.pull_request.draft` or
 // `github.event.pull_request.draft == false`, the others any, a status function such as `!cancelled()` among them,

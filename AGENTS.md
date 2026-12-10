@@ -20,11 +20,11 @@ script says what to read"):
 @roles/shared/inbox.md
 @roles/shared/work-flow.md
 
-The last is read so that whoever builds here finishes the pull request. Its sync of a copy of
+The last is read so that whoever builds here finishes the PR. Its sync of a copy of
 the core in "Sessions" has nothing to act on here, which holds none.
 
 Read at the start of every task too: by Claude, `tools/claude.md` (`CLAUDE.md` imports it); by a session of any
-other tool, `tools/other-builders.md` and its tool's part, a file of `tools/` (`tasks/tools.md`, "Each tool's part"),
+other tool, `tools/other-builders.md` and its tool's part (`tasks/tools.md`, "Each tool's part"),
 which its entry file pulls in.
 
 Read on need, as its opening line says: the files of `floor/topics/` and `core-changes/`,
@@ -32,12 +32,12 @@ Read on need, as its opening line says: the files of `floor/topics/` and `core-c
 `tasks/tools.md`, `tasks/ways.md`, `tools/claude-sessions.md`, `tools/claude-auto-mode.md`, `tools/codex.md`, `tools/copilot.md`, `tools/kiro.md`,
 `tools/antigravity.md`, `tasks/github-calls.md`, `tasks/hosts.md`, `tasks/repositories.md`, `roles/shared/teams.md`,
 `roles/orchestrator.md`, `roles/auditor.md`, `tasks/updates.md`, `tasks/choices.md`, `tasks/moves.md`, `tasks/code-shape.md`, `tasks/tests.md`,
-`tasks/test-strength.md`, `tasks/cleaning.md`, `tasks/bugs.md`, `tasks/done-when.md`, `tasks/keeps-working.md`, `tasks/planning.md` and `roles/shared/records.md`.
+`tasks/test-runs.md`, `tasks/test-writing.md`, `tasks/test-strength.md`, `tasks/cleaning.md`, `tasks/bugs.md`, `tasks/done-when.md`, `tasks/keeps-working.md`, `tasks/planning.md` and `roles/shared/records.md`.
 
 Not taken, each for its reason:
 
 - `tasks/game-design.md`: the core is no game; it has no players or rules of play, all that module governs.
-- `tasks/screens.md`: the core has no screen; no one uses it through one, so none of its points, its critique or its
+- `tasks/screens.md`: the core has no screen; no one uses it through one, so none of its points, critique or
   checks has anything to act on here, and `scripts/screens.mjs` is held by its test alone.
 - `tasks/users-data.md`: the core's users are projects, not people.
 
@@ -142,7 +142,7 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   commit the newest release stands on, and the release after it is cut on the owner's standing word (`core-changes/releases.md`, "A release is cut
   on the owner's word"; #2355). Its trial is due once ten lines have merged since that commit, or seven
   days have passed since it with at least one merged, as `node scripts/release-due.mjs` counts them, a line merged
-  where its issue's close was made by a merged pull request or an account that can write, a close it cannot read
+  where its issue's close was made by a merged PR or an account that can write, a close it cannot read
   named and not counted. The one condition
   that changes it: the file holds no line a session can take, no PR of a session's is open, every check on `main`'s
   newest commit has passed and no open issue is left that is to be queued; then the trial is due whatever the count.

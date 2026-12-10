@@ -105,8 +105,8 @@ nothing yet.
   while paying down. Where a PR opened now could not merge before the wait ahead is over (the ready PRs times a
   merge's time: `core/scripts/merge-line.mjs --measure`), it starts none and keeps its builders on the line: the next few
   kept ready, what makes a merge faster, long or blocked work others wait on; so too while the look's issue "Ready
-  pull requests wait past the mark" stands (`tasks/tests.md`, "Ready work has a time mark"; #2217). It does not mean a session idles where a
-  lane would speed things up, that a bug waits, nor that an entry the owner asked
+  pull requests wait past the mark" stands (`tasks/test-runs.md`, "Ready work has a time mark"). It does not mean a
+  session idles where a lane would speed things up, that a bug waits, nor that an entry the owner asked
   for waits for cleaning's share, a target the look shows. Reason: a PR opened behind a day of line cannot merge for a
   day, goes stale and starts runs that hold the front back; at a given pace of merging the wait grows with the work in
   flight; a share nobody hands out is never got. Held, in part, by that measure; that no lane starts while the look's issue stands, by nothing yet.

@@ -312,7 +312,7 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
     review, and follows the order it prints; the owner's word, said in person, for now or as the pace, overrides it. It
     does not mean that a review that starts by itself is not waited for and read (floor rule 8), that a stage is left
     out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the pull request is ready:
-    `tasks/tests.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
+    `tasks/test-runs.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
     asked it. Reason: one project runs in many set-ups, and an order fixed in its repository, or waiting for its owner
     to say what is short, is wrong for all but one. Held, in part, by `core/scripts/stage-order.mjs` and its test, each
     input read from a set-up made for it; that a builder follows the order, by nothing yet, the review record's counts
@@ -347,8 +347,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
     - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge (a sync or
       pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
       the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
-      12 says. A check that then fails on `main` is yours while you run (`tasks/tests.md`).
-    - A push after that turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
+      12 says. A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
+    - A later push turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
     - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
       and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
     - **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so

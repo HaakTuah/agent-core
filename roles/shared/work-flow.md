@@ -41,9 +41,9 @@ device to stop its agents and deletes to let them go on.
   settings and `session-cost.mjs`.
 - A builder no orchestrator started, and the orchestrator on every wake, first syncs the core where it has moved
   (`core/scripts/core-moved.mjs --dry`, then `core/scripts/sync.mjs` and each step and difference it reports), between
-  tasks, a floor change at once (`tasks/planning.md`); where checks cost money, not on a day a sync PR was already
+  tasks, a floor change at once (`tasks/planning.md`); where checks cost money, not on a day a sync PR was
   opened. Then both read what reviews left after a merge (`tasks/reviews.md`, point 2), and take up a check failed on
-  `main`'s newest commit that no running session owns (`tasks/tests.md`).
+  `main`'s newest commit that no running session owns (`tasks/test-runs.md`).
 
 ## Git and GitHub
 
