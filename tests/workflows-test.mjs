@@ -396,16 +396,17 @@ ok(!runs({ priv: true }) && runs({ priv: true, inputs: { private: true } }) && r
       issue: { pull_request: { url: "x" }, state: "open", ...issue }, comment: { user: { login: "someone" }, author_association: "OWNER", ...comment } } },
     inputs: { advisory: false, private: false, reviewers: "", root: "." } }, { failed: false });
   const CODEX = "chatgpt-codex-connector[bot]";
+  // (each opening either condition names, read from their text, so that one added to either alone is tried on both)
+  const openings = [...new Set([proofIf, groups["security-review.yml"].jobs.report.if].flatMap(c => [...String(c).matchAll(/startsWith\(github\.event\.comment\.body, '([^']+)'\)/gu)].map(m => m[1])))];
   const cases = [
-    ...["Security review: none", "**Security review:** none", "Code review: done", "**Code review:** done", "Design check: kept", "**Design check:** kept",
-      "From a builder session, on #1: a note", "Waits on: a review", ""].flatMap((body) => ["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "NONE"].map((author_association) => [{ body, author_association }])),
+    ...[...openings.map(o => `${o} none`), "From a builder session, on #1: a note", "Waits on: a review", ""].flatMap((body) => ["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "NONE"].map((author_association) => [{ body, author_association }])),
     [{ user: { login: CODEX }, author_association: "NONE", body: SUMMARY }], [{ user: { login: CODEX }, author_association: "NONE", body: "Codex Review: a reply" }],
     [{ user: { login: "someone-else[bot]" }, author_association: "NONE", body: SUMMARY }],
     [{ body: "Security review: none" }, { pull_request: null }], [{ body: "Security review: none" }, { state: "closed" }],
   ];
   const differ = cases.filter(([c, i]) => comment(proofIf, c, i) !== comment(groups["security-review.yml"].jobs.report.if, c, i));
-  ok(!differ.length && comment(proofIf, { body: "Security review: none" }) && !comment(proofIf, { body: "From a builder session, on #1: a note" }),
-    `the queue-only proof runs for a comment only where the review's job does with advisory off, a review's or Codex's summary, and for no other${differ.length ? `: differ on ${JSON.stringify(differ)}` : ""}`);
+  ok(!differ.length && ["Security review:", "Code review:", "Design check:"].every(o => openings.includes(o)) && comment(proofIf, { body: "Security review: none" }) && !comment(proofIf, { body: "From a builder session, on #1: a note" }),
+    `the queue-only proof runs for a comment only where the review's job does with advisory off, each opening either names tried on both, a review's or Codex's summary, and for no other${differ.length ? `: differ on ${JSON.stringify(differ)}` : ""}`);
 }
 
 // ---- on workflow_run, as the core's own caller is started (#1858, point 2), the review's job and the queue proof's ----
@@ -514,8 +515,12 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   }
   // (each matrix is set whole for each event: GitHub adds back an entry of `include` that no combination left after
   // `exclude` matches, so the jobs are read from the lists the expression holds: a pull request's and a push's, the
-  // hourly run's, and all the others', of which a start by hand that names parts runs those it picks: tests-parts-test.mjs)
-  const lists = expr => { const m = /^\$\{\{ fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'push'\) && '(\[[^']*\])' \|\| github\.event_name == 'schedule' && '(\[[^']*\])' \|\| inputs\.only != '' && needs\.pick\.outputs\.(?:suites|upgrade) \|\| '(\[[^']*\])'\) \}\}$/.exec(String(expr)); return m ? m.slice(1).map(x => JSON.parse(x)) : null; };
+  // hourly run's, and all the others', of which a start by hand that names parts runs those it picks: tests-parts-test.mjs;
+  // a pull request's own list, where the job gives it one apart from a push's, as `pull`, else the push's; #2469, point 1)
+  const lists = expr => {
+    const m = /^\$\{\{ fromJSON\((?:github\.event_name == 'pull_request' && '(\[[^']*\])' \|\| github\.event_name == 'push'|\(github\.event_name == 'pull_request' \|\| github\.event_name == 'push'\)) && '(\[[^']*\])' \|\| github\.event_name == 'schedule' && '(\[[^']*\])' \|\| inputs\.only != '' && needs\.pick\.outputs\.(?:suites|upgrade) \|\| '(\[[^']*\])'\) \}\}$/.exec(String(expr));
+    return m ? Object.assign(m.slice(2).map(x => JSON.parse(x)), { pull: JSON.parse(m[1] ?? m[2]) }) : null;
+  };
   const suites = lists(tests.jobs.suites.strategy.matrix.include), upgrades = lists(tests.jobs.upgrade.strategy.matrix.include);
   const only = (l, os) => l.length > 0 && l.every(x => x.os === os);
   const NETWORK = "suites-network";
@@ -526,7 +531,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && suites[2].length === suites[0].length + suites[1].length && [".node-version", ".node-least"].every(n => suites[2].filter(x => x.node === n).length === suites[2].length / 2)
     && upgrades && only(upgrades[0], "ubuntu-latest") && only(upgrades[1], "windows-latest") && upgrades[2].length === upgrades[0].length + upgrades[1].length,
     "a pull request's run and a push's are on Linux alone, the hourly run on Windows but for the network's jobs, every job named whole, and a start by hand runs them all, on both Nodes (points 3, 4 and 6)", String(tests.jobs.suites.strategy.matrix.include).slice(0, 300));
-  // (#1446: on Linux, a pull request's run and a push's take each part once on each Node, the two longest of the steps'
+  // (#1446: on Linux, a push's run takes each part once on each Node, a pull request's on the pin alone (#2469, point 1), the two longest of the steps'
   // parts, steps and writes, in jobs apart, since together with the rest they ran past the job's limit, and writes, the
   // longest, in a job of its own, in a start by hand's run too, since with second and third it did too, #1903, and so
   // projects, since with sync, converge and hostile it stood near its limit, #1913, and rest, since with steps and fresh
@@ -540,6 +545,15 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && suites.flat().every(x => shapeMarks[x.suite]?.[x.os === "windows-latest" ? "win32" : "linux"] > 0),
     "on Linux each part runs once on each Node, the steps' and the writers' parts in jobs apart, the writers' alone, projects alone and the rest alone, so that no job runs past its limit, and each job's suite has a time mark on its system (#1446, #1903, #1913, #1941)",
     JSON.stringify({ linuxParts, steps: suites && jobOf("steps"), writes: suites && jobOf("writes") }));
+  // (#2469, point 1: a pull request's run holds the push's jobs on the pin alone, their least Node's twins left to the
+  // push's run on main, once per batch, which selects every suite in them, never reading the merged head's pass)
+  const passedStep = tests.jobs.suites.steps.find(s => "SELECT_PASSED" in (s.env ?? {}));
+  const key = x => JSON.stringify([x.node, x.suite, x.os, x.parts]);
+  ok(suites && upgrades && suites.pull.map(key).sort().join() === suites[0].filter(x => x.node === ".node-version").map(key).sort().join()
+    && suites[0].some(x => x.node === ".node-least") && upgrades.pull.map(JSON.stringify).join() === upgrades[0].map(JSON.stringify).join()
+    && passedStep?.env.SELECT_PASSED === "${{ github.event_name == 'push' && github.run_attempt == 1 && matrix.node == '.node-version' && 'tests' || '' }}",
+    "a pull request's run holds the push's suites on the pin alone, the least Node's twins left to the push's run, which reads no pass of the merged head in them, and the upgrade test's and staged cases' jobs as a push does",
+    JSON.stringify({ pull: suites?.pull.length, push: suites?.[0].length, passed: passedStep?.env.SELECT_PASSED }));
   // (the tests that reach the network, in the part of that name: in no pull request's run nor a push's, and once an hour
   // and by hand on both systems and both Nodes; #733, point 9)
   const steps = tests.jobs.suites.steps.filter(s => /contains\(matrix\.parts, 'network'\)/.test(String(s.if))).map(s => s.run).sort();
