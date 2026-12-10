@@ -13,14 +13,14 @@ Release 10's aim: #2474.
 | #2445's option 3 with #2376's point 2 | rule builder; before release 10's trial | |
 | #2407, then #1968 | rule builder; the rules that go or move first | |
 | #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
-| #441, with #484, points 6 to 10 | rule builder | |
+| #441, with #484's 6 to 10 | rule builder | |
 | #943, #1156, #1132, #1853, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
-| #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
+| #692's 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #2472 | rule builder | |
 | #2259 | rule builder | |
 | #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
 | #2262 | rule builder | #2259 |
-| #2265, points 1 to 10 | each by its kind; 1 on Opus at high | 1: the splits |
+| #2265's 1 to 10 | each by its kind; 1 on Opus at high | 1: the splits |
 | #2336, #2338, #2337 | rule builder | |
 | #2251 | rule builder at high; two security reviews | |
 | #2350 | rule builder; two security reviews | #2251 |
@@ -34,14 +34,14 @@ Release 10's aim: #2474.
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
 | #812 | builder; on Sonnet; `tests.yml` timing | |
 | #767 | rule builder; point 5 | |
-| #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
+| #593's 6, 7 widened, 10 and 11 | rule builder | #593's 1 to 3 |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
 | #308, #457 | rule builder | |
 | #355 | builder | #530 |
-| #542, point 5 | rule builder | #457 |
-| #486, point 5 | builder | the types record reopening |
+| #542's 5 | rule builder | #457 |
+| #486's 5 | builder | the types record reopening |
 | #502, case 2 | rule builder; it changes what every role reads at its start | |
-| #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
+| #593's 4 and 12 | rule builder; it changes what a builder reads at its start | |
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
 | #416 | builder | after #441 |
 | #650, #679 to #682, #707 | rule builder | |
@@ -64,7 +64,8 @@ Release 10's aim: #2474.
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 | #2385, #2391, #2384's rule part | rule builder | |
 | #2227, #2241, #2252, #2253, #2293 | rule builder | |
-| #2342, #2376's 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4, #2366, #1947, #2442, #2456, #2087, #1548's 12, #2282's 3 to 6, 10, 12, 14 and 15 | builder; meaning kept | #1548's 12: #2391, #2411; #2181's 5: #2172; #2333's 3: #2265's 1 |
+| #2342, #2376's 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1 |
+| #2366, #1947, #2442, #2456, #2087, #1548's 12, #2282's 3 to 6, 10, 12, 14 and 15 | builder; meaning kept | #1548's 12: #2391, #2411 |
 
 ## Beside any line
 
@@ -76,7 +77,8 @@ They read and change no rule.
 | #1833 to #1836, #1946, #2348's rest, #2319's "say so once" | builder on Opus at high; two security reviews | on the hooks: #2475 |
 | #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256's 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1815 to #1852: #2407; #1859: #2371; #2437: Codex's CLI |
 | #1911, #1912, #1954, #2047, #2053, #2077, #2097, #2163, #2172, #2183, #2295, #2399 | builder; #2399 last | #2163: a record that it holds in the cloud |
-| #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar 4, 7, 9, 11, 12 and 16, #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282's 1, 2, 8, 11 and 13, #2327, #2363 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411; #2211, #2212: #2254 |
+| #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar 4, 7, 9, 11, 12 and 16 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411 |
+| #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282's 1, 2, 8, 11 and 13, #2327, #2363 | builder | #2211, #2212: #2254 |
 | #555, #556 | builder | #534's tools, #556 for its linter rules |
 | #557 | builder | #556 |
 | #558 | builder | #557 |
