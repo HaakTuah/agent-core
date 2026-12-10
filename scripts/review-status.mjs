@@ -31,7 +31,9 @@ export function mendsFor(read) {
 }
 // what a status says where a posted review of the head went uncounted since the host's rights of its poster went unread
 // (#792): the job's reading of them is capped (twenty accounts, thirty seconds) and can fail, and only its log said so
-export const rightsUnread = (login) => own`review of ${login} not counted, its rights unread. Mend: run this job again, or name it in the input reviewers`;
+// (no login in it: a login of 39 characters and the "; summary unreadable" a status may add would cut the mend, which
+// GitHub's 140 characters leave room for only whole)
+export const RIGHTS_UNREAD = own`posted review not counted, poster's rights unread. Mend: run the job again, or name the poster in reviewers`;
 export const CONTEXT = "security-review";
 
 // the code-review status's verdict folded in (#1339): the security-review status, which a ruleset requires (the core's; a

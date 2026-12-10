@@ -71,7 +71,7 @@ import { RUNNING, UNREAD, codexState, codexs, newest } from "./review-codex.mjs"
 import { WRITERS, asPosted, counted, reviewersOf, unreadBy, writersOf } from "./review-writers.mjs";
 import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
-import { rightsUnread, status } from "./review-status.mjs";
+import { RIGHTS_UNREAD, status } from "./review-status.mjs";
 import { boundOf } from "./security-review.mjs";
 import { guard } from "./mend.mjs";
 import { PASSED } from "./pure-revert.mjs";
@@ -292,7 +292,7 @@ function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges
   // (nor one the workflow proved a pure revert of the newest merge with the default branch's pure-revert.mjs: #309)
   if (more?.revert === true) return { sha, done: true, why: `${PASSED}, as pure-revert.mjs proves: no code review needed` };
   // (a review of the head not counted since its poster's rights went unread is named by the status that waits: #792)
-  const lost = unreadBy(pull, list, POSTED, more?.reviewers, more?.rights).find((comment) => postedKind(comment.body) !== "none-needed" && named(comment.body).includes(sha))?.user.login;
+  const lost = unreadBy(pull, list, POSTED, more?.reviewers, more?.rights).some((comment) => postedKind(comment.body) !== "none-needed" && named(comment.body).includes(sha));
   return reviewRan(sha, posted, review, pull, commits, bound, merges, clearOf(list, review, pull, bound, more, barred), checked, open, held, lost);
 }
 // while Codex's code review runs on the head: a code review of the head posted ends the wait, save where a finding of
@@ -318,7 +318,7 @@ function clearOf(list, review, pull, bound, more, barred) {
 // review checked (`checked`) follow; never one Codex's code review found something blocking in (`open`: verdictOf's
 // blocked, save where a review settled it), and none at all while such a one is the head or a commit only updates from
 // main lead from to it (`held`), whatever else passed it
-function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = new Set(), checked = new Set(), open = new Set(), held = undefined, lost = undefined) {
+function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = new Set(), checked = new Set(), open = new Set(), held = undefined, lost = false) {
   const why = held !== undefined ? openWhy(held) : ranWhy(sha, posted, review, pull, commits, merges, clear, checked, open, lost);
   if (typeof why !== "string") return why;
   // a pull request whose head does not hold this check as the default branch does stood before it came: reported only
@@ -334,7 +334,7 @@ function ranWhy(sha, posted, review, pull, commits, merges, clear, checked, open
   // (a review stands for the head where only updates from main follow it, as security-review.mjs reads them)
   if ([...standsFrom(pull, flat(commits), sha, merges)].some((at) => seen.has(at))) return { sha, done: true, why: "a code review has run, and nothing but updates from main since" };
   if ([...standsFrom(pull, flat(commits), sha, merges, fixesOf(commits, checked))].some((at) => clear.has(at))) return { sha, done: true, why: "a code review found nothing blocking, and only checked fixes or updates from main since" };
-  if (lost !== undefined) return rightsUnread(lost);
+  if (lost) return RIGHTS_UNREAD;
   // (where a merge from main that git would not make stops it, the status names that merge: #323)
   const cut = unproved(pull, flat(commits), sha, merges);
   return cut !== undefined && [...standsFrom(pull, flat(commits), sha)].some((at) => seen.has(at))

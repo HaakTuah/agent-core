@@ -290,11 +290,12 @@ ok(is(byRights([as("SomeOne", "OWNER")], []), true, "is posted") && is(byRights(
 const ofHead = (login, assoc = "COLLABORATOR") => as(login, assoc, `Security review: ${HEAD}`);
 const unreadOf = (comments, rights) => judge(pull, comments, [], undefined, undefined, true, { rights });
 {
-  const lost = unreadOf([ofHead("helper")], []), shown = status(lost, false).description;
-  ok(is(lost, false, "rights unread") && lost.why.includes("Mend: run this job again, or name it in the input reviewers") && shown.length <= 140 && mended(`FAIL ${shown}`) && shown.includes("helper"),
-    "a posted review of the head whose poster's rights went unread says so, and its mend is to run the job again or name the account in reviewers, within GitHub's 140 characters");
-  ok(is(unreadOf([ofHead("helper")], [right("other")]), false, "rights unread") && is(unreadOf([ofHead("helper", "MEMBER")], []), false, "rights unread") && is(judge(pull, [ofHead("helper")], [], undefined, undefined, false, { rights: [] }), true, "rights unread"),
-    "another account's rights read does not stand for the poster's; a member's review is told the same; a pull request from before the check is told, never held");
+  const lost = unreadOf([ofHead("helper")], []), longer = unreadOf([ofHead("a".repeat(39))], []);
+  const shown = [lost, longer, { ...longer, warning: "unread" }].map((v) => status(v, false).description);
+  ok(is(lost, false, "rights unread") && lost.why.includes("Mend: run the job again, or name the poster in reviewers") && shown.every((d) => d.endsWith("Mend: run the job again, or name the poster in reviewers") || d.endsWith("reviewers; summary unreadable")) && shown.every((d) => d.length <= 140 && mended(`FAIL ${d}`)),
+    "a posted review of the head whose poster's rights went unread says so, and its mend is to run the job again or name the poster in reviewers, whole within GitHub's 140 characters for a login of any length, with a warning too");
+  ok(is(unreadOf([ofHead("helper")], [right("other")]), false, "rights unread") && is(unreadOf([ofHead("helper", "MEMBER")], []), false, "rights unread") && is(judge(pull, [ofHead("helper")], [], undefined, undefined, false, { rights: [] }), false, "rights unread"),
+    "another account's rights read does not stand for the poster's; a member's review is told the same; a pull request from before the check waits as it did, a review not counted never passing it");
   ok(["read", "triage"].every((role) => is(unreadOf([ofHead("helper")], [right("helper", role)]), false, "no security review"))
     && is(unreadOf([as("helper", "COLLABORATOR", `Security review: ${"b".repeat(40)}`)], []), false, "no security review") && is(unreadOf([{ ...ofHead("helper"), user: { login: "helper", type: "Bot" } }], []), false, "no security review")
     && is(unreadOf([ofHead("helper", "NONE")], []), false, "no security review") && is(unreadOf([ofHead("helper")], undefined), false, "no security review") && is(unreadOf([as("helper", "COLLABORATOR", `Code review: ${HEAD}`)], []), false, "no security review"),

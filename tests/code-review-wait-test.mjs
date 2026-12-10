@@ -376,8 +376,8 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     "on a pull request from before the check, a posted code review counts only from an account counted, as on any other, an edited one too");
   // a code review of the head not counted because its poster's rights went unread says so, with the mend that clears it (#792)
   const lost = had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [] }), shown = status(lost, false).description;
-  ok(is(lost, false, "rights unread") && lost.why.includes("Mend: run this job again, or name it in the input reviewers") && shown.length <= 140 && mended(`FAIL ${shown}`) && shown.includes("reader"),
-    "a posted code review of the head whose poster's rights went unread says so, and its mend is to run the job again or name the account in reviewers, within GitHub's 140 characters");
+  ok(is(lost, false, "rights unread") && lost.why.includes("Mend: run the job again, or name the poster in reviewers") && shown.length <= 140 && mended(`FAIL ${shown}`),
+    "a posted code review of the head whose poster's rights went unread says so, and its mend is to run the job again or name the poster in reviewers, within GitHub's 140 characters");
   ok(is(had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [right("other", "write", "write", true)] }), false, "rights unread")
     && is(had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [right("reader", "read", "read", false)] }), false, "no code review")
     && is(had([member(`Code review: of ${OLD}\n${lines}`)], line, code, org, [], true, null, { rights: [] }), false, "no code review")

@@ -92,7 +92,7 @@ import { FINDING, RUNNING, UNREAD, codex, codexs, flat, newest, noneOpen } from 
 import { POSTED, postedBy, reviewersOf, unreadBy } from "./review-writers.mjs";
 import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
-import { CHECKS, HIDDEN, mendsFor, rightsUnread, status, withCode } from "./review-status.mjs";
+import { CHECKS, HIDDEN, mendsFor, RIGHTS_UNREAD, status, withCode } from "./review-status.mjs";
 import { blocksWait } from "./review-marks.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
@@ -113,8 +113,8 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const { all, edited, theirs } = postedBy(pull, list, bound, more.reviewers, more.rights);
   const read = codex(list), review = read.review, warning = read.unread ? UNREAD : undefined;
   const { running, posted, changed } = sinceBegun(all, read);
-  // (a review of the head not counted since its poster's rights went unread, whose login a waiting status names: #792)
-  const lost = unreadBy(pull, list, POSTED, more.reviewers, more.rights).find((comment) => named(comment.body).includes(sha))?.user.login;
+  // (whether a review of the head was not counted since its poster's rights went unread, which a waiting status says: #792)
+  const lost = unreadBy(pull, list, POSTED, more.reviewers, more.rights).some((comment) => named(comment.body).includes(sha));
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
@@ -244,7 +244,8 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
   const all = flat(commits);
   if (dependabots(pull, all, sha, merges) && !(review !== null && typeof review === "object" && typeof review.status === "string")) return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
   // (a review of the head whose poster's rights went unread says so, with the mend that clears it: #792)
-  if (lost !== undefined) return hold(rightsUnread(lost), `a security review of ${short} by ${lost} was not counted, its rights unread`);
+  // (it waits whatever `bound` says, as the line below does: a review not counted must not pass an older pull request)
+  if (lost) return { sha, done: false, why: RIGHTS_UNREAD };
   // (one naming a commit that only a merge from main git would not make follows: that merge named, #323)
   const loose = cut === undefined ? undefined : standsFrom(pull, all, sha);
   if (cut !== undefined && posted.some((comment) => named(comment.body).some((at) => loose.has(at)))) return hold(own`merge ${cut.slice(0, 7)} unproved. Mend: ${mends.post}`, `a security review saw an earlier commit${notGits}`);
