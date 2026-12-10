@@ -110,7 +110,9 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      naming the head. It counts from the repository's owner (the *owner's account*, where that owns it), from
      a person's account the host lets write, each owner of a team's project (`roles/shared/teams.md`), whose rights
      the check reads from the host each run (#412), and from another account only where the project names it to the
-     check (its input `reviewers`). A pure sync needs none: the check proves it with `pure-sync.mjs` and waits only for
+     check (its input `reviewers`). In place of Codex's it counts only where posted after the PR was last marked ready,
+     as the PR's events show, since one on the draft comes before Codex's can start (#2497); a check of the fix of a
+     finding of Codex's counts either way. A pure sync needs none: the check proves it with `pure-sync.mjs` and waits only for
      a review that started by itself; nor does a pure revert of the newest merge, proved by `pure-revert.mjs` (#309). It does not mean a merge git makes from `main` is reviewed again (point 6), that a review
      Codex completed on the head needs a posted one, nor that the status shows who reviewed: builder and reviewer post
      under one login (#187), and an account the agents sign in with that the host lets write counts as a person's,
@@ -217,7 +219,7 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      required check holds it. The trigger is auto-merge turned on, when point 12 says:
      after it the builder pushes nothing more but a nit's fix point 3 lets go unreviewed, an update from `main` or the
      mend of a check that fails after. The one condition that changes it: a blocking finding made on the head after
-     that, fixed and reviewed as any. It does not mean a required security review, or a correctness blocker a test or
+     that, Codex's where auto-merge went on at the ready mark (point 12) among them, fixed and reviewed as any. It does not mean a required security review, or a correctness blocker a test or
      a run reproduces, is waived. Reason: on #1907 a test label's nit, nothing blocking open and the behaviour
      unchanged, cost a fresh code review and two security reviews. Held, in part, by Claude Code's hook before a shell
      command (`scripts/merge-report.mjs`), which asks once before a commit, a push or auto-merge turned off where the
@@ -299,8 +301,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
    case `review` and the look's issue "Staged cases to run", which `scripts/staged.mjs` keeps due monthly; the kinds no
    case plants yet, by no check.
 10. **The order follows cost** (#397). By default every stage of a pull request's proof and review (the host's checks,
-    and each review, asked or starting by itself) starts together once it is marked ready. The one condition that
-    changes it: `core/scripts/stage-order.mjs` reads that the run is short of something, from what it can read exactly
+    and each review, asked or starting by itself) starts together once it is marked ready, save those point 12 asks on
+    the draft ("Auto-merge goes on as a pull request is marked ready"). The one condition that changes it: `core/scripts/stage-order.mjs` reads that the run is short of something, from what it can read exactly
     (its header): the proof billed (a private repository whose suites run on the host's runners, their rate printed),
     the allowance of a tool that builds, or that of the session's own tool while the session sees its usage warning,
     which it tells the script. Then a stage goes early where it spends little of what is short and often sends the work
@@ -311,7 +313,7 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
     before hold nothing blocking on that head. The builder runs the script at its task's start or, at the latest, before it asks its first
     review, and follows the order it prints; the owner's word, said in person, for now or as the pace, overrides it. It
     does not mean that a review that starts by itself is not waited for and read (floor rule 8), that a stage is left
-    out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the pull request is ready:
+    out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the PR is ready:
     `tasks/test-runs.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
     asked it. Reason: one project runs in many set-ups, and an order fixed in its repository, or waiting for its owner
     to say what is short, is wrong for all but one. Held, in part, by `core/scripts/stage-order.mjs` and its test, each
@@ -347,8 +349,27 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
     - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge (a sync or
       pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
       the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
-      12 says. A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
-    - A later push turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
+      12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
+      A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
+    - **Auto-merge goes on as a pull request is marked ready** (#2497). By default it goes on as the point before
+      says. The one condition that changes it: the host holds the reviews, the rules it gives for the default branch
+      requiring the `security-review` status and that check's caller turning advisory off, as the core's do, and the PR
+      changes nothing that runs with power (point 3). Then the builder gets everything else on the draft's head: the
+      revision's reviewer's posted reviews, their blocking findings mended, the design check, and the owner's yes where
+      the PR waits on one. Then, where no check failed on `main`'s newest commit (`tasks/hosts.md`), it marks the PR
+      ready, asks Codex's code review where it does not start by itself (`tools/codex.md`), and turns auto-merge on in
+      the same step, so that the host holds Codex's reviews and every check: that status waits until Codex's code and
+      security reviews have finished on the head, a review posted after the ready mark counting in their place only
+      where Codex hangs (point 2), never one posted on the draft (point 3). It does not mean a gate is loosened, nor a
+      PR pushed to or called on to take it out of `clean`, nor this order for a sync or pure revert, merged by hand, or
+      a PR that changes what runs with power, which keep the point before. Reason: on #2478, every gate passed, the
+      host refused auto-merge as `clean` and auto mode the merge, so it waited for the owner; turned on at the ready
+      mark, it goes on while the statuses still hold. Held, in part, by the `security-review` status
+      (`scripts/security-review.mjs` and `scripts/code-review-wait.mjs` count no review posted before the ready mark
+      in Codex's place); that auto-merge goes on then, and that one posted after the mark counts only where Codex hangs,
+      by nothing yet.
+    - A push after that turns auto-merge off first and, where that condition holds, on again once pushed; bringing the
+      branch up to date with `main` keeps it on.
     - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
       and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
     - **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so

@@ -167,7 +167,7 @@ const check = (number, head, posted = [], rights = {}, { names = scripts, opened
   const repoOf = { full_name: "someone/project" };
   const files = names.map((filename) => ({ filename, status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }));
   const pull = { number, state: "open", draft: false, created_at: opened, changed_files: files.length, commits: commits.length, head: { sha: head, repo: repoOf }, base: { sha: BASE, repo: { ...repoOf, owner: { login: "someone" } } }, user };
-  fs.writeFileSync(ghData, JSON.stringify({ [`pulls/${number}$`]: pull, [`issues/${number}/comments`]: [codex, ...posted], [`pulls/${number}/comments`]: [], [`pulls/${number}/commits`]: commits, [`pulls/${number}/files`]: files, ...rights }));
+  fs.writeFileSync(ghData, JSON.stringify({ [`pulls/${number}$`]: pull, [`issues/${number}/comments`]: [codex, ...posted], [`issues/${number}/events`]: [], [`pulls/${number}/comments`]: [], [`pulls/${number}/commits`]: commits, [`pulls/${number}/files`]: files, ...rights }));
   fs.writeFileSync(ghLog, "");
   const github = { event_name: "pull_request", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
     event: { action: "synchronize", pull_request: pull, repository: { default_branch: branch, private: false } } };

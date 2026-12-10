@@ -1,4 +1,4 @@
-// The line "Reasons read:" a pull request that adds a difference carries (split from pr-description.mjs, #888; tasks/updates.md, "A question or difference about a rule of the core starts from its reasons"; #756). pr-description.mjs,
+// The line "Reasons read:" a pull request that adds a difference carries (split from pr-description.mjs, #888; setup/rules/updates.md, "A question or difference about a rule of the core starts from its reasons"; #756). pr-description.mjs,
 // beside this file, says what the check asks as a whole, runs this one and exports what it holds.
 import { differencesOf } from "./manifest-reads.mjs";
 import { textOf } from "./reading.mjs";
