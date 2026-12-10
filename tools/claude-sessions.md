@@ -43,7 +43,7 @@ it is archived, and by an adviser there asked to read a page for a session whose
   5 December 2026.
 - *Reads a page for another session:* by the helper of the type `web-fetch`, built into Claude Code, which the adviser
   starts with the Agent tool, its prompt the address and the questions alone (`tasks/ways.md`, "A host the network
-  refuses is read by the adviser"; #2306). It calls WebFetch, reads the page and sends back the answer, and starts
+  refuses is read by the adviser"; #2306). It calls WebFetch on that address and sends back its answer, and starts
   without the session's `CLAUDE.md` files; the list of helper types a session is given names it with WebFetch as its
   one tool. Where that list names no `web-fetch`, or gives it any other tool, the session can start no such helper,
   save one of a type whose definition's `tools` names WebFetch alone: a helper of any other type inherits the
