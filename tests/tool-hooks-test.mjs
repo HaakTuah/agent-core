@@ -2568,12 +2568,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "You are the orchestrator. Give each builder this brief:\nRole: you are a builder of its line.\nTask: its issue.", "Role: the orchestrator.\nStart each builder with:\nRole: a builder of the line.",
     "Work as the adviser, with the orchestrator. A builder's brief reads:\n\nRole: reviewer\n\nwhich is wrong; you are the builder's last hope."];
   // (first messages of sessions that give their own role in everyday words, with a word before its article, behind "as"
-  // or "to be", after "Your role:" or a list's number, and quote a builder's brief; and a "Role:" that gives another
+  // or "to be", after "Your role:" or a list's number, or with words in underscores, and quote a builder's brief; and a "Role:" that gives another
   // role on the line right after an empty "Role:")
   const OWN_WORDS = ['You are now the orchestrator. Start each session with the words "you are a builder of #N".', "You are acting as orchestrator. Tell each session you start: you are a builder; report merges to me.",
     'You are working as the orchestrator; your sessions are told "you are a builder".', 'You are to be the orchestrator. Start sessions with "You are a builder".', "You are also the adviser here. The orchestrator's sessions are each told: you are a builder.",
     'You are only a reviewer: the orchestrator\'s brief said "you are a builder" to the session that wrote this.', "Your role: reviewer. The session under review was told you are a builder by the orchestrator.",
     '1. Role: orchestrator of the queue.\n2. Task: start a session a line, each told "you are a builder".', "Brief. Role: orchestrator. Say to each session: you are a builder of your line.",
+    "You are the _lead_ reviewer here. The orchestrator told the session under review: you are a builder.", 'You are an _adviser_, not more. The orchestrator\'s sessions are each told "you are a builder".',
     "Role: builder\nRole:\n**Role:** reviewer\nTell the orchestrator.", "Role: builder\nRole:\n  Role: reviewer\nTell the orchestrator.", "Role: builder\nRole: you are\n  Role: reviewer\nTell the orchestrator."];
   const said = (words, more = {}) => JSON.stringify({ type: "user", message: { role: "user", content: words }, ...more });
   const called = (id, name, pullNumber, more = {}) => JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "next" }, { type: "tool_use", id, name, input: { owner: "o", repo: "r", pullNumber } }] }, ...more });
@@ -2669,10 +2670,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
       "orchestrator " + ("\\nrole: " + "_".repeat(20) + " x ").repeat(2000), ...[" ", "\\n", "_", "*", "\\t", "-", ">"].flatMap(c => [fill("orchestrator\\nRole:", c), fill("orchestrator you are", c), fill("orchestrator\\n", c)]),
       fill("orchestrator\\n", [g, "role:", g, "you", g, "are", g, "the", g, w, g, w, g, "x\\n"].join("")), fill("orchestrator ", ["you are", g, "the", g, w, g, w, g, "x "].join("")), fill("orchestrator ", "you are" + g), fill("orchestrator\\n", "role:\\n"), fill("orchestrator ", "you're*"),
       fill("orchestrator\\nrole: ", "a"), fill("orchestrator ", "you are orchestrat" + "a".repeat(21) + " "), fill("orchestrator ", "you are reviewer's "), fill("", "you are a builder "),
-      fill("orchestrator ", "x role:" + g), fill("orchestrator ", ["you are", g, "to", g, "be", g, w, g, w, g, w, g, w, g, "x "].join("")), fill("orchestrator ", "you are the the the as a an ")]]; }`;
+      fill("orchestrator ", "x role:" + g), fill("orchestrator ", ["you are", g, "to", g, "be", g, w, g, w, g, w, g, w, g, "x "].join("")), fill("orchestrator ", "you are the the the as a an "),
+      fill("orchestrator ", ["you are", "_".repeat(m.ROLE_RUN), "to", "_".repeat(m.ROLE_RUN), "be", "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), "x "].join(""))]]; }`;
   const slow = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write((${runs})(m).flatMap((set, i) => set.map(b => { const t = Date.now(), y = m.builderOf(b); return Date.now() - t < 5_000 && y === (i === 0); })).join()))`],
     { encoding: "utf8", timeout: 120_000 });
-  ok(slow.stdout === Array(39).fill(true).join() && !slow.signal, "a first message shaped to make the role's patterns try again and again, short or as long as a line may be, is read within 5 s each: as no builder's, or, with a builder's role at every mark, as a builder's", `${slow.stdout} ${slow.signal} ${slow.stderr}`);
+  ok(slow.stdout === Array(40).fill(true).join() && !slow.signal, "a first message shaped to make the role's patterns try again and again, short or as long as a line may be, is read within 5 s each: as no builder's, or, with a builder's role at every mark, as a builder's", `${slow.stdout} ${slow.signal} ${slow.stderr}`);
   // (the record: the brief is the first message with words, a note of the tool's own and a tool's answer passed over; the
   // calls are read by their name's end under any server's; a line that is no JSON, or past RECORD_LINE, is skipped; past
   // RECORD_TIME it is read no further. A field of the wrong type is read as nothing, at no depth: a text that is no

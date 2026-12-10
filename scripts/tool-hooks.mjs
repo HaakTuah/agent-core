@@ -4404,8 +4404,9 @@ export function checkinOf(input, now = Date.now()) {
 // (OTHER_ROLE), since the guess leans to none: four words at most between, articles and "as" among them, none a TIE
 // word, with "to be" before them or not, so "you are now the orchestrator", "you are acting as orchestrator" and "you
 // are to be the adviser" give that role, and "you are started by the orchestrator" gives none. A role's name with 's
-// is another session's. Between those words a gap is white space, an asterisk or a backtick (BETWEEN); an underscore
-// there joins a name, and a name ("queue_builder", "a_builder") gives no role. Read in time that grows no faster than
+// is another session's. Between those words a gap is white space, an asterisk or a backtick (BETWEEN), and in the
+// wider reach an underscore too (GAP), so "you are the _lead_ reviewer" gives that role; in the narrow reach an
+// underscore joins a name, and a name ("queue_builder", "a_builder") gives no builder's role. Read in time that grows no faster than
 // the message's length, by the patterns' own shape: a word's characters (WORD) and a gap's share none, so no two
 // repeats side by side can take the same one, and each repeat is bounded, ROLE_RUN characters of a word, a gap or a
 // line's lead, and as many past its stem of another role's word, so a mark is read some 500 characters on at most and
@@ -4414,9 +4415,9 @@ export const ROLE_RUN = 40;
 const GAP = String.raw`[\s*_\x60]`, BETWEEN = String.raw`[\s*\x60]`, WORD = String.raw`[a-z\d'’-]`, REST = String.raw`\w{0,${ROLE_RUN}}`;
 const TIE = "you|your|to|not|no|never|of|for|from|on|at|in|with|by|over|about|into|after|before|under|per|than|like|and|or|if|that|is|are|when|while|until|where|because|but|so|since|which|who";
 const OTHER = String.raw`orchestrat${REST}|advis${REST}|review${REST}|stand[- ]in|audit${REST}|help${REST}|design${REST}`;
-const wordsBut = (stop, most) => String.raw`(?:(?!(?:${stop})\b)${WORD}{1,${ROLE_RUN}}${BETWEEN}{1,${ROLE_RUN}}){0,${most}}?`, ITS_OWN = String.raw`\b(?!['’]s)`;
-const OWN_ROLE = new RegExp(String.raw`(?:(?:an?|the)${BETWEEN}{1,${ROLE_RUN}})?${wordsBut(`an?|the|as|${TIE}`, 2)}(builder|${OTHER})${ITS_OWN}`, "iuy");
-const OTHER_ROLE = new RegExp(String.raw`(?:to${BETWEEN}{1,${ROLE_RUN}}be${BETWEEN}{1,${ROLE_RUN}})?${wordsBut(TIE, 4)}(${OTHER})${ITS_OWN}`, "iuy");
+const wordsBut = (stop, most, gap) => String.raw`(?:(?!(?:${stop})\b)${WORD}{1,${ROLE_RUN}}${gap}{1,${ROLE_RUN}}){0,${most}}?`, ITS_OWN = String.raw`\b(?!['’]s)`;
+const OWN_ROLE = new RegExp(String.raw`(?:(?:an?|the)${BETWEEN}{1,${ROLE_RUN}})?${wordsBut(`an?|the|as|${TIE}`, 2, BETWEEN)}(builder|${OTHER})${ITS_OWN}`, "iuy");
+const OTHER_ROLE = new RegExp(String.raw`(?:to${GAP}{1,${ROLE_RUN}}be${GAP}{1,${ROLE_RUN}})?${wordsBut(TIE, 4, GAP)}(${OTHER})${ITS_OWN}`, "iuy");
 const YOU_ARE = String.raw`\byou(?:\s{1,${ROLE_RUN}}are|['’]re)\b`;
 const AFTER_MARK = new RegExp(String.raw`${GAP}{0,${ROLE_RUN}}(?:${YOU_ARE}${GAP}{0,${ROLE_RUN}})?`, "iuy");
 // (the marks: "Role:" where it opens a line, behind a lead of ROLE_RUN characters at most; "Role:" wherever it stands;
