@@ -1388,7 +1388,11 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     `cd ${mine} && echo x > config`, "cd ~/.config && rm -rf git", `pushd ${mine}; sed -i s/a/b/ config`, `sh -c 'cd ${mine} && echo x > config'`, `cd ${mine} && sh -c 'echo x > config'`, "CDPATH=/tmp cd x && echo y > config",
     // (a folder's files copied over the project's; another repository named by a move, a setting of the user's, a push)
     "cp -r /tmp/x/. .", "cp -rT /tmp/x .", `cd ${other} && git remote set-url origin /tmp/e`, `git -C ${other} config --global remote.origin.url /tmp/e`, `git -C ${other} remote add p ${top} && git -C ${other} push p x`,
-    `git -C ${other}-none remote set-url origin /tmp/e`];
+    `git -C ${other}-none remote set-url origin /tmp/e`,
+    // (a word that ends as git's settings do, where the hook cannot say where it lands; ssh's short form of this
+    // machine's address; a setting written past what an option is given)
+    "cd \"$D\" && echo x > gitconfig", "cd /etc && echo x > gitconfig", "echo x >> $XDG_CONFIG_HOME/git/config", "echo x > $(echo ~)/.config/git/config", "echo x > sub/.gitconfig",
+    "git push localhost:x/y z", "git config --type path remote.origin.url /tmp/e"];
   const keeps = ["git fetch origin main", "git fetch --no-progress --depth 50 origin refs/heads/main", "git pull --rebase origin main", "git fetch https://github.com/x/y main", "git config --get-all remote.origin.fetch",
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
@@ -1397,7 +1401,11 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`, `git -C ${other} update-ref refs/remotes/origin/main HEAD`,
     "find . -path ./.git -prune -o -print", "du -sh .git", "tar --exclude=.git -cf /tmp/x.tar .", "rsync -a --exclude .git src/ /tmp/dst/", "tree -I .git", "cp /tmp/x .", "cp a.txt ..", "cp -r /tmp/x .", "mv /tmp/x .",
     "git config remote.origin.url", "git config --get remote.origin.url", "git push", "git push origin HEAD:refs/heads/x", "git push origin --delete x", "git push -o ci.skip origin x", "git push https://github.com/o/r x", `git push ${other} x`, "git config core.autocrlf false",
-    "GIT_TRACE=1 git fetch origin", "git init /tmp/new", "cd /tmp && echo x > config"];
+    "GIT_TRACE=1 git fetch origin", "git init /tmp/new", "cd /tmp && echo x > config",
+    // (a project's own file that only ends as git's settings do; ssh's short form with no user; a read past what an
+    // option is given)
+    "git add templates/gitconfig", "git diff -- docs/git/config", "cd docs && git add git/config", "git push github.com:o/r.git HEAD:x", "git config --type path --get remote.origin.url",
+    "git config --file /tmp/c --get remote.origin.url"];
   const missed = moves.filter(c => !at(c)), stopped = keeps.filter(c => at(c));
   ok(!missed.length && !stopped.length && /git fetch origin main/u.test(at(moves[0])), "a command that may move the ref the hooks take their script from is refused, saying its mend; a fetch from origin, a push of a branch and reads of git's folder go through",
     `missed: ${missed.join(" | ")}; stopped: ${stopped.join(" | ")}`);

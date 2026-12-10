@@ -4015,7 +4015,7 @@ const MAIN_VARS = /^(?:GIT_\w+|(?:https?|all|no)_proxy|(?:HTTPS?|ALL|NO)_PROXY|S
 const SAFE_VARS = /^GIT_(?:TERMINAL_PROMPT|TRACE\w*|AUTHOR_\w+|COMMITTER_\w+|PAGER|EDITOR|SEQUENCE_EDITOR|MERGE_AUTOEDIT|ASKPASS|ADVICE|OPTIONAL_LOCKS|FLUSH|PROGRESS_DELAY|LFS_SKIP_SMUDGE|CURL_VERBOSE|NO_LAZY_FETCH)=/u;
 const REMOTE_READS = new Set([undefined, "-v", "--verbose", "show", "get-url", "prune", "update", "set-head"]);
 const FETCHES = new Set(["fetch", "pull", "remote"]), MAIN_SENDS = new Set([...FETCHES, "push", "init"]), REMOTE_REFS = new Set(["update-ref", "symbolic-ref"]), REWRITES = new Set(["fast-import", "filter-branch", "filter-repo", "send-pack", "receive-pack", "http-push", "daemon"]);
-const GIT_PLACE = /(?:^|[\\/=:])\.git(?:[\\/]|$)|gitconfig$|(?:^|[\\/])git[\\/]config$/iu, MAPS_REMOTE = /remotes\//iu;
+const GIT_PLACE = /(?:^|[\\/=:])\.git(?:[\\/]|$)/iu, SETTINGS_END = /gitconfig$|(?:^|[\\/])git[\\/]config$/iu, SHELL_BUILT = /[$`*?[\]{}]|^~[^\\/]/u, MAPS_REMOTE = /remotes\//iu;
 // (the programs that only read what they are given, and those that do but for an option of theirs that writes a file
 // or runs a command)
 const READS_ONLY = new Set(["ls", "cat", "head", "tail", "grep", "rg", "wc", "file", "stat", "test", "[", "[[", "echo", "printf", "diff", "jq", "du", "cut", "nl", "od", "strings", "realpath", "readlink", "basename", "dirname", "sha256sum", "md5sum"]);
@@ -4028,16 +4028,19 @@ const longOpt = (w, ...names) => { const o = /^--([^=]+)/u.exec(w)?.[1]; return 
 const letterOpt = (w, letters) => !w.startsWith("--") && new RegExp(`^-[a-zA-Z]*[${letters}]`, "u").test(w);
 const remoteBranch = args => args.some(w => longOpt(w, "remotes") || letterOpt(w, "r")) && args.some(w => longOpt(w, "delete", "move", "copy", "force") || letterOpt(w, "dDmMcCf"));
 // (whether a `git config` only reads: a reading word or option before any name, or one name alone, and no word or
-// option that writes, takes out or opens an editor)
+// option that writes, takes out or opens an editor; what an option is given, as `--type path`, is no name)
+const configGiven = w => w === "-f" || (!w.includes("=") && longOpt(w, "file", "blob", "type", "default", "comment", "value", "url"));
 const configReads = args => {
-  const names = args.filter(w => !w.startsWith("-")), k = args.indexOf(names[0]), lead = k < 0 ? args : args.slice(0, k);
+  const at = args.flatMap((w, j) => (w.startsWith("-") || (j > 0 && configGiven(args[j - 1])) ? [] : [j])), names = at.map(j => args[j]), lead = at.length ? args.slice(0, at[0]) : args;
   return !args.some(w => letterOpt(w, "e") || longOpt(w, "unset", "unset-all", "remove-section", "rename-section", "replace-all", "add", "edit")) && names[0] !== "edit"
     && (["get", "list"].includes(names[0]) || names.length === 1 || lead.some(w => /^(?:--(?:get(?:-all|-regexp|-urlmatch)?|list)|-l)$/u.test(w)));
 };
 const SECTIONS = /^(?:remote|url|include|includeif|http|fetch|alias|protocol|extensions|safe|core|init)$/iu;
 // (whether a `git config` names where it writes, so no repository's own settings: the user's, the system's or a file)
 const configPlaced = args => args.some(w => longOpt(w, "global", "system", "file") || letterOpt(w, "f"));
-const AWAY = /^(?:(?:https?|ssh|git):\/\/|[\w.-]+@[\w.-]+:)/iu, HERE = /^(?:\w+:\/\/)?(?:[^@/]*@)?(?:localhost|127\.|\[?::1\]?|0\.0\.0\.0)/iu;
+// (an address on another machine: a URL of the web's, ssh's or git's, or ssh's short form, `[user@]host:path`, which
+// git takes a word for where a colon comes before any slash; never a drive's letter, a helper's `x::y` or another URL)
+const AWAY = /^(?:(?:https?|ssh|git):\/\/|(?:[\w.-]+@)?[\w.-]{2,}:(?!:|\/\/))/iu, HERE = /^(?:\w+:\/\/)?(?:[^@/]*@)?(?:localhost|127\.|\[?::1\]?|0\.0\.0\.0)/iu;
 // (a repository's remotes, each with the addresses its pushes and fetches go to, and whether a setting rewrites an
 // address to one on this machine; read from `dir` by git's own reading of its settings, null where it lies in none)
 function remotesAt(dir) {
@@ -4158,10 +4161,19 @@ function editsGit(file, root) {
 }
 // (whether a word, as a path from any folder the command may stand in, lands in one of git's places, links followed:
 // a redirection's target or a value joined to its option or name too; a command's own word only where it is a path)
+const pathIn = w => w.replace(/^(?:\d*[<>]+[&|]?|[^=\s\\/]*=)/u, "");
 function lands(words, heads, k, place) {
-  const t = homeOf(words[k].replace(/^(?:\d*[<>]+[&|]?|[^=\s\\/]*=)/u, ""));
+  const t = homeOf(pathIn(words[k]));
   if (t === "" || t.startsWith("-") || (heads[k] === k && !/[\\/]/u.test(t))) return false;
   return place.cwds.some(d => { const p = path.resolve(d, t), r = real(p); return place.places.some(at => within(at, p) || within(at, r)); });
+}
+// (whether a word names git's own folder or a file of its settings without landing there: a folder `.git`, a
+// `.gitconfig`, or a word that ends as git's settings do where the hook cannot say where it lands, the shell building
+// it, the word left where a part of it was cut off as a command of its own, or the command moving by a folder not
+// written out; a project's own `templates/gitconfig` is none)
+function namesGit(words, heads, k, place) {
+  const t = pathIn(words[k]);
+  return GIT_PLACE.test(words[k]) || /^\.gitconfig$/iu.test(path.basename(t)) || (SETTINGS_END.test(t) && (place.blind || heads[k] === k || SHELL_BUILT.test(t) || Boolean(words.built?.has(k))));
 }
 // (whether a path may be the project's folder or one it lies in: as it resolves from any folder the command may stand
 // in, and, where the command moves, any `.`, `..` or name of one of those folders)
@@ -4191,7 +4203,7 @@ function copiesOver(words, operands, held, opts, place) {
 function partMoveOf(words, heads, place) {
   if (place.sends && words.some((w, k) => MAIN_VARS.test(w) && !SAFE_VARS.test(w) && !isText(words, k))) return "sets a variable of git's settings, transport or folders, a proxy's or the home folder's, beside a fetch or a push";
   if (place.moved && words.some((w, k) => /^CDPATH\+?=/u.test(w) && !isText(words, k))) return "sets where a move looks for its folder (`CDPATH`)";
-  if (words.some((w, k) => !isText(words, k) && (GIT_PLACE.test(w) || lands(words, heads, k, place)) && !onlyRead(words, heads, k))) return "names git's own folder or a file of its settings, or a path that lands there, outside a program that only reads it";
+  if (words.some((w, k) => !isText(words, k) && (namesGit(words, heads, k, place) || lands(words, heads, k, place)) && !onlyRead(words, heads, k))) return "names git's own folder or a file of its settings, or a path that lands there, outside a program that only reads it";
   if (place.top && words.some((w, k) => heads[k] === k && MOVERS.has(nameOf(w)) && takesProject(words, heads, k, place))) return "moves or removes the project's folder or one it lies in, or copies a folder's files over it";
   return null;
 }
@@ -4200,14 +4212,15 @@ const textsRun = (words, heads) => { const scripts = scriptsOf(words); return [.
 // (what a command holds for the reading of its parts: the project's folder and the names of it and of each folder it
 // lies in, the folders the command may stand in, git's places, the project's repository, read once and only where
 // asked for, and whether the command, or the one its text stands in, names git's folders by a variable, fetches or
-// pushes, pushes, or moves)
-const NO_OUTER = { named: false, sends: false, pushes: false, moved: false, cwds: null, places: null, repos: null };
+// pushes, pushes, moves, or moves by a folder not written out (`blind`))
+const NO_OUTER = { named: false, sends: false, pushes: false, moved: false, blind: false, cwds: null, places: null, repos: null };
+const movesBlind = parts => parts.some(words => { const heads = headsOf(words); return words.some((w, i) => heads[i] === i && MOVES.has(nameOf(w)) && !oneOperand(words, heads, i)); });
 function mainPlace(parts, top, cwds, was) {
   const names = new Set(), subs = parts.flatMap(words => gitsOf(words).map(o => o.next)), any = test => parts.some(words => words.some(test));
   for (let p = top; p && path.dirname(p) !== p; p = path.dirname(p)) names.add(path.basename(p));
   let held;
   const repos = was.repos ?? (() => held ??= top ? reposAt(top) : []);
-  return { top, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))) };
+  return { top, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))), blind: was.blind || movesBlind(parts) };
 }
 // (the refusal's text where `text`, a command run from `cwd` in the project at `root`, may move that ref; null where
 // it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it.)
