@@ -10,6 +10,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
+import { SKILLS } from "../scripts/core-owned.mjs";
 import { ownFiles } from "../scripts/own-files.mjs";
 import { moveCalls } from "../scripts/sync.mjs";
 import { A, B, KEPT, LEGIT, SHA, SIDE, Z, Z_LINE, base, calls, clone, commit, env, first, git, manifest, node, origin, p, pure, read, s, terms, theCore, tmp, write, ok, finish } from "./pure-sync-fixture.mjs";
@@ -149,6 +150,30 @@ write(p, ".github/workflows/core.yml", calls.replace(`personal-terms.yml@${B}`, 
 git(p, "commit", "-q", "-am", "to the side");
 const tagged = pure();
 ok(tagged.status === 1 && tagged.out.includes(`${SIDE} is not a commit of the core's main`), "a pin at a commit off the core's main that a release tag names is no commit of main all the same", tagged.out);
+
+// ---- a skill the sync writes, where main's manifest names its modules bare ----
+// (a skill is proved only where the list reads the same at every pin: named in backticks, or "all")
+{
+  const skill = git(p, "ls-tree", "-r", "--name-only", LEGIT).split("\n").find(f => SKILLS.test(f));
+  const synced = modules => {
+    const listed = text => text.replace("Modules: all.", `Modules: ${modules}.`);
+    git(p, "checkout", "-q", "-B", "main-listed", base);
+    write(p, "core-manifest.md", listed(read(p, "core-manifest.md")));
+    git(p, "rm", "-q", "--ignore-unmatch", "--", skill);
+    git(p, "commit", "-q", "-am", "main, its modules listed, a skill missing");
+    git(p, "push", "-q", "-f", "origin", "HEAD:main");
+    git(p, "checkout", "-q", "-B", "sync-listed");
+    git(p, "checkout", "-q", LEGIT, "--", ".");
+    write(p, "core-manifest.md", listed(read(p, "core-manifest.md")));
+    git(p, "commit", "-q", "-am", "the sync, the skill written");
+    return pure();
+  };
+  const bare = synced("builder"), ticked = synced("`builder`");
+  ok(skill && bare.status === 1 && bare.out.split("\n").filter(l => l.includes("NOT PURE")).join("\n") === bare.out.split("\n").find(l => l.startsWith(`  NOT PURE ${skill}: a skill, where the manifest's "Modules:" line is a bare list`)),
+    "a skill the sync writes is not proved where main's manifest names its modules bare", `${skill}\n${bare.out}`);
+  ok(ticked.status === 0 && ticked.out.includes("a pure sync"), "  and is, the same sync, where the list names them in backticks", ticked.out);
+  git(p, "push", "-q", "-f", "origin", `${base}:main`);
+}
 
 // ---- a sync pull request synced again, to a newer commit (#1361, point 24) ----
 // (each call's pin read from the project's main: one an earlier run on the branch moved goes to the newer commit where its
