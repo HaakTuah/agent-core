@@ -1,0 +1,4 @@
+{
+  "rule": "core-changes/tools.md: Kiro's includes",
+  "holder": "check: scripts/entry-files.mjs"
+}
