@@ -1,7 +1,7 @@
 # The core's queue
 
 **Who** (`AGENTS.md`, "The queue"): *rule builder*, one on Opus; *two security reviews*, floor rule 3's; *the owner*, none before the owner's word. A line on
-points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixes" it if it merges last. A row's issues and points go a PR each.
+points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixes" it if it merges last. A row's issues go a PR each.
 
 ## In order
 
@@ -26,9 +26,9 @@ Release 10's aim: #2474.
 | #2350 | rule builder; two security reviews | #2251 |
 | #2278, #2324, #2370, #2371, #2386, #2387, #2411, #2043's four rows | rule builder | |
 | #2463 | rule builder at high; then its arms in turn | |
-| #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | |
-| #1758 | builder on Opus at high; its four steps in order; two security reviews for the install and the check | |
-| #692, points 1, 6 and 8 to 12 | rule builder; in order; point 8's moves past 8 December's wait for 13's trial | |
+| #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
+| #1758 | builder on Opus at high; its four steps in order, a PR each; two security reviews for the install and the check | |
+| #692, points 1, 6 and 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
 | #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
 | #812 | builder; on Sonnet; `tests.yml` timing | |
@@ -59,7 +59,7 @@ Release 10's aim: #2474.
 | #1161, #1176, #1178 | builder; one PR | |
 | #1847, #822, #805, #795, #815 | rule builder, #815 a step each | |
 | #1822, #2224 | rule builder at high; two security reviews | |
-| #1867 | rule builder at high; two security reviews; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
+| #1867 | rule builder at high; two security reviews; a PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 | #2385, #2391, #2384's rule part | rule builder | |
 | #2227, #2241, #2252, #2253, #2293 | rule builder | |
