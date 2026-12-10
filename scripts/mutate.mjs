@@ -154,9 +154,9 @@ function jobsOf({ wanted, texts, tests, testTexts, config, every }) {
 const live = new Set();
 export const stopAll = () => { for (const stop of live) stop(); };
 
-// A test file as the one word that is always that file to node, and to the vitest it starts: a path from where it runs,
-// so that a name which opens with the mark of an option is no option (#2440). The one place a test is made a word of a
-// program the core starts; a path that is already absolute stands as it is.
+// A test file as a word that is never an option to node, nor to the vitest it starts: a path from where it runs, so that
+// a name which opens with the mark of an option is no option (#2440). To node it is that file; vitest reads it as a
+// filter, which also matches any other test file whose path holds it (#2480). A path that is already absolute stands as it is.
 export const fileWord = file => (path.isAbsolute(file) ? file : `./${file}`);
 
 // One run of a test file in a working copy: "passed", "failed" or "timeout", and how long it took, in seconds. `test`
