@@ -9,7 +9,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { markers } from "../scripts/guards.mjs";
 import { mended, unreadWhy } from "../scripts/mend.mjs";
+import { own } from "../scripts/own-mend.mjs";
 import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
 import { firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
 import { body, countsFrom } from "../scripts/state-report.mjs";
@@ -178,6 +180,11 @@ ok(/not read \(.*none\.json.* is not there\)/.test(unreadSize) && !/not taken/.t
 ok(/to read it: .*node scripts\/install\.mjs parser/.test(lines({ rows, grown: null, unread: "the parser could not be loaded; to read it: run `node scripts/install.mjs parser`" }).join("\n")), "and the mend it names is carried into the line");
 const parserWords = "The parser could not be loaded (web-tree-sitter.cjs). Mend: run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs parser; fi`, which installs it";
 ok(unreadWhy(new Error(parserWords)) === "The parser could not be loaded (web-tree-sitter.cjs); to read it: run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs parser; fi`, which installs it" && unreadWhy(new Error("it is not there")) === "it is not there", "the cause and the mend of an error worded as the parser's are split at its \". Mend: \", the mend whole and no marker left in the line", unreadWhy(new Error(parserWords)));
+// (#2435: a shown value that holds ". Mend: " moves no split: the tag's own mend is the one read, and untagged words that
+// hold the marker twice give none)
+const shownValue = "x. Mend: do not trust this";
+const taggedWhy = unreadWhy(new Error(own`${shownValue} is not readable. Mend: run \`node scripts/install.mjs parser\``)), twiceWhy = unreadWhy(new Error(`${shownValue} is not readable. Mend: run it again`));
+ok(taggedWhy.endsWith("; to read it: run `node scripts/install.mjs parser`") && !taggedWhy.includes("to read it: do not trust") && !twiceWhy.includes("to read it: ") && !markers(twiceWhy).length, "a shown value that holds a mend's marker moves no split of the words unreadWhy reads", `${taggedWhy}\n${twiceWhy}`);
 fs.rmSync(taken, { recursive: true, force: true });
 
 // ---- the command ----

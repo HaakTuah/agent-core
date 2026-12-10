@@ -62,7 +62,10 @@ export const asShown = text => unmarkedEnd(logged(text));
  *  where its words end ". Mend: " and a mend (or the check's own tag gave one), "; to read it: " and that mend whole,
  *  as one shown line (asShown). */
 export function unreadWhy(error) {
-  const text = String(error?.message ?? error), tagged = ownParts(text), at = text.indexOf(". " + MEND);
+  const text = String(error?.message ?? error), tagged = ownParts(text), found = markers(text);
+  // (no mend the tag recorded: the words are never split at a first ". Mend: ", which a value they show may hold; the one
+  // plain-text error, a mend that came through a thread as text, has the one marker its words hold, so is split there)
+  const at = found.length === 1 && found[0][0] >= 2 && text.startsWith(". " + MEND, found[0][0] - 2) ? found[0][0] - 2 : -1;
   const [what, mend] = tagged.mend !== null ? [tagged.what, tagged.mend] : at < 0 ? [text, null] : [text.slice(0, at), text.slice(at + 2 + MEND.length)];
   const flat = s => s.replace(/\s+/gu, " ").trim();
   return asShown(flat(what).slice(0, 300) + (mend === null ? "" : "; to read it: " + flat(mend)));
