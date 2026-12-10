@@ -6,9 +6,11 @@
 // calls to git and gh are the program's own and are not made here.
 //
 //   node tests/review-record-test.mjs
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { blockingOf as trialBlocking, builderOf, changedOf, effortOf, groupOf, kindOf, print as trialPrint, verdict } from "../scripts/builder-trial.mjs";
-import { FIVE as trialFive, blockingOf, broughtBy, bugs, codexFind, findingsOf, foundTwice, jobsIn, jobsNamed, otherOf, perPull, postedKind, print, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, stanceOf, standing, tally } from "../scripts/review-record.mjs";
+import { FIVE as trialFive, SHOWN_LEAD, blockingOf, broughtBy, bugs, codexFind, findingsOf, foundTwice, givenOf, jobsIn, jobsNamed, otherOf, perPull, postedKind, print, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, shownSince, stanceOf, standing, tally } from "../scripts/review-record.mjs";
+import { showsRead } from "../scripts/review-comments.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -94,6 +96,64 @@ ok(r.postedCode.points === 3, "the owner's login is matched without regard to ca
 r = perPull([posted("Security review: a\nBlocking findings: 1.\nOther findings: 2."), posted("Security review: b\nNo blocking finding.\nNo other finding."), posted("Code review: c\nNo blocking finding.\nOther findings: 4.")], [], OWNER);
 ok(same(r.postedSecurity, { got: true, blocked: "yes", points: 1, other: 2, otherUnread: false }) && same(r.postedCode, { got: true, blocked: "no", points: 0, other: 4, otherUnread: false }),
   "a review in the form gives its blocking and its other points, each round added", JSON.stringify(r));
+
+// a review that names no file of the change (#2386): not read, never none
+const FILES = ["scripts/a.mjs", "docs/b c.md", "old/name.mjs", "new/name.mjs"], NONE = "Security review: a\nNo blocking finding.\nNo other finding.";
+// (SINCE: a moment the rule reached a clone, as shownSince reads one; any moment serves)
+const SINCE = "2026-11-20T09:30:00+01:00";
+const on = (body, at = "2026-11-20T08:30:00Z") => ({ ...posted(body), at });
+ok(showsRead(`${NONE}\nRead: \`scripts/a.mjs\`.`, FILES) && showsRead("Code review: a\n1. `scripts/a.mjs:12-20` drops a case.", FILES) && showsRead("Code review: a\nRead `new/name.mjs`.", FILES)
+  && showsRead(`${NONE}\nRead: \`docs/b c.md\`.`, FILES) && showsRead("Code review: a\n1. `docs/b c.md:4` and `x`.", FILES) && !showsRead(`${NONE}\nRead: \`docs/b\` and \`c.md\`.`, FILES) && !showsRead(`${NONE}\n> \`docs/b c.md\``, FILES)
+  && !showsRead(NONE, FILES) && !showsRead("", FILES) && !showsRead(`${NONE}\nRead: scripts/a.mjs.`, FILES) && !showsRead(`${NONE}\nRead: \`scripts/other.mjs\`, \`scripts/\`, \`a.mjs\`, \`git diff\`.`, FILES)
+  && !showsRead(`${NONE}\n> Read: \`scripts/a.mjs\`.`, FILES) && !showsRead(`${NONE}\n\`\`\`\n\`scripts/a.mjs\`\n\`\`\``, FILES) && !showsRead(`${NONE}\n<!-- \`scripts/a.mjs\` -->`, FILES) && !showsRead(`${NONE}\nRead: \`scripts/a.mjs\`.`, []),
+  "a review shows it read the change by a file the pull request changes, in a code span, a line or a range after it aside, a path that holds a space too; a path outside a span, of no changed file, of a folder, in a quote, a fence or a hidden comment, an empty review, and a pull request with no file show none");
+// (what anyone can shape, floor rule 5: a body of the wrong type, and a spaced span past the bound it is read to)
+const LONG = (n, end = "c.md") => `${"d ".repeat(n)}${end}`, spanned = path => showsRead(`${NONE}\nRead: \`${path}\`.`, [path]);
+ok(!showsRead(null, FILES) && !showsRead(7, FILES) && !showsRead({}, FILES) && LONG(148).length === 300 && spanned(LONG(148)) && !spanned(LONG(148, "cc.md")) && !spanned(LONG(149)),
+  "a body that is no text names none, and a path with a space is read in a span of up to 300 characters, never in one of 301 or more");
+r = perPull([on(NONE)], [], OWNER, FILES, SINCE);
+ok(same(r.postedSecurity, { got: true, blocked: "unread", points: 0, other: 0, otherUnread: true }), "a review posted at the moment the rule reached the clone that names no file of the change is not read for either count, never none", JSON.stringify(r.postedSecurity));
+r = perPull([on("Code review: a\nBlocking findings: 2.\nOther findings: 3.")], [], OWNER, FILES, SINCE);
+ok(same(r.postedCode, { got: true, blocked: "unread", points: 0, other: 0, otherUnread: true }), "nor are the findings such a review declares counted", JSON.stringify(r.postedCode));
+r = perPull([on(`${NONE}\nRead: \`scripts/a.mjs\`.`), on("Code review: a\nNo blocking finding.\nOther findings: 1.\n\n1. `docs/b` and `scripts/a.mjs:3`.")], [], OWNER, FILES, SINCE);
+ok(same(r.postedSecurity, { got: true, blocked: "no", points: 0, other: 0, otherUnread: false }) && same(r.postedCode, { got: true, blocked: "no", points: 0, other: 1, otherUnread: false }),
+  "one that names a file of the change is read as its lines declare", JSON.stringify(r));
+r = perPull([on(NONE, "2026-11-20T08:29:59Z"), posted(NONE), { ...posted(NONE), created_at: "2026-11-21T00:00:00Z" }], [], OWNER, FILES, SINCE);
+ok(r.postedSecurity.blocked === "no" && !r.postedSecurity.otherUnread, "one posted before that moment, the two read as moments whatever their zones, or with no `at`, is not asked the files");
+ok(perPull([on(NONE)], [], OWNER).postedSecurity.blocked === "no" && perPull([on(NONE)], [], OWNER, FILES).postedSecurity.blocked === "no" && perPull([on(NONE)], [], OWNER, FILES, null).postedSecurity.blocked === "no" && perPull([on(NONE)], [], OWNER, null, SINCE).postedSecurity.blocked === "no",
+  "nor is any where the pull request's files or the moment the rule came are not given: a clone the rule has not reached asks nothing");
+r = perPull([on(NONE), on("Security review: b\nBlocking findings: 1.\nNo other finding.\n\n1. `scripts/a.mjs` leaks.")], [], OWNER, FILES, SINCE);
+ok(same(r.postedSecurity, { got: true, blocked: "yes", points: 1, other: 0, otherUnread: true }), "a round that shows what it read still counts beside one that does not", JSON.stringify(r.postedSecurity));
+ok(findingsOf(perPull([on(NONE)], [], OWNER, FILES, SINCE)) === null && findingsOf(perPull([on(NONE)], [], OWNER)) === 0 && tally([{ number: 1, kind: "own", reviews: perPull([on(NONE)], [], OWNER, FILES, SINCE) }]).postedSecurity.own.unread === 1,
+  "such a pull request's findings are unknown, where the same review unasked gives none, and the tally counts it as not read");
+// (the moment is read from the clone, never written: the oldest commit that brought the rule's lead, by an injected reader)
+const TIP = "a".repeat(40), asked = [];
+const reader = out => (args, options) => { asked.push([args, options]); if (out instanceof Error) throw out; return out; };
+ok(shownSince(TIP, reader("2026-12-01T10:00:00Z\n2026-11-20T09:30:00+01:00\n")) === SINCE && shownSince(TIP, reader(`${SINCE}\n`)) === SINCE,
+  "the moment the rule reached the clone is the date of the oldest commit named, the last line of the log");
+ok(same(asked[0], [["log", "--first-parent", "-m", "--format=%cI", `-S${SHOWN_LEAD}`, TIP, "--", ":(glob)**/tasks/reviews.md"], { encoding: "utf8" }]) && SHOWN_LEAD === "A review that read nothing is not one that found nothing",
+  "the log asked is of the commits of the tip's first-parent line, merges too, that brought the rule's lead to a tasks/reviews.md wherever it stands", JSON.stringify(asked[0]));
+ok(readFileSync(new URL("../tasks/reviews.md", import.meta.url), "utf8").includes(`**${SHOWN_LEAD}**`),
+  "and that lead is the rule's own, as tasks/reviews.md words it on one line, which the log's search needs: a reworded or wrapped lead fails here, never silently in a project that syncs later");
+asked.length = 0;
+ok(shownSince(TIP, reader("")) === null && shownSince(TIP, reader("\n \n")) === null && shownSince(TIP, reader("not a date\n")) === null && shownSince(TIP, reader(new Error("fatal: bad object"))) === null
+  && shownSince(undefined, reader(SINCE)) === null && shownSince("main", reader(SINCE)) === null && shownSince("--output=x", reader(SINCE)) === null && asked.length === 4,
+  "where no commit brought it, its date does not read or the log fails, there is no moment, and none is asked of a tip that is no whole commit id");
+// (what the record gives perPull of each merged pull request: its own comments, its files and that moment)
+const mine = [{ ...on(NONE), issue: 7 }, { ...on(NONE), issue: 8 }], find = [{ ...inline(CODEX, badge("P1")), pull: 7 }, { ...inline(CODEX, badge("P1")), pull: 8 }];
+r = givenOf({ number: 7, files: FILES }, mine, find, OWNER, SINCE);
+ok(same(r, [[mine[0]], [find[0]], OWNER, FILES, SINCE]) && perPull(...r).postedSecurity.blocked === "unread" && perPull(...r).codexCode.points === 1
+  && perPull(...givenOf({ number: 7, files: FILES }, mine, find, OWNER, null)).postedSecurity.blocked === "no" && same(givenOf({ number: 7 }, mine, find, OWNER, SINCE)[3], null),
+  "a merged pull request is read with its own comments, the files it changed and the moment the rule came; with no moment, or no files, nothing is asked", JSON.stringify(r));
+// (the rounds, the rules and the jobs read such a review as it was posted: only the two counts hold the rule)
+const bare = { ...on("Code review: a\nBlocking findings: 1.\nNo other finding.\n\n1. It drops a case.\nRule: tasks/x.md: A rule\nJob: asked"), issue: 7 };
+r = givenOf({ number: 7, files: FILES }, [bare], [], OWNER, SINCE);
+ok(perPull(...r).postedCode.blocked === "unread" && reviewEvents(...r)[0].blocking === true && same(rulesNamed(...r), ["tasks/x.md: a rule"]) && jobsNamed(...r).jobs.length === 1,
+  "a review the counts hold not read still gives its round, its rule and its job, read as it was posted");
+const said = (...more) => print("o/r", null, [], tally([]), bugs([], [], new Map(), OWNER), ...more);
+ok(said([], null, SINCE).includes(`and so is one posted from ${SINCE}, when the rule that asks it reached this clone, that names no file its pull request changes (#2386).`)
+  && said().includes("and no review is yet asked which file of its pull request it names") && !said().includes("posted from") && !/2026-12-12|12 December/u.test(said([], null, SINCE)),
+  "the record says from which moment a review that names no file is not read, the clone's own and no written day, or that none is asked yet");
 
 // the tally and the second security review
 ok(stanceOf("Code review: a\nStance: adversarial.\nNo blocking finding.") === "adversarial" && stanceOf("Code review: a\n**Stance: regular.**") === "regular" && stanceOf("Code review: a\nNo blocking finding.") === null
