@@ -60,12 +60,12 @@ Release 10's aim: #2474.
 | #1161, #1176, #1178 | builder; one PR | |
 | #1847, #822, #805, #795, #815 | rule builder, #815 a step each | |
 | #1822, #2224 | rule builder at high; two security reviews | |
-| #1867 | rule builder at high; two security reviews; a PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
+| #1867 | rule builder at high; two security reviews; a PR a point; point 3 only the design check's brief and review (the stand-in's bounds); not the `--page` note | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 | #2385, #2391, #2384's rule part | rule builder | |
 | #2227, #2241, #2252, #2253, #2293 | rule builder | |
-| #2342, #2376's 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1 |
-| #2366, #1947, #2442, #2456, #2087, #1548's 12, #2282's 3 to 6, 10, 12, 14 and 15 | builder; meaning kept | #1548's 12: #2391, #2411 |
+| #2342, #2376 points 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1 |
+| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15 | builder; meaning kept | #1548's 12: #2391, #2411 |
 
 ## Beside any line
 
