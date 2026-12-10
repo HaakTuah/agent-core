@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -88,6 +88,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 0, `${tool}: the same edit made again goes through`, `${r.status} ${r.stderr}`);
   r = edit(".github/workflows/x.yml");
   ok(r.status === 2 && /\.github\/workflows\/x\.yml/.test(r.stderr), `${tool}: another protected file is asked on its own`, `${r.status} ${r.stderr}`);
+  r = edit(".git/refs/x");
+  const again = edit(".git/refs/x");
+  ok(r.status === 2 && again.status === 2 && /refs\/remotes\/origin\/main/.test(again.stderr), `${tool}: an edit in git's own folder is refused every time, saying its mend`, `${again.status} ${again.stderr}`);
   // (a folder of marks others can write is not taken: the hook keeps its marks under the user's home instead)
   const shared = path.join(env.TMPDIR, `core-hooks-${process.getuid?.() ?? "user"}`);
   if (process.getuid) {
@@ -1349,6 +1352,25 @@ ok(heldLine("LICENSE", `${C} 2026 Some Holder`, "core/") && heldLine("lib/core/N
   && !heldLine("NOTICE", `${C} 2026 Holder`, "core/", [`A work\n${C} 2026 Holder\n`, `A work\n${C} 2026 A\n${C} 2026 B\n${C} 2026 C\n${C} 2026 Holder\n`]),
   "a copyright line of LICENSE or NOTICE, at the root or in the copy, alone goes unread for the terms, and only in a file of one to three");
 ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
+{
+  // (the ref every hook takes its script from: written by a fetch from origin alone)
+  const top = path.resolve("main-ref-project"), at = c => mainMoveOf(c, top);
+  const moves = ["git update-ref refs/remotes/origin/main HEAD", "git update-ref --stdin < x", "git -C . update-ref Refs/Remotes/origin/main HEAD", "git symbolic-ref refs/remotes/origin/main refs/heads/x",
+    "git fetch https://example.com/x main:refs/remotes/origin/main", "git fetch origin +refs/heads/x:refs/remotes/origin/main", "git fetch --refmap=+refs/heads/x:refs/remotes/origin/main origin main",
+    "git pull origin x:refs/remotes/origin/main", "git push . HEAD:refs/remotes/origin/main", "git branch -dr origin/main", "git branch -r -d origin/main", "git filter-branch -- --all", "git fast-import < s",
+    "git config remote.origin.fetch +refs/heads/x:refs/remotes/origin/main", "git config --global url.https://example.com/.insteadOf https://github.com/", "git config --global include.path /tmp/x", "git config http.sslVerify false",
+    "git -c url.a.insteadOf=b fetch origin main", "git -c http.proxy=http://127.0.0.1:9 fetch origin main", "GIT_CONFIG_GLOBAL=/tmp/g git fetch origin main", "https_proxy=http://127.0.0.1:9 git fetch origin main",
+    "git remote set-url origin https://example.com/x", "git remote add other https://example.com/x", "git remote rename origin x",
+    "echo 0000 > .git/refs/remotes/origin/main", "cp x .git/packed-refs", "cd .git && echo x > refs/remotes/origin/main", "echo x >> ~/.gitconfig", "printf x > ~/.config/git/config", "git --git-dir=.git status",
+    `mv ${top} /tmp/old`, "cd .. && mv main-ref-project old", "rm -rf .", "sh -c 'git update-ref refs/remotes/origin/main HEAD'", "eval 'git remote add x y'"];
+  const keeps = ["git fetch origin main", "git fetch --no-progress --depth 50 origin refs/heads/main", "git pull --rebase origin main", "git fetch https://github.com/x/y main", "git config --get-all remote.origin.fetch",
+    "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
+    "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
+    "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main"];
+  const missed = moves.filter(c => !at(c)), stopped = keeps.filter(c => at(c));
+  ok(!missed.length && !stopped.length && /git fetch origin main/u.test(at(moves[0])), "a command that may move the ref the hooks take their script from is refused, saying its mend; a fetch from origin, a push of a branch and reads of git's folder go through",
+    `missed: ${missed.join(" | ")}; stopped: ${stopped.join(" | ")}`);
+}
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
   && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");
 ok(testsElsewhere("| *test system* | `windows` |\n", "linux") === "Windows" && testsElsewhere("| *test system* | MacOS |\n", "win32") === "macOS" && testsElsewhere("| *test system* | `linux` |\n", "darwin") === "Linux"
