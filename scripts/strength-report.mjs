@@ -5,10 +5,10 @@
 // The report, written down for any tool, so that a project's own fills the *mutation tool* slot as one of the core's
 // list does (#2265, point 6). The tool is the manifest's row's command, its first word a program run with no shell (a
 // PowerShell script through `pwsh -File <script>`), `{lines}` given what to fault, joined by commas: on a pull request
-// the lines it changes, each <file>:<first>-<last>; on the audit's whole run and a cleaning task's, each file's path
-// alone, the whole file; and `{report}` the path of the report to write. It ends with 0 and leaves there one JSON object of at
-// most 64 MiB:
-//   "files": each file's path, from the project's root or absolute (a `\` read as `/`), to
+// the lines it changes, each ./<file>:<first>-<last>; on the audit's whole run and a cleaning task's, each file's path
+// alone, ./<file>, the whole file (each file from "./", so that no name reads as one of the tool's options); and
+// `{report}` the path of the report to write. It ends with 0 and leaves there one JSON object of at most 64 MiB:
+//   "files": each file's path, from the project's root, with or without "./", or absolute (a `\` read as `/`), to
 //     "source": the file's whole text;
 //     "mutants": each fault put in, with
 //       "mutatorName": the kind of fault, any name the tool gives;
@@ -54,7 +54,8 @@ export function faultsOf(text, wanted, root = ".") {
   if (!r || typeof r.files !== "object" || r.files === null) refuse("the mutation tool's report has no \"files\"", `have the tool write ${FORM}, whose "files" holds each file's "source" and "mutants"`);
   const out = [];
   for (const [name, f] of Object.entries(r.files)) {
-    const file = (path.isAbsolute(name) ? path.relative(root, name) : name).replace(/\\/gu, "/");
+    // (a name as the tool was told it, from "./", read as the file's own: strength.mjs, toTool)
+    const file = (path.isAbsolute(name) ? path.relative(root, name) : name).replace(/\\/gu, "/").replace(/^\.\//u, "");
     if (typeof f?.source !== "string" || !Array.isArray(f.mutants) || !f.mutants.every(aMutant)) refuse(`the mutation tool's report holds ${file} in a form the check does not read`, `have the tool write ${FORM}: each file a "source" and "mutants", each with "mutatorName", "location" and "status"`);
     for (const m of f.mutants) {
       if (wanted && !wanted.get(file)?.has(m.location.start.line)) continue;
