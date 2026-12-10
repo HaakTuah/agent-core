@@ -192,8 +192,8 @@ export function projectAt(from) {
 }
 
 // What a hook says where git cannot give it its script: the start and the compact, and the hooks that refuse the step.
-export const UNREAD_START = "Not run: the hooks of the core run only their copies merged into main, and refs/remotes/origin/main has none, so each step they guard is refused. Mend: the owner fetches main (git fetch origin main) in the folder of the project, or starts a fresh session, and they run from the next step on.";
-export const UNREAD_STEP = "Not run: the hooks of the core run only their copies merged into main, and git could not give this one from refs/remotes/origin/main, so the step is refused. Mend: the owner fetches main (git fetch origin main) in the folder of the project, or mends what keeps git from reading it, or starts a fresh session.";
+export const UNREAD_START = ownMend`Not run: the hooks of the core run only their copies merged into main, and refs/remotes/origin/main has none, so each step they guard is refused. Mend: the owner fetches main (git fetch origin main) in the folder of the project, or starts a fresh session, and they run from the next step on.`;
+export const UNREAD_STEP = ownMend`Not run: the hooks of the core run only their copies merged into main, and git could not give this one from refs/remotes/origin/main, so the step is refused. Mend: the owner fetches main (git fetch origin main) in the folder of the project, or mends what keeps git from reading it, or starts a fresh session.`;
 
 /** The commands of Claude Code's hooks (.claude/settings.json) for a core at another path than core/, as the starter
  *  kit writes them for core/ (setup/template/claude-settings.json.tmpl): { start, compact, helper, stop, report, report-commit, tool-edit,
