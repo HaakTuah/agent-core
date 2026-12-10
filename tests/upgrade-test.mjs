@@ -60,7 +60,7 @@ import { where } from "../scripts/shape.mjs";
 import { STAGES, hidden as hiddenByStage } from "../scripts/steps-stage.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
-import { FORMS, toolPart } from "../scripts/kit-skills.mjs";
+import { FORMS, toolPart, toolSkill } from "../scripts/kit-skills.mjs";
 import { configs } from "../scripts/check-configs.mjs";
 import { copyAt } from "../scripts/workflow-calls.mjs";
 import { importsOf, projectFilesByContent, readProject } from "../scripts/nuget.mjs";
@@ -325,9 +325,12 @@ function project(name, from, { owner, kit, isPrivate, windows, files, as }) {
 // that gives the head's pull request, opened from a branch of the project's own repository (scripts/own-head.mjs), and
 // its address on GitHub taken nowhere by the stand-in's rewrite, which is left out, and on Windows its preload kept.
 let host = null;
-// (a sync that takes out a part of a tool's own is never proved pure, and is read so for exactly those parts: #2370)
+// (a sync that takes out a part of a tool's own is never proved pure, and is read so for exactly those parts: a skill of
+// a tool's form only where the head keeps the skill in a form for every tool, so the kit still writes its module: #2370)
 function readPure(dir, from, head, pure) {
-  const parts = git(dir, "diff", "--name-only", "--diff-filter=D", `${from}...${head}`).split("\n").filter(f => f && toolPart(f)).sort();
+  const kept = new Set(git(dir, "ls-tree", "-r", "--name-only", head).split("\n"));
+  const shared = f => { const form = FORMS.find(o => o.tool && f.startsWith(`${o.folder}/`)), name = f.slice(form.folder.length + 1).split("/")[0]; return FORMS.some(o => !o.tool && kept.has(o.to(name))); };
+  const parts = git(dir, "diff", "--name-only", "--no-renames", "--diff-filter=D", `${from}...${head}`).split("\n").filter(f => f && toolPart(f) && (!toolSkill(f) || shared(f))).sort();
   if (!parts.length) return pure.status === 0 && pure.out.includes(`sha=${head}`);
   const named = [...pure.out.matchAll(/NOT PURE (\S+): deleted, a part of a tool's own /gu)].map(m => m[1]).sort();
   return pure.status === 1 && (pure.out.match(/NOT PURE /gu) ?? []).length === parts.length && named.join() === parts.join();

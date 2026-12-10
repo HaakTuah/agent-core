@@ -25,6 +25,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { PARTS_BY_USE } from "../scripts/converge.mjs";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
+import { FORMS } from "../scripts/kit-skills.mjs";
 import { checkoutStandIn, hostSays } from "../scripts/scratch-core.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 import { A, B, GH_ORIGIN, LEGIT, PATHKEY, REPO_ID, SHA, SIDE, Z, aPull, attachedHere, base, calls, clone, commit, coreCheck, coreRepo, env, event, first, ghData, ghLog, git, manifest, node, opens, origin, ours, p, pure, read, reviewEnv, root, s, slash, terms, theCore, tmp, write, x, ok, finish } from "./pure-sync-fixture.mjs";
@@ -362,9 +363,10 @@ git(p, "reset", "-q", "--hard", LEGIT);
 // a tool's own parts (#2370): main holds Kiro's as a kit from before it wrote them into every project, in one that uses
 // no Kiro; the sync that takes them out, as the process does, is not pure, whether the project uses the tool being a
 // reading the proof's scratch project can make otherwise than its checkout; nor the deletion of one the project
-// changed, which the process leaves, nor of one in a project that uses Kiro, whose sync that keeps them is pure
+// changed, which the process leaves, nor of one in a project that uses Kiro, whose sync that keeps them is pure, as is
+// one that takes out each form of a skill whose module that project leaves out, the kit writing it for no tool
 const STEERING = ".kiro/steering/core.md", HOOK = ".kiro/hooks/work-saved.json", KIRO_SKILL = ".kiro/skills/core-tasks-reviews/SKILL.md";
-const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, a part of a tool's own [(]kit-tool-parts[.]mjs, or a skill of a form for one tool alone, [.]kiro/skills/ today[)], whose deletion is never proved here`, "u");
+const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, a part of a tool's own [(]kit-tool-parts[.]mjs, or a skill under [.]kiro/skills/ the kit still writes for a project that uses its tool[)], whose deletion is never proved here`, "u");
 git(p, "checkout", "-q", "-B", "main-kiro", base);
 {
   // (written by the kit of main's own copy for a project whose manifest names Kiro in its "Tools" table, the row then gone)
@@ -401,6 +403,13 @@ parts("a sync that takes out Kiro's parts, in a project that uses no Kiro", () =
 parts("  the deletion of one the project changed, which the process leaves", () => write(p, STEERING, `${read(p, STEERING)}\nA line of the project's own.\n`), () => fs.rmSync(path.join(p, STEERING)), false, NOT_TAKEN(STEERING));
 parts("  the deletion of one in a project that uses Kiro, by a file of its own in Kiro's folder", mine, () => fs.rmSync(path.join(p, HOOK)), false, NOT_TAKEN(HOOK));
 parts("  and that project's sync, which keeps them", mine, () => {}, true, /^(?![\s\S]*\.kiro\/)/u);
+parts("  the deletion there of a Kiro skill whose module the project takes", mine, () => fs.rmSync(path.join(p, KIRO_SKILL)), false, NOT_TAKEN(KIRO_SKILL));
+// (that project's manifest leaving out the module of KIRO_SKILL, on main and so at the head: the process takes out its
+// skill in each form, Kiro's among them, as it takes out any module's the project no longer takes)
+const leaves = () => write(p, "core-manifest.md", read(p, "core-manifest.md").replace("Modules: all.", "Modules: `tasks/bugs.md`.\nNot taken: `tasks/reviews.md` (a test leaves it out)."));
+const SKILL_FORMS = FORMS.map(form => form.to("core-tasks-reviews"));
+const leftWithout = () => { git(p, "checkout", "-q", LEGIT, "--", "."); git(p, "checkout", "-q", kiroMain, "--", ".github/workflows/"); leaves(); return converged(false); };
+parts("  and its sync that takes out each form of the skill of a module it leaves out", () => { mine(); leaves(); }, () => ok(SKILL_FORMS.every(f => !fs.existsSync(path.join(p, f))), "  (the process takes out each form of that skill)", SKILL_FORMS.join(" ")), true, /[\s\S]*/u, leftWithout);
 // (that file tracked though the project's .gitignore matches it, which the sync keeps as main holds it: git lists it in
 // the project's checkout, so the process reads Kiro as used, and the proof reads the project so too)
 const ignoredMine = () => { mine(); fs.appendFileSync(path.join(p, ".gitignore"), `${MINE}\n`); git(p, "add", "-f", MINE); };

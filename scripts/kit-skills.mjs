@@ -26,9 +26,10 @@ export const FORMS = [
   { folder: ".agents/skills", to: name => `.agents/skills/${name}/SKILL.md` },
   { folder: ".kiro/skills", to: name => `.kiro/skills/${name}/SKILL.md`, tool: "kiro.md" },
 ];
-// A part of a tool's own, by its path: one of kit-tool-parts.mjs, or a file under a tool's own form of the skills,
-// whose deletion pure-sync.mjs never proves pure (#2370).
-export const toolPart = f => TOOL_PARTS.some(part => part.to === f) || FORMS.some(form => form.tool && f.startsWith(`${form.folder}/`));
+// A part of a tool's own, by its path: one of kit-tool-parts.mjs, or a file under a tool's own form of the skills
+// (`toolSkill`), whose deletion pure-sync.mjs never proves pure, a skill only where the kit still writes it (#2370).
+export const toolSkill = f => FORMS.some(form => form.tool && f.startsWith(`${form.folder}/`));
+export const toolPart = f => TOOL_PARTS.some(part => part.to === f) || toolSkill(f);
 
 // The shared format's name: lowercase letters and digits in runs joined by one hyphen, at most 64 (agentskills.io);
 // a module's is "core-" and its path in the core, the folders joined by hyphens.

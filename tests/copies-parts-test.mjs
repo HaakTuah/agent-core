@@ -139,4 +139,17 @@ const left = check(), leftWrite = node("core/scripts/copies.mjs", "checks/copies
 ok(firstLeft.status === 0 && Object.keys(baseline().windows).length > 0 && r.status === 0 && !TOOL_PARTS.some(part => fs.existsSync(path.join(dir, part.to))) && left.status === 0 && !NOTED.test(left.out) && leftWrite.status === 0,
   "where the config reads the rule files and leaves both entry files out, the project's own two copies pass once the sync takes both out, and --write passes", `${firstLeft.out}\n${r.out}\n${left.out}\n${leftWrite.out}`);
 
+// ---- the same, the entry files left out on SECURITY.md's "the rule files:" line instead ----
+git("checkout", "-q", kitCommit, "--", ...entries.map(part => part.to));
+fs.writeFileSync(config, `${JSON.stringify({ ...kitConfig, prose: [...(kitConfig.prose ?? []), "docs/own-*.md"], proseFromSecurity: true }, null, 2)}\n`);
+const security = path.join(dir, "SECURITY.md"), plainSecurity = fs.readFileSync(security, "utf8");
+fs.writeFileSync(security, plainSecurity.replace("**the rule files:** `docs/threat-model.md`", `**the rule files:** \`docs/threat-model.md\`, ${entries.map(part => `\`:!${part.to}\``).join(", ")}`));
+fs.rmSync(path.join(dir, BASELINE));
+const firstRules = node("core/scripts/copies.mjs", "checks/copies.json", "--first");
+commit("the project's own copies, the entry files left out on the rule files' line");
+r = node("core/scripts/converge.mjs", "--write");
+const ruled = check(), ruledWrite = node("core/scripts/copies.mjs", "checks/copies.json", "--write");
+ok(fs.readFileSync(security, "utf8") !== plainSecurity && firstRules.status === 0 && Object.keys(baseline().windows).length > 0 && r.status === 0 && !TOOL_PARTS.some(part => fs.existsSync(path.join(dir, part.to))) && ruled.status === 0 && !NOTED.test(ruled.out) && ruledWrite.status === 0,
+  "and where SECURITY.md's \"the rule files:\" line leaves both entry files out, they pass so too", `${firstRules.out}\n${r.out}\n${ruled.out}\n${ruledWrite.out}`);
+
 done("the copies check and the step of 10 December 2026, once a tool's entry file is taken out");
