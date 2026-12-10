@@ -104,7 +104,7 @@ export function faults(src, wanted = () => true) {
 // leading "./" is taken off each part.
 export const partsOf = args => args.flatMap(a => a.split(",")).filter(Boolean).map(told => {
   const part = told.replace(/^\.\//u, "");
-  const m = /^(.+?)(?::(\d+)-(\d+))?$/u.exec(part);
+  const m = /^(.+?)(?::(\d+)-(\d+))?$/su.exec(part); // (s: a name may hold a line break)
   return { part, file: m[1], first: Number(m[2] ?? 1), last: Number(m[3] ?? Infinity) };
 });
 

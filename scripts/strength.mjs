@@ -142,7 +142,9 @@ function baselineFrom(text, at) {
 export function runTool(command, lines, cwd = ".") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "strength-")), report = path.join(dir, "report.json");
   try {
-    const args = command.map(w => w.replaceAll("{lines}", lines).replaceAll("{report}", report));
+    // (each placeholder's value is put in as text alone, both in one pass over the word, so a name is told as it is,
+    // whatever marks it holds)
+    const given = { "{lines}": lines, "{report}": report }, args = command.map(w => w.replace(/\{lines\}|\{report\}/gu, m => given[m]));
     // (the tool runs the project's tests, code the core did not write, so it is given no mark: own-mend.mjs)
     const r = spawnSync(args[0], args.slice(1), { cwd, encoding: "utf8", env: withoutMark(), stdio: ["ignore", "inherit", "inherit"], shell: false });
     if (r.error || r.status !== 0) refuse(`the mutation tool (${command.join(" ")}) ${r.error ? `could not start (${r.error.code ?? "no code given"})` : `ended with ${r.status ?? r.signal}`}`, `run the row's command by hand, mend what it says, and see that it writes its report to {report}`);
@@ -210,10 +212,9 @@ function onPullRequest(p, base) {
 }
 
 // The faults the tool finds on the lines given (a Map of file to a Set). Before the baseline stands, a tool that cannot
-// run is said and fails nothing.
+// run, and a name it cannot be told, are said and fail nothing.
 function measured(p, lines, baseline) {
-  const told = lines.size ? linesArg(lines) : null; // (a name the tool cannot be told is refused, baseline or none)
-  try { return told ? faultsOf(runTool(p.tool.command, told), lines) : []; } catch (e) {
+  try { return lines.size ? faultsOf(runTool(p.tool.command, linesArg(lines)), lines) : []; } catch (e) {
     if (baseline || !(e instanceof Refused)) throw e;
     console.log(`Reported only, and not measured: ${asText(e.message)}`); // (the manifest's command, as text alone; #1348)
     return [];

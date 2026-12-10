@@ -119,8 +119,9 @@ try {
     "Stryker runs this script's tests for each fault by its command runner, in place, with the core's reporter alone");
   ok(same(strykers(["a.py:1-3,b.ts:2-4"], ["a.py", "b.ts", "c.mjs"]), { named: ["b.ts:2-4"], code: ["b.ts", "c.mjs"], left: ["a.py"] })
     && same(strykers(["./a.py:1-3,./b.ts:2-4,", "c./d.ts:1-1"], ["a.py", "b.ts", "c.mjs"]), { named: ["b.ts:2-4", "c./d.ts:1-1"], code: ["b.ts", "c.mjs"], left: ["a.py"] })
+    && same(strykers(["./a\nb.ts:2-4"], ["a\nb.ts"]), { named: ["a\nb.ts:2-4"], code: ["a\nb.ts"], left: [] })
     && same(strykers([], ["a.py", "b.ts"]), { named: [], code: ["b.ts"], left: ["a.py"] }) && strykers(["a.py:1-3"], ["a.py", "b.ts"]).named === null,
-    "a file of a language the list does not give Stryker is left out and named, one told from ./ read as its own name; where only such are named, nothing is measured");
+    "a file of a language the list does not give Stryker is left out and named, one told from ./ read as its own name, a line break in it too; where only such are named, nothing is measured");
   const refused = (p, windows) => { try { word(p, windows); return false; } catch (e) { return mended(`FAIL: ${e.message}`); } };
   ok(refused("/x/a\nb", false) && refused("/x/a%PATH%b", true) && refused('/x/"a"', true) && !refused('/x/"a"', false), "a path no shell's word holds as written (a line break; on Windows, a % or double quote) is refused, saying the mend");
   if (process.platform !== "win32") {
