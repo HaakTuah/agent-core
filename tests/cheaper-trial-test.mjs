@@ -5,6 +5,7 @@
 // own and are not made here.
 //
 //   node tests/cheaper-trial-test.mjs
+import { setOf } from "../scripts/power.mjs";
 import { ARMS, EARLY, KEPT, REVIEWER_ARM, armGroupOf, armsPrint, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewsOf } from "../scripts/cheaper-trial.mjs";
 import { WANTED } from "../scripts/builder-trial.mjs";
 import { pricesFrom } from "../scripts/replay-results.mjs";
@@ -20,7 +21,11 @@ ok(dollarsOf(took, "Opus", prices) === 36.5 && dollarsOf(took, "Haiku", prices) 
   "a pull request's cost is its four counts at the prices of the one family its cost line names");
 ok(dollarsOf(took, "Opus, Sonnet", prices) === null && dollarsOf(took, "", prices) === null && dollarsOf(took, "Fable", prices) === null
   && dollarsOf(null, "Opus", prices) === null && dollarsOf(took, "Opus", null) === null,
-  "two families, none, a family with no price, no cost or no prices: not priced, never guessed");
+  "two families with no side, none, a family with no price, no cost or no prices: not priced, never guessed");
+const atOpus = dollarsOf(took, "Opus", prices), atSonnet = dollarsOf(took, "Sonnet", prices);
+ok(dollarsOf(took, "Opus, Sonnet", prices, "high") === Math.max(atOpus, atSonnet)
+  && dollarsOf(took, "Opus, Sonnet", prices, "low") === Math.min(atOpus, atSonnet) && atOpus !== atSonnet,
+  "a line of two families is priced at the dearer for the cheaper group and the cheaper for the dearer, so lower is never a guess");
 
 // what runs with power, as the arms read it
 const tree = files => ({ paths: Object.keys(files), read: name => files[name] ?? null });
@@ -30,7 +35,9 @@ const repo = tree({
 });
 const power = powerOf(repo);
 ok(power.has(".github/workflows/tests.yml") && power.has("scripts/calls.mjs") && power.has("scripts/gate.mjs") && !power.has("scripts/count.mjs"),
-  "a seed and a file a workflow names run with power; a script that only stands beside a seed does not");
+  "a seed and a file a workflow names stand in automated workflows; a script that only stands beside a seed does not");
+ok(setOf(repo).has("scripts/count.mjs") && !plain(["scripts/count.mjs"], [setOf(repo)]) && plain(["reports/x.md"], [setOf(repo)]),
+  "for the reviewers' arm a script beside a seed runs with power, as power.mjs's whole set has it; a record does not");
 ok(plain(["scripts/count.mjs", "tests/count-test.mjs", "reports/x.md"], [power]) && !plain(["scripts/count.mjs", "scripts/gate.mjs"], [power])
   && !plain(["scripts/count.mjs"], [new Set(), new Set(["scripts/count.mjs"])]) && !plain([], [power]),
   "a pull request is plain where every path stands outside power at the merge and at its parent, and it changes one");
@@ -60,7 +67,7 @@ const two = [by(OWNER, `Code review: of ${A}.\nReviewer: Sonnet at high.\nNo blo
   by(OWNER, `Code review: of ${B}, for what it changes since ${A}.\nReviewer: Sonnet at high.\n${line(4)}`), by(OWNER, `Security review: of ${B}.\nReviewer: Sonnet at high.\n${line(6)}`),
   by(OWNER, "Design check: Reviewer: Opus at high."), by("someone", `Code review: of ${A}.\nReviewer: Opus at high.`)];
 const both = reviewsOf(two, OWNER);
-ok(both.group === "Sonnet at high" && same(both.cost, { answers: 16, input: 2, written: 4, read: 6, out: 8, into: 12 }),
+ok(both.group === "Sonnet at high" && same(both.cost, { answers: 16, input: 2, written: 4, read: 6, out: 8, into: 12, families: "Sonnet" }),
   "the reviews' cost is, per head reviewed, the cost line with the most answers, summed; a design check and another account's review are not read");
 ok(reviewsOf([two[0], two[1], by(OWNER, `Code review: of ${B}.\nReviewer: Opus at high.`)], OWNER).group === null
   && reviewsOf([two[0], by(OWNER, `Security review: of ${A}.\nNo blocking finding.`)], OWNER).group === null && reviewsOf([], OWNER).group === null,
@@ -91,6 +98,11 @@ ok(run([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at 
 const dear = rows => rows.map(p => ({ ...p, dollars: 5 + p.number % 3 / 10 }));
 ok(run(dear([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)])).includes("Done: stays on Opus at high, its cost not lower."),
   "an arm whose cost is not lower stays on the dearer model");
+ok(run([...many(WANTED, "Sonnet at high", () => null), ...many(WANTED, "Opus at high", () => null)]).includes("Undecided: blocking findings missed too few to tell"),
+  "an arm with a measure too few to tell never moves, whatever its cost");
+const unpriced = rows => rows.map(p => ({ ...p, dollars: null }));
+ok(run(unpriced([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)])).includes("Undecided: its cost not priced"),
+  "an arm whose cost is not priced is undecided, not said to cost no less");
 ok(run([row(7, "reviews", "Sonnet at high", 0), { ...row(8, "reviews", "Sonnet at high", 0), group: null }]).includes("In neither group (no model of its arm read, or another effort named): #8"),
   "a pull request in neither group is named");
 

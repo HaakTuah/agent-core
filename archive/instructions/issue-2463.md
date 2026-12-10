@@ -12,5 +12,10 @@ The index, and how an item is written: `archive/instructions.md`.
      early where the cheaper model's blocking findings are clearly worse after 10, and moves its kind only where quality
      is no worse within noise and the cost is lower; rules, security, the design checks, the orchestrator and every
      other review stay on Opus. The reason: no one had measured where the cheaper models' threshold lies, and the reviews
-     can cost more than the build while no cost line counted them. It stands behind "A bug fix and a rework of tests are
+     can cost more than the build while no cost line counted them. The reason the rule gave before, kept here as it
+     left the rule: on 19 November 2026 all eleven of the core's builders ran on Opus at high, three bug fixes among
+     them, and the earlier rework of the tests (#715) on Opus too, where the tier table gives routine work to the middle
+     tier; two trials, each changing one thing, then read the findings, rounds of review and bugs that reached `main` by
+     `scripts/builder-trial.mjs`: Sonnet against Opus for bug fixes, "no worse within noise" on 20 November 2026
+     (#1023), and Sonnet at medium against Sonnet at high (#767.4). It stands behind "A bug fix and a rework of tests are
      built on Sonnet" in `AGENTS.md`.

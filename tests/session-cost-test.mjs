@@ -51,6 +51,23 @@ ok(r.status === 0 && r.stdout === "" && r.stderr === "", "with no session id it 
 r = run({ CLAUDE_CONFIG_DIR: path.join(tmp, "nowhere"), CLAUDE_CODE_SESSION_ID: session });
 ok(r.status === 0 && r.stdout === "" && r.stderr === "", "with no record it prints nothing and exits 0");
 
+// A helper's own line (#2463): the one helper record that holds the mark its brief gave it, never the session's own.
+const helped = scratchDir("session-cost-helper-"), helpers = path.join(helped, "projects", "-some-folder", session, "subagents");
+fs.mkdirSync(helpers, { recursive: true });
+const brief = (mark) => `{"type":"user","message":{"content":"Review it, then run the script with --helper ${mark}."}}`;
+const reviewer = [brief("review-2481-c4ddc68"), answer("r1", "claude-sonnet-9", usage(3, 30, 300, 4))].join("\n");
+fs.writeFileSync(path.join(helped, "projects", "-some-folder", `${session}.jsonl`), [own, brief("review-2481-c4ddc68")].join("\n"));
+fs.writeFileSync(path.join(helpers, "agent-1.jsonl"), reviewer);
+fs.writeFileSync(path.join(helpers, "agent-2.jsonl"), [brief("design-2481-c4ddc68"), helper].join("\n"));
+r = run({ CLAUDE_CONFIG_DIR: helped, CLAUDE_CODE_SESSION_ID: session }, "--helper", "review-2481-c4ddc68");
+ok(r.status === 0 && r.stdout.trim() === line(cost([reviewer])) && line(cost([reviewer])).startsWith("Session so far: 1 answers (Sonnet)"),
+  "--helper prints the line of the one helper whose record holds its mark, not the session's own nor another helper's", `${r.status} ${r.stdout} ${r.stderr}`);
+fs.writeFileSync(path.join(helpers, "agent-3.jsonl"), [brief("review-2481-c4ddc68"), helper].join("\n"));
+r = run({ CLAUDE_CONFIG_DIR: helped, CLAUDE_CODE_SESSION_ID: session }, "--helper", "review-2481-c4ddc68");
+const bad = run({ CLAUDE_CONFIG_DIR: helped, CLAUDE_CODE_SESSION_ID: session }, "--helper", "a b");
+ok(r.status === 0 && r.stdout === "" && bad.status === 2 && /Mend: give that mark/u.test(bad.stderr),
+  "a mark two helpers hold prints nothing, never a guess; a mark of another shape fails, saying the mend", `${r.stdout} ${bad.status} ${bad.stderr}`);
+
 // The tally: what the record loses stays counted, and what it still holds is counted as it stands now.
 const lost = cost([answer("a2", "claude-opus-9", usage(1, 0, 2000, 9))], c.all);
 ok(lost.answers === 4 && lost.sum.output_tokens === 17 && lost.sum.input_tokens === 13 && lost.families.join() === "Haiku,Opus",

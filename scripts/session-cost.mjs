@@ -17,6 +17,9 @@
 // branches' names; a tally no run has touched for 90 days is removed. Node's own modules and git.
 //
 //   node core/scripts/session-cost.mjs
+//   node core/scripts/session-cost.mjs --helper <mark>
+//        a helper's own line, of the one helper record that holds the mark its brief gave it (a reviewer's: #2463), no
+//        tally kept; nothing where no record or more than one holds it
 //   node core/scripts/session-cost.mjs --context [--condenses <tokens>]
 //        the tokens of context the session's newest answer was given: against the point the project sets for Claude
 //        Code to condense at (`setPoint`), where it sets one and --condenses gives no higher one, or the point
@@ -255,6 +258,15 @@ export function ownRecord(home, session) {
   return "";
 }
 
+/** The record of the one helper of a session whose record holds `mark`, a word its brief gave it, or "" where none or
+ *  more do, or the mark is of another shape: a reviewer started as a helper prints its own cost with it (#2463). */
+export const MARK_SHAPE = /^[A-Za-z0-9][\w.-]{5,79}$/u;
+export function helperRecord(home, session, mark) {
+  if (!MARK_SHAPE.test(mark ?? "")) return "";
+  const own = ownRecord(home, session), found = records(home, session).filter((text) => text !== own && text.includes(mark));
+  return found.length === 1 ? found[0] : "";
+}
+
 /** A session's tally under Claude Code's folder, or null for a session id of another shape. */
 export const tallyOf = (home, session) => (SESSION.test(session ?? "") ? path.join(home, "session-cost", `${session}.json`) : null);
 
@@ -285,8 +297,17 @@ if (started(import.meta.url)) {
   try {
     const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
     const file = tallyOf(home, process.env.CLAUDE_CODE_SESSION_ID);
-    const at = process.argv.indexOf("--condenses"), given = process.argv[at + 1] ?? "";
-    if (at >= 0 && !process.argv.includes("--context")) {
+    const at = process.argv.indexOf("--condenses"), given = process.argv[at + 1] ?? "", helper = process.argv.indexOf("--helper");
+    if (helper >= 0) {
+      const mark = process.argv[helper + 1] ?? "";
+      if (!MARK_SHAPE.test(mark)) {
+        console.error(ownMend`FAIL: --helper needs the mark its brief gave it after it, 6 to 80 letters, digits, dots, dashes or underscores. Mend: give that mark, as review-2481-c4ddc68`);
+        process.exitCode = 2;
+      } else {
+        const out = line(cost([helperRecord(home, process.env.CLAUDE_CODE_SESSION_ID, mark)]));
+        if (out) console.log(out);
+      }
+    } else if (at >= 0 && !process.argv.includes("--context")) {
       console.error(ownMend`FAIL: --condenses is read only with --context. Mend: add --context, or leave --condenses out`);
       process.exitCode = 2;
     } else if (process.argv.includes("--context")) {
