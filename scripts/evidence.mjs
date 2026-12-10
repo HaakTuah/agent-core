@@ -3,8 +3,8 @@
 // what the core's own scripts print, each section under the command that printed it and the day it ran, so anyone can
 // run it again. It prints what each script printed and chooses nothing, so a number that got worse stands as plainly as
 // one that got better; a script that failed stands with its failure. --check fails a page whose form is not
-// the one --write writes (the fixed opening, each section's heading, command, day and note, no path of a machine, nothing
-// after the last): it runs no script and compares no number, so a number changed by hand inside an output passes it.
+// the one --write writes (the fixed opening, each section's heading, command, day and note, its output blocks opened and
+// closed, no path of a machine, nothing after the last): it runs no script and compares no number, so a number changed by hand inside an output passes it.
 // The core's own repository alone. Git, gh (through the scripts it runs) and Node's own modules.
 //
 //   node scripts/evidence.mjs --write [--month YYYY-MM]   runs each measure's script, its span from the first day of
@@ -29,8 +29,10 @@ export const MOST = 80;
 export const WIDE = 300;
 const FENCE = "````text", END = "````";
 
-// What the check's ok line says it checked, no more: the form, since `check` runs no script and compares no number.
-export const CHECKED = "its form is the one --write writes (the opening, each section's heading, command, day and note, and no path of a machine); no script was run and no number compared";
+// What the check's ok line says it checked, no more: the form (the header's list holds what it reads), since `check` runs
+// no script and compares no number.
+export const CHECKED = "its form is the one --write writes; no script was run and no number compared";
+export const okLine = () => `ok   ${PAGE}: ${CHECKED}`;
 
 export const INTRO = [
   "# The core's evidence",
@@ -146,7 +148,7 @@ function main(argv) {
     try { text = readOwn(file, { root: path.dirname(file) }); } catch { console.error(own`FAIL: ${file} cannot be read. Mend: write it with \`node scripts/evidence.mjs --write\``); process.exitCode = 1; return; }
     const wrong = check(text);
     if (wrong) { console.error(`FAIL: ${wrong}`); process.exitCode = 1; return; }
-    console.log(`ok   ${PAGE}: ${CHECKED}`);
+    console.log(okLine());
     return;
   }
   console.error(own`FAIL: no command given. Mend: run it with --write or --check`);

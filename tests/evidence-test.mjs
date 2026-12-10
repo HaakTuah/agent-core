@@ -7,7 +7,7 @@
 //   node tests/evidence-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { CHECKED, check, INTRO, MEASURES, MOST, PAGE, page, section, WIDE } from "../scripts/evidence.mjs";
+import { check, INTRO, MEASURES, MOST, okLine, PAGE, page, section, WIDE } from "../scripts/evidence.mjs";
 import { effect } from "../scripts/pruning-record.mjs";
 import { ROOT } from "../scripts/rules.mjs";
 import { rates, said } from "../scripts/staged-rates.mjs";
@@ -17,7 +17,7 @@ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   $
 
 // ---- the page as it stands ----
 const standing = fs.readFileSync(path.join(ROOT, PAGE), "utf8");
-ok(check(standing) === null, `${PAGE} as it stands: each number on it stands in a script's output, under its command and day`, check(standing) ?? "");
+ok(check(standing) === null, `${PAGE} as it stands: its form is the one --write writes`, check(standing) ?? "");
 
 // ---- a page written from the scripts' output ----
 const written = page(MEASURES.map(m => section(m, m.args("2026-12"), "line one: 3 of 4\n\nline two: 75%\n", "2026-12-01")));
@@ -61,8 +61,8 @@ fails(written.replace("line two: 75%", "line two: 75% of /home/someone/x.json"),
 // the page's opening claim the form alone.
 const numbered = written.replace("line two: 75%", "line two: 76%");
 ok(numbered !== written && check(numbered) === null, "a number changed by hand inside a script's output passes the check, which reads the page's form alone");
-ok(/form/u.test(CHECKED) && /no number compared/u.test(CHECKED) && !/each number on it stands/u.test(CHECKED) && /\$\{CHECKED\}/u.test(fs.readFileSync(path.join(ROOT, "scripts", "evidence.mjs"), "utf8")),
-  "the ok line says the page's form was checked and no script run or number compared", CHECKED);
+ok(/form/u.test(okLine()) && /no number compared/u.test(okLine()) && !/stands in/u.test(okLine()),
+  "the ok line says the page's form was checked and no script run or number compared", okLine());
 ok(/form/u.test(INTRO[4]) && /no number/u.test(INTRO[4]) && !/outside a script's output/u.test(INTRO[4]), "the page's opening says of the check what it does: the form, no number");
 
 // ---- the staged cases' rates ----
