@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { TESTS, fullRun } from "../scripts/release.mjs";
+import { TESTS, fullRun } from "../scripts/full-tests.mjs";
 import { FULL, NARROWED, WORKFLOW, fullLists, pick, run } from "../scripts/tests-parts.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 

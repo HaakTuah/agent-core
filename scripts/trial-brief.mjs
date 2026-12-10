@@ -16,7 +16,8 @@ import { CORE } from "./core-address.mjs";
 import { ownTakers } from "./state-report.mjs";
 import { started } from "./started.mjs";
 import { ghApi } from "./labels.mjs";
-import { fullRun, held, inFull } from "./release.mjs";
+import { held } from "./release.mjs";
+import { fullRun, inFull } from "./full-tests.mjs";
 import { TRIAL_BRANCH } from "./release-trial.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 

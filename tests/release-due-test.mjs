@@ -86,8 +86,10 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   const runs = conclusion => ({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: conclusion ? "completed" : "in_progress", conclusion }] });
   const leg = (conclusion, of = "the release") => ({ name: `upgrade (windows-latest, older-pre, ${of})`, status: conclusion ? "completed" : "in_progress", conclusion });
   const asked = [];
-  const askOf = ({ tried = runs("success"), tip = runs("success"), release = [], jobs = {} } = {}) => route => {
+  const askOf = ({ tried = runs("success"), tip = runs("success"), release = [], jobs = {}, full = {} } = {}) => route => {
     asked.push(route);
+    const inFull = /^repos\/[^/]+\/[^/]+\/actions\/workflows\/tests\.yml\/runs\?head_sha=([0-9a-f]{40})&branch=main&per_page=100$/.exec(route);
+    if (inFull) return JSON.stringify({ workflow_runs: full[inFull[1]] ?? [] });
     if (route.includes(`head_sha=${T}`)) return JSON.stringify(tried);
     if (route.includes(`head_sha=${H}`)) return JSON.stringify(tip);
     if (route.startsWith(`repos/${R}/actions/workflows/release.yml/runs?`)) return JSON.stringify({ workflow_runs: release });
@@ -104,10 +106,20 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
     && fault({ release: [run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure")] } }) === null
     && fault({ release: [run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure"), leg(null, "main")] } }) === null,
     "where the same part failed on main's newest too, or its leg there is missing or still going, the fault is not read as the commit tried's own");
-  ok(fault({ release: [run(1, "2026-11-12T04:41:00Z")], jobs: { 1: [leg("failure")] } }) === null, "a run from before the record changed tried another commit, and is not read");
-  ok(fault({ release: [run(2, "2026-11-14T04:41:00Z"), run(3, "2026-11-15T04:41:00Z")], jobs: { 2: [leg("failure")], 3: [leg("success")] } }) === null
-    && fault({ release: [run(3, "2026-11-15T04:41:00Z"), run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("success")], 3: [leg(null)] } }) === null,
-    "the newest run with its legs decides, and one still going makes none");
+  ok(fault({ release: [run(1, "2026-11-12T04:41:00Z")], jobs: { 1: [leg("failure"), leg("success", "main")] } }) === null, "a run from before the record changed tried another commit, and is not read");
+  ok(fault({ release: [run(2, "2026-11-14T04:41:00Z"), run(3, "2026-11-15T04:41:00Z")], jobs: { 2: [leg("failure"), leg("success", "main")], 3: [leg("success"), leg("success", "main")] } }) === null
+    && fault({ release: [run(3, "2026-11-15T04:41:00Z"), run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("success"), leg("success", "main")], 3: [leg(null), leg("success", "main")] } }) === null,
+    "the newest run with both legs decides, and one still going makes none");
+  ok(fault({ tried: runs("failure"), release: [run(3, "2026-11-15T04:41:00Z"), run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure"), leg("success", "main")], 3: [leg(null)] } })?.join()
+    === "tests: failure,upgrade (windows-latest, older-pre, the release): failure",
+    "a run that tested the commit tried alone, as the one the record's merge starts, is passed over, the push's fault kept and an older run with both legs read");
+  const fullOf = (event, conclusion, status = "completed") => ({ path: ".github/workflows/tests.yml", event, status, conclusion, id: 5, display_title: "tests", run_started_at: "2026-11-14T00:00:00Z" });
+  ok(fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")], [H]: [fullOf("schedule", "success")] } })?.join() === "the tests in full (their hand-started run): failure",
+    "so are its tests in full failed where main's newest passed them: a trial may start while they still run");
+  ok(fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")], [H]: [fullOf("schedule", "failure")] } }) === null
+    && fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")] } }) === null
+    && fault({ full: { [T]: [fullOf("workflow_dispatch", null, "in_progress")], [H]: [fullOf("schedule", "success")] } }) === null,
+    "but not where main's newest failed them too or has not run them in full yet, nor while they still run on the commit tried");
   ok(fault({ tried: runs("failure"), tip: runs("failure") }) === null, "where main's newest has a failed check too, its fix has not merged: no renewed trial yet");
   ok(fault({ tried: runs(null) }) === null && fault({ tried: "not json" }) === null && fault({ release: [run(2, "2026-11-14T04:41:00Z")] }) === null && fault({ release: "none" }) === null,
     "a check still going, or a list or a run's jobs not read, makes no trial due: a reading never guesses one");

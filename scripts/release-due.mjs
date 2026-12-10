@@ -26,6 +26,7 @@ import { CORE } from "./core-address.mjs";
 import { aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
 import { TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
+import { TESTS, fullRun } from "./full-tests.mjs";
 import { OWN, RELEASE, held } from "./releases.mjs";
 import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
@@ -102,18 +103,20 @@ const waiting = r => /: (?:queued|in_progress|waiting|pending|requested)$/u.test
 // One that says the list was not read whole.
 const unreadList = r => /could not be read|were read$/u.test(r);
 
-// A job of the release workflow that runs the upgrade test on Windows on the commit its trial tried, where that is not
-// main's newest (.github/workflows/release.yml, the job upgrade's name).
+// The jobs of the release workflow that run the upgrade test on Windows: on the commit its trial tried, where that is
+// not main's newest, and on main's newest (.github/workflows/release.yml, the job upgrade's name).
 const TRIED_LEG = /^upgrade \(windows-latest, [\w-]{1,40}, the release\)$/u;
+const MAIN_LEG = /^upgrade \(windows-latest, [\w-]{1,40}, main\)$/u;
 const DONE = ["success", "skipped", "neutral"];
 
 // #2376, point 2: why the commit tried, `tried`, has a fault of its own that main's newest commit, `tip`, is clear of, so
-// its cut can never stand and a renewed trial on `tip` is due: a check the push of `tried` started finished other than
-// passed, or its upgrade test on Windows failed in the newest finished run of the release workflow on main started
-// after the record last changed (`since`, a time) where the same part passed on main's newest in that run, while every
-// check the push of `tip` started has passed, so the fix has merged. The reasons, or null where there is none, a check is still going, or a list was not read whole: a reading
-// never makes a trial due. Its tests in full are not read: a trial's brief starts only on a commit where they passed
-// (trial-brief.mjs). Only a repository's name, two whole SHAs and a run's number reach gh's route.
+// its cut can never stand and a renewed trial on `tip` is due, while every check the push of `tip` started has passed,
+// so the fix has merged: a check the push of `tried` started finished other than passed; its tests in full failed where
+// those on `tip` passed (full-tests.mjs; a trial may start while they still run, trial-brief.mjs); or its upgrade test
+// on Windows failed in the newest finished run of the release workflow on main started after the record last changed
+// (`since`, a time) that tested main's newest too, where the same part passed there. The reasons, or null where there
+// is none, a check is still going, or a list was not read whole: a reading never makes a trial due. Only a repository's
+// name, two whole SHAs and a run's number reach gh's route.
 export function faultOf(repo, tried, tip, since, ask = ghApi) {
   if (!aRepository(repo) || !aCommit(tried) || !aCommit(tip) || tried === tip || Number.isNaN(Date.parse(since))) return null;
   const read = route => { try { return parseBounded(ask(route)); } catch { return undefined; } };
@@ -121,20 +124,33 @@ export function faultOf(repo, tried, tip, since, ask = ghApi) {
   if (pushed(tip).length) return null;
   const own = pushed(tried);
   if (own.some(r => waiting(r) || unreadList(r))) return null;
+  const windows = windowsAfter(repo, since, read);
+  if (windows === null) return null;
+  const reasons = [...own, ...fullFault(repo, tried, tip, read), ...windows];
+  return reasons.length ? reasons : null;
+}
+
+// The tests in full of the commit tried, as fullRun reads them, where their newest run finished other than passed and
+// those of main's newest passed: none where either is unread, still going or not run yet.
+function fullFault(repo, tried, tip, read) {
+  const full = sha => { const list = read(`repos/${repo}/actions/workflows/${path.basename(TESTS)}/runs?head_sha=${sha}&branch=main&per_page=100`); return Array.isArray(list?.workflow_runs) ? fullRun(list) : undefined; };
+  const why = full(tried);
+  return typeof why === "string" && why.startsWith("the tests in full (") && !waiting(why) && full(tip) === null ? [oneLine(why).slice(0, 120)] : [];
+}
+
+// The Windows faults of the newest finished run of the release workflow on main since `since` that tested both the
+// commit tried and main's newest (windowsFault), none where no such run stands; null where a list was not read.
+function windowsAfter(repo, since, read) {
   const runs = read(`repos/${repo}/actions/workflows/${path.basename(OWN)}/runs?branch=main&status=completed&per_page=20`)?.workflow_runs;
   if (!Array.isArray(runs)) return null;
   const after = runs.filter(r => Number.isSafeInteger(r?.id) && Date.parse(r.created_at) > Date.parse(since)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  let windows = [];
   for (const run of after) {
     const jobs = read(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)?.jobs;
     if (!Array.isArray(jobs)) return null;
-    if (!jobs.some(j => TRIED_LEG.test(String(j?.name)))) continue;
-    windows = windowsFault(jobs);
-    if (windows === null) return null;
-    break;
+    const has = leg => jobs.some(j => leg.test(String(j?.name)));
+    if (has(TRIED_LEG) && has(MAIN_LEG)) return windowsFault(jobs);
   }
-  const reasons = [...own, ...windows];
-  return reasons.length ? reasons : null;
+  return [];
 }
 
 // Of one run's jobs, the upgrade test's legs on Windows that failed on the commit tried while the same part passed on
@@ -142,10 +158,10 @@ export function faultOf(repo, tried, tip, since, ask = ghApi) {
 // its part has no finished leg on main, which is not read as clear.
 function windowsFault(jobs) {
   const named = name => jobs.find(j => String(j?.name) === name);
-  const failed = jobs.filter(j => TRIED_LEG.test(String(j?.name)));
-  if (failed.some(j => j?.status !== "completed")) return null;
+  const legs = jobs.filter(j => TRIED_LEG.test(String(j?.name)));
+  if (legs.some(j => j?.status !== "completed")) return null;
   const faults = [];
-  for (const leg of failed.filter(j => !DONE.includes(j.conclusion))) {
+  for (const leg of legs.filter(j => !DONE.includes(j.conclusion))) {
     const onMain = named(String(leg.name).replace(/, the release\)$/u, ", main)"));
     if (onMain?.status !== "completed") return null;
     if (onMain.conclusion === "success") faults.push(`${oneLine(String(leg.name)).slice(0, 80)}: ${oneLine(String(leg.conclusion)).slice(0, 20)}`);

@@ -4,7 +4,7 @@
 // full run, those of a named system where one is named that carry a named part where one is named; with no input the
 // workflow runs in full and this script is not run. The full run's jobs are read from the workflow itself, the last
 // list of each job's matrix, so they stand in one place. A run so narrowed is named NARROWED and its words, and is never
-// read as a full run (release.mjs, fullRun; the hourly run's skip in the workflow), which a start by hand is only where
+// read as a full run (full-tests.mjs, fullRun; the hourly run's skip in the workflow), which a start by hand is only where
 // it bears the workflow's own name, FULL. Node's own modules only.
 //
 //   node scripts/tests-parts.mjs "<words>" [--output <file>]
