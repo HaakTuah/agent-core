@@ -29,7 +29,7 @@ Release 10's aim: #2474.
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | |
 | #1758 | builder on Opus at high; its four steps in order; two security reviews for the install and the check | |
 | #692, points 1, 6 and 8 to 12 | rule builder; in order; point 8's moves past 8 December's wait for 13's trial | |
-| #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | #2458's 1: #2430 |
+| #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
 | #812 | builder; on Sonnet; `tests.yml` timing | |
 | #767 | rule builder; point 5 | |
