@@ -224,6 +224,13 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
     && is(on([codexOn({ ...done, commit_sha: OLD }), clean(OLD), security], [moved]), false, "no code review"),
     "a finding counts on the commit it was made on, not on the later head GitHub moved it to, and bars a carry from that commit");
   ok(is(on([summary(done), clean(HEAD)], [p1(HEAD, undefined)]), false, "Blocked "), "a finding whose time cannot be read is settled by no review");
+  // (#2497: a check of a fix of Codex's finding stands in for no review of Codex's, so it counts posted on the draft too,
+  // as one after the ready mark does; one posted before the finding, or that blocks, stands for nothing there)
+  const readied = (comments, findings) => judge({ commits: line.length, changed_files: 1, ...pull }, comments, line, code, [], true, undefined, null, { findings, ready: Date.parse("2026-11-14T12:00:00Z") });
+  ok(is(readied([codexOn({ ...done, commit_sha: OLD }), clean(HEAD)], [p1(OLD, "2026-11-14T11:20:00Z")]), true, "a code review has run")
+    && is(readied([codexOn({ ...done, commit_sha: OLD }), clean(HEAD)], [p1(OLD, "2026-11-14T11:55:00Z")]), false, "draft's review is no Codex's")
+    && is(readied([codexOn({ ...done, commit_sha: OLD }), said(`Code review: ${HEAD}\nBlocking findings: 1.\nOther findings: 0.`)], [p1(OLD, "2026-11-14T11:20:00Z")]), false, "draft's review is no Codex's"),
+    "a check of a fix of Codex's blocking finding, posted on the draft after it, counts; one posted before it, or that blocks, does not");
   // (the summary's last change is a finding's time only where no finding read gives one: a later change to it, Codex's
   // security review finishing, unsettles nothing)
   const later = { ...summary(done), updated_at: "2026-11-14T12:30:00Z" };

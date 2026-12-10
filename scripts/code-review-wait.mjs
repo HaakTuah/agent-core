@@ -100,6 +100,8 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   // there; and no commit it found something blocking in counts as reviewed while that finding is open: on the head or a
   // commit only updates from main lead from to it, the status holds on it, whatever else passed; #2074)
   const { blocked, barred } = verdictOf(flat(comments), read.state?.code_review, more, read.at);
+  // (the time of Codex's first blocking finding, after which a posted check of its fix counts on the draft too: lateShas)
+  more = { ...more, found: Math.min(...blocked.values()) };
   const chain = standsFrom(pull, flat(commits), sha, merges);
   const open = new Set([...blocked].filter(([at, when]) => !chain.has(at) || !settled(flat(comments), pull, bound, more, chain, when)).map(([at]) => at));
   const held = [...chain].find((at) => open.has(at));
@@ -135,8 +137,14 @@ function postedOf(list, pull, bound, more, clear = false, kind = POSTED) {
 }
 const postedShas = (list, pull, bound, more, clear = false, kind = POSTED) => new Set(postedOf(list, pull, bound, more, clear, kind).flatMap((comment) => named(comment.body)));
 // those of a posted code review that may stand in for Codex's: posted after the pull request was last marked ready
-// (more.ready, readyOf's in security-review.mjs), never on the draft (#2497)
-const lateShas = (list, pull, bound, more, clear = false) => new Set(postedOf(list, pull, bound, more, clear).filter(afterReady(more?.ready)).flatMap((comment) => named(comment.body)));
+// (more.ready, readyOf's in security-review.mjs), never on the draft (#2497); save a check of a fix, one declaring no
+// blocking finding posted after Codex's first blocking finding (more.found, judge's), which stands in for no review of
+// Codex's, counted wherever it was posted, as security-review.mjs's codexFound counts one
+const lateShas = (list, pull, bound, more, clear = false) => {
+  const late = afterReady(more?.ready), found = more?.found ?? Infinity;
+  const check = (comment) => blockingOf(comment.body) === 0 && (Date.parse(comment.created_at) || -Infinity) > found;
+  return new Set(postedOf(list, pull, bound, more, clear).filter((comment) => late(comment) || check(comment)).flatMap((comment) => named(comment.body)));
+};
 // whether a code review posted after `after` (the newest time Codex found something blocking in a commit: verdictOf's)
 // names a commit of `chain` (the head and those only updates from main lead from to it, standsFrom's) and declares no
 // blocking finding: its reviewer's answer to the finding, as a security review posted after Codex's newest security
