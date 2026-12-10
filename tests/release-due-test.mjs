@@ -38,6 +38,13 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   const tried = commit("scripts/x.mjs", "\n", "2026-11-13T10:00:00Z");
   commit("reports/release-trial.json", JSON.stringify(trialRecord(tried, "2026-11-13", [])), "2026-11-13T11:00:00Z");
   ok(readGit(git).trialed === tried, "a trial's record past the release that holds no cut is read as a trial that has run");
+  // (#2413: the commit tried holding workflows main's newest has not, GitHub lets the cut tag none on it)
+  commit(".github/workflows/tests.yml", "on: push\n", "2026-11-13T11:10:00Z");
+  const onHead = readGit(git);
+  commit("scripts/y.mjs", "\n", "2026-11-13T11:20:00Z");
+  const renewed = readGit(git);
+  ok(onHead.trialed === tried && onHead.renew === null && renewed.trialed === null && renewed.renew?.tried === tried && renewed.renew.files.join() === "scripts/y.mjs",
+    "where the core's own workflows alone changed since the commit tried, the trial has run, its cut standing on main's newest; where what ships changed too, a renewed trial is due", JSON.stringify({ onHead, renewed }));
   commit("reports/release-trial.json", JSON.stringify(trialRecord(tried, "2026-11-13", [[{ "a.yml/x": "passed" }, { "a.yml/x": "failed" }]], [{ pure: true, from: "release-2" }], [{ none: "another-owner" }])), "2026-11-13T11:30:00Z");
   ok(readGit(git).trialed === null, "a trial's record that stops the cut is no trial that has run: one is to be run again");
   commit("reports/release-trial.json", JSON.stringify({ commit: tried }), "2026-11-13T11:45:00Z");
@@ -67,6 +74,9 @@ ok(LINES === 10 && DAYS === 7, "the marks are ten lines and seven days, as the s
 ok(!at(2, LINES - 1).due && at(2, LINES).due && /^Due \(10 or more lines merged\): 10 lines of QUEUE\.md merged since release-2/.test(at(2, LINES).said), "ten lines merged make a trial due, nine within the week do not", at(2, LINES).said);
 ok(at(DAYS, 1).due && !at(DAYS - 1, 1).due && !at(30, 0).due, "a week with one line merged makes it due; six days, or a month with none, do not", at(30, 0).said);
 ok(!at(30, 12, "b".repeat(40)).due && /its trial has run/.test(at(30, 12, "b".repeat(40)).said), "no second trial is due while a trial's record past the release stands");
+const renewal = dueness({ release, lines, trialed: null, renew: { tried: "b".repeat(40), files: Array.from({ length: 12 }, (_, i) => `scripts/s${i}.mjs`) } }, new Set(), "2026-11-11T00:00:00Z");
+ok(renewal.due && /^Due \(a renewed trial, on main's newest commit\): the trial's record names bbbbbbb, whose workflows are not main's[\s\S]*scripts\/s9\.mjs and 2 more\)/.test(renewal.said) && !/s10/.test(renewal.said),
+  "a renewed trial is due whatever the count where GitHub lets the cut tag none on the commit tried and what ships changed since (#2413)", renewal.said);
 ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12-30T00:00:00Z").due, "an issue closed that no line of the queue named is no line merged");
 
 // ---- the closed issues, read from a stand-in for GitHub ----

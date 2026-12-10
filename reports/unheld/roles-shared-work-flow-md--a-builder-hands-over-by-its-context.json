@@ -1,6 +1,0 @@
-{
-  "rule": "roles/shared/work-flow.md: A builder hands over by its context",
-  "mark": "check",
-  "why": "a hook in the builder's own session (#1115) reads its context as `scripts/session-cost.mjs --context` does, and the host reads whether its pull request's head passed a gate; the hook would run with power, for Claude alone, and call the host on each push, so its upkeep pays only once a builder is seen going past its mark",
-  "form": "\"a builder's push, past the mark `session-cost.mjs --context` prints, is refused once the pull request's head has passed a gate (its checks green, or a review posted on it) and its description holds no hand-off note\", read exactly by a hook before the push from the session's record and the host; it changes what the rule asks (it holds every builder, where today one no orchestrator started goes on, since no hook reads who started a session), so it goes to the owner (#1118, point 2); whether the session stopped mid-step stays a reading, and a session of another tool runs no hook"
-}

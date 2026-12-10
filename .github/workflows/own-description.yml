@@ -14,7 +14,8 @@
 # written first as its proof, has the test files it adds or changes run on its base, where at least one must fail (the
 # job bugs; scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made to happen before it is mended"; #1807;
 # tasks/done-when.md; #1109), here so that a "Fixes #n" put in by an edit is read too, and the check fails unless that
-# job passed (skipped on a draft). This repository only;
+# job passed (skipped on a draft). One into main fails where the hidden place holds anything, a draft too, since a
+# change of base reruns this check (scripts/hidden.mjs; #692, point 13's plan, step 4). This repository only;
 # no project calls it. Reads only, with no secret: the description reaches the script through env and is never
 # written into a run line (floor rule 2).
 name: own-description
@@ -32,7 +33,9 @@ concurrency:
 
 jobs:
   # (a pull request that closes an issue labelled bug, or a feature's whose "Done when" names a test written first: the
-  # test files it adds or changes run on its base, where at least one must fail (scripts/bug-fails-first.mjs;
+  # test files it adds or changes run on its base, where at least one must fail, save a bug's where it changes nothing
+  # but test files, and the baseline entries their `not run:` lines need (#2403), and its description holds the line
+  # "No test:" (#2205) (scripts/bug-fails-first.mjs;
   # tasks/bugs.md, "A bug is made to happen before it is mended"; #1807; tasks/done-when.md; #1109).
   # In two steps: the first runs the pull request's own scripts, as every job on a pull request here does, with the
   # run's token, read only, to read the issues the description closes, and runs none of its tests; the second runs them,
@@ -85,6 +88,12 @@ jobs:
           package-manager-cache: false # (no cache restored over the checkout before the check: the proof of path-only.mjs runs main's code)
       - name: The core's packages, installed from its lock file for the core's description check (#654)
         run: node scripts/printer.mjs node scripts/install.mjs
+      # (here, since this required check runs again when a pull request's base changes, an edit, so one opened into a
+      # trial's branch and turned to main is checked; on a pull request into main alone, keyed on its base: a trial's
+      # branches hold rules there by design; #692, point 13's plan, step 4)
+      - name: The hidden place stands empty on a pull request into main
+        if: ${{ github.base_ref == 'main' }}
+        run: node scripts/printer.mjs node scripts/hidden.mjs --empty
       - name: The description has its parts, and where the rules change, what holds the change and what it asks
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

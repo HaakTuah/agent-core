@@ -4,7 +4,7 @@
   "tests": ["tests/*-test.mjs"],
   "processes": ["scripts/check-runs.mjs"],
   "select": {
-    "whole": ["tests/init-test.mjs", "tests/init-dotnet-test.mjs", "tests/upgrade-test.mjs", "tests/staged-first-test.mjs", "tests/staged-second-test.mjs", "tests/staged-third-test.mjs", "tests/core-yml-test.mjs", "tests/pure-sync-test.mjs", "tests/copy-tree-test.mjs", "tests/copy-left-out-test.mjs", "tests/parse-errors-test.mjs"],
+    "whole": ["tests/init-test.mjs", "tests/init-dotnet-test.mjs", "tests/upgrade-test.mjs", "tests/staged-first-test.mjs", "tests/staged-second-test.mjs", "tests/staged-third-test.mjs", "tests/staged-steps-test.mjs", "tests/core-yml-test.mjs", "tests/pure-sync-test.mjs", "tests/pure-sync-later-test.mjs", "tests/copy-tree-test.mjs", "tests/copy-left-out-test.mjs", "tests/parse-errors-test.mjs"],
     "none": ["QUEUE.md", "archive/", ":(glob)reports/*.md", ":(exclude)reports/*-the-floor-s-start-file-measured.md", ":(exclude)reports/*-the-review-guidelines-measured.md"]
   },
   "wait": 1200,
@@ -38,7 +38,7 @@
     "upgrade": { "linux": 240, "win32": 700 },
     "upgrade-older-npm": { "win32": 1500 },
     "upgrade-older-dotnet": { "win32": 1400 },
-    "upgrade-older-pre": { "win32": 2100 },
+    "upgrade-older-pre": { "win32": 3300 },
     "upgrade-newer-npm": { "win32": 1500 },
     "upgrade-newer-dotnet": { "win32": 1400 },
     "staged": { "linux": 240, "win32": 900 }

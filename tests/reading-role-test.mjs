@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { importedBy, FLOOR, FLOOR_WHEN, calledByPaths, coreAt, kindsOf, leftOut, library, ownOf, ownPaths, reading, taken, asked } from "../scripts/reading.mjs";
+import { importedBy, FLOOR, FLOOR_WHEN, HERE, THERE, calledByPaths, coreAt, kindsOf, leftOut, library, ownOf, ownPaths, reading, taken, asked, whenOf } from "../scripts/reading.mjs";
 import { eq, file, lib, own, run } from "../scripts/reading-scratch.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
 
@@ -56,8 +56,19 @@ ok(eq(calledByPaths(lib, ["src/screens/home.js"], own).map(c => c.file), ["tasks
 const listOf = "Floor: whole. Modules: `screens.md`, `updates`.\nNot taken: `games.md` (no game here), `tasks/screens.md` (named above all the same).\n";
 ok(eq([...leftOut(listOf)], ["games.md"]) && eq([...leftOut("Floor: whole. Modules: all.\nNot taken: `games.md` (x).")], []) && eq([...leftOut("Modules: all (see `screens.md`).\nNot taken: `games.md` (x).")], []) && eq([...leftOut("Modules: `updates.md`.\nNot taken: `tasks/screens.md` (see `games.md` instead), `tools/kiro.md`.")], ["screens.md", "kiro.md"]) && eq([...leftOut("Modules: some of them.\nNot taken: `games.md`.")], []) && eq([...leftOut(null)], []),
   "a module is left out where the manifest's list does not name it and its \"Not taken:\" does; with \"all\", or a line that cannot be read, none is");
+// a bare list is read as the sync's steps read it, by the core's module names (#2264)
+const bareList = "Floor: whole. Modules: how-to-work, inbox, claude.\nNot taken: `game-design.md` (no game).\n";
+ok(eq([...leftOut(bareList)], ["game-design.md"]) && eq([...leftOut(bareList.replace("how-to-work, inbox, claude", "`how-to-work`, `inbox`, `claude`"))], ["game-design.md"])
+  && eq([...leftOut(bareList.replace("claude.", "claude, game-design."))], []) && eq([...leftOut(bareList.replace("how-to-work, inbox, claude", "some of the modules"))], []),
+  "a bare list leaves out what \"Not taken:\" names, as one in backticks does; a list naming the module takes it, and words that are no list leave none out");
 ok(eq(files(reading(taken(lib, leftOut(listOf)), { role: "builder", kinds: ["polish"] })), ["tasks/screens.md"]) && eq(calledByPaths(taken(lib, leftOut(listOf)), ["a/site.css"], own).map(c => c.file), ["tasks/screens.md"]) && eq(reading(taken(lib, leftOut(listOf)), { role: "builder" }).start, reading(lib, { role: "builder" }).start),
   "so a kind or a path calls only the modules the project takes, and the start is the same");
+// (a project's own place, THERE, read in a project alone as HERE is in the core alone; a file there goes with the module
+// whose name it shares; #692, point 2)
+const placed = { roles: lib.roles, modules: { ...lib.modules, [`${THERE}/updates.md`]: whenOf("# U\n\nRead when a project takes an update: the kind `update`.\n"), [`${HERE}/updates.md`]: whenOf("# U\n\nRead in the core by a builder of an update: the kind `update`.\n") } };
+const updates = (out, prefix) => files(reading(taken(placed, out, prefix), { role: "builder", kinds: ["update"] })).filter(f => f.endsWith("/updates.md") && !f.startsWith("tasks/"));
+ok(eq(updates(new Set(), ""), [`${HERE}/updates.md`]) && eq(updates(new Set(), "core/"), [`${THERE}/updates.md`]) && eq(updates(new Set(["updates.md"]), "core/"), []),
+  "a project's own place is read in a project and not in the core, the core's own folder the other way round, and a project that leaves a module out leaves out its file there too");
 
 ok(eq([...kindsOf(lib).keys()].filter(k => !Object.values(FLOOR_WHEN).some(f => f.kinds.includes(k))), ["polish", "review", "screen", "update", "workflow"]) && eq(kindsOf(lib).get("update"), ["tasks/updates.md", "floor/topics/workflows.md"]), "the kinds are those the modules name, each with its files");
 
@@ -86,6 +97,11 @@ r = run(root, "builder", "--kind", "audit", "--kind", "bug", "--path", "reports/
 ok(r.status === 0 && /  core-changes\/holders\.md +the kind audit\n/.test(r.out) && /  core-changes\/releases\.md +the kind audit\n/.test(r.out) && /  core-changes\/parts\.md +the kind bug\n/.test(r.out)
   && ["release-trial.json", "pruning.json", "unheld/rule.json"].every(f => run(root, "builder", "--path", `reports/${f}`).out.includes(`  core-changes/${f === "release-trial.json" ? "releases" : "holders"}.md`)),
   "in the core, the state report and the review of the core, a bug, the trial's record and the pruning's are each called to the files of core-changes/ whose rules bind them (#1202)", r.out);
+const procedure = [["--kind", "rule"], ["--kind", "security-review"], ...["SECURITY.md", "floor/security.md", "roles/shared/review-guidelines.md", ".claude/settings.json", "setup/template/claude-settings.json.tmpl"].map(p => ["--path", p])];
+const unreached = procedure.filter(a => !/  floor\/topics\/protected-files\.md +the (kind|path) /.test(run(root, "builder", ...a).out));
+ok(unreached.length === 0, "floor rule 3's owner's yes and its line on .claude/settings.json, moved to floor/topics/protected-files.md (#2265, point 1; #1796), are called for in each of their cases: a change to the floor, the review guidelines or .claude/settings.json (a project's, or the kit's template of it), and a security review", unreached.map(a => a.join(" ")).join("; "));
+const spared = [["--kind", "review"], ["--kind", "security-review"]].filter(a => !/  floor\/topics\/reviews\.md +the kind /.test(run(root, "builder", ...a).out));
+ok(spared.length === 0, "floor rule 8's PRs that a check spares a review, moved to floor/topics/reviews.md (#2265, point 1), are called for by a review and a security review", spared.map(a => a.join(" ")).join("; "));
 ok(run(root, "--kinds").status === 0 && /^screen +tasks\/game-design\.md, tasks\/screens\.md$/m.test(run(root, "--kinds").out) && /^workflow +tasks\/tests\.md, floor\/topics\/workflows\.md$/m.test(run(root, "--kinds").out), "--kinds lists each kind with its files");
 
 const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `import ${JSON.stringify(new URL("../scripts/reading.mjs", import.meta.url).href)}; console.log("imported")`, "builder"], { cwd: root, encoding: "utf8" });

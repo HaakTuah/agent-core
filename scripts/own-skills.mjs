@@ -17,7 +17,8 @@ import { asText } from "./guards.mjs";
 import { FORMS, rendered } from "./kit-skills.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
-import { ownText, readOwn } from "./own-read.mjs";
+import { readWithHidden } from "./hidden.mjs";
+import { ownText } from "./own-read.mjs";
 import { readSection } from "./own-modules.mjs";
 
 const written = (to, what) => own`${to} ${what}. Mend: run \`node scripts/own-skills.mjs --write\` and commit what it writes`;
@@ -25,7 +26,8 @@ const written = (to, what) => own`${to} ${what}. Mend: run \`node scripts/own-sk
 // What the core's skills should be and are, read where `root` stands: { want (path → text), stand (path → text or
 // null where it cannot be read as a plain file) }.
 export function read(root) {
-  const out = new Set([...readSection(readOwn(path.join(root, "AGENTS.md"), { root })).notTaken.keys()].map(f => path.posix.basename(f)));
+  // (AGENTS.md with what a trial's setup moved of it to the hidden place: hidden.mjs)
+  const out = new Set([...readSection(readWithHidden(root, "AGENTS.md")).notTaken.keys()].map(f => path.posix.basename(f)));
   const want = rendered(root, "", out), stand = new Map();
   for (const { folder } of FORMS) {
     let names = [];

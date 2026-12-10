@@ -23,7 +23,7 @@
 // a review posted before that counts no longer while it runs; where Codex does not start it on a push, the later commit
 // needs a posted review naming the head, as above. Where Codex's summary says a finding of its security review is open,
 // the check waits until such a comment is posted after Codex's newest security finding, and after Codex's summary last
-// changed, naming the head: the fallback reviewer's check of the fix (Codex's own mark of an open finding does not
+// changed, naming the head: the revision's reviewer's check of the fix (Codex's own mark of an open finding does not
 // clear by itself once the finding is fixed). A finding given in a review's own body alone, which the workflow does not
 // fetch, is not to be found among the comments, so the summary's last change is the latest any can have come; where
 // none is found at all, the status says so. A pull request from before the check whose review came before that change
@@ -119,9 +119,16 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   let verdict = judgeWith({ sha, list, posted, forHead, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read) });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   verdict = floorTwo(verdict, { sha, pull, files, posted, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
-  if (edited && all.length === 0 && !verdict.done) verdict = { ...verdict, why: EDITED };
+  if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
+}
+// whether a waiting status names an edited review (#2291): where none counts, or where one edited names a commit that
+// stands for the head (`chain`, or any where it is not known) and none that counts does, so that a second round's edited
+// review is not given the head's mend
+function editedForHead(all, theirs, chain) {
+  const forThis = (comment) => named(comment.body).some((at) => chain === undefined || chain.has(at));
+  return all.length === 0 || (!all.some(forThis) && theirs.some((comment) => !all.includes(comment) && forThis(comment)));
 }
 // a status that would pass waits where a posted security review that would count declares blocking findings, declares
 // no one count, or was edited since it was posted, and no later one of the commit it names or a later one declares none

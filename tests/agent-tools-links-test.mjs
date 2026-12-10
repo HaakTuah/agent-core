@@ -39,6 +39,12 @@ if (LINKS) {
     [".claude/commands/c.md", "../../shared/notes/SKILL.md", "a command's file that is a link"],
     [".kiro/hooks/lint.json", "../../shared/settings.json", "a Kiro hook file that is a link"],
     [".codex", "shared", "Codex's folder as a link"],
+    [".github/hooks/x.json", "../../shared/settings.json", "a Copilot hook file that is a link"],
+    [".github/hooks", "../shared", "Copilot's folder of hook files as a link"],
+    [".github/mcp.json", "../shared/settings.json", "Copilot's tool servers' file that is a link"],
+    [".github/copilot/settings.json", "../../shared/settings.json", "Copilot's settings that are a link"],
+    [".agents/hooks.json", "../shared/settings.json", "Antigravity's hooks file that is a link"],
+    [".agent/hooks.json", "../shared/settings.json", "Antigravity's hooks file in its older folder that is a link"],
   ]) fails(run(pr(project({ ...shared, ...listing({ kind: "skill", name: "notes", publisher: "this project" }) }), { [at]: link(to) })), `${what} fails, whatever it leads to`, `"${at}" ${LINKED}`);
   // (a file the base held, made a link to a place of the same text, is a link added)
   fails(run(pr(project({ ".mcp.json": withPlugins({}) }), { ".mcp.json": link(path.join(away, "settings.json")) })), "a link where the base held a file of the same text fails", `".mcp.json" ${LINKED}`);

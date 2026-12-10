@@ -184,7 +184,7 @@ function codeLines(toks) {
   }
   return lines;
 }
-const markOf = code => skipOf(code)?.replace(/\s+/gu, " ").trim().replace(/\s*\($/u, "") || null;
+const markOf = code => skipOf(code)?.replace(/\s+/gu, " ").trim().replace(/(?<!\s)\s*\($/u, "") || null;
 function mayNotRun(ctx, file, r) {
   if (!ctx.tests.has(file)) return;
   const raw = String(ctx.texts[file] ?? "").split(/\r\n|\r|\n/u), code = r.toks.length ? codeLines(r.toks) : null;

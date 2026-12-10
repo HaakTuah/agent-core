@@ -70,7 +70,7 @@ ok(problems(readMap(fs.readFileSync(path.join(root, MAP), "utf8")), fs.readdirSy
 // ---- what holds it: a test added runs, in its part, with no change under .github/ ----
 const made = scratchDir("tests-run-");
 try {
-  for (const f of ["scripts/tests-run.mjs", "scripts/not-run.mjs", "scripts/tests-named.mjs", "scripts/tests-parts.mjs", "scripts/guards.mjs", "scripts/own-mend.mjs", "scripts/mend.mjs", "scripts/own-read.mjs", "scripts/revision.mjs", "scripts/git-entry.mjs", "scripts/started.mjs", WORKFLOW, MAP]) {
+  for (const f of ["scripts/tests-run.mjs", "scripts/not-run.mjs", "scripts/tests-named.mjs", "scripts/tests-parts.mjs", "scripts/guards.mjs", "scripts/own-mend.mjs", "scripts/mend.mjs", "scripts/own-read.mjs", "scripts/revision.mjs", "scripts/tool-hooks.mjs", "scripts/git-entry.mjs", "scripts/started.mjs", WORKFLOW, MAP]) {
     fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true });
     fs.copyFileSync(path.join(root, f), path.join(made, f));
   }

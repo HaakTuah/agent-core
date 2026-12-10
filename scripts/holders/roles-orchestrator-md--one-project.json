@@ -1,5 +1,5 @@
 {
   "rule": "roles/orchestrator.md: One project",
-  "behind": ["#492"],
+  "behind": ["#492", "#2356"],
   "number": "correction: does not work; outcome: robust"
 }

@@ -18,7 +18,7 @@ const here = fileURLToPath(new URL("../scripts/", import.meta.url));
 // record of the install and the package itself, from the core's own install, which its tests' job runs)
 const carry = core => {
   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
-  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
+  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs", "hidden.mjs", "reading.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
   for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", f), path.join(core, ".packages", f), { recursive: true });
 };
 const FILES = {
@@ -259,6 +259,19 @@ try {
   ok(capital.status === 1 && /floor rule 16/i.test(capital.out) && /core archive 998/i.test(capital.out), "a citation opening a sentence, \"Floor rule\" or \"Core archive\", is read too", capital.out);
   const backwards = core("tasks/a.md", "# A module\n\nAs core archive 1 to 0 says.\n");
   ok(backwards.status === 1 && /core archive 1 to 0/.test(backwards.out), "a range written backwards leads nowhere, and is named", backwards.out);
+  put("tasks/a.md", "# A module\n\nNothing cited.\n");
+  // (a file of the core's is read with its part in the hidden place, hidden.mjs: a lead-in moved there is still found)
+  put("tasks/b.md", "# B\n\nNothing here.\n");
+  const lost = core("tasks/a.md", "# A module\n\nAs \"Kept apart\" in `tasks/b.md` says, point 2.\n");
+  const hidden = core("hidden/tasks/b.md", "**Kept apart.** Words.\n\n1. One.\n2. Two.\n");
+  ok(lost.status === 1 && /"kept apart" is no heading/i.test(lost.out) && hidden.status === 0, "a lead-in and its point that stand only in the hidden place's part of a file are found there", `${lost.out}\n${hidden.out}`);
+  // (and a file a setup moved there whole: a pointer to it leads somewhere, and its own pointers are read)
+  fs.rmSync(path.join(coreDir, "tasks/b.md"));
+  const whole = core("hidden/tasks/b.md", "# B\n\n**Kept apart.** Words.\n\n1. One.\n2. Two.\n");
+  const its = core("hidden/tasks/b.md", "# B\n\n**Kept apart.** As `tasks/gone.md` says.\n\n1. One.\n2. Two.\n");
+  ok(whole.status === 0 && its.status === 1 && /tasks\/gone\.md/u.test(its.out), "a file standing in the hidden place alone is cited by its old path, and its own pointers are read", `${whole.out}\n${its.out}`);
+  put("tasks/b.md", "# B\n\nNothing here.\n");
+  fs.rmSync(path.join(coreDir, "hidden"), { recursive: true });
   put("tasks/a.md", "# A module\n\nNothing cited.\n");
   // (the core's own agent tools' files are read too, and there a broken pointer fails)
   const steering = core(".agents/rules/core.md", "# The core, for a tool\n\nAs \"Running it\" in `tasks/a.md` says.\n");

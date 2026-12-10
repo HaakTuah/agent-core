@@ -23,13 +23,13 @@ const NAME_OR_WORD = new Set(["of", "await", "yield"]);
 const BEFORE_WORD = /[;{}()[\],=:?!&|+\-*%<>~^]/u;
 const NAME_CHAR = /[\p{ID_Continue}$]/u, LINE_END = /[\n\r\u2028\u2029]/u;
 // The place of the last character before text[i] that is not a space.
-const lastCode = (text, i) => i - 1 - /\s*$/u.exec(text.slice(Math.max(0, i - 200), i))[0].length;
+const lastCode = (text, i) => { const s = text.slice(Math.max(0, i - 200), i); return i - 1 - (s.length - s.trimEnd().length); };
 // Whether a "/" after the code that ends at text[last] divides, where text[prev] is the code before the name that ends
 // there (comments read past): after a name, a number, a "]" or a string, but one of the words above where code of the
 // kinds above, or nothing, stands before it; or null where it cannot be told: after ")", "}", "/", ".", "++" or "--",
 // after a word that may also be a name, or after such a word with anything else before it.
 function divides(text, last, prev) {
-  const before = text.slice(Math.max(0, last - 19), last + 1), word = /[\p{ID_Continue}$]*$/u.exec(before)[0];
+  const before = text.slice(Math.max(0, last - 19), last + 1), word = /(?<![\p{ID_Continue}$])[\p{ID_Continue}$]*$/u.exec(before)[0];
   if (/(?:[)}/.]|\+\+|--)$/u.test(before) || NAME_OR_WORD.has(word)) return null;
   if (!BEFORE_REGEX.has(word)) return /[\p{ID_Continue}$\]'"\x60]$/u.test(before);
   return prev < 0 || BEFORE_WORD.test(text[prev] ?? "") ? false : null;
@@ -133,7 +133,16 @@ export function wrappers(text) {
   }
   return out;
 }
-const exportsName = (text, name) => [...text.matchAll(/(?<![\w$.])export\s*\{([^}]*)\}/gu)].some((e) => e[1].split(",").some((n) => n.trim() === name));
+const exportsName = (text, name) => {
+  const head = /(?<![\w$.])export\s*\{/gu;
+  while (head.exec(text)) {
+    const close = text.indexOf("}", head.lastIndex);
+    if (close < 0) return false;
+    if (text.slice(head.lastIndex, close).split(",").some((n) => n.trim() === name)) return true;
+    head.lastIndex = close + 1;
+  }
+  return false;
+};
 
 // The functions `text` takes from a file of the project's (`import { a, b as c } from "./x.mjs"` in its opening) that
 // hand a parameter on to git there, each by the name it is called by here; `read` gives the text of the file `f`
@@ -145,7 +154,7 @@ function imported(text, f, read) {
     if (!there) continue;
     const theirs = wrappers(there);
     for (const entry of m[1].split(",")) {
-      const [was, as = was] = entry.trim().split(/\s+as\s+/u), w = theirs.get(was);
+      const [was, as = was] = entry.trim().split(/(?<!\s)\s+as\s+/u), w = theirs.get(was);
       if (w?.exported) out.set(as, w);
     }
   }

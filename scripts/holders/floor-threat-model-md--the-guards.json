@@ -1,0 +1,5 @@
+{
+  "rule": "floor/threat-model.md: The guards",
+  "holder": "describes",
+  "behind": ["#2251"]
+}

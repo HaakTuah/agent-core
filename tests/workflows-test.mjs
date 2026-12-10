@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { TEMPLATES } from "../scripts/kit-files.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
-import { holds } from "../scripts/workflow-run.mjs";
+import { evaluate, holds } from "../scripts/workflow-run.mjs";
 import { draftHoles, foreignBreaks, foreignBroken, keysTwice, lines, readable, reads, unlinked, unparsed, unreadied } from "../scripts/workflows.mjs";
 import { Unread } from "../scripts/workflow-calls.mjs";
 import { readyOnlyHolds } from "../scripts/step-checks-ready.mjs";
@@ -222,7 +222,7 @@ ok(noYaml.fails.length === 4 && /^FAIL a\.yml:4:\d+: the core's reader cannot re
 ok(unparsed([]).fails.length === 0 && own.every(f => unparsed([{ file: f, text: fs.readFileSync(`${core}.github/workflows/${f}`, "utf8") }]).fails.length === 0), "the core's own workflows each parse");
 
 // the workflow check's own files, which a scratch project's copy of the core holds
-const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "own-mend.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "own-read.mjs"];
+const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "own-mend.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "own-read.mjs"];
 // run on a scratch project: each failure says its mend
 const tmp = scratchDir("workflows-test-");
 try {
@@ -345,12 +345,14 @@ try {
 // the pull request, cancelled once a newer run starts for it; a run on main, a schedule or a start by hand is a group of
 // its own (its run id), and never cancelled. Left out, each for its reason: the security-review check, whose runs go
 // one at a time in order so the last has read the newest comments, and the queue-only proof that feeds it, which keeps
-// no group, so that no comment's run cancels one waiting to record a review (read below), the release, the preview's queue and the deletion of
+// no group, so that no comment's run cancels one waiting to record a review (read below), the personal-terms check,
+// whose run for a pull request's new head here is never cancelled, since a push's run may leave that head to it to
+// read, while a project's call groups as #388's, and whose groups its own test reads, the release, the preview's queue and the deletion of
 // merged branches, which no pull request starts and which never cancel, the scheduled ones, and the core's tests, read
 // below for their own groups (#733).
 const KEY = "${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}";
 const CANCEL = "${{ github.event_name == 'pull_request' }}";
-const APART = new Set(["security-review.yml", "queue-only.yml", "own-security-review.yml", "release.yml", "preview.yml", "delete-merged-branches.yml", "look.yml", "own-look.yml", "core-moved.yml", "versions.yml", "tests.yml"]);
+const APART = new Set(["security-review.yml", "queue-only.yml", "personal-terms.yml", "own-security-review.yml", "release.yml", "preview.yml", "delete-merged-branches.yml", "look.yml", "own-look.yml", "core-moved.yml", "versions.yml", "tests.yml"]);
 const wfDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows");
 const loose = [];
 // (a workflow in a form the test's reader does not know, a flow mapping say, is read for its group at the top, by its
@@ -551,7 +553,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   // (each listed by the script it runs, the printer in front of it read past: scripts/printer.mjs)
   const online = shells.map(s => String(s.run).replace(/\s+#.*$/u, "").trim().replace(/^node scripts\/printer\.mjs /u, ""));
   ok(tests.jobs.suites.defaults?.run?.shell === "${{ matrix.os == 'ubuntu-latest' && matrix.parts != 'network' && format('bash {0}/scripts/offline.sh {{0}}', github.workspace) || 'bash' }}"
-    && shells.every(s => s.shell === "bash") && online.length === Object.keys(ONLINE).length && online.every(r => r in ONLINE),
+    && shells.every(s => s.shell === "bash") && Object.keys(ONLINE).every(r => online.includes(r)) && online.every(r => r in ONLINE),
     "on Linux, but in the part network, each step of the suites runs with the network cut off, and only those listed with why name their own shell to reach it (#770)",
     JSON.stringify({ shell: tests.jobs.suites.defaults?.run?.shell, unlisted: online.filter(r => !(r in ONLINE)), missing: Object.keys(ONLINE).filter(r => !online.includes(r)) }));
   // (each test file a pull request adds or changes is run on its base in a step of its own, on pull requests, offline as
@@ -562,6 +564,17 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   ok(firsts.length === 1 && /github\.event_name == 'pull_request'/u.test(String(firsts[0].if)) && /matrix\.parts == '[^']+'/u.test(String(firsts[0].if)) && firsts[0].env?.SELECT_BASE === "HEAD^1" && firsts[0]["timeout-minutes"] > 5 && firsts[0]["timeout-minutes"] < 15
     && !("shell" in firsts[0]) && startAt > tests.jobs.suites.steps.indexOf(firsts[0]),
     "the core runs each test file a pull request adds or changes on its base, in a step of its own on pull requests, in one job, with the network cut off, a limit of its own past the runs' budget and short of the job's, before the suites' time mark (#1109)", JSON.stringify(firsts));
+  // (the job that runs that step on a pull request has the step's own limit added to the limit it has on a push, where
+  // the step does not run, so the step never takes the suites' time: a change that makes the whole part run, with tests
+  // slow on the base, ran past 15 minutes with the step's 5 in it; #2219)
+  const bare = e => String(e).replace(/^\$\{\{|\}\}$/gu, "");
+  const jobs = event => evaluate(bare(tests.jobs.suites.strategy.matrix.include), { github: { event_name: event }, inputs: { only: "" }, needs: { pick: { outputs: { suites: "[]" } } } });
+  const cap = (matrix, event) => evaluate(bare(tests.jobs.suites["timeout-minutes"]), { matrix, github: { event_name: event } });
+  const runsFirst = jobs("pull_request").filter(matrix => firsts.length === 1 && holds(bare(firsts[0].if), { matrix, github: { event_name: "pull_request" }, runner: { os: matrix.os === "windows-latest" ? "Windows" : "Linux" } }));
+  ok(runsFirst.length === 1 && jobs("push").some(m => JSON.stringify(m) === JSON.stringify(runsFirst[0]))
+    && runsFirst.every(m => cap(m, "pull_request") >= cap(m, "push") + firsts[0]["timeout-minutes"]),
+    "the job that runs the base's step on a pull request has that step's limit added to the limit it has on a push, so the step never takes the suites' time (#2219)",
+    JSON.stringify(runsFirst.map(m => ({ ...m, pr: cap(m, "pull_request"), push: cap(m, "push"), step: firsts[0]["timeout-minutes"] }))));
   // (the archive the tests' set-up fetches for the personal-terms check's tests is the one that check pins: its version and
   // the SHA-256 of its Linux x64 archive, written in both, so a new pin there fails here until the script follows)
   const pinned = fs.readFileSync(path.join(wfDir, "personal-terms.yml"), "utf8").match(/version=(\S+) exe=[\s\S]*?Linux\/x86_64\) file=linux_x64\.tar\.gz archive=([0-9a-f]{64}) /u);
@@ -588,7 +601,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   const testsUpgrade = tests.jobs.upgrade.steps.find(s => /tests\/upgrade-test\.mjs/.test(s.run ?? ""));
   ok(release.on.schedule?.length === 1 && /^\d{1,2} \d{1,2} \* \* \*$/.test(release.on.schedule[0].cron) && "workflow_dispatch" in release.on
     && release.jobs.upgrade["runs-on"] === "windows-latest" && upgradeStep
-    && release.jobs.upgrade.if === "${{ github.event_name != 'schedule' || needs.main.outputs.public == 'true' }}"
+    && release.jobs.upgrade.if === "${{ needs.main.outputs.commits != '[]' }}"
     && [release.jobs.release.needs].flat().includes("upgrade") && !Object.keys(release.on).some(e => e.startsWith("pull_request"))
     && /^\$\{\{ runner\.os == 'Linux' && (matrix\.part != '[\w ]+' && )?\(env\.RUN == 'all' \|\| contains\(env\.RUN, ' tests\/upgrade-test\.mjs '\)\) \}\}$/.test(String(testsUpgrade?.if)),
     "the upgrade test runs on Windows in the release workflow alone, once a day where minutes are free and before each release, never in a pull request's run (tasks/tests.md, \"A test that guards only what a release brings runs where the release is made\")",
@@ -600,6 +613,23 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   ok(declared && parts.join() === JSON.parse(declared[1]).join() && parts.length === 5 && /--suite "upgrade-\$PART" -- node tests\/upgrade-test\.mjs --part "\$PART"$/.test(upgradeStep?.run ?? "")
     && parts.every(x => shape.suites[`upgrade-${x}`]?.win32 > 0 && shape.suites[`upgrade-${x}`].win32 + 5 * 60 <= release.jobs.upgrade["timeout-minutes"] * 60) && release.jobs.upgrade["timeout-minutes"] <= 60,
     "the upgrade test's Windows job in the release workflow is five parts, a release's project kind each and the copy older than the first, each its own suite with a mark in .github/shape.json, five minutes or more inside its job's time, which is an hour at most (#1718)", JSON.stringify({ parts, limit: release.jobs.upgrade["timeout-minutes"] }));
+  // (#2367: on Linux the part older, whole, ran to its job's limit of 30 minutes, its three projects some 7, 8 and 10
+  // minutes each, so a pull request's run, a push's and a start by hand's take it as its three kinds, a job each)
+  const linux = l => (l ?? []).filter(x => x.os === "ubuntu-latest" && x.part !== "staged").map(x => x.part).join();
+  const kinds = JSON.parse(declared?.[1] ?? "[]").filter(x => x.startsWith("older-"));
+  ok(upgrades && kinds.length === 3 && [upgrades[0], upgrades[2]].every(l => linux(l) === [...kinds, "newer"].join()),
+    "on Linux the upgrade test's part older runs as its three kinds, a job each, beside the part newer, since whole it ran to its job's limit (#2367)", JSON.stringify(upgrades?.map(linux)));
+  // (#2392: on Windows the steps case took 17 of the 24 minutes of the part that ran it with the first third, so it is a
+  // file of its own; each file the staged step runs is one Windows part's alone, and the Linux part staged runs them all)
+  const stagedStep = tests.jobs.upgrade.steps.find(s => /tests\/staged-/.test(s.run ?? ""));
+  const runs = new Map([...String(stagedStep?.run).matchAll(/\*" (\w+) "\*\) .*node (tests\/staged-[\w-]+-test\.mjs)/g)].map(m => [m[1], m[2]]));
+  const words = new Map([...String(stagedStep?.env?.STAGED).matchAll(/matrix\.part == '([\w-]+)' && '([\w ]+)'/g)].map(m => [m[1], m[2].split(" ")]));
+  const windows = (upgrades?.[1] ?? []).map(x => x.part), stagedHolds = (file, re) => re.test(fs.readFileSync(path.join(wfDir, "..", "..", file), "utf8"));
+  ok(runs.get("steps") === "tests/staged-steps-test.mjs" && stagedHolds(runs.get("steps"), /^check\("steps",/m) && ![...runs].some(([w, f]) => w !== "steps" && stagedHolds(f, /^check\("steps",/m))
+    && windows.length === runs.size && windows.every(p => words.get(p)?.length === 1 && runs.has(words.get(p)[0])) && new Set(windows.map(p => words.get(p)?.[0])).size === runs.size
+    && words.get("staged")?.join() === [...runs.keys()].join(),
+    "the staged cases' steps case runs in a file and a Windows job of its own, each staged file in one Windows part alone and all in the Linux part staged, since with the first third it ran its job past 70% of its limit (#2392)",
+    JSON.stringify({ runs: [...runs], words: [...words], windows }));
 }
 
 // (#802: the copy's check removes the folders it fetched into, so no fetch there may leave git's own upkeep running

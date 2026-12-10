@@ -3,10 +3,10 @@
 // "Trips when:" names. git and Node's own modules.
 //
 //   node tests/choices-test.mjs
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIT, parse, where } from "../scripts/choices-records.mjs";
+import { rulesOf } from "../scripts/dose.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -18,7 +18,7 @@ ok(where("| *choice records* | `docs/design.md` |") === "docs/design.md", "a man
 ok(where("the *choice records*: `CHOICES.md`; the *report*: the PR's description") === "CHOICES.md", "the core's AGENTS.md names them in its slots");
 ok(where("| *choice records* | `../elsewhere.md` |") === null && where("| *choice records* | `/etc/x` |") === null && where("| *choice records* | `a/../../b` |") === null,
   "a name that leads out of the project is no path the records are read from");
-ok(where(fs.readFileSync(path.join(here, "..", "AGENTS.md"), "utf8")) === "CHOICES.md", "the core names its own records");
+ok(where(rulesOf(null, path.join(here, "..")).rules) === "CHOICES.md", "the core names its own records");
 
 // ---- what a record holds ----
 const file = day => `# Choices that are hard to undo\n\nRead whole: ${day}\n\n## Choice: one language\n\n- Chosen for: x.\n- Reopens it: a test takes over a minute.\n\n## Choice: where data is kept\r\n\r\n- Chosen for: y.\r\n\r\n## Notes\n\nReopens it: not this record's.\n`;

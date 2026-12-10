@@ -1,11 +1,12 @@
 // How strong the tests are (tasks/code-shape.md, "How strong the tests are"; #253), for every project that takes the
 // core: whether the tests would fail if a fault were put into the code on purpose, measured on the lines a pull request
-// changes. The project's *mutation tool* (its manifest's row; the core's AGENTS.md names its own, Stryker run by
-// stryker.mjs beside this file) puts the faults in and writes what it found in the open form of a mutation report (the
-// mutation-testing-elements schema, as Stryker writes it); this script runs it, with no shell, as the row says,
+// changes. The project's *mutation tool* (its manifest's row: a tool of the project's own or of the core's list; the
+// core's AGENTS.md names its own, Stryker run by stryker.mjs beside this file) puts the faults in and writes what it
+// found in the report strength-report.mjs sets out for any tool; this script runs it, with no shell, as the row says,
 // `{lines}` given the lines to fault (<file>:<first>-<last>, joined by commas) and `{report}` the file to write, and
 // reads the report: a fault a test failed on (Killed, Timeout) was caught, one none did (Survived, NoCoverage)
-// survived, and one the tool did not run (Pending) is counted as not run.
+// survived, and one the tool did not run (Pending) is counted as not run. Where the row names no tool, or `none`, it
+// says that it reads no report and measures nothing (#2265, point 6).
 //
 // Reported first: the number is printed, and in the job's summary, and fails nothing while the project has no
 // baseline. Its baseline stands beside the shape check's (strength-baseline.json in the same folder), in its form:
@@ -20,8 +21,8 @@
 // the lines left alone unrun, it is run once more on those lines alone, with a budget of its own (#408). The whole run is
 // the audit's, outside the suite (tasks/cleaning.md): --whole runs the tool on every file of the code and writes the
 // baseline from it. A test file the pull request deletes is named, for its description to say why (the review reads
-// it, roles/shared/review-guidelines.md). A project whose row says `none` has the measure left out; one with no row is told
-// the step (setup/sync-notes.md). The code and the tests are the shape check's config's.
+// it, roles/shared/review-guidelines.md). Where the row says `none`, or there is no row, the check says plainly that it reads no
+// mutation tool's report and measures nothing, and why (no row: the step, setup/sync-notes.md). The code and the tests are the shape check's config's.
 //
 //   node core/scripts/strength.mjs           on a pull request, STRENGTH_BASE set to the branch it merges into
 //                                            (origin/main): the lines it changes; with no base, nothing to measure
@@ -40,12 +41,14 @@ import { asText, logged, loggedAlone, parseBounded, withoutMark } from "./guards
 import { ownParts } from "./own-mend.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { pathIn } from "./reading.mjs";
-import { notLinked, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
+import { notLinked, outsideCopy, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess, REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
+import { andHidden } from "./hidden.mjs";
+import { gitPath } from "./git-path.mjs";
 guardProcess();
 // (the baseline, read whole, as the copies check reads its own: a project's list of survivors can pass a mebibyte)
 const BASELINE = 64 * MIB;
@@ -61,7 +64,8 @@ export const unlinked = file => { try { return notLinked(file); } catch (e) { co
 // The project's rules: its manifest, else (the core) its AGENTS.md; and where the core's scripts lie from its root.
 export function rulesHere(root = ".") {
   for (const [file, home] of [["core-manifest.md", null], ["AGENTS.md", ""]]) {
-    const text = ownText(path.join(root, file), { root });
+    // (the core's AGENTS.md with its part in the hidden place, hidden.mjs)
+    const own = ownText(path.join(root, file), { root }), text = file === "AGENTS.md" ? andHidden(root, file, own) : own;
     if (text !== null) return { text, home: home ?? pathIn(text) };
   }
   return { text: "", home: "core/" };
@@ -78,16 +82,24 @@ export function toolOf(rules) {
 // Where the baseline stands: beside the shape check's.
 export const baselineOf = config => path.posix.join(path.posix.dirname(config.baseline), "strength-baseline.json");
 
+// A file's name from the diff's "+++ " header (the text after it): its quotes and escapes undone (git-path.mjs), the
+// "b/" before the name gone.
+export const headerName = text => gitPath(text).slice(2);
+
 // The lines a pull request changes, of the files of code: a Map of file to a Set of line numbers, read from git's diff
 // of the base (where they part, if git can tell; else the base itself) against the working folder.
 export function changedLines(base, code) {
   const from = tolerant(() => git(["merge-base", base, "HEAD"]).trim()) || base;
   const out = new Map();
   if (!code.length) return out;
-  let file = null;
+  let file = null, head = false;
   for (const line of git(["diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", from, "--", ...code]).split("\n")) {
-    if (line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : line.slice(6).replace(/\t$/u, ""); // (git ends a name that holds a space with a tab)
+    // (a header is read only between a file's "diff" line and its first hunk: a line added that starts with "++ " shows
+    // as "+++ ", and is a line of text; #2305)
+    if (line.startsWith("diff --git ")) { head = true; file = null; }
+    else if (head && line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : headerName(line.slice(4));
     const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u.exec(line);
+    if (hunk) head = false;
     if (!file || !hunk) continue;
     const first = Number(hunk[1]), count = hunk[2] === undefined ? 1 : Number(hunk[2]);
     if (!out.has(file)) out.set(file, new Set());
@@ -128,19 +140,19 @@ export function runTool(command, lines, cwd = ".") {
     // (the tool runs the project's tests, code the core did not write, so it is given no mark: own-mend.mjs)
     const r = spawnSync(args[0], args.slice(1), { cwd, encoding: "utf8", env: withoutMark(), stdio: ["ignore", "inherit", "inherit"], shell: false });
     if (r.error || r.status !== 0) refuse(`the mutation tool (${command.join(" ")}) ${r.error ? `could not start (${r.error.code ?? "no code given"})` : `ended with ${r.status ?? r.signal}`}`, `run the row's command by hand, mend what it says, and see that it writes its report to {report}`);
-    if (!fs.existsSync(report)) refuse(`the mutation tool (${command.join(" ")}) wrote no report`, "put {report} in the row's command where the tool takes the path of its report in the mutation-testing-elements schema");
+    if (!fs.existsSync(report)) refuse(`the mutation tool (${command.join(" ")}) wrote no report`, "put {report} in the row's command where the tool takes the path of its report, in the form the core's scripts/strength-report.mjs sets out at its top");
     return readOwn(report, { root: dir, bound: 64 * MIB }); // (a whole run's report of every fault can pass a mebibyte)
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 
-// The test files the pull request deletes.
-const deletedTests = (base, tests) => (tests.length ? git(["diff", "--name-only", "--diff-filter=D", "--no-renames", tolerant(() => git(["merge-base", base, "HEAD"]).trim()) || base, "--", ...tests]).split("\n").filter(Boolean) : []);
+// The test files the pull request deletes, none of the copy's (outsideCopy).
+const deletedTests = (base, tests) => (tests.length ? outsideCopy(git(["diff", "--name-only", "--diff-filter=D", "--no-renames", tolerant(() => git(["merge-base", base, "HEAD"]).trim()) || base, "--", ...tests]).split("\n").filter(Boolean)) : []);
 
 const summary = lines => { if (process.env.GITHUB_STEP_SUMMARY) tolerant(() => fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.map(l => `- ${l}`).join("\n")}\n`)); };
 
-// The files git lists under pathspecs in the working folder at `root`, none a link.
-const listed = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], root).split("\0").filter(f => f && !tolerant(() => fs.lstatSync(path.join(root ?? ".", f)).isSymbolicLink())) : []);
+// The files git lists under pathspecs in the working folder at `root`, none a link nor the copy's (outsideCopy).
+const listed = (specs, root) => (specs.length ? outsideCopy(git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], root).split("\0").filter(f => f && !tolerant(() => fs.lstatSync(path.join(root ?? ".", f)).isSymbolicLink())), root) : []);
 // The code the measure reads under a config: each file of its "code" in a language the core knows by its ending,
 // JavaScript's, TypeScript's or another's, that is no test (read-nothing.mjs names the check where it is none; #459).
 export function measuredCode(config, root) {
@@ -201,10 +213,11 @@ function measured(p, lines, baseline) {
   }
 }
 
-// Whether the pull request changes a file the code's or the tests' pathspecs read, but the baselines and Markdown.
+// Whether the pull request changes a file the code's or the tests' pathspecs read, but the baselines, Markdown and the
+// copy's files (outsideCopy).
 function touches(p, base) {
   const from = tolerant(() => git(["merge-base", base, "HEAD"]).trim()) || base, record = new Set([p.at, p.config.baseline]);
-  return git(["diff", "--name-only", "--no-renames", from, "--", ...p.config.code, ...p.config.tests]).split("\n").some(f => f && !record.has(f) && path.posix.extname(f) !== ".md");
+  return outsideCopy(git(["diff", "--name-only", "--no-renames", from, "--", ...p.config.code, ...p.config.tests]).split("\n")).some(f => f && !record.has(f) && path.posix.extname(f) !== ".md");
 }
 
 // The whole run: the tool on every file of the code, and the baseline written from it, keeping the reasons of the
@@ -250,8 +263,9 @@ function main(argv) {
   const known = (option === "--whole" && argv.length === 1) || (option === "--lower" && argv.length === 2) || !argv.length;
   if (!known) refuse(`the check does not know ${argv.join(" ")}`, "run it with no option on a pull request, with --whole for the audit's whole run, or with --lower <file>[,<file>...] in a cleaning task");
   const p = project();
-  if (!p.tool) { console.log(`The project names no mutation tool: its manifest has no row ${ROW}. The measure waits for that step (${p.home}setup/sync-notes/, "how strong the tests are").`); return 0; }
-  if (p.tool.none !== undefined) { console.log(`The measure is left out: the project names no mutation tool${p.tool.none ? ` (${asText(p.tool.none)})` : ""}.`); return 0; }
+  const none = `The strength check reads no mutation tool's report and measures nothing, and fails nothing for it: the manifest`;
+  if (!p.tool) { console.log(`${none} has no row ${ROW}, which names the project's own tool or one of the core's list (${p.home}setup/sync-notes/, "how strong the tests are").`); return 0; }
+  if (p.tool.none !== undefined) { console.log(`${none}'s row ${ROW} says \`none\`${p.tool.none ? ` (${asText(p.tool.none)})` : ""}.`); return 0; }
   if (!p.config) { console.log("The measure waits for the shape check's config, whose \"code\" and \"tests\" it reads."); return 0; }
   if (option === "--whole") return whole(p);
   if (option === "--lower") return lower(p, files);

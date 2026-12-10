@@ -85,6 +85,6 @@ export const folder = (...dirs) => {
   // (one named only when the workflow runs, or by a shell's variable, which no shell fills there, or holding a "\\",
   // which Linux and Windows read as different folders)
   if (/[$%\\]/u.test(text)) return { dynamic: true };
-  const at = path.posix.normalize(text).replace(/(.)\/+$/u, "$1"); // (core/scripts/ is core/scripts)
+  const at = path.posix.normalize(text).replace(/([^/\n\r\u2028\u2029]|(?<!\/)\/)\/+$/u, "$1"); // (core/scripts/ is core/scripts)
   return at === ".." || at.startsWith("../") || at.startsWith("/") ? { dynamic: true } : { at };
 };

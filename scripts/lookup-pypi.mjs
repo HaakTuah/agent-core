@@ -142,9 +142,11 @@ function entryOf(args, options, refuse) {
 // parent brings nothing, and the package, where none of its parents is kept, is named by the project, the parents left
 // out given as `unborne`. A file with no "# via" line at all says nothing of what each brings. What each brings and what
 // brings it are read for every package in one pass, the first time one is asked (#1388, point 3).
+// A name without the extras it names, from its first "[" after its last line end on (as /\[.*$/u cut it).
+const unextra = (v) => { const from = Math.max(...["\n", "\r", "\u2028", "\u2029"].map((c) => v.lastIndexOf(c))) + 1, i = v.indexOf("[", from); return i < 0 ? v : v.slice(0, i); };
 export function pypiGraphed(entries, keep = () => true) {
   const any = entries.some((e) => e.via.length), names = new Set(entries.map((e) => e.name));
-  const parents = entries.map((e) => e.via.map((v) => normal(v.replace(/\[.*$/u, ""))).filter((v) => names.has(v)));
+  const parents = entries.map((e) => e.via.map((v) => normal(unextra(v))).filter((v) => names.has(v)));
   const kept = entries.map((e, i) => parents[i].filter((p) => keep(p, e.name))), held = kept.map((k) => new Set(k));
   const named = (e, i) => !any || parents[i].length < e.via.length || !e.via.length || !kept[i].length;
   // (a name given twice is brought by what either of its lines names)
@@ -179,12 +181,14 @@ export async function pypiRegistry(p, get, readRepo) {
 // A version as PEP 440 compares it: the release's trailing zeros left out and each spelling in its one form, so "1.0",
 // "v1.0.0" and "1.0.0" meet, as do "1.0-1" and "1.0.post1"; null where it is in no form of PEP 440's.
 const PEP440 = /^v?(?:(\d+)!)?(\d+(?:\.\d+)*)(?:[-_.]?(alpha|a|beta|b|preview|pre|c|rc)[-_.]?(\d+)?)?(?:-(\d+)|[-_.]?(post|rev|r)[-_.]?(\d+)?)?(?:[-_.]?(dev)[-_.]?(\d+)?)?(?:\+([a-z0-9]+(?:[-_.][a-z0-9]+)*))?$/u;
+// A release without the ".0"s it ends in, read from its end.
+const unzeroed = (r) => { let e = r.length; while (r.endsWith(".0", e)) e -= 2; return r.slice(0, e); };
 const int = (n) => (n ?? "0").replace(/^0+(?=\d)/u, "");
 export function pep440(version) {
   const m = version.length <= 64 ? PEP440.exec(version.trim().toLowerCase()) : null;
   if (!m) return null;
   const [, epoch, release, pre, preN, postN, post, postM, dev, devN, local] = m;
-  return [`${int(epoch)}!`, release.split(".").map(int).join(".").replace(/(?:\.0)+$/u, ""),
+  return [`${int(epoch)}!`, unzeroed(release.split(".").map(int).join(".")),
     pre ? `${{ alpha: "a", a: "a", beta: "b", b: "b" }[pre] ?? "rc"}${int(preN)}` : "",
     postN !== undefined || post ? `.post${int(postN ?? postM)}` : "", dev ? `.dev${int(devN)}` : "",
     local ? `+${local.split(/[-_.]/u).map((x) => (/^\d+$/u.test(x) ? int(x) : x)).join(".")}` : ""].join("");

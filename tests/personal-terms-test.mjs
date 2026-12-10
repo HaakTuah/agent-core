@@ -2,7 +2,8 @@
 // runs it (scripts/workflow-run.mjs), on scratch pull requests, each checked out as GitHub checks one out: its
 // merge into its base. What fails: a term in a file, in a line a commit adds and a later one takes away, in a line a
 // merge's own resolution adds (an octopus merge's too), in a file's name (an empty file, a rename, a binary file, a
-// name outside plain ASCII; never printed, in whatever case, where the file's content holds one too), in a commit's
+// name outside plain ASCII; never printed, in whatever case, where the file's content holds one too; one main already
+// held, or its folder's, whatever the file holds and on a push too, placed nowhere), in a commit's
 // message, author or committer (name or address), in a private repository too, its failure saying how to mend it, and
 // in the title, description or branch name; a file of text a .gitattributes marks binary, main's own too; a term listed
 // with blanks or a Windows line end around it; a commit dated before the rule too, since a date is whatever its maker
@@ -10,6 +11,11 @@
 // wrote it and by no line's number (the file alone, or the folder it adds whole, a push's every file alone); a term in a link like a Claude Code session's but of
 // another shape or host, inside another address, or beside one (#261); a term in LICENSE or NOTICE out of their shape,
 // in the name line of a NOTICE, in such a file elsewhere or under another name, or in a commit that edits one (#257).
+// A push to a branch other than main is read as a pull request is, main its base: the commits it brings since the push
+// before, every one not on main on a new branch, the files as it leaves them and the branch's name, each failure saying
+// "this branch", the token never printed; read too where GitHub cannot be asked, or says its pull request cannot merge
+// or is a fork's, and not read where an open pull request of the repository's own has its head and merges, nor on a
+// push that deletes the branch.
 // What passes: none of these; a term only in a file whose content is binary (not read); one only inside a Claude Code
 // session link's random id, wherever the check reads text; a file on main named with
 // a term before the rule, deleted or renamed away; only in the
@@ -36,6 +42,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
+import { fill } from "../scripts/workflow-expressions.mjs";
+import { timed } from "../scripts/hostile.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { ARCHIVE_SERVER, archivesMissing, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -62,11 +70,12 @@ const bash = (script, extra = {}) => spawnSync("bash", ["-c", script], { env: { 
 const signer = path.join(tmp, "signer"), stranger = path.join(tmp, "other-signer"), stubs = path.join(tmp, "stubs");
 const keyFile = path.join(tmp, "web-flow.gpg");
 fs.mkdirSync(stubs);
-// (the stand-in serves GitHub's key, into the file the check names, and Betterleaks' release from the folder CORE_ARCHIVES names where it holds the
+// (the stand-in serves GitHub's key, into the file the check names, GitHub's answers on a branch's pull requests from
+// the files a case names, failing where it names none, and Betterleaks' release from the folder CORE_ARCHIVES names where it holds the
 // archive, and hands any other fetch to the machine's own curl, save where a case has it fail)
 const isFile = f => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const realCurl = (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean).flatMap(d => ["curl", "curl.exe"].map(c => path.join(d, c))).find(isFile);
-fs.writeFileSync(path.join(stubs, "curl"), `#!/bin/sh\ncase "$*" in *web-flow.gpg*) [ -f "$STAND_IN_KEY" ] || exit 22; o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; cp "$STAND_IN_KEY" "$o"; exit 0 ;; esac\n[ -z "$FETCH_FAILS" ] || { o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; echo "curl: (23) Failed writing to the file $o" >&2; exit 22; }\n${ARCHIVE_SERVER}exec '${(realCurl ?? "curl").replace(/\\/g, "/")}' "$@"\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(stubs, "curl"), `#!/bin/sh\ncase "$*" in *web-flow.gpg*) [ -f "$STAND_IN_KEY" ] || exit 22; o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; cp "$STAND_IN_KEY" "$o"; exit 0 ;; esac\n[ -z "$FETCH_FAILS" ] || { o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; echo "curl: (23) Failed writing to the file $o" >&2; exit 22; }\ncase "$*" in *api.invalid/repos/*/pulls/[0-9]*) [ -f "$STAND_IN_PULL" ] || exit 22; exec cat "$STAND_IN_PULL" ;; *api.invalid/*) [ -f "$STAND_IN_PULLS" ] || exit 22; exec cat "$STAND_IN_PULLS" ;; esac\n${ARCHIVE_SERVER}exec '${(realCurl ?? "curl").replace(/\\/g, "/")}' "$@"\n`, { mode: 0o755 });
 const makeKey = (home, who) => { fs.mkdirSync(home, { mode: 0o700 }); return bash(`gpg -q --batch --pinentry-mode loopback --passphrase '' --quick-gen-key '${who}' ed25519 sign never`, { GNUPGHOME: home }).status === 0; };
 const signedBy = (home, key) => ({ GNUPGHOME: home, GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_0: "commit.gpgSign", GIT_CONFIG_VALUE_0: "true", GIT_CONFIG_KEY_1: "gpg.program", GIT_CONFIG_VALUE_1: "gpg", GIT_CONFIG_KEY_2: "user.signingKey", GIT_CONFIG_VALUE_2: key });
 process.on("exit", () => { for (const home of [signer, stranger]) bash("gpgconf --kill all", { GNUPGHOME: home }); });
@@ -108,22 +117,42 @@ function pull(commits, onMain = []) {
   return { dir, first };
 }
 // The check's verdict, with the pull request checked out as GitHub merges it into the base's tip; the event names
-// `eventBase`, the tip itself unless an older base is given.
-function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false } = {}) {
+// `eventBase`, the tip itself unless an older base is given, or a newer one (`newBase`, a commit of the branch's); `atHead`, the branch's own head checked out, with no merge.
+function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, newBase = null, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false, atHead = false, branchPush = null, called = false } = {}) {
   const tip = git(dir, ["rev-parse", "main"]);
-  git(dir, ["checkout", "-q", "--detach", "main"]);
-  git(dir, ["merge", "-q", "--no-ff", "--no-edit", "change"], { ...GITHUB, ...(opener ? { GIT_AUTHOR_NAME: opener } : {}) });
+  git(dir, ["checkout", "-q", "--detach", atHead || branchPush ? "change" : "main"]);
+  if (!atHead && !branchPush) git(dir, ["merge", "-q", "--no-ff", "--no-edit", "change"], { ...GITHUB, ...(opener ? { GIT_AUTHOR_NAME: opener } : {}) });
   // (on a push, the merge stands in for the branch's newest commit, and the event names no pull request)
-  const github = push
-    ? { event_name: "push", repository: "someone/project", ref: "refs/heads/main", event: { repository: { private: isPrivate } } }
-    : { event_name: "pull_request", repository: "someone/project", ref: "refs/pull/1/merge", event: { pull_request: { title, body, head: { ref: branch }, base: { sha: stale ? first : tip } }, repository: { private: isPrivate } } };
+  const after = git(dir, ["rev-parse", "HEAD"]), answers = {};
+  if (branchPush?.pull) {
+    // (one open pull request from a branch of that name into main, the repository's own or a fork's, whose head is
+    // this push's or an older one, and which GitHub says merges or does not)
+    // (`extra` changes GitHub's answer on that one pull request, or, `unread`, gives none; `raw` replaces either
+    // answer's text, `pulls` the list's and `pull` the one's, each a function of the answer it replaces)
+    const [own, at, mergeable, { unread, ...extra } = {}] = branchPush.pull, raw = branchPush.raw ?? {};
+    const list = [{ number: 7, head: { ref: branch, repo: { full_name: own ? "someone/project" : "else/project" } } }];
+    fs.writeFileSync(answers.STAND_IN_PULLS = path.join(tmp, `pulls-${++n}.json`), raw.pulls ? raw.pulls(list) : JSON.stringify(list));
+    const one = { state: "open", base: { ref: "main" }, head: { sha: at ? after : first }, mergeable, ...extra };
+    if (!unread) fs.writeFileSync(answers.STAND_IN_PULL = path.join(tmp, `pull-${n}.json`), raw.pull ? raw.pull(one) : JSON.stringify(one));
+  } else if (branchPush?.none) fs.writeFileSync(answers.STAND_IN_PULLS = path.join(tmp, `pulls-${++n}.json`), "[]");
+  // (on a push to the branch `branch`, its head checked out; `before`, the commit an earlier push left, or a new
+  // branch's zeros; or of a tag by that name at the head, annotated where `tag` gives a message, by `tagger`)
+  const tag = branchPush?.tag;
+  if (tag) git(dir, ["tag", ...(tag.message ? ["-a", "-m", tag.message] : []), branch], tag.tagger ? { GIT_COMMITTER_NAME: tag.tagger } : {});
+  const github = branchPush
+    ? { event_name: "push", repository: "someone/project", ref: `refs/${tag ? "tags" : "heads"}/${branch}`, ref_name: branch, ref_type: tag ? "tag" : "branch", api_url: "https://api.invalid", token: TOKEN, event: { before: branchPush.before ? git(dir, ["rev-parse", branchPush.before]) : "0".repeat(40), after: branchPush.elsewhere ? first : branchPush.atTag ? git(dir, ["rev-parse", `refs/tags/${branch}`]) : after, deleted: !!branchPush.deleted, repository: { default_branch: "main", private: isPrivate } } }
+    : push
+    ? { event_name: "push", repository: "someone/project", ref: "refs/heads/main", ref_name: "main", ref_type: "branch", event: { repository: { default_branch: "main", private: isPrivate } } }
+    : { event_name: "pull_request", repository: "someone/project", ref: "refs/pull/1/merge", event: { pull_request: { title, body, head: { ref: branch }, base: { sha: newBase ? git(dir, ["rev-parse", newBase]) : stale ? first : tip } }, repository: { private: isPrivate } } };
   const PATH = env.PATH ?? env.Path ?? "";
-  const base = { ...env, ...ME, ...(locale ? { LC_ALL: locale } : {}), ...(store ? { TMPDIR: store } : {}), ...(fetchFails ? { FETCH_FAILS: "1" } : {}), STAND_IN_KEY: key, PATH: `${more ? `${more}${path.delimiter}` : ""}${stubs}${path.delimiter}${PATH}` };
-  const [job] = runWorkflow(workflow, { github, secrets: { PERSONAL_TERMS: terms }, base, workspace: () => dir, uses: { "actions/checkout": () => {} }, temp: tmp });
+  const base = { ...env, ...ME, ...(locale ? { LC_ALL: locale } : {}), ...(store ? { TMPDIR: store } : {}), ...(fetchFails ? { FETCH_FAILS: "1" } : {}), ...answers, STAND_IN_KEY: key, PATH: `${more ? `${more}${path.delimiter}` : ""}${stubs}${path.delimiter}${PATH}` };
+  // (`called`: true for a project's call; false for this repository's own run, whose inputs GitHub leaves empty)
+  const [job] = runWorkflow(workflow, { github, inputs: { called }, secrets: { PERSONAL_TERMS: terms }, base, workspace: () => dir, uses: { "actions/checkout": () => {} }, temp: tmp });
   return { passed: job.passed, out: job.steps.map(s => s.out).join(""), outputs: job.outputs };
 }
+const TOKEN = ["tok", "en", "-stand-in"].join("");
 // (never printed in any case: GitHub's masking of the secret matches its case exactly)
-const fails = (what, repo, opts) => { const r = check(repo, opts); ok(!r.passed && mended(r.out) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), `${what} fails, and the term is never printed`, r.out); };
+const fails = (what, repo, opts) => { const r = check(repo, opts); ok(!r.passed && mended(r.out) && ![term, other, wide, TOKEN].some(t => r.out.toLowerCase().includes(t.toLowerCase())), `${what} fails, and the term is never printed`, r.out); };
 const passes = (what, repo, opts) => { const r = check(repo, opts); ok(r.passed, `${what} passes`, r.out); };
 
 passes("a pull request with no term anywhere", pull([[{ "b.md": "plain words\n" }]]));
@@ -262,20 +291,85 @@ fails("a term right after a session link's id and a letter outside plain ASCII",
 // a hit left out beside one kept: only the second file is named, and a name is never printed as a command
 const kept = check(pull([[{ "b.md": `${link(term)}\n`, "c.md": `x ${term}\n` }]]));
 ok(!kept.passed && /^c\.md$/m.test(kept.out) && !/^b\.md/m.test(kept.out), "a file whose term is only in a session link's id is left out, one beside it still named", kept.out);
-// where a term was found in a file, said only as far as the pull request wrote it and by no line's number: a file main
-// holds by its name alone, whether the pull request adds the line or main held it; a file it adds whole by its name
-// alone, and files under a folder it adds whole, one main holds as a file or a link included, by the outermost such
+// where a term was found in a file, said only as far as the pull request wrote it and by no line's number: a file whose
+// term stands in a line the pull request adds by its name alone, whether main held another; a file it adds whole by its
+// name alone, and files under a folder it adds whole, one main holds as a file or a link included, by the outermost such
 // folder alone; a file in place of a folder or a link by its name alone; two files whose names hold a term by one
-// placeholder; on a push, every file by its name alone; never a count (the names printed between GitHub's marks, in
-// order)
+// placeholder; a file whose term only main held, whatever the pull request changes in it, and on a push every file, by
+// no place at all, in a failure of its own, its name and its folder printed nowhere; never a count (the names printed
+// between GitHub's marks, in order)
 const listed = out => /^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/m.exec(out)?.[2].split("\n").filter(Boolean) ?? [];
-const shown = (what, repo, want, opts) => { const r = check(repo, opts); const got = listed(r.out); ok(!r.passed && mended(r.out) && JSON.stringify(got) === JSON.stringify(want) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), what, `${JSON.stringify(got)}\n${r.out}`); };
+const keptSays = "where this pull request did not write it";
+const shown = (what, repo, want, opts, { kept = false, unnamed = [] } = {}) => { const r = check(repo, opts); const got = listed(r.out); ok(!r.passed && mended(r.out) && JSON.stringify(got) === JSON.stringify(want) && r.out.includes(keptSays) === kept && !unnamed.some(u => r.out.includes(u)) && ![term, other, wide, TOKEN].some(t => r.out.toLowerCase().includes(t.toLowerCase())), what, `${JSON.stringify(got)}\n${r.out}`); };
 // (a commit of the pull request's that first takes in what main holds, then changes the folder as `change` does)
 const afterMain = change => dir => { git(dir, ["merge", "-q", "--no-edit", "main"]); change(dir); };
 const write = (dir, name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); };
 const gone = (dir, name) => fs.rmSync(path.join(dir, name), { recursive: true });
 shown("a line the pull request adds to a file main holds is named by the file alone", pull([[{ "a.md": `one\n${term}\nthree\n` }]]), ["a.md"]);
-shown("a line main held before, in a file the pull request does not touch, is named by its file alone", pull([[{ "b.md": "x\n" }]], [[{ "a.md": `one\n${term}\nthree\n` }, {}, "on main"]]), ["a.md"]);
+shown("a line main held before, in a file at the root the pull request does not touch, is placed nowhere", pull([[{ "b.md": "x\n" }]], [[{ "held.md": `one\n${term}\nthree\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["held.md", "(the root)"] });
+shown("files main held before in one folder, the pull request touching none, are placed nowhere, not even by the folder", pull([[{ "b.md": "x\n" }]], [[{ "vendor/pkg/lib/x.js": `${term}\n`, "vendor/pkg/y.js": `${other}\n`, "vendor/z.md": `${wide}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["vendor/", "x.js", "y.js", "z.md"] });
+const besideHeld = pull([[afterMain(dir => write(dir, "docs/a.md", `${term}\n`))]], [[{ "docs/a.md": "y\n", "docs/held.md": `${other}\n` }, {}, "on main"]]);
+shown("a file the pull request adds a line to is named, and one beside it that it does not touch is placed nowhere", besideHeld, ["docs/a.md"], {}, { kept: true, unnamed: ["docs/held.md", "docs/\n"] });
+shown("so too where the pull request is checked out at its head, with no merge", besideHeld, ["docs/a.md"], { atHead: true }, { kept: true, unnamed: ["docs/held.md"] });
+shown("so too where the event names an older base than the one the pull request merges into: what main added since is placed nowhere", pull([[{ "b.md": "x\n" }]], [[{ "deep/inner/held.md": `${term}\n` }, {}, "on main"]]), [], { stale: true }, { kept: true, unnamed: ["held.md", "deep/"] });
+shown("a file main held that the pull request renames, adding no line, is placed nowhere", pull([[afterMain(dir => git(dir, ["mv", "docs/held.md", "docs/moved.md"]))]], [[{ "docs/held.md": `${term}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["moved.md", "held.md", "docs/\n"] });
+shown("files main held in a folder the pull request moves whole are placed nowhere, not even by the new folder", pull([[afterMain(dir => git(dir, ["mv", "vendor", "third_party"]))]], [[{ "vendor/pkg/x.js": `${term}\n`, "vendor/y.js": `${other}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["third_party", "vendor/", "x.js", "y.js"] });
+shown("a file main held that the pull request renames and adds a line to is named by its new name", pull([[afterMain(dir => { git(dir, ["mv", "docs/held.md", "docs/moved.md"]); write(dir, "docs/moved.md", `one\ntwo\nthree\nfour\n${other}\n`); })]], [[{ "docs/held.md": "one\ntwo\nthree\nfour\n" }, {}, "on main"]]), ["docs/moved.md"]);
+shown("a file main held before whose name holds a term is placed nowhere, not even by the placeholder", pull([[{ "b.md": "x\n" }]], [[{ [`d/n-${term}.md`]: `x ${other}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["(a file whose name holds a term)", "d/"] });
+shown("a file the pull request rewrites, keeping a line main held with a term, is placed nowhere", pull([[afterMain(dir => write(dir, "lock/package-lock.json", `{\n  "a": "${term}",\n  "b": 2\n}\n`))]], [[{ "lock/package-lock.json": `{\n  "a": "${term}",\n  "b": 1\n}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["package-lock", "lock/"] });
+if (process.platform !== "win32") shown("a file whose mode alone the pull request changes, its term held on main, is placed nowhere", pull([[afterMain(dir => fs.chmodSync(path.join(dir, "vendor/x.js"), 0o755))]], [[{ "vendor/x.js": `${term}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["vendor/", "x.js"] });
+shown("on a push, a file main held is placed nowhere", pull([[{ "b.md": "x\n" }]], [[{ "d/a.md": `${term}\n` }, {}, "on main"]]), [], { push: true }, { kept: true, unnamed: ["d/a.md", "d/\n"] });
+// a file main held whose name, or whose folder's, holds a term fails whatever it holds, of text, binary or empty,
+// placed nowhere, on a pull request that touches it or not and on a push; one whose name the pull request writes fails
+// by its commits alone
+const heldNames = [[{ "held-dir/nm-qa.md": "clean\n", [`held-dir/nm-${term}.md`]: "clean\n", [`bin-dir/${other}.bin`]: "\u0000x\u0000", [`void-dir/nm-${wide}.md`]: "", [`${term}-dir/inner.md`]: "clean\n" }, {}, "on main"]];
+const hidesHeld = ["held-dir", "nm-", "bin-dir", "void-dir", "-dir/", "inner.md", "(a file whose name holds a term)"];
+for (const [what, files] of [["of text", { [`held-dir/nm-${term}.md`]: "clean\n" }], ["binary", { [`bin-dir/${other}.bin`]: "\u0000x\u0000" }], ["empty", { [`void-dir/nm-${wide}.md`]: "" }], ["under a folder whose name holds the term", { [`${term}-dir/inner.md`]: "clean\n" }]]) {
+  shown(`a file main held, ${what}, whose path holds a term, the pull request changing another, is placed nowhere`, pull([[{ "b.md": "x\n" }]], [[files, {}, "on main"]]), [], {}, { kept: true, unnamed: hidesHeld });
+}
+shown("so too on a push", pull([[{ "b.md": "x\n" }]], heldNames), [], { push: true }, { kept: true, unnamed: hidesHeld });
+shown("so too where the pull request renames another file main held beside it", pull([[afterMain(dir => git(dir, ["mv", "held-dir/nm-qa.md", "held-dir/nm-qb.md"]))]], heldNames), [], {}, { kept: true, unnamed: hidesHeld });
+shown("a file main held whose name holds a term, the pull request editing it, its new line clean, fails by the commit, held nowhere", pull([[afterMain(dir => write(dir, `held-dir/nm-${term}.md`, "clean\nmore\n"))]], [[{ [`held-dir/nm-${term}.md`]: "clean\n" }, {}, "on main"]]), [], {}, { unnamed: hidesHeld });
+shown("a file main held whose name holds a term, the pull request adding a line with a term to it, is named by the placeholder alone", pull([[afterMain(dir => write(dir, `held-dir/nm-${term}.md`, `clean\n${other}\n`))]], heldNames), ["(a file whose name holds a term)"], {}, { kept: true, unnamed: hidesHeld.slice(0, -1) });
+shown("a file main held that the pull request renames to a name holding a term fails by the commit, held nowhere", pull([[afterMain(dir => git(dir, ["mv", "held-dir/nm-qa.md", `held-dir/nm-${other}.md`]))]], [[{ "held-dir/nm-qa.md": "clean\n" }, {}, "on main"]]), [], {}, { unnamed: hidesHeld });
+shown("a file the pull request adds whose name holds a term fails by the commit, held nowhere", pull([[{ [`new-dir/nm-${term}.md`]: "clean\n" }]]), [], {}, { unnamed: ["new-dir", "nm-"] });
+shown("so too where the event names a base newer than the side the pull request merges into, which wrote the name", pull([[{ [`ahead-dir/nm-${term}.md`]: "clean\n" }, {}, "ahead"], [{ "b.md": "x\n" }]]), [], { newBase: "change~1" }, { kept: true, unnamed: ["ahead-dir", "nm-"] });
+// (a name a branch's merge brings back, which no commit's list of written names holds, is held all the same; a name
+// with a line break inside a term fails by the commit that writes it, as the files' names read it)
+shown("a name main held and deleted, an empty file a merge on the branch brings back, is held, placed nowhere", pull([[dir => { git(dir, ["merge", "-q", "--no-ff", "--no-edit", "main~1"]); git(dir, ["merge", "-q", "-s", "ours", "--no-edit", "main"]); }]], [[{ [`gone-dir/nm-${term}.md`]: "" }, {}, "on main"], [{ [`gone-dir/nm-${term}.md`]: null, "kept.md": "k\n" }, {}, "deleted on main"]]), [], {}, { kept: true, unnamed: ["gone-dir", "nm-"] });
+if (process.platform !== "win32") shown("a file the pull request adds whose name breaks a line inside a term fails by the commit, held nowhere", pull([[{ ["nl-dir/nm-ab\ncd.md"]: "clean\n" }]]), [], { terms: "ab cd\n" }, { unnamed: ["nl-dir", "nm-"] });
+passes("a pull request that renames away every file main held whose name holds a term", pull([[afterMain(dir => { git(dir, ["rm", "-q", "-r", `${term}-dir`, "void-dir"]); git(dir, ["mv", `held-dir/nm-${term}.md`, "held-dir/nm-qc.md"]); git(dir, ["mv", `bin-dir/${other}.bin`, "bin-dir/plain.bin"]); })]], heldNames));
+// (where git cannot list the files the pull request changes, the job fails, saying so, and every file is taken as
+// main's, placed nowhere; a git of the test's own stands in for one that fails at that list alone)
+if (process.platform !== "win32") {
+  const noList = path.join(tmp, "no-list"), realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  fs.mkdirSync(noList);
+  fs.writeFileSync(path.join(noList, "git"), `#!/bin/sh\ncase "$*" in *--name-status*) exit 128 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+  const unlisted = check(besideHeld, { more: noList });
+  ok(!unlisted.passed && unlisted.out.includes("could not list the files this pull request changes") && unlisted.out.includes(keptSays) && listed(unlisted.out).length === 0 && !unlisted.out.includes("docs/"),
+    "where git cannot list the files the pull request changes, the job fails, saying so, and no file is placed", unlisted.out);
+  // (so too where git cannot show the lines the pull request adds to a file it changes: that file is taken as main's)
+  const noPatch = path.join(tmp, "no-patch");
+  fs.mkdirSync(noPatch);
+  fs.writeFileSync(path.join(noPatch, "git"), `#!/bin/sh\ncase "$*" in *--no-textconv*) exit 128 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+  const unshown = check(pull([[afterMain(dir => write(dir, "docs/a.md", `${term}\n`))]], [[{ "docs/a.md": "y\n" }, {}, "on main"]]), { more: noPatch });
+  ok(!unshown.passed && unshown.out.includes("could not show the lines this pull request adds") && unshown.out.includes(keptSays) && listed(unshown.out).length === 0 && !unshown.out.includes("docs/"),
+    "where git cannot show the lines the pull request adds to a file it changes, the job fails, saying so, and that file is placed nowhere", unshown.out);
+  // (so too where git cannot list the files' names: the job fails, saying so, and prints no name)
+  const noNames = path.join(tmp, "no-names");
+  fs.mkdirSync(noNames);
+  fs.writeFileSync(path.join(noNames, "git"), `#!/bin/sh\ncase "$*" in *ls-files*) exit 128 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+  const unnamed = check(pull([[{ "b.md": "x\n", [`new-dir/nm-${term}.md`]: `${term}\n` }]], [[{ [`held-dir/nm-${term}.md`]: "clean\n" }, {}, "on main"]]), { more: noNames });
+  ok(!unnamed.passed && unnamed.out.includes("could not list the files' names") && mended(unnamed.out) && listed(unnamed.out).length === 0 && !["held-dir", "new-dir", "nm-", term].some(u => unnamed.out.includes(u)),
+    "where git cannot list the files' names, the job fails, saying so, and no name is printed, not even of a file the pull request adds", unnamed.out);
+  // (so too where git cannot list the names a commit writes: none is excused, so a name the pull request adds is held)
+  const noWrote = path.join(tmp, "no-wrote");
+  fs.mkdirSync(noWrote);
+  fs.writeFileSync(path.join(noWrote, "git"), `#!/bin/sh\ncase "$*" in *diff-tree*) exit 128 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+  const unwrote = check(pull([[{ [`new-dir/nm-${term}.md`]: "clean\n" }]]), { more: noWrote });
+  ok(!unwrote.passed && unwrote.out.includes("could not list the names of the files") && unwrote.out.includes(keptSays) && mended(unwrote.out) && listed(unwrote.out).length === 0 && !["new-dir", "nm-", term].some(u => unwrote.out.includes(u)),
+    "where git cannot list the names a commit writes, the job fails, saying so, none is excused and no name is printed", unwrote.out);
+}
 shown("in a file main holds, a line the pull request adds and one held before are named by the file alone, once", pull([[afterMain(dir => write(dir, "h.md", `${term}\nx\n${other}\n`))]], [[{ "h.md": `${term}\nx\n` }, {}, "on main"]]), ["h.md"]);
 shown("a file the pull request adds whole in a folder main holds is named alone", pull([[{ "docs/new.md": `x\n${term}\n${term}\n` }]], [[{ "docs/held.md": "y\n" }, {}, "on main"]]), ["docs/new.md"]);
 shown("files under a folder the pull request adds whole are named by that folder alone, once", pull([[{ "pkg/lib/x.d.ts": `a ${term}\nb ${term}\n`, "pkg/types/node/y.d.ts": `${other}\n`, "pkg/z.js": `${wide}\n` }]]), ["pkg/"]);
@@ -288,7 +382,113 @@ if (process.platform !== "win32") {
   shown("files under a folder the pull request writes where main holds a link are named by that folder alone", pull([[afterMain(dir => { gone(dir, "l"); write(dir, "l/sub/g.md", `one\n${term}\n`); })]], linked), ["l/"]);
 }
 shown("two files whose names hold a term are named by one placeholder, no count", pull([[{ [`a-${term}.md`]: `x ${term}\n`, [`b-${other}.md`]: `x ${other}\n` }]]), ["(a file whose name holds a term)"]);
-shown("on a push, files under a folder are named each by its name alone", pull([[{ "pkg/x.md": `x ${term}\n`, "pkg/y.md": `${other}\n` }]]), ["pkg/x.md", "pkg/y.md"], { push: true });
+shown("on a push, files the merge wrote under a folder are placed nowhere too", pull([[{ "pkg/x.md": `x ${term}\n`, "pkg/y.md": `${other}\n` }]]), [], { push: true }, { kept: true, unnamed: ["pkg/"] });
+// A push to a branch other than main is read as a pull request is, main its base: the commits it brings, the files as
+// it leaves them and the branch's name, each failure saying "this branch"; where an open pull request of the
+// repository's own from it into main has its head and GitHub says it merges, that pull request's run reads it, and the
+// push's reads nothing; where GitHub cannot be asked, or says otherwise, the push is read. A push that deletes the
+// branch reads nothing. The token is never printed.
+const unread = "this run reads nothing";
+const quiet = r => !r.out.includes(TOKEN) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase()));
+const pushed = (what, repo, opts, want) => { const r = check(repo, opts); ok(want(r) && quiet(r), what, r.out); };
+const readHere = r => r.out.includes("This push is read here") && !r.out.includes(unread);
+const failsHere = r => !r.passed && mended(r.out) && r.out.includes("this branch") && readHere(r);
+pushed("a clean push to a branch with no pull request is read and passes", pull([[{ "b.md": "plain\n" }]]), { branchPush: { none: true } }, r => r.passed && readHere(r) && r.out.includes("no open pull request"));
+pushed("a term in a commit's message a push to a branch brings fails, saying this branch", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`]]), { branchPush: { none: true } }, failsHere);
+pushed("a term in a commit's author a push to a branch brings fails", pull([[{ "b.md": "x\n" }, { GIT_AUTHOR_NAME: `A ${other}` }]]), { branchPush: { none: true } }, failsHere);
+pushed("an address no no-reply one in a commit a push to a branch brings fails", pull([[{ "b.md": "x\n" }, { GIT_AUTHOR_EMAIL: "someone@example.invalid" }]]), { branchPush: { none: true } }, r => !r.passed && mended(r.out) && r.out.includes("this branch"));
+shown("a term in a file a push to a branch adds is named by the file", pull([[{ "b.md": `x ${term}\n` }]]), ["b.md"], { branchPush: { none: true } });
+pushed("a term in the name of the branch pushed to fails", pull([[{ "b.md": "x\n" }]]), { branchPush: { none: true }, branch: `fix-${term}` }, r => failsHere(r) && r.out.includes("this branch's name") && !r.out.includes("PR's title"));
+pushed("a term in a commit an earlier push brought is read again, as a pull request reads all its own, the newer one being clean", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`], [{ "c.md": "y\n" }]]), { branchPush: { none: true, before: "change~1" } }, failsHere);
+pushed("a term in a commit a new branch's push brings fails, every commit not on main read", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`], [{ "c.md": "y\n" }]]), { branchPush: { none: true } }, failsHere);
+pushed("a branch that took in main, the merge its head, is read against main: a file main holds is no file of its own", pull([[{ "b.md": "x\n" }], [dir => git(dir, ["merge", "-q", "--no-ff", "--no-edit", "main"])]], [[{ "c.md": `${term}\n` }, {}, "on main"]]), { branchPush: { none: true } }, r => !r.passed && r.out.includes("this branch") && !listed(r.out).length && !r.out.includes("c.md"));
+pushed("a push whose head an open, mergeable pull request of the repository's own has reads nothing, saying so", pull([[{ "b.md": `x ${term}\n` }, {}, `fix for ${term}`]]), { branchPush: { pull: [true, true, true] } }, r => r.passed && r.out.includes(unread) && r.out.includes("#7"));
+pushed("called from a project, such a push is read by its own run, since a project's pull request's runs give way to the newest", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true] }, called: true }, r => failsHere(r) && r.out.includes("a project's call reads each push") && !r.out.includes(unread));
+pushed("one whose pull request GitHub says cannot merge is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, false] } }, r => failsHere(r) && r.out.includes("cannot be merged"));
+pushed("one whose only pull request is from a fork's branch of the same name is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [false, true, true] } }, failsHere);
+pushed("one where GitHub cannot be asked is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: {} }, r => failsHere(r) && r.out.includes("could not be read"));
+// (the push is read wherever the pull request is not plainly at its head and merging: one at an older head, closed or
+// into another branch, one GitHub cannot be asked about, or one GitHub stays unsure of until the tries run out, each
+// try's wait stood in for by a sleep that waits not at all)
+const nap = path.join(tmp, "nap");
+fs.mkdirSync(nap);
+fs.writeFileSync(path.join(nap, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+pushed("one whose pull request stays at an older head is read once the tries run out", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, false, true] }, more: nap }, r => failsHere(r) && r.out.includes("had not yet said whether pull request #7 merges"));
+pushed("one whose pull request is closed is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true, { state: "closed" }] } }, r => failsHere(r) && r.out.includes("no open pull request"));
+pushed("one whose pull request is into another branch is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true, { base: { ref: "other" } }] } }, r => failsHere(r) && r.out.includes("no open pull request"));
+pushed("one whose pull request cannot be read is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true, { unread: true }] } }, r => failsHere(r) && r.out.includes("#7 could not be read"));
+pushed("one GitHub stays unsure of is read once the tries run out", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, null] }, more: nap }, r => failsHere(r) && r.out.includes("had not yet said whether pull request #7 merges"));
+// GitHub's answers on a branch's pull requests are data (SECURITY.md, rule 5): an answer past 1 MB, nested past 200,
+// not one JSON value, or not of its shape is refused, and the push is read here, never left to a pull request; each
+// case's answer would otherwise leave it to #7, as the same answers laid out otherwise do, and each is read in 5 s.
+{
+  const hostile = (what, raw, said) => {
+    const repo = pull([[{ "b.md": `x ${term}\n` }]]), [r, ms] = timed(() => check(repo, { branchPush: { pull: [true, true, true], raw }, more: nap }));
+    ok(failsHere(r) && r.out.includes(said) && ms < 5000 && quiet(r), `a push whose ${what} is read here, never left to the pull request, within 5 s`, r.out);
+  };
+  const deep = depth => `${"[".repeat(depth)}${"]".repeat(depth)}`, big = "x".repeat(1100000);
+  pushed("GitHub's answers laid out otherwise, as valid JSON, still leave the push to its pull request", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true], raw: { pulls: l => JSON.stringify(l, null, 2), pull: o => `\n${JSON.stringify(o, null, 4)}\n` } } }, r => r.passed && r.out.includes(unread));
+  const list = "its pull requests could not be read", one = "pull request #7 could not be read";
+  for (const [what, pulls] of [
+    ["list of pull requests is markup", () => "<html><body>Bad gateway</body></html>"],
+    ["list of pull requests is nothing at all", () => ""],
+    ["list of pull requests is two answers", l => JSON.stringify(l).repeat(2)],
+    ["list of pull requests is no list", l => JSON.stringify(l[0])],
+    ["list of pull requests holds an entry of the wrong type", l => JSON.stringify(["7", ...l])],
+    ["pull request's number is text", l => JSON.stringify([{ ...l[0], number: "7" }])],
+    ["pull request's number is a path", l => JSON.stringify([{ ...l[0], number: "7/../../8" }])],
+    ["pull request's number is 0", l => JSON.stringify([{ ...l[0], number: 0 }])],
+    ["pull request's number is below 0", l => JSON.stringify([{ ...l[0], number: -7 }])],
+    ["pull request's number is no whole number", l => JSON.stringify([{ ...l[0], number: 7.5 }])],
+    ["pull request's number is out of range", l => JSON.stringify([{ ...l[0], number: 1e12 }])],
+    ["list of pull requests is past 1 MB", l => JSON.stringify([...l, { number: 8, title: big }])],
+    ["list of pull requests is nested past 200", l => `[${JSON.stringify(l[0])},${deep(201)}]`],
+  ]) hostile(what, { pulls }, list);
+  for (const [what, pull1] of [
+    ["pull request's answer is markup", () => "<html><body>Bad gateway</body></html>"],
+    ["pull request's answer is nothing at all", () => ""],
+    ["pull request's answer is two answers", o => JSON.stringify(o).repeat(2)],
+    ["pull request's answer is a list", o => JSON.stringify([o])],
+    ["pull request's mergeable is the text true", o => JSON.stringify({ ...o, mergeable: "true" })],
+    ["pull request's mergeable is a number", o => JSON.stringify({ ...o, mergeable: 1 })],
+    ["pull request's head is of the wrong type", o => JSON.stringify({ ...o, head: o.head.sha })],
+    ["pull request's answer is past 1 MB", o => JSON.stringify({ ...o, body: big })],
+    ["pull request's answer is nested past 200", o => JSON.stringify({ ...o, more: JSON.parse(deep(201)) })],
+  ]) hostile(what, { pull: pull1 }, one);
+}
+// (where the step that tells what the push brings fails, nothing after it reads, so its failure stands alone)
+pushed("a push whose head is not the one checked out fails, saying so, and reads nothing", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { none: true, elsewhere: true } }, r => !r.passed && mended(r.out) && r.out.includes("not this push's head") && !r.out.includes("Betterleaks"));
+// Here, a pull request's run for a new head is its own group, never cancelled, as is a push's; its runs for edits of
+// the title or the description give way to the newest. Called from a project, as before: a pull request's runs give
+// way to the newest for it, a push's never.
+{
+  const [, group, cancel] = /concurrency:\n\s+group: (.+)\n\s+cancel-in-progress: (.+)\n/.exec(workflow) ?? [];
+  const ran = (event_name, action, run_id, inputs = {}) => { const c = { github: { event_name, repository: "someone/project", run_id, event: { action, pull_request: { number: 7 } } }, inputs }; return [fill(group ?? "", c), fill(cancel ?? "", c)]; };
+  const [s1, s2, e1, e2, p1] = [ran("pull_request", "synchronize", 1), ran("pull_request", "synchronize", 2), ran("pull_request", "edited", 1), ran("pull_request", "edited", 2), ran("push", undefined, 1)];
+  ok(s1[0] !== s2[0] && s1[1] === "false" && p1[1] === "false" && e1[0] === e2[0] && e1[0] !== s1[0] && e1[1] === "true", "a pull request's run for a new head is never cancelled, nor a push's; one for an edit gives way to the newest", JSON.stringify([s1, s2, e1, e2, p1]));
+  const called = { called: true };
+  const [c1, c2, ce, cp1, cp2] = [ran("pull_request", "synchronize", 1, called), ran("pull_request", "synchronize", 2, called), ran("pull_request", "edited", 3, called), ran("push", undefined, 1, called), ran("push", undefined, 2, called)];
+  ok(c1[0] === c2[0] && c2[0] === ce[0] && c1[1] === "true" && ce[1] === "true" && cp1[0] !== cp2[0] && cp1[1] === "false", "called from a project, a pull request's runs give way to the newest for it, as before, and a push's never", JSON.stringify([c1, c2, ce, cp1, cp2]));
+}
+pushed("a push that deletes a branch reads nothing", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { none: true, deleted: true } }, r => r.passed && !r.out.includes("This push is read here"));
+// Only where the repository is public, as the event says: a private one's push to a branch or of a tag runs nothing,
+// at no new cost, while its push to main is read as before.
+const notRun = r => r.passed && !r.out.trim();
+pushed("in a private repository a push to a branch runs nothing", pull([[{ "b.md": `x ${term}\n` }, {}, `fix for ${term}`]]), { branchPush: { none: true }, isPrivate: true }, notRun);
+pushed("in a private repository a tag's push runs nothing", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { tag: { message: `for ${term}` } }, isPrivate: true }, notRun);
+fails("in a private repository a push to main is read as before", pull([[{ "b.md": `x ${term}\n` }]]), { push: true, isPrivate: true });
+// A tag's push is read by its own run, as a branch's with no pull request: the commits it brings, the files, and its
+// name, tagger and message, saying "this tag".
+const failsTag = r => !r.passed && mended(r.out) && r.out.includes("this tag") && r.out.includes("This push is read here: a tag");
+pushed("a clean tag's push is read and passes", pull([[{ "b.md": "plain\n" }]]), { branchPush: { tag: { message: "A release" } }, branch: "v1" }, r => r.passed && r.out.includes("This push is read here: a tag"));
+pushed("a term in a commit a tag's push brings fails, saying this tag", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`]]), { branchPush: { tag: {} }, branch: "v1" }, failsTag);
+pushed("a term in a file a tag's push brings fails", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { tag: {} }, branch: "v1" }, failsTag);
+const tagText = r => failsTag(r) && r.out.includes("this tag's name, tagger or message") && !r.out.includes("PR's title");
+pushed("a term in an annotated tag's message fails", pull([[{ "b.md": "x\n" }]]), { branchPush: { tag: { message: `A release\n\nfor ${term}` } }, branch: "v1" }, tagText);
+pushed("a term in an annotated tag's tagger fails", pull([[{ "b.md": "x\n" }]]), { branchPush: { tag: { message: "A release", tagger: `A ${other}` } }, branch: "v1" }, tagText);
+pushed("a term in a tag's name fails", pull([[{ "b.md": "x\n" }]]), { branchPush: { tag: {} }, branch: `v1-${term}` }, tagText);
+pushed("a lightweight tag's commit message is read as a commit's alone, never as a tag's text", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`]]), { branchPush: { tag: {} }, branch: "v1" }, r => failsTag(r) && r.out.includes("these commits' messages") && !r.out.includes("this tag's name, tagger or message") && r.out.includes("tag the rewritten commit again") && !r.out.includes("push the branch again"));
+pushed("a push that names an annotated tag's own object as its head reads the commit it tags", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { tag: { message: "A release" }, atTag: true }, branch: "v1" }, failsTag);
 if (process.platform !== "win32") {
   const odd = check(pull([[{ "::notice::odd\nname.md": `x ${term}\n` }]]));
   const [, token, inside] = /^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/m.exec(odd.out) ?? [];
@@ -322,7 +522,7 @@ fails("a term in a line an octopus merge adds of its own, taken out again later"
 // what a project held before the check read more fails too, a listed term being the one exception to reporting it, and
 // each failure says how the session takes the term out (core archive 207)
 const mendedSays = (what, repo, opts, words) => { const r = check(repo, opts); ok(!r.passed && r.out.includes(words) && mended(r.out) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), `${what}: it fails, saying how to take the term out`, r.out); };
-mendedSays("a term main already held, in a file of text a .gitattributes marks binary, which the check reads only now", pull([[{ "b.md": "x\n" }]], [[{ ".gitattributes": "*.svg binary\n", "logo.svg": `<svg><title>${term}</title></svg>\n` }]]), {}, "find the term in each and take it out");
+mendedSays("a term main already held, in a file of text a .gitattributes marks binary, which the check reads only now", pull([[{ "b.md": "x\n" }]], [[{ ".gitattributes": "*.svg binary\n", "logo.svg": `<svg><title>${term}</title></svg>\n` }]]), {}, "finds it with a search on their own machine");
 mendedSays("a term added in one commit and taken out in the next", pull([[{ "b.md": `${term}\n` }], [{ "b.md": "gone\n" }]]), {}, "rewrite those commits without it");
 mendedSays("a term in a commit's message", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`]]), {}, "git rebase -i origin/main");
 mendedSays("a term in the title", pull([[{ "b.md": "x\n" }]]), { title: `About ${other}` }, "edit the title or the description");
@@ -394,9 +594,9 @@ passes("a term holding a dot, where only a pattern's dot would match it", pull([
 // before it: DICOM's at byte 128, tar's at byte 257)
 fails("a term beside a file whose name puts DICOM's mark where Betterleaks reads one", pull([[{ [`${"!".repeat(127)}DICM`]: "x\n", "b.md": `x ${term}\n` }]]));
 fails("a term beside a file whose name puts tar's mark where Betterleaks reads one", pull([[{ [`${"!".repeat(200)}/${"!".repeat(55)}ustar`]: "x\n", "b.md": `x ${term}\n` }]]));
-// (every line the term alone, so that a chunk cut anywhere inside a line would lose that line; a file a line, held on
-// main, since a file is named by its name alone, so each file named proves its line read)
-const lines40k = 40000, dense = check(pull([[{ "b.md": "x\n" }]], [[dir => { for (let i = 0; i < lines40k; i++) fs.writeFileSync(path.join(dir, `d${i}.md`), `${term}\n`); }, {}, "on main"]]));
+// (every line the term alone, so that a chunk cut anywhere inside a line would lose that line; a file a line,
+// added by the pull request, since such a file is named by its name alone, so each file named proves its line read)
+const lines40k = 40000, dense = check(pull([[dir => { for (let i = 0; i < lines40k; i++) fs.writeFileSync(path.join(dir, `d${i}.md`), `${term}\n`); }]]));
 const namedLines = new Set([...dense.out.matchAll(/^d(\d+)\.md$/gmu)].map(m => Number(m[1])));
 ok(!dense.passed && namedLines.size === lines40k, "a term on every line of a run of 40,000 with no blank line, a file each, is named in every file", `${namedLines.size} of ${lines40k} named`);
 // (the longest term's bytes, by which the pieces of a long line overlap: a term starting on each side of the end of

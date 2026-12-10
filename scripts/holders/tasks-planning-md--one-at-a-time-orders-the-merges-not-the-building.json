@@ -1,6 +1,6 @@
 {
   "rule": "tasks/planning.md: One at a time orders the merges, not the building",
   "holder": "check: scripts/queue.mjs, in part",
-  "behind": ["#1180"],
+  "behind": ["#1180", "#2043.1"],
   "number": "check fires; outcome: fast"
 }

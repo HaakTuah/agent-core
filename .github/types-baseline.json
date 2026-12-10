@@ -84,7 +84,7 @@
     "TS2339": 2
   },
   "scripts/git-entry.mjs": {
-    "TS2339": 4,
+    "TS2339": 2,
     "TS2556": 3
   },
   "scripts/git-objects.mjs": {
@@ -167,9 +167,6 @@
   "scripts/mutate.mjs": {
     "TS2339": 1,
     "TS2554": 2
-  },
-  "scripts/mutation-tools.mjs": {
-    "TS2339": 2
   },
   "scripts/names.mjs": {
     "TS2339": 2,
@@ -371,11 +368,9 @@
     "TS2769": 1
   },
   "scripts/tool-hooks.mjs": {
-    "TS2339": 7,
+    "TS2339": 4,
     "TS2345": 1,
-    "TS2551": 1,
-    "TS2554": 1,
-    "TS2769": 1
+    "TS2554": 1
   },
   "scripts/tools-offer.mjs": {
     "TS2554": 1
