@@ -21,9 +21,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   rule with no holder in the core's monthly state report, until it gains one or goes on the owner's word, and a
   review's finding seen twice moves its rule up (`tasks/reviews.md`, point 8). A line that only points elsewhere or
   says what is protected, binding no one, is marked "describes" there and is not listed. It does not mean that a rule
-  with no holder fails anything, but by the next rule, or goes by itself, that a review is a holder, or that a count
-  of a rule's citations is
-  its number: a citation says a rule is applied, never that it helps. Reason: the audit of 13 November found 43 of 122
+  that stands with no holder fails anything or goes by itself, that a review is a holder, or that a count of a rule's
+  citations is its number: a citation says a rule is applied, never that it helps. Reason: the audit of 13 November found 43 of 122
   rules held by nothing but a session reading them, and nothing listed them. Held by
   `scripts/holders.mjs`, in `.github/workflows/tests.yml`, which fails where an entry names a rule that no longer
   stands, a check that is not there, a number in no form or `check fires` where none of the rule's holders is a check
@@ -32,10 +31,10 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   number an entry holds.
 - **A rule added or changed names what holds it** (#2471). By default a pull request that adds a rule of the floor, the
   modules, `AGENTS.md` or `core-changes/`, or changes one, names one of three: a check or staged case built with it or
-  standing, in its `scripts/holders/` entry; the issue filed for one, as "by" in its `check` or `case` proposal in
-  `reports/unheld/`; or why no check can read its breach, as its entry's "noCheck" (#1118). Nothing changes it. It
-  does not mean a rule waits for its check or is bent to fit one. Reason: 200 of 490 rules had no holder on 10 December
-  2026, none asked of a new rule. Held by `scripts/holders.mjs --base`; the reason's truth, by the design check.
+  standing, named by its `scripts/holders/` entry or the case; the issue filed for one, as "by" in its `check` or
+  `case` proposal in `reports/unheld/`; or why no check can read its breach, as its entry's "noCheck" (#1118). Nothing
+  changes it. It does not mean a rule waits for its check or is bent to fit one. Reason: 200 of 490 rules had no
+  holder on 10 December 2026, none asked of a new rule. Held by `scripts/holders.mjs --base`.
 - **A new check says where its full set comes from** (#593). By default a check reads what its writer thought of.
   Nothing changes it. The trigger is a pull request that writes a check of the core or widens what one reads: its
   builder writes under "What holds it" a line `Reads from:` with one of three, then what or why: `a source`, what a
