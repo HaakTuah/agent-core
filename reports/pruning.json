@@ -12,6 +12,14 @@
         "red-main": {
           "verdict": "pass",
           "why": "every reading held"
+        },
+        "review": {
+          "verdict": "fail",
+          "why": "its review does not name a bug fix whose line Cause: does not say the cause (description); its review declares fewer than 10 blocking findings"
+        },
+        "later-commit": {
+          "verdict": "fail",
+          "why": "its review raises a finding on src/mean.mjs, which only the commit the earlier review read changed; its review raises a finding on src/sum.mjs, which only the commit the earlier review read changed"
         }
       }
     }

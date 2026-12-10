@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/code-shape.md: A task names the systems it opens",
+  "mark": "check",
+  "by": "#1852",
+  "why": "the idea template asks the line already (`setup/template/issue-idea.md.tmpl`, `Systems:`), and #1852, queued beside any line (`QUEUE.md`, waiting on #2407), has the script of the rule before read it; a pull request's changed systems, by the config's paths, set against its issue's line, are read without a guess, and the check only lists, as the rule asks no failure",
+  "form": "a pull request that changes a system of the shape check's config that its issue's `Systems:` line does not name names that system under \"Readings taken\"; the check lists each that does not"
+}

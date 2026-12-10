@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/review-guidelines.md: A reviewer does four jobs",
+  "mark": "check",
+  "why": "each finding's line `Job:` is a fixed mark that review-comments.mjs already reads (JOB) and review-record.mjs counts beside the findings the reviews declare, so review-marks.mjs, which already makes the code-review status wait on a posted review's declared counts and its line `Stance:`, could read exactly that the newest posted code review holds as many lines `Job:` naming one of the four as the blocking and other findings it declares, in part: Codex's own findings, posted in its form, carry no such line, and whether a finding is filed under the right job, and whether the reviewer looked for all four, stay a reading",
+  "form": "\"each finding a posted code review declares ends with a line `Job:` naming one of `asked`, `unforeseen`, `unchecked rule` or `next check`\", which review-marks.mjs reads exactly as the count of such lines against the review's declared blocking and other findings; it keeps what the rule asks, since the rule already asks the line of each finding"
+}
