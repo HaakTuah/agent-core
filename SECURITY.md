@@ -35,8 +35,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      rules each role cites (`scripts/cited.mjs`, for the state report, a text read only where an account the host lets
      write gave it, or Codex on a pull request's lines); limits: 64 MB of an answer (256 MB
      for the look's, the count's and for the security-review check's and the code-review wait's), 20 pages of 100 for the tools reader and 50 for the look's, every page for the review checks,
-     whose jobs stop at 6 and 5 minutes, and for the count 50 pages of 100 of the merged pull requests and 500 of the
-     comments, a line read as a heading only within 300 characters; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
+     whose jobs stop at 6 and 5 minutes, and for the count 500 pages of 100 of the comments, 50 of the merged pull
+     requests and a line read as a heading only within 300 characters; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
      line, `tests/tools-read-test.mjs`; for the order's own reading of names and asks, `tests/stage-order-test.mjs`; and
      for the count, `tests/cited-test.mjs`.
    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
