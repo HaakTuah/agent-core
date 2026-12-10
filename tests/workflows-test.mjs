@@ -387,6 +387,26 @@ ok(["Security review: none needed", "**Security review:** none needed"].every(b 
 ok(!as("Code review: done", "OWNER") && as("Code review: done", "OWNER", { advisory: false }), "it runs for \"Code review:\" only where the check is not advisory (E7)");
 ok(!runs({ event: "issue_comment", issue: { pull_request: null } }) && !runs({ event: "issue_comment", issue: { state: "closed" } }), "it runs for no comment on an issue, nor on a closed pull request (E8)");
 ok(!runs({ priv: true }) && runs({ priv: true, inputs: { private: true } }) && runs({ priv: true, inputs: { advisory: false } }) && !runs({ event: "issue_comment", priv: true }) && runs({ event: "issue_comment", priv: true, inputs: { advisory: false } }), "in a private repository it runs only where the caller passes private or turns advisory off (E11, R3)");
+// (the queue-only proof that feeds it runs for the same comments as the review's job where advisory is off, and for no
+// other, so that a comment that starts no review, a session's note above all, takes no runner: #2469, point 4)
+{
+  const proofIf = parseYaml(fs.readFileSync(path.join(wfDir, "queue-only.yml"), "utf8")).jobs.prove.if;
+  const comment = (condition, comment, issue = {}) => holds(condition, {
+    github: { event_name: "issue_comment", repository: REPO, actor: "someone", event: { repository: { private: false },
+      issue: { pull_request: { url: "x" }, state: "open", ...issue }, comment: { user: { login: "someone" }, author_association: "OWNER", ...comment } } },
+    inputs: { advisory: false, private: false, reviewers: "", root: "." } }, { failed: false });
+  const CODEX = "chatgpt-codex-connector[bot]";
+  const cases = [
+    ...["Security review: none", "**Security review:** none", "Code review: done", "**Code review:** done", "Design check: kept", "**Design check:** kept",
+      "From a builder session, on #1: a note", "Waits on: a review", ""].flatMap((body) => ["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "NONE"].map((author_association) => [{ body, author_association }])),
+    [{ user: { login: CODEX }, author_association: "NONE", body: SUMMARY }], [{ user: { login: CODEX }, author_association: "NONE", body: "Codex Review: a reply" }],
+    [{ user: { login: "someone-else[bot]" }, author_association: "NONE", body: SUMMARY }],
+    [{ body: "Security review: none" }, { pull_request: null }], [{ body: "Security review: none" }, { state: "closed" }],
+  ];
+  const differ = cases.filter(([c, i]) => comment(proofIf, c, i) !== comment(groups["security-review.yml"].jobs.report.if, c, i));
+  ok(!differ.length && comment(proofIf, { body: "Security review: none" }) && !comment(proofIf, { body: "From a builder session, on #1: a note" }),
+    `the queue-only proof runs for a comment only where the review's job does with advisory off, a review's or Codex's summary, and for no other${differ.length ? `: differ on ${JSON.stringify(differ)}` : ""}`);
+}
 
 // ---- on workflow_run, as the core's own caller is started (#1858, point 2), the review's job and the queue proof's ----
 // it runs only for a run that a push to a pull request of the repository's own branch started, checking the run's head

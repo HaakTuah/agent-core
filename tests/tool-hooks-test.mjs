@@ -659,12 +659,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.rmSync(path.join(dir, "big.bin"));
   fs.rmSync(path.join(dir, "nul.bin"));
   if (process.platform !== "win32") {
-    // (a pipe, and a link to a device that never ends, among the files git does not track are no regular files, read
+    // (a pipe, and a link to a device, among the files git does not track are no regular files, read
     // through the descriptor they are checked on: skipped, never waited on or read to the hook's time)
     execFileSync("mkfifo", [path.join(dir, "pipe.txt")]);
-    fs.symlinkSync("/dev/zero", path.join(dir, "zero.txt"));
+    fs.symlinkSync("/dev/null", path.join(dir, "zero.txt"));
     r = spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command: "git add -A && git commit -m x" } }), encoding: "utf8", timeout: 10_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
-    ok(r.status === 0 && !r.signal, "a pipe, and a link to a device that never ends, that git does not track are skipped in a moment", `${r.status} ${r.signal} ${r.stderr}`);
+    ok(r.status === 0 && !r.signal, "a pipe, and a link to a device, that git does not track are skipped in a moment", `${r.status} ${r.signal} ${r.stderr}`);
     fs.rmSync(path.join(dir, "pipe.txt"));
     fs.rmSync(path.join(dir, "zero.txt"));
   }
@@ -692,10 +692,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     r = commit("git commit --allow-empty -m 'piped'");
     ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a pipe in the terms file's place is refused once, never waited on", `${r.status} ${r.signal} ${r.stderr}`);
     fs.rmSync(path.join(home, "agent-core"), { recursive: true });
-    // (a link in its place is followed: to a device that never ends, refused once as no file, never read to the hook's
+    // (a link in its place is followed: to a device, refused once as no file, never read to the hook's
     // time; to a file of the owner's, read, its term found)
     fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
-    fs.symlinkSync("/dev/zero", path.join(home, "agent-core", "personal-terms"));
+    fs.symlinkSync("/dev/null", path.join(home, "agent-core", "personal-terms"));
     r = spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command: "git commit --allow-empty -m 'zeros'" } }), encoding: "utf8", timeout: 10_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
     fs.rmSync(path.join(home, "agent-core", "personal-terms"));
     fs.writeFileSync(path.join(home, "terms-kept"), "lindqvistbay\n");

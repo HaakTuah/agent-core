@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/holders.md: A rule added or changed names what holds it",
+  "holder": "check: scripts/holders.mjs, in part",
+  "behind": ["#2471"],
+  "number": "check fires; outcome: robust"
+}
