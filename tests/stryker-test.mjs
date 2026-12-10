@@ -221,6 +221,26 @@ try {
     const wrun = spawnSync(process.execPath, [SCRIPT, "--tool", TOOL, "--report", out, "src/v.js"], { cwd: w.dir, encoding: "utf8" });
     const inContext = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")).files["src/v.js"]?.mutants ?? [] : [];
     ok(wrun.status === 0 && inContext.some(m => m.status === "Killed"), "with Stryker: a fault in code a test runs in a vm context is caught by that test", `${wrun.stdout}${wrun.stderr}\n${inContext.map(m => m.status).join(", ")}`);
+    // (files whose names hold a mark Stryker's own reader of what to fault takes as more than a letter, or a line
+    // break, beside one such a mark would lead to, src/a.mjs: each is measured as itself, on the lines told)
+    const n = repoOf("names-repo", "test/a-test.mjs");
+    const marked = ["src/[a].mjs", "src/(a)+@b!{1..2}.mjs", ...(process.platform === "win32" ? [] : ["src/a*.mjs", "src/a?.mjs", "src/l\na.mjs"])];
+    for (const f of marked) n.write(f, SOURCE);
+    // (its test names each by its path from the root, where a test runs, since an import's own address drops a line break)
+    n.write("test/marked-test.mjs", `import { pathToFileURL } from 'node:url';\nfor (const f of [${marked.map(f => `\`${f}\``).join(", ")}]) {\n  const m = await import(pathToFileURL(f).href);\n  if (m.big(5) || !m.big(20) || !m.same(1, 1) || m.same(1, 2)) process.exit(1);\n}\n`);
+    n.git("add", "-A"); n.git("commit", "-q", "-m", "base");
+    const measuredIn = (...args) => {
+      fs.rmSync(out, { force: true });
+      const r = spawnSync(process.execPath, [SCRIPT, "--tool", TOOL, "--report", out, ...args], { cwd: n.dir, encoding: "utf8" });
+      const files = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")).files : {};
+      return { r, files, lines: f => [...new Set((files[f]?.mutants ?? []).map(m => m.location.start.line))].sort(), said: `${r.stdout}${r.stderr}\nmeasured: ${JSON.stringify(Object.keys(files))}` };
+    };
+    const some = measuredIn(marked.map(f => `./${f}:2-2`).join(","));
+    ok(some.r.status === 0 && same(Object.keys(some.files).sort(), [...marked].sort()) && marked.every(f => same(some.lines(f), [2]) && some.files[f].mutants.some(m => m.status === "Killed")),
+      "with Stryker: a file whose name holds a mark of a pattern, or a line break, is measured as itself on the lines told, and no file its name would match as a pattern is", some.said);
+    const every = measuredIn();
+    ok(every.r.status === 0 && same(Object.keys(every.files).sort(), ["src/a.mjs", ...marked].sort()) && marked.every(f => same(every.lines(f), [1, 2])),
+      "with Stryker: a whole run measures each such file too", every.said);
     // (tests vitest runs: a stand-in for its vitest runs the file and logs what it was asked)
     const v = repoOf("vitest-repo", "test/a.test.mjs");
     v.write(".gitignore", "node_modules/\n"); v.write("package.json", JSON.stringify({ scripts: { test: "vitest run" } }));
