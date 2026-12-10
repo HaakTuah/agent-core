@@ -6,8 +6,9 @@
 # stop keeps the reply from ending while any is, once: a second stop in a row goes through, so a push that cannot be
 # made never traps a session. After the session condenses ("compact"), it says where the session's hand-off stands, to be
 # read again before its next step ("A session condenses and goes on"; #2147), and reads nothing. At the start it installs the core's packages from main's own npm files where what is installed is not what they name (below); else it only reads the repository, with the git settings that run commands (fsmonitor, hooks)
-# turned off; the start asks origin for the switch with the user's own SSH and sign-in setup, never a prompt, and with
-# origin's settings that run commands set aside. Claude Code runs the copy merged into main (the project's
+# turned off; the start asks origin for the switch, and a count of commits not pushed above none asks it which commits its
+# branches hold (a clone's remote-tracking refs can stand behind them; #1201), each with the user's own SSH and sign-in
+# setup, never a prompt, and with origin's settings that run commands set aside. Claude Code runs the copy merged into main (the project's
 # .claude/settings.json; floor rule 3), never the working tree's, so an edit runs once it is reviewed.
 # Its guard (floor topic 9, "A guard says whether it is the last line of defence"; #2251). Last line: yes. Done: a
 # reply ending, once, while the session's work is uncommitted, unpushed or stashed.
@@ -139,21 +140,60 @@ if [ "$mode" = start ]; then
     echo "Before your first change, run the quick check ($quick): a failure there is a bug of its own, filed, and the task goes on with what does not hang on it (the core's roles/shared/work-flow.md, \"Sessions\")."
   fi
 fi
+# Asks origin what its refs hold, as git ls-remote does, and prints the answer: for eight seconds at most; no prompt for
+# a sign-in or a host's key, and origin's settings that run commands (an ext:: address, an upload-pack of its own) set
+# aside; the user's own way to ssh (GIT_SSH_COMMAND, GIT_SSH, core.sshCommand) kept. Its status is git's, or 124 where
+# origin did not answer in time; a repository with no origin is not asked.
+ask_origin() {
+  local asked asking waited=0 rc=124 quiet
+  g remote get-url origin > /dev/null 2>&1 || return 2
+  asked=$(mktemp 2>/dev/null) || return 2
+  quiet=(GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never)
+  [ -z "${GIT_SSH_COMMAND:-}${GIT_SSH:-}" ] && [ -z "$(g config --get core.sshCommand 2>/dev/null)" ] && quiet+=("GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=5")
+  # (git itself in the background, its output in a file of its own and none on the hook's, so that stopping it leaves
+  # nothing holding the hook open)
+  env "${quiet[@]}" git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false -c credential.interactive=never \
+    -c protocol.ext.allow=never -c remote.origin.uploadpack=git-upload-pack ls-remote origin "$@" \
+    < /dev/null > "$asked" 2> /dev/null &
+  asking=$!
+  while kill -0 "$asking" 2> /dev/null && [ $waited -lt 16 ]; do sleep 0.5; waited=$((waited + 1)); done
+  if kill -0 "$asking" 2> /dev/null; then kill "$asking" 2> /dev/null; else wait "$asking"; rc=$?; fi
+  cat "$asked" 2> /dev/null
+  rm -f "$asked" 2> /dev/null
+  return $rc
+}
+# The commits that git rev-list --count would count of its arguments, less those origin's own branches hold (#1201): a
+# clone's remote-tracking refs can stand behind origin (a fresh clone of the newest commit of main, its refs/remotes
+# older), and what origin holds is not work not yet on GitHub. Only where the count is above none, so a session that
+# has nothing to save asks nothing, and never under --plugin (origin's settings there are not run); a tip origin gives
+# that is not in this clone, or an origin that does not answer, changes nothing: the count stands as it was.
+unpushed() {
+  local n out sha ref tips=()
+  n=$(g rev-list --count "$@" 2>/dev/null) || n=0
+  if [ "$n" -gt 0 ] && [ -z "$plugin" ] && out=$(ask_origin 'refs/heads/*'); then
+    while read -r sha ref; do
+      [[ $sha =~ ^[0-9a-f]{40}$ ]] && GIT_NO_LAZY_FETCH=1 g cat-file -e "$sha^{commit}" 2>/dev/null && tips+=("$sha")
+    done <<< "$out"
+    # (added to the arguments, which end after a --not: neither a second --not nor a ^ would hold, each turns it back)
+    [ ${#tips[@]} -gt 0 ] && n=$(g rev-list --count "$@" "${tips[@]}" 2>/dev/null || echo "$n")
+  fi
+  echo "$n"
+}
 issues=()
 dirty=$(g status --porcelain 2>/dev/null)
 [ -n "$dirty" ] && issues+=("$(printf '%s\n' "$dirty" | wc -l | tr -d ' ') file(s) not committed, such as $(printf '%s\n' "$dirty" | head -1 | cut -c4-)")
 branch=$(g symbolic-ref --short -q HEAD)
 if [ -n "$branch" ]; then
   if g rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
-    ahead=$(g rev-list --count '@{u}..HEAD')
+    ahead=$(unpushed HEAD --not '@{u}')
     [ "$ahead" -gt 0 ] && issues+=("$ahead commit(s) on $branch not pushed")
   else
-    alone=$(g rev-list --count HEAD --not --remotes 2>/dev/null || echo 0)
+    alone=$(unpushed HEAD --not --remotes)
     [ "$alone" -gt 0 ] && issues+=("$branch holds $alone commit(s) on no remote branch: push it with -u")
   fi
 elif g rev-parse -q --verify HEAD >/dev/null 2>&1; then
   # (a detached HEAD: a commit made there is on no branch at all, and goes with the machine unless one holds it)
-  alone=$(g rev-list --count HEAD --not --remotes 2>/dev/null || echo 0)
+  alone=$(unpushed HEAD --not --remotes)
   [ "$alone" -gt 0 ] && issues+=("a detached HEAD holds $alone commit(s) on no remote branch: put them on a branch (git switch -c <name>) and push it")
 fi
 stashes=$(g stash list 2>/dev/null | wc -l | tr -d ' ')
@@ -172,26 +212,14 @@ fi
 # settings in a repository that may be anyone's (its way to ssh, its credential helper) are not run.
 [ "$mode" = start ] && [ -z "$plugin" ] || exit 0
 # The owner's stop switch (the core's roles/shared/work-flow.md): the branch agents-stop on origin, by that name alone, asked
-# last, so that nothing above waits on it, and for eight seconds at most: no prompt for a sign-in or a host's key, and
-# origin's settings that run commands (an ext:: address, an upload-pack of its own) set aside; the user's own way to
-# ssh (GIT_SSH_COMMAND, GIT_SSH, core.sshCommand) kept. Where origin does not answer, that is said, since a switch
-# nobody read stops nothing; with no origin there is no switch, and nothing is said.
+# last, so that nothing above waits on it (ask_origin: eight seconds at most, no prompt, origin's settings that run
+# commands set aside). Where origin does not answer, that is said, since a switch nobody read stops nothing; with no
+# origin there is no switch, and nothing is said.
 g remote get-url origin > /dev/null 2>&1 || exit 0
-asked=$(mktemp 2>/dev/null) || exit 0
-quiet=(GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never)
-[ -z "${GIT_SSH_COMMAND:-}${GIT_SSH:-}" ] && [ -z "$(g config --get core.sshCommand 2>/dev/null)" ] && quiet+=("GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=5")
-# (git itself in the background, its output in a file of its own and none on the hook's, so that stopping it leaves
-# nothing holding the hook open)
-env "${quiet[@]}" git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false -c credential.interactive=never \
-  -c protocol.ext.allow=never -c remote.origin.uploadpack=git-upload-pack ls-remote origin refs/heads/agents-stop \
-  < /dev/null > "$asked" 2> /dev/null &
-asking=$! waited=0 rc=timeout
-while kill -0 "$asking" 2> /dev/null && [ $waited -lt 16 ]; do sleep 0.5; waited=$((waited + 1)); done
-if kill -0 "$asking" 2> /dev/null; then kill "$asking" 2> /dev/null; else wait "$asking"; rc=$?; fi
-if grep -q "$(printf '\t')refs/heads/agents-stop\$" "$asked" 2> /dev/null; then
+asked=$(ask_origin refs/heads/agents-stop); rc=$?
+if printf '%s\n' "$asked" | grep -q "$(printf '\t')refs/heads/agents-stop\$"; then
   echo "The owner's stop switch is set (the branch agents-stop on origin): start no task; commit and push what you have, write the hand-off note in its pull request (the core's tasks/tools.md, \"A change of tool loses nothing\"), and stop, saying so."
 elif [ "$rc" != 0 ]; then
   echo "The owner's stop switch could not be read (origin did not answer in time): say so before starting a task, and read it again before each commit (the core's roles/shared/work-flow.md)."
 fi
-rm -f "$asked" 2> /dev/null
 exit 0
