@@ -4106,6 +4106,7 @@ const GIT_MOVES = [
   g => g.sub === "init" && g.args.some(w => longOpt(w, "separate-git-dir", "template")) && "moves git's own folder, or fills it from a template (`git init`)",
 ];
 const isText = (words, k) => words.texts?.has(k) ?? false;
+const UNREAD_WORDS = "gives git a word the hook may not read as the shell does (a word of the shell's grammar, such as `then` or `{`, or a `(` that goes on from a word), so it may not see what git is given";
 // (an address git sends a push to only through a helper program: `x::y`, or a URL whose scheme git does not carry
 // itself, as `no-push://…`; with none installed the push fails)
 const helped = u => u.includes("::") || (/^[a-z][\w+.-]*:\/\//iu.test(u) && !AWAY.test(u) && !/^file:/iu.test(u));
@@ -4116,9 +4117,13 @@ const helped = u => u.includes("::") || (/^[a-z][\w+.-]*:\/\//iu.test(u) && !AWA
 // on the disk for it, which may change before git runs; its words read but for its redirections (`said`))
 const blocksPushes = g => g.dirs.length > 0 && !g.named && !g.place.pushes && !g.place.named && g.said.length === 4
   && g.said[0] === "set-url" && g.said[1] === "--push" && !g.said[2].startsWith("-") && helped(g.said[3]);
-// (the git at `i` of a part, where it starts a command, read for GIT_MOVES)
+// (the git at `i` of a part, where it starts a command, read for GIT_MOVES; refused where the hook's reader may not
+// read its words as the shell does: one of the shell's grammar after it (`then`, `{` and the like), which the reader
+// takes for a command's start wherever it stands, or its part cut at a `(` that opens no `$(`, where the shell may go
+// on with the same word)
 function gitMoveOf(words, heads, i, place) {
   if (!isGit(words[i]) || isText(words, i) || (heads[i] !== i && heads[i] >= 0)) return null;
+  if ((words.cut === "(" && !words.opens) || words.some((w, k) => k > i && STARTS.has(w) && !isText(words, k))) return UNREAD_WORDS;
   const o = optionsOf(words, i + 1), own = [...words.keys()].filter(k => k > o.end && heads[k] === heads[o.end] && !isText(words, k)), args = own.map(k => words[k]);
   const said = own.filter(k => redirectAt(words, k) === undefined).map(k => words[k]);
   const g = { sub: o.next, args, said, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };

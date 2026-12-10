@@ -1399,11 +1399,20 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // (a word that ends as git's settings do, where the hook cannot say where it lands; ssh's short form of this
     // machine's address; a setting written past what an option is given)
     "cd \"$D\" && echo x > gitconfig", "cd /etc && echo x > gitconfig", "echo x >> $XDG_CONFIG_HOME/git/config", "echo x > $(echo ~)/.config/git/config", "echo x > sub/.gitconfig",
-    "git push localhost:x/y z", "git config --type path remote.origin.url /tmp/e"];
+    "git push localhost:x/y z", "git config --type path remote.origin.url /tmp/e",
+    // (a word of the shell's grammar given to git, which the hook's reader takes for a command's start; a `(` that goes
+    // on from one of git's words, as in a pattern of bash's extglob or of zsh; and that grammar's words where the shell
+    // starts a command after them, as after a `}`, `fi` or `]]`)
+    "git fetch . then +refs/heads/x:refs/remotes/origin/main", "git fetch . else +refs/heads/x:refs/remotes/origin/main", "git fetch . time +refs/heads/x:refs/remotes/origin/main",
+    "git fetch . { +refs/heads/x:refs/remotes/origin/main", "git fetch . do +refs/heads/x:refs/remotes/origin/main", "git fetch origin ! x:refs/remotes/origin/main",
+    "git symbolic-ref refs/@(remotes)/origin/ma@(in|x)", "git update-ref refs/@(remotes)/origin/main HEAD", "git update-ref refs/(remotes)/origin/main HEAD",
+    "if { true; } then git update-ref refs/remotes/origin/main HEAD; fi", "set -- a; for x do git update-ref refs/remotes/origin/main HEAD; done",
+    "if [[ 1 ]] then git symbolic-ref refs/remotes/origin/main refs/heads/x; fi", "time -p ! git update-ref refs/remotes/origin/main HEAD"];
   const keeps = ["git fetch origin main", "git fetch --no-progress --depth 50 origin refs/heads/main", "git pull --rebase origin main", "git fetch https://github.com/x/y main", "git config --get-all remote.origin.fetch",
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
     "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main",
+    "if git diff --quiet; then git status; fi", "for f in $(git ls-files); do echo $f; done", "git commit -m \"then do it\"", "git bisect run make test", "( git status )",
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
