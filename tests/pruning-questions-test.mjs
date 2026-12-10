@@ -18,7 +18,9 @@ ok(calledOf(null) === null && calledOf({ start: false, kinds: [], paths: [], too
   && calledOf({ start: false, kinds: ["bug", "audit"], paths: ["*.lock"], tools: [], others: [], roles: ["auditor"] }) === "the kinds bug, audit; the paths *.lock; the roles auditor",
   "what picks a file for a task is what its opening names, and a file that names nothing is picked for none");
 const settings = `{"hooks": {"Stop": [{"hooks": [{"command": "bash -c 'f=$(git show origin/main:scripts/tool-hooks.mjs) ... scripts/work-saved.sh stop'"}]}]}}`;
-ok(show([...hooksOf(settings)].sort()) === show(["scripts/tool-hooks.mjs", "scripts/work-saved.sh"]) && hooksOf("").size === 0, "the scripts a hook runs are read from the settings' commands");
+ok(show([...hooksOf(settings)].sort()) === show(["scripts/tool-hooks.mjs", "scripts/work-saved.sh"]) && hooksOf("").size === 0
+  && show([...hooksOf("node scripts/a.mjs. then scripts/b.mjs.bak and scripts/c/ and -scripts/-scripts/-")]) === show(["scripts/a.mjs"]),
+  "the scripts a hook runs are read from the settings' commands, a trailing dot cut and a path that ends otherwise left out");
 
 // ---- does it change what happens ----
 const now = { at: "2026-11-01", from: "2026-09-01T00:00:00Z", whole: true, fired: { "w#A": 2 }, prevented: { k: 1 }, without: { a: { verdict: "fail" }, b: { verdict: "pass" } } };

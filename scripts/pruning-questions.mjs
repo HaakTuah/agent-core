@@ -34,8 +34,11 @@ export function calledOf(when) {
   return said.length ? said.join("; ") : null;
 }
 
-// The scripts a hook runs at the action, from the text of `.claude/settings.json`.
-export const hooksOf = settings => new Set([...String(settings ?? "").matchAll(/\bscripts\/[\w./-]+?\.(?:mjs|sh)\b/gu)].map(m => m[0]));
+// The scripts a hook runs at the action, from the text of `.claude/settings.json`: each path under scripts/, read whole
+// and its trailing dots, slashes and dashes cut, that ends .mjs or .sh (one pattern that stopped at the first .mjs read
+// some texts in time out of step with their length; tests/backtracking-test.mjs).
+const trimmed = t => { let end = t.length; while (end && "./-".includes(t[end - 1])) end -= 1; return t.slice(0, end); };
+export const hooksOf = settings => new Set([...String(settings ?? "").matchAll(/\bscripts\/[\w./-]+/gu)].map(m => trimmed(m[0])).filter(t => /\.(?:mjs|sh)$/u.test(t)));
 
 // The files whose bugs count against a rule held by `checks`: each check and its test.
 export const checkFiles = checks => [...new Set(checks.flatMap(c => [c, testOf(c)]).filter(Boolean))];
