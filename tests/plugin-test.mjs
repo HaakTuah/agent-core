@@ -54,7 +54,7 @@ ok(typeof plugin.hooks === "object" && !Array.isArray(plugin.hooks), "  its hook
 
 // ---- the hooks: the starter kit's, from the plugin's copy ----
 const kit = json("setup/template/claude-settings.json.tmpl").hooks;
-const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-replace-objects show refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+) 2>\/dev\/null\) \|\| .*; (?:bash -c "\$f" work-saved|node --input-type=module -e "\$f")((?: \w+)*)'$/u;
+const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-replace-objects show refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+) 2>\/dev\/null\) \|\| .*; (?:bash -c "\$f" work-saved|node --input-type=module -e "\$f"|node "\$d\/[\w.-]+")((?: \w+)*)'$/u;
 // (the plugin's command for a kit's hook at an event: work-saved.sh told it runs from the plugin, so it runs nothing the
 // repository holds)
 const want = (command, event, matcher) => {
@@ -64,7 +64,7 @@ const want = (command, event, matcher) => {
   return `node "\${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs" ${event} '${matcher ?? "*"}' ${script}${args} || ${script.endsWith(".sh") ? "bash" : "node"} "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}"${args}${script === "work-saved.sh" ? " --plugin" : ""}`;
 };
 // (the quick check's stop hook runs the command the repository's main names, so the plugin carries none)
-const quickCheck = h => h.event === "Stop" && / -e "\$f" stop'$/u.test(h.command) && h.command.includes("/scripts/tool-hooks.mjs ");
+const quickCheck = h => h.event === "Stop" && / stop'$/u.test(h.command) && h.command.includes("/scripts/tool-hooks.mjs ");
 const flat = hooks => Object.entries(hooks).flatMap(([event, entries]) => entries.flatMap((e, i) => e.hooks.filter(h => !quickCheck({ event, ...h })).map((h, j) => ({ at: `${event} ${i}.${j}`, event, matcher: e.matcher, ...h }))));
 const kits = flat(kit), ours = flat(plugin.hooks);
 ok(kits.length > 0 && kits.every(h => want(h.command, h.event) !== null), "the starter kit's hooks each run a script of the core's merged into main, as this test reads them", kits.filter(h => want(h.command, h.event) === null).map(h => h.at).join(", "));

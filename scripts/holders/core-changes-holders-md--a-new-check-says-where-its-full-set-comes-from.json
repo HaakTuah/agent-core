@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/holders.md: A new check says where its full set comes from",
+  "holder": "check: scripts/pr-form.mjs, in part",
+  "behind": ["#593.10"],
+  "number": "correction: does not work; outcome: robust"
+}

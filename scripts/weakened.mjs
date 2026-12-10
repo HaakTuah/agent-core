@@ -21,6 +21,7 @@ import { whole } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { andHidden } from "./hidden.mjs";
 guardProcess();
 
 export const LINE = "Tests changed:";
@@ -97,19 +98,26 @@ export function baseOf(dir = ".", ref = null) {
   return git("rev-parse", "-q", "--verify", "HEAD^2^{commit}") !== null ? git("rev-parse", "HEAD^1")?.trim() || null : null;
 }
 
+// The *shape check*'s config at the commit `base` of the checkout at `dir`, as parseConfig reads it; null where it
+// cannot be read (no base, no manifest or config there, or one the check would refuse).
+export function configAt(dir = ".", base = "HEAD^1") {
+  if (typeof base !== "string" || !base || base.startsWith("-")) return null;
+  const git = gitIn(dir);
+  // (the core's AGENTS.md with its part in the hidden place at the base, hidden.mjs)
+  const manifest = git("show", `${base}:core-manifest.md`) ?? andHidden(dir, "AGENTS.md", git("show", `${base}:AGENTS.md`), f => git("show", `${base}:${f}`));
+  if (manifest === null) return null;
+  const at = where(manifest), text = git("show", `${base}:${at}`);
+  if (text === null) return null;
+  try { return parseConfig(text, at); } catch { return null; }
+}
+
 // The test files, as the *shape check*'s config at the commit `base` names them, that the pull request in the checkout
 // at `dir` changes against `base`, by their names; with `kept`, only those still there, a deleted one left out; null where
 // it cannot be read (no base, no config at the base, or one that names no tests).
 export function testFiles(dir = ".", base = "HEAD^1", { kept = false } = {}) {
-  if (typeof base !== "string" || !base || base.startsWith("-")) return null;
-  const git = gitIn(dir);
-  const manifest = git("show", `${base}:core-manifest.md`) ?? git("show", `${base}:AGENTS.md`);
-  if (manifest === null) return null;
-  const at = where(manifest), text = git("show", `${base}:${at}`);
-  if (text === null) return null;
-  let tests;
-  try { tests = parseConfig(text, at).tests ?? []; } catch { return null; }
+  const tests = configAt(dir, base)?.tests ?? [];
   if (!tests.length) return null;
+  const git = gitIn(dir);
   // (each file by its name, read whole from git's list and given back as a literal path, so that no name git would
   // quote, and no attribute a pull request sets, keeps a line from its own file)
   const names = git("diff", "--name-only", "-z", "--no-renames", ...(kept ? ["--diff-filter=d"] : []), base, "HEAD", "--", ...tests);

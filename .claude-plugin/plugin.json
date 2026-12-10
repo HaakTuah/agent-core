@@ -18,6 +18,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" SessionStart 'compact' work-saved.sh compact || bash \"${CLAUDE_PLUGIN_ROOT}/scripts/work-saved.sh\" compact --plugin",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PreToolUse": [
@@ -48,6 +58,21 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'Bash' tool-hooks.mjs commit || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" commit",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'Bash' merge-report.mjs commit || node \"${CLAUDE_PLUGIN_ROOT}/scripts/merge-report.mjs\" commit",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "SendMessage|mcp__claude-code-remote__send_message|mcp__claude-code-remote__create_session",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'SendMessage|mcp__claude-code-remote__send_message|mcp__claude-code-remote__create_session' tool-hooks.mjs message || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" message",
+            "timeout": 20
           }
         ]
       }

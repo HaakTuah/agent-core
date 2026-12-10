@@ -34,7 +34,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const FLOOR = "floor/security.md";
 export const START = "Reads at its start:";
@@ -44,11 +44,16 @@ export const READ_LINE = "Read for it:";
 export const textOf = body => (typeof body === "string" ? body : "");
 // The folders of the units a task calls for or a role's file names, each file saying when it is read: who (a role's
 // shared files, a tool's part) or when (a kind of task, a topic of the floor).
-export const UNITS = ["roles/shared", "tasks", "tools", "floor/topics", "core-changes"];
+export const UNITS = ["roles/shared", "tasks", "tools", "floor/topics", "core-changes", "setup/rules"];
 // Of those, the folder of the core's own rules for one kind of change, read in the core's own repository alone: a
 // project's copy carries them as the core's text until none holds a line a project reads, and a project's session is
 // never called to them (#1202; #692, point 2).
 export const HERE = "core-changes";
+// Of those, the folder of the core's lines that a project reads and the core does not, read in a project alone, as HERE
+// is in the core alone: a file there holds a module's lines for a project and shares its name, so that a project that
+// leaves the module out leaves it out too (core-changes/rules.md, "Where a file stands says whom it is for"; #692,
+// points 2 and 5).
+export const THERE = "setup/rules";
 // Of those, the folders of the modules: the units a project takes or leaves out by name, each name standing once.
 export const MODULES = ["roles/shared", "tasks", "tools"];
 // What a path any project may hold is of, whatever its folders: a lock file of any package manager is an update, pip's by its name: a hashed `requirements.txt` or PEP 751's `pylock.toml` and `pylock.<name>.toml`, not a `requirements-*.txt` a hand writes; Gradle's `gradle.lockfile` and SwiftPM's `Package.resolved`, each by its whole name, and Gradle's `settings-` and `buildscript-` ones by their ending `-gradle.lockfile`. The
@@ -255,19 +260,68 @@ export function library(dir, prefix) {
   return { ...lib, links: [...links].sort() };
 }
 
+// How a manifest's lines "Modules:" and "Not taken:" are read, here because this script stands alone (it imports no
+// script of the core: a check runs it from a copy it does not trust), and manifest-reads.mjs and the sync's steps read
+// the lines through these (#2264).
+// The modules a text names in backticks, as `<name>.md`.
+export const namesIn = text => [...text.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`);
+// The modules the manifest's line "Not taken:" leaves out, each with its reason ("" where it names none).
+function notTakenOf(manifest) {
+  const notTaken = new Map(), nt = /^Not taken:\s*(?!\s)(.*)$/mu.exec(String(manifest))?.[1] ?? "";
+  for (const m of nt.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`(?:\s*\(([^)]*)\))?/gu)) notTaken.set(`${m[1]}.md`, (m[2] ?? "").trim());
+  return notTaken;
+}
+
+// What the manifest's "Modules:" line takes: "all", the names of a list, or null where it is neither. And the modules
+// it leaves out, each with its reason ("" where it names none), and the names its list holds, as written, that are
+// neither in `known` nor in `movedTo` (`unknown`). A list names its modules in backticks, with or without their folder
+// and ".md"; or bare, parted by commas, read only where each name is in `known` (the core's modules, as `<name>.md`) or
+// `movedTo` (the modules the core moved, by their old name: step-checks-moved.mjs, `movedModules`), so that a line of
+// words is never read as a list (#1248, point 1); in either form a name the core moved is read as one, and an empty
+// list as taking no module (#1259, point 1).
+export function modulesOf(manifest, known = null, movedTo = {}) {
+  const at = /\bModules:\s*([^\n]*)/u.exec(String(manifest)), line = at?.[1].trim() ?? "";
+  const list = at ? listOf(`Modules: ${line}`) : null, items = list?.items ?? [], read = n => known?.includes(n) || Object.hasOwn(movedTo, n);
+  const bare = !line.includes("`") && known && list ? items.map(i => i.name) : null;
+  const taken = /^all\b/iu.test(line) ? "all" : namesIn(line).length ? new Set(namesIn(line))
+    : bare && bare.every(read) ? new Set(bare) : null;
+  return { taken, notTaken: notTakenOf(manifest), line, unknown: known ? items.filter(i => i.name && !read(i.name)).map(i => i.raw.trim()) : [] };
+}
+// A "Modules:" line's list as it is written: the line's text before it (`head`) and after it (`tail`), and each name, as
+// written (`raw`) and as a module's file (`name`), with whether they stand in backticks; an empty list where the line
+// names nothing, as one a moved name's move empties (#1259, point 1); null where it holds no such list ("all", or a
+// bare name that is no plain name).
+const MODULE_NAME = /^(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?$/u;
+export function listOf(line) {
+  const [, head, body] = /^(.*?\bModules:\s*)(?!\s)(.*)$/u.exec(line) ?? [];
+  if (body === undefined || /^all\b/iu.test(body)) return null;
+  if (/^\.?\s*$/u.test(body)) return { head, list: "", tail: body, ticks: false, items: [] };
+  const ticks = body.includes("`");
+  // (the tail is a full stop and the blanks after the list, or the blanks alone; each blank read once)
+  const [, list, tail] = (ticks ? /^(.*`)([^`\n\r\u2028\u2029]*)$/u : /^((?:[^\S\n\r\u2028\u2029]*[^\s.]|[^\S\n\r\u2028\u2029]*\.(?!\s*$))*(?:[^\S\n\r\u2028\u2029]+(?=\.\s*$))?)(\.?\s*)$/u).exec(body);
+  const raws = ticks ? [...list.matchAll(/`([^`\n]*)`/gu)].map(m => m[1]) : list.split(/(?:(?<!\s)\s+)?,\s*(?:and\s+)?|(?<!\s)\s+and\s+/u);
+  const items = raws.map(raw => ({ raw, name: (m => m && `${m[1]}.md`)(MODULE_NAME.exec(raw.trim())) }));
+  return items.length && (ticks || items.every(i => i.name)) ? { head, list, tail, ticks, items } : null;
+}
+
+// The names of the core's modules in the copy at `home`, as `<name>.md`.
+export const namesAt = home => MODULES.flatMap(d => realFiles(home, d, new Set()));
+// The names of the core's modules in a library `lib` (gather's), the known set of a caller that has read the core already:
+// the start hook runs this file from stdin, where no folder beside it stands to be read.
+export const knownOf = lib => Object.keys(lib.modules).filter(f => MODULES.some(d => f.startsWith(`${d}/`))).map(f => path.posix.basename(f));
+const CORE_HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // The modules a project's manifest leaves out, by their names: its "Modules:" line is a list that does not name the
 // module, and its "Not taken:" line does. Where the line says "all", or cannot be read, none is left out: in doubt a
-// module is taken (manifest-reads.mjs reads the two lines the same way).
-export function leftOut(manifest) {
-  const text = String(manifest ?? ""), NAME = "`(?:[\\w-]+\\/)*([\\w.-]+?)(?:\\.md)?`";
-  const names = (t, after) => [...t.matchAll(new RegExp(NAME + after, "gu"))].map(m => `${m[1]}.md`);
-  const line = /\bModules:\s*([^\n]*)/u.exec(text)?.[1].trim() ?? "", taken = new Set(/^all\b/iu.test(line) ? [] : names(line, ""));
-  // (a name's reason, in the brackets after it, names no module, whatever it holds in backticks)
-  return new Set(taken.size ? names(/^Not taken:\s*(?!\s)(.*)$/mu.exec(text)?.[1] ?? "", "(?:\\s*\\([^)]*\\))?").filter(n => !taken.has(n)) : []);
+// module is taken. `known`: the core's modules, by which a bare list is read (modulesOf), by default those of the copy
+// this script stands in (never the default where the script runs from node's input, as the start hook's does).
+export function leftOut(manifest, known = namesAt(CORE_HOME)) {
+  const { taken, notTaken } = modulesOf(manifest ?? "", known);
+  return new Set(taken instanceof Set && taken.size ? [...notTaken.keys()].filter(n => !taken.has(n)) : []);
 }
 // The core's roles and units without the modules a project leaves out; a topic of the floor is never left out. In a
-// project (`prefix`, the path of its copy), the core's own rules (HERE) are left out too.
-export const taken = (lib, out, prefix = "") => ({ roles: lib.roles, modules: Object.fromEntries(Object.entries(lib.modules).filter(([f]) => !(prefix && f.startsWith(`${HERE}/`)) && (f.startsWith("floor/") || f.startsWith(`${HERE}/`) || !out.has(path.posix.basename(f))))) });
+// project (`prefix`, the path of its copy), the core's own rules (HERE) are left out too, and in the core a project's
+// (THERE).
+export const taken = (lib, out, prefix = "") => ({ roles: lib.roles, modules: Object.fromEntries(Object.entries(lib.modules).filter(([f]) => !f.startsWith(`${prefix ? HERE : THERE}/`) && (f.startsWith("floor/") || f.startsWith(`${HERE}/`) || !out.has(path.posix.basename(f))))) });
 
 // The kinds a project gives its own paths, [{ path, kind }], from its config's text ({ "paths": { "<path>": "<kind>" } }).
 export const OWN = ["checks/reading.json", ".github/reading.json"];
@@ -422,7 +476,7 @@ function moduleFaults(f, w, named) {
   // where a file stands says whom it is for (core-changes/rules.md, "Where a file stands says whom it is for"): the core's own folder holds what the core alone reads, and no other what it alone reads
   const own = f.startsWith(`${HERE}/`);
   if (own && !w.core) found.push(ownMend`${f} stands in ${HERE}/, which holds what the core alone reads, and its opening does not say it is read in the core alone. Mend: where only the core reads it, open it "Read in the core by" whom and when; where a project reads it too, move it to the folder of those who read it (roles/shared/, tasks/ or tools/), its pointers with it`);
-  if (!own && w.core) found.push(ownMend`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
+  if (!own && w.core) found.push(f.startsWith(`${THERE}/`) ? ownMend`${f} says it is read in the core alone, and stands in ${THERE}/, which a project alone reads. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it, say when without "in the core"` : ownMend`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
   return found;
 }
 export function faults(lib, exists) {
@@ -544,7 +598,8 @@ export function hookLine(dir, ms = 8000) {
   // pins, in the submodule's own repository: tasks/repositories.md)
   const inCore = treeOf(dir, manifest, prefix);
   const list = folder => (inCore("ls-tree", "--name-only", folder) ?? "").split("\n").filter(f => /^[a-z0-9-]+\.md$/u.test(f)).map(f => `${folder}/${f}`);
-  const lib = taken(gather(f => inCore("show", null, f), list), leftOut(manifest ?? ""), prefix), paths = ownOf(changed(dir) ?? [], prefix);
+  const core = gather(f => inCore("show", null, f), list);
+  const lib = taken(core, leftOut(manifest ?? "", knownOf(core)), prefix), paths = ownOf(changed(dir) ?? [], prefix);
   const called = calledByPaths(lib, paths, prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : []);
   const late = Date.now() >= until;
   until = Infinity;
@@ -553,11 +608,13 @@ export function hookLine(dir, ms = 8000) {
   return [both, said].filter(Boolean).join("\n") || null;
 }
 // The modes that print of the core alone: the check, the kinds. Null where the arguments ask neither.
-function alone(argv, dir, prefix, lib) {
+// The check, run in the core alone, reads both places, the project's (THERE) among them, which taken() leaves out here.
+function alone(argv, dir, prefix, lib, all) {
   if (argv.includes("--check")) {
-    const found = faults(lib, f => real(dir, `${prefix}${f}`) === "file");
+    const checked = prefix ? lib : { roles: all.roles, modules: all.modules };
+    const found = faults(checked, f => real(dir, `${prefix}${f}`) === "file");
     failed(found.map(f => `FAIL: ${f}`));
-    if (!found.length) console.log(`each of the ${Object.keys(lib.modules).length} modules and ${Object.keys(lib.roles).length} roles says when it is read, in words the reading script matches`);
+    if (!found.length) console.log(`each of the ${Object.keys(checked.modules).length} modules and ${Object.keys(checked.roles).length} roles says when it is read, in words the reading script matches`);
     return found.length ? 1 : 0;
   }
   if (!argv.includes("--kinds")) return null;
@@ -587,8 +644,8 @@ function main(argv) {
   const core = located(dir);
   if (typeof core === "number") return core;
   const { prefix, all, manifest } = core;
-  const lib = taken(all, leftOut(manifest), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
-  const mode = alone(argv, dir, prefix, lib);
+  const lib = taken(all, leftOut(manifest, knownOf(all)), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
+  const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
   const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];

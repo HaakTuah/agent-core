@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/reviews.md: A routine pull request's reviews leave the score out, on trial",
+  "holder": "check: scripts/review-marks.mjs, in part",
+  "behind": [
+    "#2043.2"
+  ],
+  "number": "check fires; outcome: fast"
+}

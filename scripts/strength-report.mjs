@@ -1,11 +1,32 @@
 // What a mutation tool's report holds (scripts/strength.mjs, the strength check; tasks/code-shape.md, "How strong the
-// tests are"; #253, #920): the faults of a report in the open form of the mutation-testing-elements schema, each with its
-// id in the baseline, and the counts of a run. The verdict on them is strength-verdict.mjs; where the tool is run is
-// strength.mjs. Node's own modules and the core's.
+// tests are"; #253, #920): the faults of a report, each with its id in the baseline, and the counts of a run. The
+// verdict on them is strength-verdict.mjs; where the tool is run is strength.mjs. Node's own modules and the core's.
+//
+// The report, written down for any tool, so that a project's own fills the *mutation tool* slot as one of the core's
+// list does (#2265, point 6). The tool is the manifest's row's command, its first word a program run with no shell (a
+// PowerShell script through `pwsh -File <script>`), `{lines}` given what to fault, joined by commas: on a pull request
+// the lines it changes, each <file>:<first>-<last>; on the audit's whole run and a cleaning task's, each file's path
+// alone, the whole file; and `{report}` the path of the report to write. It ends with 0 and leaves there one JSON object of at
+// most 64 MiB:
+//   "files": each file's path, from the project's root or absolute (a `\` read as `/`), to
+//     "source": the file's whole text;
+//     "mutants": each fault put in, with
+//       "mutatorName": the kind of fault, any name the tool gives;
+//       "location": "start" and "end", each a "line" and a "column" counted from 1, "end" just past the text replaced;
+//       "status": "Killed" or "Timeout" where a test caught it, "Survived" or "NoCoverage" where none did, "Pending"
+//         where the tool did not run it (its budget); any other is counted as neither;
+//       "replacement": the text put in, where the tool gives one (a survivor's id in the baseline names it);
+//       "killedBy": where given, the ids of the tests that caught it, which "testFiles" names
+//         ({ "<file>": { "tests": [{ "id" }] } }), read by test-record.mjs alone.
+// A fault on a line the tool was not told is passed over, and nothing else in the report is read. It is a part of the
+// open mutation-testing-elements schema, so a tool that writes that schema writes it; one that does not is run through
+// a script of the project's own that turns its results into these fields.
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 
+// (the form, as a mend names it: the copy's path is not known here)
+const FORM = "the form the core's scripts/strength-report.mjs sets out at its top";
 const CAUGHT = ["Killed", "Timeout"];
 export const SURVIVED = ["Survived", "NoCoverage"];
 
@@ -29,12 +50,12 @@ const aMutant = m => m && typeof m.status === "string" && typeof m.mutatorName =
 // id, status, mutatorName, replacement }. It throws a Refused where the report is not in the form.
 export function faultsOf(text, wanted, root = ".") {
   let r;
-  try { r = parseBounded(text); } catch { refuse("the mutation tool's report could not be read as JSON", "have the tool write its report in the mutation-testing-elements schema (Stryker's \"json\" reporter writes it) to the path {report} stands for"); }
-  if (!r || typeof r.files !== "object" || r.files === null) refuse("the mutation tool's report has no \"files\"", "have the tool write the mutation-testing-elements schema, whose \"files\" holds each file's \"source\" and \"mutants\"");
+  try { r = parseBounded(text); } catch { refuse("the mutation tool's report could not be read as JSON", `have the tool write its report as JSON, ${FORM}, to the path {report} stands for`); }
+  if (!r || typeof r.files !== "object" || r.files === null) refuse("the mutation tool's report has no \"files\"", `have the tool write ${FORM}, whose "files" holds each file's "source" and "mutants"`);
   const out = [];
   for (const [name, f] of Object.entries(r.files)) {
     const file = (path.isAbsolute(name) ? path.relative(root, name) : name).replace(/\\/gu, "/");
-    if (typeof f?.source !== "string" || !Array.isArray(f.mutants) || !f.mutants.every(aMutant)) refuse(`the mutation tool's report holds ${file} in a form the check does not read`, "have the tool write the mutation-testing-elements schema: each file a \"source\" and \"mutants\", each with \"mutatorName\", \"location\" and \"status\"");
+    if (typeof f?.source !== "string" || !Array.isArray(f.mutants) || !f.mutants.every(aMutant)) refuse(`the mutation tool's report holds ${file} in a form the check does not read`, `have the tool write ${FORM}: each file a "source" and "mutants", each with "mutatorName", "location" and "status"`);
     for (const m of f.mutants) {
       if (wanted && !wanted.get(file)?.has(m.location.start.line)) continue;
       out.push({ file, line: m.location.start.line, column: m.location.start.column, end: `${m.location.end.line}:${m.location.end.column}`, id: idOf(file, f.source, m), status: m.status, mutatorName: m.mutatorName, original: originalOf(f.source.split(/\r?\n/u), m.location), replacement: m.replacement ?? "" });

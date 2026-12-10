@@ -41,7 +41,9 @@ import { checksLines, checksRead, runsReader } from "./review-checks.mjs";
 import { roundsLines, roundsOf, wanted } from "./review-rounds.mjs";
 import { started } from "./started.mjs";
 import { HERE, realFiles, regular } from "./reading.mjs";
-import { ROOT, rules, rulesOf } from "./rules.mjs";
+import { HIDDEN, filesWithHidden } from "./hidden.mjs";
+import { coreItself } from "./core-path.mjs";
+import { ROOT, rules, rulesWithHidden } from "./rules.mjs";
 import { pages } from "./stand-in-record.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -52,7 +54,7 @@ guardProcess();
 export { blockingOf, broughtBy, codexFind, firstLine, jobsIn, jobsNamed, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
 
 export const REVIEWS = [
-  ["codexCode", "Codex's code review"], ["postedCode", "Code review posted (the next reviewer's or the fallback's)"],
+  ["codexCode", "Codex's code review"], ["postedCode", "Code review posted (the next reviewer's or the revision's)"],
   ["postedAdversarial", "of those, its stance adversarial"], ["postedRegular", "of those, its stance regular"],
   ["codexSecurity", "Codex's security review"], ["postedSecurity", "Security review posted (the second)"],
   ["postedDesign", "Design check posted"],
@@ -81,12 +83,14 @@ export function foundTwice(pulls, since = null) {
 // The rules that stand, keyed as ruleOf keys a finding's line: those of the floor, the roles and the modules of the core
 // at `core` (rules.mjs), and those of the AGENTS.md and SECURITY.md at the root of the project at `project`, its own,
 // with, in the core's own repository, the files of core-changes/ beside its AGENTS.md (#1202), read as rules.mjs reads
-// them; null where they cannot be read.
+// them, each with its part in the hidden place there (hidden.mjs; rules.mjs, rulesWithHidden); null where they cannot be read.
 export function standing(core = ROOT, project = process.cwd()) {
   try {
+    const itself = coreItself(project), hiddenOf = f => (itself ? regular(project, `${HIDDEN}/${f}`) : null);
+    const read = (f, text) => rulesWithHidden(f, typeof text === "string" ? text : null, hiddenOf(f));
     const own = ["AGENTS.md", "SECURITY.md"].filter(f => fs.existsSync(path.join(project, f)))
-      .flatMap(f => rulesOf(f, readOwn(path.join(project, f), { root: project })))
-      .concat(realFiles(project, HERE, new Set()).flatMap(f => rulesOf(`${HERE}/${f}`, regular(project, `${HERE}/${f}`) ?? "")));
+      .flatMap(f => read(f, readOwn(path.join(project, f), { root: project })))
+      .concat((itself ? filesWithHidden : realFiles)(project, HERE, new Set()).flatMap(f => read(`${HERE}/${f}`, regular(project, `${HERE}/${f}`) ?? "")));
     return new Set([...rules(core), ...own].map(r => ruleOf(r.key)));
   } catch { return null; }
 }

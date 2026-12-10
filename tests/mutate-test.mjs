@@ -63,6 +63,21 @@ try {
   const cutRun = spawnSync(process.execPath, [SCRIPT, "--report", out, "src/a.mjs:1-1"], { cwd: dir, encoding: "utf8", env: { ...process.env, CORE_OFFLINE: "1" } });
   ok(cutRun.stdout.includes("the network is cut off here, so a test that reaches it may be among them"), "where the network is cut off, it says a test that reaches it may be among those left out", cutRun.stdout + cutRun.stderr);
   ok(fs.readFileSync(path.join(dir, "src/a.mjs"), "utf8") === SOURCE && git("worktree", "list").trim().split("\n").length === 1 && git("status", "--porcelain").trim() === "?? report.json", "the project's own files are left as they were, and its working copies taken away", git("status", "--porcelain"));
+  // (a file of a language the shape check knows and this tool puts no fault into, as strength.mjs names every changed
+  // file of the code to the tool: #2280)
+  write("src/c.go", "package c\n\nfunc Big(x int) bool { return x > 10 }\n"); git("add", "src/c.go"); git("commit", "-q", "-m", "go");
+  const toolRun = named => spawnSync(process.execPath, [SCRIPT, "--report", out, named], { cwd: dir, encoding: "utf8", env: { ...process.env, CORE_OFFLINE: "" } });
+  const readOut = () => { try { return JSON.parse(fs.readFileSync(out, "utf8")).files; } catch { return null; } };
+  fs.rmSync(out, { force: true });
+  const goRun = toolRun("src/c.go:3-3,src/a.mjs:1-1"), goGot = readOut();
+  ok(goRun.status === 0 && goRun.stdout.includes("left out, of languages this tool puts no fault into: src/c.go") && goGot?.["src/a.mjs"]?.mutants.length > 0 && !goGot["src/c.go"],
+    "a file of another language the shape check knows, named beside one of JavaScript, is left out and named, and the other measured (#2280)", goRun.stdout + goRun.stderr);
+  fs.rmSync(out, { force: true });
+  const goOnly = toolRun("src/c.go:3-3"), goOnlyGot = readOut();
+  ok(goOnly.status === 0 && goOnly.stdout.includes("src/c.go") && goOnlyGot && same(goOnlyGot, {}), "named alone, it is left out and the report written, with no file in it", goOnly.stdout + goOnly.stderr);
+  const missing = toolRun("src/x.mjs:1-1"), notCode = toolRun("notes.txt:1-1");
+  ok(missing.status === 1 && missing.stderr.includes("src/x.mjs is no file of the code") && notCode.status === 1 && notCode.stderr.includes("notes.txt is no file of the code"),
+    "a file of JavaScript the code does not hold, or one of no language the shape check knows, is still refused", missing.stderr + notCode.stderr);
   // (a link HEAD holds that the working folder has replaced by a file: the copy takes the file, writing nothing through
   // the link; links need a right of their own on Windows, so this case runs elsewhere)
   if (process.platform !== "win32") {
@@ -149,8 +164,10 @@ try {
 {
   const scratchCore = path.join(path.dirname(SCRIPT), "scratch-core.mjs");
   const code = `import { scratchDir } from ${JSON.stringify(pathToFileURL(scratchCore).href)}; console.log(scratchDir("stopped-test-")); if (process.argv[1] === "wait") setInterval(() => {}, 1000);`;
-  const start = mode => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["--input-type=module", "-e", code, mode], { stdio: ["ignore", "pipe", "inherit"] });
+  // (each child's own runner, never this run's: a GitHub-hosted runner's would keep the folder of one that ends)
+  const start = (mode, runner = "") => new Promise((resolve, reject) => {
+    const env = { ...process.env, RUNNER_ENVIRONMENT: runner };
+    const child = spawn(process.execPath, ["--input-type=module", "-e", code, mode], { stdio: ["ignore", "pipe", "inherit"], env });
     let out = "";
     child.stdout.on("data", d => { out += d; if (out.includes("\n")) resolve({ child, dir: out.trim() }); });
     child.on("error", reject);
@@ -170,9 +187,16 @@ try {
   fs.writeFileSync(path.join(foreign, OWNER), `${os.hostname()}-elsewhere:999999999`);
   await ended((await start("end")).child);
   ok(fs.existsSync(foreign), "the scratch folder of a process on another machine is left where it is", foreign);
+  // (a machine GitHub hosts is thrown away at its job's end: removing the folder there only spent the job's time, over
+  // two minutes of a Windows job of the staged cases, #2392; one left there is taken away by the next test that starts)
+  const hosted = await start("end", "github-hosted");
+  await ended(hosted.child);
+  ok(fs.existsSync(hosted.dir), "a test that ends on a runner GitHub hosts leaves its scratch folder, which the machine takes with it", hosted.dir);
+  await ended((await start("end", "self-hosted")).child);
+  ok(!fs.existsSync(hosted.dir), "the next test to start takes it away, on a runner of one's own too", hosted.dir);
   running.child.kill("SIGKILL");
   await ended(running.child);
-  for (const dir of [running.dir, stopped.dir, foreign]) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of [running.dir, stopped.dir, foreign, hosted.dir]) fs.rmSync(dir, { recursive: true, force: true });
 }
 
 // ---- no test makes its own folder under the temporary one (#965) ----

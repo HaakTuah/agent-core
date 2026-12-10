@@ -1,5 +1,6 @@
 // What the core offers one agent tool, it offers each (tasks/tools.md, "What the core offers one tool, it offers each";
-// #467): the table there has a row for each thing the core offers and a column for each tool of the list
+// #467): the table, in whichever file of tasks/ or core-changes/ holds it and one alone (PLACE; #692, point 5), has a
+// row for each thing the core offers and a column for each tool of the list
 // (staged-tools.json, beside this file), and each cell says one of three: "carried: " and the file that carries it,
 // "cannot: <the page of the tool's documentation>, read <day month year>", or "not yet", its issue the column's cell in the
 // table's last row ("Its issue for what is not yet carried"), or "not yet: #<its issue>" where it names its own. It fails an empty
@@ -11,7 +12,8 @@
 // that writes it, a skill of a module (core-owned.mjs, SKILLS) by kit-skills.mjs; and a part a column's heading names that does not say how the tool is asked for a review by each way,
 // in the order of tasks/reviews.md, point 1 (WAYS; #397); and a part of tasks/ways.md, a way of running sessions, out
 // of the form ways.mjs reads (tasks/ways.md, "A way of running sessions has a part of its own"). With --open it asks gh, as the account it answers for,
-// whether each issue a "not yet" names is open, and fails one that is not; where gh cannot answer, it says so and fails nothing for it. The core's own repository
+// whether each issue a "not yet" names is open, and fails one that is not; where gh cannot answer, it says so and fails nothing for it. The table's
+// file and each tool's part are read with what a trial's setup moved of them to the hidden place (hidden.mjs). The core's own repository
 // alone, run by its tests workflow. Git, gh and Node's own modules.
 //
 //   node scripts/tools-offer.mjs [--open]
@@ -26,14 +28,27 @@ import { ENTRY_FILES } from "./rule-files.mjs";
 import { MODULE as WAYS_MODULE, readWays } from "./ways.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { coreText, readOwn } from "./own-read.mjs";
+import { HIDDEN, filesWithHidden, mirrored, readWithHidden } from "./hidden.mjs";
+import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const TABLE = "tasks/tools.md";
+// The files the table may stand in: one of tasks/ or core-changes/, wherever a split of the reading puts it (#692,
+// point 5; #1778).
+export const PLACE = /^(?:tasks|core-changes)\/[^/]+\.md$/u;
+// The files of PLACE that hold the table, of `tracked`, git's files, each read by `read(file)`.
+export const tableFiles = (tracked, read) => tracked.filter(f => PLACE.test(f)).filter(f => table(read(f)) !== null);
+// `tracked`, git's files, each standing in the hidden place by the path it mirrors, each once (hidden.mjs).
+const shown = tracked => [...new Set(tracked.map(f => mirrored(f)))];
+// Whether `f` (a path from `root`, inside it) stands there, or at the hidden place by the same path: a file (`file`) or
+// either kind.
+const stands = (root, f, file = false) => [f, `${HIDDEN}/${f}`].some(p => {
+  const at = path.resolve(root, p);
+  return at.startsWith(path.resolve(root) + path.sep) && fs.existsSync(at) && (!file || fs.statSync(at).isFile());
+});
 // The folders a tool keeps its own files in, and the files at a project's root a tool reads first.
 export const TOOL_DIRS = [".claude", ".claude-plugin", ".codex", ".kiro", ".agents", ".agent"];
 const TOOL_ROOT = ["GEMINI.md", ...Object.values(ENTRY_FILES)];
@@ -43,13 +58,19 @@ const DAY = String.raw`\d{1,2}\s+(?:January|February|March|April|May|June|July|A
 const FORMS = [/^carried: \S.*$/u, new RegExp(String.raw`^cannot: \S.*, read ${DAY}$`, "u"), /^not yet(?:: #\d+)?$/u];
 const ISSUES = /^Its issue for what is not yet carried$/u;
 const MAP = /^The map of the tiers/u;
-// The row of a session of its own (tasks/tools.md, "Each tool's part says whether it starts a session of its own";
-// #492): its file holds the line *Starts a session:*, as a list item's lead or at a paragraph's start, which says,
-// before the next item, paragraph or heading, the day its documentation was read.
-const STARTS = /^Starts a session of its own/u;
-const LABEL = "*Starts a session:*";
-const LEADS = [/^[ \t]*- \*Starts a session:\*/mu, /(?:^|\n[ \t]*\n)[ \t]*\*Starts a session:\*/u];
-const startsDated = text => { const at = Math.min(...LEADS.map(r => r.exec(text)?.index ?? Infinity)); return at < Infinity && new RegExp(`read on ${DAY}`, "u").test(text.slice(at).replace(/^\s+/u, "").split(/\n\s*\n|\n\s*- |\n[ \t]*#{1,6}[ \t]/u)[0]); };
+// The rows whose carried cell names a file that holds a dated line: a session of its own (tasks/tools.md, "Each tool's
+// part says whether it starts a session of its own"; #492) and the point a session condenses at (#2147, point 3;
+// #2155). The line, its label as a list item's lead or at a paragraph's start, says, before the next item, paragraph or
+// heading, the day its documentation was read; `says`, what the mend asks it to say.
+const DATED = [
+  { row: /^Starts a session of its own/u, label: "Starts a session:", says: "whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived" },
+  { row: /^The point a session condenses at/u, label: "Condenses at:", says: "whether a project can set the point a session of the tool condenses at, and how, and whether the session is given its hand-off again after each condense" },
+];
+const dated = (text, label) => {
+  const lead = String.raw`\*${label}\*`, leads = [new RegExp(String.raw`^[ \t]*- ${lead}`, "mu"), new RegExp(String.raw`(?:^|\n[ \t]*\n)[ \t]*${lead}`, "u")];
+  const at = Math.min(...leads.map(r => r.exec(text)?.index ?? Infinity));
+  return at < Infinity && new RegExp(String.raw`read on\s+${DAY}`, "u").test(text.slice(at).replace(/^\s+/u, "").split(/\n\s*\n|\n\s*- |\n[ \t]*#{1,6}[ \t]/u)[0]);
+};
 // The ways a review is asked, in the order a session takes them (tasks/reviews.md, point 1; #397): each a label in
 // italics in each tool's part, the project's own way named in tasks/reviews.md alone.
 export const WAYS = ["*Side by side:*", "*Through a plug-in:*", "*On the host:*"];
@@ -63,13 +84,19 @@ export function ways(part, text) {
 }
 
 // The table: { tools: [{ name, part, issue }], rows: [{ what, cells: [text] }] }, `issue` the column's cell of the row
-// ISSUES ("#<n>", "none", or "" where there is no such row), which is no row of what is offered; or null where TABLE
+// ISSUES ("#<n>", "none", or "" where there is no such row), which is no row of what is offered; or null where `text`
 // holds none.
+// A heading's tool name: the cell with what stands from its first "(" left out where the cell ends in ")" (read in one
+// pass, from the first "(" after the cell's last line end, since a pattern tried from each "(" would read on to the end of a cell with no ")" at its end)
+const nameOf = h => {
+  const t = h.trimEnd(), cut = t.endsWith(")") ? t.indexOf("(", Math.max(...["\r", "\n", "\u2028", "\u2029"].map(c => t.lastIndexOf(c))) + 1) : -1;
+  return cut < 0 ? h : h.slice(0, cut).trimEnd();
+};
 export function table(text) {
   const lines = String(text).split(/\r?\n/u), at = lines.findIndex(l => /^\|\s*What the core offers\s*\|/u.test(l));
   if (at < 0) return null;
   const cells = l => l.trim().replace(/^\||\|$/gu, "").split("|").map(c => c.trim());
-  const tools = cells(lines[at]).slice(1).map(h => ({ name: h.replace(/\s*\(.*\)\s*$/u, ""), part: /`([^`]+)`/u.exec(h)?.[1] ?? null }));
+  const tools = cells(lines[at]).slice(1).map(h => ({ name: nameOf(h), part: /`([^`]+)`/u.exec(h)?.[1] ?? null }));
   const rows = [];
   for (const l of lines.slice(at + 2)) {
     if (!l.trim().startsWith("|")) break;
@@ -83,7 +110,7 @@ export function table(text) {
 
 // The files of a tool's own the core holds: [{ file, by }], `by` the names that count as naming it.
 export function toolFiles(root, tracked) {
-  const parts = fs.readdirSync(path.join(root, "tools")).filter(f => f.endsWith(".md")).map(f => ({ file: `tools/${f}`, by: [`tools/${f}`] }));
+  const parts = filesWithHidden(root, "tools").map(f => ({ file: `tools/${f}`, by: [`tools/${f}`] }));
   const templates = FILES.filter(([, to]) => ofTool(to)).map(([from, to]) => ({ file: `${TEMPLATES}/${from}`, by: [`${TEMPLATES}/${from}`], to }));
   // (a skill of the core's own is named by the script that writes each from its module, as a file is by its template)
   const own = tracked.filter(ofTool).map(f => ({ file: f, by: [f, ...templates.filter(t => t.to === f).map(t => t.file), ...(SKILLS.test(f) ? [SKILLS_BY] : [])] }));
@@ -91,35 +118,38 @@ export function toolFiles(root, tracked) {
   return [...parts, ...templates.map(({ file, by }) => ({ file, by })), ...hooks, ...own];
 }
 
-// What is wrong with the files a cell that says "carried" names: one not there, a map whose part says no day, and a file
-// of a session of its own with no dated line *Starts a session:*.
+// What is wrong with the files a cell that says "carried" names: one not there, a map whose part says no day, and, in a
+// row of DATED, no file among them that holds its dated line.
 function carriedWrong({ root, what, cell, where, read }) {
-  const out = [];
+  const out = [], files = [], need = DATED.find(d => d.row.test(what));
   for (const m of cell.matchAll(/`([^`][^`/]*\/[^`]+|[^`/]+\.(?:md|json|mjs|sh|tmpl))`/gu)) {
-    if (!fs.existsSync(path.join(root, m[1]))) out.push(ownMend`${where} names ${m[1]}, which is not there. Mend: name the file that carries it as it now stands`);
-    else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(readOwn(path.join(root, m[1]), { root }))) out.push(ownMend`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
-    else if (STARTS.test(what) && !startsDated(read(m[1]))) out.push(ownMend`${where}: ${m[1]} holds no line ${LABEL} that says the day its documentation was read. Mend: write in it the line ${LABEL}, whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived, from the tool's documentation, ending with its pages and "read on <the day>"`);
+    if (!stands(root, m[1])) out.push(ownMend`${where} names ${m[1]}, which is not there. Mend: name the file that carries it as it now stands`);
+    else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(read(m[1]))) out.push(ownMend`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
+    else files.push(m[1]);
   }
+  if (need && files.length && !files.some(f => dated(read(f), need.label))) out.push(ownMend`${where}: ${files.join(" and ")} hold${files.length > 1 ? "" : "s"} no line *${need.label}* that says the day its documentation was read. Mend: write in the file of the tool's part the cell names the line *${need.label}*, ${need.says}, from the tool's documentation, ending with its pages and "read on <the day>"`);
   return out;
 }
 
 // What is wrong with the table at `root`, each a line with its mend. `tools`: the list; `tracked`: the files git holds;
 // `isOpen(n)`: whether issue n is open, null where it cannot be read (no --open: never asked).
-// `text`: the table's file as it stands, read from `root` where left out; `read(file)`: a tool's part, read from `root`
-// where left out.
-export function wrong({ root = ROOT, text = readOwn(path.join(root, TABLE), { root }), tools, tracked, isOpen = () => null, read = f => readOwn(path.join(root, f), { root }) }) {
+// `read(file)`: a file as it stands with its part in the hidden place, read from `root` where left out; `files`: those
+// of tableFiles, a file standing in the hidden place alone among them; `file`: the table's, the first of them; `text`:
+// that file's text.
+export function wrong({ root = ROOT, tools, tracked, isOpen = () => null, read = f => readWithHidden(root, f), files = tableFiles(shown(tracked), read), file = files[0] ?? null, text = file === null ? "" : read(file) }) {
+  const home = file ?? "tasks/ or core-changes/";
   const t = table(text);
-  if (!t) return { wrong: [ownMend`${TABLE} holds no table whose first heading is "What the core offers". Mend: put back the table of "What the core offers one tool, it offers each", a row for each thing the core offers and a column for each tool of scripts/staged-tools.json`], unread: [] };
+  if (!t) return { wrong: [ownMend`${file === null ? "No file of tasks/ or core-changes/ holds a" : `${file} holds no`} table whose first heading is "What the core offers". Mend: put back the table of "What the core offers one tool, it offers each", a row for each thing the core offers and a column for each tool of scripts/staged-tools.json, in the file of tasks/ or core-changes/ that holds that rule, a file git tracks (\`git add\` a new one)`], unread: [] };
   const out = [], unread = [], named = new Set();
-  for (const name of tools.filter(n => !t.tools.some(x => x.name === n))) out.push(ownMend`${TABLE}: the tool ${name}, of scripts/staged-tools.json, has no column in the table. Mend: add its column, its part in the heading ("${name} (\`tools/<its part>.md\`)"), and fill each cell as carried, cannot or not yet`);
+  if (files.length > 1) out.push(ownMend`The table "What the core offers" stands in ${files.join(" and ")}, and this check reads the first alone. Mend: keep the table in one file, the one that holds the rule "What the core offers one tool, it offers each", and take it out of the others`);
+  for (const name of tools.filter(n => !t.tools.some(x => x.name === n))) out.push(ownMend`${home}: the tool ${name}, of scripts/staged-tools.json, has no column in the table. Mend: add its column, its part in the heading ("${name} (\`tools/<its part>.md\`)"), and fill each cell as carried, cannot or not yet`);
   for (const x of t.tools) if (x.part) {
     named.add(x.part);
-    const at = path.resolve(root, x.part);
-    if (!at.startsWith(path.resolve(root) + path.sep) || !fs.existsSync(at) || !fs.statSync(at).isFile()) out.push(ownMend`${TABLE}: the column ${x.name} names its part ${x.part}, which is no file in the repository. Mend: name in the heading the tool's part as it stands under tools/`);
+    if (!stands(root, x.part, true)) out.push(ownMend`${home}: the column ${x.name} names its part ${x.part}, which is no file in the repository. Mend: name in the heading the tool's part as it stands under tools/`);
     else out.push(...ways(x.part, read(x.part)));
   }
   for (const r of t.rows) r.cells.forEach((cell, i) => {
-    const where = `${TABLE}, the row "${r.what}", the column ${t.tools[i].name}`;
+    const where = `${home}, the row "${r.what}", the column ${t.tools[i].name}`;
     for (const m of cell.matchAll(/`([^`]+)`/gu)) named.add(m[1]);
     if (!cell) { out.push(ownMend`${where} is empty. Mend: write "carried: " and the file that carries it, "cannot: <the page of its documentation>, read <the day>", or "not yet: #<an open issue>"`); return; }
     if (!FORMS.some(f => f.test(cell))) { out.push(ownMend`${where} says "${cell}", in none of the three forms. Mend: write "carried: " and the file that carries it, "cannot: <the page of its documentation>, read <the day, as 18 November 2026>", or "not yet: #<an open issue>"`); return; }
@@ -134,7 +164,7 @@ export function wrong({ root = ROOT, text = readOwn(path.join(root, TABLE), { ro
   let waysText = null;
   try { waysText = read(WAYS_MODULE); } catch { out.push(ownMend`${WAYS_MODULE} cannot be read. Mend: put back the module of the ways of running sessions, a part for each way`); }
   if (waysText !== null) out.push(...readWays(waysText).problems);
-  for (const f of toolFiles(root, tracked).filter(f => !f.by.some(b => named.has(b)))) out.push(ownMend`${f.file} is a file of a tool's own that no cell of the table in ${TABLE} names. Mend: name it in the cell of the row it carries, or add the row for what it offers and fill that row for each tool`);
+  for (const f of toolFiles(root, tracked).filter(f => !f.by.some(b => named.has(b)))) out.push(ownMend`${f.file} is a file of a tool's own that no cell of the table in ${home} names. Mend: name it in the cell of the row it carries, or add the row for what it offers and fill that row for each tool`);
   return { wrong: out, unread: [...new Set(unread)] };
 }
 

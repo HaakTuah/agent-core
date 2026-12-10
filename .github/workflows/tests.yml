@@ -197,14 +197,19 @@ jobs:
       contents: read
       checks: read
     runs-on: ${{ matrix.os }}
-    # (15 minutes, but 22 for two kinds of job. The Linux job that also runs the strength check on a pull request, the
+    # (15 minutes, but 22 for three kinds of job. The Linux job that also runs the strength check on a pull request, the
     # condition its steps name below: its suites took about 10.5 minutes (projects alone since #1913, up to 8.2), Stryker's set-up about 30 seconds and the check
     # its whole budget, 240, so at 15 it stood within seconds of its limit and was cancelled with every step passed; 22
     # holds it on a runner half again as slow, as #232 and #387 gave the Windows jobs room (#1291). And every Windows
     # job, whose parts outgrew 15: on main's hourly run at 6ce2fd2 sync took 14.6 on the newest Node and was cancelled
     # past 15 on the least, no case failing, as in 3 of the last 5 full runs, and by #1577's run on both Nodes sync took
-    # up to 17.7 and projects 13.5, so 22 holds the room until #812 makes them faster or splits them)
-    timeout-minutes: ${{ (matrix.os == 'ubuntu-latest' && matrix.node == '.node-version' && contains(matrix.parts, 'projects') && github.event_name == 'pull_request' || matrix.os == 'windows-latest') && 22 || 15 }}
+    # up to 17.7 and projects 13.5, so 22 held the room. On 5 December 2026, beside a concurrent run, the writes job took 21.5 minutes on
+    # its re-run and its least-Node twin was cancelled at 22 twice with no case failing, as main's own writes job, about 21, stood
+    # at the limit: so the Windows jobs have 30, the Linux strength-check job keeping 22, until #812 makes them faster or splits them.
+    # And the Linux job that also runs the base's step on a pull request, second and third on the pin: the step's own
+    # limit, 7, added to the 15 its suites have on a push, so the step never takes their time, since a change that made
+    # the whole part run took about 9.5 minutes there beside the step's 5 and was cancelled past 15 twice; #2219)
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 30 || (matrix.os == 'ubuntu-latest' && matrix.node == '.node-version' && github.event_name == 'pull_request' && (contains(matrix.parts, 'projects') || matrix.parts == 'second third') && 22 || 15) }}
     # (on Linux, but in the part network, each step runs with the network cut off, loopback still up, so a test that
     # reaches it fails there, saying its mend where its output shows the fetch refused, or stalls until its time runs
     # out; a step that must reach it names its own shell, bash, and
@@ -226,6 +231,10 @@ jobs:
         id: install
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs all
+      - name: The type checkers, for the type check that the sync's step 832 runs when the steps-write test writes it (#1110)
+        if: ${{ contains(matrix.parts, 'writes') }}
+        shell: bash
+        run: node scripts/printer.mjs node scripts/install.mjs types # (refused before npm runs where it could reach past npm's registry, as each install's is)
       - name: zizmor, actionlint and ShellCheck, which the workflow check and its test run, fetched at their pins outside the repository (scripts/workflow-tools.sh; #580, #590)
         if: ${{ contains(matrix.parts, 'second') || contains(matrix.parts, 'third') }}
         timeout-minutes: 5
@@ -267,9 +276,9 @@ jobs:
         run: echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV" && echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # (each test file a pull request adds or changes, run on its base and said, never failing the step: with the network
       # cut off, as the tests run, so not in the selection's step, which reaches it; in one job alone, second and third on
-      # the pin, the most room under its limit of the jobs on Linux (330 of 900 s by #1903's numbers), which the runs'
-      # budget, 300 s, keeps within it, with a limit of its own past that budget as a backstop; and before the suites' time
-      # mark starts, which it is no part of; scripts/test-first.mjs; tasks/tests.md, "A test is seen to fail first"; #1109)
+      # the pin, its runs held to their budget, 300 s, with a limit of its own past that budget as a backstop, which the
+      # job's limit on a pull request adds to its suites' (#2219); and before the suites' time mark starts, which it is no
+      # part of; scripts/test-first.mjs; tasks/tests.md, "A test is seen to fail first"; #1109)
       - name: The tests this pull request adds or changes, run on its base, each said as failing there or proving nothing of the change
         if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.node == '.node-version' && matrix.parts == 'second third' }}
         timeout-minutes: 7
@@ -393,10 +402,10 @@ jobs:
         env:
           LINT_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
         run: node scripts/printer.mjs node scripts/lint.mjs .github/lint.json
-      # (the core's type check, TypeScript's compiler with Node's types, tools that only run: installed from their own lock
-      # file in .packages/types/ as the linter is, its signatures checked, then the check run, whose baseline only shrinks
+      # (the core's type check, TypeScript's compiler with Node's types, and Pyright, which a project's Python is checked
+      # by, tools that only run: installed from their own lock file in .packages/types/ as the linter is, its signatures checked, then the check run, whose baseline only shrinks
       # against the base fetched above; #1110)
-      - name: TypeScript's compiler and Node's types, from their lock file, with no install scripts (once, on Linux)
+      - name: The type checkers, TypeScript's compiler with Node's types and Pyright, from their lock file, with no install scripts (once, on Linux)
         id: types
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         shell: bash
@@ -464,20 +473,22 @@ jobs:
 
   # (on Linux the upgrade test runs in two jobs side by side, each a part of it under the test's time mark: the older
   # of the two releases with the copy older than the first, and the newer release; on Windows it runs in the release
-  # workflow alone, daily and before each release, and three jobs there run the staged cases' test alone (#715). It
-  # runs in thirds, each under the suite's own mark: on Windows a job each, since in halves the longer took 805 s of
-  # its 900 and set the pull request's time; on Linux the three one after another in a job of their own, each under
-  # the mark, since after the upgrade test's parts they made those jobs the longest; #304, #508, #515, #715)
+  # workflow alone, daily and before each release, and four jobs there run the staged cases' test alone (#715). It
+  # runs in thirds and the steps case, each under the suite's own mark: on Windows a job each, since in halves the longer
+  # took 805 s of its 900 and set the pull request's time, and with the first third the steps case took 17 of its job's
+  # 24 minutes (#2392); on Linux the four one after another in a job of their own, each under the mark, since after the
+  # upgrade test's parts they made those jobs the longest; #304, #508, #515, #715)
   upgrade:
     name: ${{ (matrix.os == 'windows-latest' || matrix.part == 'staged') && 'staged' || 'upgrade' }} (${{ matrix.os }}, ${{ matrix.part }})
     needs: [moved, pick]
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && (github.event_name != 'schedule' || needs.moved.outputs.run == 'true') && (github.event_name != 'workflow_dispatch' || inputs.only == '' || needs.pick.result == 'success' && needs.pick.outputs.upgrade != '[]') }}
     strategy:
       fail-fast: false
-      # (as the suites: on a pull request and a push the three on Linux, on the hourly run the three on Windows, on a
-      # start by hand all six, or those of them the parts named pick; #733, points 3 and 6; #954)
+      # (as the suites: on a pull request and a push the five on Linux, on the hourly run the four on Windows, on a
+      # start by hand all nine, or those of them the parts named pick; #733, points 3 and 6; #954. On Linux the release
+      # older runs as its three kinds, a job each, since whole it ran to the job's limit; #2367)
       matrix:
-        include: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '[{"os":"ubuntu-latest","part":"older"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"}]' || inputs.only != '' && needs.pick.outputs.upgrade || '[{"os":"ubuntu-latest","part":"older"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"},{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"}]') }}
+        include: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"},{"os":"windows-latest","part":"steps"}]' || inputs.only != '' && needs.pick.outputs.upgrade || '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer"},{"os":"ubuntu-latest","part":"staged"},{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"},{"os":"windows-latest","part":"steps"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -497,23 +508,24 @@ jobs:
         env:
           SELECT_BASE: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN --first off # (the suites' job second and third runs them on the base)
-      - name: A project of each of the last two releases, or of the one this job's part names, synced to this commit, passes every check unchanged (on Linux; on Windows, the release workflow)
+      - name: A project of each of the last two releases, or of the one or the kind of one this job's part names, synced to this commit, passes every check unchanged (on Linux; on Windows, the release workflow)
         if: ${{ runner.os == 'Linux' && matrix.part != 'staged' && (env.RUN == 'all' || contains(env.RUN, ' tests/upgrade-test.mjs ')) }}
         env:
           PART: ${{ matrix.part }}
         run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/upgrade-test.mjs --part "$PART"
       # (here, not in the suites: a scratch project each, which on Windows would run the suites past their time; a third
-      # each, a job of its own on Windows, and on Linux the first, the second and the third, each under the mark, in the
-      # job "staged"; none after the upgrade test's parts; #715, #937)
+      # each and the steps case, a job of its own on Windows, and on Linux the first, the second, the third and the steps
+      # case, each under the mark, in the job "staged"; none after the upgrade test's parts; #715, #937, #2392)
       - name: The staged cases, each read as set, kept and broken; what is due, and when they hold a release
-        if: ${{ !cancelled() && (runner.os != 'Linux' || matrix.part == 'staged') && (env.RUN == 'all' || contains(env.RUN, ' tests/staged-first-test.mjs ') || contains(env.RUN, ' tests/staged-second-test.mjs ') || contains(env.RUN, ' tests/staged-third-test.mjs ')) }}
+        if: ${{ !cancelled() && (runner.os != 'Linux' || matrix.part == 'staged') && (env.RUN == 'all' || contains(env.RUN, ' tests/staged-first-test.mjs ') || contains(env.RUN, ' tests/staged-second-test.mjs ') || contains(env.RUN, ' tests/staged-third-test.mjs ') || contains(env.RUN, ' tests/staged-steps-test.mjs ')) }}
         env:
-          STAGED: ${{ matrix.part == 'staged' && 'first second third' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || 'first second third' }}
+          STAGED: ${{ matrix.part == 'staged' && 'first second third steps' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || matrix.part == 'steps' && 'steps' || 'first second third steps' }}
         run: | # (each part its own run and its own measure, words of the matrix's alone; every part runs though one failed)
           failed=0
           case " $STAGED " in *" first "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-first-test.mjs || failed=1;; esac
           case " $STAGED " in *" second "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-second-test.mjs || failed=1;; esac
           case " $STAGED " in *" third "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-third-test.mjs || failed=1;; esac
+          case " $STAGED " in *" steps "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-steps-test.mjs || failed=1;; esac
           exit "$failed"
 
   # (the one check the ruleset asks for by name: it passes only where the suites, the staged cases and the upgrade test

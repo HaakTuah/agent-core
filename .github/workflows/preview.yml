@@ -7,7 +7,7 @@
 # pull-requests: write. workflow_run always runs main's copy of the caller, and this job checks out main, so no PR can
 # change what it does. It never runs the PR's code: it takes the uploaded site as files, and the PR's number only after
 # checking it against the PR itself (same repository, same head commit as the run). It writes only pr-<number>/, never
-# the root, with the game's core/scripts/site-publish.sh.
+# the root, with the game's copy of the core's scripts/site-publish.sh, where its manifest's "Core:" line says the copy stands.
 name: preview
 
 on:
@@ -35,6 +35,25 @@ jobs:
       # (its token kept for site-publish.sh, which pushes gh-pages with it; the job uploads nothing, so it leaves the run with nothing)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
 
+      - name: The manifest is a file of the checkout's own, where one stands
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          # (the steps after it read it whole, so it is read only where it is a regular file inside the checkout, within a
+          # mebibyte, a link to one there too, as the scripts' manifestText follows one: anything else would hold a
+          # runner, or read beyond it. The same step stands in core.yml and in each workflow a project calls)
+          [ -e core-manifest.md ] || [ -L core-manifest.md ] || exit 0
+          real=$(realpath -e -- core-manifest.md 2> /dev/null || true) here=$(realpath -e -- .)
+          if [ ! -f core-manifest.md ] || [[ "$real" != "$here"/* ]] || [ "$(stat -L -c %s -- core-manifest.md)" -gt 1048576 ]; then
+            echo "FAIL core-manifest.md is no regular file of this repository's own within a mebibyte (a folder, a device, a pipe, a file past that bound, or a link that leads out of the checkout). Mend: write the manifest as a plain file at the repository's root, as the sync writes it, in place of anything else there."; exit 1
+          fi
+      - name: Where the core's copy stands, for the preview (core-manifest.md's "Core:" line; the core's tasks/repositories.md)
+        id: core-at
+        timeout-minutes: 5 # (a submodule fetch, where the core is carried by one)
+        run: |
+          at=$(sed -n -E 's#^Core: [^ ]+( at [0-9a-f]{40}, copied whole|, carried by (([A-Za-z0-9_][A-Za-z0-9._-]*/)+)) under (([A-Za-z0-9_][A-Za-z0-9._-]*/)+)( .*)?$#\4 \2#p' core-manifest.md 2>/dev/null | head -n 1)
+          set -- ${at:-core/}; [ -z "${2:-}" ] || [ -e "$1scripts" ] || git submodule update --init --depth 1 -- "${2%/}" || { echo "FAIL the library ${2%/}, a submodule that carries the core, could not be fetched here. Mend: commit the library's files in this repository, or make the submodule one this workflow can fetch with no token."; exit 1; }; echo "CORE_AT=$1" >> "$GITHUB_ENV"
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: preview
@@ -56,7 +75,7 @@ jobs:
             echo "PR #$n's head is now $sha from $repo, not this run's $RUN_SHA: a newer run will publish it"; exit 0
           fi
           if [ "$state" = open ] && [ -f "$PREVIEW/site/index.html" ]; then
-            out=$(bash core/scripts/site-publish.sh "pr-$n" "$PREVIEW/site"); echo "$out"
+            out=$(bash "${CORE_AT}scripts/site-publish.sh" "pr-$n" "$PREVIEW/site"); echo "$out"
             case $out in *"gh-pages: published"*|*"unchanged"*) ;; *) exit 0 ;; esac
             owner=${GITHUB_REPOSITORY%%/*}
             url="https://${owner,,}.github.io/${GITHUB_REPOSITORY#*/}/pr-$n/"
@@ -71,7 +90,7 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" -f body="$body" > /dev/null
             fi
           elif [ "$state" = closed ]; then
-            bash core/scripts/site-publish.sh "pr-$n" --remove
+            bash "${CORE_AT}scripts/site-publish.sh" "pr-$n" --remove
           else
             echo "PR #$n is open but its run uploaded no site"; exit 1
           fi
@@ -86,6 +105,6 @@ jobs:
           for d in $(git ls-tree --name-only FETCH_HEAD | grep -E '^pr-[1-9][0-9]{0,9}$' || true); do
             state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${d#pr-}" --jq .state 2>/dev/null) || continue
             if [ "$state" = closed ]; then
-              bash core/scripts/site-publish.sh "$d" --remove || echo "::warning::could not take down $d"
+              bash "${CORE_AT}scripts/site-publish.sh" "$d" --remove || echo "::warning::could not take down $d"
             fi
           done

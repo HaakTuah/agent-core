@@ -61,14 +61,16 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
   move in steps is known to stall, a project left in two stacks pays for both, and a cap is only as good as the
   estimates it is compared with.
 - **A trial of a maintained tool replays the part's past bugs** (#593). By default a trial of a maintained tool in the
-  place of a part of the project's own shows the two, old against new, on the same inputs (#534). Where bugs were filed
-  against the part it would replace (its issues labelled `bug`, or their files where the project's issues run from
-  files), whoever runs the trial also runs the tool on the case of each one's merged fix, taken from the test cases that
-  fix added or changed on the default branch and never from an issue's text, and the trial's record says of each bug,
-  by its number, whether the tool reads its case or not, on a line that opens `Replayed:` ("none" where no bug was
-  filed): in the pull request that shows the trial, and on the part's line of the inventory where the project keeps
-  one, beside the line `Tried:` that records the trial. A bug whose fix added or changed no test case is named on the
-  line as not run. It does not mean a tool must read every one to be taken, nor that a case is ever written from what
+  place of a part of the project's own, in the core under #534 or in any project, shows the two, old against new, on the
+  same inputs. Where bugs were filed against the part it would replace, counted as `tasks/code-shape.md`, "A part whose
+  gaps repeat is read for its whole input", counts them, from the issues labelled `bug` that name the part's files (or,
+  where the project's issues run from files, the bug files that name them), whoever runs the trial also runs the tool
+  on the case of each one's merged fix, taken from the test cases that fix added or changed on the default branch and
+  never from an issue's text, and the trial's record says of each bug, by its number, whether the tool reads its case
+  or not, on a line that opens `Replayed:` ("none" where no bug was filed): in the pull request that shows the trial,
+  and on the part's line of the inventory where the project keeps one, beside the line `Tried:` that records the trial.
+  A bug whose fix added or changed no test case is named on the line as not run. It does not mean a tool must read
+  every one to be taken, nor that a case is ever written from what
   an issue says, which may carry outside text (floor rules 4 and 5). Reason: 11 of the 30 bugs filed on the core by 17
   November 2026 that were a case a check's writer had not thought of stood on the NuGet and copies checks, and whether a
   tool tried in their place reads those cases is the best evidence that the move pays.

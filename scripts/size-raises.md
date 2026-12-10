@@ -63,3 +63,18 @@ The reviewer's, raised one step on 1 December 2026 for #1120, "A reviewer does f
 fresh leanness check read the reviewer's start whole and found 87 bytes of valid trim, both in the review guidelines (a
 pointer under "What blocks" to "A mark on what every session reads", and the line on a project's own tells, which the
 file's opening and "A project's own rules add to the core's" cover), which were made, for 421 over.
+The adviser's and the orchestrator's, raised one step each on 7 December 2026 for #2242, "It carries three yeses of the
+owner's, logged first" in `roles/adviser.md`, with its exception in floor rule 4 and its clause in "One yes covers a
+whole job": a fresh leanness check read both starts whole and found 55 bytes of sure room, both in `roles/adviser.md`
+("in its own words" in the new rule, which floor rule 4's "The owner's word" covers, and the list of an ordinary
+order's kinds, which floor rule 4 gives), both made, and none in the orchestrator's, for 1,333 over in the adviser's
+start once the rule was first written, shortened by its builder to fit, and 184 in the orchestrator's. The review's
+mends then left the adviser's start over again, trimmed from the rule, floor rule 4's exception and the reason of "An
+order of the ordinary kind passes by message", which floor rule 4's gives, since the size check takes one step a pull
+request.
+
+The adviser's, raised one step on 8 December 2026 for #2278's first part (the reads a session's network refuses, the
+three things the adviser writes to the owner, and the risk it never accepts for the owner): a fresh leanness check read
+its start whole and found 45 bytes of sure room, in `roles/adviser.md` ("It does not mean it gives orders of its own" in
+"An order of the ordinary kind passes by message", which "It thinks with the owner and binds nothing by itself" says),
+made, for 647 over; it named rules of `AGENTS.md` that no adviser needs at its start, about 6 KB, not moved here.

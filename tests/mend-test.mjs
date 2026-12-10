@@ -19,6 +19,7 @@ import { logged } from "../scripts/guards.mjs";
 import { asLogLine } from "../scripts/printer.mjs";
 import { ANSWERS } from "../scripts/check-runs-read.mjs";
 import { folders, partsIn, whole } from "../scripts/inventory.mjs";
+import { HIDDEN } from "../scripts/hidden.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -202,6 +203,7 @@ const CHECKS = {
   "scripts/tests-run.mjs": "tests/tests-run-test.mjs",
   "scripts/manifest-reads.mjs": "tests/manifest-reads-test.mjs",
   "scripts/holders.mjs": "tests/holders-test.mjs",
+  "scripts/hidden.mjs": "tests/hidden-test.mjs",
   "scripts/entry-files.mjs": "tests/entry-files-test.mjs",
   "scripts/tools-offer.mjs": "tests/tools-offer-test.mjs",
   "scripts/own-skills.mjs": "tests/kit-skills-test.mjs",
@@ -242,7 +244,7 @@ const NOT_CHECKS = {
   "scripts/test-downloads.sh": "fetches, at set-up, what the tests that run with the network cut off need, and always exits 0; the tests that need it fail saying their own mend where it was not fetched",
   "scripts/workflow-tools.sh": "fetches the tools the workflow check runs, at set-up, and always exits 0; the check (workflows.mjs) says where one was not fetched",
   "scripts/versions.mjs": "runs on a schedule, and opens issues",
-  "scripts/release.mjs": "cuts a release, started by hand on main",
+  "scripts/release.mjs": "cuts a release, started on main by the trial's record merging, by hand or by the daily run that tries a held cut again",
   "scripts/tests-parts.mjs": "picks the jobs a start of the tests by hand that names parts runs: no pull request starts it",
   "scripts/site-publish.sh": "publishes a preview of a pull request's site",
   "scripts/printer.mjs": "runs the script a step names and passes on what it prints as text alone, exiting as that script did; it fails nothing of its own",
@@ -254,7 +256,7 @@ const NOT_CHECKS = {
   "scripts/power.mjs": "run by security-review.yml as a proof alone: where it fails or reads a commit too late, no later commit is light, each review is asked of the head as before, and each script or workflow changed asks floor rule 3's two",
   "scripts/queue-only.mjs": "run by own-security-review.yml as a proof alone: a pull request it does not prove gets its reviews as any other, the job passing and the status saying its own mend",
   ".github/workflows/preview.yml": "publishes a preview of a pull request's site",
-  ".github/workflows/release.yml": "cuts a release, started by hand on main, and runs the upgrade test on Windows on main once a day: no pull request runs it",
+  ".github/workflows/release.yml": "cuts a release, started on main by the trial's record merging, by hand or by its daily run where a cut was held, and runs the upgrade test on Windows on main once a day: no pull request runs it",
 };
 
 const workflows = [
@@ -363,7 +365,9 @@ const stray = [...(entries("inventory") ?? []).filter(d => !named.includes(`inve
   ...named.flatMap(f => (entries(f) ?? []).filter(e => !e.isFile() || !e.name.endsWith(".md")).map(e => `${f}/${e.name}, no file of Markdown`))];
 ok(stray.length === 0, `each folder of inventory/ is named in INVENTORY.md, and holds its parts, each a file of Markdown directly in it${stray.length ? `: not so for ${stray.join("; ")}. Mend: name each folder under its heading in INVENTORY.md with the line "Its parts stand in \`inventory/<folder>/\`, a file each, read in the order of their names.", or take it out where it holds no part; and make each part a file NNN-<name>.md directly in a folder named there` : ""}`);
 const inv = inventoryOf(inventoryText);
-const left = unclaimed(tracked ?? [], inv);
+// (save the hidden place's files, which stand on a trial's branch alone, each a part of the rule file whose path it
+// mirrors, so claimed with it; on main the place stands empty: hidden.mjs)
+const left = unclaimed((tracked ?? []).filter(f => !f.startsWith(`${HIDDEN}/`)), inv);
 ok(left.length === 0, `each tracked file is claimed by a part of the inventory or left out there with its reason${left.length
   ? `: not so for ${left.length}, ${left.slice(0, 20).join(", ")}${left.length > 20 ? ", ..." : ""}. Mend: name each on the line of the part it belongs to, in its file under inventory/, or add a file for it to the folder INVENTORY.md names under the heading it belongs to, named to stand in order between its neighbours (NNN-<name>.md), its line as "How a line reads" says (what it does, where it must run, what else does it, searched on the web too, and a verdict); or, where it is no part (a rule file's content, a record), name it or its folder under "${LEAVES}" with the reason`
   : ""}`);
@@ -390,14 +394,18 @@ ok(notReplayed.length === 0, `each part of the inventory that records a trial sa
 
 // Every mend a script of the core gives that names the installer by its path gives it guarded, so that a step written
 // ahead of a sync passes on a copy that holds no installer yet ("The core's checks run in a project's own jobs as they
-// stand" in AGENTS.md; #1093): each `node <path>install.mjs` on a line that says "Mend" stands after `then `, or after
-// "in the core, " where the mend gives the core's own repository its form too, the installer always there.
-const unguarded = line => /Mend/u.test(line) && [...line.matchAll(/node\s+\S*install\.mjs/gu)].some(m => !/(?:then |in the core, )$/u.test(line.slice(0, m.index)));
-ok(unguarded("FAIL x. Mend: run node core/scripts/install.mjs, then the check") && !unguarded("FAIL x. Mend: run `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs all; fi`") && !unguarded("FAIL x. Mend: run `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs; fi` (in the core, node scripts/install.mjs)") && !unguarded("node core/scripts/install.mjs # no mend here"),
-  "an install mend with the installer unguarded is found; a guarded one, the core's own form beside it, and a line that gives no mend, are not");
+// stand" in AGENTS.md; #1093): each `node <path>install.mjs` on a line that says "Mend" stands after `then `, after PowerShell's
+// `if (Test-Path <path>) { ` (#2265, point 4), or after "in the core, " where the mend gives the core's own repository
+// its form too, the installer always there.
+const unguarded = (line, any = false) => (any || /Mend/u.test(line)) && [...line.matchAll(/node\s+\S*install\.mjs/gu)].some(m => !/(?:then |if \(Test-Path \S+\) \{ |in the core, )$/u.test(line.slice(0, m.index)));
+ok(unguarded("FAIL x. Mend: run node core/scripts/install.mjs, then the check") && !unguarded("FAIL x. Mend: run `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs all; fi`") && !unguarded("FAIL x. Mend: run `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs; fi` (in the core, node scripts/install.mjs)") && !unguarded("node core/scripts/install.mjs # no mend here")
+  && !unguarded("FAIL x. Mend: run `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs; fi` (in PowerShell, `if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs }`)") && unguarded("FAIL x. Mend: run `if [ -f a ]; then :; fi` (in PowerShell, `{ node core/scripts/install.mjs }`)"),
+  "an install mend with the installer unguarded is found; a guarded one, in bash or in PowerShell, the core's own form beside it, and a line that gives no mend, are not");
+ok(unguarded("const mend = `run \\`node core/scripts/install.mjs types\\``", true) && !unguarded("const mend = `run \\`node core/scripts/install.mjs types\\``") && !unguarded("a `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs types; fi` b", true),
+  "in a step, every line that names the installer is read as a mend, whether or not it says \"Mend\"");
 const openInstalls = (tracked ?? []).filter(f => /^scripts\/.*\.(?:mjs|sh)$/u.test(f))
-  .flatMap(f => fs.readFileSync(path.join(root, f), "utf8").split("\n").flatMap((l, i) => (unguarded(l) ? [`${f}:${i + 1}`] : [])));
-ok(openInstalls.length === 0, `every mend of the core's scripts that names the installer gives it guarded${openInstalls.length ? `: not so at ${openInstalls.join(", ")}. Mend: write it as \`if [ -f <the path> ]; then node <the path>; fi\` (installStep() of scripts/packages.mjs builds it)` : ""}`);
+  .flatMap(f => fs.readFileSync(path.join(root, f), "utf8").split("\n").flatMap((l, i) => (unguarded(l, /^scripts\/(?:steps\/|step-writers\.mjs$)/u.test(f)) ? [`${f}:${i + 1}`] : [])));
+ok(openInstalls.length === 0, `every mend of the core's scripts that names the installer gives it guarded${openInstalls.length ? `: not so at ${openInstalls.join(", ")}. Mend: write it as \`if [ -f <the path> ]; then node <the path>; fi\` (in PowerShell, \`if (Test-Path <the path>) { node <the path> }\`), as installStep() of scripts/packages.mjs builds it` : ""}`);
 
 for (const [check, test] of Object.entries(CHECKS)) {
   let text = "";

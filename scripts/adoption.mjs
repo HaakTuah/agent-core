@@ -32,7 +32,22 @@ const OWNER = "an-owner";
 // The verdict and the builder's bytes in what a run printed: the first line that opens "attached:", and the count of the
 // size script's line for the role builder; each null where there is none.
 export const verdictOf = text => /^attached: .*$/mu.exec(String(text))?.[0] ?? null;
-export const bytesOf = text => Number(/^.*what the role builder reads at its start \([^)]*\): (\d+) bytes/mu.exec(String(text))?.[1]) || null;
+// (the count of "what the role builder reads at its start (…): N bytes", the last on the first line that holds one; each
+// line read once, the places of the words that share one ")" tried once)
+const AT = "what the role builder reads at its start (", COUNT = /: (\d+) bytes/uy;
+export const bytesOf = text => {
+  for (const l of String(text).split(/[\n\r\u2028\u2029]/u)) {
+    let n;
+    for (let i = l.indexOf(AT), j; i >= 0; i = l.indexOf(AT, j + 1)) {
+      j = l.indexOf(")", i + AT.length);
+      if (j < 0) break;
+      COUNT.lastIndex = j + 1;
+      n = COUNT.exec(l)?.[1] ?? n;
+    }
+    if (n !== undefined) return Number(n) || null;
+  }
+  return null;
+};
 
 // The two numbers of the commit `sha`, its kit run in an empty repository under `tmp`: { sha, seconds, verdict, bytes,
 // wrong }, `wrong` saying what could not be run.

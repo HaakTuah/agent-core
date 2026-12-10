@@ -3,7 +3,7 @@
 // steps.mjs's `project` reads it and returns the mend, or null where the step is done; a step names the ones it needs,
 // none runs by itself. It reads only. Node's own modules and git only.
 import { offBy, parseBaseline, parseConfig, scanMend, where as shapeAt } from "./shape.mjs";
-import { READERS } from "./shape-readers.mjs";
+import { LANGUAGES, READERS } from "./shape-readers.mjs";
 import { plain } from "./step-checks.mjs";
 import { coreText } from "./own-read.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -14,8 +14,8 @@ import { parseBounded } from "./guards.mjs";
 function shapeHeld(p) {
   if (offBy(p.manifest)) return { off: true };
   const at = shapeAt(p.manifest), text = p.read(at);
-  const first = `write its first baseline with \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs all; fi\` and then \`node core/scripts/shape.mjs ${at} --first\` (the parser's packages, which the readers of JavaScript, TypeScript, C# and Python need, are installed only where named: #719), commit both, and name both in \`SECURITY.md\` under rule 3, among the checks on the work`;
-  if (text === null) return { none: true, mend: `Write \`${at}\` as the starter kit does (\`core/setup/template/shape.json.tmpl\`), with the project's own code under "code" and its test files under "tests", as git pathspecs; then ${first}. Until then the shape check holds the project to the starter kit's config, with each pull request's base as its baseline.` };
+  const first = `write its first baseline with \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs all; fi\` (in PowerShell, \`if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs all }\`) and then \`node core/scripts/shape.mjs ${at} --first\` (the parser's packages, which the readers of JavaScript, TypeScript, C# and Python need, are installed only where named: #719), commit both, and name both in \`SECURITY.md\` under rule 3, among the checks on the work`;
+  if (text === null) return { none: true, mend: `Write \`${at}\` as the starter kit does (\`core/setup/template/shape.json.tmpl\`), with the project's own code under "code" and its test files under "tests", as git pathspecs (a file of a language the check does not read, PowerShell or XAML say, needs no entry and leaves nothing of this step undone: it reads ${LANGUAGES.slice(0, -1).join(", ")} and ${LANGUAGES.at(-1)}, and passes any other by); then ${first}; \`node core/scripts/steps.mjs --write\` writes the config as the starter kit does and its baseline. Until then the shape check holds the project to the starter kit's config, with each pull request's base as its baseline.` };
   let config;
   try { config = parseConfig(text, at); } catch (e) { return { mend: `Mend \`${at}\`, which the shape check cannot read (${plain(String(e.message).split(". Mend: ")[0], p.root)}), as \`node core/scripts/shape.mjs\` says; then ${first}.` }; }
   const baseline = p.read(config.baseline);

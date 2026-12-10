@@ -188,7 +188,7 @@ export const inToolFolder = (name, folders) => {
 // s there, where a pattern's own folding misses ı and toLowerCase misses both; the first lower step makes ẞ meet ß). It
 // folds wider than any one host, which only reads more paths as rule files.
 export const folded = name => String(name).normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "")
-  .split("/").map(part => part.replace(/[. ]+$/u, "")).join("/").toLowerCase().toUpperCase().toLowerCase();
+  .split("/").map(part => part.replace(/(?<![. ])[. ]+$/u, "")).join("/").toLowerCase().toUpperCase().toLowerCase();
 // A rule file or protected folder by its name alone (floor rule 3): what a tool takes its instructions from, wherever
 // it lies, the threat model, the manifest, the copy of the core, and the folders of what runs by itself, each agent
 // tool's own as runs-by-itself.mjs names them (AGENT_FOLDERS), and a name Windows can read as one of those by its
@@ -197,13 +197,16 @@ export const RULES = new RegExp(String.raw`(?:^|\/)(?:AGENTS|CLAUDE|SECURITY|GEM
 // Whether a path a pull request names is a rule file by its name, as written or as the loosest host reads it (folded).
 export const ruleByName = name => RULES.test(name) || RULES.test(folded(name));
 
+// SECURITY.md's mark before its list of the project's own rule files, which runs to the first ";" after it (read with
+// indexOf, since a pattern tried from each mark reads on to the end of a text with none)
+const RULE_MARK = "**the rule files:**";
 export function ruleFiles(read = readHere, list = tracked, { tools = false } = {}) {
   const security = read("SECURITY.md");
   if (security === null) throw new Error(ownMend`the project has no SECURITY.md yet, where the checks read its rule files. Mend: write it from the starter kit\'s template (core/setup/template/SECURITY.md.tmpl), its rule 3 with the line "**the rule files:** ...;"`);
-  const rule = /\*\*the rule files:\*\*([^;]*);/.exec(security);
-  if (!rule) throw new Error(ownMend`SECURITY.md, rule 3, has no "the rule files:" line, where the checks read the project\'s own. Mend: add to rule 3 the line "**the rule files:** \`<each file>\`, ...;" as the starter kit\'s template (core/setup/template/SECURITY.md.tmpl) writes it`);
+  const at = security.indexOf(RULE_MARK), end = at < 0 ? -1 : security.indexOf(";", at + RULE_MARK.length);
+  if (end < 0) throw new Error(ownMend`SECURITY.md, rule 3, has no "the rule files:" line, where the checks read the project\'s own. Mend: add to rule 3 the line "**the rule files:** \`<each file>\`, ...;" as the starter kit\'s template (core/setup/template/SECURITY.md.tmpl) writes it`);
   // (with the tools' files, a floor file that is a link is listed with the file it leads to and the links between, as a
   // tool's file is)
   const own = tools ? toolFiles(read, list).concat(FLOOR.flatMap(chained(read))).filter(f => f && read(f) !== null) : [];
-  return [...new Set(FLOOR.filter(f => read(f) !== null).concat(own, [...rule[1].matchAll(/`([^`]+)`/g)].map(m => m[1])))];
+  return [...new Set(FLOOR.filter(f => read(f) !== null).concat(own, [...security.slice(at + RULE_MARK.length, end).matchAll(/`([^`]+)`/g)].map(m => m[1])))];
 }

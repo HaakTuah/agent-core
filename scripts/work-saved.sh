@@ -1,20 +1,40 @@
 #!/usr/bin/env bash
 # Nothing is lost ("Push after every commit" in the core's roles/shared/work-flow.md): Claude Code runs this when a session starts
 # ("start") and whenever a reply is about to end ("stop"). start reports work left uncommitted, unpushed or stashed,
-# and says in a line where Node is not on the path, so the helper hook is off, what the branch's changed paths call
+# and says in a line where Node is not on the path, so the core's hooks that run on it are off, what the branch's changed paths call
 # for (core archive 234), and whether the owner's stop switch is set (core archive 201);
 # stop keeps the reply from ending while any is, once: a second stop in a row goes through, so a push that cannot be
-# made never traps a session. At the start it installs the core's packages from main's own npm files where what is installed is not what they name (below); else it only reads the repository, with the git settings that run commands (fsmonitor, hooks)
+# made never traps a session. After the session condenses ("compact"), it says where the session's hand-off stands, to be
+# read again before its next step ("A session condenses and goes on"; #2147), and reads nothing. At the start it installs the core's packages from main's own npm files where what is installed is not what they name (below); else it only reads the repository, with the git settings that run commands (fsmonitor, hooks)
 # turned off; the start asks origin for the switch with the user's own SSH and sign-in setup, never a prompt, and with
 # origin's settings that run commands set aside. Claude Code runs the copy merged into main (the project's
 # .claude/settings.json; floor rule 3), never the working tree's, so an edit runs once it is reviewed.
+# Its guard (floor topic 9, "A guard says whether it is the last line of defence"; #2251). Last line: yes. Done: a
+# reply ending, once, while the session's work is uncommitted, unpushed or stashed.
 mode=$1
 # (--plugin: run by the core's Claude Code plugin from its own copy, in a repository that may be anyone's, so nothing
 # the repository holds is run: neither its packages' install nor its reading script, below, and the quick check is named
 # by its slot alone, not by the command main's manifest gives, and the stop switch, a project's own, is not read; #1116,
 # point 2)
 plugin=; [ "${2:-}" = --plugin ] && plugin=1
-input=$(cat 2>/dev/null || true)
+# The hook's input, read up to 64 MB, the core's shared reader's bound on a standard input (scripts/own-read.mjs,
+# STDIN), written again here, since the hook runs alone (its test holds the two in step): its first 64 MB and one byte
+# at most, so one past the bound is known by its length and never held whole, and is an input the hook cannot read, so
+# a stop lets the reply end. Its bytes are counted exactly: a NUL, which $(…) drops, is read as a space, an x put after
+# it keeps the newlines at its end, which $(…) drops too, and it is read, cut and counted in the C locale, exported so
+# that the commands that read it take it as the shell does, which keeps the memory near its size (the user's locale
+# set back after).
+bound=$((64 * 1024 * 1024))
+had=${LC_ALL+1} was=${LC_ALL-}
+export LC_ALL=C
+{ input=$(head -c $((bound + 1)) 2>/dev/null | tr '\000' ' '; printf x); } 2>/dev/null
+input=${input%x} bytes=${#input}
+if [ -n "$had" ]; then LC_ALL=$was; else unset LC_ALL; fi
+if [ "$mode" = compact ]; then
+  echo 'Condensed: before your next step, read your hand-off again (the core'"'"'s roles/shared/work-flow.md, "A session condenses and goes on"): an orchestrator, the current text of its lease issue; a builder, the description of its pull request and the newest Next: line of its branch.'
+  exit 0
+fi
+[ "$mode" = stop ] && [ "$bytes" -gt "$bound" ] && exit 0
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 g() { git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false "$@"; }
 g rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
@@ -46,8 +66,9 @@ if [ "$mode" = start ] && [ -z "$plugin" ] && command -v npm >/dev/null 2>&1 && 
   w=$(mktemp -d 2>/dev/null) || w=""
   # (main's three npm files at the folder's top, where npm runs, and its scripts/packages.mjs beside them, with the
   # reader it reads through, own-read.mjs, the guards that reader takes, guards.mjs, and the check's own mend they
-  # write, own-mend.mjs, and the guard of git's settings it runs at its start, revision.mjs)
-  if [ -n "$w" ] && (for f in .packages/package.json .packages/package-lock.json .packages/.npmrc scripts/packages.mjs scripts/own-read.mjs scripts/guards.mjs scripts/own-mend.mjs scripts/revision.mjs; do t="$w/${f#.packages/}"; mkdir -p "$(dirname "$t")" && g --no-replace-objects show "refs/remotes/origin/main:${at}$f" >"$t" 2>/dev/null || exit 1; done); then
+  # write, own-mend.mjs, and the guard of git's settings it runs at its start, revision.mjs, with the list of settings
+  # it takes from the commit hook, tool-hooks.mjs)
+  if [ -n "$w" ] && (for f in .packages/package.json .packages/package-lock.json .packages/.npmrc scripts/packages.mjs scripts/own-read.mjs scripts/guards.mjs scripts/own-mend.mjs scripts/revision.mjs scripts/tool-hooks.mjs; do t="$w/${f#.packages/}"; mkdir -p "$(dirname "$t")" && g --no-replace-objects show "refs/remotes/origin/main:${at}$f" >"$t" 2>/dev/null || exit 1; done); then
     # (whether the folder holds what main's lock file names, by each entry's version, address and integrity: node reads
     # the two files as data, and runs nothing of either)
     if ! node -e 'const fs=require("fs");const read=f=>{try{return JSON.parse(fs.readFileSync(f,"utf8")).packages||{}}catch{return null}};const [w,h]=process.argv.slice(1).map(read);process.exit(w&&h&&Object.keys(w).filter(k=>k&&!w[k].dev).every(k=>h[k]&&["version","resolved","integrity"].every(f=>w[k][f]===h[k][f]))?0:1)' "$w/package-lock.json" "${at}.packages/node_modules/.package-lock.json" 2>/dev/null; then
@@ -73,9 +94,10 @@ if [ "$mode" = start ] && [ -z "$plugin" ] && command -v npm >/dev/null 2>&1 && 
   fi
   [ -n "$w" ] && rm -rf "$w"
 fi
-# (a note, never a block: the helper hook is started by node, so without it there the hook stops nothing)
+# (a note, never a block: the helper hook, the guards before an edit and a command, the stop's quick check and the
+# merge report are started by node, so without it there each stops nothing)
 if [ "$mode" = start ] && ! command -v node >/dev/null 2>&1; then
-  echo "The helper hook is off here: Node is not on the path, and Claude Code starts that hook with node (the core's README.md, \"On Windows\")."
+  echo "The core's hooks that run on Node are off here: Node is not on the path, and the tool starts each with node, so none of them stops anything. Mend: put Node on the path this shell sees, then start the session again (on Windows: the core's README.md, \"A Windows machine the sessions run on\")."
 fi
 # What to read (the core's tasks/tools.md, "One script says what to read"): at the start, what the paths changed on
 # this branch call for, as the reading script says it, from its copy merged into main as this hook is (never the
@@ -99,12 +121,23 @@ fi
 # command as main's manifest gives it in its row *quick check*, the row's second cell (a pipe escaped there, \|, read
 # as one), kept to printable ASCII (no control, bidirectional or line-separating character of any encoding), or else
 # the slot named with its default; under --plugin, the slot alone, so the plugin passes on no command a repository
-# names.
+# names. Where main's manifest's row *test system* names a system other than this one (`windows`, `macos` or `linux`,
+# a fixed word, so read under --plugin too), it says instead that the tests run in the project's CI there, as the stop
+# hook does (tool-hooks.mjs, testsElsewhere; the core's tasks/tests.md, "Tests are asked only where they can run").
 if [ "$mode" = start ]; then
   quick=
   [ -z "$plugin" ] && quick=$(printf '%s\n' "$manifest" | sed -n -E 's#^\|[[:space:]]*\*quick check\*[[:space:]]*\|[[:space:]]*(([^|\\]|\\.)*)\|.*$#\1#p' | head -n 1 | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/\\\|/|/g' | LC_ALL=C tr -cd '\040-\176' | cut -c1-300)
   [ -n "$quick" ] || quick="the *quick check* its AGENTS.md names, or else its *other builders' checks*, by default its own tests"
-  echo "Before your first change, run the quick check ($quick): a failure there is a bug of its own, filed, and the task goes on with what does not hang on it (the core's roles/shared/work-flow.md, \"Sessions\")."
+  # (read as testsElsewhere reads it: the first row whose first cell is *test system*, its second cell up to a pipe
+  # not escaped, trimmed, one pair of backticks around it taken off, trimmed again, in lower case)
+  system=$(printf '%s\n' "$manifest" | sed -n -E '/^[[:space:]]*\|[[:space:]]*\*test system\*[[:space:]]*\|/{s#^[[:space:]]*\|[^|]*\|(([^|\\]|\\.)*)\|.*$#\1#p;q;}' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/^`(.*)`$/\1/; s/^[[:space:]]+//; s/[[:space:]]+$//' | LC_ALL=C tr 'A-Z' 'a-z')
+  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) here=windows ;; Darwin) here=macos ;; Linux) here=linux ;; *) here= ;; esac
+  case "$system" in windows) name=Windows ;; macos) name=macOS ;; linux) name=Linux ;; *) name= ;; esac
+  if [ -n "$name" ] && [ "$system" != "$here" ]; then
+    echo "Not here: the project's tests run on $name alone, in its CI on that system (its manifest's row *test system*), whose run on the pull request stands for the quick check ($quick): run none of them here (the core's tasks/tests.md, \"Tests are asked only where they can run\")."
+  else
+    echo "Before your first change, run the quick check ($quick): a failure there is a bug of its own, filed, and the task goes on with what does not hang on it (the core's roles/shared/work-flow.md, \"Sessions\")."
+  fi
 fi
 issues=()
 dirty=$(g status --porcelain 2>/dev/null)
@@ -128,7 +161,8 @@ stashes=$(g stash list 2>/dev/null | wc -l | tr -d ' ')
 if [ ${#issues[@]} -gt 0 ]; then
   msg="Work not yet on GitHub in ${PWD##*/}: $(IFS=';'; printf '%s' "${issues[*]}" | sed 's/;/; /g')."
   if [ "$mode" = stop ]; then
-    printf '%s' "$input" | grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
+    # (the input matched in the C locale too, as it was read)
+    printf '%s' "$input" | LC_ALL=C grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
     echo "$msg Commit and push it to the task's branch before ending (\"Push after every commit\" in the core's roles/shared/work-flow.md), or say in your last message why it must stay." >&2
     exit 2
   fi

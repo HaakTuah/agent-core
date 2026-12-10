@@ -67,7 +67,7 @@ function wordsOf(line, literal) {
   // (then each word loses the quotes, brackets and commas of the string or call it sits in; a "+" between the pieces of
   // a string built in code joins them: npm ' + 'install x)
   const words = unredirected(end < 0 ? raw : raw.slice(0, end), (k) => !literal && !quoted[k] && /^\d*[<>&]/u.test(raw[k] ?? ""), raw)
-    .map((w) => w.replace(/^['"`([{]+|['"`),;\]}]+$/gu, "").replaceAll(KEPT, " ")).filter((w) => w && w !== "+");
+    .map((w) => w.replace(/^['"`([{]+/u, "").replace(/(?<!['"`),;\]}])['"`),;\]}]+$/u, "").replaceAll(KEPT, " ")).filter((w) => w && w !== "+");
   if (/^(npx|npm)\.cmd$/iu.test(words[0] ?? "")) words[0] = words[0].slice(0, 3).toLowerCase(); // (Windows' spelling)
   return words;
 }
