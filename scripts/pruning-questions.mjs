@@ -22,7 +22,8 @@
 // check that costs, may be made cheaper; one that does not, read at a start, moves to a file read on need (step 1), and
 // read on need goes (step 2).
 
-// The test of a script that holds a rule (scripts/x.mjs gives tests/x-test.mjs), or null for any other check.
+// The test of a script that holds a rule (scripts/x.mjs gives tests/x-test.mjs), or null for any other check: a name to
+// search bugs' text for, never a file read or run, on which ground tests/releases-test.mjs passes this line over.
 export const testOf = check => { const m = /^scripts\/(.+)\.mjs$/u.exec(check); return m ? `tests/${m[1]}-test.mjs` : null; };
 
 // What picks a rule file for a task, from what its opening says (reading.mjs's whenOf, `when`), or null where it names

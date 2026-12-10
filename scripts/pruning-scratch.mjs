@@ -1,7 +1,9 @@
 // The fixtures the pruning's tests share (tests/pruning-test.mjs, tests/pruning-unheld-test.mjs; #895): rules, their
 // numbers, what holds them, and three prunings, as tests/pruning-test.mjs held them before the split, the newest with what
 // the three questions read (#2407). It stands here, not
-// under tests/, which holds tests alone (#614). Tests only. Node's own modules only.
+// under tests/, which holds tests alone (#614). Tests only. Node's own modules and the pruning's own testOf only.
+
+import { testOf } from "./pruning-questions.mjs";
 
 export const R = (f, lead) => ({ file: f, lead, key: `${f}: ${lead}`, text: `- **${lead}:** a rule.\n` });
 export const marked = R("tasks/b.md", "Marked"), agents = R("AGENTS.md", "A process rule");
@@ -16,7 +18,7 @@ export const p = [
   { at: "2026-09-01", numbers: { [still.key]: 3, [moved.key]: 3, [stand.key]: 2, [own.key]: 2, [young.key]: 1, [unknown.key]: 1, [agents.key]: 2 }, direct: { misread: 2, failed: 1, live: 3 } },
   { at: "2026-11-01", from: "2026-09-01T00:00:00Z", recorded: true, numbers: { [still.key]: 3, [moved.key]: 4, [stand.key]: 3, [own.key]: 3, [young.key]: 1, [unknown.key]: 1, [agents.key]: 2 }, direct: { misread: 2, failed: 4, live: 3 },
     fired: { ".github/workflows/tests.yml#A and B": 2, ".github/workflows/own.yml#D": 1 }, cited: { [still.key]: 4, [loud.key]: 1 }, without: { "c-case": { verdict: "pass" }, "d-case": { verdict: "fail" }, "e-case": { verdict: "fail" } },
-    merged: 40, picked: { "tasks/a.md": 2, "tasks/b.md": 5 }, bugs: { "scripts/c.mjs": [7], "scripts/a.mjs": [8, 9] }, rounds: { [loud.key]: 3 }, prevented: { [own.key]: 1 },
+    merged: 40, picked: { "tasks/a.md": 2, "tasks/b.md": 5 }, bugs: { "scripts/c.mjs": [7], [testOf("scripts/a.mjs")]: [8, 9] }, rounds: { [loud.key]: 3 }, prevented: { [own.key]: 1 },
     checks: { ".github/workflows/own.yml#C": { seconds: 4 }, ".github/workflows/tests.yml#A and B": { seconds: 9 } } },
 ];
 export const cases = [{ name: "c-case", holds: [passed.key] }, { name: "d-case", holds: [still.key] }, { name: "e-case", holds: [unreached.key] }];
