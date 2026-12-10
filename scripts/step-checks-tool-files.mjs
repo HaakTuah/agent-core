@@ -38,11 +38,11 @@ export function toolFilesListed(p) {
 
 // 10 December 2026 (#2370): whether the copies check's baseline still lists a window that went with an entry file of
 // the starter kit's for one tool alone, which the one process took out: the check notes each and fails none
-// (copies-kit.mjs, NOTED), and its --write drops them. Read from the same run, once for each state of the project.
+// (copies-kit.mjs, NOTED), and its --write lowers the baseline for them. Read from the same run, once for each state of the project.
 export function partsWindows(p) {
   const { config, key } = toolFilesState(p);
   if (!NOTED.test(copiesRun(p, config, key).out)) return null;
-  return `In a pull request of its own, run \`node core/scripts/copies.mjs ${shown(config)} --write\`, which drops from the copies check's baseline each window that went with a tool's entry file the sync took out, and commit the baseline. Until then the check notes them, never fails.`;
+  return `In a pull request of its own, run \`node core/scripts/copies.mjs ${shown(config)} --write\`, which lowers the copies check's baseline for each window that went with a tool's entry file the sync took out, and commit the baseline. Until then the check notes them, never fails.`;
 }
 
 // The copies check of the project's own copy, run with no base, once for each state of the project (`key`; with none,

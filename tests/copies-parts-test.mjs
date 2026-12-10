@@ -4,7 +4,8 @@
 // baseline listing the sentence the two entry files share: with the parts taken out the check notes each such window
 // and fails nothing, while the step reads not done and names the check's --write; a window of the project's own that is
 // gone fails as before, beside them; so does each such window where the kit's templates cannot be read, and where both
-// entry files stand and the project took the sentence out of one; one entry file taken out alone is noted too; and
+// entry files stand and the project took the sentence out of one; one entry file taken out alone is noted too, and so
+// is a window the project holds a third copy of, in fewer places now; and
 // `steps.mjs --write` lowers the baseline, after which the check notes nothing and the step is done. Node's own
 // modules and git.
 //
@@ -37,6 +38,21 @@ const listed = Object.keys(baseline().windows);
 let r = check();
 ok(entries.length === 2 && listed.length > 0 && r.status === 0 && !NOTED.test(r.out), "the kit's two entry files for one tool each share a sentence, which the first baseline lists, and the check passes with no note", `${listed.length}\n${r.out}`);
 ok(fs.existsSync(path.join(root, PARTS_BY_USE)), `the file whose absence in a pin's tree says that pin's kit wrote every tool's parts, ${PARTS_BY_USE}, stands`);
+
+// ---- a third copy of the sentence, in a file of the project's own: one entry file taken out leaves it in fewer places ----
+const [kiro, other] = [".kiro/steering/core.md", ".agents/rules/core.md"].map(f => path.join(dir, f));
+const firstBase = fs.readFileSync(path.join(dir, BASELINE), "utf8"), otherText = fs.readFileSync(other, "utf8");
+fs.writeFileSync(path.join(dir, ".kiro/steering/own.md"), fs.readFileSync(kiro, "utf8"));
+git("add", ".kiro/steering/own.md");
+const listedThree = node("core/scripts/copies.mjs", "checks/copies.json", "--tools").status === 0 && listed.every(h => baseline().windows[h] === 3);
+r = node("core/scripts/converge.mjs", "--write");
+const three = check();
+ok(listedThree && r.status === 0 && !fs.existsSync(other) && three.status === 0 && NOTED.test(three.out) && !GONE.test(three.out),
+  "where the project holds the sentence a third time, the windows the baseline lists in three places stand in two once one entry file is taken out, and the check notes them and passes", `${listedThree}\n${r.out}\n${three.out}`);
+fs.writeFileSync(other, otherText);
+fs.writeFileSync(path.join(dir, BASELINE), firstBase);
+git("rm", "-q", "--cached", ".kiro/steering/own.md");
+fs.rmSync(path.join(dir, ".kiro/steering/own.md"));
 
 // ---- one entry file taken out alone, the project using the other's tool by a file of its own ----
 fs.writeFileSync(path.join(dir, ".kiro/steering/own.md"), "# The project's own steering\n");

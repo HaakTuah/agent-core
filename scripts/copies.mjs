@@ -508,17 +508,21 @@ const before = c => inTools(c) && (!process.env.COPIES_BASE || c.windows.filter(
 const kits = c => c.files.every(whole);
 const fresh = found.filter(c => c.windows.some(over) && !before(c) && !kits(c)), unlisted = found.filter(c => c.windows.some(over) && before(c) && !kits(c));
 for (const c of found.filter(c => c.windows.some(over) && kits(c))) console.log(`note ${logged(`a copy in the core's own files, as the starter kit writes them: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: the core's text, failing nothing`);
-// (a listed window gone with an entry file of the starter kit's for one tool alone, which the one process takes out of a
-// project that uses no such tool: the core's text, as this copy's templates hold it, noted and failing nothing, and
-// dropped by --write as any gone; where the kit cannot be read, it fails as any other. copies-kit.mjs, #2370)
-const gone = WRITE ? [] : Object.keys(base.windows).filter(h => !places.has(h)), kitOut = new Set();
-if (gone.length) try {
-  const kit = await import("./copies-kit.mjs"), parts = kit.takenOut(ROOT, CORE);
-  const held = apartPlaces(indexWindows([...parts.keys()], proseUnits, WORDS, " ", 0, f => parts.get(f)).seen, WORDS);
-  for (const h of gone) if (held.has(h)) kitOut.add(h);
-  if (kitOut.size) console.log(`note ${kitOut.size} ${kitOut.size === 1 ? "window" : "windows"} ${kit.TAKEN_OUT}, which a sync takes out of a project that uses no such tool: the core's text, failing nothing; ${SELF} ${logged(configPath)} --write drops ${kitOut.size === 1 ? "it" : "them"}`);
+// (a listed window gone, or in fewer places, with an entry file of the starter kit's for one tool alone, which the one
+// process takes out of a project that uses no such tool: the core's text, as this copy's templates hold it, noted and
+// failing nothing where the places it lost are no more than the entry files taken out held, and lowered or dropped by
+// --write as any other; where the kit cannot be read, it fails as any other. copies-kit.mjs, #2370)
+const fewer = WRITE ? [] : Object.keys(base.windows).filter(h => (places.get(h) ?? 0) < base.windows[h]), kitOut = new Set();
+if (fewer.length) try {
+  const kit = await import("./copies-kit.mjs"), { texts, out } = kit.takenOut(ROOT, CORE);
+  const held = apartPlaces(indexWindows([...texts.keys()], proseUnits, WORDS, " ", 0, f => texts.get(f)).seen, WORDS);
+  for (const h of fewer) {
+    const went = held.get(h)?.filter(p => out.has(p.file)).length ?? 0;
+    if (went && (!places.has(h) || places.get(h) + went >= base.windows[h])) kitOut.add(h);
+  }
+  if (kitOut.size) console.log(`note ${kitOut.size} ${kitOut.size === 1 ? "window" : "windows"} ${kit.TAKEN_OUT}, which a sync takes out of a project that uses no such tool: the core's text, failing nothing; ${SELF} ${logged(configPath)} --write lowers the baseline for ${kitOut.size === 1 ? "it" : "them"}`);
 } catch { /* (the kit unread: each such window fails below) */ }
-const shrunk = Object.keys(base.windows).filter(h => (places.has(h) ? places.get(h) < base.windows[h] : !kitOut.has(h)));
+const shrunk = fewer.filter(h => !kitOut.has(h));
 for (const c of unlisted) console.log(`note ${logged(`an old copy in an agent tool's file, not yet in the baseline: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: ${process.env.COPIES_BASE ? "the pull request's base held it" : "with no base to read against"}, so it fails nothing; list it with ${SELF} ${logged(configPath)} --tools, and commit ${logged(BASELINE)}`);
 for (const c of fresh) console.error(own`FAIL: ${logged(`a new ${inTest(c) ? TEST_KIND : "copy"}: ${c.places.join(' and ')} (it starts "${c.starts}")`)}. Mend: ${inTest(c) ? TEST_MEND : "keep it in the one place it belongs and point there from the others"}`);
 if (WRITE) {
