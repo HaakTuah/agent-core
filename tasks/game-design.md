@@ -4,6 +4,11 @@ Read before a task changes a rule, a feature or how the computer players play, b
 and before a polish-lane task: the kinds `game-rule`, `screen` and `polish`. A feature is any move, rule or power a
 player can choose to use.
 
+These rules hold for every game. Those for a kind of game stand in a part of their own beside this file, taken with
+it and left out with it, as a project takes or leaves any module: `tasks/game-design.designed.md`, a game the project
+designs; `tasks/game-design.model-players.md`, a game with model players; `tasks/game-design.online.md`, a game played
+online; and `tasks/game-design.screen.md`, how a game played through a screen answers a player.
+
 - **The computer players never know who is a person.**
   - Nothing in the logic of the *computer players*, nor in *what they are shown*, says whether another player is a
     person; they judge every player by behaviour alone, so the game tests everyone alike.
@@ -43,8 +48,9 @@ player can choose to use.
   the rules: its builder runs the simulations and reports each measure against its target in the change. It does not
   mean a measure past its target blocks the change, which says why, as "Using a feature must pay" asks of a feature; nor
   that the leader is held back, or whoever is behind helped, by breaking the rules for them ("Different data, same
-  rules"). Reason: a leader who runs away, a seat with an edge and players with nothing to decide show in these numbers
-  long before the owner finds them in play. The simulation's report shows it, failing nothing; no check holds it yet.
+  rules", `tasks/game-design.designed.md`). Reason: a leader who runs away, a seat with an edge and players with nothing
+  to decide show in these numbers long before the owner finds them in play. The simulation's report shows it, failing
+  nothing; no check holds it yet.
 - **No feature only people use.** Every feature a person can use, the *computer players*
   use too, where it pays and with success at least sometimes: one only people use goes untested and hands them an edge
   no rule intended.
@@ -75,47 +81,13 @@ player can choose to use.
     their play.
 - **A game whose rules are given is built as given** (#484). By default, where a game is a traditional one, or its
   rules come from a rule set the owner hands in, those rules as written down are its spec, and the points on design
-  of this module ("Don't prohibit", "No solutions", "Reality first", "Effects from causes", "Levers, not luck" and "Using a
-  feature must pay") bind only what the project adds or may choose: options, table sizes, variants, and how the
-  *computer players* play. Where the measures show a given rule never pays, or that chance alone decides it, the
-  builder who finds it reports it to the owner on the *game page*, and no session changes the rule. It does not mean
-  the measures are not taken. Reason: a traditional card game forbids a play outright, and a builder holding it to
-  these points would either stop or break them without saying so. Held by no check: whether a rule is given is read
-  from the game page by the design check.
-- **Don't prohibit; give it its real cost,** so the player keeps its agency. An action a player
-  could realistically take is never forbidden because it seems unwise; the game's own rules make it as costly, risky and
-  rare as it really was, so the rare exception stays possible, as Hannibal crossed the Alps.
-- **No solutions, only trade-offs.** Every feature helps in some situations and costs in
-  others: none is always right or always wrong to use, nor makes a player safe, as the measurement
-  above checks.
-- **Reality first.** Where the real world, or the history a game is set in, is interesting
-  enough on its own, the game takes it as it was and invents nothing in its place; invention fills only what reality
-  leaves silent, or what play cannot bear, and only after trying to keep both.
-- **Effects from causes, as deep as pays.** Every effect comes from a cause, and the deeper
-  and better grounded the cause, the more compelling the outcome, even where a player never sees every link:
-  - a quantity follows what drives it, never a flat share;
-  - what goes wrong for a player comes from a cause it could reason about, chance standing in only for causes too small
-    to model;
-  - nothing appears or vanishes without a cause it could name.
-  - Depth stops where more simulation no longer pays for what it costs to build and run.
-  - Depth underneath costs a player no attention; what a player must follow is kept readable by teaching and showing it,
-    never by making the simulation shallower.
-- **Levers, not luck.** Where chance enters, players have levers to prepare for it or answer
-  it, so no outcome is decided by chance alone.
-- **Chance comes before the choice where it can.** By default a draw comes before the choice that
-  answers it, so the player decides knowing it; where it must come after, a lever ("Levers, not luck") lets the player
-  answer it once it is known. The trigger is a change that adds or moves a draw: its builder places it so, and says in
-  the change which of the two holds. It does not mean no chance after a choice, nor a lever that takes the risk away
-  ("No solutions, only trade-offs"). Reason: chance after a choice no lever answers turns a good decision into a coin
-  toss. The design check reads it; no check holds it.
-- **Different data, same rules.** No rule checks which player, faction or character it is: what sets
-  one apart lives in its data and starting conditions, which every rule reads alike; only presentation and voice may
-  name one.
-- **The order of resolution never decides.** When two act at the same moment, the outcome does not
-  depend on which the game settles first: they share, or a seeded draw decides.
-- **Everything new belongs.** Every new feature feels balanced, cohesive and purposeful, and fits the
-  rest of the game: it reads and changes quantities other systems use, never keeping its own beside them, each through what the system that owns it offers (`tasks/code-shape.md`, where the *computer players* are a
-  system of their own, of the domain `computer-players`).
+  of the game modules ("Don't prohibit", "No solutions", "Reality first", "Effects from causes" and "Levers, not luck"
+  in `tasks/game-design.designed.md`, and "Using a feature must pay") bind only what the project adds or may choose:
+  options, table sizes, variants, and how the *computer players* play. Where the measures show a given rule never pays,
+  or that chance alone decides it, the builder who finds it reports it to the owner on the *game page*, and no session
+  changes the rule. It does not mean the measures are not taken. Reason: a traditional card game forbids a play
+  outright, and a builder holding it to these points would either stop or break them without saying so. Held by no
+  check: whether a rule is given is read from the game page by the design check.
 - **Every game says what it is for, on one page,** its *game page*: what the player does from minute
   to minute, what winning is, two or three kinds of experience it aims at, in the owner's words, the target of "Teaching
   has an order" and what "What must be remembered is decided once for each game" asks it to decide. By default the
@@ -164,21 +136,6 @@ player can choose to use.
   - While the systems that change its effect are still being built it stays untuned, and a tuning pass takes them
     together once they stand.
   - Anything that makes the game unplayable for testing is fixed at once.
-- **Code decides facts; models phrase them,** in a game with language-model players or characters.
-  - The game's code decides what is true and what each seat learns; a model adds only voice, personality and judgement
-    within its own seat.
-  - A model is called only where its judgement can change what happens; the obvious, the routine and the mechanical are
-    the code's.
-  - **Play that is measured and play that entertains are told apart** (#484). By default the computer players play as
-    strongly as they can ("Strong computer players") and a model is called as the point above says. The one condition
-    that changes it: a game may have a mode whose *game page* says its purpose is the show, in which who decides a move
-    may follow what makes the show, a model seat taking a move a script would find plain among them; nothing is
-    measured in that mode. It does not mean a script that errs on purpose, nor a seat kept from what a player in its
-    place would see: a model's mistakes are its own. Reason: in a party game a model's mistake at a high point is the
-    show. Held by no check: whether a mode is for the show is the game page's to say.
-- **In a game played online, everything new works online,** the same on every screen, with the
-  protocol's version raised when its messages change, which an older client refuses as floor topic 5 says ("A reader
-  refuses a version it does not know").
 - **Players always play the newest version:** the one built from the default branch's newest commit whose checks all
   passed, published within one run of its merge (floor rule 12); the general form, and the check after a release:
   `tasks/keeps-working.md`.
@@ -199,57 +156,7 @@ player can choose to use.
   - one made for speed, of either kind, shows its numbers before and after, against a game's *speed budget* (the time
     of a frame and of a turn's computing): `tasks/keeps-working.md`.
   - A game whose rules changed while it was played replays exactly only from the change on.
-- **The polish lane** also takes its finds from whole games watched at top speed, on a phone and on desktop, and proves
-  play unchanged by "Same seed, same game".
 - **Readable by every player.** *What they are shown* tells the *computer players* what
   the game shows a person, as plainly and in the same order, so that every player reads the game on equal terms. The
   general forms (at a glance, nothing by colour alone, reduced motion keeping whatever informs, one name for each
   thing) are `tasks/screens.md`'s points 9, 12 and 13: a game with a screen takes both modules.
-- **A game's own scene is no desktop program's window** (#484). By default `tasks/screens.md`, point 15 (the
-  platform's own controls, windows that resize, right-click menus) binds a game on a desktop as it binds any program.
-  The one condition that changes it: in a game, it binds the game's menus and settings and not its playing scene. It
-  does not mean the menus and settings are spared it. Reason: a playing scene read from across a room has no window to
-  resize, and a builder holding it to point 15 would add one. Held by the critique and the pictures of point 15.
-- **How a game answers a player.** In a game played through a screen, each point below binds as
-  `tasks/screens.md`'s points do ("Whom it binds, and when"), and each check it names is one of that module's, the
-  project's own and off until its *screen checks* name it ("What holds it" there). It does not mean that a game with no
-  screen is asked anything here. Reason: a game's feel is lost in changes no one times or pictures.
-  - **Every action is answered within a tenth of a second.** By default `tasks/screens.md` point 7's tenth of a second
-    holds for every input of a game, even where its outcome comes later: a press shows pressed, a move starts, an order
-    shows given. The builder of a change to how an input is handled makes it so. It does not mean the outcome comes that
-    soon, nor that a computer player answers at once: "The computer players never know who is a person" stands as it is.
-    Reason: past a tenth of a second a player stops feeling the game answer its hand. Held by the timed run
-    (`tasks/screens.md`, point 7), from an input to the first change on the screen: the check `timing`.
-  - **An effect is sized to the event and returns to rest.** The trigger is a change that adds or changes an effect (a
-    shake, a flash, a burst): its builder keeps it short and in proportion to what happened, as `tasks/screens.md`
-    point 6 asks of any motion, ends it with the screen at rest, takes its length from the system's motion values
-    (`tasks/screens.md`, point 2), and spends no effect on every routine action alike, so that the ones that matter
-    stand out. It does not mean no effects, nor a routine action left unanswered: the point above answers it. Reason: an
-    effect on every action drowns those that tell a player something happened. Held by the check `values`, for its
-    length, in part; that it is in proportion only a reader can judge, and the critique asks it ("Is each effect in
-    proportion to what happened, and do routine actions go without one?").
-  - **The display is judged over the busiest scene,** not an empty one. The builder of a change to what the game shows
-    takes its pictures (`tasks/screens.md`, point 17) over the busiest scene a test can stage, which is the play
-    screen's state "too many" (`tasks/screens.md`, point 5), and makes what a player must read stay readable there
-    under motion and effects. It does not mean a picture of every scene: the busiest one the game's tests can stage.
-    Reason: a builder judges the display on the quiet screen it was built on, and the owner finds in play what the busy
-    one hides. Held by the check `pictures`, a missing one failing, read by the critique.
-  - **A player's settings are remembered.** By default a game lets a player remap the controls, set the size of text,
-    have less shake and less flashing, and set each volume apart, and keeps each setting after the game is closed and
-    opened again. The builder of a change that adds an input, text, an effect or a sound makes a new input remappable
-    and brings the rest under the game's setting for the size of text, for shake and flashing, or for its volume. It
-    does not mean a setting with nothing to act on (a game with one sound has one volume), nor that a game that stands
-    gains them all in one change: the check's baseline lists what is missing, and tasks bring it. Reason: these are the
-    settings players most often miss, and one lost at each launch is set again every time. Held by the check `settings`:
-    a game's own test that each setting is there and still there after the game is closed and opened again.
-  - **Nothing is told by sound alone.** The builder of a change that adds a sound that tells a player something (a
-    warning, a turn, a hit) gives it a sign on the screen at the same moment. It does not mean that a sound that tells
-    nothing, such as music, needs one. Reason: a player with the sound off, or who cannot hear, misses what only a sound
-    told. The critique asks it ("Is anything told by sound alone?"); no check holds it yet.
-  - **Sound has jobs.** By default a sound that tells a player something does one of three jobs: it
-    confirms an action, warns, or marks a change of state, with one voice for each job across the game, and the music
-    never covers them. The builder of a change that adds a sound or music gives each sound its job and voice and keeps
-    the music under them. It does not mean a verdict on how a sound sounds, which stays the owner's taste, nor a job for
-    music. Reason: a sound with no job, or a job with two voices, gives a player nothing to listen for. The critique
-    asks it ("Does each sound confirm, warn or mark a change, with one voice for each job, and does the music leave them
-    clear?"); no check holds it.

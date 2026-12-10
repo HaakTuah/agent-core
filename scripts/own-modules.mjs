@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { HIDDEN, namesWithHidden, withHidden } from "./hidden.mjs";
-import { MODULES } from "./reading.mjs";
+import { MODULES, moduleOf } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -73,7 +73,10 @@ export function faults(agents, modules) {
   for (const name of [...taken, ...notTaken.keys()].filter(n => !all.has(n)).sort()) {
     found.push(own`AGENTS.md, "${SECTION.slice(3)}", names ${name}, which is no module of the core. Mend: correct the name, or take it out where the module is gone`);
   }
+  // (a module's part, named nowhere, goes with its module: reading.mjs, moduleOf)
+  const partOf = name => `${path.posix.dirname(name)}/${moduleOf(path.posix.basename(name))}`;
   for (const name of [...all].sort()) {
+    if (partOf(name) !== name && all.has(partOf(name)) && !notTaken.has(name) && !taken.has(name)) continue;
     if (notTaken.has(name)) {
       if (notTaken.get(name) === "") found.push(own`AGENTS.md, "Not taken": ${name} has no reason. Mend: give why it cannot apply to a repository of rules and scripts, or take it`);
       if (taken.has(name)) found.push(own`AGENTS.md, "${SECTION.slice(3)}": ${name} is both taken and listed as not taken. Mend: keep one`);
