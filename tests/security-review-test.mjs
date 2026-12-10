@@ -14,7 +14,7 @@ import { reviewersOf } from "../scripts/review-writers.mjs";
 import { named } from "../scripts/review-stands.mjs";
 import { commentsAlone, pinsAlone, powerFilesOf } from "../scripts/review-two.mjs";
 import { CODE_UNREAD, CODE_WAITS, CONTEXT, NEW_LINE, form, status, withCode } from "../scripts/review-status.mjs";
-import { EDITED, boundOf, judge } from "../scripts/security-review.mjs";
+import { EDITED, boundOf, judge, readyOf } from "../scripts/security-review.mjs";
 import { BLOCKS } from "../scripts/review-marks.mjs";
 import { blockingOf, otherOf, postedKind } from "../scripts/review-record.mjs";
 import { judge as codeReview } from "../scripts/code-review-wait.mjs";
@@ -414,6 +414,28 @@ ok(queueProof("vendor/core/")?.done === true && /queue-only/u.test(queueProof("v
   "the code-review wait reads a queue-only proof's one file as running or not by the copy at the path the manifest names, as the security review does");
 ok(is(queued([summary(running)], [lineOf]), false, "no security review") && is(queued([summary(done)], [lineOf]), true, "has run"), "a review that began by itself is waited for, as of a pure sync");
 
+// The ready mark (#2497): a posted review stands in for Codex's only where it came after the pull request was last
+// marked ready, so that one posted on the draft cannot pass the status before Codex has run.
+{
+  const mark = (at) => ({ event: "ready_for_review", created_at: at });
+  const READY = "2026-11-12T10:30:00Z", at = Date.parse(READY);
+  ok(readyOf(pull, undefined) === undefined && readyOf(pull, [[mark(READY)]]) === at && readyOf(pull, [[mark("2026-11-12T09:00:00Z")], [{ event: "labeled", created_at: "2026-11-12T12:00:00Z" }, mark(READY)]]) === at
+    && readyOf({ ...pull, created_at: READY }, [[]]) === at && [null, {}, [{}], [[mark("not a time")]]].every((events) => readyOf(pull, events) === Infinity) && readyOf(pull, [[]]) === Infinity,
+  "the ready mark is the newest ready_for_review event, else the opening; events or a time that cannot be read count none as posted after it, and no events given leaves it unread");
+  const early = said("Security review: checked " + HEAD, "OWNER", "2026-11-12T10:00:00Z"), late = said("Security review: checked " + HEAD, "OWNER", "2026-11-12T11:00:00Z");
+  const of = (comments, ready = at, p = pull, reviewComments = [], files = undefined) => judge(p, comments, reviewComments, [], files, true, { ready });
+  const drafted = of([early]);
+  ok(is(drafted, false, "draft's review is no Codex's") && is(of([early, late]), true, "a security review is posted on the pull request") && is(judge(pull, [early], [], [], undefined, true, {}), true, "a security review is posted on the pull request")
+    && is(of([summary(onHead), early]), true, "has run") && is(of([early], Infinity), false, "draft's review is no Codex's"),
+  "a review posted on the draft alone stands in for no review of Codex's, one after the ready mark does, as Codex's own does; with no events read it counts as before, and with events unread it counts not", drafted?.why);
+  ok(of([summary(open), said("Security review: checked " + HEAD, "OWNER", "2026-11-12T13:00:00Z")], Date.parse("2026-11-12T14:00:00Z"), pull, [[finding("2026-11-12T12:00:00Z")]]).done === true,
+    "a fix's check of a finding of Codex's settles it, posted on the draft too");
+  const two = counted(pull, [stepChange]);
+  ok(is(of([early, said("Security review: checked " + HEAD, "OWNER", "2026-11-12T10:10:00Z")], at, two, [], [[stepChange]]), false, "draft's review is no Codex's")
+    && of([early, late], at, two, [], [[stepChange]]).done === true && of([summary(onHead), early], at, two, [], [[stepChange]]).done === true,
+  "floor rule 3's two, where Codex's has not run, need one of the posted after the ready mark; Codex's and one on the draft make two");
+}
+
 // From the command line, as the workflow runs it.
 const dir = scratchDir("security-review-");
 try {
@@ -457,6 +479,11 @@ try {
     "and holding no copy, it leaves nothing aside, core/ included: a workflow there asks two security reviews");
   ok(run(pull, [[as("helper")]], { ADVISORY: "false", REVIEWERS: "x helper" }).status.state === "success" && run(pull, [[as("helper")]], { ADVISORY: "false" }).status.state === "pending", "the accounts the workflow names count, and no others");
   ok(JSON.stringify(run({ ...pull, draft: true }, [])) === "{}", "a draft prints nothing to mark");
+  const eventsFile = join(dir, "events.json"), checked = (at) => [[said(`Security review: checked ${HEAD}`, "OWNER", at)]];
+  writeFileSync(eventsFile, JSON.stringify([[{ event: "ready_for_review", created_at: "2026-11-12T11:30:00Z" }]]));
+  ok(run(pull, checked("2026-11-12T11:00:00Z"), { ADVISORY: "false", EVENTS: eventsFile }).status.state === "pending" && run(pull, checked("2026-11-12T12:00:00Z"), { ADVISORY: "false", EVENTS: eventsFile }).status.state === "success"
+    && run(pull, checked("2026-11-12T12:00:00Z"), { ADVISORY: "false", EVENTS: join(dir, "gone.json") }).status.state === "pending" && run(pull, checked("2026-11-12T11:00:00Z"), { ADVISORY: "false" }).status.state === "success",
+  "given EVENTS, a review posted before the ready mark waits and one after it passes; events it cannot read count none; given none, as before (#2497)");
   ok(run(pull, [[real(REAL_CLEAN.replace("codex-review-state:v1", "codex-review-state:v2"))]]).warning === UNREAD && run(pull, [[real(REAL_CLEAN)]]).warning === undefined, "run as the workflow runs it, it prints the warning beside the status, for the workflow to show");
   // ---- the code-review status's verdict folded in (#1339): the status a ruleset requires passes only where that one does ----
   const NONE = "no code review. Mend: new review comment opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.";

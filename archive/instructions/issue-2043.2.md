@@ -17,3 +17,4 @@ The index, and how an item is written: `archive/instructions.md`.
      reviewer" in `roles/shared/review-guidelines.md`, and "Review in the background" and "Ready pull requests merge
      in a line" in `roles/shared/work-flow.md`.
      Changes: 135, 155, 259, #1134.2, #1182.
+     Changed by: #2497.

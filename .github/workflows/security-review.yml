@@ -17,7 +17,8 @@
 # that opens "Security review:" from the repository's owner, a person the host lets write (in a team's project, each
 # owner: roles/shared/teams.md; the job reads each such commenter's rights from GitHub, #412), or an account the caller
 # names (the input "reviewers"), which is how the fallback reviewer's or another reviewer's is posted
-# (tasks/reviews.md, point 3); a review of an
+# (tasks/reviews.md, point 3), and, in Codex's place, only one posted after the pull request was last marked ready, as
+# its events show, never one on the draft (#2497); a review of an
 # earlier commit than the head only where updates from main alone follow it, each the merge git makes of its parents,
 # the second a commit of the default branch (scripts/clean-merges.mjs proves which, #323; #1858, point 2), or, of a review that found nothing blocking, light commits too, which
 # touch nothing that runs with power (scripts/power.mjs reads which, #1134), so that any other later commit needs such
@@ -207,6 +208,14 @@ jobs:
           from_host findings.json "review comments" --paginate --slurp "repos/$REPO/pulls/$NUMBER/comments?per_page=100"
           from_host commits.json "commits" --paginate --slurp "repos/$REPO/pulls/$NUMBER/commits?per_page=100"
           from_host files.json "list of files" --paginate --slurp "repos/$REPO/pulls/$NUMBER/files?per_page=100"
+          # (its events, for when it was last marked ready: a review posted before that stands in for no review of
+          # Codex's, readyOf in security-review.mjs; #2497. Where they are not read in the time the reads before left,
+          # no posted review stands in for Codex's, and the run warns, so that Codex's own review still passes)
+          left=$((60 - SECONDS))
+          if [ "$left" -le 0 ] || ! timeout "$left" gh api --paginate --slurp "repos/$REPO/issues/$NUMBER/events?per_page=100" > "$d/events.json"; then
+            rm -f "$d/events.json"
+            echo "::warning::The host gave no events of pull request #$NUMBER, so no posted review stands in for Codex's on it in this run. Mend: run this job again once GitHub answers."
+          fi
           # whether the pull request is held by what a script of the check reads more: not where it leaves the script
           # alone, its head holds it as it stood before this branch's, and the host says it was opened before the
           # script first came to the default branch (it stood before the check came, and is told, never waited for: core-changes/projects.md,
@@ -420,7 +429,7 @@ jobs:
           code=()
           if [ -f "$ROOT/scripts/code-review-wait.mjs" ]; then
             bound code-review-wait.mjs
-            if ! RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" REVERT="${reverted:+$pure}" "${answered[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
+            if ! EVENTS="$d/events.json" RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" REVERT="${reverted:+$pure}" "${answered[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
               "$d/comments.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/code.json"; then
               rm -f "$d/code.json"
               echo "::warning::the code-review status could not be worked out: scripts/code-review-wait.mjs failed, so the security-review status waits and the code-review status is not posted"
@@ -428,7 +437,7 @@ jobs:
             code=("CODE=$d/code.json")
           fi
           bound security-review.mjs
-          env "${power[@]}" "${code[@]}" PURE="$pure" REVERTED="$reverted" RIGHTS="$d/rights.json" "${printed[@]}" node "$ROOT/scripts/security-review.mjs" "$d/pull.json" \
+          env "${power[@]}" "${code[@]}" PURE="$pure" REVERTED="$reverted" RIGHTS="$d/rights.json" EVENTS="$d/events.json" "${printed[@]}" node "$ROOT/scripts/security-review.mjs" "$d/pull.json" \
             "$d/comments.json" "$d/findings.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/out.json"
           sha=$(jq -r '.sha // empty' "$d/out.json")
           if [ -z "$sha" ]; then

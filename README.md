@@ -390,7 +390,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      repository owner's, a person's the host lets write, read from its rights, or one the project names in its call, the
      input `reviewers`), the second alone where Codex
      marks a finding of its review open, posted after it, and, while Codex's review runs, one posted after it began,
-     never a note posted before it; a review of an earlier commit than the head stands only
+     never a note posted before it, and, in Codex's place, only one posted after the pull request was last marked ready,
+     as its issue events show, save a check of a fix of a finding of Codex's (#2497); a review of an earlier commit than
+     the head stands only
      where updates from `main` alone follow it, each the merge git makes of its parents (the check running
      `clean-merges.mjs` on the head's commits, #323), or, where it declared no blocking finding, light commits of the
      pull request's own, each touching nothing that runs with power (`power.mjs`, run in the head's clone; #1134), and
@@ -408,8 +410,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      project's owner turns that off (the input `advisory`) and requires the status in the project's ruleset, as the
      core's own waits, to be required once its ruleset names it (#320): until then the status always passes and says
      what the check would have done. Where every review is posted (none starts by itself, as through a plug-in), the
-     *owner's account*'s counts with nothing to set, and the status proves that a review was posted for the head, not
-     who made it, since builder and reviewer may post under one login. Dependabot's own pull request passes it (floor
+     *owner's account*'s counts with nothing to set, and the status proves that a review was posted for the head after
+     its ready mark, not who made it, since builder and reviewer may post under one login. Dependabot's own pull request passes it (floor
      rule 17), brought up to date by the host's merge of `main` too (`tasks/updates.md`), save while the `code-review` status below waits (#1339); one that needs no security review and gets
      none by itself (floor rule 8) says so in such a comment.
      Beside it, in the same job, the status `code-review` waits while Codex's code review runs on the head commit, until
