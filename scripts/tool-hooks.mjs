@@ -3996,8 +3996,8 @@ function sentOff(root, text, at) {
 // writes a remote's ref by hand (`update-ref`, `symbolic-ref`, `branch` on a remote's, `fast-import`, `filter-branch`,
 // `filter-repo`, a fetch given a mapping of its own, in its words, by `--refmap` or from its input, or the program
 // that serves it); a push that may write the project's own repository (pushInto); one that changes where or how a
-// remote's branches are fetched, or whether git can read the repository at all, since a hook that cannot read its
-// script lets its call through (a setting of remote.*, url.*, http.*, fetch.*, protocol.*, extensions.*, safe.*, an
+// remote's branches are fetched, or how git reads the repository that holds the ref (a setting of remote.*, url.*,
+// http.*, fetch.*, protocol.*, extensions.*, safe.*, an
 // included file's, git's transport commands', the repository's format, its templates' or an alias, by any `git
 // config` that is no plain read, or on the command line of a git that fetches or pushes; `git refs migrate`; `git remote` but its reading and updating words; any variable of git's but those that set
 // none of its settings, transport or folders (SAFE_VARS), a proxy's or the home folder's, beside a fetch, a push or

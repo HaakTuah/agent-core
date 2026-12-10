@@ -1380,7 +1380,7 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git fetch --stdin origin", "git fetch --upload-pack=/tmp/p origin",
     // (a setting taken out)
     "git config --unset remote.origin.fetch", "git config --unset-all remote.origin.fetch", "git config --remove-section remote.origin", "git config --rename-section remote.origin remote.x", "git config unset remote.origin.url", "git config edit",
-    // (a setting or a step that leaves git unable to read the repository, so a hook its script)
+    // (a setting or a step that changes how git reads the repository that holds the ref)
     "git config extensions.refstorage reftable", "git config core.repositoryformatversion 9", "git config --global --unset-all safe.directory", "git refs migrate --ref-format=reftable",
     // (git's own folder moved or filled)
     "git init --separate-git-dir /tmp/g", "git init --template=/tmp/t",
