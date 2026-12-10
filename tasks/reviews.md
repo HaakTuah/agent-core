@@ -332,8 +332,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
       12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
       A check that then fails on `main` is yours while you run (`tasks/tests.md`).
     - **Auto-merge goes on before a pull request can turn clean** (#2497). By default it goes on as the point before
-      says. The one condition that changes it: the host holds the reviews, a ruleset requiring the `security-review`
-      status, its check not advisory, as in the core. Then the builder gets on the draft what that status does not wait
+      says. The one condition that changes it: the host holds the reviews, the rules it gives for the default branch
+      requiring the `security-review` status and that check's caller turning advisory off, as the core's do. Then the builder gets on the draft what that status does not wait
       on, the revision's reviewer's reviews, none blocking, and the owner's yes where the PR waits on one; then, where no
       check failed on `main`'s newest commit (`tasks/hosts.md`), it marks the PR ready and turns auto-merge on at once,
       while the statuses a draft lacks still hold it, and the host merges once its checks and the reviews it reads pass.
