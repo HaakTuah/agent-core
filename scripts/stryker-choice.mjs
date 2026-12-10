@@ -15,6 +15,7 @@
 // Node's own modules, and own-read.mjs beside it.
 import fs from "node:fs";
 import path from "node:path";
+import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 
 // A file's name as Stryker is told it: the letters and digits of ASCII and . _ - / as they are, and each other
@@ -46,6 +47,6 @@ export function chosen(lines) {
 
 // The files told that Stryker never handed the plug-in, by the names the plug-in wrote in `took`, a line each.
 export function notTaken(files, took) {
-  const taken = new Set(fs.existsSync(took) ? readOwn(took, { root: path.dirname(took), bound: 64 * MIB }).split("\n").filter(Boolean).map(l => JSON.parse(l)) : []);
+  const taken = new Set(fs.existsSync(took) ? readOwn(took, { root: path.dirname(took), bound: 64 * MIB }).split("\n").filter(Boolean).map(l => parseBounded(l)) : []);
   return files.filter(f => !taken.has(f));
 }
