@@ -4399,15 +4399,17 @@ export function checkinOf(input, now = Date.now()) {
 // word: an article, "you", "to", "not", "no", "never", or a word that ties what follows to something else ("of", "on",
 // "from", "that"), so what a session does to a builder ("you are replacing the builder", "you are to start a
 // builder") gives none. A role's name with 's is another session's. The word is "builder" itself, or any word of
-// another role's: one that reviews, advises, audits, helps, stands in, orchestrates or designs is no builder. Read in
-// time that grows no faster than the message's length, by the patterns' own shape: a word's characters (WORD) and a
-// gap's (GAP) share none, so no two repeats side by side can take the same one, and each repeat is bounded, ROLE_RUN
-// characters of a word or a gap, so a mark is read some 300 characters on at most and a longer word or gap after it
-// gives no role.)
+// another role's, as long as any word may be: one that reviews, advises, audits, helps, stands in, orchestrates or
+// designs is no builder. Between those words a gap is white space, an asterisk or a backtick (BETWEEN); right after the
+// mark an underscore is one too (GAP), as in "__Role:__"; anywhere else an underscore joins a name, and a name
+// ("queue_builder", "a_builder") gives no role. Read in time that grows no faster than the message's length, by the
+// patterns' own shape: a word's characters (WORD) and a gap's share none, so no two repeats side by side can take the
+// same one, and each repeat is bounded, ROLE_RUN characters of a word or a gap, so a mark is read some 300 characters
+// on at most and a longer word or gap after it gives no role.)
 export const ROLE_RUN = 40;
-const GAP = String.raw`[\s*_\x60]`, WORD = String.raw`[a-z\d'’-]`, REST = String.raw`\w{0,20}`;
+const GAP = String.raw`[\s*_\x60]`, BETWEEN = String.raw`[\s*\x60]`, WORD = String.raw`[a-z\d'’-]`, REST = String.raw`\w{0,${ROLE_RUN}}`;
 const STOP = "an?|the|you|your|to|not|no|never|of|for|from|on|at|in|as|with|by|over|about|into|after|before|under|per|than|like|and|or|if|that|is|are";
-const OWN_ROLE = new RegExp(String.raw`(?:(?:an?|the)${GAP}{1,${ROLE_RUN}})?(?:(?!(?:${STOP})\b)${WORD}{1,${ROLE_RUN}}${GAP}{1,${ROLE_RUN}}){0,2}?(builder|orchestrat${REST}|advis${REST}|review${REST}|stand[- ]in|audit${REST}|help${REST}|design${REST})\b(?!['’]s)`, "iuy");
+const OWN_ROLE = new RegExp(String.raw`(?:(?:an?|the)${BETWEEN}{1,${ROLE_RUN}})?(?:(?!(?:${STOP})\b)${WORD}{1,${ROLE_RUN}}${BETWEEN}{1,${ROLE_RUN}}){0,2}?(builder|orchestrat${REST}|advis${REST}|review${REST}|stand[- ]in|audit${REST}|help${REST}|design${REST})\b(?!['’]s)`, "iuy");
 const YOU_ARE = String.raw`\byou(?:\s{1,${ROLE_RUN}}are|['’]re)\b${GAP}{0,${ROLE_RUN}}`;
 const ROLE_LINE = new RegExp(String.raw`^[ \t>#*_\x60-]{0,${ROLE_RUN}}role:${GAP}{0,${ROLE_RUN}}(?:${YOU_ARE})?`, "gimu"), ROLE_SAID = new RegExp(YOU_ARE, "giu");
 // (the role each mark of `marks` in `brief` gives, in the message's order: "" where it gives none)
