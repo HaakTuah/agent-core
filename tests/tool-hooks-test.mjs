@@ -1410,15 +1410,18 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // through a link to the project)
     "git symbolic-ref refs/remotes/origin/main `echo refs/heads/x`", "git -C . symbolic-ref refs/remotes/origin/main $(echo refs/heads/x)", "git symbolic-ref refs/remotes/origin/{main,HEAD}",
     "git symbolic-ref refs/remotes/origin/main*", `git -C ${path.join(tmp, "main-ref-link")} remote set-url --push origin no-push://x`,
-    // (a word the shell takes as a command's start only first in its command, given to git as an argument)
-    "git symbolic-ref refs/remotes/origin/main then", "git symbolic-ref refs/remotes/origin/main {", "git symbolic-ref do refs/remotes/origin/main",
-    "git fetch . then +refs/heads/x:refs/remotes/origin/main", "git fetch origin ! x:refs/remotes/origin/main"];
+    // (a word after git's own in its part, or its part joined to the next by a redirection's cut)
+    "git symbolic-ref refs/remotes/origin/main then", "git symbolic-ref refs/remotes/origin/main {",
+    "git symbolic-ref refs/remotes/origin/main &>/dev/null refs/heads/x", "git symbolic-ref refs/remotes/origin/main &>>/dev/null refs/heads/x",
+    // (a word of the shell's grammar that starts a command wherever it stands, as after a `}`, `fi` or `]]`)
+    "if { true; } then git update-ref refs/remotes/origin/main HEAD; fi", "set -- a; for x do git update-ref refs/remotes/origin/main HEAD; done",
+    "if [[ 1 ]] then git symbolic-ref refs/remotes/origin/main refs/heads/x; fi", "time -p ! git update-ref refs/remotes/origin/main HEAD"];
   fs.symlinkSync(top, path.join(tmp, "main-ref-link"));
   const keeps = ["git fetch origin main", "git fetch --no-progress --depth 50 origin refs/heads/main", "git pull --rebase origin main", "git fetch https://github.com/x/y main", "git config --get-all remote.origin.fetch",
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
     "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main",
-    "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main", "echo then git update-ref refs/remotes/origin/main HEAD",
+    "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main",
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
@@ -1455,6 +1458,8 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   const own = ["", "", "host", "share", "project"].join(path.sep);
   process.env.CLAUDE_PROJECT_DIR = own;
   const shell = command => ({ cwd: "C:\\p", tool_input: { command } }), file = file_path => ({ cwd: "C:\\p", tool_input: { file_path } });
+  // (`ls` in n texts the shell runs, each in the next: past eight, the reader stops and refuses)
+  const nested = n => Array.from({ length: n }).reduce(c => `sh -c '${c.replace(/'/gu, "'\\''")}'`, "ls");
   const refused = [farStart(shell("cd \\\\host\\share && git commit -m x"), "commit", true), farStart(shell("git -C //host/share status"), "commit", true),
     farStart(shell("git -C//host/share status"), "commit", true), farStart(shell("git --git-dir=//host/share/.git log"), "commit", true), farStart(shell('ls "\\\\host\\x"'), "commit", true),
     farStart({ cwd: "//host/other", tool_input: { command: "ls" } }, "commit", true), farStart(file("//host/other/x"), "edit", true), farStart({ cwd: "\\\\host\\other", tool_input: { file_path: "C:\\x" } }, "edit", true),
@@ -1462,8 +1467,8 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     ...['cd /""/host/share && git commit -m x', "cd /''/host/share", "cd /\\/host/share", 'cd "/"/host/share', "cd \\//host/share", 'git -C /""/host/share commit', 'pushd /""/host/share', "cd \\\\\\\\host\\\\share",
       // (and in a text the shell runs, read as the commit guard reads it)
       "bash -c 'cd /\"\"/host/share && git status'", "bash -c \"cd /''/host/share && git status\"", "eval 'cd /\"\"/host/share'; git status",
-      "bash -c 'git -C /\"\"/host/share status'", "sh -c 'cd \\\\\\\\host\\\\share && git status'", "sh -c \"bash -c 'cd /\\\"\\\"/host/share'\""].map(c => farStart(shell(c), "commit", true))];
-  const kept = [farStart(shell("git fetch https://example.com/o/r main"), "commit", true), farStart(shell("ls src//x"), "commit", true), farStart(shell("bash -c 'git status && ls src//x'"), "commit", true), farStart(file("C:\\p\\x"), "edit", true),
+      "bash -c 'git -C /\"\"/host/share status'", "sh -c 'cd \\\\\\\\host\\\\share && git status'", "sh -c \"bash -c 'cd /\\\"\\\"/host/share'\"", nested(9)].map(c => farStart(shell(c), "commit", true))];
+  const kept = [farStart(shell("git fetch https://example.com/o/r main"), "commit", true), farStart(shell("ls src//x"), "commit", true), farStart(shell("bash -c 'git status && ls src//x'"), "commit", true), farStart(shell(nested(8)), "commit", true), farStart(file("C:\\p\\x"), "edit", true),
     farStart(file(own + path.sep + "x"), "edit", true), farStart({ cwd: own, tool_input: { command: "ls" } }, "commit", true),
     farStart({ tool_input: { command: "x", file_path: "//host/other/x" } }, "message", true), farStart(shell("git -C //host/share status"), "commit", false), farStart(file("//host/other/x"), "edit", false)];
   if (was === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = was;
@@ -1713,7 +1718,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   // $'…' quote, a program run after the `cat`, a `cat` read again inside a command, one that writes outside the project
   // or starts outside it, a message that holds a commit, or one beside a program that runs a script, is read as before)
   const read = (c, away = false) => { const r = commitOf(c, away); return r !== null && (r.named !== null || !!r.pushed || r.places.some(p => p.includes("/x"))); };
-  const passes = ["gh api repos/o/r/commits?per_page=5 --jq '.[] | {sha: .sha[0:7], m: .commit.message}'", "cat > notes.txt <<'EOF'\nrun \"git commit\"; then {a,b}\nEOF",
+  const passes = ["gh api repos/o/r/commits?per_page=5 --jq '.[] | {sha: .sha[0:7], m: .commit.message}'", "cat > notes.txt <<'EOF'\nrun \"git commit\" then {a,b}\nEOF",
     "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF", "echo 'cd /x; git commit -m y' >&2", "echo 'cd /x; git commit -m y' 2>&1"];
   const said = "Fix the gate (see #1).\n\nNext: push.";
   const message = [`git commit -F - <<'EOF' 2>&1 | tail -3\n${said}\nEOF`, `git commit -q -F - <<'EOF' && git log --oneline -1\n${said}\nEOF`,
