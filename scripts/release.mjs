@@ -51,6 +51,7 @@ import { MIB, ownText } from "./own-read.mjs";
 import { NOTES, OWN, RELEASE, asksBetween, fetchCore, held, inBare, namedReleases, past, plainEnv, releasesIn } from "./releases.mjs";
 import { atRelease } from "./staged.mjs";
 import { cutWay, shipped } from "./release-way.mjs";
+import { own } from "./own-mend.mjs";
 import { TRIAL, trial, trialAt } from "./release-trial.mjs";
 import { FULL, NARROWED } from "./tests-parts.mjs";
 import { started } from "./started.mjs";
@@ -192,12 +193,12 @@ export function stopSwitch(dir, url = `https://github.com/${CORE}`) {
 // changed since and every check the push of `head` started has passed (`headRuns`, GitHub's list as for --runs); else
 // none, a renewed trial on main's newest due first, as release-due.mjs counts it (release-way.mjs, beside this file).
 export function tagged({ name, sha, tip }, head, headRuns, dir) {
-  if (!aCommit(head) || !past(head, tip, dir) || !past(sha, head, dir)) return { failed: `${name} is not cut: ${String(head).slice(0, 40)}, main's newest commit as the release workflow read it, is no commit of main's at or after ${sha.slice(0, 7)}, the commit its trial tried. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run` };
+  if (!aCommit(head) || !past(head, tip, dir) || !past(sha, head, dir)) return { failed: own`${name} is not cut: ${String(head).slice(0, 40)}, main's newest commit as the release workflow read it, is no commit of main's at or after ${sha.slice(0, 7)}, the commit its trial tried. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run` };
   const way = cutWay(args => inBare(dir, args), sha, head);
   if (way.way === "tried") return { sha };
-  if (way.way === "unread") return { failed: `${name} is not cut: whether the workflows of ${sha.slice(0, 7)}, the commit its trial tried, are main's, and what ships to a project changed since, could not be read. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run` };
+  if (way.way === "unread") return { failed: own`${name} is not cut: whether the workflows of ${sha.slice(0, 7)}, the commit its trial tried, are main's, and what ships to a project changed since, could not be read. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run` };
   const differ = `the workflows of ${sha.slice(0, 7)}, the commit its trial tried, differ from those of main's newest commit ${head.slice(0, 7)}, so GitHub lets the release workflow's token create no tag on it`;
-  if (way.way === "renew") return { failed: `${name} is not cut: ${differ}, and what ships to a project changed since: ${way.files.join(", ")}. Mend: a renewed trial on main's newest commit, which the orchestrator gives a lane by itself as it gives any trial (node scripts/release-due.mjs counts it due); the merge of its record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried")` };
+  if (way.way === "renew") return { failed: own`${name} is not cut: ${differ}, and what ships to a project changed since: ${way.files.join(", ")}. Mend: a renewed trial on main's newest commit, which the orchestrator gives a lane by itself as it gives any trial (node scripts/release-due.mjs counts it due); the merge of its record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried")` };
   const reasons = held(readList(headRuns));
   return reasons.length
     ? { failed: `${name} is not cut: ${differ}, and the tag would stand on ${head.slice(0, 7)}, which ships the same, but the checks on it have not all passed. Once they have, the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions).\n${reasons.map(r => `  ${r}`).join("\n")}` }
