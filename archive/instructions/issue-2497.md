@@ -13,6 +13,6 @@ The index, and how an item is written: `archive/instructions.md`.
         with every gate passed. A draft gets no `security-review` status, so a pull request is never clean as it is
         marked ready. The reviews the host does not read are taken on the draft, so the host still holds the last gate
         and nothing is loosened. The other way, a rule that named every clean merge among the owner's steps, would have
-        kept the owner's time spent. It stands behind "Auto-merge goes on before a pull request can turn clean" in
+        kept the owner's time spent. It stands behind "Auto-merge goes on as a pull request is marked ready" in
         `tasks/reviews.md`.
         Changes: 135.
