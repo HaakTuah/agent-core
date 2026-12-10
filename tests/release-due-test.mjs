@@ -9,7 +9,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { CLOSES, DAYS, LINES, TITLE, closedSince, closesRead, closesSince, dueIssue, dueness, ghApi, headed, loginsMasked, readGit, routeSaid } from "../scripts/release-due.mjs";
+import { CLOSES, DAYS, LINES, TITLE, closedSince, closesRead, closesSince, dueIssue, dueness, faultOf, ghApi, headed, loginsMasked, readGit, routeSaid, trialRuns, withFault } from "../scripts/release-due.mjs";
 import { DUE } from "../scripts/look.mjs";
 import { trialRecord } from "../scripts/release-trial.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -37,7 +37,8 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
 
   const tried = commit("scripts/x.mjs", "\n", "2026-11-13T10:00:00Z");
   commit("reports/release-trial.json", JSON.stringify(trialRecord(tried, "2026-11-13", [])), "2026-11-13T11:00:00Z");
-  ok(readGit(git).trialed === tried, "a trial's record past the release that holds no cut is read as a trial that has run");
+  const ran = readGit(git);
+  ok(ran.trialed === tried && ran.tip === git(["rev-parse", "HEAD"]) && Date.parse(ran.since) === Date.parse("2026-11-13T11:00:00Z"), "a trial's record past the release that holds no cut is read as a trial that has run, with main's newest commit and the time the record changed, which faultOf reads", JSON.stringify(ran));
   // (#2413: the commit tried holding workflows main's newest has not, GitHub lets the cut tag none on it)
   commit(".github/workflows/tests.yml", "on: push\n", "2026-11-13T11:10:00Z");
   const onHead = readGit(git);
@@ -78,6 +79,55 @@ const renewal = dueness({ release, lines, trialed: null, renew: { tried: "b".rep
 ok(renewal.due && /^Due \(a renewed trial, on main's newest commit\): the trial's record names bbbbbbb, whose workflows are not main's[\s\S]*scripts\/s9\.mjs and 2 more\)/.test(renewal.said) && !/s10/.test(renewal.said),
   "a renewed trial is due whatever the count where GitHub lets the cut tag none on the commit tried and what ships changed since (#2413)", renewal.said);
 ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12-30T00:00:00Z").due, "an issue closed that no line of the queue named is no line merged");
+
+// ---- a fault of the commit tried's own (#2376, point 2) ----
+{
+  const R = "example-owner/example-core", T = "b".repeat(40), H = "c".repeat(40), since = "2026-11-13T11:00:00Z";
+  const runs = conclusion => ({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: conclusion ? "completed" : "in_progress", conclusion }] });
+  const leg = (conclusion, of = "the release") => ({ name: `upgrade (windows-latest, older-pre, ${of})`, status: conclusion ? "completed" : "in_progress", conclusion });
+  const asked = [];
+  const askOf = ({ tried = runs("success"), tip = runs("success"), release = [], jobs = {} } = {}) => route => {
+    asked.push(route);
+    if (route.includes(`head_sha=${T}`)) return JSON.stringify(tried);
+    if (route.includes(`head_sha=${H}`)) return JSON.stringify(tip);
+    if (route.startsWith(`repos/${R}/actions/workflows/release.yml/runs?`)) return JSON.stringify({ workflow_runs: release });
+    const j = /^repos\/[^/]+\/[^/]+\/actions\/runs\/(\d+)\/jobs/.exec(route);
+    if (j && j[1] in jobs) return JSON.stringify({ jobs: jobs[j[1]] });
+    throw new Error("gh could not read it: HTTP 404");
+  };
+  const run = (id, created_at) => ({ id, created_at });
+  const fault = o => faultOf(R, T, H, since, askOf(o));
+  ok(fault({ tried: runs("failure") })?.join() === "tests: failure", "a check the push of the commit tried started that failed, main's newest passed, is a fault of its own");
+  ok(fault({ release: [run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure"), leg("success", "main")] } })?.join() === "upgrade (windows-latest, older-pre, the release): failure",
+    "so is its upgrade test on Windows failed in the release workflow's newest run since the record changed; main's own leg is not its");
+  ok(fault({ release: [run(1, "2026-11-12T04:41:00Z")], jobs: { 1: [leg("failure")] } }) === null, "a run from before the record changed tried another commit, and is not read");
+  ok(fault({ release: [run(2, "2026-11-14T04:41:00Z"), run(3, "2026-11-15T04:41:00Z")], jobs: { 2: [leg("failure")], 3: [leg("success")] } }) === null
+    && fault({ release: [run(3, "2026-11-15T04:41:00Z"), run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("success")], 3: [leg(null)] } }) === null,
+    "the newest run with its legs decides, and one still going makes none");
+  ok(fault({ tried: runs("failure"), tip: runs("failure") }) === null, "where main's newest has a failed check too, its fix has not merged: no renewed trial yet");
+  ok(fault({ tried: runs(null) }) === null && fault({ tried: "not json" }) === null && fault({ release: [run(2, "2026-11-14T04:41:00Z")] }) === null && fault({ release: "none" }) === null,
+    "a check still going, or a list or a run's jobs not read, makes no trial due: a reading never guesses one");
+  asked.length = 0;
+  ok(faultOf(R, T, T, since, askOf()) === null && faultOf(R, "b".repeat(39), H, since, askOf()) === null && faultOf("no name", T, H, since, askOf()) === null && faultOf(R, T, H, "never", askOf()) === null && asked.length === 0,
+    "the commit tried being main's newest, or anything out of its form, reaches no route");
+  ok(withFault({ release, lines, trialed: null }, R, askOf({ tried: runs("failure") })).fault === undefined && asked.length === 0, "with no trial that has run, nothing is asked");
+  const faulted = dueness(withFault({ release, lines, trialed: T, tip: H, since }, R, askOf({ tried: runs("failure") })), new Set(), "2026-11-20T00:00:00Z");
+  ok(faulted.due && /^Due \(a renewed trial, on main's newest commit\): the trial's record names bbbbbbb, which has a fault of its own that main's newest commit is clear of \(tests: failure\)/.test(faulted.said),
+    "a trial that has run on a commit with a fault of its own makes a renewed trial due, whatever the count", faulted.said);
+  ok(!dueness(withFault({ release, lines, trialed: T, tip: H, since }, R, askOf()), new Set(), "2026-11-20T00:00:00Z").due, "and one with none makes none due, its cut waited for");
+}
+
+// ---- whether a trial runs, while a pull request that changes a workflow waits (#2445) ----
+{
+  const none = () => ({ counted: new Set(), unread: [], other: [] });
+  const runsOf = (r, closed = none) => trialRuns({ now: "2026-11-12T00:00:00Z" }, () => r, closed, () => { throw new Error("no gh"); });
+  ok(runsOf({ release, lines, trialed: "b".repeat(40), tip: "c".repeat(40), since: "2026-11-11T00:00:00Z" }).runs === true, "a trial that has run, its release not cut, runs till the cut");
+  ok(runsOf({ release, lines, trialed: null }, () => ({ counted: new Set(lines), unread: [], other: [] })).runs === true && runsOf({ release, lines, trialed: null, renew: { tried: "b".repeat(40), files: ["x"] } }).runs === true, "one due, a renewed one too, runs from then");
+  ok(runsOf({ release, lines, trialed: null }).runs === false, "with none due, none runs");
+  ok(runsOf({ release, lines, trialed: null }, () => ({ counted: new Set(lines.slice(0, 9)), unread: [{ number: 10, why: "who closed it could not be read" }], other: [] })).runs === null, "where the closes it could not read would make one due, it is not known");
+  const unread = runsOf(null);
+  ok(unread.runs === null && /could not be read .*git fetch --tags/.test(unread.said), "where git cannot read the releases, it is not known, with its mend", unread.said);
+}
 
 // ---- the closed issues, read from a stand-in for GitHub ----
 const routes = [];

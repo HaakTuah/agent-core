@@ -8,7 +8,10 @@
 // next batch's. A trial whose record on main names a commit past the newest release and holds no cut has run, and no
 // second one is due until that release is cut, save where GitHub lets the cut tag none on it, its workflows not main's
 // newest's, and something that ships changed since: then a renewed trial on main's newest commit is due whatever the
-// count (release-way.mjs, #2413); one whose record holds the cut is to be run again. The scheduled look keeps the issue TITLE while one is due (look.mjs, `dueIssue`), a task
+// count (release-way.mjs, #2413), and so is one where the commit tried has a fault of its own that main's newest is
+// clear of, so its cut can never stand (faultOf; #2376, point 2); one whose record holds the cut is to be run again.
+// From a trial due to its cut, a trial runs, and a pull request that changes a workflow waits (trialRuns, which the merge
+// line prints: merge-line.mjs; #2445). The scheduled look keeps the issue TITLE while one is due (look.mjs, `dueIssue`), a task
 // the orchestrator gives a lane like any other. In the core alone: a project cuts no release. QUEUE.md's text and
 // GitHub's answers are untrusted (SECURITY.md, rule 5): each is checked against its form, a version of the file past
 // LARGEST bytes is refused unread, and only the repository's name, a date, an issue's number, a commit's whole SHA and a
@@ -20,10 +23,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
-import { aCommit, aLogin, aRepository, parseBounded } from "./guards.mjs";
+import { aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
 import { TRIAL, trialAt } from "./release-trial.mjs";
-import { RELEASE } from "./releases.mjs";
+import { OWN, RELEASE, held } from "./releases.mjs";
 import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
@@ -79,7 +82,8 @@ export function readGit(git, head = "HEAD") {
 
 // The trial readGit reads on `head` past the release at `sha`: `trialed` as readGit says, and `renew` where the commit
 // tried is one GitHub lets the cut tag none on, something that ships changed since, so a renewed trial on main's newest
-// commit is due whatever the count (#2413): { tried, files }, `trialed` then null; else null.
+// commit is due whatever the count (#2413): { tried, files }, `trialed` then null; else null. `tip`, where `trialed`
+// stands, is `head`'s commit, and `since` the time the record last changed on it, which faultOf reads.
 function trialOf(git, head, sha) {
   let trialed = null;
   try {
@@ -87,9 +91,55 @@ function trialOf(git, head, sha) {
     if (SHA.test(commit ?? "") && commit !== sha) { git(["merge-base", "--is-ancestor", sha, commit]); if (trialAt(commit, git, head).held === null) trialed = commit; }
   } catch { /* (no record, none past the release) */ }
   if (!trialed) return { trialed, renew: null };
-  const way = cutWay(git, trialed, git(["rev-parse", "--verify", `${head}^{commit}`]));
-  return way.way === "renew" ? { trialed: null, renew: { tried: trialed, files: way.files } } : { trialed, renew: null };
+  const tip = git(["rev-parse", "--verify", `${head}^{commit}`]);
+  const way = cutWay(git, trialed, tip);
+  if (way.way === "renew") return { trialed: null, renew: { tried: trialed, files: way.files } };
+  return { trialed, renew: null, tip, since: git(["log", "-1", "--first-parent", "--format=%cI", head, "--", TRIAL]) };
 }
+
+// A check's reason, as releases.mjs's held gives it, that waits rather than fails: a run still going, or none passed yet.
+const waiting = r => /: (?:queued|in_progress|waiting|pending|requested)$/u.test(r) || r === "no check has passed on it yet";
+// One that says the list was not read whole.
+const unreadList = r => /could not be read|were read$/u.test(r);
+
+// A job of the release workflow that runs the upgrade test on Windows on the commit its trial tried, where that is not
+// main's newest (.github/workflows/release.yml, the job upgrade's name).
+const TRIED_LEG = /^upgrade \(windows-latest, [\w-]{1,40}, the release\)$/u;
+const DONE = ["success", "skipped", "neutral"];
+
+// #2376, point 2: why the commit tried, `tried`, has a fault of its own that main's newest commit, `tip`, is clear of, so
+// its cut can never stand and a renewed trial on `tip` is due: a check the push of `tried` started finished other than
+// passed, or its upgrade test on Windows failed in the newest finished run of the release workflow on main started
+// after the record last changed (`since`, a time), while every check the push of `tip` started has passed, so the fix
+// has merged. The reasons, or null where there is none, a check is still going, or a list was not read whole: a reading
+// never makes a trial due. Its tests in full are not read: a trial's brief starts only on a commit where they passed
+// (trial-brief.mjs). Only a repository's name, two whole SHAs and a run's number reach gh's route.
+export function faultOf(repo, tried, tip, since, ask = ghApi) {
+  if (!aRepository(repo) || !aCommit(tried) || !aCommit(tip) || tried === tip || Number.isNaN(Date.parse(since))) return null;
+  const read = route => { try { return parseBounded(ask(route)); } catch { return undefined; } };
+  const pushed = sha => held(read(`repos/${repo}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
+  if (pushed(tip).length) return null;
+  const own = pushed(tried);
+  if (own.some(r => waiting(r) || unreadList(r))) return null;
+  const runs = read(`repos/${repo}/actions/workflows/${path.basename(OWN)}/runs?branch=main&status=completed&per_page=20`)?.workflow_runs;
+  if (!Array.isArray(runs)) return null;
+  const after = runs.filter(r => Number.isSafeInteger(r?.id) && Date.parse(r.created_at) > Date.parse(since)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  let windows = [];
+  for (const run of after) {
+    const jobs = read(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)?.jobs;
+    if (!Array.isArray(jobs)) return null;
+    const legs = jobs.filter(j => TRIED_LEG.test(String(j?.name)));
+    if (!legs.length) continue;
+    if (legs.some(j => j?.status !== "completed")) return null;
+    windows = legs.filter(j => !DONE.includes(j.conclusion)).map(j => `${oneLine(String(j.name)).slice(0, 80)}: ${oneLine(String(j.conclusion)).slice(0, 20)}`);
+    break;
+  }
+  const reasons = [...own, ...windows];
+  return reasons.length ? reasons : null;
+}
+
+// readGit's answer `r` with `fault` where its trial has run (faultOf, through `ask`), so dueness can read it.
+export const withFault = (r, repo, ask = ghApi) => (r?.trialed ? { ...r, fault: faultOf(repo, r.trialed, r.tip, r.since, ask) } : r);
 
 // One page of GitHub's list of closed issues, as rows checked against their form: an answer that is not a list, or a
 // row that is no issue with its number and times, throws, as does gh failing: the reading never guesses.
@@ -219,13 +269,14 @@ function released(r) {
 // Whether a trial is due, from what was read: { due, merged, days, said }. `read` is readGit's answer, `closed` the
 // numbers counted (closesRead), `now` the time of the reading, `left` closesRead's closes not counted, which `said` names.
 export function dueness(read, closed, now, left = { unread: [], other: [] }) {
-  const { release, lines, trialed, renew } = read;
+  const { release, lines, trialed, renew, fault } = read;
   const merged = lines.filter(n => closed.has(n));
   const days = Math.floor((Date.parse(now) - Date.parse(release.at)) / DAY);
   const since = `since ${release.name} (its commit ${release.sha.slice(0, 7)}, ${release.at.slice(0, 10)}, ${days} ${days === 1 ? "day" : "days"} ago)`;
   const other = left.other.length ? `; not counted, closed by no merge and no account that can write: ${left.other.map(n => `#${n}`).join(", ")}` : "";
   const unread = left.unread.length ? `; not counted, since who made its close could not be read: ${left.unread.map(u => `#${u.number} (${u.why})`).join(", ")}. ${UNREAD_MEND}` : "";
   const count = `${merged.length} ${merged.length === 1 ? "line" : "lines"} of QUEUE.md merged ${since}${merged.length ? `: ${merged.map(n => `#${n}`).join(", ")}` : ""}${other}${unread}`;
+  if (trialed && fault) return { due: true, merged, days, said: `Due (a renewed trial, on main's newest commit): the trial's record names ${trialed.slice(0, 7)}, which has a fault of its own that main's newest commit is clear of (${fault.join("; ").slice(0, 400)}), so its cut can never stand; where running a failed check again passes, the cut goes on by itself and no renewed trial is needed (core-changes/releases.md, "A release is cut from the commit its trial tried"; #2376, point 2). ${count}.` };
   if (trialed) return { due: false, merged, days, said: `Not due: the trial's record names ${trialed.slice(0, 7)}, past ${release.name}, so its trial has run; the release workflow cuts its release by itself once every check on that commit holds, its daily run trying again where one did not (core-changes/releases.md, "A release is cut on the owner's word"). ${count}.` };
   if (renew) return { due: true, merged, days, said: `Due (a renewed trial, on main's newest commit): the trial's record names ${renew.tried.slice(0, 7)}, whose workflows are not main's, so GitHub lets the cut tag none on it, and what ships changed since (${renew.files.slice(0, 10).join(", ")}${renew.files.length > 10 ? ` and ${renew.files.length - 10} more` : ""}); the renewed trial's record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried"; #2413). ${count}.` };
   const due = merged.length >= LINES || (days >= DAYS && merged.length >= 1);
@@ -235,11 +286,11 @@ export function dueness(read, closed, now, left = { unread: [], other: [] }) {
 
 // The scheduled look's reader (look.mjs, DUE): the issue TITLE kept while a trial is due, closed once none is; in the
 // core alone, and left as it stands where git or GitHub cannot be read. `read`, `closed` stand in for git and gh.
-export function dueIssue({ manifest, at, repo }, read = () => readGit(gitIn(ROOT)), closed = (since, lines) => closesSince(repo ?? CORE, since, lines)) {
+export function dueIssue({ manifest, at, repo }, read = () => readGit(gitIn(ROOT)), closed = (since, lines) => closesSince(repo ?? CORE, since, lines), ask = ghApi) {
   if (manifest !== null || fs.existsSync(path.join(ROOT, "..", "core-manifest.md"))) return null;
   let d;
   try {
-    const r = released(read());
+    const r = withFault(released(read()), repo ?? CORE, ask);
     const c = closed(r.release.at, r.lines);
     d = dueness(r, c.counted, at, c);
     // (not due on what was read, but due were the closes it could not read counted: the reading decides nothing)
@@ -260,11 +311,27 @@ export function dueIssue({ manifest, at, repo }, read = () => readGit(gitIn(ROOT
   };
 }
 
+// #2445: whether a release's trial runs, from the moment one is due, a renewed one too, to its release's cut, while a
+// pull request that changes a file of .github/workflows waits in the merge line (merge-line.mjs prints it): { runs
+// (true, false, or null where it could not be read, which holds such a pull request as one that runs does), said }. Read
+// at `head`, main's newest commit as the host gives it, in the core's clone, which must hold it and the tags; `read`,
+// `closed` and `ask` stand in for git and gh.
+export function trialRuns({ head = "HEAD", repo = CORE, now = new Date().toISOString() } = {}, read = () => readGit(gitIn(ROOT), head), closed = (since, lines) => closesSince(repo, since, lines), ask = ghApi) {
+  try {
+    const r = withFault(released(read()), repo, ask);
+    if (r.trialed && !r.fault) return { runs: true, said: `the trial's record names ${r.trialed.slice(0, 7)}, past ${r.release.name}, whose release is not cut yet` };
+    const c = closed(r.release.at, r.lines);
+    const d = dueness(r, c.counted, now, c);
+    if (!d.due && c.unread.length && dueness(r, new Set([...c.counted, ...c.unread.map(u => u.number)]), now).due) return { runs: null, said: `whether a trial is due could not be read: ${d.said}` };
+    return { runs: d.due, said: d.said };
+  } catch (e) { return { runs: null, said: `whether a release's trial runs could not be read (${String(e.message).slice(0, 200)}); fetch main and the tags (git fetch --tags origin main) and run it again` }; }
+}
+
 function main(argv) {
   if (argv.length) { console.error(own`FAIL: ${argv[0]} is no option of this script. Mend: run node scripts/release-due.mjs with nothing`); return 1; }
   if (fs.existsSync(path.join(ROOT, "..", "core-manifest.md"))) { console.error(own`FAIL: run it in the core's own repository: a project cuts no release. Mend: run it from a clone of the core`); return 1; }
   try {
-    const r = released(readGit(gitIn(ROOT)));
+    const r = withFault(released(readGit(gitIn(ROOT))), CORE);
     const c = closesSince(CORE, r.release.at, r.lines);
     console.log(dueness(r, c.counted, new Date().toISOString(), c).said);
     return 0;
