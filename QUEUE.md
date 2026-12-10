@@ -87,7 +87,7 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | #1534, #1503, #1484, #971, #1626, #1532 | rule builder; meaning kept; one at a time | after #1118's open batches |
 | #1847, #822, #805, #795, #815 | rule builder, #815 a step each | |
 | #2342, #2376 points 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1 |
-| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15, #2532 | builder; meaning kept | #1548's 12: #2391, #2411 |
+| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15, #2532, #2488 | builder; meaning kept | #1548's 12: #2391, #2411 |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
