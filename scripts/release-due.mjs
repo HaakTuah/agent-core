@@ -122,11 +122,11 @@ export function faultOf(repo, tried, tip, since, ask = ghApi) {
   const read = route => { try { return parseBounded(ask(route)); } catch { return undefined; } };
   const pushed = sha => held(read(`repos/${repo}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
   if (pushed(tip).length) return null;
-  const own = pushed(tried);
-  if (own.some(r => waiting(r) || unreadList(r))) return null;
+  const pushedFaults = pushed(tried);
+  if (pushedFaults.some(r => waiting(r) || unreadList(r))) return null;
   const windows = windowsAfter(repo, since, read);
   if (windows === null) return null;
-  const reasons = [...own, ...fullFault(repo, tried, tip, read), ...windows];
+  const reasons = [...pushedFaults, ...fullFault(repo, tried, tip, read), ...windows];
   return reasons.length ? reasons : null;
 }
 
