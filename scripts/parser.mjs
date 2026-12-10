@@ -102,6 +102,14 @@ export function failureOf({ reply, timedOut }) {
   return null;
 }
 
+/** The failure a reply that holds an error is: the words, and, where the thread's own record gave the check's mend (`mend`,
+ *  own-mend.mjs, ownParts), written again with the tag so that this thread's record holds it, since only a record, never
+ *  the words a failure shows, tells the check's mend from a value in them (mend.mjs, unreadWhy). */
+export function failedWith({ error, mend, kind }) {
+  const said = typeof mend === "string" && error.endsWith(mend) ? error.slice(0, error.length - mend.length) : null;
+  return new ParserFailed(said === null ? error : own([said, ""], mend), kind);
+}
+
 /** The export `name` of the module at `url` (a reader's own, beside this file), called in the parser's thread as
  *  name(parse, ...args), and its result, which must be data that can be copied; the call waits for it. */
 export function inParser(url, name, ...args) {
@@ -118,6 +126,6 @@ export function inParser(url, name, ...args) {
   }
   const { reply } = got;
   if (reply.broken) { bridge.worker.terminate(); bridge = null; }
-  if (reply.error !== undefined) throw new ParserFailed(reply.error, reply.kind);
+  if (reply.error !== undefined) throw failedWith(reply);
   return reply.result;
 }

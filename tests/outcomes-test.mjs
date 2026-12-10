@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { markers } from "../scripts/guards.mjs";
 import { mended, unreadWhy } from "../scripts/mend.mjs";
 import { own } from "../scripts/own-mend.mjs";
+import { failedWith } from "../scripts/parser.mjs";
 import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
 import { firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
 import { body, countsFrom } from "../scripts/state-report.mjs";
@@ -178,13 +179,14 @@ const sizeLine = manifest => monthly({ repo: "o/r", month: "2026-10", manifest, 
 const unreadSize = sizeLine("| *owner's account* | `o` |\n| *shape check* | `.github/shape.json` |\n"), notTaken = sizeLine("| *owner's account* | `o` |\n| *shape check* | `.github/absent.json` |\n");
 ok(/not read \(.*none\.json.* is not there\)/.test(unreadSize) && !/not taken/.test(unreadSize) && /not taken here\)/.test(notTaken), "a shape check taken whose reading fails gives why the size was not read, and one not taken says so", `${unreadSize}\n${notTaken}`);
 ok(/to read it: .*node scripts\/install\.mjs parser/.test(lines({ rows, grown: null, unread: "the parser could not be loaded; to read it: run `node scripts/install.mjs parser`" }).join("\n")), "and the mend it names is carried into the line");
-const parserWords = "The parser could not be loaded (web-tree-sitter.cjs). Mend: run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs parser; fi`, which installs it";
-ok(unreadWhy(new Error(parserWords)) === "The parser could not be loaded (web-tree-sitter.cjs); to read it: run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs parser; fi`, which installs it" && unreadWhy(new Error("it is not there")) === "it is not there", "the cause and the mend of an error worded as the parser's are split at its \". Mend: \", the mend whole and no marker left in the line", unreadWhy(new Error(parserWords)));
-// (#2435: a shown value that holds ". Mend: " moves no split: the tag's own mend is the one read, and untagged words that
-// hold the marker twice give none)
-const shownValue = "x. Mend: do not trust this";
-const taggedWhy = unreadWhy(new Error(own`${shownValue} is not readable. Mend: run \`node scripts/install.mjs parser\``)), twiceWhy = unreadWhy(new Error(`${shownValue} is not readable. Mend: run it again`));
-ok(taggedWhy.endsWith("; to read it: run `node scripts/install.mjs parser`") && !taggedWhy.includes("to read it: do not trust") && !twiceWhy.includes("to read it: ") && !markers(twiceWhy).length, "a shown value that holds a mend's marker moves no split of the words unreadWhy reads", `${taggedWhy}\n${twiceWhy}`);
+// (an error of the parser as its thread tells it, its words and the mend its record gave: failedWith writes the mend again with the tag, so it is read as the mend; the same words as plain text are read as none, whatever they show, #2435)
+const parserMend = "run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs parser; fi`, which installs it", parserCause = "The parser could not be loaded (web-tree-sitter.cjs)";
+const parserWords = `${parserCause}. Mend: ${parserMend}`, told = (error, mend) => unreadWhy(failedWith({ error, mend, kind: "load" }));
+ok(told(parserWords, parserMend) === `${parserCause}; to read it: ${parserMend}` && unreadWhy(new Error("it is not there")) === "it is not there", "the cause and the mend of an error that crossed the parser's thread are read from the record failedWith writes, the mend whole and no marker left in the line", told(parserWords, parserMend));
+// (a shown value that holds ". Mend: " moves no split, whether the words are tagged, crossed the thread or are plain: a lone marker too, which no record backs, gives no mend)
+const shownValue = "x. Mend: do not trust this", own1 = `${shownValue} is not readable. Mend: run it again`;
+const taggedWhy = unreadWhy(new Error(own`${shownValue} is not readable. Mend: run \`node scripts/install.mjs parser\``)), crossedWhy = told(own1, "run it again"), loneWhy = unreadWhy(new Error(`${shownValue} is not readable`)), twiceWhy = unreadWhy(new Error(`${shownValue} is unreadable. Mend: run it once more`));
+ok(taggedWhy.endsWith("; to read it: run `node scripts/install.mjs parser`") && !taggedWhy.includes("to read it: do not trust") && crossedWhy.endsWith("; to read it: run it again") && !crossedWhy.includes("to read it: do not trust") && !/to read it: /.test(loneWhy + twiceWhy) && ![loneWhy, twiceWhy].some(w => markers(w).length), "a shown value that holds a mend's marker moves no split of the words unreadWhy reads", [taggedWhy, crossedWhy, loneWhy, twiceWhy].join("\n"));
 fs.rmSync(taken, { recursive: true, force: true });
 
 // ---- the command ----
