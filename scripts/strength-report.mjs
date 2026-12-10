@@ -15,7 +15,9 @@
 //       "location": "start" and "end", each a "line" and a "column" counted from 1, "end" just past the text replaced;
 //       "status": "Killed" or "Timeout" where a test caught it, "Survived" or "NoCoverage" where none did, "Ignored"
 //         where the tool passed it over, whatever its reason, which is counted as surviving, since no test was run
-//         against it, "Pending" where the tool did not run it (its budget); any other is counted as neither;
+//         against it, "Pending" where the tool did not run it (its budget), and "CompileError" or "RuntimeError" where
+//         the fault left the code unable to compile or start, counted as neither, as any other is: the open schema's
+//         whole set (below);
 //       "replacement": the text put in, where the tool gives one (a survivor's id in the baseline names it);
 //       "killedBy": where given, the ids of the tests that caught it, which "testFiles" names
 //         ({ "<file>": { "tests": [{ "id" }] } }), read by test-record.mjs alone.
