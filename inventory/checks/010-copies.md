@@ -1,7 +1,8 @@
 - `scripts/copies.mjs`, `.github/workflows/copies.yml`, `scripts/blobs.mjs`, `scripts/whole-output.mjs`,
   `scripts/schemas.mjs`, `scripts/schemas/`, `.github/copies.json`, `.github/copies-baseline.json`,
   `tests/copies-tools-test.mjs`, `scripts/copies-values.mjs`, `tests/copies-values-test.mjs`,
-  `tests/copies-values-list-test.mjs`, `scripts/copies-tests.mjs`, `tests/copies-tests-test.mjs`: fails a run of code (8
+  `tests/copies-values-list-test.mjs`, `scripts/copies-tests.mjs`, `tests/copies-tests-test.mjs`, `scripts/copies-kit.mjs`,
+  `tests/copies-parts-test.mjs`: fails a run of code (8
   lines) or of the rule files' prose (12 words) that stands in two places, unless its baseline lists it, and a pin or a
   long pattern written in more files of the project's own than the baseline's list "values" says (`copies-values.mjs`; #1139), a release that changes what it reads bringing a sync note that writes each project's list anew; a run of code that stands in a test and in a file that is none reported as a copy of product code in a test, its new ones failing as any copy does (`copies-tests.mjs`; #460, point 3); `copies.yml` runs it and the other checks of the part "copies" through
   `scripts/checks.mjs`. *Runs:* any session and the runners. *Else:* jscpd (MIT, maintained, a program for each system,

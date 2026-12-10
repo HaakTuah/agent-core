@@ -6,7 +6,9 @@
 // names and a rule file's own lines in a run of imports that holds one are never written over;
 // a value out of its form writes nothing and says the mend; the kind is read from the host (whether the repository is
 // private: from GitHub's event in a job, from gh, or GitHub's API with no sign-in, in a session: host-private-test.mjs),
-// never from the workflows that stand, and with no answer the process writes nothing and says the mend; and the check fails a pull request that makes a file or
+// never from the workflows that stand, and with no answer the process writes nothing and says the mend; a tool's own
+// parts are written only where the project uses the tool, by a file of its own or a row of its manifest's "Tools"
+// table, and taken out elsewhere where they stand as a kit wrote them (#2370); and the check fails a pull request that makes a file or
 // part the core marks other than the core writes it, with its mend, and passes one that changes only what is the
 // project's. Git and Node's own modules.
 //
@@ -180,6 +182,48 @@ try {
     "a file the manifest places outside the project is never written: the process writes nothing and says the mend", escaped.out);
   git(p.dir, "checkout", "-q", "--", ".");
 
+  // ---- a tool's own parts, only where the project uses the tool (#2370) ----
+  {
+    const t = project("a-tools-project", "--owner", "the-owner", "--npm", "."), has = f => fs.existsSync(path.join(t.dir, f));
+    const KIRO = [".kiro/steering/core.md", ".kiro/hooks/work-saved.json", ".kiro/skills/core-tasks-reviews/SKILL.md"], RULE = ".agents/rules/core.md";
+    ok(t.status === 0 && !has(".kiro") && !has(".agents/rules") && has(".claude/skills/core-tasks-reviews/SKILL.md") && has(".agents/skills/core-tasks-reviews/SKILL.md"),
+      "a new project that holds no file of Kiro's or Antigravity's own gets neither tool's parts, and the skills in Claude's folder and the shared one", t.out.slice(-600));
+    commit(t.dir, "the kit");
+    const HEAD = "| Role | Preferred | When it is not at hand |\n| --- | --- | --- |\n", manifest = read(t.dir, "core-manifest.md");
+    const rows = text => write(t.dir, "core-manifest.md", manifest.replace(HEAD, HEAD + text));
+    // (the list of modules names no tool in use: the kit's own list, which every project starts from)
+    write(t.dir, "core-manifest.md", manifest.replace(/^(Floor: whole\. Modules: `[^`]+`)/m, "$1, `kiro.md`, `antigravity.md`"));
+    const listed = converge(t.dir, "--write");
+    ok(listed.status === 0 && listed.out.includes("nothing to write") && !has(".kiro") && !has(".agents/rules"), "  nor one whose list of modules names the tools' modules, which says nothing of the tools it uses", listed.out);
+    rows("| builder | KIRO, then Claude | Claude |\n| reviewer | Antigravity-like | kirotool |\n");
+    const taken = converge(t.dir, "--write");
+    ok(taken.status === 0 && KIRO.every(f => has(f) && taken.out.includes(f)) && !has(RULE),
+      "  one whose manifest names Kiro in a row of its \"Tools\" table, as a whole word in any case, gets Kiro's parts at the process's next run, and not Antigravity's", taken.out);
+    const settled = converge(t.dir, "--write");
+    ok(settled.status === 0 && settled.out.includes("nothing to write") && !/taken out|Left as/.test(settled.out), "  and then has nothing more to write or take out", settled.out);
+    write(t.dir, "core-manifest.md", manifest);
+    write(t.dir, ".kiro/steering/mine.md", "# Mine\n\nThe project's own steering.\n");
+    const own = converge(t.dir, "--write");
+    ok(own.status === 0 && own.out.includes("nothing to write") && !/taken out|Left as/.test(own.out) && KIRO.every(has), "  one that holds a file of its own in Kiro's folder keeps them, though no row names the tool", own.out);
+    fs.rmSync(path.join(t.dir, ".kiro/steering/mine.md"));
+    write(t.dir, KIRO[0], `${read(t.dir, KIRO[0])}\nA line of the project's own.\n`);
+    const dry = converge(t.dir);
+    ok(dry.status === 0 && KIRO.every(has) && /to take out[^\n]*\.kiro\/hooks\/work-saved\.json/.test(dry.out), "  one that uses the tool no longer: without --write the process names the parts to take out and takes none", dry.out);
+    const gone = converge(t.dir, "--write");
+    ok(gone.status === 0 && !has(KIRO[1]) && !has(KIRO[2]) && !fs.readdirSync(path.join(t.dir, ".kiro/skills")).some(n => has(`.kiro/skills/${n}/SKILL.md`)) && /taken out: [^\n]*\.kiro\/hooks\/work-saved\.json/.test(gone.out) && /taken out: [^\n]*\.kiro\/skills\/core-tasks-reviews\/SKILL\.md/.test(gone.out),
+      "  with --write each part that stands as a kit wrote it is taken out, Kiro's skills with them", gone.out);
+    ok(has(KIRO[0]) && /Left as the project's[\s\S]*- \.kiro\/steering\/core\.md is a part of the tool `tools\/kiro\.md` is for[^\n]*"Tools" table[^\n]*left as it is/.test(gone.out) && has(".claude/skills/core-tasks-reviews/SKILL.md") && has(".agents/skills/core-tasks-reviews/SKILL.md"),
+      "  a part the project changed is left and named, with how a project says it uses the tool; Claude's skills and the shared ones stay", gone.out);
+    write(t.dir, "core-manifest.md", manifest.replace(/^## Differences\r?\n+None\./m, `## Differences\n\n- "${KIRO[0]}": the project's own, on the owner's word.`));
+    const declared = converge(t.dir, "--write");
+    ok(declared.status === 0 && has(KIRO[0]) && !/Left as|taken out/.test(declared.out), "  and one the manifest's \"Differences\" names is the project's: left, and not named", declared.out);
+    write(t.dir, "core-manifest.md", manifest);
+    write(t.dir, KIRO[0], "A line of the project's own.\n");
+    rows("| builder | Antigravity | Claude |\n");
+    const other = converge(t.dir, "--write");
+    ok(other.status === 0 && has(RULE) && has(KIRO[0]) && !has(KIRO[1]) && /Left as the project's[\s\S]*\.kiro\/steering\/core\.md/.test(other.out), "  a row that names Antigravity brings Antigravity's rule and nothing of Kiro's", other.out);
+  }
+
   // ---- the check, on a pull request ----
   git(p.dir, "branch", "-f", "base");
   const check = () => converge(p.dir, "--check", "--base", "base");
@@ -216,10 +260,10 @@ try {
   git(p.dir, "branch", "-f", "skills");
   const skill = folder => `${folder}/skills/core-tasks-reviews/SKILL.md`;
   write(p.dir, skill(".agents"), read(p.dir, skill(".agents")).replace(/Read `core\/tasks\/reviews\.md` whole[^\n]*/u, "Other words."));
-  write(p.dir, skill(".kiro"), "---\nname: core-tasks-reviews\ndescription: \"Other words.\"\n---\nOther words.\n");
+  write(p.dir, skill(".claude"), "---\nname: core-tasks-reviews\ndescription: \"Other words.\"\n---\nOther words.\n");
   commit(p.dir, "a skill's body, and one with no mark");
   const skills = converge(p.dir, "--check", "--base", "skills");
-  ok(skills.status === 1 && [".agents", ".kiro"].every(f => skills.out.includes(`FAIL ${skill(f)}: the core's file`)) && /name the file in core-manifest\.md's "Differences"/u.test(skills.out) && !/take out its first line[^\n]*\n?[^\n]*skills/u.test(skills.out),
+  ok(skills.status === 1 && [".agents", ".claude"].every(f => skills.out.includes(`FAIL ${skill(f)}: the core's file`)) && /name the file in core-manifest\.md's "Differences"/u.test(skills.out) && !/take out its first line[^\n]*\n?[^\n]*skills/u.test(skills.out),
     "  and fails a skill of the kit's changed in any tool's folder, its mark kept or not, its mend naming \"Differences\"", skills.out);
   git(p.dir, "reset", "-q", "--hard", "skills");
   // ---- the key merge (`merged`; #1095, point 5): a key whose absence its check fails is never added, and a path two

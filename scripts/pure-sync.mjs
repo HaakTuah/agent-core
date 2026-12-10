@@ -33,7 +33,7 @@ import { copyTree, coreIsFolder, entries, executable } from "./copy-tree.mjs";
 import { CORE as ADDRESS, CORE_SOURCE as A } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { followsOf, hostSaid, inBare, pinsBefore, releasesIn, untar } from "./releases.mjs";
-import { asEarlier, plan, unformed } from "./converge.mjs";
+import { PARTS_BY_USE, asEarlier, everyTool, plan, unformed } from "./converge.mjs";
 import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { fresh, kind } from "./fresh.mjs";
@@ -191,7 +191,13 @@ function provedOwned(dir) {
     writeFileSync(join(base_, "core-manifest.md"), raw(["show", `${head}:core-manifest.md`]));
     const p = project(base_), k = kind(p, heldPrivate()), bad = unformed(p, k);
     if (bad.length) { unproved(`the project's kind or values cannot be read in their forms, so it is not proved what the core's process writes: ${bad.join("; ")}`); return; }
-    const kit = fresh(p, join(kits, "now", "setup", "template"), { kitOnly: true, k });
+    // (the kit with every tool's own parts: what the kit at a pin before #2370 wrote for any project, as that pin's tree
+    // holds no entry of the sync notes for it, and, from that pin on, what a part the kit wrote while the project used
+    // its tool is known by, as converge.mjs's `kits` gives the process)
+    const every = fresh(p, join(kits, "now", "setup", "template"), { kitOnly: true, k: everyTool(k) });
+    let byUse = true;
+    try { inBare(dir, ["cat-file", "-e", `${pin}:${PARTS_BY_USE}`]); } catch { byUse = false; }
+    const kit = byUse ? fresh(p, join(kits, "now", "setup", "template"), { kitOnly: true, k }) : every;
     if (!kit.length) { unproved(`the kit at ${pin} gives no file this checkout of the core can render`); return; }
     // (whether an import's path is there, as the sync reads it with the copy at the new pin: a path in the copy, from the
     // core at the pin, since the project here is written without it; any other, from the project; each path asked once)
@@ -205,7 +211,7 @@ function provedOwned(dir) {
       if (!g.startsWith(at) || !pinned.has(g.slice(at.length))) return null;
       try { return inBare(dir, ["show", `${pin}:${g.slice(at.length)}`], { maxBuffer: 1 << 26 }).toString(); } catch { return null; }
     };
-    const { write, remove } = plan(p, kit, older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true })), { exists, stubText });
+    const { write, remove } = plan(p, kit, [every, ...older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true }))], { exists, stubText });
     provedGone(dir, write, remove);
     const onMain = (f) => { try { raw(["cat-file", "-e", `${base}:${f}`]); return true; } catch { return false; } };
     for (const f of later) {
@@ -222,16 +228,19 @@ function provedOwned(dir) {
 }
 
 // Each file the sync deleted, proved one the process takes out (converge.mjs, `remove`, from main's tree): a workflow of
-// the core's whose check the one job of core.yml runs, and only where the head's core.yml is that one job as the
+// the core's whose check the one job of core.yml runs, a tool's file of the core's for a module the kit no longer
+// writes, or a part of a tool's own where the project uses no such tool (#2370), and only where the head's core.yml is
+// that one job as the
 // process writes it, or, where it writes none, as main holds it: never one left otherwise; and only where the pin's own
-// tree holds the process, so no deletion is proved that the kit at the pin would never make (its renderer: #1101).
+// tree holds the process, so no deletion is proved that the kit at the pin would never make (its renderer: #1101; a
+// pin before #2370 is rendered with every tool's parts, above, so none of them is taken out for it).
 function provedGone(dir, write, remove) {
   if (!gone.length) return;
   try { inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]); } catch { for (const f of gone) fail.push(`${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`); return; }
   const at_ = (sha) => { try { return gitExec(["show", `${sha}:${CORE_YML}`], { maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
   const folds = write.find((w) => w.to === CORE_YML), headCore = at_(head), baseCore = at_(base);
   const runs = headCore !== null && (folds ? headCore.equals(Buffer.from(folds.text)) : baseCore !== null && headCore.equals(baseCore));
-  for (const f of gone) if (!remove.some((r) => r.to === f) || !runs) fail.push(`${f}: deleted, and not a workflow of the core's whose check the one job of the core.yml the core's process at ${pin} ends with runs, which alone it takes out (converge.mjs)`);
+  for (const f of gone) if (!remove.some((r) => r.to === f) || !runs) fail.push(`${f}: deleted, and not a file the core's process at ${pin} takes out: a workflow of the core's whose check the one job of the core.yml it ends with runs, a tool's file of the core's for a module the kit no longer writes, or a part of a tool's own that a kit wrote where the project uses no such tool (converge.mjs)`);
 }
 
 // every pin the branch ends with: the manifest's and each call's

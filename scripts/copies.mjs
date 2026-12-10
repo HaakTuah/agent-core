@@ -2,7 +2,9 @@
 // lines that are more than brackets, 240 characters at least) or of the rule files' prose (12 words) stands in two
 // places, unless the baseline lists every window of it (a run of lines or words) in as many places, as one of the old
 // copies, which are removed over time and never added to. A listed window gone or in fewer places fails too, so the
-// baseline only shrinks. A copy may move (cut from one place, pasted in another), since its places do not grow: moving
+// baseline only shrinks, save a listed window that went with an entry file the starter kit wrote for one tool alone
+// and a sync took out of a project that uses no such tool: the core's text, noted and failing nothing, which --write
+// drops (copies-kit.mjs, beside this file; #2370). A copy may move (cut from one place, pasted in another), since its places do not grow: moving
 // is how a fact reaches its better home. Against the base the config holds too: the baseline stays at the base's path,
 // and every file the base's config, and the base's SECURITY.md where it is asked, read is read still, as the same kind,
 // one renamed by its new name, or by the file that took in most of its lines (#348, #371, #434); a path may be
@@ -506,7 +508,17 @@ const before = c => inTools(c) && (!process.env.COPIES_BASE || c.windows.filter(
 const kits = c => c.files.every(whole);
 const fresh = found.filter(c => c.windows.some(over) && !before(c) && !kits(c)), unlisted = found.filter(c => c.windows.some(over) && before(c) && !kits(c));
 for (const c of found.filter(c => c.windows.some(over) && kits(c))) console.log(`note ${logged(`a copy in the core's own files, as the starter kit writes them: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: the core's text, failing nothing`);
-const shrunk = Object.keys(base.windows).filter(h => !places.has(h) || places.get(h) < base.windows[h]);
+// (a listed window gone with an entry file of the starter kit's for one tool alone, which the one process takes out of a
+// project that uses no such tool: the core's text, as this copy's templates hold it, noted and failing nothing, and
+// dropped by --write as any gone; where the kit cannot be read, it fails as any other. copies-kit.mjs, #2370)
+const gone = WRITE ? [] : Object.keys(base.windows).filter(h => !places.has(h)), kitOut = new Set();
+if (gone.length) try {
+  const kit = await import("./copies-kit.mjs"), parts = kit.takenOut(ROOT, CORE);
+  const held = apartPlaces(indexWindows([...parts.keys()], proseUnits, WORDS, " ", 0, f => parts.get(f)).seen, WORDS);
+  for (const h of gone) if (held.has(h)) kitOut.add(h);
+  if (kitOut.size) console.log(`note ${kitOut.size} ${kitOut.size === 1 ? "window" : "windows"} ${kit.TAKEN_OUT}, which a sync takes out of a project that uses no such tool: the core's text, failing nothing; ${SELF} ${logged(configPath)} --write drops ${kitOut.size === 1 ? "it" : "them"}`);
+} catch { /* (the kit unread: each such window fails below) */ }
+const shrunk = Object.keys(base.windows).filter(h => (places.has(h) ? places.get(h) < base.windows[h] : !kitOut.has(h)));
 for (const c of unlisted) console.log(`note ${logged(`an old copy in an agent tool's file, not yet in the baseline: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: ${process.env.COPIES_BASE ? "the pull request's base held it" : "with no base to read against"}, so it fails nothing; list it with ${SELF} ${logged(configPath)} --tools, and commit ${logged(BASELINE)}`);
 for (const c of fresh) console.error(own`FAIL: ${logged(`a new ${inTest(c) ? TEST_KIND : "copy"}: ${c.places.join(' and ')} (it starts "${c.starts}")`)}. Mend: ${inTest(c) ? TEST_MEND : "keep it in the one place it belongs and point there from the others"}`);
 if (WRITE) {

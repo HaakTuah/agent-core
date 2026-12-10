@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONFIRM, factsOf, markGap, markGaps, modulesOf, moduleNames, notes, placed, placeOf, slotTable, toConfirm, toPlace } from "../scripts/manifest-reads.mjs";
+import { CONFIRM, factsOf, markGap, markGaps, modulesOf, moduleNames, notes, placed, placeOf, slotTable, toConfirm, toolsUsed, toPlace } from "../scripts/manifest-reads.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { places, rewritten, writersGiven } from "../scripts/step-checks-modules.mjs";
@@ -80,6 +80,16 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   const toolsOf = files => [...facts(kit("`a.md`"), files).tools].join();
   ok(toolsOf(["app/GEMINI.md"]) === "antigravity.md" && toolsOf(["pkg/.agents/rules/a.md"]) === "antigravity.md" && toolsOf(["a/b/.agent/x.md"]) === "antigravity.md" && toolsOf([".kiro-x/a"]) === "" && toolsOf(["gemini.md"]) === "" && toolsOf(["src/.kiro/a.md"]) === "" && toolsOf([".kiro/skills/core-Foo/SKILL.md"]) === "kiro.md", "Antigravity's files count at any depth, as path parts; Kiro's and Copilot's at the root; a skill the kit does not write counts as the project's own");
   ok(toolsOf(["core/.agents/skills/core-tasks-reviews/SKILL.md", "core/GEMINI.md", "core/.kiro/x.md"]) === "" && toolsOf(["core/.agents/a.md", "app/GEMINI.md"]) === "antigravity.md" && toolsOf([".github/hooks/h.json"]) === "copilot.md", "the core's own copy holds no project's tool file; Copilot's hooks folder counts");
+  // (the tools a project uses, by which the kit writes a tool's own parts: a file of its own, as above, or a row of the
+  // manifest's "Tools" table naming the tool as a whole word, in any case; the list "Modules:" says nothing; #2370)
+  const TOOLS = (...cells) => `\n## Tools\n\n| Role | Preferred | When it is not at hand |\n| --- | --- | --- |\n${cells.map(c => `| builder | ${c} | Claude |\n`).join("")}`;
+  const used = (text, files = []) => [...toolsUsed({ manifest: text, files })].join();
+  ok(used(kit("`a.md`, `kiro.md`, `antigravity.md`"), [".kiro/steering/core.md", ".agents/rules/core.md"]) === "" && used(kit("`a.md`"), [".kiro/specs/a.md", "GEMINI.md"]) === "kiro.md,antigravity.md",
+    "a project uses a tool where it holds a file of the tool's own; the kit's files and the manifest's list of modules say nothing");
+  ok(used(kit("`a.md`", TOOLS("Kiro"))) === "kiro.md" && used(kit("`a.md`", TOOLS("KIRO, then Codex", "antigravity"))) === "kiro.md,antigravity.md" && used(kit("`a.md`", TOOLS("Claude"))) === "",
+    "and where a row of its manifest's \"Tools\" table names the tool, in any case");
+  ok(used(kit("`a.md`", TOOLS("kirotool", "Antigravity-like", "a-kiro", "kiro_2"))) === "" && used(kit("`a.md`", "\n## Notes\n\n| Role | Preferred |\n| --- | --- |\n| builder | Kiro |\n")) === "" && used(`${kit("`a.md`")}\nKiro builds here.\n`) === "",
+    "a longer word that holds the tool's name is not it, nor is a table under another heading or a line outside the table");
   ok(placeOf("codex.md", kitOnly).choice === true && placeOf("teams.md", plain).choice === true && placeOf("teams.md", { ...plain, writers: 1 }).take === false && placeOf("teams.md", { ...plain, writers: 3 }).take === true && !placeOf("teams.md", { ...plain, writers: 3 }).choice, "teams.md is placed by who can write where that is read, else asked; a module no fact decides is asked as before");
   // (the count the sync session passes: --writers <n>, a whole number, else none, never guessed)
   ok(writersGiven(["--writers", "1"]) === 1 && writersGiven(["x", "--writers", "4"]) === 4 && writersGiven([]) === null && writersGiven(["--writers"]) === null && writersGiven(["--writers", "0"]) === null && writersGiven(["--writers", "two"]) === null, "the writers' count is read from --writers where it is a whole number, and is none otherwise");

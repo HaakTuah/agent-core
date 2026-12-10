@@ -1,0 +1,27 @@
+// What the copies check (copies.mjs, beside this file) reads of the starter kit's own text for a window its baseline
+// lists and the project holds no more (#2370): the entry files the kit writes for one tool alone (kit-tool-parts.mjs,
+// TOOL_PARTS), which the one process takes out of a project that uses no such tool (converge.mjs, `unused`). The two
+// share a sentence, a copy that every baseline written while both stood lists (the sync note of 16 November 2026), so
+// the sync that takes one out would turn the check red over the core's own text, which nothing of the project's
+// changed (core-changes/projects.md, "Nothing locks a project"). The check loads this only where a listed window is
+// gone, so its usual run reads none of the kit. It reads only. Node's own modules only.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { atCopy } from "./core-path.mjs";
+import { TOOL_PARTS } from "./kit-tool-parts.mjs";
+import { ownText } from "./own-read.mjs";
+
+const KIT = fileURLToPath(new URL("../setup/template/", import.meta.url));
+// How the check's note of such windows goes on after their count, and the note as the step that lowers the baseline
+// reads it of the check's run (step-checks-tool-files.mjs, `partsWindows`; step-writers.mjs, `writePartsWindows`).
+export const TAKEN_OUT = "the baseline lists that went with an entry file of the starter kit's for one tool alone";
+export const NOTED = new RegExp(`^note \\d+ windows? ${TAKEN_OUT}`, "mu");
+
+/** Those entry files' texts by path, as a project at `root` whose copy stands at `copy` held them, read from this
+ * copy's templates; none where the project holds every one, nothing having been taken out. */
+export function takenOut(root, copy) {
+  const parts = TOOL_PARTS.filter(part => part.to.endsWith(".md"));
+  if (parts.every(part => fs.existsSync(path.join(root, part.to)))) return new Map();
+  return new Map(parts.map(part => [part.to, atCopy(ownText(path.join(KIT, part.template), { root: KIT }) ?? "", copy)]));
+}

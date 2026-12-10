@@ -54,6 +54,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { fill, oneJob, readyOnly } from "../scripts/kit-files.mjs";
+import { TOOL_PARTS } from "../scripts/kit-tool-parts.mjs";
 import { ghStandIn, hostSays, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { where } from "../scripts/shape.mjs";
 import { STAGES, hidden as hiddenByStage } from "../scripts/steps-stage.mjs";
@@ -619,10 +620,13 @@ function upgrade(p, from, ownChanges, expect) {
   const unlike = unlikeNew(p);
   ok(!unlike.length, `${p.name}: and each whole file of the core's and the core's part of each rule file then stands as the starter kit writes them in a new repository of its kind`, unlike.join("\n"));
   // (each tool's file for a module read on need is among those whole files; that the kit writes some in each tool's
-  // folder at all is asked here; #1116, "What holds it")
+  // folder at all is asked here, #1116, "What holds it"; and none in the folder of a tool the project does not use,
+  // Kiro's, #2370)
   const skillsIn = folder => { try { return fs.readdirSync(path.join(p.newDir, folder)).filter(n => SKILLS.test(`${folder}/${n}/SKILL.md`) && fs.existsSync(path.join(p.newDir, folder, n, "SKILL.md"))); } catch { return []; } };
-  const noSkills = FORMS.map(f => f.folder).filter(folder => !skillsIn(folder).length);
-  ok(!noSkills.length, `${p.name}:   among them each tool's skills, in Claude Code's, the shared and Kiro's folders`, noSkills.join(", "));
+  const noSkills = FORMS.filter(f => Boolean(f.tool) === Boolean(skillsIn(f.folder).length)).map(f => f.folder);
+  ok(!noSkills.length, `${p.name}:   among them each tool's skills, in Claude Code's and the shared folders, and none in Kiro's, a tool it does not use`, noSkills.join(", "));
+  const parts = TOOL_PARTS.map(part => part.to).filter(to => fs.existsSync(path.join(p.dir, to)));
+  ok(!parts.length, `${p.name}:   and the sync leaves the project no part of one tool's own, which an earlier kit wrote it, where it uses no such tool`, parts.join(", "));
   git(p.dir, "add", "-A");
   git(p.dir, "commit", "-q", "-m", `Sync the core to ${carrying}`);
   git(p.dir, "push", "-q", "origin", "sync");
@@ -1177,6 +1181,15 @@ function toolHooks(p) {
   const marks = path.join(tmp, "hook-marks");
   fs.mkdirSync(marks, { recursive: true });
   fs.appendFileSync(path.join(p.dir, "core-manifest.md"), "\n| *quick check* | `grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }` |\n");
+  // (Kiro's hook file is a part of that tool's own, which the sync took out of a project that uses no Kiro: for the
+  // while the project takes the tool up, by a file of its own in Kiro's folder, and the one process writes it the parts;
+  // #2370)
+  fs.mkdirSync(path.join(p.dir, ".kiro/steering"), { recursive: true });
+  fs.writeFileSync(path.join(p.dir, ".kiro/steering/own.md"), "# The project's own steering\n");
+  const taken = node(p.dir, "core/scripts/converge.mjs", "--write");
+  ok(taken.status === 0 && TOOL_PARTS.filter(part => part.tool === "kiro.md").every(part => fs.existsSync(path.join(p.dir, part.to))),
+    `${p.name}: a project that takes Kiro up after the sync, by a file of its own in Kiro's folder, is written Kiro's parts by the one process`, taken.out);
+  git(p.dir, "add", "-A");
   git(p.dir, "commit", "-q", "-am", "a quick check, for the stop hook's case");
   git(p.dir, "push", "-q", "origin", "main");
   HOOK_FILES.forEach(([tool, file, editTool, shell, editOf], n) => {

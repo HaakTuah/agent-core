@@ -14,7 +14,8 @@
 //     only at the first copy (--first): later, each is a step's to ask, with the baseline a config needs beside it.
 // A workflow of the core's whose check the one job of the core.yml it ends with runs (a private project's copies,
 // description, signature and NuGet calls an earlier kit wrote) is taken out, so it runs once (core-owned.mjs, FOLDED);
-// so is each tool's file of the core's for a module read on need that the kit no longer writes (kit-skills.mjs, gone).
+// so is each tool's file of the core's for a module read on need that the kit no longer writes (kit-skills.mjs, gone),
+// and each part of a tool's own that an earlier kit wrote where the project uses no such tool (`unused`; #2370).
 // A file named in the manifest's "Differences" (a line that quotes its path) is the project's, and never written or
 // taken out. A
 // value the project gives that lands in a file written (the owner's login, the project's name, the folders of npm and
@@ -42,6 +43,7 @@ import { fresh, kind } from "./fresh.mjs";
 import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, converged, dropped, keysMerged, lf, marked, stubOf, whole } from "./core-owned.mjs";
 import { NAME, linked, named } from "./init.mjs";
 import { TEMPLATES } from "./kit-files.mjs";
+import { EVERY_TOOL, TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { gone } from "./kit-skills.mjs";
 import { configs, plain, project } from "./steps.mjs";
 import { where as shapeAt } from "./shape.mjs";
@@ -101,7 +103,26 @@ export function plan(p, kit, older = [], { first = false, exists = f => fs.exist
     if (r.text !== undefined) write.push({ to, text: r.text });
     if (r.left) left.push({ to, why: r.left });
   }
-  return { write, remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked)], left };
+  return { write, remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked), ...unused(p, kit, older, left)], left };
+}
+
+// A tool's own parts in a project that uses no such tool (#2370), [{ to }]: each file the kit writes only where the
+// project uses its tool (kit-tool-parts.mjs, TOOL_PARTS) that this kit does not write here and that stands as a kit wrote
+// it, mark and pins aside (`older`: the earlier kits', and this one's, each rendered for a project that uses every
+// tool). One that stands otherwise is the project's: left, and named in `left` with why. Never one named in
+// "Differences", nor under a link. The tool's files for the modules read on need go with the rest of those (`gone`).
+function unused(p, kit, older, left) {
+  const kept = new Set(kit.map(([to]) => to)), remove = [];
+  for (const { to, tool } of TOOL_PARTS.filter(part => !kept.has(part.to))) {
+    if (p.differences.some(l => l.includes(`"${to}"`)) || linked(p.root, to)) continue;
+    let file = false;
+    try { file = fs.lstatSync(path.join(p.root, to)).isFile(); } catch { /* (not there) */ }
+    const now = file ? p.read(to, true) : null;
+    if (now === null) continue;
+    if (dropped(to, now, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined))) remove.push({ to });
+    else left.push({ to, why: `is a part of the tool \`tools/${tool}\` is for, which the kit writes only where the project uses that tool (a file of its own in the tool's folder, or the tool named in a row of the manifest's "Tools" table), and stands otherwise than a kit wrote it: left as it is` });
+  }
+  return remove;
 }
 
 // The workflows of the core's that the one job of core.yml now runs and the project holds as the core's, [{ to }]:
@@ -125,19 +146,29 @@ function dropping(p, kit, older, write, left) {
 }
 
 // The kit's files for the project (the configs fresh.mjs adds beside them left out: those are the starter kit's and
-// the steps' to write, with what the project holds) and the earlier kits', each [path, text].
+// the steps' to write, with what the project holds) and the earlier kits', each [path, text], this kit's own parts for
+// each tool first among them (`everyTool`), so that a part this kit wrote while the project used its tool is known too.
 export function kits(p, older, k = kind(p)) {
   const kit = fresh(p, path.join(HERE, TEMPLATES), { kitOnly: true, k });
-  const before = older ? fs.readdirSync(older).flatMap(d => asEarlier(p, path.join(older, d, TEMPLATES), k)) : [];
+  const before = [fresh(p, path.join(HERE, TEMPLATES), { kitOnly: true, k: everyTool(k) }), ...(older ? fs.readdirSync(older).flatMap(d => asEarlier(p, path.join(older, d, TEMPLATES), k)) : [])];
   return { kit, before };
 }
 
+// A project's kind as one that uses every tool the kit has own parts for: a kit rendered for it holds each such part, as
+// kits before #2370 wrote them into every project and later ones into a project that used the tool.
+export const everyTool = k => ({ ...k, o: { ...k.o, tools: EVERY_TOOL } });
+// The file a commit of the core holds from #2370 on, the entry of the sync notes that came with it: pure-sync.mjs,
+// which renders the kit of any pin through its own checkout, reads by it whether the kit at a pin wrote a tool's own
+// parts by the project's use or, as every kit before, into every project.
+export const PARTS_BY_USE = "setup/sync-notes/860-a-tool-s-own-parts-only-where-the-tool-is-used.md";
+
 // An earlier kit's files for the project, to know a file of the core's by: as this checkout renders the kit for its
-// kind, and, for a private one, also as kits before #375 and #376 wrote it (its workflows not yet one job, nor started
-// only once a pull request is ready), which this checkout's renderer would otherwise put in a form that kit never wrote.
-// Only what is written comes from the kit at the pin. `opts`: fresh.mjs's.
+// kind, with every tool's own parts (`everyTool`), and, for a private one, also as kits before #375 and #376 wrote it
+// (its workflows not yet one job, nor started only once a pull request is ready), which this checkout's renderer would
+// otherwise put in a form that kit never wrote. Only what is written comes from the kit at the pin. `opts`: fresh.mjs's.
 export function asEarlier(p, templates, k, opts = {}) {
-  return [fresh(p, templates, { ...opts, k }), ...(k.o.private ? [fresh(p, templates, { ...opts, k: { ...k, o: { ...k.o, private: undefined } } })] : [])];
+  const all = everyTool(k);
+  return [fresh(p, templates, { ...opts, k: all }), ...(k.o.private ? [fresh(p, templates, { ...opts, k: { ...all, o: { ...all.o, private: undefined } } })] : [])];
 }
 
 // The key-merge mode (#1095, point 5): each check's config that stands in the project at `root` (the copies check's, the
@@ -189,7 +220,7 @@ function run(argv) {
   const writing = argv.includes("--write");
   if (writing) applied(root, write, remove);
   console.log(write.length ? `The core's files and parts ${writing ? "written" : "to write (--write writes them)"} (\`core/scripts/converge.mjs\`): ${write.map(w => w.to).join(", ")}.` : "The core's files and parts are as the core writes them (`core/scripts/converge.mjs`): nothing to write.");
-  if (remove.length) console.log(`The core's files its kit no longer writes, ${writing ? "taken out" : "to take out (--write takes them out)"}: ${remove.map(r => r.to).join(", ")}.`);
+  if (remove.length) console.log(`The core's files its kit no longer writes for this project, ${writing ? "taken out" : "to take out (--write takes them out)"}: ${remove.map(r => r.to).join(", ")}.`);
   if (left.length) console.log(`Left as the project's, each a difference the manifest's "Differences" declares on the owner's word or a task the project's agents take:\n${left.map(l => `- ${l.to} ${l.why}`).join("\n")}`);
 }
 

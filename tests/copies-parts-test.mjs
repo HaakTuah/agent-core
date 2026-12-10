@@ -1,0 +1,85 @@
+// Tests what the copies check and the step of 10 December 2026 do once the one process takes a tool's entry file out
+// of a project that uses no such tool (#2370; copies.mjs, copies-kit.mjs, steps/860-*.mjs), on a project the starter
+// kit of this commit writes in a scratch folder with both tools' parts, as an earlier kit wrote every project, its
+// baseline listing the sentence the two entry files share: with the parts taken out the check notes each such window
+// and fails nothing, while the step reads not done and names the check's --write; a window of the project's own that is
+// gone fails as before, beside them; so does each such window where the kit's templates cannot be read, and where both
+// entry files stand and the project took the sentence out of one; one entry file taken out alone is noted too; and
+// `steps.mjs --write` lowers the baseline, after which the check notes nothing and the step is done. Node's own
+// modules and git.
+//
+//   node tests/copies-parts-test.mjs
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { NOTED } from "../scripts/copies-kit.mjs";
+import { PARTS_BY_USE } from "../scripts/converge.mjs";
+import { EVERY_TOOL, TOOL_PARTS } from "../scripts/kit-tool-parts.mjs";
+import { kitIn, only } from "../scripts/steps-kit.mjs";
+import { STEPS, notDone } from "../scripts/steps.mjs";
+import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const dir = kitIn(scratchDir("copies-parts-"))("an-npm-project", { packages: ".", tools: EVERY_TOOL });
+const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" });
+const commit = what => { git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", what); };
+const node = (...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8", env: { ...process.env, COPIES_BASE: "" } }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const check = () => node("core/scripts/copies.mjs", "checks/copies.json");
+const BASELINE = "checks/copies-baseline.json";
+const baseline = () => JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
+const lead = STEPS.find(s => s.lead.startsWith("10 December 2026, a tool's own parts")).lead;
+const missed = () => notDone(dir, only(lead));
+const entries = TOOL_PARTS.filter(part => part.to.endsWith(".md"));
+const GONE = /lists (\d+) windows? that (?:is|are) gone or in fewer places now/u;
+
+commit("the starter kit, with the parts of both tools");
+const listed = Object.keys(baseline().windows);
+let r = check();
+ok(entries.length === 2 && listed.length > 0 && r.status === 0 && !NOTED.test(r.out), "the kit's two entry files for one tool each share a sentence, which the first baseline lists, and the check passes with no note", `${listed.length}\n${r.out}`);
+ok(fs.existsSync(path.join(root, PARTS_BY_USE)), `the file whose absence in a pin's tree says that pin's kit wrote every tool's parts, ${PARTS_BY_USE}, stands`);
+
+// ---- one entry file taken out alone, the project using the other's tool by a file of its own ----
+fs.writeFileSync(path.join(dir, ".kiro/steering/own.md"), "# The project's own steering\n");
+r = node("core/scripts/converge.mjs", "--write");
+const one = entries.filter(part => fs.existsSync(path.join(dir, part.to))).map(part => part.tool);
+const alone = check();
+ok(r.status === 0 && one.join() === "kiro.md" && alone.status === 0 && NOTED.test(alone.out), "with one entry file taken out, of the tool the project does not use, the check notes the windows that went with it and passes", `${r.out}\n${alone.out}`);
+fs.rmSync(path.join(dir, ".kiro/steering/own.md"));
+
+// ---- both taken out: noted, failing nothing; the step not done, naming the check's --write ----
+r = node("core/scripts/converge.mjs", "--write");
+ok(r.status === 0 && !TOOL_PARTS.some(part => fs.existsSync(path.join(dir, part.to))), "the one process takes each tool's parts out of a project that uses neither tool", r.out);
+commit("the parts taken out");
+r = check();
+ok(r.status === 0 && NOTED.test(r.out) && r.out.includes(`note ${listed.length} windows`) && !GONE.test(r.out) && /^ok\s+no new copies/mu.test(r.out) && r.out.includes("checks/copies.json --write"),
+  "the check then notes each listed window that went with them, names its --write and fails nothing", r.out);
+let asks = missed();
+ok(asks.length === 1 && asks[0].mend.includes("node core/scripts/copies.mjs checks/copies.json --write") && !asks[0].mend.includes("converge.mjs"),
+  "and the step reads not done, its mend the check's own --write alone", JSON.stringify(asks));
+
+// ---- what is not the kit's entry files' text fails as before ----
+const was = fs.readFileSync(path.join(dir, BASELINE), "utf8"), own = listed[0].replace(/./gu, c => (c === "0" ? "1" : "0"));
+fs.writeFileSync(path.join(dir, BASELINE), `${JSON.stringify({ ...baseline(), windows: { ...baseline().windows, [own]: 2 } }, null, 2)}\n`);
+r = check();
+ok(r.status === 1 && GONE.exec(r.out)?.[1] === "1" && r.out.includes(`note ${listed.length} windows`), "a listed window gone that no entry file of the kit's holds fails, beside the noted ones", r.out);
+fs.writeFileSync(path.join(dir, BASELINE), was);
+const templates = path.join(dir, "core/setup/template");
+fs.renameSync(templates, `${templates}.away`);
+r = check();
+fs.renameSync(`${templates}.away`, templates);
+ok(r.status === 1 && GONE.exec(r.out)?.[1] === String(listed.length) && !NOTED.test(r.out), "where the kit's templates cannot be read, each such window fails as any gone", r.out);
+for (const part of entries) { fs.mkdirSync(path.dirname(path.join(dir, part.to)), { recursive: true }); fs.writeFileSync(path.join(dir, part.to), "# The project's own\n\nNothing the other holds.\n"); }
+r = check();
+for (const part of entries) fs.rmSync(path.join(dir, part.to));
+ok(r.status === 1 && GONE.exec(r.out)?.[1] === String(listed.length) && !NOTED.test(r.out), "and where both entry files stand, a listed window gone from them fails: nothing was taken out", r.out);
+
+// ---- the step's writer lowers the baseline by the check's own --write ----
+r = node("core/scripts/steps.mjs", "--write");
+const after = check();
+asks = missed();
+ok(r.status === 0 && r.out.includes(`- ${lead}: wrote \`${BASELINE}\`; the step is done`) && !Object.keys(baseline().windows).length && after.status === 0 && !NOTED.test(after.out) && !asks.length,
+  "steps.mjs --write drops them from the baseline; the check then notes nothing and the step is done", `${r.out}\n${after.out}\n${JSON.stringify(asks)}`);
+r = node("core/scripts/steps.mjs", "--write");
+ok(r.status === 0 && !r.out.includes(BASELINE), "and a second run writes nothing", r.out);
+
+done("the copies check and the step of 10 December 2026, once a tool's entry file is taken out");
