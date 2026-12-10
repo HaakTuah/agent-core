@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
-import { MODULES, listOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
+import { MODULES, listOf, moduleOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
 import { FILES as KIT_FILES } from "./kit-files.mjs";
 import { SKILLS } from "./core-owned.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
@@ -203,7 +203,8 @@ export function placed(manifest, places) {
 // neither takes nor leaves out; a name the core moved (`movedTo`, as modulesOf takes it) says where its text went.
 export function notes({ manifest, moduleTexts, where = {}, movedTo = {} }) {
   const out = [];
-  const names = Object.keys(moduleTexts).sort();
+  // (a module's part, which goes with its module, is never asked of the list: reading.mjs, moduleOf)
+  const names = Object.keys(moduleTexts).filter(n => moduleOf(n) === n).sort();
   const { taken, notTaken, line } = modulesOf(manifest, names, movedTo);
   if (taken === null) out.push(`core-manifest.md: its "Modules:" line (${line ? `"${line}"` : "none found"}) is neither "all" nor a list of the core's modules, each as \`<name>.md\` in backticks or by its bare name, parted by commas, so the modules it takes cannot be read; write it as the README's "The manifest's format" has it ("Modules: all." or a list)`);
   if (taken instanceof Set) {

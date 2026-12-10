@@ -32,9 +32,10 @@ export const toolSkill = f => FORMS.some(form => form.tool && f.startsWith(`${fo
 export const toolPart = f => TOOL_PARTS.some(part => part.to === f) || toolSkill(f);
 
 // The shared format's name: lowercase letters and digits in runs joined by one hyphen, at most 64 (agentskills.io);
-// a module's is "core-" and its path in the core, the folders joined by hyphens.
+// a module's is "core-" and its path in the core, the folders, and a part's name its module's (reading.mjs, moduleOf),
+// joined by hyphens.
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-export const nameOf = file => `core-${file.replace(/\.md$/u, "").replaceAll("/", "-")}`;
+export const nameOf = file => `core-${file.replace(/\.md$/u, "").replaceAll(/[/.]/gu, "-")}`;
 export const named = name => NAME.test(name) && name.length <= 64;
 
 // A module's description: what lets a session tell when to open it, listed at every start (#2265, point 1). It is the

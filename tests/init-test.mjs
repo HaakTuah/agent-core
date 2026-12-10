@@ -46,7 +46,7 @@ for (const [what, bad] of [["a line break", "two\nlines"], ["a template's word",
 }
 
 // what the templates become
-ok(modules(["b.md", "game-design.md", "a.md"], false) === "`a.md`, `b.md`" && modules(["b.md", "game-design.md"], true) === "all", "a game takes every module, any other project each but the games' own, by name");
+ok(modules(["b.md", "game-design.md", "game-design.screen.md", "a.md"], false) === "`a.md`, `b.md`" && modules(["b.md", "game-design.md"], true) === "all", "a game takes every module, any other project each but the games' own, by name, a module's part never named apart from it");
 ok(fill("{{owner}} at {{pin}}", { owner: "x", pin: A }) === `x at ${A}` && throws(() => fill("{{owner}} {{other}}", { owner: "x" })), "a template's words are filled in, and one left unfilled fails");
 const marks = sizes({ "a.md": 1000, "b.md": 1500, "core/floor/security.md": 9000 });
 ok(marks.each === 20480 && marks.read["a.md"] === 20480 && marks.read["core/floor/security.md"] === 20480 && marks.total === 4096 && marks.split === 51200, "the first marks: about 20 KB a file, the project's own total a whole KB above what its files come to, with one to spare, the core's copy held to the core's own cap");

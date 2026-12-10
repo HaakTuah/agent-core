@@ -10,7 +10,7 @@ import { MARK, marked } from "./core-owned.mjs";
 import { NO_TESTS, lineOf } from "./mutation-tools.mjs";
 import { onNeed, skillFiles } from "./kit-skills.mjs";
 import { TOOL_PARTS } from "./kit-tool-parts.mjs";
-import { leftOut } from "./reading.mjs";
+import { leftOut, moduleOf } from "./reading.mjs";
 import { PAGE, PARTS } from "./outline.mjs";
 
 export const TEMPLATES = "setup/template";
@@ -86,9 +86,10 @@ export const READ = ["AGENTS.md", "CLAUDE.md", "docs/PROGRESS.md", "core-manifes
 const KB = 1024;
 
 // The modules a project takes, as its manifest lists them: all of them for a game, and for any other project each but
-// the games' own, by name, read from the core's own folder so the list is the core's at that commit.
+// the games' own, by name, read from the core's own folder so the list is the core's at that commit; a module's part is
+// never listed, going with its module (reading.mjs, moduleOf).
 export function modules(names, game) {
-  return game ? "all" : names.filter(n => n !== "game-design.md").sort().map(n => `\`${n}\``).join(", ");
+  return game ? "all" : names.filter(n => n !== "game-design.md" && moduleOf(n) === n).sort().map(n => `\`${n}\``).join(", ");
 }
 
 // A template's text with its words filled in; one left unfilled is a fault of the kit, and fails.
