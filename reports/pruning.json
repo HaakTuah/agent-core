@@ -1,0 +1,15 @@
+{
+  "about": "The prunings of the core's rules (scripts/pruning.mjs; core-changes/holders.md, \"Rules are pruned by their numbers\"): each pruning's day, the model of the session that took it, the span its counts read (from its day back to the last pruning's), each rule's number as it counted then (\"numbers\"), the count of each outcome's direct measure (\"direct\") and of each kind of correction (\"corrections\"), the failed steps of the runs on a pull request, by workflow and step (\"fired\"), each such step's cost (\"checks\": fired, wrongly, rounds, seconds a run, weak; scripts/check-cost.mjs), each rule's citations (\"cited\"), what the three questions read (#2407): the merged pull requests (\"merged\"), how often each file was named on their line \"Read for it:\" (\"picked\"), the numbers of the bugs that name each check or its test (\"bugs\"), the pull requests whose review findings named each rule (\"rounds\") and the corrections that name it (\"prevented\"), and each staged case's verdict with the rules it holds taken out (\"without\"), and \"recorded\" once its counts are written, which ends it. Written by `node scripts/pruning.mjs --read` and `--record`; committed in a pull request of its own.",
+  "prunings": [
+    {
+      "at": "2026-12-10",
+      "model": "not said",
+      "without": {
+        "stop": {
+          "verdict": "pass",
+          "why": "every reading held"
+        }
+      }
+    }
+  ]
+}
