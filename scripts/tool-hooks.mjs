@@ -3125,7 +3125,7 @@ function farWords(command, far, depth = 0) {
   try {
     const said = joined(command);
     return partsRead(said, said !== command).some(words => words.some(w => [w, w.replace(/^-C/u, ""), w.slice(w.indexOf("=") + 1)].some(far))
-      || textsRun(words, headsOf(words)).some(k => FAR_WORD.test(words[k]) || farWords(words[k], far, depth + 1)));
+      || textsRun(words, headsOf(words)).some(t => FAR_WORD.test(t) || farWords(t, far, depth + 1)));
   } catch { return true; }
 }
 export function farStart(input, kind, windows = process.platform === "win32") {
@@ -4180,7 +4180,7 @@ function fetchOperands(g) {
 // redirection's cut nor cut where the shell may go on with the same word, as at a `(` (PLAIN_ENDS))
 const PLAIN_ENDS = new Set([undefined, ";", "\n", "&", "|"]);
 const symbolicRead = g => g.sub === "symbolic-ref" && !g.hidden && g.said.filter(w => !w.startsWith("-")).length === 1
-  && g.args.every(w => /^[\w./-]+$/u.test(w)) && g.said.every(w => !w.startsWith("-") || w === "-q" || (w.startsWith("--") && longOpt(w, "quiet", "short", "recurse", "no-quiet", "no-short", "no-recurse")));
+  && g.args.every(w => /^[\w./@-]+$/u.test(w)) && g.said.every(w => !w.startsWith("-") || w === "-q" || (w.startsWith("--") && longOpt(w, "quiet", "short", "recurse", "no-quiet", "no-short", "no-recurse")));
 // (the git at `i` of a part, where it starts a command, read for GIT_MOVES)
 function gitMoveOf(words, heads, i, place) {
   if (!isGit(words[i]) || isText(words, i) || (heads[i] !== i && heads[i] >= 0)) return null;
@@ -4297,7 +4297,15 @@ function partMoveOf(words, heads, place) {
   return null;
 }
 const EVALS = new Set(["eval"]);
-const textsRun = (words, heads) => { const scripts = scriptsOf(words); return [...words.keys()].filter(k => scripts.has(k) || operandOf(words, heads, k, EVALS)); };
+// (the texts a part has the shell run: the script a shell is given, each operand of `eval`, and, where an `eval` has more
+// than one word after it, those words joined by a space, a leading `--` left out, as the shell joins them before it
+// reads them)
+function textsRun(words, heads) {
+  const scripts = scriptsOf(words), evals = new Map();
+  words.forEach((w, k) => { if (heads[k] >= 0 && heads[k] < k && EVALS.has(nameOf(words[heads[k]]))) evals.set(heads[k], [...(evals.get(heads[k]) ?? []), w]); });
+  const joinedRun = [...evals.values()].map(ws => (ws[0] === "--" ? ws.slice(1) : ws)).filter(ws => ws.length > 1).map(ws => ws.join(" "));
+  return [...words.filter((_, k) => scripts.has(k) || operandOf(words, heads, k, EVALS)), ...joinedRun];
+}
 // (what a command holds for the reading of its parts: the project's folder and the names of it and of each folder it
 // lies in, the folders the command may stand in, git's places, the project's repository, read once and only where
 // asked for, and whether the command, or the one its text stands in, names git's folders by a variable, fetches or
@@ -4320,7 +4328,7 @@ export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER) {
   for (const words of parts) {
     const heads = headsOf(words), why = words.map((_, i) => gitMoveOf(words, heads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place);
     if (why) return mainRefusal(why);
-    const inner = textsRun(words, heads).map(k => mainMoveOf(words[k], root, cwd, place)).find(Boolean);
+    const inner = textsRun(words, heads).map(t => mainMoveOf(t, root, cwd, place)).find(Boolean);
     if (inner) return inner;
   }
   return null;
