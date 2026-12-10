@@ -43,8 +43,8 @@ function upToDateOf(repo, branch, gh) {
   // (only the host's own "Branch not protected" is read as no protection: a 404 may also be a sign-in short of the right)
   catch (e) { classic = /Branch not protected/u.test(e.message) ? false : null; }
   const listed = Array.isArray(rules) ? rules : [];
-  const strict = listed.some(x => x.type === "required_status_checks" && x.parameters?.strict_required_status_checks_policy === true);
-  const queued = listed.some(x => x.type === "merge_queue");
+  const strict = listed.some(x => x?.type === "required_status_checks" && x.parameters?.strict_required_status_checks_policy === true);
+  const queued = listed.some(x => x?.type === "merge_queue");
   const byRules = strict || queued;
   const upToDate = byRules || classic === true ? true : Array.isArray(rules) && classic === false ? false : null;
   const said = upToDate === null ? "whether a branch must be up to date before it merges: not read (its rules or its protection did not answer), so the line is kept"
@@ -56,7 +56,7 @@ function upToDateOf(repo, branch, gh) {
 // "offered", or null where the plan did not answer or is one whose name it does not know (never guessed); and the plan.
 function planQueue(r, gh) {
   let plan;
-  try { plan = json(gh(`orgs/${encodeURIComponent(String(r.owner.login))}`))?.plan?.name; } catch { plan = undefined; }
+  try { plan = json(gh(`orgs/${encodeURIComponent(String(r.owner.login))}`))?.plan?.name; if (typeof plan !== "string") plan = undefined; } catch { plan = undefined; }
   return { queue: { free: "none", team: "none", enterprise: "offered" }[String(plan).toLowerCase()] ?? null, plan };
 }
 
@@ -78,7 +78,7 @@ function queueOf(r, queued, gh) {
 function newestOf(repo, branch, gh) {
   let sha = null, list = null;
   try { sha = json(gh(`repos/${repo}/commits/${encodeURIComponent(branch)}`))?.sha ?? null; } catch { /* (not read) */ }
-  if (!/^[0-9a-f]{40}$/u.test(String(sha))) return { sha: null, state: null, said: `the default branch's newest commit: not read, so whether its checks passed is not known` };
+  if (typeof sha !== "string" || !/^[0-9a-f]{40}$/u.test(sha)) return { sha: null, state: null, said: `the default branch's newest commit: not read, so whether its checks passed is not known` };
   try { list = json(gh(`repos/${repo}/actions/runs?head_sha=${sha}&branch=${encodeURIComponent(branch)}&event=push&per_page=100`)); } catch { /* (held says so) */ }
   // (no workflow is set aside in a project: its own release workflow, run on a push, is one of its checks; in the core
   // a run of its release workflow that failed in its cut alone is no check of the commit, so a cut refused never reads
