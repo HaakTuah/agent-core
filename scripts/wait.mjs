@@ -98,15 +98,19 @@ export function billedLine(m, hosted = false) {
   return `- billed minutes a pull request: ${m.billed}, the median of the last ${m.billedRead} merged pull requests' last push, each job and each attempt rounded up to a whole minute as GitHub bills it, not weighted by the runner's system${hosted ? "; a workflow here names a self-hosted runner, whose jobs GitHub does not bill, so it is a ceiling" : ""}.`;
 }
 
+// The mark the config at `at` gives under "wait": { mark } (undefined where it gives none or stands nowhere), or, where it
+// cannot be read, { mark: null, why } (the cause and its mend, unreadWhy).
+export function markAt(at) {
+  try { return { mark: fs.existsSync(notLinked(at)) ? parseConfig(readOwn(at), at).wait : undefined }; } catch (e) { return { mark: null, why: unreadWhy(e) }; }
+}
+
 function main(argv) {
   const named = argv[0] && !argv[0].startsWith("--") ? argv[0] : null, rest = named ? argv.slice(1) : argv;
   const opt = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : undefined; };
   const repo = opt("--repo"), count = Number(opt("--count") ?? COUNT);
   if (!aRepository(repo) || !(Number.isInteger(count) && count > 0)) refuse("no repository was named, or the count is no whole number", `run node ${asNamed(import.meta.url)} [<config>] --repo <owner>/<name> [--count <n>]`);
   const rules = rulesFile(), at = named ?? where(rules ? andHidden(".", rules, readOwn(rules)) : "");
-  let mark, why;
-  try { mark = fs.existsSync(notLinked(at)) ? parseConfig(readOwn(at), at).wait : undefined; } catch (e) { mark = null; why = unreadWhy(e); }
-  const m = measure({ repo, count, mark, why });
+  const m = measure({ repo, count, ...markAt(at) });
   console.log(`${line(m)}\n${billedLine(m, selfHosted())}`);
   return 0;
 }
