@@ -1,13 +1,13 @@
 // Tests of the core's evidence page (core-changes/releases.md, "The core's evidence stands on a public page"; #1114):
 // the page as it stands passes evidence.mjs's check, a page written from scripts' output passes it, and a number put on
-// it outside a script's output, a section that names no script or no day, or a lost section fails it, with its mend;
-// with them the staged cases' rates (staged-rates.mjs) and the effect of the rules pruned (pruning-record.mjs). Node's
+// it outside a script's output, a section that names no script or no day, or a lost section fails it, with its mend, while a
+// number changed inside a script's output passes it, as it reads the page's form alone (#2037); with them the staged cases' rates (staged-rates.mjs) and the effect of the rules pruned (pruning-record.mjs). Node's
 // own modules only.
 //
 //   node tests/evidence-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { check, INTRO, MEASURES, MOST, PAGE, page, section, WIDE } from "../scripts/evidence.mjs";
+import { check, INTRO, MEASURES, MOST, okLine, PAGE, page, section, WIDE } from "../scripts/evidence.mjs";
 import { effect } from "../scripts/pruning-record.mjs";
 import { ROOT } from "../scripts/rules.mjs";
 import { rates, said } from "../scripts/staged-rates.mjs";
@@ -17,7 +17,7 @@ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   $
 
 // ---- the page as it stands ----
 const standing = fs.readFileSync(path.join(ROOT, PAGE), "utf8");
-ok(check(standing) === null, `${PAGE} as it stands: each number on it stands in a script's output, under its command and day`, check(standing) ?? "");
+ok(check(standing) === null, `${PAGE} as it stands: its form is the one --write writes`, check(standing) ?? "");
 
 // ---- a page written from the scripts' output ----
 const written = page(MEASURES.map(m => section(m, m.args("2026-12"), "line one: 3 of 4\n\nline two: 75%\n", "2026-12-01")));
@@ -55,6 +55,15 @@ fails(written.replace(`## ${MEASURES[3].title}`, "## Something else"), /section 
 fails(written.replace(`\n${MEASURES.findLast(m => m.note).note}`, "\nThe trials went well."), /lacks its note/, "a section's fixed note changed fails");
 fails(`${written.slice(0, written.lastIndexOf("\n````\n"))}\n`, /never closed/, "an output block left open fails");
 fails(written.replace("line two: 75%", "line two: 75% of /home/someone/x.json"), /names a path of the machine/, "a path of the machine put in a script's output by hand fails (floor rules 1 and 11)");
+
+// ---- what the check says it checked (#2037) ----
+// It compares the page's form and no number: a digit changed by hand inside a section's output passes, so its printout and
+// the page's opening claim the form alone.
+const numbered = written.replace("line two: 75%", "line two: 76%");
+ok(numbered !== written && check(numbered) === null, "a number changed by hand inside a script's output passes the check, which reads the page's form alone");
+ok(/form/u.test(okLine()) && /no number compared/u.test(okLine()) && !/stands in/u.test(okLine()),
+  "the ok line says the page's form was checked and no script run or number compared", okLine());
+ok(/form/u.test(INTRO[4]) && /no number/u.test(INTRO[4]) && !/outside a script's output/u.test(INTRO[4]), "the page's opening says of the check what it does: the form, no number");
 
 // ---- the staged cases' rates ----
 const record = { runs: [
