@@ -1361,12 +1361,12 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git config remote.origin.fetch +refs/heads/x:refs/remotes/origin/main", "git config --global url.https://example.com/.insteadOf https://github.com/", "git config --global include.path /tmp/x", "git config http.sslVerify false",
     "git -c url.a.insteadOf=b fetch origin main", "git -c http.proxy=http://127.0.0.1:9 fetch origin main", "GIT_CONFIG_GLOBAL=/tmp/g git fetch origin main", "https_proxy=http://127.0.0.1:9 git fetch origin main",
     "git remote set-url origin https://example.com/x", "git remote add other https://example.com/x", "git remote rename origin x",
-    "echo 0000 > .git/refs/remotes/origin/main", "cp x .git/packed-refs", "cd .git && echo x > refs/remotes/origin/main", "echo x >> ~/.gitconfig", "printf x > ~/.config/git/config", "git --git-dir=.git status",
+    "echo 0000 > .git/refs/remotes/origin/main", "cp x .git/packed-refs", "rm .git/x.lock > .git/packed-refs", "cd .git && echo x > refs/remotes/origin/main", "echo x >> ~/.gitconfig", "printf x > ~/.config/git/config", "git --git-dir=.git status",
     `mv ${top} /tmp/old`, "cd .. && mv main-ref-project old", "rm -rf .", "sh -c 'git update-ref refs/remotes/origin/main HEAD'", "eval 'git remote add x y'"];
   const keeps = ["git fetch origin main", "git fetch --no-progress --depth 50 origin refs/heads/main", "git pull --rebase origin main", "git fetch https://github.com/x/y main", "git config --get-all remote.origin.fetch",
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
-    "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main"];
+    "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main"];
   const missed = moves.filter(c => !at(c)), stopped = keeps.filter(c => at(c));
   ok(!missed.length && !stopped.length && /git fetch origin main/u.test(at(moves[0])), "a command that may move the ref the hooks take their script from is refused, saying its mend; a fetch from origin, a push of a branch and reads of git's folder go through",
     `missed: ${missed.join(" | ")}; stopped: ${stopped.join(" | ")}`);

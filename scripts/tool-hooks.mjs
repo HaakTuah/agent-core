@@ -3991,12 +3991,13 @@ function sentOff(root, text, at) {
 // that: a step of git's that writes a remote's ref by hand (`update-ref`, `symbolic-ref`, `branch` on a remote's,
 // `fast-import`, `filter-branch`, `filter-repo`, a push or a fetch given a mapping onto one, or `--refmap`); one that
 // changes where or how a remote's branches are fetched (a setting of remote.*, url.*, http.*, fetch.*, an included
-// file's or git's transport commands', by `git config` or on the command line of a git that fetches; `git remote` but its reading and
-// updating words; git's variables of settings, transport or folders, or a proxy's, beside a fetch); any word that names
-// git's own folder or a file of git's settings (`.git/…`, `.gitconfig`, `git/config`) but as the operand of a program
-// that only reads it; a move, copy, link or removal of the project's folder or one it lies in; and an edit of a file in
-// git's own folder or of git's settings (edit). A word the shell builds as it runs, a program or a script that does any
-// of these is past the hook: its Done says so.
+// file's or git's transport commands', by `git config` or on the command line of a git that fetches; `git remote` but
+// its reading and updating words; git's variables of settings, transport or folders, or a proxy's, beside a fetch); any
+// word that names git's own folder or a file of git's settings (`.git/…`, `.gitconfig`, `git/config`) but as the
+// operand of a program that only reads it or a lock file `rm` clears; a move, copy, link or removal of the project's
+// folder or one it lies in; each of these in a shell's or eval's text too; and an edit of a file in git's own folder or
+// of git's settings (edit). A word the shell builds as it runs, a program or a script that does any of these is past
+// the hook: its Done says so.
 const MAIN_KEYS = /^(?:--config-env=)?(?:remote|url|include|includeif|http|fetch)\.|^(?:--config-env=)?core\.(?:sshcommand|gitproxy)/iu;
 const MAIN_VARS = /^(?:GIT_(?:CONFIG\w*|SSL\w*|PROXY\w*|SSH\w*|DIR|COMMON_DIR|NAMESPACE|ALLOW_PROTOCOL)|(?:https?|all|no)_proxy|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT\w*|CURL_CA_BUNDLE)=/u;
 const REMOTE_READS = new Set([undefined, "-v", "--verbose", "show", "get-url", "prune", "update", "set-head"]);
@@ -4024,8 +4025,10 @@ function gitMoveOf(words, heads, i) {
   const g = { sub: o.next, args, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), config: o.next === "config" && subOf(words, heads, i) === "config" };
   return GIT_MOVES.find(([test]) => test(g))?.[1](g) ?? null;
 }
-// (whether the word at `k` is an operand of a program that only reads, given to no redirection)
-const onlyRead = (words, heads, k) => heads[k] >= 0 && heads[k] < k && READS_ONLY.has(nameOf(words[heads[k]])) && redirectAt(words, k) === undefined && !redirectOf(words, k - 1);
+// (whether the word at `k` is an operand of a program that only reads, given to no redirection, or a lock file of
+// git's that `rm` takes, as a stale one is cleared)
+const onlyRead = (words, heads, k) => heads[k] >= 0 && heads[k] < k && redirectAt(words, k) === undefined && !redirectOf(words, k - 1)
+  && (READS_ONLY.has(nameOf(words[heads[k]])) || (nameOf(words[heads[k]]) === "rm" && /\.lock$/u.test(words[k])));
 const operandOf = (words, heads, k, programs) => heads[k] >= 0 && heads[k] < k && programs.has(nameOf(words[heads[k]])) && !isText(words, k) && !words[k].startsWith("-");
 // (whether a path a mover takes may be the project's folder or one it lies in: as it resolves from the start, and,
 // where the command moves, any `.`, `..` or name of one of those folders)
@@ -4034,7 +4037,7 @@ function holdsProject(w, place) {
   return place.moved && (/(?:^|\/)\.\.?\/?$/u.test(w) || place.names.has(path.basename(w)));
 }
 // (a part's words other than git's steps, read for a move of that ref: git's variables beside a fetch, a word naming
-// git's folder or settings, a mover given the project's folder, and a shell's or eval's text, read again)
+// git's folder or settings, and a mover given the project's folder)
 function partMoveOf(words, heads, place) {
   if (place.fetches && words.some((w, k) => MAIN_VARS.test(w) && !isText(words, k))) return "sets git's variables of settings, transport or folders, or a proxy's, beside a fetch";
   if (words.some((w, k) => GIT_PLACE.test(w) && !isText(words, k) && !onlyRead(words, heads, k))) return "names git's own folder or a file of its settings outside a program that only reads it";
