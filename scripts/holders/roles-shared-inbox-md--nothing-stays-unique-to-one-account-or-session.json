@@ -1,0 +1,5 @@
+{
+  "rule": "roles/shared/inbox.md: Nothing stays unique to one account or session",
+  "behind": ["#2278.2"],
+  "number": "correction: rule missing; outcome: asked"
+}
