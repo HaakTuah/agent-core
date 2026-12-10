@@ -76,7 +76,19 @@ const TWICE = merge(r, Y3);
 ok(proved(pullOf(TWICE, [X, CLEAN, TWICE]), listed(r, X, CLEAN, TWICE), r, tip()).join() === [TWICE, CLEAN].join(), "two in a row, each as git makes it: both proved, from the head");
 git(r, "checkout", "-q", "-B", "over", DIRTY);
 const OVER = merge(r, Y3);
-ok(proved(pullOf(OVER, [X, DIRTY, OVER]), listed(r, X, DIRTY, OVER), r, tip()).join() === OVER, "one as git makes it over one that is not: the walk stops at the one that is not");
+ok(proved(pullOf(OVER, [X, DIRTY, OVER]), listed(r, X, DIRTY, OVER), r, tip()).join() === OVER, "one as git makes it over one that is not: the one that is not is left out");
+ok(proved({ ...pullOf(CLEAN, [X, CLEAN]), commits: 3 }, listed(r, X, CLEAN), r, tip()).length === 0 && proved({ ...pullOf(CLEAN, [X, CLEAN]), commits: "2" }, listed(r, X, CLEAN), r, tip()).length === 0,
+  "a list the host cut short, or a count that is no whole number, proves none");
+// a commit of the pull request's own above the merge (#2420): the merge is proved though the head is no merge, and a
+// merge under one that is not git's is still left to the walk, which stops at the one that is not
+git(r, "checkout", "-q", "-B", "above", CLEAN);
+write(r, "f.txt", "a later commit of the pull request's\n");
+const ABOVE = commit(r, "above the merge");
+ok(proved(pullOf(ABOVE, [X, CLEAN, ABOVE]), listed(r, X, CLEAN, ABOVE), r, tip()).join() === CLEAN, "a merge under a commit of the pull request's own is proved, the head being no merge");
+git(r, "checkout", "-q", "-B", "aboveDirty", DIRTY);
+write(r, "f.txt", "a later commit of the pull request's\n");
+const ABOVE_DIRTY = commit(r, "above the dirty merge");
+ok(proved(pullOf(ABOVE_DIRTY, [X, DIRTY, ABOVE_DIRTY]), listed(r, X, DIRTY, ABOVE_DIRTY), r, tip()).length === 0, "  a merge with a change of its own under one still is not");
 const lying = listed(r, X, CLEAN).map((c) => (c.sha === CLEAN ? { ...c, parents: [{ sha: X }, { sha: B0 }] } : c));
 ok(proved(pullOf(CLEAN, [X, CLEAN]), lying, r, tip()).length === 0, "a list that names other parents than git holds proves nothing");
 ok(proved(pullOf(X, [X]), listed(r, X), r, tip()).length === 0 && proved(pullOf(CLEAN, [CLEAN]), listed(r, CLEAN), r, tip()).join() === CLEAN && proved(pullOf("main", []), [], r, tip()).length === 0, "a head that is no merge, or no SHA, proves none; one whose reviewed commit is not listed still proves the merge");

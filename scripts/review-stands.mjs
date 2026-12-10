@@ -29,6 +29,9 @@ export function forTheHead(pull, commits, sha, merges, posted, light) {
 }
 // the commits a comment names by their whole SHA, all forty characters (a shorter one can be made to match another)
 export const named = (body) => (typeof body === "string" ? body.match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/giu) ?? [] : []).map((at) => at.toLowerCase());
+// whether the list of commits proves nothing (#2420): a count that is no whole number of at least none, or a list shorter
+// than the pull request's count, which the host cut short; clean-merges.mjs reads it too
+export const listCutShort = (pull, commits) => !Number.isInteger(pull.commits) || pull.commits < 0 || commits.length < pull.commits;
 // the commits a review of which stands for the head (#99): the head, and each reached from it by first parents through
 // merges whose second parent is no commit of the pull request's (updates from main, as GitHub's "Update branch" makes:
 // nothing is reviewed twice, floor rule 8). Given the merges proved (clean-merges.mjs: each one's tree the merge git
@@ -38,8 +41,7 @@ export const named = (body) => (typeof body === "string" ? body.match(/(?<![0-9a
 // main: the head alone then. scripts/code-review-wait.mjs and scripts/clean-merges.mjs read it too.
 export function standsFrom(pull, commits, head, merges, past) {
   const chain = new Set([head]);
-  // (a count that is no whole number of at least none proves nothing: the head alone)
-  if (!Number.isInteger(pull.commits) || pull.commits < 0 || commits.length < pull.commits) return chain;
+  if (listCutShort(pull, commits)) return chain;
   const proved = merges === undefined ? undefined : new Set(Array.isArray(merges) ? merges : []);
   const by = new Map(commits.filter((commit) => typeof commit.sha === "string").map((commit) => [commit.sha, commit]));
   const passes = new Set(Array.isArray(past) || past instanceof Set ? past : []);
