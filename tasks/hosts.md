@@ -41,8 +41,8 @@ its head, up to date or not, and the default branch is tested at its newest comm
 where a project still publishes on each merge (the *users get* slot, `merges` where no row says), a pull request is
 brought up to date with the default branch first, until its agents make its publishing wait on a green branch, a step of
 the release (`setup/sync-notes.md`). The trigger is a pull request whose reviews answered with no finding open, or, where
-the host holds the reviews, one about to be marked ready (`tasks/reviews.md`, "Auto-merge goes on as a pull request is
-marked ready"): its builder reads the checks of the default branch's newest commit (`core/scripts/merge-line.mjs`
+the host holds the reviews, one about to be marked ready (the rule "Auto-merge goes on as a pull request is marked
+ready", `tasks/reviews.md`): its builder reads the checks of the default branch's newest commit (`core/scripts/merge-line.mjs`
 prints them) and, where none failed, merges it or turns auto-merge on, as `tasks/reviews.md`, "Review in the
 background", says. Where one
 failed, no pull request but its fix merges, save a test that reaches the network whose failure the network alone caused, run again once
