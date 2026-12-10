@@ -1,6 +1,6 @@
 ---
 name: core-tasks-repositories
-description: "Read when a project's code is to stand in more than one repository, when a part of it is to be shared with another project or split off into a repository of its own, and when a manifest's `Core:` line names a path other than `core/`."
+description: "Read when a project's code is to stand in more than one repository, when a part of it is to be shared with another project or split off, and when a manifest's `Core:` line names a path other than `core/`."
 ---
 # The core's `tasks/repositories.md`
 

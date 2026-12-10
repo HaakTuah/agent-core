@@ -1,7 +1,7 @@
 # Planning
 
 Read when a queue is planned (#322): the kind `planning`, a task that adds lines to the *progress
-file*, changes their order, names a milestone or starts builders on them; and by whoever builds a line in more than one pull request, or design-checks one of them (#1111, point 3): the kind
+file*, changes their order, names a milestone or starts builders on them; and by whoever builds a line in more than one PR, or design-checks one of them (#1111, point 3): the kind
 `stepped`.
 
 - **From an outline to a queue, one procedure** (#325). By default, where the owner hands over an outline or a design
