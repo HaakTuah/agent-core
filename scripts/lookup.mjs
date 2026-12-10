@@ -37,6 +37,7 @@ import { reach } from "./reach.mjs";
 import { copyAside, projectAt } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { asShown, guard, saysMend } from "./mend.mjs";
+import { lockVersionWrong } from "./npm-lock.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -66,7 +67,8 @@ function parsed(text, lockPath) {
 
 /** The packages of an npm lock file's text that npm's registry gives: each { name, version, path, direct, brings }. */
 export function npmPackages(text, lockPath) {
-  const lock = parsed(text, lockPath), packages = lock?.packages;
+  const lock = parsed(text, lockPath), packages = lock?.packages, wrong = lockVersionWrong(lock, lockPath);
+  if (wrong) throw new Error(wrong);
   if (!packages || typeof packages !== "object" || Array.isArray(packages)) throw new Error(ownMend`${lockPath} holds no "packages". Mend: write it anew with npm, version 7 or later: its install, given --package-lock-only`);
   const own = new Set(Object.keys(packages).filter((p) => !lockInstalled(p)));
   // (what the project's own packages ask for, their development dependencies too, it names itself; what an installed

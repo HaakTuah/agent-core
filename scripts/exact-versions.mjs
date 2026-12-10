@@ -16,6 +16,7 @@
 import { join, posix, resolve } from "node:path";
 import { inProject, logged, loggedCause, noSignInWhole, parseBounded, quotedAlone } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { lockVersionWrong } from "./npm-lock.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -123,6 +124,8 @@ export function check(lockfile, read) {
   const problems = [];
   let lock;
   try { lock = parseBounded(read(lockfile)); } catch (e) { return [ownMend`${lockfile}: cannot be read as JSON (${loggedCause(e.message)}). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`]; }
+  const wrong = lockVersionWrong(lock, lockfile);
+  if (wrong) return [wrong];
   const packages = lock?.packages;
   if (packages === null || typeof packages !== "object" || Array.isArray(packages)) return [ownMend`${lockfile}: holds no "packages" (lockfileVersion 2 or later is needed). Mend: write the lock file anew with npm 7 or later, never by hand: its install, given --package-lock-only`];
   const root = posix.dirname(lockfile);
