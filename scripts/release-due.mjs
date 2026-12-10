@@ -27,7 +27,7 @@ import { aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mj
 import { LARGEST, linesOf } from "./queue.mjs";
 import { TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
 import { TESTS, fullRun } from "./full-tests.mjs";
-import { OWN, RELEASE, held } from "./releases.mjs";
+import { OWN, RELEASE, going, held } from "./releases.mjs";
 import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
@@ -99,7 +99,7 @@ function trialOf(git, head, sha) {
 }
 
 // A check's reason, as releases.mjs's held gives it, that waits rather than fails: a run still going, or none passed yet.
-const waiting = r => /: (?:queued|in_progress|waiting|pending|requested)$/u.test(r) || r === "no check has passed on it yet";
+const waiting = r => going(r) || r === "no check has passed on it yet";
 // One that says the list was not read whole.
 const unreadList = r => /could not be read|were read$/u.test(r);
 

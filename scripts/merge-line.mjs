@@ -24,7 +24,7 @@ import { ownText } from "./own-read.mjs";
 import { andHidden } from "./hidden.mjs";
 import { MANIFEST, rulesFile } from "./core-path.mjs";
 import { CORE } from "./core-address.mjs";
-import { OWN, held, CUT_JOB } from "./releases.mjs";
+import { OWN, held, CUT_JOB, going } from "./releases.mjs";
 import { trialRuns } from "./release-due.mjs";
 import { started } from "./started.mjs";
 import { COUNT } from "./wait.mjs";
@@ -86,7 +86,7 @@ function newestOf(repo, branch, gh) {
   // a run of its release workflow that failed in its cut alone is no check of the commit, so a cut refused never reads
   // as a red main, its Windows test counted as any check: #2355)
   if (String(repo).toLowerCase() === CORE.toLowerCase()) list = withoutCuts(repo, list, gh);
-  const reasons = held(list, null), going = r => /: (?:queued|in_progress|waiting|pending|requested)$/u.test(r);
+  const reasons = held(list, null);
   const state = !reasons.length ? "passed" : list?.workflow_runs && reasons.every(r => going(r) || r === "no check has passed on it yet") ? "running" : reasons.some(r => /could not be read|were read/u.test(r)) ? null : "failed";
   const what = { passed: "its checks all passed", running: "its checks are still running", failed: `a check failed (${reasons.filter(r => !going(r)).map(r => oneLine(r).slice(0, 80)).join("; ")})` }[state] ?? "its checks could not be read";
   return { sha, state, said: `the default branch's newest commit, ${sha.slice(0, 7)}: ${what}` };
