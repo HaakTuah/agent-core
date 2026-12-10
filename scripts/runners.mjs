@@ -257,8 +257,8 @@ export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const manifest = rulesFile() === MANIFEST ? readOwn(MANIFEST) : coreOwn();
   const r = read({ repo, manifest, gh });
   say([`Where ${repo}'s tests run and who pays:`, ...r.said.map(s => `- ${s}`),
-    r.cadence === "merge" ? `The slow and platform suites run ${r.when}, and in full before each release (the core's tasks/tests.md).`
-      : `A pull request runs the fast suites its change reaches; the slow and platform suites run at the default branch's newest commit ${r.when}, and in full before each release (the core's tasks/tests.md).`,
+    r.cadence === "merge" ? `The slow and platform suites run ${r.when}, and in full before each release (the core's tasks/test-runs.md).`
+      : `A pull request runs the fast suites its change reaches; the slow and platform suites run at the default branch's newest commit ${r.when}, and in full before each release (the core's tasks/tests.md and tasks/test-runs.md).`,
     ...r.advice ? [r.advice] : []].join("\n"));
   return 0;
 }
