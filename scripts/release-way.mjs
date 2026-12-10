@@ -5,18 +5,26 @@
 // the two, and a renewed trial on main's newest is due where something did. Read by the cut (release.mjs, beside this
 // file) and by the count of a trial due (release-due.mjs). Git and Node's own modules only.
 import { KEPT } from "./copy-tree.mjs";
-import { matters } from "./releases.mjs";
+import { OWN_FILES } from "./releases.mjs";
 
 export const WORKFLOWS = ".github/workflows";
+// The core's own issue forms, which no project reads.
+export const FORMS = ".github/ISSUE_TEMPLATE/";
 
-// What of what ships to a project changed from `from` to `to`, each file by its name, a removed or renamed one by both:
-// the copy's tree, which leaves out the folders .gitattributes keeps in the core alone (copy-tree.mjs, KEPT), less
-// what no project reads, every module counted as taken (releases.mjs, matters); null where git cannot say, never an
-// all-clear. `git` runs git in a repository that holds both commits and gives what it prints.
+// A file that does not ship to a project: the folders .gitattributes keeps in the core alone (copy-tree.mjs, KEPT), the
+// core's own issue forms and its own files (releases.mjs, OWN_FILES). Every other file of the copy's tree ships,
+// whatever it is named (a script named like a test, a record under archive/ or scripts/holders/ included): where the
+// workflows differ the tag stands on main's newest on its push's checks alone, so what is left out here is only what
+// no file that ships imports (tests/release-test.mjs ties the two; #2416, point 3).
+export const stays = f => KEPT.some(k => f.startsWith(`${k}/`)) || f.startsWith(FORMS) || OWN_FILES.includes(f);
+
+// What of what ships to a project changed from `from` to `to`, each file by its name, a removed or renamed one by both;
+// null where git cannot say, never an all-clear. `git` runs git in a repository that holds both commits and gives what
+// it prints.
 export function shipped(git, from, to) {
   let files;
   try { files = git(["diff", "--name-only", "--no-renames", "-z", from, to]).split("\0").filter(Boolean); } catch { return null; }
-  return files.filter(f => !KEPT.some(k => f.startsWith(`${k}/`)) && matters(f, null));
+  return files.filter(f => !stays(f));
 }
 
 // The way the cut takes for the commit `tried` its trial tried, main's newest being `head`: "tried", its tag on that

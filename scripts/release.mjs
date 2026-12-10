@@ -169,14 +169,20 @@ export function fullRun(list, behind = false) {
 // (the workflow's own answers from GitHub, each in a file of its temporary folder, at most the 64 MB of an answer)
 const readList = f => { try { return JSON.parse(ownText(f, { root: path.dirname(f), bound: 64 * MIB })); } catch { return null; } };
 
-function whyNot(name, sha, tip, staged, trialed, runs, fullFile) {
+export function whyNot(name, sha, tip, staged, trialed, runs, fullFile) {
   if (staged.held) return `${name} is not cut: ${staged.held}.`;
   if (trialed.held) return `${name} is not cut: ${trialed.held}.`;
   const list = readList(runs), full = readList(fullFile);
   const notFull = Array.isArray(full?.workflow_runs) ? fullRun(full, sha !== tip) : "the tests' runs on it could not be read";
   const reasons = [...held(list), ...notFull ? [notFull] : []];
-  return reasons.length ? `${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed. Once they have, the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions).\n${reasons.map(r => `  ${r}`).join("\n")}` : null;
+  return reasons.length ? checksHold(`${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed.`, reasons) : null;
 }
+
+// A failure where checks hold the cut: `text`, then the checks' `reasons` on a line of their own, then a mend that is
+// the check's own (own-mend.mjs) and true of each reason held and fullRun give (#2416, point 5): a check still going or
+// none passed yet is waited for, one that failed or was cancelled is run again, the tests not run in full have their
+// way in their own reason, and a list not read whole is read again by the next run.
+const checksHold = (text, reasons) => own`${text}\n  ${reasons.join("; ")}\nMend: where a check is still going, or none has passed yet, wait for it; run again one that failed or was cancelled (its page under Actions); where the tests have not run in full, do what that reason says; the release workflow then tries the cut again, and reads again a list it could not read whole, by itself in its daily run, or at once where it is started again on main (its page under Actions)`;
 
 // The owner's stop switch on the core's repository (#2355, point 2; roles/shared/work-flow.md): why the cut is held while
 // the branch stands, or null where it does not. Read with git at `url`, the core's own; a read that fails throws, so
@@ -201,7 +207,7 @@ export function tagged({ name, sha, tip }, head, headRuns, dir) {
   if (way.way === "renew") return { failed: own`${name} is not cut: ${differ}, and what ships to a project changed since: ${way.files.join(", ")}. Mend: a renewed trial on main's newest commit, which the orchestrator gives a lane by itself as it gives any trial (node scripts/release-due.mjs counts it due); the merge of its record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried")` };
   const reasons = held(readList(headRuns));
   return reasons.length
-    ? { failed: `${name} is not cut: ${differ}, and the tag would stand on ${head.slice(0, 7)}, which ships the same, but the checks on it have not all passed. Once they have, the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions).\n${reasons.map(r => `  ${r}`).join("\n")}` }
+    ? { failed: checksHold(`${name} is not cut: ${differ}, and the tag would stand on ${head.slice(0, 7)}, which ships the same, but the checks on it have not all passed.`, reasons) }
     : { sha: head, said: `${differ}; nothing that ships to a project changed since, so the tag stands on ${head}, which ships the same and whose checks have passed.` };
 }
 
