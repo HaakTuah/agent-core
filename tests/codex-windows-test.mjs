@@ -162,9 +162,11 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   ok(r.status === 0, `${shell}: and lets a second stop in a row through`, both(r));
   ok(folders() === before, `${shell}: each folder a hook wrote main's script in, Node's and Git Bash's, is gone when it ends`, `${folders()} ${before}`);
 
-  // (outside a repository, and in one cloned inside the project that holds no marker file, nothing runs)
+  // (outside a repository, where git cannot read one, the hooks before an edit and a command refuse it and the rest run
+  // nothing; in a repository cloned inside the project that holds no marker file, nothing runs)
   const outside = all.map(h => run(h, {}, { cwd: home }));
-  ok(outside.every(x => x.status === 0 && !x.stdout && !x.stderr), `${shell}: outside a repository every hook runs nothing and says nothing`, outside.map(both).join(" / "));
+  ok(outside.slice(1, 3).every(x => x.status === 2 && !x.stdout && x.stderr === `${UNREAD_STEP}\n`), `${shell}: outside a repository the hooks before an edit and a command refuse it, saying why on the error stream`, outside.map(both).join(" / "));
+  ok([outside[0], ...outside.slice(3)].every(x => x.status === 0 && !x.stdout && !x.stderr), `${shell}: and every other hook runs nothing and says nothing`, outside.map(both).join(" / "));
   const nested = path.join(dir, "inner");
   git(tmp, "init", "-q", "-b", "main", nested);
   fs.mkdirSync(path.join(nested, "core", "scripts"), { recursive: true });
@@ -201,7 +203,7 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   r = run(start, { hook_event_name: "SessionStart" }, { cwd: away, more: process.platform === "win32" ? {} : { SystemRoot: home } });
   ok(r.status === 0 && /^Not run: the hooks started in the Windows folder.*Mend: open the project through a drive letter/u.test(r.stdout), `${shell}: in the Windows folder, outside a repository, the start says in a line that the hooks do not run, with its mend`, both(r));
   r = run(edit, { session_id: id, cwd: away, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(".github/x.yml") }, { cwd: away, more: process.platform === "win32" ? {} : { SystemRoot: home } });
-  ok(r.status === 0 && !r.stdout && !r.stderr, `${shell}: and every other hook there lets its call through, saying nothing`, both(r));
+  ok(r.status === 2 && !r.stdout && r.stderr === `${UNREAD_STEP}\n`, `${shell}: and the hook before an edit there refuses it, saying why on the error stream`, both(r));
 
   if (OWN.length) {
     ok(OWN.every(name => !fs.existsSync(ran(name))), `${shell}: each hook started the node it means to`, OWN.filter(name => fs.existsSync(ran(name))).join(", "));
