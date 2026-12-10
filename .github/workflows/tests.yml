@@ -325,9 +325,11 @@ jobs:
       - name: The pointers in the core's own floor and modules lead somewhere, and their Markdown links and the headings they name, by lychee
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/pointers.mjs --core
-      - name: What holds each rule names only rules that stand
+      - name: What holds each rule names only rules that stand, and each rule a pull request adds or changes names what holds it (#2471)
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/printer.mjs node scripts/holders.mjs
+        env:
+          HOLDERS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} # the merge's first parent, which the checkout holds; empty on a push to main, where nothing is new
+        run: node scripts/printer.mjs node scripts/holders.mjs ${HOLDERS_BASE:+--base "$HOLDERS_BASE"}
       - name: The core takes each of its own modules, or its AGENTS.md gives its reason
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/own-modules.mjs

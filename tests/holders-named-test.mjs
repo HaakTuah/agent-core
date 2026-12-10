@@ -1,0 +1,85 @@
+// Tests holders-named.mjs (core-changes/holders.md, "A rule added or changed names what holds it"; #2471): of the rules
+// a change adds or whose own text it changes, each that names none of the three fails, saying its mend: a check or
+// staged case that holds it, the issue filed for one in its proposal in reports/unheld/, or why no check can read its
+// breach ("noCheck" in its entry). On rules read from a text, on a scratch git repository, and on the core's own.
+//
+//   node tests/holders-named-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { entryFile, holders } from "../scripts/holders.mjs";
+import { unnamed, unnamedAt } from "../scripts/holders-named.mjs";
+import { gitExec } from "../scripts/git-entry.mjs";
+import { baseOf } from "../scripts/holder-form.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { rulesOf } from "../scripts/rules.mjs";
+import { installed } from "../scripts/packages.mjs";
+import { projectIn, text } from "../scripts/holders-scratch.mjs";
+import { scratchDir, withoutGitVars } from "../scripts/scratch-core.mjs";
+
+if (!installed("ajv")) { console.error("FAIL: the core's packages are not installed, so the form of scripts/holders/ cannot be read (ajv). Mend: run `node scripts/install.mjs` first, then run this again"); process.exit(1); }
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const tmp = scratchDir("holders-named-test-");
+const project = projectIn(tmp);
+
+// ---- which rules are asked, and what names a holder ----
+// (the base: the scratch rule file; the head: one rule's words changed, one item's changed, one rule added)
+const changed = text.replace("said in one line.", "said in two lines.").replace("**Its own item,** indented.", "**Its own item,** indented twice.") + "\n- **A new rule.** Its text.\n";
+const base = rulesOf("tasks/x.md", text), head = rulesOf("tasks/x.md", changed);
+const asked = (heldBy = {}, extra = {}) => unnamed({ head, base, heldBy: k => (heldBy[k] ?? []).map(by => (by === "describes" || by === "audit" ? { kind: by, by: "", part: false } : by.startsWith("case: ") ? { kind: "case", by: by.slice(6), part: false } : { kind: "check", by, part: false })), ...extra });
+const k = lead => `tasks/x.md: ${lead}`;
+ok(JSON.stringify(asked()) === JSON.stringify([k("2. The next one"), k("Its own item"), k("A new rule")]),
+  "a rule added and one whose own text changes are asked, an item's change its own alone, never its parent's; a rule left as it was is not", JSON.stringify(asked()));
+ok(JSON.stringify(unnamed({ head: [...rulesOf("tasks/y.md", "# Y\n\n- **A last item.**\n")], base, heldBy: () => [] })) === "[]", "a rule moved word for word to another file is not asked");
+const held = asked({ [k("2. The next one")]: ["scripts/a-check.mjs"], [k("Its own item")]: ["case: a-case"], [k("A new rule")]: ["describes"] });
+ok(held.length === 0, "a check named by its path, a staged case, and \"describes\" alone each name what holds a rule", JSON.stringify(held));
+const notHeld = asked({ [k("2. The next one")]: ["audit"], [k("Its own item")]: ["scripts/work-saved.sh"], [k("A new rule")]: ["a reviewer reads it"] });
+ok(notHeld.length === 3, "the audit, a hook alone, and a check named by neither a path nor a setting the core lists name none", JSON.stringify(notHeld));
+const proposals = { [k("2. The next one")]: { mark: "check", by: "#12" }, [k("Its own item")]: { mark: "case", by: " #7 " }, [k("A new rule")]: { mark: "check" } };
+ok(JSON.stringify(asked({}, { proposals })) === JSON.stringify([k("A new rule")]), "a proposal of a check or a case with the issue filed for it names one; a proposal with no issue does not", JSON.stringify(asked({}, { proposals })));
+const odd = { [k("2. The next one")]: { mark: "move", by: "#3" }, [k("Its own item")]: { mark: "check", by: "project" }, [k("A new rule")]: { mark: "case", by: "#0" } };
+ok(asked({}, { proposals: odd }).length === 3, "a move, a check a project keeps, and an issue in no form name none", JSON.stringify(asked({}, { proposals: odd })));
+const noChecks = { [k("2. The next one")]: "its breach lies in what a session thinks", [k("Its own item")]: "x", [k("A new rule")]: 5 };
+ok(JSON.stringify(asked({}, { noChecks })) === JSON.stringify([k("Its own item"), k("A new rule")]), "why no check can read the breach names one, given in two words at least; a mark alone or no text does not", JSON.stringify(asked({}, { noChecks })));
+
+// ---- on a scratch git repository, its entries and proposals as files ----
+const env = { ...withoutGitVars(), GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
+const git = (dir, ...args) => gitExec(args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const dir = project({ "tasks/x.md: 1. A rule of a paragraph": "check: scripts/a-check.mjs" });
+git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", "the base");
+fs.writeFileSync(path.join(dir, "tasks", "x.md"), changed);
+git(dir, "commit", "-q", "-am", "the change");
+const at = () => unnamedAt(dir, "HEAD^1", holders(dir, []));
+const first = at();
+ok(first.length === 3 && first.every(w => /^".+" is added or changed here and names nothing that holds it\. Mend: /u.test(w)) && first.some(w => w.includes(`scripts/holders/${entryFile(k("A new rule"))}`) && w.includes(`reports/unheld/${entryFile(k("A new rule"))}`)) && mended(first.map(w => `FAIL ${w}`).join("\n")),
+  "each rule the change adds or changes that names none fails once, its mend naming the entry and the proposal to write", first.join("\n"));
+const entry = (key, part) => fs.writeFileSync(path.join(dir, "scripts", "holders", entryFile(key)), JSON.stringify({ rule: key, ...part }));
+entry(k("2. The next one"), { noCheck: "its breach lies in what a session thinks" });
+entry(k("Its own item"), { holder: "check: scripts/a-check.mjs, in part" });
+fs.mkdirSync(path.join(dir, "reports", "unheld"), { recursive: true });
+fs.writeFileSync(path.join(dir, "reports", "unheld", entryFile(k("A new rule"))), JSON.stringify({ rule: k("A new rule"), mark: "check", by: "#41", why: "a script reads it" }));
+ok(at().length === 0 && holders(dir, []).wrong.length === 0, "and each passes once its entry gives why no check can read it or names a check, or its proposal names the issue filed", [...at(), ...holders(dir, []).wrong].join("\n"));
+const bad = unnamedAt(dir, "no-such-commit", holders(dir, []));
+ok(bad.length === 1 && /^the base "no-such-commit" is no commit the checkout holds/u.test(bad[0]) && mended(`FAIL ${bad[0]}`), "a base the checkout does not hold fails, saying its mend", bad.join("\n"));
+entry(k("Gone"), { noCheck: "its breach lies in what a session thinks" });
+entry(k("Numbered"), { noCheck: 3 });
+const wrong = holders(dir, []).wrong;
+ok(wrong.length === 2 && wrong.some(w => w.includes("(\"noCheck\") names \"tasks/x.md: Gone\", which is no rule")) && wrong.some(w => /"noChecks", ".*" must be string\. Mend: /u.test(w)) && mended(wrong.map(w => `FAIL ${w}`).join("\n")),
+  "a \"noCheck\" whose key is no rule, and one that is no string, each fail with its mend", wrong.join("\n"));
+
+// ---- on the core's own ----
+const self = unnamedAt(root, "HEAD", holders());
+ok(self.length === 0, "the core's own rules against its own head name nothing new", self.join("\n"));
+const none = unnamedAt(root, undefined, holders());
+ok(none.length === 1 && /^the base "" is no commit/u.test(none[0]) && mended(`FAIL ${none[0]}`), "with no base given, it fails, saying its mend", none.join("\n"));
+
+// ---- the base, as the command line gives it ----
+const forms = [[["node", "h", "--base", "X"], "X"], [["node", "h", "--base=X"], "X"], [["node", "h", "--list", "--base=X", "--own"], "X"], [["node", "h", "--base"], ""], [["node", "h", "--base="], ""], [["node", "h"], null], [["node", "h", "--basex"], null]];
+const misread = forms.filter(([argv, want]) => baseOf(argv) !== want);
+ok(misread.length === 0, "--base <commit> and --base=<commit> give the commit, either form with none gives \"\" (which then fails), and no --base gives none", JSON.stringify(misread));
+
+console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
+process.exit(failed ? 1 : 0);
