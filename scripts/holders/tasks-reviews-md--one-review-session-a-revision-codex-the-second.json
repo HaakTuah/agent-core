@@ -1,7 +1,9 @@
 {
   "rule": "tasks/reviews.md: One review session a revision, Codex the second",
+  "holder": "check: scripts/review-sessions.mjs, in part",
   "behind": [
-    "#2048"
+    "#2048",
+    "#2466"
   ],
   "number": "findings; outcome: fast"
 }

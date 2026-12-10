@@ -43,10 +43,9 @@ export function codexSigned(issueComments, inline) {
   return (kind, sha) => known[kind].some(s => sha.startsWith(s));
 }
 
-// What one pull request's posted reviews hold past the rule: { revisions: [{ sha, code, security, allowed: { code,
-// security } }], designs } (designs: the design checks posted after one that declared no blocking finding). `inline` is
-// read only where a revision would be past one and its issue comments show no sign of Codex's of that kind on it.
-export function pastOne(issueComments, owner, inline = () => []) {
+// The owner's posted reviews of one pull request, oldest first, counted: { per: Map(sha => { sha, code, security }),
+// designs } (designs: the design checks posted after one that declared no blocking finding).
+function counted(issueComments, owner) {
   const mine = c => String(c?.user?.login ?? "").toLowerCase() === owner.toLowerCase();
   const posted = issueComments.filter(c => mine(c) && typeof c.body === "string").sort((a, b) => (timeOf(a.created_at) ?? 0) - (timeOf(b.created_at) ?? 0));
   const per = new Map();
@@ -54,16 +53,24 @@ export function pastOne(issueComments, owner, inline = () => []) {
   for (const c of posted) {
     const kind = postedKind(c.body);
     if (kind === "design") { if (passed) designs++; if (blockingOf(c.body) === 0) passed = true; continue; }
-    if (kind !== "code" && kind !== "security") continue;
-    const sha = named(firstLine(c.body))[0];
+    const sha = (kind === "code" || kind === "security") && named(firstLine(c.body))[0];
     if (!sha) continue;
     const r = per.get(sha) ?? { sha, code: 0, security: 0 };
     r[kind]++;
     per.set(sha, r);
   }
+  return { per, designs };
+}
+
+const KINDS = ["code", "security"];
+
+// What one pull request's posted reviews hold past the rule: { revisions: [{ sha, code, security, allowed: { code,
+// security } }], designs }. `inline` is read only where a revision would be past one and its issue comments show no
+// sign of Codex's of that kind on it.
+export function pastOne(issueComments, owner, inline = () => []) {
+  const { per, designs } = counted(issueComments, owner);
   const over = [...per.values()].filter(r => r.code > 1 || r.security > 1);
   if (!over.length) return { revisions: [], designs };
-  const KINDS = ["code", "security"];
   let signed = codexSigned(issueComments, []);
   if (over.some(r => KINDS.some(k => r[k] > 1 && !signed(k, r.sha)))) signed = codexSigned(issueComments, inline());
   const revisions = over.map(r => ({ ...r, allowed: Object.fromEntries(KINDS.map(k => [k, signed(k, r.sha) ? 1 : 2])) })).filter(r => KINDS.some(k => r[k] > r.allowed[k]));
