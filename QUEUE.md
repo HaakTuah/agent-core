@@ -12,16 +12,16 @@ Release 10's aim: #2474. Release 11's aim: #2537, its chain first.
 | #2466 | rule builder | |
 | #2445's option 3 with #2376's point 2 | rule builder; before release 10's trial | |
 | #2407, then #1968 | rule builder; the rules that go or move first | |
-| #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
 | #441, with #484's 6 to 10 | rule builder | |
 | #943, #1156, #1132, #1853, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
 | #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #2472 | rule builder | |
 | #2265, point 1 | Opus at high | the splits |
-| #1968's checks, worst first | builder | #1968 |
+| #1968's checks, worst first | rule builder | #1968 |
 | #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
-| #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
+| #692, point 13, then 7 | rule builder; 7 as 13's trial finds | the chain above, built |
+| #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
 | #2265, points 2 to 10 | each by its kind | |
 | #2259 | rule builder | |
 | #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
