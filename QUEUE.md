@@ -15,12 +15,12 @@ Release 10's aim: #2474.
 | #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
 | #441, with #484's 6 to 10 | rule builder | |
 | #943, #1156, #1132, #1853, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
-| #692's 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
+| #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #2472 | rule builder | |
 | #2259 | rule builder | |
 | #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
 | #2262 | rule builder | #2259 |
-| #2265's 1 to 10 | each by its kind; 1 on Opus at high | 1: the splits |
+| #2265, points 1 to 10 | each by its kind; 1 on Opus at high | 1: the splits |
 | #2336, #2338, #2337 | rule builder | |
 | #2251 | rule builder at high; two security reviews | |
 | #2350 | rule builder; two security reviews | #2251 |
@@ -34,20 +34,20 @@ Release 10's aim: #2474.
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
 | #812 | builder; on Sonnet; `tests.yml` timing | |
 | #767 | rule builder; point 5 | |
-| #593's 6, 7 widened, 10 and 11 | rule builder | #593's 1 to 3 |
+| #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
 | #308, #457 | rule builder | |
 | #355 | builder | #530 |
-| #542's 5 | rule builder | #457 |
-| #486's 5 | builder | the types record reopening |
+| #542, point 5 | rule builder | #457 |
+| #486, point 5 | builder | the types record reopening |
 | #502, case 2 | rule builder; it changes what every role reads at its start | |
-| #593's 4 and 12 | rule builder; it changes what a builder reads at its start | |
+| #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
 | #416 | builder | after #441 |
 | #650, #679 to #682, #707 | rule builder | |
 | #739 | rule builder; it changes the game module (`tasks/game-design.md`) | |
 | #786 | rule builder; it changes the floor (the threat model) | |
-| #831 | rule builder; a page for owners beside the floor, with the rule and check that keep it in step; the floor's wording unchanged | |
+| #831 | rule builder; a page for owners beside the floor, with the rule and check that keep it in step; the floor's words unchanged | |
 | #907 | rule builder | |
 | #974 | rule builder; `roles/adviser.md` | |
 | #1046 | rule builder; #767's third kind, `AGENTS.md` | #2463 |
@@ -83,13 +83,13 @@ They read and change no rule.
 | #557 | builder | #556 |
 | #558 | builder | #557 |
 | #884, #685 | builder; `tests.yml` naming each split's new suite | |
-| #1064 | builder; splits weighed, each its meaning kept | |
+| #1064 | builder; splits weighed, meaning kept | |
 | #449 | builder; on Sonnet | after #1118's open batches |
 | #1625, #1431, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102, #1531, #1433, #1421 | builder; on Sonnet | |
 | #1527's 1, 2, 5, #1622, #1162, #1439, #1276, #1034, #1048, #1193, #453 | builder | |
-| #1366, #1101's 1, #1440 (items 1 to 3, 5 to 7), #1269 | builder on Opus at high | |
+| #1366, #1101's 1, #1440's 1 to 3, 5 to 7, #1269 | builder on Opus at high | |
 | #1926, #1170, #1100, #1610, #1615, #1861, #1889, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018, #1883, #1885 | builder on Opus at high; two security reviews; #1885 a PR a runner, vitest first | |
-| #1721, #847 | builder on Opus at high | a session that reaches the tool's pages |
+| #1721, #847 | builder on Opus at high | a session reaching the tool's pages |
 | #1967, #1972 to #1976, #1978, #1980 to #1982, #1984 to #1991, #1993 to #1997, #1999 to #2006, #2008 to #2010, #2012 to #2017, #2020 | builder; bugs on Sonnet | |
 | #1900 | builder; on Sonnet; two security reviews | |
 | #1880 | builder on Opus at high; two security reviews; one PR an item | |
@@ -102,6 +102,6 @@ They read and change no rule.
 | --- | --- | --- |
 | #1490 | the owner | |
 | #278 | builder | a project's choice record first naming a Cargo dependency that ships |
-| #315 | the owner | the count of its point 3, which the orchestrator posts on it before the release |
+| #315 | the owner | its point 3's count, which the orchestrator posts on it before the release |
 | #163, #187 | the owner | on hold |
 | #188, #189 | the owner | on hold, after #187 |
