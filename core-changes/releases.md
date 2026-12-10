@@ -26,8 +26,10 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   merging while a trial runs. The one condition that changes it: the commit named cannot carry the tag as it stands.
   Where it is not of `main`, or does not follow the newest release, the workflow cuts nothing and says the mend, a trial
   on a newer commit. Where its workflows differ from those of `main`'s newest commit, GitHub lets the workflow's token
-  create no tag on it, through git or its API (#2413); then, where nothing that ships to a project changed since (only
-  the core's own workflows, its records or its tests: `scripts/release-way.mjs`), the tag stands on `main`'s newest
+  create no tag on it, through git or its refs API (#2413); then, where nothing that ships to a project changed since
+  (only the workflows and `QUEUE.md` on the core's list of its own files, `OWN_FILES`, its issue forms, and the folders
+  `reports/`, `words/` and `tests/`, as `stays` in `scripts/release-way.mjs` reads them; its archive, choice records
+  and holders' entries ship; #2416, point 7), the tag stands on `main`'s newest
   commit, every check its push started passed, which ships the same as the commit tried; where something that ships
   changed too, the workflow says so before the cut and cuts nothing, and a renewed trial on `main`'s newest commit is
   due (`scripts/release-due.mjs`), which the orchestrator gives a lane as it gives any trial, its record's merge

@@ -1,11 +1,13 @@
 // Tests of the state report (state-report.mjs): the core's report and a project's, their parts, the counts the core
-// reads of a project and the baselines it reads. Split from look-test.mjs (#852). Node's own modules only.
+// reads of a project and the baselines it reads. Split from look-test.mjs (#852). Node's own modules and, for the scratch
+// project the baselines are read in, git (scripts/scratch-shallow.mjs).
 //
 //   node tests/state-report-test.mjs
-import { before, body, copies, countsFrom, reportOf, share, SHARES, shownAs } from "../scripts/state-report.mjs";
+import { before, body, copies, countsFrom, reportOf, shape, share, SHARES, shownAs } from "../scripts/state-report.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { scratchDir } from "../scripts/scratch-core.mjs";
+import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 
 
 let failed = 0, count = 0;
@@ -80,6 +82,55 @@ fs.writeFileSync(path.join(dir, "checks/copies-baseline.json"), JSON.stringify({
 ok(copies(dir, "| *copies check* | `core/scripts/copies.mjs` with `checks/copies.json` |")?.count === 2 && copies(dir, "") === null && copies(dir, "| *copies check* | `x/none.json` |") === null,
   "the copies baseline is read where the manifest names its config, and is none where it names none or nothing stands there");
 fs.rmSync(dir, { recursive: true, force: true });
+
+// (#690: the report reads the copies check's config and each baseline only where it is a file of the project's own, as
+// own-read.mjs reads one: at a path or a link that leads out of the project each reads as none. A link to a device or a
+// folder reads as none too, which is the reader's own to refuse (tests/own-read-test.mjs): the links here lead to
+// /dev/null and a folder, never to a device that does not end (#2444).)
+{
+  const LINKS = process.platform !== "win32"; // (a link needs what Windows may not give)
+  const two = JSON.stringify({ windows: { a: 1, b: 2 } }), seven = JSON.stringify({ listed: { "src/a.js": { count: 3 }, "src/b.js": { count: 4 } } });
+  const row = (slot, script, config) => `| *${slot}* | \`core/scripts/${script}\` with \`${config}\` |\n`;
+  // (a project that is a repository of git's, which the shape check's reading asks, in a folder that stands for what lies outside it)
+  const { dir: outside, src: project } = scratchHistory("state-report-test-", [{ day: "2026-12-01", subject: "a project", files: {
+    "src/a.js": "export const fine = 1;\n", "checks/inside.json": two, "checks/copies.json": JSON.stringify({ baseline: "checks/inside.json" }),
+    "checks/shape.json": JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"] }), "checks/shape-baseline.json": JSON.stringify({ listed: {} }) } }]);
+  const put = (root, file, text) => fs.writeFileSync(path.join(root, file), text);
+  const link = (file, to) => { fs.rmSync(path.join(project, file), { force: true }); fs.symlinkSync(to, path.join(project, file)); };
+  put(outside, "outside.json", two); put(outside, "copies.json", JSON.stringify({ baseline: "checks/inside.json" })); put(outside, "strength.json", seven);
+
+  // ---- the copies baseline, at the path its config names ----
+  const named = baseline => { put(project, "checks/named.json", JSON.stringify({ baseline })); return copies(project, row("copies check", "copies.mjs", "checks/named.json")); };
+  ok(named("checks/inside.json")?.count === 2 && named("src/../checks/inside.json")?.count === 2 && named("../outside.json") === null && named("checks/../../outside.json") === null,
+    "the copies baseline is read at a path that stays inside the project, one that steps out of a folder and back in among them, and is none at a path that climbs out of it");
+  // ---- the copies check's config, at the path the manifest names ----
+  const configured = config => copies(project, row("copies check", "copies.mjs", config));
+  ok(configured("checks/copies.json")?.count === 2 && configured("src/../checks/copies.json")?.count === 2 && configured("../copies.json") === null,
+    "the copies check's config is read at a path that stays inside the project, and is none at one that climbs out of it, whatever baseline the file there names");
+  if (LINKS) {
+    link("checks/in.json", "inside.json"); link("checks/out.json", path.join(outside, "outside.json")); link("checks/device.json", "/dev/null"); link("checks/folder.json", "../src");
+    ok(named("checks/in.json")?.count === 2 && named("checks/out.json") === null && named("checks/device.json") === null && named("checks/folder.json") === null,
+      "the copies baseline is read through a link to a file of the project's own, and is none at a link that leads out of it, to a device or to a folder");
+    link("checks/config-in.json", "copies.json"); link("checks/config-out.json", path.join(outside, "copies.json"));
+    ok(configured("checks/config-in.json")?.count === 2 && configured("checks/config-out.json") === null,
+      "the copies check's config is read through a link to a file of the project's own, and is none at a link that leads out of it");
+  }
+
+  // ---- the tests' strength baseline, beside the shape check's ----
+  const manifest = row("shape check", "shape.mjs", "checks/shape.json"), beside = "checks/strength-baseline.json";
+  const none = shape(project, manifest);
+  put(project, beside, seven);
+  const own = shape(project, manifest);
+  ok(none?.count === 0 && none.strength === null && own?.strength?.count === 7 && own.strength.at === beside,
+    "the tests' strength baseline is read beside the shape check's where a file of the project's own stands there, and is none where nothing does");
+  if (LINKS) {
+    const linkedTo = to => { link(beside, to); return shape(project, manifest); };
+    put(project, "checks/strength-inside.json", seven);
+    const inside = linkedTo("strength-inside.json"), out = linkedTo(path.join(outside, "strength.json")), device = linkedTo("/dev/null"), folder = linkedTo("../src");
+    ok(inside?.strength?.count === 7 && [out, device, folder].every(r => r?.count === 0 && r.strength === null),
+      "the tests' strength baseline is read through a link to a file of the project's own, and is none at a link that leads out of it, to a device or to a folder, the shape check's own still read");
+  }
+}
 
 // (the wait from ready to merge stands under the merge line where the look read it, and is left out where it did not)
 const wait = "- the wait from ready to merge: not read (no merged pull request could be read).";

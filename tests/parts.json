@@ -50,6 +50,7 @@
     "tests/agent-tools-skills-test.mjs": "tools",
     "tests/agent-tools-case-test.mjs": "tools",
     "tests/agent-tools-unseen-test.mjs": "tools",
+    "tests/agent-tools-large-test.mjs": "tools",
     "tests/git-objects-test.mjs": "tools",
     "tests/git-objects-wait-test.mjs": "tools",
     "tests/helper-call-test.mjs": "rest",

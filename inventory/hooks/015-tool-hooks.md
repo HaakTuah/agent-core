@@ -1,6 +1,6 @@
 - `scripts/tool-hooks.mjs` (with `tests/codex-windows-test.mjs`, the Codex hooks' commands on Windows, #2277): before an edit of a protected file, asks once a session whether it may change it; before a
   commit, refuses a secret or a personal term from the owner's own file, and names once a commit made on any path that
-  holds one, before the next command (#1861); at a stop after an edit, runs the *quick
+  holds one, before the next command (#1861); refuses a command or an edit that may change the ref of `main` the hooks take their own script from; at a stop after an edit, runs the *quick
   check* and keeps the session going while it fails (#1115); in Claude Code alone, before a message to another
   session, refuses one over 8 KB (#2323), and before a builder sets a one-shot check-in, refuses one beside a
   subscription to its pull request's events and one under 20 minutes out (#2324). *Runs:* a session's hook, in Claude Code's, Codex's and

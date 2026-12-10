@@ -47,7 +47,7 @@ import { logged, loggedCause, opener, parseBounded } from "./guards.mjs";
 import { notInstalled, unreached } from "./packages.mjs";
 import { configured } from "./agent-tools-configured.mjs";
 import { describe, show, MAIN, listed, SKILL_FOLDERS, skillKey } from "./agent-tools-entries.mjs";
-import { listings, shown, modules, notFile, listing, shownNotBlob } from "./agent-tools-listing.mjs";
+import { listings, shown, modules, forgetTexts, notFile, listing, shownNotBlob } from "./agent-tools-listing.mjs";
 import { readProject } from "./agent-tools-project.mjs";
 import { configAtBase, mendedBase, heldBy, heldBefore, sortPins, sortSources, sortBehind, sortUnlisted } from "./agent-tools-base.mjs";
 import { asNote, guard } from "./mend.mjs";
@@ -160,6 +160,7 @@ export function afresh() {
   listings.clear();
   shown.clear();
   modules.clear();
+  forgetTexts();
   forget();
 }
 // The whole check, from the project's root: { fail, notes }.

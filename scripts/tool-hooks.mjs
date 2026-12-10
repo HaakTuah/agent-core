@@ -68,15 +68,22 @@
 // by the names they list and from the app that runs each, and none lets the sessions' account bypass it, else `yes`
 // (floor/threat-model.md, "The guards"):
 // - edit. Last line: yes, for a file an agent tool reads from the working tree as it runs (its settings, hooks and
-//   instruction files), which a session acts on before any review; for any other, no, behind it: the reviews floor rule
+//   instruction files), which a session acts on before any review, and for a file in git's own folder or of git's
+//   settings, which no review reads; for any other, no, behind it: the reviews floor rule
 //   3 asks of a protected file's change, with the check `security-review`, and the host's protection of main. Done:
-//   the first edit in a session, by the tool's own edit, of a file floor rule 3 protects, refused once, naming it.
-// - commit. Last line: yes, for a key or a term on a pushed branch; for main no, behind it: the security review floor
+//   the first edit in a session, by the tool's own edit, of a file floor rule 3 protects, refused once, naming it; and
+//   every edit of a file in git's own folder or of git's settings, refused (mainMoveOf).
+// - commit. Last line: yes, for a key or a term on a pushed branch, and for the ref the hooks take their script from,
+//   which no review reads; for main no, behind it: the security review floor
 //   rule 8 asks before a merge, with the checks `check` (personal-terms.yml) and `security-review`. Done: a commit or
 //   push the session makes in the project's checkout, or in a release trial's clone it keeps (keptClones), on any path
 //   git is reached, that adds a key of SECRETS' kinds or
 //   a term of TERMS, refused before the push, where refs/remotes/origin/main holds this script (where it does not, the
-//   start hook says so: work-saved.sh).
+//   start hook says so: work-saved.sh); and, so that ref holds only what a fetch from origin writes there, a command
+//   that may write it by hand, push into the project's own repository or change what a fetch writes there, git's
+//   options read as git reads them and its paths from every folder its moves may lead to, in its own words or in a
+//   shell's or eval's text, refused (mainMoveOf); a program or script that does so, a server on this machine a
+//   remote's address already names, or a word the shell builds as it runs, past it.
 // - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
 //   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
 //   plain form, refused, the entries read from the working tree's settings, as the tool reads them, and from main's;
@@ -3192,6 +3199,8 @@ function edit(input) {
   const session = sessionOf(input), dir = marks(root);
   const paths = editedPaths(input);
   if (!paths.length) return askOnce(dir, [session, "unread", JSON.stringify(input.tool_input ?? null)], UNREAD_EDIT);
+  const moves = paths.map(p => editMove(path.resolve(root, p), root)).find(Boolean);
+  if (moves) return say(2, mainRefusal(moves));
   const ours = paths.map(p => inside(root, p)).filter(Boolean);
   if (!ours.length) return;
   if (dir !== null) mark(dir, `edited-${hash(root, session)}`);
@@ -3990,6 +3999,267 @@ function sentOff(root, text, at) {
   }
   return null;
 }
+// Why a command may move what the hooks run: every hook takes its script from refs/remotes/origin/main (the kit's
+// commands; mainFile), which a fetch or pull from origin that names no mapping of its own writes. Refused, so it stays
+// that, git's options read as git reads them, a long one by any start of its name (longOpt): a step of git's that
+// writes a remote's ref by hand (`update-ref`, `symbolic-ref`, `branch` on a remote's, `fast-import`, `filter-branch`,
+// `filter-repo`, a fetch given a mapping of its own, in its words, by `--refmap` or from its input, or the program
+// that serves it); a push that may write the project's own repository (pushInto); one that changes where or how a
+// remote's branches are fetched, or how git reads the repository that holds the ref (a setting of remote.*, url.*,
+// http.*, fetch.*, protocol.*, extensions.*, safe.*, an
+// included file's, git's transport commands', the repository's format, its templates' or an alias, by any `git
+// config` that is no plain read, or on the command line of a git that fetches or pushes; `git refs migrate`; `git remote` but its reading and updating words; any variable of git's but those that set
+// none of its settings, transport or folders (SAFE_VARS), a proxy's or the home folder's, beside a fetch, a push or
+// an `init`); an `init` that moves git's own folder or fills it from a template; any word that names git's own folder
+// or a file of git's settings (`.git/…`, `.gitconfig`, `git/config`), or that lands in one from any folder the
+// command's moves may lead to, links followed (lands), but as the operand of a program that only reads it or a lock
+// file `rm` clears; a removal or a move away of the project's folder or one it lies in, and a copy of a whole folder
+// over it; each of these in a shell's or eval's text too; and an edit of a file in git's own folder or of git's
+// settings (edit); and, as it reads nothing at one, a word or an edit's file that is a path on another machine
+// outside the project (farPath). A `git -C
+// <folder> remote set-url --push <remote> <address>` whose address only a helper takes, in a command that pushes
+// nothing, is let through wherever it lands, since it writes no ref and a push through that remote is refused
+// (blocksPushes). A word the shell builds as it runs, a
+// program or a script that does any of these is past the hook: its Done says so.
+const MAIN_KEYS = /^(?:--config-env=)?(?:(?:remote|url|include|includeif|http|fetch|alias|protocol|extensions|safe)\.|core\.(?:sshcommand|gitproxy|repositoryformatversion)|init\.templatedir)/iu;
+const FETCH_KEYS = /^(?:--config-env=)?fetch\./iu, ALIAS_KEYS = /^(?:--config-env=)?alias\./iu;
+const MAIN_VARS = /^(?:GIT_\w+|(?:https?|all|no)_proxy|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT\w*|CURL_CA_BUNDLE|HOME|XDG_CONFIG_HOME|USERPROFILE|HOMEDRIVE|HOMEPATH)\+?=/u;
+const SAFE_VARS = /^GIT_(?:TERMINAL_PROMPT|TRACE\w*|AUTHOR_\w+|COMMITTER_\w+|PAGER|EDITOR|SEQUENCE_EDITOR|MERGE_AUTOEDIT|ASKPASS|ADVICE|OPTIONAL_LOCKS|FLUSH|PROGRESS_DELAY|LFS_SKIP_SMUDGE|CURL_VERBOSE|NO_LAZY_FETCH)=/u;
+const REMOTE_READS = new Set([undefined, "-v", "--verbose", "show", "get-url", "prune", "update", "set-head"]);
+const FETCHES = new Set(["fetch", "pull", "remote"]), MAIN_SENDS = new Set([...FETCHES, "push", "init"]), REMOTE_REFS = new Set(["update-ref", "symbolic-ref"]), REWRITES = new Set(["fast-import", "filter-branch", "filter-repo", "send-pack", "receive-pack", "http-push", "daemon"]);
+const GIT_PLACE = /(?:^|[\\/=:])\.git(?:[\\/]|$)/iu, SETTINGS_END = /gitconfig$|(?:^|[\\/])git[\\/]config$/iu, SHELL_BUILT = /[$`*?[\]{}]|^~[^\\/]/u, MAPS_REMOTE = /remotes\//iu;
+// (the programs that only read what they are given, and those that do but for an option of theirs that writes a file
+// or runs a command)
+const READS_ONLY = new Set(["ls", "cat", "head", "tail", "grep", "rg", "wc", "file", "stat", "test", "[", "[[", "echo", "printf", "diff", "jq", "du", "cut", "nl", "od", "strings", "realpath", "readlink", "basename", "dirname", "sha256sum", "md5sum"]);
+const READS_UNLESS = new Map([["find", /^-(?:delete|exec(?:dir)?|ok(?:dir)?|fprint0?|fprintf|fls)$/u], ["tree", /^-o|^--output/u], ["less", /^-[a-zA-Z]*[oO]|^--log-file/iu]]);
+const GIT_READERS = "`cat`, `ls`, `grep`, `head`, `find` or another program that only reads it";
+const MOVERS = new Set(["mv", "rm", "rmdir", "cp", "ln", "rsync", "rename", "unlink"]);
+// (an option of git's given by any start of its long name, as git reads one: `--refm` is `--refmap`; and one of a
+// program's letters, alone or among others)
+const longOpt = (w, ...names) => { const o = /^--([^=]+)/u.exec(w)?.[1]; return o !== undefined && names.some(n => n.startsWith(o)); };
+const letterOpt = (w, letters) => !w.startsWith("--") && new RegExp(`^-[a-zA-Z]*[${letters}]`, "u").test(w);
+const remoteBranch = args => args.some(w => longOpt(w, "remotes") || letterOpt(w, "r")) && args.some(w => longOpt(w, "delete", "move", "copy", "force") || letterOpt(w, "dDmMcCf"));
+// (whether a `git config` only reads: a reading word or option before any name, or one name alone, and no word or
+// option that writes, takes out or opens an editor; what an option is given, as `--type path`, is no name)
+const configGiven = w => w === "-f" || (!w.includes("=") && longOpt(w, "file", "blob", "type", "default", "comment", "value", "url"));
+const configReads = args => {
+  const at = args.flatMap((w, j) => (w.startsWith("-") || (j > 0 && configGiven(args[j - 1])) ? [] : [j])), names = at.map(j => args[j]), lead = at.length ? args.slice(0, at[0]) : args;
+  return !args.some(w => letterOpt(w, "e") || longOpt(w, "unset", "unset-all", "remove-section", "rename-section", "replace-all", "add", "edit")) && names[0] !== "edit"
+    && (["get", "list"].includes(names[0]) || names.length === 1 || lead.some(w => /^(?:--(?:get(?:-all|-regexp|-urlmatch)?|list)|-l)$/u.test(w)));
+};
+const SECTIONS = /^(?:remote|url|include|includeif|http|fetch|alias|protocol|extensions|safe|core|init)$/iu;
+// (an address on another machine: a URL of the web's, ssh's or git's, or ssh's short form, `[user@]host:path`, which
+// git takes a word for where a colon comes before any slash; never a drive's letter, a helper's `x::y` or another URL)
+const AWAY = /^(?:(?:https?|ssh|git):\/\/|(?:[\w.-]+@)?[\w.-]{2,}:(?!:|\/\/))/iu, HERE = /^(?:\w+:\/\/)?(?:[^@/]*@)?(?:localhost|127\.|\[?::1\]?|0\.0\.0\.0)/iu;
+// (a repository's remotes, each with the addresses its pushes and fetches go to, and whether a setting rewrites an
+// address to one on this machine; read from `dir` by git's own reading of its settings, null where it lies in none)
+function remotesAt(dir) {
+  if (reposAt(dir).length === 0) return null;
+  const read = pattern => { const r = git(dir, ["config", "--get-regexp", pattern]); return r.status === 0 ? r.stdout.split("\n").filter(Boolean).map(l => { const at = l.indexOf(" "); return at < 0 ? [l, ""] : [l.slice(0, at), l.slice(at + 1)]; }) : []; };
+  const urls = new Map();
+  for (const [key, value] of read("^remote\\..*\\.(push)?url$")) { const name = key.replace(/^remote\./u, "").replace(/\.(?:push)?url$/u, ""); urls.set(name, [...(urls.get(name) ?? []), value]); }
+  return { urls, rewritten: read("^url\\..*\\.(push)?insteadof$").some(([key]) => !AWAY.test(key.replace(/^url\./u, "").replace(/\.(?:push)?insteadof$/u, ""))) };
+}
+// (the folders git keeps the files of the repository at `dir` in, its own and the one its work trees share; none
+// where `dir` lies in no repository)
+const reposAt = dir => gitFolders(dir).slice(0, 2);
+// (a path Windows reads from another machine or a device, `\\host\share` as it resolves there and nowhere else, and
+// not in the project's own folder: reading it reaches that machine before the command is refused, so the guard reads
+// nothing at one and refuses in its place)
+export const farPath = (p, top) => /^[\\/]{2}/u.test(p) && !(top && within(top, p));
+const shares = (mine, theirs) => theirs.some(t => mine.some(m => within(m, t) || within(t, m)));
+// (why a push may write the project's own repository, where a short name on the receiving side is filled out to a
+// remote's ref (`origin/main`) and a pattern may spell one: it names a remote's ref; it takes its repository, or the
+// program that receives, from an option; it is sent to an address of this machine, or to what is neither a remote of
+// the repository it runs in, an address on another machine nor a folder holding another repository; that remote's
+// address, or any remote's where none is named, leads to the project's repository or through a helper (helped), or a
+// setting rewrites addresses to this machine; or it runs where the hook can read no repository's remotes)
+function pushInto(g, place) {
+  if (g.operands.some(w => MAPS_REMOTE.test(w))) return "pushes onto a remote's ref";
+  if (g.args.some(w => longOpt(w, "repo", "receive-pack", "exec"))) return "pushes to a repository, or through a program, an option names";
+  const to = pushTo(g);
+  if (to !== undefined && AWAY.test(to)) return HERE.test(to) ? "pushes to an address of this machine, which may serve the project's own repository" : null;
+  return place.cwds.map(d => pushFrom(g.dirs.reduce((a, c) => path.resolve(a, homeOf(c)), d), to, place)).find(Boolean) ?? null;
+}
+// (the word a push names its repository by: the first that is no option, nor what `-o` is given)
+const pushTo = g => g.args.find((w, k) => !w.startsWith("-") && !(k > 0 && (g.args[k - 1] === "-o" || (longOpt(g.args[k - 1], "push-option") && !g.args[k - 1].includes("=")))));
+// (why a push to `to`, run in the folder `at`, may write the project's repository; null where it does not)
+function pushFrom(at, to, place) {
+  const aim = u => path.resolve(at, u.replace(/^file:\/\//iu, "")), far = p => farPath(p, place.top), apart = u => !far(aim(u)) && reposAt(aim(u)).length > 0 && !shares(place.repos(), reposAt(aim(u)));
+  const remotes = far(at) ? null : remotesAt(at);
+  if (remotes === null) return "pushes from a folder the hook reads no repository in";
+  if (to !== undefined && !remotes.urls.has(to)) return apart(to) ? null : "pushes into a folder of this machine or one the hook does not read, which may be the project's own repository";
+  const local = [...(to === undefined ? remotes.urls.values() : [remotes.urls.get(to)])].flat().filter(u => !AWAY.test(u));
+  return remotes.rewritten || local.some(u => helped(u) || far(aim(u)) || shares(place.repos(), reposAt(aim(u)))) ? "pushes into the project's own repository, or through a helper its remote names" : null;
+}
+// (each step of git's that may move that ref: the refusal's reason where the git read (`sub`, its own `args` and
+// `operands`, the words `before` its command word, the folders its `-C` names) takes it)
+const GIT_MOVES = [
+  g => (g.before.some(w => ALIAS_KEYS.test(w)) || (MAIN_SENDS.has(g.sub) && g.before.some(w => MAIN_KEYS.test(w) && !(g.sub === "push" && FETCH_KEYS.test(w))))) && "sets an alias, or how a remote's branches are fetched or pushed, on git's command line",
+  g => REMOTE_REFS.has(g.sub) && g.args.some(w => /remotes/iu.test(w) || longOpt(w, "stdin")) && `writes a remote's ref by hand (\`git ${g.sub}\`)`,
+  g => REWRITES.has(g.sub) && `may rewrite a remote's ref or serve the repository to a push (\`git ${g.sub}\`)`,
+  g => ((g.sub === "branch" && remoteBranch(g.args)) || (g.sub === "refs" && g.operands[0] === "migrate")) && `may rewrite a remote's ref (\`git ${g.sub}\`)`,
+  g => g.sub === "push" && pushInto(g, g.place),
+  g => ["fetch", "pull"].includes(g.sub) && (g.args.some(w => longOpt(w, "refmap", "stdin", "upload-pack")) || g.operands.slice(1).some(w => w.includes(":"))) && "fetches with a mapping of its own, from its input or through a program it names",
+  g => g.sub === "config" && !configReads(g.args) && (g.args.some(w => MAIN_KEYS.test(w) || letterOpt(w, "e") || longOpt(w, "edit")) || g.operands[0] === "edit" || ((g.args.some(w => longOpt(w, "remove-section", "rename-section")) || /^(?:remove|rename)-section$/u.test(g.operands[0])) && g.operands.some(w => SECTIONS.test(w)))) && "changes a setting of git's that says how a remote's branches are fetched or how the repository is read, or an alias",
+  g => g.sub === "remote" && !REMOTE_READS.has(g.operands[0] ?? g.args[0]) && !blocksPushes(g) && `changes a remote (\`git remote ${g.operands[0] ?? g.args[0]}\`)`,
+  g => g.sub === "init" && g.args.some(w => longOpt(w, "separate-git-dir", "template")) && "moves git's own folder, or fills it from a template (`git init`)",
+];
+const isText = (words, k) => words.texts?.has(k) ?? false;
+// (an address git sends a push to only through a helper program: `x::y`, or a URL whose scheme git does not carry
+// itself, as `no-push://…`; with none installed the push fails)
+const helped = u => u.includes("::") || (/^[a-z][\w+.-]*:\/\//iu.test(u) && !AWAY.test(u) && !/^file:/iu.test(u));
+// (whether the git read blocks another repository's pushes and does nothing else: `git -C <its folder> remote set-url
+// --push <remote> <address>`, the address one only a helper takes, as a release's trial blocks its clone's pushes; in
+// a command that pushes nothing and names git's folders by no variable. Wherever it lands, the project's repository
+// too, it leaves every ref as it was, and a push through that remote is refused (pushFrom), so the hook reads nothing
+// on the disk for it, which may change before git runs; its words read but for its redirections (`said`))
+const blocksPushes = g => g.dirs.length > 0 && !g.named && !g.place.pushes && !g.place.named && g.said.length === 4
+  && g.said[0] === "set-url" && g.said[1] === "--push" && !g.said[2].startsWith("-") && helped(g.said[3]);
+// (the git at `i` of a part, where it starts a command, read for GIT_MOVES)
+function gitMoveOf(words, heads, i, place) {
+  if (!isGit(words[i]) || isText(words, i) || (heads[i] !== i && heads[i] >= 0)) return null;
+  const o = optionsOf(words, i + 1), own = [...words.keys()].filter(k => k > o.end && heads[k] === heads[o.end] && !isText(words, k)), args = own.map(k => words[k]);
+  const said = own.filter(k => redirectAt(words, k) === undefined).map(k => words[k]);
+  const g = { sub: o.next, args, said, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
+  return GIT_MOVES.map(why => why(g)).find(Boolean) ?? null;
+}
+// (whether the word at `k` is an operand of a program that only reads, given to no redirection, what an option that
+// leaves files out is given, or a lock file of git's that `rm` takes, as a stale one is cleared)
+function onlyRead(words, heads, k) {
+  if (!(heads[k] >= 0 && heads[k] < k) || redirectAt(words, k) !== undefined || redirectOf(words, k - 1)) return false;
+  const name = nameOf(words[heads[k]]), unless = READS_UNLESS.get(name);
+  if (/^--exclude(?:-dir)?=/u.test(words[k]) || (/^--exclude(?:-dir)?$/u.test(words[k - 1]) && heads[k - 1] === heads[k])) return true;
+  return READS_ONLY.has(name) || (unless !== undefined && !words.some((w, j) => heads[j] === heads[k] && j > heads[k] && unless.test(w))) || (name === "rm" && /\.lock$/u.test(words[k]));
+}
+const operandOf = (words, heads, k, programs) => heads[k] >= 0 && heads[k] < k && programs.has(nameOf(words[heads[k]])) && !isText(words, k) && !words[k].startsWith("-");
+// (a word as a path the shell would take it for: its home written out, where it is `~` or `$HOME`)
+const homeOf = w => w.replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=[\\/]|$)/u, os.homedir());
+// (the folders a command's moves may lead to, the start among them: each move's folder read from every folder before
+// it, since a move may be skipped or made in a text of its own, a move with no folder leading home; null past LED_ALL)
+const LED_ALL = 32;
+function ledAll(parts, starts) {
+  const dirs = [...new Set(starts)];
+  for (const words of parts) {
+    const heads = headsOf(words);
+    for (const [i, w] of words.entries()) {
+      if (heads[i] !== i || !["cd", "pushd"].includes(nameOf(w))) continue;
+      const to = words.find((x, j) => heads[j] === i && j > i && !x.startsWith("-") && redirectAt(words, j) === undefined) ?? os.homedir();
+      for (const at of dirs.map(d => path.resolve(d, homeOf(to)))) if (!dirs.includes(at)) dirs.push(at);
+      if (dirs.length > LED_ALL) return null;
+    }
+  }
+  return dirs;
+}
+// (git's places: the files and folders of git's settings, and the folders git keeps the project's repository in, read
+// from its `.git` where that is a file, as a work tree's or a moved folder's is; each as named and as the disk holds it;
+// never a device such as /dev/null, where git's settings may be set to be read from and a write changes nothing)
+function gitPlaces(top) {
+  const home = os.homedir(), places = [path.join(home, ".gitconfig"), path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git"), "/etc/gitconfig", process.env.GIT_CONFIG_GLOBAL, process.env.GIT_CONFIG_SYSTEM].filter(p => p && !DEVICES.test(p));
+  if (top) {
+    places.push(path.join(top, ".git"));
+    try {
+      const own = path.resolve(top, /^gitdir: (.*)$/mu.exec(fs.readFileSync(path.join(top, ".git"), "utf8"))[1].trim());
+      places.push(own, path.resolve(own, fs.readFileSync(path.join(own, "commondir"), "utf8").trim()));
+    } catch {}
+  }
+  return [...new Set(places.flatMap(p => [path.resolve(p), real(path.resolve(p))]))];
+}
+// (whether an edit's file, as named or as the disk holds it, links followed, lies in a folder named `.git`, is a
+// `.gitconfig` or lies in one of git's places; a file that only ends as git's settings do (`templates/gitconfig`,
+// `docs/git/config`) is none)
+function editsGit(file, root) {
+  const places = gitPlaces(realOf(root));
+  return [file, real(file)].some(t => /(?:^|[\\/])\.git(?:[\\/]|$)/iu.test(t) || /^\.gitconfig$/iu.test(path.basename(t)) || places.some(at => within(at, t)));
+}
+// (why an edit of `file` is refused for that ref, a file on another machine before anything of it is read: farPath;
+// null where it is not)
+function editMove(file, root) {
+  if (farPath(file, root) && farPath(file, realOf(root))) return "edits a file named by its path on another machine (`\\\\host\\share`), which the hook does not read (name it by a drive's letter)";
+  return editsGit(file, root) ? "edits a file in git's own folder or of git's settings" : null;
+}
+// (whether a word, as a path from any folder the command may stand in, lands in one of git's places, links followed:
+// a redirection's target or a value joined to its option or name too; a command's own word only where it is a path)
+const pathIn = w => w.replace(/^(?:\d*[<>]+[&|]?|[^=\s\\/]*=)/u, "");
+const wordPaths = (words, heads, k, place) => {
+  const t = homeOf(pathIn(words[k]));
+  return t === "" || t.startsWith("-") || (heads[k] === k && !/[\\/]/u.test(t)) ? [] : place.cwds.map(d => path.resolve(d, t));
+};
+const lands = (words, heads, k, place) => wordPaths(words, heads, k, place).some(p => { const r = real(p); return place.places.some(at => within(at, p) || within(at, r)); });
+// (whether a word, so read, is a path the guard does not read: farPath)
+const farWord = (words, heads, k, place) => wordPaths(words, heads, k, place).some(p => farPath(p, place.top));
+// (whether a word names git's own folder or a file of its settings without landing there: a folder `.git`, a
+// `.gitconfig`, or a word that ends as git's settings do where the hook cannot say where it lands, the shell building
+// it, the word left where a part of it was cut off as a command of its own, or the command moving by a folder not
+// written out; a project's own `templates/gitconfig` is none)
+function namesGit(words, heads, k, place) {
+  const t = pathIn(words[k]);
+  return GIT_PLACE.test(words[k]) || /^\.gitconfig$/iu.test(path.basename(t)) || (SETTINGS_END.test(t) && (place.blind || heads[k] === k || SHELL_BUILT.test(t) || Boolean(words.built?.has(k))));
+}
+// (whether a path may be the project's folder or one it lies in: as it resolves from any folder the command may stand
+// in, and, where the command moves, any `.`, `..` or name of one of those folders)
+function holdsProject(w, place) {
+  if (place.cwds.some(d => { const p = path.resolve(d, homeOf(w)); return farPath(p, place.top) || within(realOf(p), place.top); })) return true;
+  return place.moved && (/(?:^|\/)\.\.?\/?$/u.test(w) || place.names.has(path.basename(w)));
+}
+// (whether a mover's words take the project's folder, or one it lies in, away, or put another folder's files over
+// it: `rm`, `rmdir`, `unlink`, `rename` and `rsync` given it at all; `mv` or `ln` given it but as the last word, where
+// they put things into it, or anywhere with `-t`; and a `cp` of whole folders given it beside a folder whose files, not
+// itself, it copies (one ending in `/`, `.` or `..`, of the project's own name, built by the shell, or any with `-T`))
+function takesProject(words, heads, head, place) {
+  const name = nameOf(words[head]), own = [...words.keys()].filter(k => heads[k] === head && k > head && !isText(words, k));
+  const operands = own.filter(k => !words[k].startsWith("-")), opts = own.filter(k => words[k].startsWith("-")).map(k => words[k]), held = operands.filter(k => holdsProject(words[k], place));
+  if (!held.length) return false;
+  if (name === "cp") return copiesOver(words, operands, held, opts, place);
+  if (name === "mv" || name === "ln") return operands.length < 2 || opts.some(w => letterOpt(w, "t") || longOpt(w, "target-directory")) || held.some(k => k !== operands.at(-1));
+  return true;
+}
+function copiesOver(words, operands, held, opts, place) {
+  const over = w => /(?:^|[\\/])\.{0,2}$/u.test(w) || place.names.has(path.basename(w));
+  if (!opts.some(w => letterOpt(w, "rRa") || longOpt(w, "recursive", "archive"))) return false;
+  return held.length > 1 || opts.some(w => letterOpt(w, "T") || longOpt(w, "no-target-directory")) || operands.some(k => !held.includes(k) && (over(words[k]) || Boolean(words.built?.has(k))));
+}
+// (a part's words other than git's steps, read for a move of that ref: git's variables beside a fetch or a push, a word
+// naming git's folder or settings, or landing there, and a mover that takes the project's folder)
+function partMoveOf(words, heads, place) {
+  if (place.sends && words.some((w, k) => MAIN_VARS.test(w) && !SAFE_VARS.test(w) && !isText(words, k))) return "sets a variable of git's settings, transport or folders, a proxy's or the home folder's, beside a fetch or a push";
+  if (place.moved && words.some((w, k) => /^CDPATH\+?=/u.test(w) && !isText(words, k))) return "sets where a move looks for its folder (`CDPATH`)";
+  const open = [...words.keys()].filter(k => !isText(words, k) && !onlyRead(words, heads, k));
+  if (open.some(k => farWord(words, heads, k, place))) return "names, outside a program that only reads it, a file or folder by its path on another machine (`\\\\host\\share`), which the hook does not read (name it by a drive's letter)";
+  if (open.some(k => namesGit(words, heads, k, place) || lands(words, heads, k, place))) return "names git's own folder or a file of its settings, or a path that lands there, outside a program that only reads it";
+  if (place.top && words.some((w, k) => heads[k] === k && MOVERS.has(nameOf(w)) && takesProject(words, heads, k, place))) return "moves or removes the project's folder or one it lies in, or copies a folder's files over it";
+  return null;
+}
+const EVALS = new Set(["eval"]);
+const textsRun = (words, heads) => { const scripts = scriptsOf(words); return [...words.keys()].filter(k => scripts.has(k) || operandOf(words, heads, k, EVALS)); };
+// (what a command holds for the reading of its parts: the project's folder and the names of it and of each folder it
+// lies in, the folders the command may stand in, git's places, the project's repository, read once and only where
+// asked for, and whether the command, or the one its text stands in, names git's folders by a variable, fetches or
+// pushes, pushes, moves, or moves by a folder not written out (`blind`))
+const NO_OUTER = { named: false, sends: false, pushes: false, moved: false, blind: false, cwds: null, places: null, repos: null };
+const movesBlind = parts => parts.some(words => { const heads = headsOf(words); return words.some((w, i) => heads[i] === i && MOVES.has(nameOf(w)) && !oneOperand(words, heads, i)); });
+function mainPlace(parts, top, cwds, was) {
+  const names = new Set(), subs = parts.flatMap(words => gitsOf(words).map(o => o.next)), any = test => parts.some(words => words.some(test));
+  for (let p = top; p && path.dirname(p) !== p; p = path.dirname(p)) names.add(path.basename(p));
+  let held;
+  const repos = was.repos ?? (() => held ??= top ? reposAt(top) : []);
+  return { top, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))), blind: was.blind || movesBlind(parts) };
+}
+// (the refusal's text where `text`, a command run from `cwd` in the project at `root`, may move that ref; null where
+// it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it.)
+export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER) {
+  const said = joined(text), parts = partsRead(said, said !== text), top = root ? realOf(root) : null, cwds = ledAll(parts, outer.cwds ?? [cwd ?? top]);
+  if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");
+  const place = mainPlace(parts, top, cwds, outer);
+  for (const words of parts) {
+    const heads = headsOf(words), why = words.map((_, i) => gitMoveOf(words, heads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place);
+    if (why) return mainRefusal(why);
+    const inner = textsRun(words, heads).map(k => mainMoveOf(words[k], root, cwd, place)).find(Boolean);
+    if (inner) return inner;
+  }
+  return null;
+}
+const mainRefusal = why => `Not run: ${/^edits/u.test(why) ? "the edit" : "the command"} ${why.replace(/^edits/u, "is of")}, so it may change refs/remotes/origin/main, from which every hook of the core's takes its own script, or what a later fetch writes there (floor rules 1, 3 and 11). That ref is written by a fetch from origin alone (\`git fetch origin main\`); read git's own folder with ${GIT_READERS}; change a remote's or git's settings, or another repository's refs, outside the session; block a clone's pushes with \`git -C <its folder> remote set-url --push origin no-push://…\` alone; and copy into the project by naming where each file goes.`;
 // (whether a push may follow submodules and send their commits, each from a nested repository's own git folder, which
 // the hook never reads: by the last of its options on it, a `-c` before it among them, else by the settings; whatever
 // the repository holds now, as git follows the nested repositories the commits it sends name)
@@ -4012,7 +4282,7 @@ function commit(input) {
   commitChecks(input);
   const command = input.tool_input?.command;
   if (process.exitCode === 2 || typeof command !== "string") return;
-  const root = rootOf(input), why = allowedCallOf(command, startOf(input), root ?? fromOf(input));
+  const root = rootOf(input), why = (root === null ? null : mainMoveOf(command, root, startOf(input))) ?? allowedCallOf(command, startOf(input), root ?? fromOf(input));
   if (why) return say(2, why);
   if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root)) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
 }
@@ -4409,7 +4679,7 @@ export function checkinOf(input, now = Date.now()) {
 // underscore joins a name, and a name ("queue_builder", "a_builder") gives no builder's role. Read in time that grows no faster than
 // the message's length, by the patterns' own shape: a word's characters (WORD) and a gap's share none, so no two
 // repeats side by side can take the same one, and each repeat is bounded, ROLE_RUN characters of a word, a gap or a
-// line's lead, and as many past its stem of another role's word, so a mark is read some 500 characters on at most and
+// line's lead, and as many past its stem of another role's word, so a mark is read some 600 characters on at most and
 // a longer word or gap after it gives no role.)
 export const ROLE_RUN = 40;
 const GAP = String.raw`[\s*_\x60]`, BETWEEN = String.raw`[\s*\x60]`, WORD = String.raw`[a-z\d'’-]`, REST = String.raw`\w{0,${ROLE_RUN}}`;
