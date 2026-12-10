@@ -43,7 +43,7 @@ export const STANCE_SINCE = "2026-11-30T00:00:00Z";
 // 140 characters with "Advisory: " or "Waiting: " before it.
 export const UNSTANCED = own`Code review declares no stance. Mend: repost it with a line "Stance: regular." or "Stance: adversarial."`;
 // The folders whose change makes a pull request of the core's design-checked (AGENTS.md's slot *design-checked PRs*).
-export const DESIGNED = /^(?:floor|roles|tasks|tools)\//u;
+export const DESIGNED = /^(?:floor|roles|tasks|tools|setup\/rules)\//u;
 const KINDS = { security: "Security review", code: "Code review", design: "Design check" };
 const SHAS = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/giu;
 // A posted review's form, as review-status.mjs's form() writes it with the score's line after (#710), for each kind:

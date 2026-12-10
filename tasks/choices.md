@@ -87,7 +87,7 @@ written in a measure, and checks the records a pull request adds ("Held by", bel
   as the step its sync asks: `setup/sync-notes.md`), a project's auditing session records each standing choice that is
   hard to undo, a stated feature of its design that works as one included ("no build step"), each with what it was
   chosen for, a line that opens `Stood before:` saying when, and its `Reopens it:` line; such a record is argued only by
-  "What the project would be built on today" (`tasks/moves.md`). Which platforms the code builds and tests on is such a choice: a
+  "What the project would be built on today" (`setup/rules/moves.md`). Which platforms the code builds and tests on is such a choice: a
   project is bound to one only with the reason in its first record, and "bound to one platform" is recorded with the
   sign that reopens it ("its tests cannot run where its sessions work"). It does not mean that a rewrite is asked or
   that anything changes in the code: it is a record of what stands. Reason: a choice never written down cannot show when

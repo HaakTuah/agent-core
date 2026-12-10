@@ -39,7 +39,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   Nothing changes it. The trigger is a pull request that writes a check of the core or widens what one reads: its
   builder writes under "What holds it" a line `Reads from:` with one of three, then what or why: `a source`, what a
   script counts the full set from; `an authority`, what the check is compared with on the same inputs
-  (`tasks/code-shape.md`, "A part whose gaps repeat is read for its whole input"); or `no full set exists`, with the
+  (`tasks/bugs.md`, "A part whose gaps repeat is read for its whole input"); or `no full set exists`, with the
   reason. The design check reads the line against the check. It does not mean a project's own checks are asked
   anything. Reason: 26 of the core's 58 bugs by 17 November 2026 were a kind of input a check's writer did not think of,
   and nothing asked where the kinds came from. Held, in part, by the heading's check (`scripts/pr-form.mjs`), which asks
@@ -65,7 +65,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   the report's list, and by the step `scripts/steps.mjs` reads for the first list; the answers, by the report's lists
   of the rules not yet answered and of those to file, in part.
 - **A rule reaches a session at the latest moment early enough** (#692, point 8). By default whoever builds the change
-  to what sessions read (#692's, on a branch until point 13's trial finds it ahead), and after it whoever writes,
+  to what sessions read (#692's: points 2 to 5 each in the release after it merges, point 7 and point 8's moves beyond those
+  of 8 December after the further trial), and after it whoever writes,
   changes or moves a rule, gives each rule one of three moments: a session's start, only for point 7's three kinds
   (what cannot be undone once done, what lies in what a session does, what a product is for); a task that touches its
   path or kind of work, where a rule learned from its check would have the work done twice (how code is put together,

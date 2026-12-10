@@ -43,7 +43,7 @@
 // (owner-yes.mjs, beside this file; #549), save of a file whose change only follows files it moves (path-only.mjs;
 // #886, point 1) or that the design check states keeps its meaning (meaning-kept.mjs; #886, point 2). And, of one opened since the copy on its base held REASONS_SINCE that adds a
 // line under the manifest's "Differences" (read from git, the merge commit against its base), the line "Reasons read:"
-// (tasks/updates.md, "A question or difference about a rule of the core starts from its reasons"; #756). A line asked
+// (setup/rules/updates.md, "A question or difference about a rule of the core starts from its reasons"; #756). A line asked
 // for passes where it begins in its form, whatever follows it (#750, point 4).
 // And, of one opened since the copy on its base held CHANGED_SINCE, each test file it leaves with fewer lines that
 // assert, or in which it skips a case, named on the line weakened.mjs, beside this file, asks, and each whose
@@ -111,7 +111,7 @@ export const NUMBER_SINCE = "2026-11-17T00:00:00Z";
 // #1138, part 3), as the lines above are.
 export const ENTRIES_SINCE = "2026-11-26T00:00:00Z";
 // The day from which a description names, on weakened.mjs's line, each test file the pull request leaves with fewer
-// lines that assert, or in which it skips a case (tasks/code-shape.md, "A test taken out or weakened is said"; #307), as
+// lines that assert, or in which it skips a case (tasks/test-strength.md, "A test taken out or weakened is said"; #307), as
 // the lines above are.
 export const CHANGED_SINCE = "2026-11-18T00:00:00Z";
 

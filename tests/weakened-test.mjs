@@ -1,4 +1,4 @@
-// Tests of the reader of tests a pull request edits (weakened.mjs; tasks/code-shape.md, "A test taken out or weakened
+// Tests of the reader of tests a pull request edits (weakened.mjs; tasks/test-strength.md, "A test taken out or weakened
 // is said"; #307): which lines it lists, what it leaves, the mend the description check gives, and the read of a
 // merge commit against its base, the test files named by the shape check's config as the base holds it. Node's own
 // modules and git.
