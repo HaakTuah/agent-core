@@ -108,6 +108,10 @@ import { own } from "./own-mend.mjs";
 
 export const DEPENDABOT = "dependabot[bot]";
 
+// whether a review of the head, posted after the ready mark (`late`), was not counted since its poster's rights went
+// unread, which a waiting status says (#792)
+const lostReview = (pull, list, more, sha, late) => unreadBy(pull, list, POSTED, more.reviewers, more.rights).some((comment) => late(comment) && named(comment.body).includes(sha));
+
 // { sha, done, why }, or undefined for a pull request with nothing to mark (closed, a draft, no commit to name). more:
 // { reviewers, the accounts besides the repository's owner whose posted review counts; rights, GitHub's answers on
 // accounts' rights to the repository, whose writers' posted reviews count too; pure, whether pure-sync.mjs
@@ -125,8 +129,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
   // (a posted review stands in for Codex's only where it came after the pull request was last marked ready: #2497)
   const late = afterReady(more.ready);
-  // (whether a review of the head, posted after that mark, was not counted since its poster's rights went unread, which a waiting status says: #792)
-  const lost = unreadBy(pull, list, POSTED, more.reviewers, more.rights).some((comment) => late(comment) && named(comment.body).includes(sha));
+  const lost = lostReview(pull, list, more, sha, late);
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
