@@ -182,7 +182,10 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
   const changed = (script, read) => {
     const at = path.join(d, "core/scripts", script), was = fs.readFileSync(at);
     fs.writeFileSync(at, `(await import("node:fs")).writeFileSync(${JSON.stringify(mark)}, "ran");\n${was}`);
+    const core = process.cwd();
+    process.chdir(d); // (the steps run from the project's root, where its mends name the copy's form)
     const out = said(read), ran = fs.existsSync(mark);
+    process.chdir(core);
     fs.writeFileSync(at, was); fs.rmSync(mark, { force: true });
     return { out, ran };
   };
