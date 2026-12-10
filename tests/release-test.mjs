@@ -222,7 +222,7 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
     const compare = status === null ? "exit 1" : `printf '%s\\n' '${status}'`;
     fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncase "$*" in\n  *release-trial.json*) printf '%s\\n' '${record}' ;;\n  *matching-refs/tags/release-*) ${unread ? "exit 1" : `printf '%s\\n' '${refs}'`} ;;\n  *compare/release-${newest}...${record}*) ${compare} ;;\n  *) exit 3 ;;\nesac\n`, { mode: 0o755 });
     fs.writeFileSync(out, "");
-    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", atRun], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_SHA: tip, GITHUB_REPOSITORY: "o/n", EVENT: event, PUBLIC: String(open), WAY_TAG: way, WAY_FAIL: wayFails ? "1" : "" } });
+    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", atRun], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: path.join(tmp, "at-summary"), GITHUB_SHA: tip, GITHUB_REPOSITORY: "o/n", EVENT: event, PUBLIC: String(open), WAY_TAG: way, WAY_FAIL: wayFails ? "1" : "" } });
     return { status: r.status, said: fs.readFileSync(out, "utf8"), log: r.stdout };
   };
   const pushed = step("push"), byHand = step("workflow_dispatch"), noRecord = step("push", { record: "" });
@@ -299,9 +299,9 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
     JSON.stringify({ same, onTag, tagHeld, changed, shipsMore, notMain, notCommit, before, unreadRuns }));
   // (a failure where checks hold the cut gives a mend true of every state of the run: one going is waited for, one that
   // failed or was cancelled is run again; and its mend is the check's own, set by its tag, #2416)
-  ok([tagHeld, unreadRuns].every(r => /\nMend: let each check that is still going finish, and run again one that failed or was cancelled \(its page under Actions\); the release workflow then tries the cut again by itself in its daily run, or at once where the owner starts it \(its page under Actions\)$/.test(r.failed ?? ""))
+  ok([tagHeld, unreadRuns].every(r => /\nMend: read the reason above: let a check that is still going finish, run again one that failed or was cancelled \(its page under Actions\), and where the list could not be read, no check has passed or no run can be started there any more, start the release workflow again on main once it can \(its page under Actions\); it tries the cut again by itself in its daily run$/.test(r.failed ?? ""))
     && [changed, notMain].every(r => /Mend: start the release workflow again on main/.test(r.failed ?? "")),
-    "each failure of the cut says its mend last, the one where checks hold it true of a check still going and of one that failed or was cancelled", JSON.stringify({ tagHeld, unreadRuns }));
+    "each failure of the cut says its mend last, the one where checks hold it true of each reason it gives: a check still going, one that failed or was cancelled, a list not read", JSON.stringify({ tagHeld, unreadRuns }));
   // (a diff git cannot read, a tree missing from the repository: the cut says so and tags nothing)
   const broken = path.join(tmp, "broken-git");
   fs.cpSync(path.join(core, ".git"), broken, { recursive: true });
@@ -316,7 +316,7 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
   const viaTried = chose(flow, kept, () => null), viaOlder = chose(c0, ships, c => (c === kept ? badList : okList)), viaNewest = chose(c0, ships, () => okList);
   const allHeld = chose(c0, ships, () => badList), noList = chose(c0, ships, () => null), renew = chose(ships, both, () => okList), noWay = chose("f".repeat(40), both, () => okList);
   ok(viaTried.sha === flow && !viaTried.said && viaNewest.sha === kept && viaOlder.sha === flow && /so the tag stands on/.test(viaOlder.said ?? "")
-    && !allHeld.sha && new RegExp(`the tag would stand on ${kept.slice(0, 7)}, the newest commit with main's workflows that ships what it ships, but its checks have not all passed \\(nor have those of the 1 before it that fit\\)\\.\\n  tests: failure\\nMend: let each check`).test(allHeld.failed ?? "")
+    && !allHeld.sha && new RegExp(`the tag would stand on ${kept.slice(0, 7)}, the newest commit with main's workflows that ships what it ships, but its checks have not all passed \\(nor have those of the 1 before it that fit\\)\\.\\n  tests: failure\\nMend: read the reason above`).test(allHeld.failed ?? "")
     && !noList.sha && /the list of the checks on it could not be read/.test(noList.failed ?? "")
     && !renew.sha && /no commit after it has main's workflows and ships what it ships, since what ships to a project changed: \.github\/workflows\/x\.yml, scripts\/y\.mjs\. Mend: a renewed trial on main's newest commit/.test(renew.failed ?? "")
     && !noWay.sha && /could not be read\. Mend: start the release workflow again/.test(noWay.failed ?? ""),

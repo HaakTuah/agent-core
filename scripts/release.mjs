@@ -194,10 +194,10 @@ export function stopSwitch(dir, url = `https://github.com/${CORE}`) {
   return stands ? `the owner's stop switch, the branch ${STOP}, stands on the core's repository, so the release workflow cuts nothing. Once the owner deletes it, the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)` : null;
 }
 
-// A failure where checks hold the cut: `text` and the checks' `reasons`, one a line, then a mend true of every state a run
-// is in (#2416): one still going is waited for, one that failed or was cancelled is run again, and the cut is then tried
-// again by itself or by hand.
-const checksHold = (text, reasons) => own`${text}\n  ${reasons.join("; ")}\nMend: let each check that is still going finish, and run again one that failed or was cancelled (its page under Actions); the release workflow then tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)`;
+// A failure where checks hold the cut: `text` and the checks' `reasons`, one a line, then a mend true of every reason
+// they give (#2416): a check still going is waited for, one that failed or was cancelled is run again, and where the list
+// cannot be read, nothing has passed or no run can be started, the workflow is started again; the cut is then tried again.
+const checksHold = (text, reasons) => own`${text}\n  ${reasons.join("; ")}\nMend: read the reason above: let a check that is still going finish, run again one that failed or was cancelled (its page under Actions), and where the list could not be read, no check has passed or no run can be started there any more, start the release workflow again on main once it can (its page under Actions); it tries the cut again by itself in its daily run`;
 const unreadWay = (name, sha) => own`${name} is not cut: whether the workflows of ${sha.slice(0, 7)}, the commit its trial tried, are main's, and what ships to a project changed since, could not be read. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run`;
 const differs = (sha, tip) => `the workflows of ${sha.slice(0, 7)}, the commit its trial tried, differ from those of main's newest commit ${tip.slice(0, 7)}, so GitHub lets the release workflow's token create no tag on it`;
 
@@ -212,11 +212,15 @@ export function chosen({ name, sha, tip }, dir, runsOf) {
   if (way.way === "tried") return { sha };
   if (way.way === "unread") return { failed: unreadWay(name, sha) };
   if (way.way === "renew") return { failed: own`${name} is not cut: ${differs(sha, tip)}, and no commit after it has main's workflows and ships what it ships, since what ships to a project changed: ${way.files.join(", ")}. Mend: a renewed trial on main's newest commit, which the orchestrator gives a lane by itself as it gives any trial (node scripts/release-due.mjs counts it due); the merge of its record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried")` };
-  const holds = way.shas.map(c => [c, held(runsOf(c))]);
-  const open = holds.find(([, reasons]) => !reasons.length);
-  if (open) return { sha: open[0], said: `${differs(sha, tip)}; ${open[0].slice(0, 7)} has main's workflows and ships what ${sha.slice(0, 7)} ships, so the tag stands on ${open[0]}, whose checks have passed.` };
-  const [c, reasons] = holds[0];
-  return { failed: checksHold(`${name} is not cut: ${differs(sha, tip)}, and the tag would stand on ${c.slice(0, 7)}, the newest commit with main's workflows that ships what it ships, but its checks have not all passed${holds.length > 1 ? ` (nor have those of the ${holds.length - 1} before it that fit)` : ""}.`, reasons) };
+  // (newest first, each one's checks read only until a commit's have passed)
+  let newest;
+  for (const c of way.shas) {
+    const reasons = held(runsOf(c));
+    if (!reasons.length) return { sha: c, said: `${differs(sha, tip)}; ${c.slice(0, 7)} has main's workflows and ships what ${sha.slice(0, 7)} ships, so the tag stands on ${c}, whose checks have passed.` };
+    newest ??= [c, reasons];
+  }
+  const [c, reasons] = newest;
+  return { failed: checksHold(`${name} is not cut: ${differs(sha, tip)}, and the tag would stand on ${c.slice(0, 7)}, the newest commit with main's workflows that ships what it ships, but its checks have not all passed${way.shas.length > 1 ? ` (nor have those of the ${way.shas.length - 1} before it that fit)` : ""}.`, reasons) };
 }
 
 // The commit the tag of the release `name` stands on at the cut, { sha, said? }, or why it is not cut, { failed }: `tag`,

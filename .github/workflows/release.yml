@@ -144,6 +144,7 @@ jobs:
             elif [ "$EVENT" = schedule ]; then
               cut=false
               echo "::warning::the cut held is not tried again today: why is above. The upgrade test on Windows still runs on main's newest commit where minutes are free"
+              echo "The release cut is held, not tried again today: why is in the log of the step that decides the commit." >> "$GITHUB_STEP_SUMMARY"
             else
               exit 1
             fi
