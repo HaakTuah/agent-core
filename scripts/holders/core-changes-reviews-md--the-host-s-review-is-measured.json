@@ -1,0 +1,5 @@
+{
+  "rule": "core-changes/reviews.md: The host's review is measured",
+  "behind": ["#2387"],
+  "number": "correction: rule missing; outcome: robust"
+}
