@@ -127,6 +127,16 @@ let wrote = null;
 r = command("--clear", { file: "Q.md", read: () => "| #7 | b | |\n| #8 | b | |\n| #20 | b | |\n", write: t => { wrote = t; }, closed: () => n => n !== 20, confirm: n => n === 7 });
 ok(r.status === 0 && wrote === "| #8 | b | |\n| #20 | b | |\n", "--clear takes out a line only once each of its issues, read alone, has closed: one the list missed stays", wrote);
 
+// #2501: --check reads each issue the list calls closed alone, as --clear does: a page that left #7 out calls it closed
+// in the list, though it is open, and no line fails for it; the neighbours: #6, closed alone too, fails, and #8, open in the list, is never read
+const asked2 = [], missed = { file: "Q.md", read: () => "| #6 | b | |\n| #7 | b | |\n| #8 | b | |\n", closed: () => n => n === 6 || n === 7, confirm: n => { asked2.push(n); return n === 6; } };
+r = command("--check", missed);
+ok(r.status === 1 && /closed: #6, and /u.test(r.out) && !/#7/u.test(r.out) && asked2.join() === "6,7", "--check fails the line of an issue read alone as closed, and not one the list called closed that is open; it reads only those the list called closed", r.out);
+r = command("--check", { ...missed, closed: () => n => n === 7, confirm: () => false });
+ok(r.status === 0 && /^ok /u.test(r.out), "a page that missed an open issue fails --check on none of its lines", r.out);
+r = command("--check", { ...missed, confirm: () => { throw new Error("no answer"); } });
+ok(r.status === 0 && /no line of a closed issue was looked for/u.test(r.out), "an issue that cannot be read alone leaves the check a note, failing nothing, as the list's own failure does (#459)", r.out);
+
 // the fallback reviewer's third check of #757's fixes: a kept line of closed issues, a numbered item, a wrapped one,
 // what --clear says, a deleted issue, and a bare number joined to an issue
 const keptShut = "| #502, the first half | builder | |\n| #503 | builder | |\n";
