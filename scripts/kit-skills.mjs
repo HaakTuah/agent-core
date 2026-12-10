@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { SKILLS, SKILL_MARK, dropped } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
+import { TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { own } from "./own-mend.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { HERE, THERE, UNITS, whenOf } from "./reading.mjs";
@@ -16,14 +17,19 @@ import { HERE, THERE, UNITS, whenOf } from "./reading.mjs";
 // Each tool's form, by the folder it reads (its documentation, read on 30 November 2026: tools/<its part>.md):
 // Claude Code's skills; the shared skill format, which Codex, Copilot, Antigravity and Kiro's command line read; and
 // Kiro's own skills, which its editor and command line read and which win over a shared one of the same name, so Kiro
-// is offered each module once. Kiro's steering and Antigravity's rules carry only what is read at the start: a module
+// is offered each module once: a tool's own form (`tool`, its module), written only into a project that uses the tool
+// (#2370). Kiro's steering and Antigravity's rules carry only what is read at the start: a module
 // offered there and as a skill would be offered twice. The paths stand in core-owned.mjs (`SKILLS`) too, which takes
 // each as the core's whole file.
 export const FORMS = [
   { folder: ".claude/skills", to: name => `.claude/skills/${name}/SKILL.md` },
   { folder: ".agents/skills", to: name => `.agents/skills/${name}/SKILL.md` },
-  { folder: ".kiro/skills", to: name => `.kiro/skills/${name}/SKILL.md` },
+  { folder: ".kiro/skills", to: name => `.kiro/skills/${name}/SKILL.md`, tool: "kiro.md" },
 ];
+// A part of a tool's own, by its path: one of kit-tool-parts.mjs, or a file under a tool's own form of the skills
+// (`toolSkill`), whose deletion pure-sync.mjs never proves pure, a skill only where the kit still writes it (#2370).
+export const toolSkill = f => FORMS.some(form => form.tool && f.startsWith(`${form.folder}/`));
+export const toolPart = f => TOOL_PARTS.some(part => part.to === f) || toolSkill(f);
 
 // The shared format's name: lowercase letters and digits in runs joined by one hyphen, at most 64 (agentskills.io);
 // a module's is "core-" and its path in the core, the folders joined by hyphens.
@@ -92,8 +98,9 @@ const FROM = "from the project's root";
 export const skillText = ({ file, name, description }) => ["---", `name: ${name}`, `description: ${JSON.stringify(description)}`, "---",
   `# The core's \`${file}\``, "", `Read \`core/${file}\` whole, ${FROM}, and follow it: the rule stands there alone, and this file only says when it is read.`, "", SKILL_MARK, ""].join("\n");
 
-// Every file of each tool's form for these modules, as [path, text].
-export const skillFiles = modules => FORMS.flatMap(f => modules.map(m => [f.to(m.name), skillText(m)]));
+// Every file of each tool's form for these modules, as [path, text]: with `tools` (a project's, kit-files.mjs), a
+// tool's own form only where they name the tool; with none, every form, as a file of the core's is known by.
+export const skillFiles = (modules, tools = null) => FORMS.filter(f => !f.tool || !tools || tools.has(f.tool)).flatMap(f => modules.map(m => [f.to(m.name), skillText(m)]));
 
 // A skill's text as a repository whose copy stands at `copy` holds it: its pointer at the copy (atCopy), its front matter
 // as it stands, the description quoting the module's own words, which name the copy as core/ whatever its path. In the
@@ -128,7 +135,8 @@ export function coreFiles(root, reader = readOwn) {
 }
 
 // What the one process (converge.mjs) takes out of the project `p` (steps.mjs's), [{ to }]: each tool's file of the
-// core's for a module this `kit` ([path, text]) no longer writes (a module gone, or one the manifest now leaves out),
+// core's for a module this `kit` ([path, text]) no longer writes (a module gone, one the manifest now leaves out, or
+// the form of a tool the project does not use: #2370),
 // one of the core's form (SKILLS) that ends with the core's mark or is an earlier kit's text (`older`, its kits), and
 // is neither one this kit writes nor named in "Differences" nor under a link (`linked(root, path)`, init.mjs's). Only
 // where this kit writes such files at all, so that a kit rendered without the core's modules takes none out.

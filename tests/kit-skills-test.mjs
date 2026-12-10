@@ -1,6 +1,6 @@
 // Tests of each tool's file for a module read on need (scripts/kit-skills.mjs; #1116, point 1): one skill a module the
 // core reads on need, never one read at a role's start, one of the core's own rules or one the manifest leaves out (a
-// topic of the floor never is), in Claude Code's, the shared and Kiro's folders, each named as the shared format asks,
+// topic of the floor never is), in Claude Code's, the shared and, where the project uses Kiro, Kiro's folders (#2370), each named as the shared format asks,
 // its description the first sentence of the module's opening within the format's 1,024 characters and its body a
 // pointer to the module in the copy; the core's whole files by their path; and, in a project the starter kit writes
 // from a scratch copy of the core, the skills written, the one process's plan with nothing more to write, and a skill
@@ -54,6 +54,11 @@ ok(trimmed === "Read when a queue is planned, a task that adds lines; and by a b
 // ---- the files ----
 const one = modules.find(m => m.file === "tasks/reviews.md"), written = skillFiles([one]);
 ok(written.length === FORMS.length && FORMS.every(f => written.some(([to]) => to === `${f.folder}/core-tasks-reviews/SKILL.md`)), "a module's skill stands in each tool's folder: Claude Code's, the shared and Kiro's", written.map(([to]) => to).join(", "));
+{
+  const none = skillFiles([one], new Set()).map(([to]) => to), kiro = skillFiles([one], new Set(["kiro.md"])).map(([to]) => to);
+  ok(JSON.stringify(none) === JSON.stringify(FORMS.filter(f => !f.tool).map(f => f.to(one.name))) && none.length === 2 && JSON.stringify(kiro) === JSON.stringify(written.map(([to]) => to)),
+    "  for a project's tools, Kiro's only where they name Kiro, Claude Code's and the shared whatever they name (#2370)", `${none.join(", ")} / ${kiro.join(", ")}`);
+}
 ok(written.every(([to, text]) => SKILLS.test(to) && whole(to) && text.startsWith("---\nname: core-tasks-reviews\ndescription: \"Read ") && text.endsWith(`${SKILL_MARK}\n`) && text.includes("`core/tasks/reviews.md`")),
   "  each the core's whole file, its name the folder's, its body pointing to the module in the copy, its last line the core's mark", written[0][1]);
 ok(![".claude/skills/mine/SKILL.md", ".github/skills/core-tasks-reviews/SKILL.md", ".claude/skills/core-tasks-reviews/other.md"].some(f => SKILLS.test(f) || whole(f)), "  a project's own skill, a folder no form writes and another file of a skill's folder are not the core's");
@@ -76,13 +81,23 @@ try { rendered(badCore, ""); } catch (e) { threw = e.message; }
 ok(/Two_Words\.md.*Mend: /u.test(threw), "  and a module whose name the shared format cannot carry fails there with its mend, never read as none", threw);
 
 // ---- in a project ----
-const { git, project } = scratch("kit-skills-test-");
+const { git, project, fresh, run, script } = scratch("kit-skills-test-");
 // (the one process's plan, as its --write takes it: what it writes and what it takes out)
 const converge = dir => { const q = held(dir), { kit, before } = kits(q, null), r = plan(q, kit, before); return { write: r.write.map(w => w.to), remove: r.remove.map(w => w.to) }; };
 const commit = (dir, m) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", m); };
-const p = project("a-project", "--owner", "the-owner");
+// (a project that uses Kiro, by a file of its own in Kiro's folder: the kit writes a tool's own form only there, #2370)
+const using = fresh("a-project");
+fs.mkdirSync(path.join(using, ".kiro/steering"), { recursive: true });
+fs.writeFileSync(path.join(using, ".kiro/steering/mine.md"), "# Mine\n\nThe project's own steering.\n");
+const p = { dir: using, ...run(using, script, "--owner", "the-owner", "--no-verdict") };
 const at = f => path.join(p.dir, f), has = f => fs.existsSync(at(f));
-ok(p.status === 0 && FORMS.every(f => has(`${f.folder}/core-tasks-reviews/SKILL.md`) && has(`${f.folder}/core-floor-topics-dependencies/SKILL.md`)), "the starter kit writes each tool's skills", p.out.slice(-800));
+{
+  const plain = project("a-plain-project", "--owner", "the-owner"), held = f => fs.existsSync(path.join(plain.dir, f));
+  ok(plain.status === 0 && FORMS.every(f => held(`${f.folder}/core-tasks-reviews/SKILL.md`) === !f.tool) && !held(".kiro"),
+    "the starter kit writes a project that uses no Kiro the skills of Claude's folder and the shared one, and nothing of Kiro's (#2370)", plain.out.slice(-800));
+}
+ok(p.status === 0 && FORMS.every(f => has(`${f.folder}/core-tasks-reviews/SKILL.md`) && has(`${f.folder}/core-floor-topics-dependencies/SKILL.md`)), "the starter kit writes each tool's skills, Kiro's where the project uses Kiro", p.out.slice(-800));
+ok(has(".kiro/steering/core.md") && has(".kiro/hooks/work-saved.json") && !has(".agents/rules/core.md"), "  with Kiro's steering and hook, and nothing of Antigravity's own, which it does not use");
 ok(!FORMS.some(f => has(`${f.folder}/core-tasks-game-design/SKILL.md`) || has(`${f.folder}/core-roles-shared-how-to-work/SKILL.md`)), "  none for a module the project leaves out or reads at its start");
 const there = rendered(p.dir, "core/", leftOut(fs.readFileSync(at("core-manifest.md"), "utf8")));
 ok(there.size > 0 && [...there].every(([to, text]) => fs.readFileSync(at(to), "utf8") === text) && there.get(".claude/skills/core-tasks-reviews/SKILL.md").includes("Read `core/tasks/reviews.md` whole"),

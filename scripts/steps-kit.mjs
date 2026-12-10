@@ -74,7 +74,7 @@ export function kitIn(tmp) {
     marks.read = Object.fromEntries(Object.entries(marks.read).map(([f, mark]) => [readAt(f), mark]));
     fs.writeFileSync(path.join(dir, "checks/sizes.json"), `${JSON.stringify(marks, null, 2)}\n`);
     gitExec(["add", "-A"], { cwd: dir });
-    // (the copies check's first baseline as the starter kit writes it, its two entry files' shared sentence listed)
+    // (the copies check's first baseline as the starter kit writes it, the sentence its two entry files for one tool each share listed where `o.tools` has both written: #2370)
     execFileSync(process.execPath, [`${at}scripts/copies.mjs`, "checks/copies.json", "--first"], { cwd: dir, stdio: "ignore" });
     fs.writeFileSync(path.join(dir, "checks/shape-baseline.json"), `${JSON.stringify({ reads: Object.keys(READERS), listed: {} }, null, 2)}\n`);
     // (the first list of what holds the project's own rules, as the starter kit writes it: #662)

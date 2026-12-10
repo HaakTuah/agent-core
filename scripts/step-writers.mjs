@@ -14,6 +14,7 @@ import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { parseConfig, where as shapeAt } from "./shape.mjs";
 import { copiesConfig, marksConfig } from "./check-configs.mjs";
+import { NOTED } from "./copies-kit.mjs";
 import { atCopy } from "./core-path.mjs";
 import { runCopy } from "./copy-runs.mjs";
 import { MOVED_GLOB, MOVED_GLOBS, moved, namers, partCut, readsOldAlone, sure } from "./step-checks-moved.mjs";
@@ -171,20 +172,24 @@ export function writeShape(p, busy) {
 }
 
 // 16 November 2026: each copy an agent tool's files held before the copies check read them, listed in its baseline by
-// the check's own --tools, where the check notes one; the broken pointers there are the step's to name.
-export function writeToolCopies(p, busy) {
+// the check's own --tools, where the check notes one; the broken pointers there are the step's to name. 10 December
+// 2026 (#2370): each window that went with an entry file of the kit's for one tool alone, dropped from the baseline by
+// the check's own --write, where the check notes one (copies-kit.mjs).
+const copiesWriter = (noted, flag, wrote) => (p, busy) => {
   const config = copiesConfig(p);
   if (!p.safe(config)) throw new Unwritten(`the copies check's config \`${shown(config)}\` is no regular file of the project's own of at most ${READ_MOST} bytes`);
   let baseline;
   try { baseline = JSON.parse(p.read(config))?.baseline; } catch { /* (said below) */ }
   if (typeof baseline !== "string") throw new Unwritten(`the copies check's config \`${shown(config)}\` names no baseline`);
   const seen = run(p, "copies.mjs", [config], { COPIES_BASE: "" });
-  if (!/^note an old copy in an agent tool's file, not yet in the baseline: /mu.test(seen.out)) return [];
+  if (!noted.test(seen.out)) return [];
   writable(p, baseline, busy);
-  const r = run(p, "copies.mjs", [config, "--tools"], { COPIES_BASE: "" });
-  if (r.status !== 0) throw new Unwritten(`the copies check listed nothing: ${refusal(r)}`);
+  const r = run(p, "copies.mjs", [config, flag], { COPIES_BASE: "" });
+  if (r.status !== 0) throw new Unwritten(`the copies check ${wrote}: ${refusal(r)}`);
   return [baseline];
-}
+};
+export const writeToolCopies = copiesWriter(/^note an old copy in an agent tool's file, not yet in the baseline: /mu, "--tools", "listed nothing");
+export const writePartsWindows = copiesWriter(NOTED, "--write", "lowered nothing");
 
 // 19 November 2026: the list of what holds the project's own rules, by holders.mjs's own --own --write.
 export function writeHolders(p, busy) {

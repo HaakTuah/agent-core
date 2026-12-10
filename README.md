@@ -184,7 +184,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
 3. **Pointer lines:** its `AGENTS.md` names the manifest and every file a builder reads at the start of every task, each
    on a line of its own, and the reading script for any other role and for the modules a task calls for
    (`core/scripts/reading.mjs`; Claude Code imports the lines through `CLAUDE.md`, Kiro and Antigravity through the entry files the starter
-   kit writes, each held to that list by `core/scripts/entry-files.mjs`; any other tool reads them because `AGENTS.md`
+   kit writes where the project uses them (#2370), each held to that list by `core/scripts/entry-files.mjs`; any other tool reads them because `AGENTS.md`
    says to: `core/tasks/tools.md`),
    and keeps a "Review guidelines" section pointing to `core/roles/shared/review-guidelines.md` and its own.
 4. **Its own security files:** its `SECURITY.md` says the floor holds whole and adds, under the same numbers, what only
