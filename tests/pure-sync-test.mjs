@@ -414,7 +414,7 @@ parts("  and its sync that takes out each form of the skill of a module it leave
 // (the same with the list written bare, which the core's process has read otherwise at one pin than at another: no form
 // of that skill's deletion is proved)
 const leavesBare = () => write(p, "core-manifest.md", read(p, "core-manifest.md").replace("Modules: `tasks/bugs.md`.", "Modules: bugs."));
-const BARE = f => `(?=[\\s\\S]*NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, a skill, where the manifest's "Modules:" line is a bare list)`;
+const BARE = f => `(?=[\\s\\S]*NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: a skill, where the manifest's "Modules:" line is a bare list)`;
 parts("  nor, that list written bare, the sync that takes out each form of that skill", () => { mine(); leaves(); leavesBare(); }, () => {}, false, new RegExp(SKILL_FORMS.map(BARE).join(""), "su"), () => { const taken = leftWithout(); leavesBare(); return taken; });
 // (that file tracked though the project's .gitignore matches it, which the sync keeps as main holds it: git lists it in
 // the project's checkout, so the process reads Kiro as used, and the proof reads the project so too)
