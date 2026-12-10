@@ -1,8 +1,8 @@
 {
-  "$comment": "The form of the list of what holds each rule, as scripts/holders.mjs merges the entries of scripts/holders/ (a file for each rule: \"rule\", and its \"holder\", \"behind\", \"number\" and \"moment\") into { holders, behind, numbers, moments }, each keyed by the rule; its header says what each part means. The keys' form, \"#N\" or \"#N.P\" beside the numbers up to the last numbered item, is archive.mjs's KEY and LAST_NUMBERED, which the holders check's own test holds this schema to. What a schema cannot say stays with the script: that a key names a rule as it stands, that a check named is there, a holder's form (its parts are read there), an item that is not in the archive, a number's form, which outcomes.mjs builds from its lists, a moment's form and whether a check's firing has a check to fire (the script's MOMENTS), and each entry's file and its name. Each rule's mend is what a failure of it says (scripts/schemas.mjs).",
+  "$comment": "The form of the list of what holds each rule, as scripts/holders.mjs merges the entries of scripts/holders/ (a file for each rule: \"rule\", and its \"holder\", \"behind\", \"number\", \"moment\" and \"noCheck\") into { holders, behind, numbers, moments, noChecks }, each keyed by the rule; its header says what each part means. The keys' form, \"#N\" or \"#N.P\" beside the numbers up to the last numbered item, is archive.mjs's KEY and LAST_NUMBERED, which the holders check's own test holds this schema to. What a schema cannot say stays with the script: that a key names a rule as it stands, that a check named is there, a holder's form (its parts are read there), an item that is not in the archive, a number's form, which outcomes.mjs builds from its lists, a moment's form and whether a check's firing has a check to fire (the script's MOMENTS), and each entry's file and its name. Each rule's mend is what a failure of it says (scripts/schemas.mjs).",
   "title": "scripts/holders/",
   "type": "object",
-  "mend": "write each rule's entry as a file of scripts/holders/: {\"rule\": its file and lead, \"holder\": ..., \"behind\": [...], \"number\": \"...\", \"moment\": \"...\"}, each but \"rule\" only where the rule has one",
+  "mend": "write each rule's entry as a file of scripts/holders/: {\"rule\": its file and lead, \"holder\": ..., \"behind\": [...], \"number\": \"...\", \"moment\": \"...\", \"noCheck\": \"...\"}, each but \"rule\" only where the rule has one",
   "properties": {
     "holders": {
       "type": "object",
@@ -50,6 +50,15 @@
         "type": "string",
         "minLength": 1,
         "mend": "write \"start\", \"task\", \"fires before the push\" or \"fires before the post\", the latest moment early enough for the rule to reach a session"
+      }
+    },
+    "noChecks": {
+      "type": "object",
+      "mend": "write each rule's \"noCheck\" in its entry, whose \"rule\" is its file and lead, as why no check can read its breach",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "mend": "write why no check can read the rule's breach, which keeps it a written rule"
       }
     }
   }

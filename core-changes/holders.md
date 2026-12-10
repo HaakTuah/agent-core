@@ -12,8 +12,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   none holds it yet, it is listed. Whoever writes or changes a rule names its holder in that PR: in
   `scripts/holders/`, a file by the rule's file and bold lead, or in a staged case's own file; and under the PR's heading
   "What holds it" (`.github/workflows/own-description.yml` fails one without it), for each rule it adds or widens, what
-  went wrong or would without it (an incident, a review's finding, the owner's reason), its holder, or that it has
-  none yet, and its number (#303): a line "Number:" with the count the rule is meant to lower (`findings`, the review
+  went wrong or would without it (an incident, a review's finding, the owner's reason), what holds it (the next rule),
+  and its number (#303): a line "Number:" with the count the rule is meant to lower (`findings`, the review
   findings that name it; `check fires`; or `correction: <kind>`, #302) and the one of the five outcomes it stands for
   (`; outcome: asked`, `fast`, `readable`, `usable` or `robust`), then `; rare harm` where it guards against rare and
   severe harm, as `scripts/holders/` keeps it under "number";
@@ -21,7 +21,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   rule with no holder in the core's monthly state report, until it gains one or goes on the owner's word, and a
   review's finding seen twice moves its rule up (`tasks/reviews.md`, point 8). A line that only points elsewhere or
   says what is protected, binding no one, is marked "describes" there and is not listed. It does not mean that a rule
-  with no holder fails anything or goes by itself, that a review is a holder, or that a count of a rule's citations is
+  with no holder fails anything, but by the next rule, or goes by itself, that a review is a holder, or that a count
+  of a rule's citations is
   its number: a citation says a rule is applied, never that it helps. Reason: the audit of 13 November found 43 of 122
   rules held by nothing but a session reading them, and nothing listed them. Held by
   `scripts/holders.mjs`, in `.github/workflows/tests.yml`, which fails where an entry names a rule that no longer
@@ -29,6 +30,12 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   (#1138), and by the heading's check, which asks the line "Number:" where the heading holds more than "None" and lines
   "Reads from:" and, here, one of its own for each entry whose number the pull request adds or changes, each line a
   number an entry holds.
+- **A rule added or changed names what holds it** (#2471). By default a pull request that adds a rule of the floor, the
+  modules, `AGENTS.md` or `core-changes/`, or changes one, names one of three: a check or staged case built with it or
+  standing, in its `scripts/holders/` entry; the issue filed for one, as "by" in its `check` or `case` proposal in
+  `reports/unheld/`; or why no check can read its breach, as its entry's "noCheck" (#1118). Nothing changes it. It
+  does not mean a rule waits for its check or is bent to fit one. Reason: 200 of 490 rules had no holder on 10 December
+  2026, none asked of a new rule. Held by `scripts/holders.mjs --base`; the reason's truth, by the design check.
 - **A new check says where its full set comes from** (#593). By default a check reads what its writer thought of.
   Nothing changes it. The trigger is a pull request that writes a check of the core or widens what one reads: its
   builder writes under "What holds it" a line `Reads from:` with one of three, then what or why: `a source`, what a
@@ -169,7 +176,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   read again before more go; the list gives each rule its step: a rule read at a role's start is at step 1, to move to a
   module read on need, and one read on need at step 2, to go where nothing changed after its move, kept in the archive
   with its reason and its last number, and free to return. It does not mean that a session removes or moves a rule by
-  its own choice, that a listed rule goes, or that a new rule waits for a holder. Reason: the core tested that a rule
+  its own choice, that a listed rule goes, or that a new rule waits for its check. Reason: the core tested that a rule
   holds and never whether it is still needed, and an unneeded one costs every session that reads it; on 17 November
   2026, 189 of its 310 rules were held by being read alone. Held by `scripts/pruning.mjs`, which makes the list, its
   test reading that the rules with no holder lead it, and by the state report, which says when a pruning is due.

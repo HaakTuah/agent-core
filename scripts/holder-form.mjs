@@ -64,6 +64,11 @@ export const SETTINGS = new Set([
   "a game's own tests, which replay its seeds",
   "a game's own test, where it has one, which compares what the computer players are shown with what the game shows a person",
 ]);
+// Whether a rule's holders (`h`, [{ kind, by, part }]) name a check or staged case that holds it, as a rule a pull
+// request adds or changes is asked (pr-form.mjs's "Reading only:"; holders-named.mjs): a check named by a path of CHECKS
+// or a setting of SETTINGS, save a hook, which a session of another tool never runs; or a staged case; or "describes"
+// alone, which binds no one.
+export const checkHeld = h => h.some(x => (x.kind === "check" && !hook(x) && (CHECKS.test(x.by) || SETTINGS.has(x.by))) || x.kind === "case") || (h.length > 0 && h.every(x => x.kind === "describes"));
 
 // One holder as an entry names it for the rule `key`: { kind, by, part }, the line of what is wrong, with its mend,
 // or null for one that is no string or an empty one, which the schema says (a project's list, which no schema reads,
