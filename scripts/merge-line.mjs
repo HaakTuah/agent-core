@@ -111,7 +111,8 @@ function withoutCuts(repo, list, gh) {
 // where it could not be read), queue ("on", "offered", "none" or null), billed (true or false), users ("merges" or
 // "releases", the row *users get*), branch, said }, `said` how each was read.
 export function facts({ repo, manifest = null, gh = ghApi }) {
-  const r = json(gh(`repos/${repo}`)), branch = r.default_branch;
+  const r = json(gh(`repos/${repo}`)), branch = r?.default_branch;
+  if (typeof branch !== "string" || !/^[^\u0000-\u001f\u007f]{1,255}$/u.test(branch)) refuse(`the default branch of ${repo} was not read as a name`, "run it where gh answers for the repository, or say in the report that it was not read");
   const up = upToDateOf(repo, branch, gh), q = queueOf(r, up.queued, gh);
   const queueOver = override(manifest, "merge queue", ["on", "offered", "none"]);
   const billedOver = override(manifest, "billed minutes", ["yes", "no"]);
@@ -146,19 +147,20 @@ export function follows(f) {
 
 // Whether a queued run is of the pull requests in `keep`: by the pull requests GitHub names on it, so that a run of
 // theirs started after their heads (`heads`) were read is still theirs, or by those heads.
-const theirs = (run, keep, heads) => (run.pull_requests ?? []).some(p => keep.includes(p?.number)) || heads.some(h => h.head?.sha === run.head_sha);
+const pullsOf = run => Array.isArray(run?.pull_requests) ? run.pull_requests : [];
+const theirs = (run, keep, heads) => pullsOf(run).some(p => keep.includes(p?.number)) || heads.some(h => h?.head?.sha === run.head_sha);
 
 // Whether a queued run may be cancelled: a run of a pull request into `branch`, the default branch, and none of the
 // front's or the next's, nor of the default branch itself. (A fork's run names no pull request, so none is cancelled.)
 const farFromTurn = (run, branch, keep, heads) => ["pull_request", "pull_request_target"].includes(run.event) && run.head_branch !== branch
-  && Number.isSafeInteger(run.id) && (run.pull_requests ?? []).some(p => p?.base?.ref === branch) && !theirs(run, keep, heads);
+  && Number.isSafeInteger(run.id) && pullsOf(run).some(p => p?.base?.ref === branch) && !theirs(run, keep, heads);
 
 // The runs queued now, page by page.
 function queuedRuns(repo, gh) {
   const queued = [];
   for (let page = 1; page <= 10; page++) {
-    const got = json(gh(`repos/${repo}/actions/runs?status=queued&per_page=100&page=${page}`))?.workflow_runs ?? [];
-    queued.push(...got);
+    const answered = json(gh(`repos/${repo}/actions/runs?status=queued&per_page=100&page=${page}`))?.workflow_runs, got = Array.isArray(answered) ? answered : [];
+    queued.push(...got.filter(run => run && typeof run === "object"));
     if (got.length < 100) break;
   }
   return queued;
