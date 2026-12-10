@@ -119,12 +119,32 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
 
 // ---- whether a trial runs, while a pull request that changes a workflow waits (#2445) ----
 {
-  const none = () => ({ counted: new Set(), unread: [], other: [] });
-  const runsOf = (r, closed = none) => trialRuns({ now: "2026-11-12T00:00:00Z" }, () => r, closed, () => { throw new Error("no gh"); });
-  ok(runsOf({ release, lines, trialed: "b".repeat(40), tip: "c".repeat(40), since: "2026-11-11T00:00:00Z" }).runs === true, "a trial that has run, its release not cut, runs till the cut");
-  ok(runsOf({ release, lines, trialed: null }, () => ({ counted: new Set(lines), unread: [], other: [] })).runs === true && runsOf({ release, lines, trialed: null, renew: { tried: "b".repeat(40), files: ["x"] } }).runs === true, "one due, a renewed one too, runs from then");
-  ok(runsOf({ release, lines, trialed: null }).runs === false, "with none due, none runs");
-  ok(runsOf({ release, lines, trialed: null }, () => ({ counted: new Set(lines.slice(0, 9)), unread: [{ number: 10, why: "who closed it could not be read" }], other: [] })).runs === null, "where the closes it could not read would make one due, it is not known");
+  const R = "example-owner/example-core", mark = "d".repeat(40);
+  const noGh = () => { throw new Error("no gh"); };
+  const runsOf = (r, ask = noGh) => trialRuns({ repo: R }, () => r, ask);
+  ok(runsOf({ release, lines, trialed: "b".repeat(40), tip: "c".repeat(40), since: "2026-11-11T00:00:00Z" }).runs === true && runsOf({ release, lines, trialed: null, renew: { tried: "b".repeat(40), files: ["x"] } }).runs === true,
+    "a trial whose record names a commit past the release, a renewed one's too, runs till the cut, with nothing asked of GitHub");
+  // The branch release-trial, which a trial pushes at its start, read from a stand-in for GitHub.
+  const routes = [];
+  const host = ({ refs = [{ ref: "refs/heads/release-trial", object: { sha: mark } }], past = "ahead", ofMain = "ahead" } = {}) => route => {
+    routes.push(route);
+    if (route === `repos/${R}/git/matching-refs/heads/release-trial`) return JSON.stringify(refs);
+    if (route === `repos/${R}/compare/${release.sha}...${mark}?per_page=1`) return JSON.stringify({ status: past });
+    if (route === `repos/${R}/compare/${mark}...main?per_page=1`) return JSON.stringify({ status: ofMain });
+    throw new Error(`no route ${route}`);
+  };
+  const quiet = { release, lines, trialed: null, renew: null };
+  const marked = runsOf(quiet, host());
+  ok(marked.runs === true && /the branch release-trial marks ddddddd, past release-2/.test(marked.said), "a trial marked by its branch at its start runs from then, before its record merges", marked.said);
+  ok(routes.every(r => /^repos\/example-owner\/example-core\/(git\/matching-refs\/heads\/release-trial|compare\/[0-9a-f]{40}\.\.\.(?:[0-9a-f]{40}|main)\?per_page=1)$/.test(r)), "only the repository's name and whole SHAs reach the routes", routes.join(" "));
+  ok(runsOf(quiet, host({ refs: [] })).runs === false && runsOf(quiet, host({ refs: [{ ref: "refs/heads/release-trial-old", object: { sha: mark } }] })).runs === false,
+    "with no record past the release and no branch, a branch of a longer name aside, none runs");
+  ok(runsOf(quiet, host({ refs: [{ ref: "refs/heads/release-trial", object: { sha: release.sha } }] })).runs === false && runsOf(quiet, host({ past: "behind" })).runs === false,
+    "a branch on the release's commit, or behind it, marks a trial already cut");
+  ok(runsOf(quiet, host({ ofMain: "diverged" })).runs === false && runsOf(quiet, host({ ofMain: "identical" })).runs === true, "a branch on a commit not of main marks no trial; one on main's newest does");
+  const badMark = runsOf(quiet, host({ refs: [{ ref: "refs/heads/release-trial", object: { sha: "not a sha" } }] }));
+  const unreadMark = runsOf(quiet);
+  ok(badMark.runs === null && unreadMark.runs === null && /could not be read .*sign gh in/.test(unreadMark.said), "a branch out of its form, or one GitHub does not answer for, is not known, with its mend", `${badMark.said} | ${unreadMark.said}`);
   const unread = runsOf(null);
   ok(unread.runs === null && /could not be read .*git fetch --tags/.test(unread.said), "where git cannot read the releases, it is not known, with its mend", unread.said);
 }

@@ -10,8 +10,8 @@
 // newest's, and something that ships changed since: then a renewed trial on main's newest commit is due whatever the
 // count (release-way.mjs, #2413), and so is one where the commit tried has a fault of its own that main's newest is
 // clear of, so its cut can never stand (faultOf; #2376, point 2); one whose record holds the cut is to be run again.
-// From a trial due to its cut, a trial runs, and a pull request that changes a workflow waits (trialRuns, which the merge
-// line prints: merge-line.mjs; #2445). The scheduled look keeps the issue TITLE while one is due (look.mjs, `dueIssue`), a task
+// From the commit a trial tries to its cut, a trial runs, and a pull request that changes a workflow waits (trialRuns,
+// which the merge line prints: merge-line.mjs; #2445). The scheduled look keeps the issue TITLE while one is due (look.mjs, `dueIssue`), a task
 // the orchestrator gives a lane like any other. In the core alone: a project cuts no release. QUEUE.md's text and
 // GitHub's answers are untrusted (SECURITY.md, rule 5): each is checked against its form, a version of the file past
 // LARGEST bytes is refused unread, and only the repository's name, a date, an issue's number, a commit's whole SHA and a
@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
-import { TRIAL, trialAt } from "./release-trial.mjs";
+import { TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
 import { OWN, RELEASE, held } from "./releases.mjs";
 import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
@@ -316,20 +316,36 @@ export function dueIssue({ manifest, at, repo }, read = () => readGit(gitIn(ROOT
   };
 }
 
-// #2445: whether a release's trial runs, from the moment one is due, a renewed one too, to its release's cut, while a
-// pull request that changes a file of .github/workflows waits in the merge line (merge-line.mjs prints it): { runs
-// (true, false, or null where it could not be read, which holds such a pull request as one that runs does), said }. Read
-// at `head`, main's newest commit as the host gives it, in the core's clone, which must hold it and the tags; `read`,
-// `closed` and `ask` stand in for git and gh.
-export function trialRuns({ head = "HEAD", repo = CORE, now = new Date().toISOString() } = {}, read = () => readGit(gitIn(ROOT), head), closed = (since, lines) => closesSince(repo, since, lines), ask = ghApi) {
+// #2445: whether a release's trial runs, from the commit it tries to its release's cut, while a pull request that
+// changes a file of .github/workflows waits in the merge line (merge-line.mjs prints it): where the trial's record on
+// `head` names a commit past the newest release, a renewed trial's too, or the branch TRIAL_BRANCH, which the trial
+// pushes at its start (trial-brief.mjs), marks a commit of main past it. { runs (true, false, or null where it could not
+// be read, which holds such a pull request as one that runs does), said }. Read at `head`, main's newest commit as the
+// host gives it, in the core's clone, which must hold it and the tags; `read` and `ask` stand in for git and gh.
+export function trialRuns({ head = "HEAD", repo = CORE } = {}, read = () => readGit(gitIn(ROOT), head), ask = ghApi) {
   try {
-    const r = withFault(released(read()), repo, ask);
-    if (r.trialed && !r.fault) return { runs: true, said: `the trial's record names ${r.trialed.slice(0, 7)}, past ${r.release.name}, whose release is not cut yet` };
-    const c = closed(r.release.at, r.lines);
-    const d = dueness(r, c.counted, now, c);
-    if (!d.due && c.unread.length && dueness(r, new Set([...c.counted, ...c.unread.map(u => u.number)]), now).due) return { runs: null, said: `whether a trial is due could not be read: ${d.said}` };
-    return { runs: d.due, said: d.said };
-  } catch (e) { return { runs: null, said: `whether a release's trial runs could not be read (${String(e.message).slice(0, 200)}); fetch main and the tags (git fetch --tags origin main) and run it again` }; }
+    const r = released(read());
+    const recorded = r.trialed ?? r.renew?.tried;
+    if (recorded) return { runs: true, said: `the trial's record names ${recorded.slice(0, 7)}, past ${r.release.name}, whose release is not cut yet` };
+    const marked = markOf(repo, r.release.sha, ask);
+    if (marked) return { runs: true, said: `the branch ${TRIAL_BRANCH} marks ${marked.slice(0, 7)}, past ${r.release.name}, as the commit a trial tries, whose release is not cut yet` };
+    return { runs: false, said: `no trial runs: neither the trial's record nor the branch ${TRIAL_BRANCH} names a commit of main past ${r.release.name}` };
+  } catch (e) { return { runs: null, said: `whether a release's trial runs could not be read (${oneLine(String(e.message)).slice(0, 200)}); fetch main and the tags (git fetch --tags origin main), and sign gh in, and run it again` }; }
+}
+
+// The commit the branch TRIAL_BRANCH marks, where it is of main and past the newest release at `sha`, else null; it
+// throws where the branch or a comparison could not be read. Only a repository's name and whole SHAs reach gh's route.
+function markOf(repo, sha, ask) {
+  if (!aRepository(repo) || !aCommit(sha)) throw new Error("the repository or the release's commit is out of its form");
+  const refs = parseBounded(ask(`repos/${repo}/git/matching-refs/heads/${TRIAL_BRANCH}`));
+  if (!Array.isArray(refs)) throw new Error(`the refs of ${TRIAL_BRANCH} are no list`);
+  const mark = refs.find(f => f?.ref === `refs/heads/${TRIAL_BRANCH}`)?.object?.sha;
+  if (mark === undefined) return null;
+  if (!aCommit(mark)) throw new Error(`the branch ${TRIAL_BRANCH} names no commit in its form`);
+  if (mark === sha) return null;
+  const status = route => parseBounded(ask(route))?.status;
+  if (status(`repos/${repo}/compare/${sha}...${mark}?per_page=1`) !== "ahead") return null;
+  return ["ahead", "identical"].includes(status(`repos/${repo}/compare/${mark}...main?per_page=1`)) ? mark : null;
 }
 
 function main(argv) {

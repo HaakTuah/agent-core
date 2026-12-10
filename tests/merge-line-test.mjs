@@ -105,16 +105,16 @@ const jobsUnread = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rul
 const inProject = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } }) });
 ok(inCore.newest.state === "passed" && testFailed.newest.state === "failed" && jobsUnread.newest.state === "failed" && inProject.newest.state === "failed" && /release: failure/.test(inProject.said.at(-1)),
   "a cut refused on the core's main is no failed check there, where its Windows test failed is, as a run whose jobs cannot be read, and a project's own release run", `${inCore.said.at(-1)} | ${testFailed.said.at(-1)} | ${jobsUnread.said.at(-1)} | ${inProject.said.at(-1)}`);
-// While a release's trial is due or runs, or that cannot be read, a pull request that changes a workflow waits in the
-// core's line, read at main's newest commit as the host gives it; in a project nothing is read of it (#2445).
+// While a release's trial runs, or that cannot be read, a pull request that changes a workflow waits in the core's
+// line, read at main's newest commit as the host gives it; in a project nothing is read of it (#2445).
 const heads = [];
-const trialOf = runs => head => { heads.push(head); return { runs, said: runs === null ? "no tags here" : "Due (10 or more lines merged)" }; };
+const trialOf = runs => head => { heads.push(head); return { runs, said: runs === null ? "no tags here" : "the branch release-trial marks ddddddd" }; };
 const running = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } })), trial: trialOf(true) });
 const notRead = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } })), trial: trialOf(null) });
 const projectTrial = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } }), trial: trialOf(true) });
 const holds = /no pull request that changes a file of \.github\/workflows merges, save a fix of a workflow the trial itself needs[\s\S]*Turn auto-merge off on every other such open pull request[\s\S]*"Workflows hold still while a release's trial runs"/;
-ok(holds.test(follows(running)) && /trial is due or runs, its release not cut yet \(Due \(10 or more lines merged\)\)/.test(follows(running)) && heads.join() === "c".repeat(40) + "," + "c".repeat(40),
-  "in the core, while a trial is due or runs, a pull request that changes a workflow waits, read at main's newest commit", follows(running));
+ok(holds.test(follows(running)) && /trial runs, its release not cut yet \(the branch release-trial marks ddddddd\)/.test(follows(running)) && heads.join() === "c".repeat(40) + "," + "c".repeat(40),
+  "in the core, while a trial runs, a pull request that changes a workflow waits, read at main's newest commit", follows(running));
 ok(holds.test(follows(notRead)) && /could not be read \(no tags here\), so it is taken as running/.test(follows(notRead)), "one that cannot be read holds them as one that runs does", follows(notRead));
 ok(!/workflows/.test(follows(inCore)) && !/workflows/.test(follows(projectTrial)) && projectTrial.trial === null && heads.length === 2, "with no trial, and in a project, nothing waits for it and nothing is read", `${follows(inCore)} | ${follows(projectTrial)}`);
 // The core's own row, read from its AGENTS.md where no manifest stands.
