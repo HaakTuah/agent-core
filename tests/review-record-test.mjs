@@ -9,6 +9,7 @@
 import { fileURLToPath } from "node:url";
 import { blockingOf as trialBlocking, builderOf, changedOf, effortOf, groupOf, kindOf, print as trialPrint, verdict } from "../scripts/builder-trial.mjs";
 import { FIVE as trialFive, blockingOf, broughtBy, bugs, codexFind, findingsOf, foundTwice, jobsIn, jobsNamed, otherOf, perPull, postedKind, print, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, stanceOf, standing, tally } from "../scripts/review-record.mjs";
+import { SHOWN_SINCE, showsRead } from "../scripts/review-comments.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -94,6 +95,30 @@ ok(r.postedCode.points === 3, "the owner's login is matched without regard to ca
 r = perPull([posted("Security review: a\nBlocking findings: 1.\nOther findings: 2."), posted("Security review: b\nNo blocking finding.\nNo other finding."), posted("Code review: c\nNo blocking finding.\nOther findings: 4.")], [], OWNER);
 ok(same(r.postedSecurity, { got: true, blocked: "yes", points: 1, other: 2, otherUnread: false }) && same(r.postedCode, { got: true, blocked: "no", points: 0, other: 4, otherUnread: false }),
   "a review in the form gives its blocking and its other points, each round added", JSON.stringify(r));
+
+// a review that names no file of the change (#2386): not read, never none
+const FILES = ["scripts/a.mjs", "docs/b c.md", "old/name.mjs", "new/name.mjs"], NONE = "Security review: a\nNo blocking finding.\nNo other finding.";
+const on = (body, at = SHOWN_SINCE, key = "at") => ({ ...posted(body), [key]: at });
+ok(showsRead(`${NONE}\nRead: \`scripts/a.mjs\`.`, FILES) && showsRead("Code review: a\n1. `scripts/a.mjs:12-20` drops a case.", FILES) && showsRead("Code review: a\nRead `new/name.mjs`.", FILES)
+  && !showsRead(NONE, FILES) && !showsRead("", FILES) && !showsRead(`${NONE}\nRead: scripts/a.mjs.`, FILES) && !showsRead(`${NONE}\nRead: \`scripts/other.mjs\`, \`scripts/\`, \`a.mjs\`, \`git diff\`.`, FILES)
+  && !showsRead(`${NONE}\n> Read: \`scripts/a.mjs\`.`, FILES) && !showsRead(`${NONE}\n\`\`\`\n\`scripts/a.mjs\`\n\`\`\``, FILES) && !showsRead(`${NONE}\n<!-- \`scripts/a.mjs\` -->`, FILES) && !showsRead(`${NONE}\nRead: \`scripts/a.mjs\`.`, []),
+  "a review shows it read the change by a file the pull request changes, in a code span, a line or a range after it aside; a path outside a span, of no changed file, of a folder, in a quote, a fence or a hidden comment, an empty review, and a pull request with no file show none");
+r = perPull([on(NONE)], [], OWNER, FILES);
+ok(same(r.postedSecurity, { got: true, blocked: "unread", points: 0, other: 0, otherUnread: true }), "a review posted from the day that names no file of the change is not read for either count, never none", JSON.stringify(r.postedSecurity));
+r = perPull([on("Code review: a\nBlocking findings: 2.\nOther findings: 3.")], [], OWNER, FILES);
+ok(same(r.postedCode, { got: true, blocked: "unread", points: 0, other: 0, otherUnread: true }), "nor are the findings such a review declares counted", JSON.stringify(r.postedCode));
+r = perPull([on(`${NONE}\nRead: \`scripts/a.mjs\`.`, SHOWN_SINCE, "created_at"), on("Code review: a\nNo blocking finding.\nOther findings: 1.\n\n1. `docs/b` and `scripts/a.mjs:3`.")], [], OWNER, FILES);
+ok(same(r.postedSecurity, { got: true, blocked: "no", points: 0, other: 0, otherUnread: false }) && same(r.postedCode, { got: true, blocked: "no", points: 0, other: 1, otherUnread: false }),
+  "one that names a file of the change is read as its lines declare, its day read from either field", JSON.stringify(r));
+r = perPull([on(NONE, "2026-12-11T23:59:59Z"), posted(NONE)], [], OWNER, FILES);
+ok(r.postedSecurity.blocked === "no" && !r.postedSecurity.otherUnread, "one posted before the day, or with no day, is not asked the files");
+r = perPull([on(NONE)], [], OWNER);
+ok(r.postedSecurity.blocked === "no", "nor is any where the pull request's files are not given");
+r = perPull([on(NONE), on("Security review: b\nBlocking findings: 1.\nNo other finding.\n\n1. `scripts/a.mjs` leaks.")], [], OWNER, FILES);
+ok(same(r.postedSecurity, { got: true, blocked: "yes", points: 1, other: 0, otherUnread: true }), "a round that shows what it read still counts beside one that does not", JSON.stringify(r.postedSecurity));
+ok(findingsOf(perPull([on(NONE)], [], OWNER, FILES)) === null && findingsOf(perPull([on(NONE)], [], OWNER)) === 0 && tally([{ number: 1, kind: "own", reviews: perPull([on(NONE)], [], OWNER, FILES) }]).postedSecurity.own.unread === 1,
+  "such a pull request's findings are unknown, where the same review unasked gives none, and the tally counts it as not read");
+ok(print("o/r", null, [], tally([]), bugs([], [], new Map(), OWNER)).includes(`one posted from ${SHOWN_SINCE.slice(0, 10)} that names no file its pull request changes`), "the record says from which day a review that names no file is not read");
 
 // the tally and the second security review
 ok(stanceOf("Code review: a\nStance: adversarial.\nNo blocking finding.") === "adversarial" && stanceOf("Code review: a\n**Stance: regular.**") === "regular" && stanceOf("Code review: a\nNo blocking finding.") === null

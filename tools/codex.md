@@ -6,8 +6,11 @@ Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
 - *Side by side:* `codex exec "$(cat <the brief's file>)"` starts a fresh session, which takes the review's brief, read
   from a file so that no outsider's text in it is run by the shell; whoever briefed it posts what it answers.
 - *Through a plug-in:* in Claude Code, a brief to the subagent `codex:codex-rescue`, below, that says to change nothing
-  and to review the branch against the default branch. Its answer, posted on the PR, is its code review of Claude's
-  work, or, focused as `tasks/reviews.md`, point 3, says, its security review.
+  and to review the branch against the default branch, given from a plain clone: from a git worktree or a folder
+  under the system's temporary folder its command line's sandbox could not read the repository's git data and
+  answered with no findings (0.167.0, on Windows, 9 November 2026; a later version is measured on #2437), which is no
+  review (`tasks/reviews.md`, "A review that read nothing is not one that found nothing"). Its answer, posted on the
+  PR, is its code review of Claude's work, or, focused as `tasks/reviews.md`, point 3, says, its security review.
 - *On the host:* its app on GitHub, below, whose code review is asked by a comment and takes no brief, and whose
   security review runs by itself.
 

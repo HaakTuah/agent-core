@@ -16,7 +16,11 @@
 //                            "No finding.", "Nothing blocks." or "Blocking: none." (none), the others from one that
 //                            opens with "Other findings: M." or "No other finding." ("No finding." too), with or
 //                            without ** round it; a comment without the line, or whose lines disagree, is not read for
-//                            it, and is never counted as none. A "Security review: none needed" is a note, not a review.
+//                            it, and is never counted as none; nor is one posted from 12 December 2026 that names, in a
+//                            code span, no file its pull request changed by its merge (showsRead, review-comments.mjs;
+//                            tasks/reviews.md, "A review that read nothing is not a clean review"; #2386): a review
+//                            that shows nothing it read is not one that found nothing.
+//                            A "Security review: none needed" is a note, not a review.
 //                            A posted code review is counted again by its stance, from a line "Stance: adversarial." or
 //                            "Stance: regular." (stanceOf, review-comments.mjs; #397), and one with neither in neither row.
 // A review that was not read is said so ("not read"); it is never added as a zero. It also lists the pull requests whose
@@ -36,7 +40,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DAY, grid, mergedPulls, repoOf, rulesFor } from "./core-cost.mjs";
-import { JOBS, broughtBy, jobsNamed, perPull, reviewEvents, ruleOf, rulesNamed } from "./review-comments.mjs";
+import { JOBS, SHOWN_SINCE, broughtBy, jobsNamed, perPull, reviewEvents, ruleOf, rulesNamed } from "./review-comments.mjs";
 import { checksLines, checksRead, runsReader } from "./review-checks.mjs";
 import { roundsLines, roundsOf, wanted } from "./review-rounds.mjs";
 import { started } from "./started.mjs";
@@ -180,7 +184,7 @@ function jobLines(pulls, known) {
 export function print(repo, since, pulls, t, bug, twice = [], known = null) {
   const count = k => pulls.filter(p => p.kind === k).length;
   const out = [`The reviews in ${repo}, ${since ? `from ${since}` : "from the first merge read"}: ${pulls.length} merged pull requests (${KINDS.map(k => `${k} ${count(k)}`).join(", ")})`];
-  out.push("A point blocks where it is P0 or P1 (Codex) or declared in the form read (a posted review); a posted review in any other wording is \"not read\", never none, and so for its other points.");
+  out.push(`A point blocks where it is P0 or P1 (Codex) or declared in the form read (a posted review); a posted review in any other wording is "not read", never none, and so for its other points, and so is one posted from ${SHOWN_SINCE.slice(0, 10)} that names no file its pull request changes (#2386).`);
   for (const [key, name] of REVIEWS) {
     const rows = KINDS.map(k => [k, t[key][k]]);
     const got = rows.reduce((s, [, r]) => s + r.got, 0);
@@ -202,8 +206,8 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null) {
 }
 
 // What the record reads, from the clone it is run in and from GitHub (gh): `all` the merged pull requests, `merged`
-// those from `since` on, the comments, the bugs filed from `since` on, `of` a pull request's comments and owner for
-// perPull and its kin, and `commitsOf` its commits (null where they cannot be read). `fail` is called with what went wrong.
+// those from `since` on, the comments, the bugs filed from `since` on, `of` a pull request's comments, owner and
+// changed files for perPull, its kin reading the first three, and `commitsOf` its commits (null where they cannot be read). `fail` is called with what went wrong.
 export function gather(since, by, fail) {
   let rules;
   try { process.chdir(gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim()); rules = rulesFor(repoOf()); } catch (e) { fail(`run it in a project that takes the core: ${e.message.split("\n")[0]}`); }
@@ -221,7 +225,7 @@ export function gather(since, by, fail) {
   const labelled = pages(`repos/${repo}/issues?state=all&labels=bug`,
     ".[] | {number, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
   const issues = labelled.filter(b => !since || b.at >= `${since}T00:00:00Z`);
-  const of = m => [issueComments.filter(c => c.issue === m.number), inline.filter(c => c.pull === m.number), owner];
+  const of = m => [issueComments.filter(c => c.issue === m.number), inline.filter(c => c.pull === m.number), owner, m.files];
   const commitsOf = n => { try { return pages(`repos/${repo}/pulls/${n}/commits?`, ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json"); } catch { return null; } };
   const runsOf = runsReader(repo, pages);
   return { repo, all, merged, owner, issueComments, inline, issues, labelled, of, commitsOf, runsOf };

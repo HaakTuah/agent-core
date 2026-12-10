@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/reviews.md: A review that read nothing is not one that found nothing",
+  "holder": "check: scripts/review-record.mjs, in part",
+  "behind": ["#2386"],
+  "number": "correction: does not work; outcome: robust"
+}

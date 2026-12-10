@@ -47,6 +47,19 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      to get it. Reason: no review was asked to try to break a change, though the hard work is where that pays. Held by
      nothing yet: `core/scripts/review-record.mjs` counts the posted code reviews by the stance each declares, so the
      next pruning sees whether the adversarial find more, and fails nothing.
+   - **A review that read nothing is not one that found nothing** (#2386). By default a review counts once its answer
+     declares what it found (point 3, "What a posted review declares"). The one condition that changes it: an answer
+     that does not show it read the change, by the commit it read, named by its whole SHA, and the files of the change
+     it read, each named in a code span; it counts for nothing. The trigger is an answer that is empty or names no
+     file: the session that asked the review takes it for no review, never for "No blocking finding.", posts nothing
+     from it, and asks the same reviewer once more from a plain clone of the repository, one that is no git worktree
+     and stands outside the system's temporary folder; a second such answer is an answer that is not a review (point
+     2). It does not mean that a review names a file it did not read, that one naming files and no finding is asked
+     again, nor that Codex's reviews on the host, read by their badges, are asked anything. Reason: on 9 November 2026
+     a review asked of Codex through its plug-in from a git worktree came back with no findings, its sandbox unable to
+     read the repository's git data, and nothing told it from a review that read the change and found nothing. Held,
+     in part, by `core/scripts/review-record.mjs`, which counts a review posted from 12 December 2026 that names no
+     file its pull request changes as "not read", never as none; that such an answer is asked again, by nothing yet.
 2. **No sign in about 5 minutes, no finished review in about 20, or an answer that is not a review:** the next reviewer,
    last the fallback reviewer, takes the PR at once.
    - **A review already running is waited for,** never merged past: the `code-review` status holds a

@@ -166,6 +166,8 @@ ok(!print(rows, false).includes("answers"), "without --cost the table says nothi
     const got = read();
     ok(got === "5:own:3 6:sync:0 7:update:0 8:own:2 10:own:1 11:own:1 13:own:2 14:update:0 20:own:1", "squash-merged pull requests are counted by the trailing (#N), as merged ones are, each kind read from its files against its one parent, a Dependabot one by its author's address, whole or after a +, never as the tail of another", got);
     ok(!got.split(" ").some(g => /^(1|3|9|12):/.test(g)) && mergedPulls(["AGENTS.md"]).merged.length === got.split(" ").length, "a subject with (#N) not at its end, a commit with none, a root commit and a commit of two parents that is not the host's merge form are no pull request");
+    const files = n => mergedPulls(["AGENTS.md"]).merged.find(m => m.number === n).files.join(" ");
+    ok(files(6) === "core-manifest.md core/a.md" && files(11) === "src/d.js", "each is given with the files it changed, a squash's against its parent and a merge's against its first (#2386)", `${files(6)} | ${files(11)}`);
     delete process.env.GITHUB_REPOSITORY; console.error = () => {};
     const unknown = read(); console.error = noted;
     ok(unknown.includes("7:own:1") && unknown.includes("14:own:2"), "where the repository is not known, no squash commit counts as an update of Dependabot's, as no merge does", unknown);
