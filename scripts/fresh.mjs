@@ -17,7 +17,8 @@
 // listed, to take the declaration out (mendOf). The kind is read from the project: owner and name from the manifest and AGENTS.md, npm and NuGet from its calls
 // to the core's signature and NuGet checks and a lock or project file of its own, a private repository from its host
 // (host-private.mjs; #1095, point 1), never from which workflows stand, a game from "Modules: all", its previews and the
-// versions check from its calls to preview.yml and versions.yml. Where the host cannot say whether it is private,
+// versions check from its calls to preview.yml and versions.yml, the tools it uses from its own files in their folders
+// and its manifest's "Tools" table (manifest-reads.mjs, `toolsUsed`; #2370). Where the host cannot say whether it is private,
 // nothing is compared, and the report says so with the mend. Given earlier kits (the sync gives those of each pin the
 // manifest named and of every release), it lists too what the project still holds of theirs that the kit no longer
 // writes, and where that is a paragraph or line the kit reworded, one line showing the words that differ (#1265, point
@@ -33,6 +34,7 @@ import { KIT as CHOICES, where } from "./choices-records.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, corePath, hooksAt, readCore } from "./core-path.mjs";
 import { MODULES, leftOut } from "./reading.mjs";
+import { toolsUsed } from "./manifest-reads.mjs";
 import { ownerOf } from "./releases.mjs";
 import { KIT as SHAPE, where as shapeAt } from "./shape.mjs";
 import { READERS } from "./shape-readers.mjs";
@@ -111,6 +113,8 @@ export function kind(p, host = privateOf(p.root)) {
   // the project knows, the build its previews run after and where its versions are listed, is read from them; #1095,
   // point 6)
   Object.assign(o, calledKind(p));
+  // (the tools it uses, of those the kit has own parts for, as its own files and its manifest's "Tools" table say: #2370)
+  o.tools = toolsUsed({ manifest: p.manifest, files: p.files });
   return host.unread ? { o, pin, unread: host.unread } : { o, pin };
 }
 

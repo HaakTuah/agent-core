@@ -4,9 +4,8 @@
 import { mended as mendedFrom } from "./mend.mjs";
 import { parseConfig } from "./shape.mjs";
 import { READERS } from "./shape-readers.mjs";
-import { projectOf } from "./scratch-core.mjs";
 
-export const mended = output => mendedFrom(output, { from: projectOf() }); // its mends name the copy's paths (`node core/scripts/...`), as a project's session reads them
+export const mended = output => mendedFrom(output); // its mends name the scripts from the folder the check ran in, the core's own (`node scripts/...`)
 export const ids = found => [...found.entries.keys()].sort();
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const config = extra => JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], ...extra });

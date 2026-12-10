@@ -10,11 +10,11 @@
 // the base is not in the checkout (fromBase; #1708, point 2).
 import { MANIFEST, OWN } from "./core-path.mjs";
 import { holders } from "./holders.mjs";
-import { CHECKS, SETTINGS, hook } from "./holder-form.mjs";
+import { CHECKS, checkHeld } from "./holder-form.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
 import { HOLDS, entriesChanged, entriesMend, partOf } from "./pr-number.mjs";
 import { FLOOR } from "./reading.mjs";
-import { fingerprint, rules, rulesAt } from "./rules.mjs";
+import { changedRules, rules, rulesAt } from "./rules.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -22,28 +22,11 @@ guardProcess();
 
 export const READING = "Reading only:";
 
-// A rule's own text: its text less the rules of its own items, so that a change to an item's rule is that rule's
-// change alone, never its parent's.
-function ownTexts(all) {
-  return all.map(r => {
-    let text = r.text;
-    for (const o of all) if (o !== r && o.file === r.file && o.text.length < r.text.length && text.includes(o.text)) text = text.replace(o.text, "");
-    return { ...r, own: fingerprint(text) };
-  });
-}
-
-// Of `head` (rules as rules.mjs gives them), those whose own text stands nowhere in `base`, in any file, so that a rule
-// moved unchanged is not one changed; and of them, those a reading alone holds: none of `heldBy(key)` ([{ kind, by,
-// part }]) is a check (save a hook, which a session of another tool never runs, and one named neither by the path of a
-// script, test, workflow or setup file, holder-form.mjs's CHECKS, nor by a setting of its SETTINGS, which an entry the
-// pull request adds could claim by a text alone: #1708, point 3) or a staged
-// case, and they are not all "describes", which binds no one.
+// Of `head` (rules as rules.mjs gives them), those a change adds or whose own text it changes against `base`
+// (rules.mjs's changedRules), and of them, those a reading alone holds: `heldBy(key)` ([{ kind, by, part }]) names no
+// check or staged case (holder-form.mjs's checkHeld, where #1708's point 3 says which checks count).
 export function readingOnly({ head, base, heldBy }) {
-  const before = new Set(ownTexts(base).map(r => r.own));
-  return ownTexts(head).filter(r => !before.has(r.own)).filter(r => {
-    const h = heldBy(r.key) ?? [];
-    return !h.some(x => (x.kind === "check" && !hook(x) && (CHECKS.test(x.by) || SETTINGS.has(x.by))) || x.kind === "case") && !(h.length && h.every(x => x.kind === "describes"));
-  }).map(({ key, lead }) => ({ key, lead }));
+  return changedRules(head, base).filter(r => !checkHeld(heldBy(r.key) ?? [])).map(({ key, lead }) => ({ key, lead }));
 }
 
 // The same, from the checkout at `root`: the merge commit against its first parent, the base; null where the base

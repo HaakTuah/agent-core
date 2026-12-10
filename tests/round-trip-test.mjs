@@ -165,7 +165,7 @@ for (const c of CASES) {
     `${o.name}: the configs' readers find each config where the kit wrote it`, JSON.stringify(at));
   ok(at.packages === (o.packages ?? undefined) || (o.packages === undefined && at.packages === null), `  the signature check's folder read as the kit was given it`, `${at.packages} / ${o.packages}`);
   // each config read by the check that reads it: the licence check (its config and the audit it names), the agent tools'
-  // (the tools' settings and hooks the kit writes: .claude/settings.json, .codex/hooks.json, .kiro/hooks/) and the size marks'
+  // (the tools' settings and hooks the kit writes: .claude/settings.json, .codex/hooks.json) and the size marks'
   for (const [script, file, what] of [["licences.mjs", at.licences, "the licence check reads its config and the audit it names"],
     ["agent-tools.mjs", at.licences, "the agent tools' check reads the tools' settings and hooks the kit wrote, each listed"],
     ["reading-size.mjs", at.sizes, "the size marks' check reads its marks"]]) {
@@ -176,7 +176,10 @@ for (const c of CASES) {
   // the manifest's readers: the kit's options, its pin, its copy, its modules
   const k = kind(held);
   const want = Object.fromEntries(["owner", "name", "packages", "nuget", "private", "game", "pages", "versions"].filter(key => o[key]).map(key => [key, o[key]]));
-  ok(JSON.stringify(k.o) === JSON.stringify(want) && k.pin === pin && !k.unread, `${o.name}: the kind is read back as the kit was given it`, `${JSON.stringify(k)} / ${JSON.stringify(want)}`);
+  // (and the tools it uses, read from its own files and its manifest: none, so the kit writes no tool's own parts; #2370)
+  const { tools, ...given } = k.o;
+  ok(JSON.stringify(given) === JSON.stringify(want) && tools.size === 0 && !held.files.some(f => f.startsWith(".kiro/") || f.startsWith(".agents/rules/")) && k.pin === pin && !k.unread,
+    `${o.name}: the kind is read back as the kit was given it, using no tool the kit writes parts of its own for`, `${JSON.stringify(k)} / ${JSON.stringify(want)} / ${[...tools].join(", ")}`);
   const line = readCore(held.manifest);
   ok(line.form === "copied" && line.pin === pin && line.path === "core/" && ownerOf(held.manifest) === o.owner && JSON.stringify(differencesOf(held.manifest)) === '["None."]',
     `  the manifest's Core: line, owner and differences read as written`, JSON.stringify(line));

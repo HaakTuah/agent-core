@@ -154,3 +154,16 @@ function rulesAtRead(git, commit, agents) {
 // A short fingerprint of a rule's text, which changes when any word of it does: what a staged case's run records, so
 // that a change to a rule it holds makes the case due again.
 export const fingerprint = text => crypto.createHash("sha256").update(String(text).replace(/\s+/gu, " ").trim()).digest("hex").slice(0, 12);
+
+// Of `head` (rules as rules() gives them), those a change adds or whose own text it changes against `base`: those whose
+// own text, their text less the rules of their own items (so that a change to an item's rule is that rule's change
+// alone, never its parent's), stands nowhere in `base`, in any file, so that a rule moved unchanged is not one changed.
+export function changedRules(head, base) {
+  const own = all => all.map(r => {
+    let text = r.text;
+    for (const o of all) if (o !== r && o.file === r.file && o.text.length < r.text.length && text.includes(o.text)) text = text.replace(o.text, "");
+    return { ...r, own: fingerprint(text) };
+  });
+  const before = new Set(own(base).map(r => r.own));
+  return own(head).filter(r => !before.has(r.own));
+}
