@@ -51,7 +51,7 @@ export function verdict(m, ready, exempt = null, lane = null) {
   const numbers = `${ready} ready pull request${ready === 1 ? "" : "s"} × ${turn} min a merge (the median of the last ${m.read} merged) = ${ahead} min of line ahead`;
   if (lane === null) {
     const floor = medianOf(m?.built ?? []);
-    return { start: true, line: `start: ${numbers}; a lane takes ${floor === null ? "a time not read" : `at least ${floor} min (from its draft's opening to ready, ${m.built.length} of them opened as drafts)`}, a floor that holds nothing. Mend: give --lane, the median minutes your builders took from their start to ready.` };
+    return { start: true, line: ownMend`start: ${numbers}; a lane takes ${floor === null ? "a time not read" : `at least ${floor} min (from its draft's opening to ready, ${m.built.length} of them opened as drafts)`}, a floor that holds nothing. Mend: give --lane, the median minutes your builders took from their start to ready.` };
   }
   return ahead > lane
     ? { start: false, line: `hold: ${numbers}; a lane takes ${lane} min from its start to ready (--lane). A pull request opened now would wait for its turn: keep the builders on the line (roles/orchestrator.md, "A new lane only where it merges sooner").` }
