@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { SKILLS, SKILL_MARK, dropped } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
+import { TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { own } from "./own-mend.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { HERE, THERE, UNITS, whenOf } from "./reading.mjs";
@@ -25,6 +26,9 @@ export const FORMS = [
   { folder: ".agents/skills", to: name => `.agents/skills/${name}/SKILL.md` },
   { folder: ".kiro/skills", to: name => `.kiro/skills/${name}/SKILL.md`, tool: "kiro.md" },
 ];
+// A part of a tool's own, by its path: one of kit-tool-parts.mjs, or a file under a tool's own form of the skills,
+// whose deletion pure-sync.mjs never proves pure (#2370).
+export const toolPart = f => TOOL_PARTS.some(part => part.to === f) || FORMS.some(form => form.tool && f.startsWith(`${form.folder}/`));
 
 // The shared format's name: lowercase letters and digits in runs joined by one hyphen, at most 64 (agentskills.io);
 // a module's is "core-" and its path in the core, the folders joined by hyphens.

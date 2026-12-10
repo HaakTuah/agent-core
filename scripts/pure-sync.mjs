@@ -42,8 +42,7 @@ import { PARTS_BY_USE, asEarlier, everyTool, plan, unformed } from "./converge.m
 import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { fresh, kind } from "./fresh.mjs";
-import { FOLDERS, FORMS } from "./kit-skills.mjs";
-import { TOOL_PARTS } from "./kit-tool-parts.mjs";
+import { FOLDERS, toolPart } from "./kit-skills.mjs";
 import { privateOf } from "./host-private.mjs";
 import { headFrom } from "./own-head.mjs";
 import { project } from "./steps.mjs";
@@ -248,8 +247,7 @@ function provedOwned(dir) {
 // tool's form of the skills): the process takes one out where the project uses no such tool, which the scratch project
 // here, written blob by blob, can read otherwise than the checkout does (a link into the copy, a submodule), so such a
 // sync gets the reviews any other change does; so does one that takes out such a skill of a module the kit no longer
-// writes, where the project uses the tool, the two not told apart here (#2370).
-const toolPart = (f) => TOOL_PARTS.some((part) => part.to === f) || FORMS.some((form) => form.tool && f.startsWith(`${form.folder}/`));
+// writes, where the project uses the tool, the two not told apart here (kit-skills.mjs, `toolPart`; #2370).
 function provedGone(dir, write, remove) {
   if (!gone.length) return;
   try { inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]); } catch { for (const f of gone) fail.push(`${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`); return; }
@@ -257,7 +255,7 @@ function provedGone(dir, write, remove) {
   const folds = write.find((w) => w.to === CORE_YML), headCore = at_(head), baseCore = at_(base);
   const runs = headCore !== null && (folds ? headCore.equals(Buffer.from(folds.text)) : baseCore !== null && headCore.equals(baseCore));
   for (const f of gone) {
-    if (toolPart(f)) fail.push(`${f}: deleted, a part of a tool's own (kit-tool-parts.mjs, or a skill in a tool's own folder), whose deletion is never proved here: the process takes one out where the project uses no such tool, a reading the scratch project can make otherwise than the checkout, or where the kit no longer writes its module, so the sync gets its reviews (converge.mjs, \`unused\`)`);
+    if (toolPart(f)) fail.push(`${f}: deleted, a part of a tool's own (kit-tool-parts.mjs, or a skill of a form for one tool alone, .kiro/skills/ today), whose deletion is never proved here: the process takes one out where the project uses no such tool, a reading the scratch project can make otherwise than the checkout, and a skill too where the kit no longer writes its module, so the sync gets its reviews (converge.mjs, \`unused\`)`);
     else if (!remove.some((r) => r.to === f) || !runs) fail.push(`${f}: deleted, and not a file the core's process at ${pin} takes out: a workflow of the core's whose check the one job of the core.yml it ends with runs, or a tool's file of the core's for a module the kit no longer writes (converge.mjs)`);
   }
 }

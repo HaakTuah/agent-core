@@ -364,7 +364,7 @@ git(p, "reset", "-q", "--hard", LEGIT);
 // reading the proof's scratch project can make otherwise than its checkout; nor the deletion of one the project
 // changed, which the process leaves, nor of one in a project that uses Kiro, whose sync that keeps them is pure
 const STEERING = ".kiro/steering/core.md", HOOK = ".kiro/hooks/work-saved.json", KIRO_SKILL = ".kiro/skills/core-tasks-reviews/SKILL.md";
-const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, a part of a tool's own [(]kit-tool-parts[.]mjs, or a skill in a tool's own folder[)], whose deletion is never proved here`, "u");
+const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, a part of a tool's own [(]kit-tool-parts[.]mjs, or a skill of a form for one tool alone, [.]kiro/skills/ today[)], whose deletion is never proved here`, "u");
 git(p, "checkout", "-q", "-B", "main-kiro", base);
 {
   // (written by the kit of main's own copy for a project whose manifest names Kiro in its "Tools" table, the row then gone)

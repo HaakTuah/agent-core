@@ -20,7 +20,7 @@
 // one completed review; to the private project it answers as a private repository does, its own routes only as each job's
 // token is granted, a checkout that keeps no token reaching no origin, and a called job asking no more than its caller
 // grants (#2265, point 8). The sync's pull request is pure, as pure-sync.mjs reads it from the release it moves to, in
-// both projects. Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
+// both projects, save one that takes out a part of a tool's own, which it reads as not pure for those parts alone (#2370). Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
 // two files that import each other, a module its manifest's list does not name, a copy in its prose): none fails, a
 // pull request that adds a function past a mark does, saying its mend, and the copy stands in its
 // baseline. After the sync, a pull request that adds a copy fails, and the mend as the failure words it passes; every
@@ -60,7 +60,7 @@ import { where } from "../scripts/shape.mjs";
 import { STAGES, hidden as hiddenByStage } from "../scripts/steps-stage.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
-import { FORMS } from "../scripts/kit-skills.mjs";
+import { FORMS, toolPart } from "../scripts/kit-skills.mjs";
 import { configs } from "../scripts/check-configs.mjs";
 import { copyAt } from "../scripts/workflow-calls.mjs";
 import { importsOf, projectFilesByContent, readProject } from "../scripts/nuget.mjs";
@@ -325,6 +325,13 @@ function project(name, from, { owner, kit, isPrivate, windows, files, as }) {
 // that gives the head's pull request, opened from a branch of the project's own repository (scripts/own-head.mjs), and
 // its address on GitHub taken nowhere by the stand-in's rewrite, which is left out, and on Windows its preload kept.
 let host = null;
+// (a sync that takes out a part of a tool's own is never proved pure, and is read so for exactly those parts: #2370)
+function readPure(dir, from, head, pure) {
+  const parts = git(dir, "diff", "--name-only", "--diff-filter=D", `${from}...${head}`).split("\n").filter(f => f && toolPart(f)).sort();
+  if (!parts.length) return pure.status === 0 && pure.out.includes(`sha=${head}`);
+  const named = [...pure.out.matchAll(/NOT PURE (\S+): deleted, a part of a tool's own /gu)].map(m => m[1]).sort();
+  return pure.status === 1 && (pure.out.match(/NOT PURE /gu) ?? []).length === parts.length && named.join() === parts.join();
+}
 function provePure(p) {
   host ??= ghStandIn(env, fs.mkdtempSync(path.join(tmp, "gh-")), path.join(tmp, "no-origin.git"));
   const PATHKEY = Object.keys(host.env).find(k => k.toUpperCase() === "PATH"), ours = { full_name: p.repo, id: 4000 + 2 };
@@ -666,7 +673,7 @@ function upgrade(p, from, ownChanges, expect) {
     fs.rmSync(runner, { recursive: true, force: true });
   }
   const pure = provePure(p);
-  ok(pure.status === 0 && pure.out.includes(`sha=${syncHead}`), `${p.name}: the sync is pure, as pure-sync.mjs reads it from the release it moves to, whatever modes git here records`, pure.out);
+  ok(readPure(p.dir, main0, syncHead, pure), `${p.name}: the sync is pure, as pure-sync.mjs reads it from the release it moves to, whatever modes git here records, save the parts of a tool's own it takes out`, pure.out);
 
   // merged, as its merger merges it, and pushed to main
   git(p.dir, "checkout", "-q", "main");
@@ -1609,7 +1616,7 @@ function preRelease(name, { windows }) {
   git(dir, "push", "-q", "-f", "origin", "sync");
   const syncHead = git(dir, "rev-parse", "HEAD");
   pure = provePure(p);
-  ok(wroteToRelease && s.status === 0 && pure.status === 0 && pure.out.includes(`sha=${syncHead}`), `${name}: with the release's full SHA its own old sync script makes a pure sync to ${carrying}`, `${s.out}\n${pure.out}`);
+  ok(wroteToRelease && s.status === 0 && readPure(dir, main0, syncHead, pure), `${name}: with the release's full SHA its own old sync script makes a pure sync to ${carrying}, save the parts of a tool's own it takes out`, `${s.out}\n${pure.out}`);
   const onSync = checks(p, "pull_request", syncHead, { baseSha: main0, title: `Sync the core to ${carrying}`, ownToo: true });
   ok(!failures(onSync) && onSync.some(([w, r]) => w.startsWith("checks.yml/") && r.ran), `${name}: every check passes on the sync's pull request, its own workflow's scripts from the new copy too (${started(onSync).length} jobs)`, failures(onSync));
   // its own suite skips core/** and the manifest, but the sync moves its callers' pins too: with that filter alone the

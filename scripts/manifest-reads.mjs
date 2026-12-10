@@ -118,9 +118,9 @@ const holds = (n, f) => TOOL_FOLDERS[n].some(t => {
 });
 export function factsOf({ manifest, files = [], gameSlots = [], writers = null }) {
   const slots = new Set(rows(section(String(manifest ?? "").split(/\r?\n/u), "## Slots")).flatMap(([first]) => italics(first)));
-  const core = readCore(manifest), own = ownFiles(manifest, files);
+  const core = readCore(manifest), ofOwn = ownFiles(manifest, files);
   return { game: gameSlots.some(s => slots.has(plain(s))), oneRepository: core.wrong ? null : core.form === "copied" && core.path === "core/", screen: files.some(f => SCREEN_FILE.test(f)),
-    tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => own[n])), writers };
+    tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => ofOwn[n])), writers };
 }
 // Each tool's first file of its own: in its folders, neither in the core's copy, which holds tools' files and no
 // project's, nor one the kit writes; undefined where it holds none.
@@ -134,8 +134,8 @@ function ownFiles(manifest, files) {
 // file does yet; each undefined where none does. The list "Modules:", which a new project's manifest fills with every
 // tool's, says nothing. converge.mjs prints it where it takes a tool's parts out or leaves them.
 export function toolSigns({ manifest = "", files = [] }) {
-  const said = rows(section(String(manifest ?? "").split(/\r?\n/u), "## Tools")).map(r => r.join(" | ")), own = ownFiles(manifest, files);
-  return Object.fromEntries(Object.keys(TOOL_FOLDERS).map(n => [n, { file: own[n], row: said.find(r => new RegExp(`(?<![\\w-])${n.replace(/\.md$/u, "")}(?!\\w)`, "iu").test(r)) }]));
+  const said = rows(section(String(manifest ?? "").split(/\r?\n/u), "## Tools")).map(r => r.join(" | ")), ofOwn = ownFiles(manifest, files);
+  return Object.fromEntries(Object.keys(TOOL_FOLDERS).map(n => [n, { file: ofOwn[n], row: said.find(r => new RegExp(`(?<![\\w-])${n.replace(/\.md$/u, "")}(?!\\w)`, "iu").test(r)) }]));
 }
 // The tools a project uses, of those TOOL_FOLDERS names: each `toolSigns` gives a sign of. The kit writes a tool's own
 // parts only where this names it (kit-files.mjs, `uses`).
