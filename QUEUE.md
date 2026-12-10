@@ -27,7 +27,7 @@ Release 10's aim: #2474. Its measure: rules a check holds whole, 17 of 490 on 10
 | #2463 | rule builder at high; then its arms in turn | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
-| #692, points 1, 6 and 8 to 12 | rule builder; one PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
+| #692, points 1, 6 and 8 to 12 | rule builder; in order; point 8's moves past 8 December's wait for 13's trial | |
 | #1118, #1113, #1116, #1119, #1121 | rule builder | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
 | #812 | builder; on Sonnet; `tests.yml` timing | |
@@ -58,11 +58,11 @@ Release 10's aim: #2474. Its measure: rules a check holds whole, 17 of 490 on 10
 | #1161, #1176, #1178 | builder; one PR | |
 | #1847, #822, #805, #795, #815 | rule builder, #815 a step each | |
 | #1822, #2224 | rule builder at high; two security reviews | |
-| #1867 | rule builder at high; two security reviews; one PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
+| #1867 | rule builder at high; two security reviews; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 | #2385, #2391, #2384's rule part | rule builder | |
 | #2227, #2241, #2252, #2253, #2293 | rule builder | |
-| #2342, #2376 points 1, 3 to 6, #1844, #2424 points 1 to 4, #2428 bar its last point, #2181, #2333 points 1 to 4, #2366 points 1 and 2, #1947, #2442, #2456 | builder; meaning kept, as its design check states | #2181's 5: #2172; #2333's 3: #2265's 1; #2456: #2386 |
+| #2342, #2376 points 1, 3 to 6, #1844, #2424 points 1 to 4, #2428 bar its last point, #2181, #2333 points 1 to 4, #2366 points 1 and 2, #1947, #2442, #2456, #2087 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1; #2456: #2386 |
 
 ## Beside any line
 
