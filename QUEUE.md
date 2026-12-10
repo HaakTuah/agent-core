@@ -17,7 +17,8 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #2336, #2338, #2337 | rule builder | |
 | #2251 | rule builder at high; two security reviews | |
 | #2350 | rule builder; two security reviews | #2251 |
-| #2278, #2306, #2307, #2324, #2370, #2371, #2386, #2387, #2411, #2043's four rows | rule builder | release 9's cut |
+| #2278, #2306, #2324, #2370, #2371, #2386, #2387, #2411, #2043's four rows | rule builder | release 9's cut |
+| #2463 | rule builder at high; then its arms in turn | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
