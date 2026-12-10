@@ -81,6 +81,9 @@ ok(tokens("const x = <div>\n  <p>open\n", true).lost && tokens("const f = <T>(x:
 const inTemplate = tokens("const s = `${/a\\/b/u.test(x) ? 1 : 2}`, d = `${a}` / 2;\n");
 ok(same(inTemplate.filter(t => t.t === "regex").map(t => t.v), ["/a\\/b/u"]) && !inTemplate.some(t => t.t === "punct" && t.v === "\\"),
   "a / just inside a template's ${ starts a regular expression, read whole; one after the template is a sign");
+const afterTemplate = "const s = `${ /x/.test(a) ? \"a\" : \"b\"}`, t = `${\n  /y/.test(a)\n}`, u = `${`${/z/.source}`}`;\nfoo();\nbar();\n";
+ok([false, true].every(d => { const t = tokens(afterTemplate, false, { division: d }); return !t.lost && same(t.filter(k => k.t === "regex").map(k => k.v), ["/x/", "/y/", "/z/"]) && same(t.filter(k => k.t === "id").slice(-2).map(k => k.v), ["foo", "bar"]); }),
+  "a regular expression after a template's ${, spaced, on its own line or in a template nested in its code, is read whole in both readings, and the file after it kept (#747)");
 const regexes = (text, division) => tokens(text, false, { division }).filter(t => t.t === "regex").map(t => t.v);
 ok([false, true].every(d => same(regexes("n! / f(x) / 2; o.x!! / a / 1; g() ! / b / 3; if (!/c/.test(s)) x = !/d/.test(s);\na\n!/e/.test(s);", d), ["/c/", "/d/", "/e/"])),
   "a / after TypeScript's postfix ! divides, in both readings; after a ! that leads, or one past a line's end, it starts a regular expression");
