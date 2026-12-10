@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, corePath, hooksAt, readCore } from "./core-path.mjs";
-import { MODULES, leftOut, namesAt } from "./reading.mjs";
+import { MODULES, leftOut } from "./reading.mjs";
 import { toolsUsed } from "./manifest-reads.mjs";
 import { ownerOf } from "./releases.mjs";
 import { KIT as SHAPE, where as shapeAt } from "./shape.mjs";
@@ -247,13 +247,11 @@ function asHeld(p, to, text) {
 }
 
 // The core's files beside a kit's templates (setup/template/ two folders down), as kit-files.mjs `files` takes them,
-// with the modules the project's manifest leaves out (with none given, those of the manifest the kit writes), its bare
-// list read by the names of that core's modules, as that core's own process reads it, not by those of the core this
-// runs from (pure-sync.mjs renders a pin's); null where no floor stands there, as in an earlier kit's folder that holds
-// its templates alone.
+// with the modules the project's manifest leaves out (with none given, those of the manifest the kit writes); null where
+// no floor stands there, as in an earlier kit's folder that holds its templates alone.
 export function coreBeside(templates, manifest = null) {
-  const home = path.resolve(templates, "..", ".."), core = coreFiles(home);
-  return core && { ...core, ...(manifest === null ? {} : { out: leftOut(manifest, namesAt(home)) }) };
+  const core = coreFiles(path.resolve(templates, "..", ".."));
+  return core && { ...core, ...(manifest === null ? {} : { out: leftOut(manifest) }) };
 }
 
 // What the kit of this copy would write for the project `p`; with `templates`, the folder of an earlier kit's

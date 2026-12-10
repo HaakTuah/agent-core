@@ -364,7 +364,8 @@ git(p, "reset", "-q", "--hard", LEGIT);
 // no Kiro; the sync that takes them out, as the process does, is not pure, whether the project uses the tool being a
 // reading the proof's scratch project can make otherwise than its checkout; nor the deletion of one the project
 // changed, which the process leaves, nor of one in a project that uses Kiro, whose sync that keeps them is pure, as is
-// one that takes out each form of a skill whose module that project leaves out, the kit writing it for no tool
+// one that takes out each form of a skill whose module that project leaves out, the kit writing it for no tool, save
+// where its "Modules:" list is bare
 const STEERING = ".kiro/steering/core.md", HOOK = ".kiro/hooks/work-saved.json", KIRO_SKILL = ".kiro/skills/core-tasks-reviews/SKILL.md";
 const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, a part of a tool's own [(]kit-tool-parts[.]mjs, or a skill under [.]kiro/skills/ the kit still writes for a project that uses its tool[)], whose deletion is never proved here`, "u");
 git(p, "checkout", "-q", "-B", "main-kiro", base);
@@ -410,6 +411,11 @@ const leaves = () => write(p, "core-manifest.md", read(p, "core-manifest.md").re
 const SKILL_FORMS = FORMS.map(form => form.to("core-tasks-reviews"));
 const leftWithout = () => { git(p, "checkout", "-q", LEGIT, "--", "."); git(p, "checkout", "-q", kiroMain, "--", ".github/workflows/"); leaves(); return converged(false); };
 parts("  and its sync that takes out each form of the skill of a module it leaves out", () => { mine(); leaves(); }, () => ok(SKILL_FORMS.every(f => !fs.existsSync(path.join(p, f))), "  (the process takes out each form of that skill)", SKILL_FORMS.join(" ")), true, /[\s\S]*/u, leftWithout);
+// (the same with the list written bare, which the core's process has read otherwise at one pin than at another: no form
+// of that skill's deletion is proved)
+const leavesBare = () => write(p, "core-manifest.md", read(p, "core-manifest.md").replace("Modules: `tasks/bugs.md`.", "Modules: bugs."));
+const BARE = f => `(?=[\\s\\S]*NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, a skill, where the manifest's "Modules:" line is a bare list)`;
+parts("  nor, that list written bare, the sync that takes out each form of that skill", () => { mine(); leaves(); leavesBare(); }, () => {}, false, new RegExp(SKILL_FORMS.map(BARE).join(""), "su"), () => { const taken = leftWithout(); leavesBare(); return taken; });
 // (that file tracked though the project's .gitignore matches it, which the sync keeps as main holds it: git lists it in
 // the project's checkout, so the process reads Kiro as used, and the proof reads the project so too)
 const ignoredMine = () => { mine(); fs.appendFileSync(path.join(p, ".gitignore"), `${MINE}\n`); git(p, "add", "-f", MINE); };

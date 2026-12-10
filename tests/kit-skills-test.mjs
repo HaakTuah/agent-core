@@ -13,7 +13,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { SKILLS, SKILL_MARK, whole } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
-import { coreBeside } from "../scripts/fresh.mjs";
 import { project as held } from "../scripts/steps.mjs";
 import { FORMS, describedBy, nameOf, named, onNeed, rendered, skillAt, skillFiles } from "../scripts/kit-skills.mjs";
 import { HERE, THERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
@@ -163,19 +162,6 @@ ok(JSON.stringify(wrote) === JSON.stringify([keys[0], gonePath].sort()) && fs.re
   ok(read !== null && read.want.size === 0, "  it reads AGENTS.md's \"Not taken\" with its part in the hidden place, and renders no skill of a module left out there", why || JSON.stringify([...(read?.want.keys() ?? [])]));
   putIn("hidden/AGENTS.md", "## The core this repository takes\n\nNot taken, each for its reason:\n\n- `tasks/other.md`: none here.\n");
   ok(ownRead(at).want.size > 0, "  and renders the skill of one it takes", JSON.stringify([...ownRead(at).want.keys()]));
-}
-
-{
-  // (a bare "Modules:" list is read by the names of the core the kit renders from, as that core's own process reads
-  // it, never by those of the core this runs from: pure-sync.mjs renders a pin's, which may lack a module main holds)
-  const pinned = scratchDir("kit-skills-pin-");
-  for (const [f, text] of [["floor/security.md", "# The floor\n"], ["tasks/reviews.md", "# Reviews\n\nRead when a PR is reviewed.\n"]]) {
-    fs.mkdirSync(path.join(pinned, path.dirname(f)), { recursive: true });
-    fs.writeFileSync(path.join(pinned, f), text);
-  }
-  const bare = "Floor: whole. Modules: reviews, bugs.\nNot taken: `game-design.md` (a test leaves it out).\n";
-  const atPin = coreBeside(path.join(pinned, "setup", "template"), bare), here = coreBeside(path.join(root, "setup", "template"), bare);
-  ok(atPin?.out.size === 0 && here?.out.has("game-design.md"), "a bare list of modules is read by the names of the core the kit renders from: one naming a module that core lacks leaves none out", JSON.stringify([[...(atPin?.out ?? [])], [...(here?.out ?? [])]]));
 }
 
 done("each tool's file for a module read on need");
