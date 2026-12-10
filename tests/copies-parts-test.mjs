@@ -6,8 +6,9 @@
 // gone fails as before, beside them; so does each such window where the kit's templates cannot be read, and where both
 // entry files stand and the project took the sentence out of one; one entry file taken out alone is noted too, a
 // window the project holds a third copy of passes with no note, its number still counting the place that went, and a
-// copy that fills that place later fails as new; `steps.mjs --write` lowers the baseline, after which the check notes nothing and the step is done; and where
-// the config reads neither entry file, the project's own copies pass once both are taken out. Node's own modules and git.
+// copy that fills that place later fails as new, while one the base already held there is listed by --tools and passes; `steps.mjs --write` lowers the baseline, after which the check notes nothing and the step is done; and where
+// the config reads neither entry file, or leaves both out of the rule files it reads, the project's own copies pass once
+// both are taken out. Node's own modules and git.
 //
 //   node tests/copies-parts-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
@@ -63,13 +64,17 @@ const one = entries.filter(part => fs.existsSync(path.join(dir, part.to))).map(p
 const alone = check();
 ok(r.status === 0 && one.join() === "kiro.md" && alone.status === 0 && NOTED.test(alone.out), "with one entry file taken out, of the tool the project does not use, the check notes the windows that went with it and passes", `${r.out}\n${alone.out}`);
 commit("Antigravity's entry file taken out");
-const more = path.join(dir, ".kiro/steering/more.md");
-fs.writeFileSync(more, otherText);
+const outBase = git("rev-parse", "HEAD").trim();
+fs.writeFileSync(path.join(dir, ".kiro/steering/more.md"), otherText);
 git("add", ".kiro/steering/more.md");
-const filled = nodeAt(git("rev-parse", "HEAD").trim())("core/scripts/copies.mjs", "checks/copies.json");
+const filled = nodeAt(outBase)("core/scripts/copies.mjs", "checks/copies.json");
 ok(filled.status === 1 && /FAIL: a new copy: .*\.kiro\/steering\/more\.md/u.test(filled.out), "and a copy of the sentence that fills the place it held, before the baseline is written again, fails as new", filled.out);
-git("rm", "-q", "--cached", ".kiro/steering/more.md");
-fs.rmSync(more);
+commit("a copy of the sentence in a file of Kiro's");
+const atFilled = nodeAt(git("rev-parse", "HEAD").trim());
+const listedFilled = atFilled("core/scripts/copies.mjs", "checks/copies.json", "--tools"), afterFilled = atFilled("core/scripts/copies.mjs", "checks/copies.json");
+ok(listedFilled.status === 0 && afterFilled.status === 0 && listed.every(h => baseline().windows[h] === 3),
+  "where the base already held that copy, the entry file gone there too, --tools lists it, counting the place that went, and the check against that base passes", `${listedFilled.out}\n${afterFilled.out}`);
+git("reset", "-q", "--hard", outBase);
 fs.rmSync(path.join(dir, ".kiro/steering/own.md"));
 
 // ---- both taken out: noted, failing nothing; the step not done, naming the check's --write ----
@@ -112,7 +117,7 @@ ok(r.status === 0 && !r.out.includes(BASELINE), "and a second run writes nothing
 git("checkout", "-q", kitCommit, "--", ...entries.map(part => part.to));
 fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
 for (const f of ["docs/own-a.md", "docs/own-b.md"]) fs.writeFileSync(path.join(dir, f), otherText);
-const config = path.join(dir, "checks/copies.json");
+const config = path.join(dir, "checks/copies.json"), kitConfig = JSON.parse(fs.readFileSync(config, "utf8"));
 fs.writeFileSync(config, `${JSON.stringify({ ...JSON.parse(fs.readFileSync(config, "utf8")), prose: ["docs/own-*.md"], proseFromSecurity: false }, null, 2)}\n`);
 fs.rmSync(path.join(dir, BASELINE));
 git("add", "docs");
@@ -122,5 +127,16 @@ r = node("core/scripts/converge.mjs", "--write");
 const unread = check(), unreadWrite = node("core/scripts/copies.mjs", "checks/copies.json", "--write");
 ok(firstOwn.status === 0 && Object.keys(baseline().windows).length > 0 && r.status === 0 && !TOOL_PARTS.some(part => fs.existsSync(path.join(dir, part.to))) && unread.status === 0 && !NOTED.test(unread.out) && unreadWrite.status === 0,
   "where the config reads neither entry file, the project's own two copies of the sentence pass once the sync takes both out, and --write passes", `${firstOwn.out}\n${r.out}\n${unread.out}\n${unreadWrite.out}`);
+
+// ---- a config that reads the rule files and takes both entry files out of what it reads: none of their places count ----
+git("checkout", "-q", kitCommit, "--", ...entries.map(part => part.to));
+fs.writeFileSync(config, `${JSON.stringify({ ...kitConfig, prose: [...(kitConfig.prose ?? []), "docs/own-*.md", ...entries.map(part => `:!${part.to}`)], proseFromSecurity: true }, null, 2)}\n`);
+fs.rmSync(path.join(dir, BASELINE));
+const firstLeft = node("core/scripts/copies.mjs", "checks/copies.json", "--first");
+commit("the project's own copies, the entry files left out by the config");
+r = node("core/scripts/converge.mjs", "--write");
+const left = check(), leftWrite = node("core/scripts/copies.mjs", "checks/copies.json", "--write");
+ok(firstLeft.status === 0 && Object.keys(baseline().windows).length > 0 && r.status === 0 && !TOOL_PARTS.some(part => fs.existsSync(path.join(dir, part.to))) && left.status === 0 && !NOTED.test(left.out) && leftWrite.status === 0,
+  "where the config reads the rule files and leaves both entry files out, the project's own two copies pass once the sync takes both out, and --write passes", `${firstLeft.out}\n${r.out}\n${left.out}\n${leftWrite.out}`);
 
 done("the copies check and the step of 10 December 2026, once a tool's entry file is taken out");

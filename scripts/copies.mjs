@@ -248,6 +248,7 @@ const ls = (specs, env = process.env) => {
 };
 // The files pathspecs read of an index that `fill` writes, in a folder of its own taken away after, so that every
 // pathspec reads as it does in the tree as it stands: a commit's tree (lsAt), or files the work tree holds no more (`went`).
+// Each writer of it runs with git's split index off, which would leave a shared index in the project's own git folder.
 function lsIn(fill, specs) {
   if (!specs.length) return [];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copies-")), env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
@@ -256,7 +257,7 @@ function lsIn(fill, specs) {
     return ls(specs, env);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
-const lsAt = (commit, specs) => lsIn(env => gitExec(["read-tree", commit], { env, stdio: "ignore" }), specs);
+const lsAt = (commit, specs) => lsIn(env => gitExec(["-c", "core.splitIndex=false", "read-tree", commit], { env, stdio: "ignore" }), specs);
 // What became of a commit's files in the tree as git holds it now: { to: each renamed file's new name, gone: those
 // deleted, grown: those added or changed, each with its blob at the commit (null where it is new) and now }, read by
 // the blob ids git gives, never by a path, which a name such as "0:x" would turn to another file. A file of the core's
@@ -414,7 +415,8 @@ if (!fs.existsSync(BASELINE)) fail(own`no baseline at ${BASELINE}. Mend: write t
 // project that uses no such tool: the core's text, as this copy's templates hold it. Its number counts the places that
 // file held, standing or not, so the sync that takes it out turns nothing red, and a copy that fills its place is new;
 // `went`, the places those taken out held, read from the templates wherever such a file does not stand, and only of one
-// the check read while it stood: one its pathspecs list, or any where it reads an agent tool's files. None where the
+// the check read while it stood: one its pathspecs list, the rule files' among them where it reads those, each ":!" of
+// theirs applying as it does in the check's own listing. None where the
 // kit cannot be read, each such window then failing as any other. A window in fewer than two places is in none here,
 // so one of theirs counts as one left. copies-kit.mjs, #2370)
 const went = new Map();
@@ -423,7 +425,8 @@ try {
   const kit = await import("./copies-kit.mjs"), { texts, out } = kit.takenOut(ROOT, CORE);
   TAKEN_OUT = kit.TAKEN_OUT;
   const blob = out.size ? gitExec(["hash-object", "--stdin"], { input: "", encoding: "utf8" }).trim() : "";
-  const read = config.proseFromSecurity === true ? out : new Set(lsIn(env => gitExec(["update-index", "-z", "--add", "--index-info"], { env, input: [...out].map(f => `100644 ${blob}\t${f}\0`).join(""), stdio: ["pipe", "ignore", "ignore"] }), PROSE_SPECS));
+  const fill = env => gitExec(["-c", "core.splitIndex=false", "update-index", "-z", "--add", "--index-info"], { env, input: [...out].map(f => `100644 ${blob}\t${f}\0`).join(""), stdio: ["pipe", "ignore", "ignore"] });
+  const read = new Set(lsIn(fill, config.proseFromSecurity === true ? [...proseSpecs, ...[...out].map(f => `:(literal)${f}`)] : PROSE_SPECS));
   if (read.size) for (const [h, list] of apartPlaces(indexWindows([...texts.keys()], proseUnits, WORDS, " ", 0, f => texts.get(f)).seen, WORDS)) {
     const n = list.filter(p => read.has(p.file)).length;
     if (n) went.set(h, n);
