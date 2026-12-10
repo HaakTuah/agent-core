@@ -344,6 +344,7 @@ The index, and how an item is written: `archive/instructions.md`.
      and the cap set at the next whole KB above the result, not at it, since a cap with no room makes every one-line
      mend pay for a read of all the rules. Decided: the owner agreed to all of it, and the work could begin at once.
      Behind: "A trim is valid" in `modules/review-guidelines.md`.
+     Changed by: #2307.
 
 185. **13 November 2026** (the core, in the design chat). Asked: whether a rule could make any finished session or
      subsession archive; at least the orchestrator archiving all its subsessions once they are finished, and probably

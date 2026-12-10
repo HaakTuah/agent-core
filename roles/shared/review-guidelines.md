@@ -89,7 +89,10 @@ A finding, not blocking:
     it, its reason, and each name and example.
   - It removes only a second statement of what that reader has already read, one that covers every case the removed
     words do, with the same force, or words that carry none of these.
-  - Whoever proposes a trim names that other statement and what it covers. In doubt the words stay.
+  - The one condition that changes it: an incident's story or an issue number goes where the archive item behind its
+    rule holds it and a one-clause reason stays. It does not mean anything else a trim keeps moves there.
+    Reason: a reader acts on the reason, not its story.
+  - Whoever proposes a trim names that other statement and what it covers, or that item. In doubt the words stay.
 - Blocking: a trim that fails this; and a raise with no "Leanness check:" comment in the PR giving that session's
   answer, save for growth a sync of the core brought.
 
@@ -136,7 +139,7 @@ Each kind of blocking point above, one that blocks, then one that does not (#307
 - second copy: a new loop summing where `sum()` stands; not: two tests setting up the same three numbers.
 - package: a YAML reader by hand with no `Looked for:`; not: ten lines splitting a format the project defines.
 - text users read: a button "Click here to proceed"; not: "Save".
-- trim: one cutting a rule's reason since the archive holds it; not: one cutting what floor rule 4 says alike.
+- trim: one cutting a rule's whole reason since the archive holds it; not: one cutting what floor rule 4 says alike.
 - brief: one giving its reader a title it lacks, or counting its own goal; not: one naming its role.
 - screen: one changed with no critique; not: one with no pictures where no browser ran, so said, the tool's issue filed.
 - rule file: a rule its issue never asked for; not: one narrower, with why. A core rule with no reason; not: one whose
