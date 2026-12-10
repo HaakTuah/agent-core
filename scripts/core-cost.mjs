@@ -95,23 +95,22 @@ export function readings(rows, repo, oldest) {
 // request is priced by how far its session's line rose since that session's pull request before it, and only where
 // every part of the line rose or stood: the first of a session, one with no session or no line, and one whose line
 // dropped are not priced. Nor is the one after a pull request of that session with no line, since what rose since the
-// reading before belongs to both. Each priced one: the answers, output tokens and tokens carried in (input, cache
-// written and read) it took.
+// reading before belongs to both. Each priced one: the answers, the line's four counts and the tokens carried in (input,
+// cache written and read) it took.
+export const PARTS = ["answers", "input", "written", "read", "out"];
+/** @typedef {{ answers: number, input: number, written: number, read: number, out: number, into: number }} Took */
+export const less = (r, b) => { const d = Object.fromEntries(PARTS.map(k => [k, r[k] - (b?.[k] ?? 0)])); return /** @type {Took} */ ({ ...d, into: d.input + d.written + d.read }); };
 export function priced(pulls) {
   const last = new Map(), took = new Map();
-  const read = r => r.input + r.written + r.read; // (what went into the answers, the cache included)
   for (const p of [...pulls].sort((a, b) => a.number - b.number)) {
     const own = p.reading?.own;
-    if (own?.answers) took.set(p.number, { answers: own.answers, out: own.out, into: read(own) });
+    if (own?.answers) took.set(p.number, less(own));
     if (!p.session) continue;
     if (!p.reading) { last.delete(p.session); continue; }
     const before = last.get(p.session);
     last.set(p.session, p.reading);
     if (!before || own) continue;
-    const rose = ["answers", "input", "written", "read", "out"].every(k => p.reading[k] >= before[k]);
-    if (rose && p.reading.answers > before.answers) {
-      took.set(p.number, { answers: p.reading.answers - before.answers, out: p.reading.out - before.out, into: read(p.reading) - read(before) });
-    }
+    if (PARTS.every(k => p.reading[k] >= before[k]) && p.reading.answers > before.answers) took.set(p.number, less(p.reading, before));
   }
   return took;
 }
