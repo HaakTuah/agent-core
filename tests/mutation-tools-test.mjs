@@ -139,7 +139,11 @@ try {
   fs.rmSync(path.join(dir, "checks"), { recursive: true, force: true });
   put("core-manifest.md", MANIFEST(lineOf(js)));
   const p = { root: dir, manifest: read("core-manifest.md") };
-  ok(/checks\/mutation\/package\.json, the package list it is installed from, is not there as a file of the project.s own\. Mend: run `node core\/scripts\/mutation-tools\.mjs --write`/.test(named(p) ?? ""), "the list's row with no package list is named, its mend the writer", named(p));
+  const here = process.cwd();
+  process.chdir(dir); // (a project's folder, where its mend names the copy's form)
+  const said = named(p) ?? "";
+  process.chdir(here);
+  ok(/checks\/mutation\/package\.json, the package list it is installed from, is not there as a file of the project.s own\. Mend: run `node core\/scripts\/mutation-tools\.mjs --write`/.test(said), "the list's row with no package list is named, its mend the writer", said);
   r = run("--write");
   ok(r.status === 0 && same(JSON.parse(read("checks/mutation/package.json")), core) && named(p) === null, "--write writes the package list where the list's row already stands, and the check then passes", r.stdout + r.stderr);
   put("checks/mutation/package.json", "{}\n");
