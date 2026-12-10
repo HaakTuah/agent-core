@@ -74,22 +74,57 @@ export function stepsOf(workflowText, tests) {
 
 // The runs of a test, from the jobs GitHub gives (each { name, run_attempt, head_sha, created_at, steps }): one
 // observation for each step that ran a test, { test, key, at, seconds, passed, cases }, key the commit and the job,
-// cases the step as one case passed, failed or not run; a step skipped is one not run, passed null.
+// cases the step as one case passed, failed or not run; a step skipped is one not run, passed null, save one that follows
+// a failed step of its job, which that failure skipped.
 const CASES = { success: { passed: 1, failed: 0, notRun: 0 }, failure: { passed: 0, failed: 1, notRun: 0 }, skipped: { passed: 0, failed: 0, notRun: 1 } };
 export function fromJobs(jobs, steps) {
   const out = [];
-  for (const job of jobs) for (const s of job.steps ?? []) {
-    const test = steps.get(s.name), key = `${job.head_sha} ${job.name}`;
-    if (test && s.conclusion === "skipped") out.push({ test, key, at: job.created_at ?? s.started_at, seconds: 0, passed: null, cases: CASES.skipped });
-    if (!test || !["success", "failure"].includes(s.conclusion) || !s.started_at || !s.completed_at) continue;
-    out.push({ test, key, at: job.created_at ?? s.started_at, seconds: (Date.parse(s.completed_at) - Date.parse(s.started_at)) / 1000, passed: s.conclusion === "success", cases: CASES[s.conclusion] });
+  for (const job of jobs) {
+    // (a step after a failed one is skipped by that failure, not by its own condition: no case that did not run)
+    const failedAt = (job.steps ?? []).findIndex(s => s.conclusion === "failure");
+    for (const [i, s] of (job.steps ?? []).entries()) {
+      const test = steps.get(s.name), key = `${job.head_sha} ${job.name}`;
+      if (test && s.conclusion === "skipped" && (failedAt < 0 || i < failedAt)) out.push({ test, key, at: job.created_at ?? s.started_at, seconds: 0, passed: null, cases: CASES.skipped });
+      if (!test || !["success", "failure"].includes(s.conclusion) || !s.started_at || !s.completed_at) continue;
+      out.push({ test, key, at: job.created_at ?? s.started_at, seconds: (Date.parse(s.completed_at) - Date.parse(s.started_at)) / 1000, passed: s.conclusion === "success", cases: CASES[s.conclusion] });
+    }
   }
   return out;
 }
 
 // A case's body with what it printed taken out (its <system-out> and <system-err>, and any CDATA), so that a case
 // whose output holds "<skipped/>" or "<failure>" is read by its own elements alone.
-const statusOf = body => String(body ?? "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/gu, "").replace(/<(system-out|system-err)\b[\s\S]*?(?:<\/\1>|\/>)/gu, "");
+const statusOf = body => withoutOutput(withoutCdata(String(body ?? "")));
+// (each <system-out> or <system-err> taken out to its closing tag or its "/>", whichever comes first, in one pass: a
+// ending is looked for again only once an opening lies past where it was last found, or never where it is nowhere
+// after one, so neither unclosed openings nor far-off endings hold it up; #2019, point 7's sibling)
+function withoutOutput(text) {
+  let out = "", at = 0;
+  const found = {};
+  for (const m of text.matchAll(/<(system-out|system-err)\b/gu)) {
+    if (m.index < at) continue;
+    const from = m.index + m[0].length;
+    const ends = [`</${m[1]}>`, "/>"].map(end => {
+      if (found[end] === undefined || (found[end] >= 0 && found[end] < from)) found[end] = text.indexOf(end, from);
+      return found[end] < 0 ? -1 : found[end] + end.length;
+    }).filter(i => i >= 0);
+    if (!ends.length) continue;
+    out += text.slice(at, m.index);
+    at = Math.min(...ends);
+  }
+  return out + text.slice(at);
+}
+// (a text with each CDATA section taken out in one pass, each opening looked past to the next "]]>" once, so that none
+// unclosed holds it up; one never closed stays as it stands; #2019, point 7)
+function withoutCdata(text) {
+  let out = "", at = 0;
+  for (;;) {
+    const open = text.indexOf("<![CDATA[", at), close = open < 0 ? -1 : text.indexOf("]]>", open + 9);
+    if (close < 0) return out + text.slice(at);
+    out += text.slice(at, open);
+    at = close + 3;
+  }
+}
 const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/gu)].map(m => [m[1], m[2]]));
 
 // The runs of each test file from JUnit reports ({ name: text }, each one run, in the order given): one observation for

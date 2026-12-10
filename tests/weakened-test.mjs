@@ -59,6 +59,9 @@ ok(byFile["test/new.test.mjs"].skips.length === 1 && !byFile["test/new.test.mjs"
   const added = weakened("diff --git a/test/x.test.mjs b/test/x.test.mjs\n--- a/test/x.test.mjs\n+++ b/test/x.test.mjs\n@@ -1 +1 @@\n-deleted file mode 100644\n+x");
   ok(added.length === 0, "a line of a file's body that reads like git's header is no deletion", JSON.stringify(added));
 }
+// A case turned into a line that says "not run:" is a skip (#2019, point 1); a line that only holds the words, a moved one and a plain string are not.
+const said = weakened(["diff --git a/t/a.mjs b/t/a.mjs", "--- a/t/a.mjs", "+++ b/t/a.mjs", "@@ -1,2 +1,2 @@", "-assert.equal(run(), 1);", "+console.log(\"not run: no git\");", "diff --git a/t/b.mjs b/t/b.mjs", "--- a/t/b.mjs", "+++ b/t/b.mjs", "@@ -1 +1 @@", "-const a = 1;", "+const a = \"a case was not run: later\";", "diff --git a/t/c.mjs b/t/c.mjs", "--- a/t/c.mjs", "+++ b/t/c.mjs", "@@ -1 +1 @@", "-x();", "+console.log(`not run: ${why}`);"].join("\n"));
+ok(said.map(f => `${f.file}:${f.skips.length}:${f.weaker}`).join() === "t/a.mjs:1:true,t/c.mjs:1:true", "an added string that opens \"not run:\" is a skip added, in quotes or a template; one that only holds the words is not", JSON.stringify(said));
 ok(weakened("").length === 0 && weakened(null).length === 0, "no diff, nothing found");
 
 // ---- the mend ----
