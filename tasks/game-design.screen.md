@@ -4,7 +4,7 @@ Read when a task touches a game's screen, or polishes one: the kinds `screen` an
 `tasks/screens.md` and the game rules' base, `tasks/game-design.md`.
 
 - **The polish lane** also takes its finds from whole games watched at top speed, on a phone and on desktop, and proves
-  play unchanged by "Same seed, same game" (`tasks/game-design.md`).
+  play unchanged by "Same seed, same game".
 - **A game's own scene is no desktop program's window** (#484). By default `tasks/screens.md`, point 15 (the
   platform's own controls, windows that resize, right-click menus) binds a game on a desktop as it binds any program.
   The one condition that changes it: in a game, it binds the game's menus and settings and not its playing scene. It

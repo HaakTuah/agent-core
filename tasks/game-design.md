@@ -48,9 +48,8 @@ online; and `tasks/game-design.screen.md`, how a game played through a screen an
   the rules: its builder runs the simulations and reports each measure against its target in the change. It does not
   mean a measure past its target blocks the change, which says why, as "Using a feature must pay" asks of a feature; nor
   that the leader is held back, or whoever is behind helped, by breaking the rules for them ("Different data, same
-  rules", `tasks/game-design.designed.md`). Reason: a leader who runs away, a seat with an edge and players with nothing
-  to decide show in these numbers long before the owner finds them in play. The simulation's report shows it, failing
-  nothing; no check holds it yet.
+  rules"). Reason: a leader who runs away, a seat with an edge and players with nothing to decide show in these numbers
+  long before the owner finds them in play. The simulation's report shows it, failing nothing; no check holds it yet.
 - **No feature only people use.** Every feature a person can use, the *computer players*
   use too, where it pays and with success at least sometimes: one only people use goes untested and hands them an edge
   no rule intended.
@@ -81,13 +80,13 @@ online; and `tasks/game-design.screen.md`, how a game played through a screen an
     their play.
 - **A game whose rules are given is built as given** (#484). By default, where a game is a traditional one, or its
   rules come from a rule set the owner hands in, those rules as written down are its spec, and the points on design
-  of the game modules ("Don't prohibit", "No solutions", "Reality first", "Effects from causes" and "Levers, not luck"
-  in `tasks/game-design.designed.md`, and "Using a feature must pay") bind only what the project adds or may choose:
-  options, table sizes, variants, and how the *computer players* play. Where the measures show a given rule never pays,
-  or that chance alone decides it, the builder who finds it reports it to the owner on the *game page*, and no session
-  changes the rule. It does not mean the measures are not taken. Reason: a traditional card game forbids a play
-  outright, and a builder holding it to these points would either stop or break them without saying so. Held by no
-  check: whether a rule is given is read from the game page by the design check.
+  of this module ("Don't prohibit", "No solutions", "Reality first", "Effects from causes", "Levers, not luck" and "Using a
+  feature must pay") bind only what the project adds or may choose: options, table sizes, variants, and how the
+  *computer players* play. Where the measures show a given rule never pays, or that chance alone decides it, the
+  builder who finds it reports it to the owner on the *game page*, and no session changes the rule. It does not mean
+  the measures are not taken. Reason: a traditional card game forbids a play outright, and a builder holding it to
+  these points would either stop or break them without saying so. Held by no check: whether a rule is given is read
+  from the game page by the design check.
 - **Every game says what it is for, on one page,** its *game page*: what the player does from minute
   to minute, what winning is, two or three kinds of experience it aims at, in the owner's words, the target of "Teaching
   has an order" and what "What must be remembered is decided once for each game" asks it to decide. By default the

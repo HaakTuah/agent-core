@@ -1,4 +1,5 @@
 {
   "rule": "tasks/game-design.designed.md: No solutions, only trade-offs",
-  "behind": [91, 93, 143, "#484.6"]
+  "behind": [91, 93, 143, "#484.6"],
+  "noCheck": "whether a feature is always right or always wrong to use shows only in a game's own play and measures, which no check of the core can run"
 }
