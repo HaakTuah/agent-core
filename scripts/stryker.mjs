@@ -37,7 +37,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { LONGEST, Refused, copyOf, limitOf, partsOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
+import { LONGEST, Refused, copyOf, fileWord, limitOf, partsOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
@@ -73,7 +73,7 @@ let groups = null, runner = [];
 // the test runs in a `vm` context (stryker-vm.mjs, beside this file; #1361, point 26), or after the runner's
 // (`prefix`), as vitest is given it, which runs its tests in processes of its own.
 const VM = ["--import", pathToFileURL(path.join(HERE, "stryker-vm.mjs")).href];
-export const argsOf = (prefix, test) => prefix.length ? [...prefix, test] : [...VM, test];
+export const argsOf = (prefix, test) => [...(prefix.length ? prefix : VM), fileWord(test)];
 
 // The program of the vitest installed at the project's root (`root`), as its package.json names it: its real path, its
 // links followed as the system follows them, from the root (or whole, where it lies outside it), so node runs the file
