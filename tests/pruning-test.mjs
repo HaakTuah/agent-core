@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { entryFile } from "../scripts/holder-form.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { checksOf, list, rare, stepsOf, without } from "../scripts/pruning-list.mjs";
-import { firedOf, joinedCounter, joinedIn, stepsAt } from "../scripts/pruning-read.mjs";
+import { firedOf, joinedCounter, joinedIn, startOf, stepsAt } from "../scripts/pruning-read.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 import { DIRECT, due, generation, open, said } from "../scripts/pruning-record.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
@@ -90,13 +90,13 @@ ok(/^- tasks\/b\.md: Quiet: it changes nothing: step 2, read on need, it goes to
   "a check that never fired in the span, read on need, goes, with the question that decided it and every number", line(quiet));
 const unjudged = out.find(l => l.startsWith("- Not judged, its record cannot answer")) ?? "";
 ok(line(passed).includes("step 2, read on need, it goes") && line(passed).includes("no, its staged case c-case passed without it") && !line(moved) && !line(stand)
-  && unjudged.includes(`${moved.key} (no check or staged case holds it, and a correction, its one record left, says only yes: its holder comes first (the rules with no holder))`) && unjudged.includes(`${stand.key} (no check or staged case holds it`),
-  "a rule whose staged case passed without it goes; one nothing holds is not judged, its holder first", `${line(passed)}\n${unjudged}`);
+  && unjudged.includes(`${moved.key} (no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it)`) && unjudged.includes(`${stand.key} (no check or staged case holds it`),
+  "a rule whose staged case passed without it goes; one no check or staged case holds is not judged", `${line(passed)}\n${unjudged}`);
 ok(/^- AGENTS\.md: A process rule: it changes nothing: step 1, read at a start, it moves to a file read on need\. Decided by: does it change what happens\./u.test(line(agents)) && line(agents).includes("read at a role's start by each of 40 merged pull requests: 1200 bytes read in the span"),
   "one read at a start that changes nothing moves first, its cost the bytes every merged pull request read", line(agents));
 ok(line(unreached).includes("Decided by: does it reach the session when its case comes up.") && line(unreached).includes("Changes what happens: yes, its staged case e-case failed without it. Reaches the session: no,"),
   "one that would change what happens but reaches no session goes too, decided by the second question", line(unreached));
-ok(line(loud).startsWith("- tasks/b.md: Loud: it stays, read on need, and its check may be made cheaper") && line(loud).includes("its checks' run, 9 s; bugs against its check, script or test, 2; review rounds its findings caused, 3")
+ok(line(loud).startsWith("- tasks/b.md: Loud: it stays, read on need, and its check may be made cheaper") && line(loud).includes("its checks' run, 9 s; bugs against its check, script or test, 2; review rounds its findings caused, at least 3")
   && !line(own) && out.includes("- Stays: 1 rule read on need, with no check that costs, that change what happens and reach the session, however rarely they fire.") && out.indexOf(line(loud)) < out.indexOf(line(still)),
   "a check that fired, or a rule a correction names, keeps its rule: one whose check costs is listed to be made cheaper, costliest first, the rest counted among those that stay", line(loud));
 ok(line(still).startsWith("- tasks/a.md: Still: it stays, and may be made cheaper") && line(still).includes("Decided by: what does it cost where it lives.") && line(still).includes("its checks' run, not counted")
@@ -106,7 +106,7 @@ ok(unjudged.includes(`${floor.key} (it guards against rare and severe harm, judg
 ok(out.includes(`- Too early, not judged (merged pull requests since it joined, under 20): ${young.key} (3).`) && out.includes(`- Not judged, since when it joined could not be read from git: ${unknown.key}.`),
   "a rule too young is not judged, nor one whose joining cannot be read; each is named");
 ok(out.includes(`- In use: 2 of 13 rules cited in the span; the most cited: ${still.key} (4), ${loud.key} (1). A citation says a rule is applied, never that it helps.`) && out.includes("- No number named: 5 rules; each names one when it is next added or widened.")
-  && /^- The session that takes the pruning decides from these answers and opens one pull request .*the owner gets that full list once it merges, and a rule the owner questions comes back at once, its issue marked `correction`\. Only the move or removal of a rule of the floor or of the review guidelines waits for the owner's yes \(floor rule 3; `floor\/topics\/protected-files\.md`\)\. No session moves or removes a rule by taste\.$/u.test(out.at(-1)),
+  && /^- The session that takes the pruning decides from these answers and opens one pull request .*the owner gets that full list once it merges, and a rule the owner questions comes back at once, its issue marked `correction`\. Only a change the pruning makes to a rule of the floor or of the review guidelines \(a move, a removal, its text made a check or a hook\) waits for the owner's yes \(floor rule 3; `floor\/topics\/protected-files\.md`\)\. No session moves or removes a rule by taste\.$/u.test(out.at(-1)),
   "the citations stand under \"in use\" and decide nothing; the rules with no number are counted; the session decides, the owner sent the list", out.at(-1));
 ok(list({ all: [still], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40 })[0].startsWith("- No pruning is recorded yet")
   && list({ all: [loud], named, numbers, record: rec(p[2]), cases, steps, starts: new Set(), joined: () => 40 })[1] === "- Nothing moves or goes: every rule judged changes what happens and reaches the session.",
@@ -116,7 +116,7 @@ ok(unread.some(l => l.startsWith("- Not judged, its record cannot answer") && l.
   "a pruning whose counts were not read judges no rule by them", unread.join("\n"));
 const floorStood = R("floor/security.md", "2. Stood"), rec2 = rec({ at: "2026-11-01", fired: {}, prevented: {}, without: { "f-case": { verdict: "pass" } } });
 const guarded = list({ all: [floorStood, marked], named, numbers: { [floorStood.key]: "check fires; outcome: robust", [marked.key]: "check fires; outcome: robust; rare harm" }, record: rec2, cases: [{ name: "f-case", holds: [floorStood.key] }], steps, starts: new Set(), joined: () => 40 });
-ok(guarded.some(l => l.startsWith(`- ${floorStood.key}: it changes nothing`) && l.includes("its staged case f-case passed without it") && l.includes("A rule of the floor: its move or removal waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).")) && !guarded.some(l => l.startsWith(`- ${marked.key}:`)),
+ok(guarded.some(l => l.startsWith(`- ${floorStood.key}: it changes nothing`) && l.includes("its staged case f-case passed without it") && l.includes("A rule of the floor: any change the pruning makes to it (a move, a removal, its text made a check or a hook) waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).")) && !guarded.some(l => l.startsWith(`- ${marked.key}:`)),
   "a rule that guards against rare harm is judged by its staged case alone, and one of the floor waits for the owner's yes", guarded.join("\n"));
 
 // ---- the failed steps, read from GitHub's runs and jobs (a mocked gh) ----
@@ -159,6 +159,7 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
   const counter = joinedCounter(cut);
   ok(counter.joined(early) === null && counter.joined(fresh) === 2 && /git fetch --unshallow/.test(counter.gap() ?? "") && joinedCounter(whole).gap() === null,
     "a list of rules keeps the first refusal, for the command to fail with, and no rule's count stands for another's", String(counter.gap()));
+  ok(startOf(whole) === "2026-11-01" && startOf(cut) === null, "the core's start is its first commit's day in a whole clone, and unknown in a shallow one, whose first commit is its boundary's", `${startOf(whole)} / ${startOf(cut)}`);
 }
 
 // ---- run, a failure says its mend ----

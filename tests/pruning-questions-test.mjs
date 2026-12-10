@@ -68,7 +68,7 @@ ok(costSaid(tool).startsWith("2 bytes, read at its tool's start by at most each 
 ok(checkCost(need) && !checkCost(start) && !checkCost({ seconds: 0, bugs: 0, rounds: null })
   && show([start, need, { bugs: 3, rounds: 9, seconds: 1, read: 1 }, { bugs: 0, rounds: 0, seconds: 9, read: 1 }].sort(costOrder).map(c => c.rounds ?? c.read)) === show([9, 4, 0, 40]),
   "a rule's check costs where the record counts its run time, bugs or rounds; the costliest come first, by bugs, rounds, run time, then bytes read");
-ok(costSaid(need) === "4 bytes, read on need, its file picked 3 times: 12 bytes read in the span; its checks' run, 7 s; bugs against its check, script or test, 3; review rounds its findings caused, 4"
+ok(costSaid(need) === "4 bytes, read on need, its file picked 3 times: 12 bytes read in the span; its checks' run, 7 s; bugs against its check, script or test, 3; review rounds its findings caused, at least 4"
   && costSaid(start).endsWith("its checks' run, not counted; bugs against its check, script or test, not counted; review rounds its findings caused, not counted"),
   "the cost is said with every number, and \"not counted\" where the record holds none", costSaid(start));
 
@@ -81,7 +81,7 @@ ok(step(task, answers("yes", "yes")).step === "stays" && step(task, answers("yes
 ok(step(task, answers("no", "yes")).step === "goes" && step(task, answers("no", "yes", "tool")).step === "moves" && step(task, answers("yes", "no")).question === "does it reach the session when its case comes up"
   && step(task, answers("no", "no")).question === "does it change what happens",
   "one that changes nothing goes, read at a start it moves first, each with the question that decided it");
-const yes = "its move or removal waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).";
+const yes = "any change the pruning makes to it (a move, a removal, its text made a check or a hook) waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).";
 ok(step(fl, answers("no", "yes")).what.endsWith(`A rule of the floor: ${yes}`) && step({ file: "roles/shared/review-guidelines.md" }, answers("no", "yes", "start")).what.endsWith(`A rule of the review guidelines: ${yes}`)
   && !step(task, answers("no", "yes")).what.includes("floor"),
   "a rule of the floor or of the review guidelines that would move or go waits for the owner's yes");

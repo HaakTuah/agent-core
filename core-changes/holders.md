@@ -180,8 +180,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   proposed a holder, never to go. The session decides from the list's answers and opens one pull request with the moves
   and removals, a few at a time, the numbers read again before more go, listing each with the question that decided it
   and its numbers; its design check reads each against the three questions, and the owner gets that full list once it
-  merges. Only the move or removal of a rule of the floor or of the review guidelines waits for the owner's yes,
-  proposed in that pull request's description, as floor rule 3 asks it (`floor/topics/protected-files.md`). The one condition that changes it: a rule
+  merges. Only a change the pruning makes to a rule of the floor or of the review guidelines (a move, a removal, its
+  text made a check or a hook) waits for the owner's yes, proposed in that pull request's description, as floor rule 3 asks it (`floor/topics/protected-files.md`). The one condition that changes it: a rule
   the owner questions comes back at once, by a revert or its return from the archive, and its issue is marked
   `correction` (`roles/shared/inbox.md`). It does not mean that a session removes or moves a rule by taste, only where
   the records answer the three questions, that a listed rule goes, or that a new rule waits for a holder. Reason: the

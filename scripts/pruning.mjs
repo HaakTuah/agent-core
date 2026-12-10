@@ -13,7 +13,8 @@
 // check, the review rounds its findings caused). It lists each rule that moves or goes, with the question that decided
 // it and its numbers: one that changes nothing, read at a role's start (an AGENTS.md rule is, here; one of core-changes/
 // is not), at step 1, to move to a file read on need; one read on need at step 2, to go where nothing changed since it
-// moved. Then each read at a start that may be made cheaper, the most read first, and the count of those that stay.
+// moved. Then each that may be made cheaper, read at a start or read on need with a check that costs, by the bugs
+// against its check, then the review rounds, its checks' run time and its bytes read, and the count of those that stay.
 // One that guards against rare and severe harm, of the floor or with a number marked "; rare harm", is judged by its
 // staged case alone; one whose record cannot answer is not judged, and said so. After them, each check (a workflow's
 // step) watched for what it costs (check-cost.mjs, beside this file; #692, point 10).

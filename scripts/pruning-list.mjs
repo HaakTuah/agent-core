@@ -46,7 +46,7 @@ function closing({ all, numbers, now, early, unjudged, unread }) {
     ...(unjudged.length ? [`- Not judged, its record cannot answer whether it changes what happens: ${unjudged.join("; ")}.`] : []),
     `- In use: ${cited.length} of ${all.length} rules cited in the span${most}. A citation says a rule is applied, never that it helps.`,
     `- No number named: ${all.filter(r => !numbers[r.key]).length} rules; each names one when it is next added or widened.`,
-    "- The session that takes the pruning decides from these answers and opens one pull request with the moves and removals, a few at a time, the numbers read again before more go, listing each with the question that decided it and its numbers; the owner gets that full list once it merges, and a rule the owner questions comes back at once, its issue marked `correction`. Only the move or removal of a rule of the floor or of the review guidelines waits for the owner's yes (floor rule 3; `floor/topics/protected-files.md`). No session moves or removes a rule by taste.",
+    "- The session that takes the pruning decides from these answers and opens one pull request with the moves and removals, a few at a time, the numbers read again before more go, listing each with the question that decided it and its numbers; the owner gets that full list once it merges, and a rule the owner questions comes back at once, its issue marked `correction`. Only a change the pruning makes to a rule of the floor or of the review guidelines (a move, a removal, its text made a check or a hook) waits for the owner's yes (floor rule 3; `floor/topics/protected-files.md`). No session moves or removes a rule by taste.",
   ];
 }
 

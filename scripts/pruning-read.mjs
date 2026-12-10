@@ -83,7 +83,8 @@ async function findingsOf({ repo, from, to, owner, gh }) {
 // (the rules' checks and their tests), how many bugs of the span from the owner's account, not closed as not planned,
 // name it in their title or text, as check-cost.mjs's wronglyOf reads them; `rounds`, by rule key,
 // the merged pull requests whose review findings named it (findingsOf's), each a round of review at least; and
-// `prevented`, by rule key, the corrections of the span from the owner's account whose text names it on a line "Rule:".
+// `prevented`, by rule key, the corrections of the span from the owner's account, not closed as not planned, whose
+// text names it on a line "Rule:".
 export async function questionsOf({ repo, from, to, owner, gh, all, files, merged, bugs, findings }) {
   const { listed } = await import("./reading.mjs"), { pagesOf } = await import("./labels.mjs"), { ruleOf, rulesIn } = await import("./review-record.mjs");
   const picked = {};

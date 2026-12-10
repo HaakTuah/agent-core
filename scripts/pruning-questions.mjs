@@ -68,7 +68,7 @@ export function changes({ key, checks, runs, cases, harm, now }) {
   const steps = [...new Set(runs.flat())];
   yes.push(...byFires(steps, now), ...byCorrections(now.prevented?.[key] ?? 0));
   if (yes.length) return { answer: "yes", why: yes };
-  if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: its holder comes first (the rules with no holder)"] };
+  if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
   const unread = unreadOf(checks, runs, now);
   if (unread.length) return { answer: "unread", why: unread };
   if (steps.length) no.push(`its check never fired from ${now.from} to ${now.at} (${steps.join("; ")})`);
@@ -139,7 +139,7 @@ export function costs({ key, file, text, where, steps, files, now }) {
 // The step that follows from the answers `a` ({ changes, reaches, cost }) of the rule `r`: { step, question, what },
 // `step` one of "unjudged", "goes", "moves", "cheaper" or "stays", `question` the one that decided it.
 export function step(r, a) {
-  const floor = r.file.startsWith("floor/") || r.file === "roles/shared/review-guidelines.md" ? ` A rule of ${r.file.startsWith("floor/") ? "the floor" : "the review guidelines"}: its move or removal waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).` : "";
+  const floor = r.file.startsWith("floor/") || r.file === "roles/shared/review-guidelines.md" ? ` A rule of ${r.file.startsWith("floor/") ? "the floor" : "the review guidelines"}: any change the pruning makes to it (a move, a removal, its text made a check or a hook) waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).` : "";
   const atStart = a.cost.where !== "need";
   if (a.changes.answer === "unread") return { step: "unjudged", question: "does it change what happens", what: "not judged, its record cannot answer" };
   if (a.changes.answer === "no" || a.reaches.answer === "no") {
@@ -162,5 +162,5 @@ export const costOrder = (x, y) => (y.bugs ?? 0) - (x.bugs ?? 0) || (y.rounds ??
 export function costSaid(c) {
   const where = c.where === "need" ? `read on need, its file picked ${counted(c.picks) ? times(c.picks, "time") : "an uncounted number of times"}` : `read at ${c.where === "tool" ? "its tool's start by at most" : "a role's start by"} each of ${counted(c.merged) ? c.merged : "an uncounted number of"} merged pull requests`;
   const or = (x, say) => (counted(x) ? say(x) : "not counted");
-  return `${c.size} bytes, ${where}: ${or(c.read, x => `${c.where === "tool" ? "at most " : ""}${x} bytes`)} read in the span; its checks' run, ${or(c.seconds, x => `${x} s`)}; bugs against its check, script or test, ${or(c.bugs, x => String(x))}; review rounds its findings caused, ${or(c.rounds, x => String(x))}`;
+  return `${c.size} bytes, ${where}: ${or(c.read, x => `${c.where === "tool" ? "at most " : ""}${x} bytes`)} read in the span; its checks' run, ${or(c.seconds, x => `${x} s`)}; bugs against its check, script or test, ${or(c.bugs, x => String(x))}; review rounds its findings caused, ${or(c.rounds, x => x ? `at least ${x}` : "0")}`;
 }
