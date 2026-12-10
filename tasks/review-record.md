@@ -1,8 +1,7 @@
 # The reviews' record and the reviewers' tests
 
-Read by the session that takes the monthly state report, for "A finding seen twice becomes a check", and by the one
-that runs the staged cases, for "The reviewers are tested", each led here by its step; and by whoever changes the
-reviewers' case: the path `scripts/staged/review.mjs`. How a pull request is reviewed: `tasks/reviews.md`.
+Read where the state report's or the staged cases' step leads here, and by whoever changes the reviewers' case: the
+path `scripts/staged/review.mjs`. How a pull request is reviewed: `tasks/reviews.md`.
 
 - **A finding seen twice becomes a check** (#254). By default a kind of finding stays a point a
   review holds a change to, and needs nothing more. Once the findings of a second pull request name the same rule
