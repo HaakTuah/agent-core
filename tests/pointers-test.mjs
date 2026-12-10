@@ -26,7 +26,7 @@ const FILES = {
   "SECURITY.md": "# Security\n\n**3. The protected files,** here, **the rule files:** `docs/developing.md`;\n",
   "docs/developing.md": "# Developing\n\n## Running it\n\nAs \"Where things are\" in `AGENTS.md` says.\n",
 };
-function run(files, { installed = true, prepare } = {}) {
+function run(files, { installed = true, prepare, heap } = {}) {
   const dir = scratchDir("pointers-test-");
   try {
     for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
@@ -38,7 +38,7 @@ function run(files, { installed = true, prepare } = {}) {
     }
     for (const args of [["init", "-q"], ["add", "-A"]]) execFileSync("git", args, { cwd: dir, stdio: "ignore" });
     prepare?.(dir);
-    const r = spawnSync(process.execPath, [path.join(dir, "core/scripts/pointers.mjs")], { cwd: dir, encoding: "utf8", timeout: 120000 });
+    const r = spawnSync(process.execPath, [...(heap ? [`--max-old-space-size=${heap}`] : []), path.join(dir, "core/scripts/pointers.mjs")], { cwd: dir, encoding: "utf8", timeout: 120000 });
     return { code: r.status, out: r.stdout + r.stderr };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
@@ -79,17 +79,16 @@ r = run(FILES, { prepare: dir => {
   ok(execFileSync("git", ["ls-files", "-z"], { cwd: dir, maxBuffer: 1 << 28 }).length > (1 << 20), "the scratch project's tracked paths list past 1 MB");
 } });
 ok(r.code === 0 && /^ok /m.test(r.out) && !/ENOBUFS/.test(r.out), "a project whose tracked paths list past 1 MB passes, the listing read whole", r.out);
-// (the folder index of paths 2,000 folders deep, 200 files, took 7.6 s and 1.3 GB, its prefixes joined anew per path: #1205;
-// a folder shared by all the files is cut once, so the run finishes far within the bound)
+// (the folder index of 200 paths 2,000 folders deep took 1.3 GB, its prefixes joined anew per path: #1205; the run is held to 256 MB,
+// which the old index ran out of, and a folder the files share is cut once; no clock is read)
 {
-  const t0 = Date.now();
   r = run(FILES, { prepare: dir => {
     const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, input: "", encoding: "utf8" }).trim();
     const deep = Array.from({ length: 2000 }, () => "d").join("/");
     const entries = Array.from({ length: 200 }, (_, i) => `100644 ${blob} 0\t${deep}/f${i}.txt\n`).join("");
     execFileSync("git", ["update-index", "--add", "--index-info"], { cwd: dir, input: entries });
-  } });
-  ok(r.code === 0 && /^ok /m.test(r.out) && Date.now() - t0 < 6000, "200 files in a folder 2,000 deep pass in a few seconds", `${Date.now() - t0} ms\n${r.out}`);
+  }, heap: 256 });
+  ok(r.code === 0 && /^ok /m.test(r.out), "200 files in a folder 2,000 deep pass within 256 MB of memory", r.out);
 }
 // (where git cannot list at all, the check fails saying what is wrong, with its mend, never a stack trace)
 r = run(FILES, { prepare: dir => fs.writeFileSync(path.join(dir, ".git/index"), "not an index") });
