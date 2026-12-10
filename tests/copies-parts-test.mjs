@@ -6,8 +6,8 @@
 // gone fails as before, beside them; so does each such window where the kit's templates cannot be read, and where both
 // entry files stand and the project took the sentence out of one; one entry file taken out alone is noted too, a
 // window the project holds a third copy of passes with no note, its number still counting the place that went, and a
-// copy that fills that place later fails as new; and `steps.mjs --write` lowers the baseline, after which the check notes nothing and the step is done. Node's own
-// modules and git.
+// copy that fills that place later fails as new; `steps.mjs --write` lowers the baseline, after which the check notes nothing and the step is done; and where
+// the config reads neither entry file, the project's own copies pass once both are taken out. Node's own modules and git.
 //
 //   node tests/copies-parts-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
@@ -35,6 +35,7 @@ const entries = TOOL_PARTS.filter(part => part.to.endsWith(".md"));
 const GONE = /lists (\d+) windows? that (?:is|are) gone or in fewer places now/u;
 
 commit("the starter kit, with the parts of both tools");
+const kitCommit = git("rev-parse", "HEAD").trim();
 const listed = Object.keys(baseline().windows);
 let r = check();
 ok(entries.length === 2 && listed.length > 0 && r.status === 0 && !NOTED.test(r.out), "the kit's two entry files for one tool each share a sentence, which the first baseline lists, and the check passes with no note", `${listed.length}\n${r.out}`);
@@ -106,5 +107,20 @@ ok(r.status === 0 && r.out.includes(`- ${lead}: wrote \`${BASELINE}\`; the step 
   "steps.mjs --write drops them from the baseline; the check then notes nothing and the step is done", `${r.out}\n${after.out}\n${JSON.stringify(asks)}`);
 r = node("core/scripts/steps.mjs", "--write");
 ok(r.status === 0 && !r.out.includes(BASELINE), "and a second run writes nothing", r.out);
+
+// ---- a config that reads neither entry file: the sync that takes them out counts none of their places ----
+git("checkout", "-q", kitCommit, "--", ...entries.map(part => part.to));
+fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
+for (const f of ["docs/own-a.md", "docs/own-b.md"]) fs.writeFileSync(path.join(dir, f), otherText);
+const config = path.join(dir, "checks/copies.json");
+fs.writeFileSync(config, `${JSON.stringify({ ...JSON.parse(fs.readFileSync(config, "utf8")), prose: ["docs/own-*.md"], proseFromSecurity: false }, null, 2)}\n`);
+fs.rmSync(path.join(dir, BASELINE));
+git("add", "docs");
+const firstOwn = node("core/scripts/copies.mjs", "checks/copies.json", "--first");
+commit("the project's own copies, read alone");
+r = node("core/scripts/converge.mjs", "--write");
+const unread = check(), unreadWrite = node("core/scripts/copies.mjs", "checks/copies.json", "--write");
+ok(firstOwn.status === 0 && Object.keys(baseline().windows).length > 0 && r.status === 0 && !TOOL_PARTS.some(part => fs.existsSync(path.join(dir, part.to))) && unread.status === 0 && !NOTED.test(unread.out) && unreadWrite.status === 0,
+  "where the config reads neither entry file, the project's own two copies of the sentence pass once the sync takes both out, and --write passes", `${firstOwn.out}\n${r.out}\n${unread.out}\n${unreadWrite.out}`);
 
 done("the copies check and the step of 10 December 2026, once a tool's entry file is taken out");

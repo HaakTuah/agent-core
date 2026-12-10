@@ -12,8 +12,8 @@
 // core.yml job, run as GitHub runs it (workflow-run.mjs), fails it too; a file's executable bit the core marks, lost, is
 // no difference to either, and one it does not mark is refused by the proof alone (copy-tree.mjs), which the sync run
 // again at the same pin, where git records no bit, mends by recording the core's. A tool's own parts that an earlier kit
-// wrote where the project uses no such tool: the sync that takes them out is pure, the deletion of one the process
-// leaves is not, and a pin from before the kit wrote them by use keeps them (#2370). The pin moved backwards, the sync
+// wrote where the project uses no such tool: the deletion of one is never pure, the process's own among them, and a sync
+// that keeps them is, to a pin from before the kit wrote them by use too (#2370). The pin moved backwards, the sync
 // script's own refusals and its following of the core's releases are pure-sync-later-test.mjs's, which builds the same
 // project (pure-sync-fixture.mjs), the two being a Windows part's time between them (#2396). On Linux and on Windows.
 // Git, tar, bash and Node's own modules.
@@ -360,10 +360,11 @@ ok(recorded.status === 0, "  and that sync is pure", recorded.out);
 git(p, "reset", "-q", "--hard", LEGIT);
 
 // a tool's own parts (#2370): main holds Kiro's as a kit from before it wrote them into every project, in one that uses
-// no Kiro; the sync that takes them out, as the process does, is pure; the deletion of one the project changed, which
-// the process leaves, is not, nor of one in a project that uses Kiro, whose sync that keeps them is pure
+// no Kiro; the sync that takes them out, as the process does, is not pure, whether the project uses the tool being a
+// reading the proof's scratch project can make otherwise than its checkout; nor the deletion of one the project
+// changed, which the process leaves, nor of one in a project that uses Kiro, whose sync that keeps them is pure
 const STEERING = ".kiro/steering/core.md", HOOK = ".kiro/hooks/work-saved.json", KIRO_SKILL = ".kiro/skills/core-tasks-reviews/SKILL.md";
-const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, and not a file the core's process at [0-9a-f]{40} takes out: [^\\n]*a part of a tool's own that a kit wrote where the project uses no such tool`, "u");
+const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, a part of a tool's own, which the process takes out where the project uses no such tool: that reading is not proved here`, "u");
 git(p, "checkout", "-q", "-B", "main-kiro", base);
 {
   // (written by the kit of main's own copy for a project whose manifest names Kiro in its "Tools" table, the row then gone)
@@ -396,7 +397,7 @@ const parts = (what, onMain, change, isPure, said, to = () => { git(p, "checkout
   git(p, "clean", "-q", "-fd");
 };
 const MINE = ".kiro/steering/mine.md", mine = () => write(p, MINE, "# Mine\n\nThe project's own steering.\n");
-parts("a sync that takes out Kiro's parts, in a project that uses no Kiro", () => {}, () => {}, true, /taken out: (?=[^\n]*\.kiro\/steering\/core\.md)(?=[^\n]*\.kiro\/hooks\/work-saved\.json)[^\n]*\.kiro\/skills\/core-tasks-reviews\/SKILL\.md/u);
+parts("a sync that takes out Kiro's parts, in a project that uses no Kiro", () => {}, () => {}, false, new RegExp([STEERING, HOOK, KIRO_SKILL].map(f => `(?=[\\s\\S]*${NOT_TAKEN(f).source})`).join(""), "su"));
 parts("  the deletion of one the project changed, which the process leaves", () => write(p, STEERING, `${read(p, STEERING)}\nA line of the project's own.\n`), () => fs.rmSync(path.join(p, STEERING)), false, NOT_TAKEN(STEERING));
 parts("  the deletion of one in a project that uses Kiro, by a file of its own in Kiro's folder", mine, () => fs.rmSync(path.join(p, HOOK)), false, NOT_TAKEN(HOOK));
 parts("  and that project's sync, which keeps them", mine, () => {}, true, /^(?![\s\S]*\.kiro\/)/u);

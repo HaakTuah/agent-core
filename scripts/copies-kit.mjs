@@ -3,8 +3,9 @@
 // TOOL_PARTS), which the one process takes out of a project that uses no such tool (converge.mjs, `unused`). The two
 // share a sentence, a copy that every baseline written while both stood lists (the sync note of 16 November 2026), so
 // the sync that takes one out would turn the check red over the core's own text, which nothing of the project's
-// changed (core-changes/projects.md, "Nothing locks a project"). It reads the kit's templates only where one of
-// those files does not stand, so the check's usual run reads none of the kit. It reads only. Node's own modules only.
+// changed (core-changes/projects.md, "Nothing locks a project"). It reads the kit's templates wherever one of
+// those files does not stand, at every run of the check in a project that uses either tool alone or neither. It reads
+// only. Node's own modules only.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

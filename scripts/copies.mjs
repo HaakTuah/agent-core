@@ -246,16 +246,17 @@ const ls = (specs, env = process.env) => {
   try { return gitExec(["ls-files", "-z", "--", ...specs], { env, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean); }
   catch (e) { return fail(own`git cannot read the pathspecs ${specs.join(" ")}: ${unrooted(String(e.stderr || e.message).trim().split(/\r?\n/u)[0], ROOT)}. Mend: write each as a plain git pathspec, a path or a glob, with ":!" before one to leave it out, where it stands: in the config's "code", "prose" or "tests", or, for a rule file, on SECURITY.md's "the rule files:" line`); }
 };
-// The files pathspecs read in a commit's tree, as git lists them there: from an index of that tree, written to a
-// folder of its own and taken away after, so that every pathspec reads as it does in the tree as it stands.
-function lsAt(commit, specs) {
+// The files pathspecs read of an index that `fill` writes, in a folder of its own taken away after, so that every
+// pathspec reads as it does in the tree as it stands: a commit's tree (lsAt), or files the work tree holds no more (`went`).
+function lsIn(fill, specs) {
   if (!specs.length) return [];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copies-")), env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
   try {
-    gitExec(["read-tree", commit], { env, stdio: "ignore" });
+    fill(env);
     return ls(specs, env);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
+const lsAt = (commit, specs) => lsIn(env => gitExec(["read-tree", commit], { env, stdio: "ignore" }), specs);
 // What became of a commit's files in the tree as git holds it now: { to: each renamed file's new name, gone: those
 // deleted, grown: those added or changed, each with its blob at the commit (null where it is new) and now }, read by
 // the blob ids git gives, never by a path, which a name such as "0:x" would turn to another file. A file of the core's
@@ -409,6 +410,25 @@ if (process.argv.includes("--first")) {
   process.exit(0);
 }
 if (!fs.existsSync(BASELINE)) fail(own`no baseline at ${BASELINE}. Mend: write the project's first with ${SELF} ${configPath} --first, and commit it`);
+// (a window that stood in an entry file of the starter kit's for one tool alone, which the one process takes out of a
+// project that uses no such tool: the core's text, as this copy's templates hold it. Its number counts the places that
+// file held, standing or not, so the sync that takes it out turns nothing red, and a copy that fills its place is new;
+// `went`, the places those taken out held, read from the templates wherever such a file does not stand, and only of one
+// the check read while it stood: one its pathspecs list, or any where it reads an agent tool's files. None where the
+// kit cannot be read, each such window then failing as any other. A window in fewer than two places is in none here,
+// so one of theirs counts as one left. copies-kit.mjs, #2370)
+const went = new Map();
+let TAKEN_OUT = "";
+try {
+  const kit = await import("./copies-kit.mjs"), { texts, out } = kit.takenOut(ROOT, CORE);
+  TAKEN_OUT = kit.TAKEN_OUT;
+  const blob = out.size ? gitExec(["hash-object", "--stdin"], { input: "", encoding: "utf8" }).trim() : "";
+  const read = config.proseFromSecurity === true ? out : new Set(lsIn(env => gitExec(["update-index", "-z", "--add", "--index-info"], { env, input: [...out].map(f => `100644 ${blob}\t${f}\0`).join(""), stdio: ["pipe", "ignore", "ignore"] }), PROSE_SPECS));
+  if (read.size) for (const [h, list] of apartPlaces(indexWindows([...texts.keys()], proseUnits, WORDS, " ", 0, f => texts.get(f)).seen, WORDS)) {
+    const n = list.filter(p => read.has(p.file)).length;
+    if (n) went.set(h, n);
+  }
+} catch { /* (the kit unread: each such window fails as any other) */ }
 let base;
 try { base = JSON.parse(readOwn(BASELINE, { bound: BASELINE_MOST })); } catch { fail(own`cannot read ${BASELINE} as JSON. Mend: take it back as main holds it (git checkout origin/main -- ${BASELINE}), then run --write to lower it`); }
 if (!base || typeof base.windows !== "object" || base.windows === null || Array.isArray(base.windows)) fail(own`${BASELINE} has no "windows" object. Mend: take it back as main holds it (git checkout origin/main -- ${BASELINE}); { "windows": {} } lists none`);
@@ -471,7 +491,7 @@ if (from) {
   listedBase = there ? valuesOf(atBaseline, `${from}:${BASELINE}`) : undefined;
   // (save a window of a copy that stands in an agent tool's file and that the base held there in as many places:
   // listing what stood is what --tools does, and the base is the list until it is written; #405)
-  const raised = old ? Object.entries(base.windows).filter(([h, n]) => (!(h in old) || n > old[h]) && !(toolWindows.has(h) && stood(h, n))) : [];
+  const raised = old ? Object.entries(base.windows).filter(([h, n]) => (!(h in old) || n > old[h]) && !(toolWindows.has(h) && stood(h, n - (went.get(h) ?? 0)))) : [];
   if (raised.length) { console.error(own`FAIL: ${logged(BASELINE)} adds or raises ${raised.length} windows against ${logged(from)}, and the baseline only shrinks. Mend: take it back as ${logged(from)} holds it (git checkout ${logged(from)} -- ${logged(BASELINE)}), point the new copy to one place, and run --write`); process.exit(1); }
 }
 // Near-copies (tasks/code-shape.md, "Near-copies are reported"; #246): the runs of code that match once names and
@@ -497,22 +517,6 @@ if (!WRITE) {
   for (const c of near.slice(0, 10)) console.log(`  ${logged(c.places.join(" and "))}${inTest(c) ? " (a test and a product file)" : ""}`);
   if (near.length > 10) console.log(`  and ${near.length - 10} more`);
 }
-// (a window that stood in an entry file of the starter kit's for one tool alone, which the one process takes out of a
-// project that uses no such tool: the core's text, as this copy's templates hold it. Its number counts the places that
-// file held, standing or not, so the sync that takes it out turns nothing red, and a copy that fills its place is new;
-// `went`, the places those taken out held, read from the templates, and none where the kit cannot be read, each such
-// window then failing as any other. A window in fewer than two places is in none here, so one of theirs counts as one
-// left. copies-kit.mjs, #2370)
-const went = new Map();
-let TAKEN_OUT = "";
-try {
-  const kit = await import("./copies-kit.mjs"), { texts, out } = kit.takenOut(ROOT, CORE);
-  TAKEN_OUT = kit.TAKEN_OUT;
-  if (out.size) for (const [h, list] of apartPlaces(indexWindows([...texts.keys()], proseUnits, WORDS, " ", 0, f => texts.get(f)).seen, WORDS)) {
-    const n = list.filter(p => out.has(p.file)).length;
-    if (n) went.set(h, n);
-  }
-} catch { /* (the kit unread: each such window fails as any other) */ }
 const heldWith = h => (places.get(h) ?? (went.has(h) ? 1 : 0)) + (went.get(h) ?? 0);
 // (--tools: every window of a copy in an agent tool's file listed, in as many places as it stands in now)
 if (TOOLS) for (const c of found.filter(inTools)) for (const h of c.windows) base.windows[h] = Math.max(base.windows[h] ?? 0, heldWith(h));

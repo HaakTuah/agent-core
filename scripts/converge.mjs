@@ -56,6 +56,7 @@ import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 import { TOOL_FOLDERS, toolSigns } from "./manifest-reads.mjs";
+import { shown } from "./step-checks.mjs";
 guardProcess();
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -228,15 +229,16 @@ function run(argv) {
 }
 
 // What the process read of each tool the kit has own parts for (#2370), a line each, where the plan takes out or leaves
-// a file in one of those tools' folders: used, and by which sign, or not, and how the project says otherwise.
+// a file in one of those tools' folders: used, and by which sign, or not, and how the project says otherwise. The file
+// and the row are the project's text, each shown with its control characters and backticks as "?" (step-checks.mjs).
 function toolsRead(p, paths) {
   const mods = [...EVERY_TOOL];
   if (!paths.some(({ to }) => mods.some(n => TOOL_FOLDERS[n].some(t => t.endsWith("/") ? to.startsWith(t) : to === t)))) return [];
   const signs = toolSigns({ manifest: p.manifest, files: p.files });
   return mods.map(n => {
     const { file, row } = signs[n], name = n.replace(/\.md$/u, "");
-    if (file) return `- ${name}: used, by a file of the project's own in its folder, \`${file}\``;
-    if (row) return `- ${name}: used, by a row of the manifest's "Tools" table that names it, "${row}"`;
+    if (file) return `- ${name}: used, by a file of the project's own in its folder, \`${shown(file)}\``;
+    if (row) return `- ${name}: used, by a row of the manifest's "Tools" table that names it, "${shown(row)}"`;
     return `- ${name}: not used: no file of the project's own in ${TOOL_FOLDERS[n].map(t => `\`${t}\``).join(", ")}, and no row of the manifest's "Tools" table names it; a row there naming ${name} says the project uses it, and the next run writes its parts again`;
   });
 }

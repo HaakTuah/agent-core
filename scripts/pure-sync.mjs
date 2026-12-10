@@ -27,8 +27,9 @@
 // account holds the repository (releases.mjs, hostAccount); it changes nothing.
 // Last line: yes: a head it proves pure merges with no review of its own (floor/topics/reviews.md), and nothing behind
 // it reads that diff again. Done: a sync's head proved pure only where each change in it is the new pin, a call moved
-// to it, or what the core's process at that pin writes for the project as its main holds it, read as the process reads
-// it in the project's checkout.
+// to it, or what the core's process at that pin writes for the project as its main holds it; never where it takes out a
+// part of a tool's own, since whether the project uses the tool can read otherwise in the proof's scratch project than
+// in its checkout (#2370).
 import "./whole-output.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,7 +42,8 @@ import { PARTS_BY_USE, asEarlier, everyTool, plan, unformed } from "./converge.m
 import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { fresh, kind } from "./fresh.mjs";
-import { FOLDERS } from "./kit-skills.mjs";
+import { FOLDERS, FORMS } from "./kit-skills.mjs";
+import { TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { privateOf } from "./host-private.mjs";
 import { headFrom } from "./own-head.mjs";
 import { project } from "./steps.mjs";
@@ -239,19 +241,24 @@ function provedOwned(dir) {
 }
 
 // Each file the sync deleted, proved one the process takes out (converge.mjs, `remove`, from main's tree): a workflow of
-// the core's whose check the one job of core.yml runs, a tool's file of the core's for a module the kit no longer
-// writes, or a part of a tool's own where the project uses no such tool (#2370), and only where the head's core.yml is
-// that one job as the
-// process writes it, or, where it writes none, as main holds it: never one left otherwise; and only where the pin's own
-// tree holds the process, so no deletion is proved that the kit at the pin would never make (its renderer: #1101; a
-// pin before #2370 is rendered with every tool's parts, above, so none of them is taken out for it).
+// the core's whose check the one job of core.yml runs, or a tool's file of the core's for a module the kit no longer
+// writes, and only where the head's core.yml is that one job as the process writes it, or, where it writes none, as
+// main holds it: never one left otherwise; and only where the pin's own tree holds the process, so no deletion is proved
+// that the kit at the pin would never make (its renderer: #1101). Never a part of a tool's own (kit-tool-parts.mjs, a
+// tool's form of the skills): the process takes one out where the project uses no such tool, which the scratch project
+// here, written blob by blob, can read otherwise than the checkout does (a link into the copy, a submodule), so such a
+// sync gets the reviews any other change does (#2370).
+const toolPart = (f) => TOOL_PARTS.some((part) => part.to === f) || FORMS.some((form) => form.tool && f.startsWith(`${form.folder}/`));
 function provedGone(dir, write, remove) {
   if (!gone.length) return;
   try { inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]); } catch { for (const f of gone) fail.push(`${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`); return; }
   const at_ = (sha) => { try { return gitExec(["show", `${sha}:${CORE_YML}`], { maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
   const folds = write.find((w) => w.to === CORE_YML), headCore = at_(head), baseCore = at_(base);
   const runs = headCore !== null && (folds ? headCore.equals(Buffer.from(folds.text)) : baseCore !== null && headCore.equals(baseCore));
-  for (const f of gone) if (!remove.some((r) => r.to === f) || !runs) fail.push(`${f}: deleted, and not a file the core's process at ${pin} takes out: a workflow of the core's whose check the one job of the core.yml it ends with runs, a tool's file of the core's for a module the kit no longer writes, or a part of a tool's own that a kit wrote where the project uses no such tool (converge.mjs)`);
+  for (const f of gone) {
+    if (toolPart(f)) fail.push(`${f}: deleted, a part of a tool's own, which the process takes out where the project uses no such tool: that reading is not proved here, so the sync gets its reviews (converge.mjs, \`unused\`)`);
+    else if (!remove.some((r) => r.to === f) || !runs) fail.push(`${f}: deleted, and not a file the core's process at ${pin} takes out: a workflow of the core's whose check the one job of the core.yml it ends with runs, or a tool's file of the core's for a module the kit no longer writes (converge.mjs)`);
+  }
 }
 
 // every pin the branch ends with: the manifest's and each call's
