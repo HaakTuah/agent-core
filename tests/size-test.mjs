@@ -133,17 +133,17 @@ ok(at2().status === 0, "a copy of the core counts as the core does", at2().out);
 // (a file it counts, at its start or the queue, as a tracked link: refused, with its mend, and counted as nothing)
 if (process.platform !== "win32") {
   let device = null;
-  try { sizeOf("/dev/zero"); } catch (e) { device = e; }
+  try { sizeOf("/dev/null"); } catch (e) { device = e; }
   ok(device !== null && mended(device.message) && sizeOf(path.join(tmp, "no-such-file")) === 0, "a size is never read of what is no regular file: it fails with its mend; a file not there counts 0", device?.message);
   {
     // (the failure names the file from the folder it is counted in, never by its whole path)
-    fs.mkdirSync(path.join(tmp, "sub")); fs.symlinkSync("/dev/zero", path.join(tmp, "sub", "dev.md"));
+    fs.mkdirSync(path.join(tmp, "sub")); fs.symlinkSync("/dev/null", path.join(tmp, "sub", "dev.md"));
     const said = (f, r) => { try { sizeOf(f, r); } catch (e) { return e.message; } return ""; };
     const inside = said(path.join(tmp, "sub", "dev.md"), tmp), away = scratchDir("size-test-away-"), nearby = (fs.writeFileSync(path.join(away, "out.md"), "x\n"), said(path.join(away, "out.md"), tmp));
     ok(inside.startsWith(`FAIL: ${JSON.stringify(path.join("sub", "dev.md"))} `) && !inside.includes(tmp), "a size that is not counted names the file from its folder, not by its whole path");
     ok(nearby.startsWith('FAIL: "out.md" ') && !nearby.includes(away), "and a file out of that folder by its own name alone");
   }
-  for (const [name, to] of [[AGENTS.file, "/dev/null"], [QUEUE.file, "/dev/zero"]]) {
+  for (const [name, to] of [[AGENTS.file, "/dev/null"], [QUEUE.file, path.join(tmp, "sub")]]) {
     const at = path.join(tmp, name), text = fs.readFileSync(at);
     fs.rmSync(at); fs.symlinkSync(to, at);
     try {
