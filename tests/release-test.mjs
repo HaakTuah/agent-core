@@ -11,7 +11,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { OWN, STOP, costed, decide, fullRun, held, inTheCore, next, older, stopSwitch, told, tried } from "../scripts/release.mjs";
+import { OWN, STOP, costed, decide, fullRun, held, inTheCore, next, older, stopSwitch, tagged, told, tried } from "../scripts/release.mjs";
+import { cutWay, shipped } from "../scripts/release-way.mjs";
 import { TRIAL, trialRecord } from "../scripts/release-trial.mjs";
 import { CASES, RECORD, TOOL } from "../scripts/staged.mjs";
 import { STEPS } from "../scripts/steps.mjs";
@@ -115,8 +116,10 @@ ok([null, undefined, {}, [], "text", { workflow_runs: [] }, { total_count: "1", 
 const handed = older("release-7", "b".repeat(40));
 ok(handed.includes(`node core/scripts/sync.mjs ${"b".repeat(40)}`) && handed.includes("older than release-1") && handed.includes("release-7"), "each release says how a copy older than release-1 takes it: once, with the release's full SHA (#365)", handed);
 // (asked of the script itself, in this repository: each stops before anything is fetched or pushed)
-const cutting = (...args) => { const r = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/release.mjs", import.meta.url)), "--cut", ...args], { encoding: "utf8" }); return r.status === 1 && /--cut needs --at <sha>, --runs <file> and --full <file>|needs a value/.test(r.stderr) && !r.stdout; };
-ok(cutting() && cutting("--at", "a".repeat(40)) && cutting("--runs", "runs.json") && cutting("--runs", "runs.json", "--at") && cutting("--at", "a".repeat(40), "--runs", "runs.json"), "a cut asked for without the commit it is for, without the checks on it, or without the tests' runs there, is refused before anything is fetched");
+const cutting = (...args) => { const r = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/release.mjs", import.meta.url)), "--cut", ...args], { encoding: "utf8" }); return r.status === 1 && /--cut needs --at <sha>, --runs <file>, --full <file>, --head <sha> and --head-runs <file>|needs a value/.test(r.stderr) && !r.stdout; };
+ok(cutting() && cutting("--at", "a".repeat(40)) && cutting("--runs", "runs.json") && cutting("--runs", "runs.json", "--at") && cutting("--at", "a".repeat(40), "--runs", "runs.json")
+  && cutting("--at", "a".repeat(40), "--runs", "runs.json", "--full", "full.json") && cutting("--at", "a".repeat(40), "--runs", "runs.json", "--full", "full.json", "--head", "b".repeat(40)),
+  "a cut asked for without the commit it is for, without the checks on it, without the tests' runs there, or without main's newest commit and the checks on it, is refused before anything is fetched");
 ok(held({ total_count: 2, workflow_runs: [null, run("tests", "completed", "success")] }).join() === "a check: unreadable" && held(list({ name: "tests", path: "p" })).join() === "tests: unreadable", "and a run in it that cannot be read");
 
 // git's own variables that point elsewhere: a project's repository is never touched, and the guard is not fooled
@@ -158,11 +161,16 @@ ok(release.jobs.main.outputs?.at === "${{ steps.at.outputs.at }}" && /reports\/r
 // node stood in for, and the token in no command's argument
 if (process.platform !== "win32") {
   const bin = path.join(tmp, "cut-bin"), token = "ghs_" + "x".repeat(8) + "y".repeat(8);
+  const newest = "d".repeat(40);
+  const stub = sha => { for (const [name, body] of [["gh", `case "$*" in *commits/main*) echo '${sha}' ;; esac`], ["jq", "exit 0"], ["node", "env | grep '^GIT_CONFIG_' | sort; echo \"args: $*\""]]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }); };
+  const step = sha => { stub(sha); return spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", cut], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GH_TOKEN: token, AT: "a".repeat(40), GITHUB_REPOSITORY: CORE, GITHUB_STEP_SUMMARY: path.join(tmp, "summary") } }); };
   fs.mkdirSync(bin);
-  for (const [name, body] of [["gh", "exit 0"], ["jq", "exit 0"], ["node", "env | grep '^GIT_CONFIG_' | sort"]]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", cut], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GH_TOKEN: token, AT: "a".repeat(40), GITHUB_REPOSITORY: CORE, GITHUB_STEP_SUMMARY: path.join(tmp, "summary") } });
+  const r = step(newest), headUnread = step("not-a-commit");
   const given = Object.fromEntries(r.stdout.split("\n").filter(l => l.startsWith("GIT_CONFIG_")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   const kept = gitEnv(given);
+  ok(r.status === 0 && new RegExp(`^args: scripts/printer\\.mjs node scripts/release\\.mjs --cut --at a{40} --runs \\S+ --full \\S+ --head ${newest} --head-runs \\S+$`, "m").test(r.stdout)
+    && headUnread.status !== 0 && /main's newest commit could not be read\. Mend: /.test(headUnread.stdout) && !/args:/.test(headUnread.stdout),
+    "the cut is given main's newest commit, a full SHA held whole, and the checks on it (#2413); one that cannot be read stops it", `${r.stdout} | ${headUnread.stdout}`);
   ok(r.status === 0 && !/git config/.test(cut) && !cut.includes(token) && kept.GIT_CONFIG_COUNT === "1" && kept.GIT_CONFIG_KEY_0 === `http.https://github.com/${CORE}/.extraheader`
     && kept.GIT_CONFIG_VALUE_0 === `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}` && kept.GIT_CONFIG_GLOBAL === NULL_DEVICE,
     "the cut gives the tag's upload the token as an auth header scoped to the repository, in git's environment, which the guarded git entry keeps; no global config", `${r.status} ${r.stderr} ${JSON.stringify(given)}`);
@@ -197,29 +205,67 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
 
 // the first job's step, run under bash as the runner runs it, gh and jq stood in for: a start by the record or by hand
 // cuts on the commit the record names, the Windows test on it; the daily run tests main's newest commit where minutes
-// are free and cuts nothing, save where the record names a commit no release tag stands on, a cut held once, which it
-// tests too and tries again; where the tags cannot be read, it cuts nothing (#2355, point 1)
+// are free and cuts nothing, save where the record names a commit no release tag stands on or after, the newest release
+// by its number compared with it, a cut held once, which it tests too and tries again; where the tags or the comparison
+// cannot be read, it cuts nothing (#2355, point 1; #2413)
 {
   const bin = path.join(tmp, "at-bin"), out = path.join(tmp, "at-output"), named = "b".repeat(40), tip = "c".repeat(40);
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, "jq"), "#!/bin/sh\ncat\n", { mode: 0o755 });
-  const step = (event, { record = named, tags = "", unread = false, open = true } = {}) => {
-    fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncase "$*" in\n  *release-trial.json*) printf '%s\\n' '${record}' ;;\n  *matching-refs/tags/release-*) ${unread ? "exit 1" : `printf '%s\\n' ${tags ? `'${tags}'` : "''"}`} ;;\n  *) exit 3 ;;\nesac\n`, { mode: 0o755 });
+  const step = (event, { record = named, refs = "", newest = "8", status = "ahead", unread = false, open = true } = {}) => {
+    const compare = status === null ? "exit 1" : `printf '%s\\n' '${status}'`;
+    fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncase "$*" in\n  *release-trial.json*) printf '%s\\n' '${record}' ;;\n  *matching-refs/tags/release-*) ${unread ? "exit 1" : `printf '%s\\n' '${refs}'`} ;;\n  *compare/release-${newest}...${record}*) ${compare} ;;\n  *) exit 3 ;;\nesac\n`, { mode: 0o755 });
     fs.writeFileSync(out, "");
     const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", atRun], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_SHA: tip, GITHUB_REPOSITORY: "o/n", EVENT: event, PUBLIC: String(open) } });
     return { status: r.status, said: fs.readFileSync(out, "utf8") };
   };
   const pushed = step("push"), byHand = step("workflow_dispatch"), noRecord = step("push", { record: "" });
-  const held = step("schedule", { tags: "a".repeat(40) }), cutAlready = step("schedule", { tags: `${"a".repeat(40)}\n${named}` });
+  const eight = "refs/tags/release-8", several = "refs/tags/release-9\nrefs/tags/release-10\nrefs/tags/release-x\nrefs/tags/release-08x";
+  const held = step("schedule", { refs: eight }), cutAlready = step("schedule", { refs: eight, status: "identical" });
+  const cutAfter = step("schedule", { refs: eight, status: "behind" }), diverged = step("schedule", { refs: eight, status: "diverged" });
+  const byNumber = step("schedule", { refs: several, newest: "10" }), compareUnread = step("schedule", { refs: eight, status: null });
   const tagsUnread = step("schedule", { unread: true }), recordUnread = step("schedule", { record: "" });
-  const heldPrivate = step("schedule", { open: false }), quietPrivate = step("schedule", { open: false, tags: named }), heldOnTip = step("schedule", { record: tip });
+  const heldPrivate = step("schedule", { open: false }), quietPrivate = step("schedule", { open: false, refs: eight, status: "identical" }), heldOnTip = step("schedule", { record: tip });
   const at = (sha, cut, ...on) => `at=${sha}\ncut=${cut}\ncommits=[${on.map(c => `"${c}"`).join(",")}]\n`;
   ok(pushed.status === 0 && pushed.said === at(named, true, named) && byHand.said === at(named, true, named) && noRecord.status !== 0 && !/at=/.test(noRecord.said)
     && held.status === 0 && held.said === at(named, true, named, tip) && cutAlready.status === 0 && cutAlready.said === at(tip, false, tip)
+    && cutAfter.status === 0 && cutAfter.said === at(tip, false, tip) && diverged.said === at(named, true, named, tip) && byNumber.said === at(named, true, named, tip)
+    && compareUnread.status === 0 && compareUnread.said === at(tip, false, tip)
     && tagsUnread.status === 0 && tagsUnread.said === at(tip, false, tip) && recordUnread.status === 0 && recordUnread.said === at(tip, false, tip)
     && heldPrivate.said === at(named, true, named) && quietPrivate.said === at(tip, false) && heldOnTip.said === at(tip, true, tip),
-    "a start by the record or by hand cuts on the commit it names, tested on Windows; the daily run tests main's newest where minutes are free, and tries a held cut again where no release stands on that commit, testing that commit too; else, or where the tags or the record cannot be read, it cuts nothing",
-    JSON.stringify({ pushed, byHand, noRecord, held, cutAlready, tagsUnread, recordUnread, heldPrivate, quietPrivate, heldOnTip }));
+    "a start by the record or by hand cuts on the commit it names, tested on Windows; the daily run tests main's newest where minutes are free, and tries a held cut again where no release stands on that commit or after it, the newest by its number, testing that commit too; else, or where the tags, the comparison or the record cannot be read, it cuts nothing",
+    JSON.stringify({ pushed, byHand, noRecord, held, cutAlready, cutAfter, diverged, byNumber, compareUnread, tagsUnread, recordUnread, heldPrivate, quietPrivate, heldOnTip }));
+}
+
+// where the commit tried holds workflows main's newest has not, GitHub lets the cut's token create no tag on it: the tag
+// stands on main's newest commit where nothing that ships changed since and its checks passed, else the cut fails,
+// saying a renewed trial is due; a release standing on a later commit that ships the same leaves nothing to release (#2413)
+{
+  const file = (name, text) => { fs.mkdirSync(path.dirname(path.join(core, name)), { recursive: true }); return put(name, text); };
+  const g = args => git(core, ...args);
+  const tried0 = git(core, "rev-parse", "main");
+  // (a workflow of the core's own, which no project takes; one a project takes ships)
+  const flow = file(".github/workflows/tests.yml", "on: push\n"), kept = file("tests/x-test.mjs", "// a test\n"), ships = file("scripts/x.mjs", "// ships\n");
+  ok(cutWay(g, tried0, tried0).way === "tried" && cutWay(g, flow, kept).way === "tried" && cutWay(g, tried0, kept).way === "head"
+    && JSON.stringify(cutWay(g, tried0, ships)) === JSON.stringify({ way: "renew", files: ["scripts/x.mjs"] }) && cutWay(g, tried0, "f".repeat(40)).way === "unread"
+    && shipped(g, tried0, kept).length === 0 && shipped(g, "f".repeat(40), kept) === null
+    && JSON.stringify(shipped(g, tried0, file(".github/workflows/x.yml", "on: push\n"))) === JSON.stringify([".github/workflows/x.yml", "scripts/x.mjs"]),
+    "the tried commit stands where its workflows are main's newest's; else main's newest where only workflows, records or tests changed; else a renewed trial; and a diff that cannot be read decides nothing");
+  const d = fetched(), runsFile = (name, conclusion) => { const f = path.join(tmp, name); fs.writeFileSync(f, JSON.stringify(list(run("tests", "completed", conclusion)))); return f; };
+  const passed = runsFile("head-passed.json", "success"), failedRuns = runsFile("head-failed.json", "failure");
+  const at = (sha, head, runs = passed) => tagged({ name: "release-50", sha, tip: ships }, head, runs, d);
+  const same = at(flow, kept), onHead = at(tried0, kept), headHeld = at(tried0, kept, failedRuns), renewed = at(tried0, ships);
+  const notMain = at(tried0, side), notCommit = at(tried0, "not-a-commit"), before = at(kept, flow), unreadRuns = at(tried0, kept, path.join(tmp, "no-such-runs.json"));
+  ok(same.sha === flow && !same.said && !same.failed && onHead.sha === kept && /nothing that ships to a project changed since, so the tag stands on/.test(onHead.said ?? "")
+    && !headHeld.sha && /checks on it have not all passed[\s\S]*tests: failure/.test(headHeld.failed ?? "") && !unreadRuns.sha && /checks on it have not all passed/.test(unreadRuns.failed ?? "")
+    && !renewed.sha && /differ from those of main's newest commit[\s\S]*scripts\/x\.mjs[\s\S]*renewed trial on main's newest commit/.test(renewed.failed ?? "")
+    && [notMain, notCommit, before].every(r => !r.sha && /no commit of main's at or after/.test(r.failed ?? "")),
+    "the cut tags the commit tried, or main's newest that ships the same once its checks passed; it fails, with its mend, where what ships changed, the checks there hold it, or main's newest is no later commit of main's",
+    JSON.stringify({ same, onHead, headHeld, renewed, notMain, notCommit, before, unreadRuns }));
+  git(core, "tag", "release-50", kept);
+  const covered = next(fetched(), tried0);
+  git(core, "tag", "-d", "release-50");
+  ok(covered === null, "a release standing on a later commit that ships the same as the commit tried leaves nothing to release", JSON.stringify(covered));
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on cutting a release`);
