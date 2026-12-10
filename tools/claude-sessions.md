@@ -1,6 +1,6 @@
 # Claude's part: a session of its own
 
-Read by whoever starts a session of its own in Claude Code, or asks whether one goes on once the session that started
+Read by whoever starts a session of its own in Claude Code, or asks whether one goes on once the one that started
 it is archived, and by an adviser there asked to read a page for a session whose network refused it: the kind `way`
 (the rule this line answers: the core's `core-changes/tools.md`, #492).
 
