@@ -278,7 +278,8 @@ function notTakenOf(manifest) {
 // and ".md"; or bare, parted by commas, read only where each name is in `known` (the core's modules, as `<name>.md`) or
 // `movedTo` (the modules the core moved, by their old name: step-checks-moved.mjs, `movedModules`), so that a line of
 // words is never read as a list (#1248, point 1); in either form a name the core moved is read as one, and an empty
-// list as taking no module (#1259, point 1).
+// list as taking no module (#1259, point 1). The sync's proof takes each form but the bare one to read here as the
+// core's process read it at any pin (pure-sync.mjs; `bareModules`, #2370): a change to how one is read changes that proof.
 export function modulesOf(manifest, known = null, movedTo = {}) {
   const at = /\bModules:\s*([^\n]*)/u.exec(String(manifest)), line = at?.[1].trim() ?? "";
   const list = at ? listOf(`Modules: ${line}`) : null, items = list?.items ?? [], read = n => known?.includes(n) || Object.hasOwn(movedTo, n);

@@ -151,16 +151,18 @@ git(p, "commit", "-q", "-am", "to the side");
 const tagged = pure();
 ok(tagged.status === 1 && tagged.out.includes(`${SIDE} is not a commit of the core's main`), "a pin at a commit off the core's main that a release tag names is no commit of main all the same", tagged.out);
 
-// ---- a skill the sync writes, where main's manifest names its modules bare ----
+// ---- a skill the sync writes or changes, where main's manifest names its modules bare ----
 // (a skill is proved only where the list reads the same at every pin: named in backticks, or "all")
 {
   const skill = git(p, "ls-tree", "-r", "--name-only", LEGIT).split("\n").find(f => SKILLS.test(f));
-  const synced = modules => {
+  const missing = () => git(p, "rm", "-q", "--ignore-unmatch", "--", skill);
+  const otherwise = () => { write(p, skill, "a skill's text the kit never wrote\n"); git(p, "add", "--", skill); };
+  const synced = (modules, onMain = missing) => {
     const listed = text => text.replace("Modules: all.", `Modules: ${modules}.`);
     git(p, "checkout", "-q", "-B", "main-listed", base);
     write(p, "core-manifest.md", listed(read(p, "core-manifest.md")));
-    git(p, "rm", "-q", "--ignore-unmatch", "--", skill);
-    git(p, "commit", "-q", "-am", "main, its modules listed, a skill missing");
+    onMain();
+    git(p, "commit", "-q", "-am", "main, its modules listed, a skill missing or otherwise");
     git(p, "push", "-q", "-f", "origin", "HEAD:main");
     git(p, "checkout", "-q", "-B", "sync-listed");
     git(p, "checkout", "-q", LEGIT, "--", ".");
@@ -168,10 +170,12 @@ ok(tagged.status === 1 && tagged.out.includes(`${SIDE} is not a commit of the co
     git(p, "commit", "-q", "-am", "the sync, the skill written");
     return pure();
   };
-  const bare = synced("builder"), ticked = synced("`builder`");
-  ok(skill && bare.status === 1 && bare.out.split("\n").filter(l => l.includes("NOT PURE")).join("\n") === bare.out.split("\n").find(l => l.startsWith(`  NOT PURE ${skill}: a skill, where the manifest's "Modules:" line is a bare list`)),
-    "a skill the sync writes is not proved where main's manifest names its modules bare", `${skill}\n${bare.out}`);
-  ok(ticked.status === 0 && ticked.out.includes("a pure sync"), "  and is, the same sync, where the list names them in backticks", ticked.out);
+  const theSkillAlone = run => run.status === 1 && run.out.split("\n").filter(l => l.includes("NOT PURE")).join("\n") === run.out.split("\n").find(l => l.startsWith(`  NOT PURE ${skill}: a skill, where the manifest's "Modules:" line is a bare list`));
+  for (const [onMain, what] of [[missing, "writes"], [otherwise, "changes"]]) {
+    const bare = synced("builder", onMain), ticked = synced("`builder`", onMain);
+    ok(skill && theSkillAlone(bare), `a skill the sync ${what} is not proved where main's manifest names its modules bare`, `${skill}\n${bare.out}`);
+    ok(ticked.status === 0 && ticked.out.includes("a pure sync"), "  and is, the same sync, where the list names them in backticks", ticked.out);
+  }
   git(p, "push", "-q", "-f", "origin", `${base}:main`);
 }
 
