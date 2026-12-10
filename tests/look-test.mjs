@@ -82,11 +82,16 @@ ok(checksOf([run("completed", "success"), run("in_progress", null)]) === "waitin
 
 // ---- checks failed on the default branch (#542) ----
 const SHA = "a".repeat(40), job = (name, conclusion, extra = {}) => ({ name, status: "completed", conclusion, head_sha: SHA, html_url: "https://github.com/o/r/actions/runs/1/job/2", ...extra });
-const red = redBody([job("suites (ubuntu-latest, rest)", "success"), job("suites (windows-latest, core)", "failure"), job("upgrade", "timed_out", { html_url: "https://example.invalid/x" }), job("moved", "cancelled"), { name: "running", status: "in_progress", conclusion: null }], "main");
-ok(red.includes("`suites (windows-latest, core)`: failure (https://github.com/o/r/actions/runs/1/job/2).") && red.includes("`upgrade`: timed_out.") && !red.includes("example.invalid") && !/rest\)|moved|running/.test(red) && red.includes("`aaaaaaa`") && red.includes("A check that fails on the default branch has an owner"),
-  "a check failed on the default branch's newest commit is listed, its address only where it is GitHub's own; one passed, cancelled or still running is not");
-ok(redBody([job("a", "success"), job("b", "skipped"), job("c", "cancelled")], "main") === null && redBody([], "main") === null && plan(null, { state: "open" }) === "close" && FAILED.includes("startup_failure"),
+const red = redBody([job("suites (ubuntu-latest, rest)", "success"), job("suites (windows-latest, core)", "failure"), job("upgrade", "timed_out", { html_url: "https://example.invalid/x" }), job("skipped one", "skipped"), { name: "running", status: "in_progress", conclusion: null }], "main");
+ok(red.includes("`suites (windows-latest, core)`: failure (https://github.com/o/r/actions/runs/1/job/2).") && red.includes("`upgrade`: timed_out.") && !red.includes("example.invalid") && !/rest\)|skipped one|running/.test(red) && red.includes("`aaaaaaa`") && red.includes("A check that fails on the default branch has an owner"),
+  "a check failed on the default branch's newest commit is listed, its address only where it is GitHub's own; one passed, skipped or still running is not");
+ok(redBody([job("a", "success"), job("b", "skipped"), job("c", "neutral")], "main") === null && redBody([], "main") === null && plan(null, { state: "open" }) === "close" && FAILED.includes("startup_failure"),
   "where none failed there is nothing, and the issue the look keeps closes");
+// a run cancelled by hand on the newest commit leaves it untested: merge-line.mjs counts it as failed, so the look raises
+// it too (#817); beside it, one passed, one still waiting and one skipped are not counted
+const byHand = redBody([job("suites (ubuntu-latest, rest)", "success"), job("suites (windows-latest, core)", "cancelled"), { name: "waiting", status: "queued", conclusion: null }, job("skipped one", "skipped")], "main");
+ok(byHand?.includes("`suites (windows-latest, core)`: cancelled (https://github.com/o/r/actions/runs/1/job/2).") && !/rest\)|waiting|skipped one/.test(byHand) && FAILED.includes("cancelled") && redBody([job("a", "cancelled")], "main") !== null,
+  "a check cancelled on the default branch's newest commit is listed as red, as merge-line.mjs reads it; one passed, still waiting or skipped is not (#817)");
 // in the core, the cut of a run of its release workflow is left out, GitHub Actions' own job of that run; its Windows
 // test, whichever commit it tested, is counted as any check; elsewhere none is read (#2355)
 const ofRelease = (name, id, extra = {}) => job(name, "failure", { html_url: `https://github.com/o/r/actions/runs/77/job/${id}`, app: { slug: "github-actions" }, ...extra });
