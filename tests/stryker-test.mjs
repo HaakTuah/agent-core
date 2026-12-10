@@ -329,7 +329,7 @@ try {
     fs.rmSync(out, { force: true });
     const vran = vrun(), asked = fs.existsSync(log) ? [...new Set(fs.readFileSync(log, "utf8").trim().split("\n"))] : [];
     got = faults();
-    ok(vran.status === 0 && on(1, "Survived") && on(2, "Killed") && same(asked, ["run test/a.test.mjs"]),
+    ok(vran.status === 0 && on(1, "Survived") && on(2, "Killed") && same(asked, ["run ./test/a.test.mjs"]),
       "tests vitest runs are each run through the project's vitest and measured", `${vran.stdout}${vran.stderr}\nasked: ${asked}`);
   } else console.log("note the run with Stryker itself needs --tool <its folder>, which the tests workflow gives where it installs Stryker");
 } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
