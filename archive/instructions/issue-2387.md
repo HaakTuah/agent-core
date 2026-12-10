@@ -11,5 +11,7 @@ The index, and how an item is written: `archive/instructions.md`.
      that said different things on such pull requests, and it costs the owner no usage. In the core every pull request
      gets its code review, every file being protected, so the measure reads what the host's review adds beside the
      others on pull requests of Markdown alone. It stands behind "The host's review is measured" in
-     `core-changes/reviews.md`, which ends with ten notes on #2387; the rule of `tasks/reviews.md` and `tools/copilot.md`
-     follows from them in a pull request of its own.
+     `core-changes/reviews.md`, which ends with ten counts on #2387; the rule of `tasks/reviews.md` and `tools/copilot.md`
+     follows from them in a pull request of its own. On 10 December 2026 the host refused the first request (#2519),
+     since the owner's account held no licence that includes the review, so a pull request with no review of the host's
+     counts nothing and the measure starts once a licence is in place.
