@@ -374,6 +374,16 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   ok(is(had([summary(running), review], line, code, org, [], false, null, reads), false, "still running") && is(had([summary(running), review], line, code, org, [], false, null, writes), true, "is posted")
     && is(had([summary(running), { ...review, updated_at: "2026-11-18T10:00:00Z" }], line, code, org, [], false, null, writes), true, "is posted"),
     "on a pull request from before the check, a posted code review counts only from an account counted, as on any other, an edited one too");
+  // a code review of the head not counted because its poster's rights went unread says so, with the mend that clears it (#792)
+  const lost = had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [] }), shown = status(lost, false).description;
+  ok(is(lost, false, "rights unread") && lost.why.includes("Mend: run this job again, or name it in the input reviewers") && shown.length <= 140 && mended(`FAIL ${shown}`) && shown.includes("reader"),
+    "a posted code review of the head whose poster's rights went unread says so, and its mend is to run the job again or name the account in reviewers, within GitHub's 140 characters");
+  ok(is(had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [right("other", "write", "write", true)] }), false, "rights unread")
+    && is(had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [right("reader", "read", "read", false)] }), false, "no code review")
+    && is(had([member(`Code review: of ${OLD}\n${lines}`)], line, code, org, [], true, null, { rights: [] }), false, "no code review")
+    && is(had([member(`Security review: ${HEAD}`)], line, code, org, [], true, null, { rights: [] }), true, "a code review has run")
+    && is(had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [right("reader", "write", "write", true)] }), true, "a code review has run"),
+    "rights read as no right to write, a review of another commit, a review of another kind and rights read as write keep the verdict they had; another account's rights read do not stand for the poster's");
   // each mend says the whole form of what is to be posted within GitHub's 140 characters, advisory or waiting
   const kinds = [["Security review", "Security review"], ["Code review", "Code review"], ["Design check", "Design check"]];
   const rendered = kinds.map(([kind]) => had([...ran, now(`${kind}: ${HEAD}`)])).concat([had(ran, line, tasks, core)]);

@@ -284,6 +284,24 @@ ok(is(byRights([as("helper", "NONE")], [right("helper")]), false, "no security r
   "the rights count only for the comment's own login, a person's on both sides, and never where GitHub gives the comment no say in the repository");
 ok(is(byRights([as("SomeOne", "OWNER")], []), true, "is posted") && is(byRights([as("helper")], undefined), false, "no security review") && is(judge(pull, [as("helper")], [], undefined, undefined, true, { reviewers: ["helper"], rights: [right("helper", "read")] }), true, "is posted"),
   "with no rights read the owner's and the named accounts count as before, and an account named counts whatever its rights (core-changes/projects.md, \"Nothing locks a project\")");
+// a review that names the head and is not counted because its poster's rights went unread says so, and its mend names what
+// clears it (#792); one whose rights were read as no right to write, one of another commit, and a check given no rights
+// keep the mend they had
+const ofHead = (login, assoc = "COLLABORATOR") => as(login, assoc, `Security review: ${HEAD}`);
+const unreadOf = (comments, rights) => judge(pull, comments, [], undefined, undefined, true, { rights });
+{
+  const lost = unreadOf([ofHead("helper")], []), shown = status(lost, false).description;
+  ok(is(lost, false, "rights unread") && lost.why.includes("Mend: run this job again, or name it in the input reviewers") && shown.length <= 140 && mended(`FAIL ${shown}`) && shown.includes("helper"),
+    "a posted review of the head whose poster's rights went unread says so, and its mend is to run the job again or name the account in reviewers, within GitHub's 140 characters");
+  ok(is(unreadOf([ofHead("helper")], [right("other")]), false, "rights unread") && is(unreadOf([ofHead("helper", "MEMBER")], []), false, "rights unread") && is(judge(pull, [ofHead("helper")], [], undefined, undefined, false, { rights: [] }), true, "rights unread"),
+    "another account's rights read does not stand for the poster's; a member's review is told the same; a pull request from before the check is told, never held");
+  ok(["read", "triage"].every((role) => is(unreadOf([ofHead("helper")], [right("helper", role)]), false, "no security review"))
+    && is(unreadOf([as("helper", "COLLABORATOR", `Security review: ${"b".repeat(40)}`)], []), false, "no security review") && is(unreadOf([{ ...ofHead("helper"), user: { login: "helper", type: "Bot" } }], []), false, "no security review")
+    && is(unreadOf([ofHead("helper", "NONE")], []), false, "no security review") && is(unreadOf([ofHead("helper")], undefined), false, "no security review") && is(unreadOf([as("helper", "COLLABORATOR", `Code review: ${HEAD}`)], []), false, "no security review"),
+    "rights read as no right to write, a review of another commit, an app's, one GitHub gives no say, no rights given, and a code review keep the mend they had");
+  ok(is(unreadOf([ofHead("helper")], [right("helper")]), true, "is posted") && is(judge(pull, [ofHead("helper")], [], undefined, undefined, true, { reviewers: ["helper"], rights: [] }), true, "is posted"),
+    "one whose rights were read as write, or whose account the project names, still counts");
+}
 // an organisation's repository: its owner is the organisation, which posts nothing, so a person who owns it counts only
 // through the rights the host gives that person
 const ofOrg = { ...pull, base: { repo: { owner: { login: "some-org", type: "Organization" } } } };
