@@ -405,6 +405,9 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     && is(had([member(`Security review: ${HEAD}`)], line, code, org, [], true, null, { rights: [] }), false, "no code review")
     && is(had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [right("reader", "write", "write", true)] }), true, "a code review has run"),
     "rights read as no right to write, a review of another commit, a review of another kind and rights read as write keep the verdict they had; another account's rights read do not stand for the poster's");
+  // (one posted before the ready mark, which here no event proves, stands for none of Codex's: its poster's unread rights are not what it waits on: #2497)
+  ok(!had([member(`Code review: of ${HEAD}\n${lines}`)], line, code, org, [], true, null, { rights: [], ready: Infinity }).why.includes("rights unread"),
+    "a code review of the head posted before the ready mark by an account whose rights went unread does not say so");
   // each mend says the whole form of what is to be posted within GitHub's 140 characters, advisory or waiting
   const kinds = [["Security review", "Security review"], ["Code review", "Code review"], ["Design check", "Design check"]];
   const rendered = kinds.map(([kind]) => had([...ran, now(`${kind}: ${HEAD}`)])).concat([had(ran, line, tasks, core)]);

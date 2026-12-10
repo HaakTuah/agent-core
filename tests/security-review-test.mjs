@@ -302,6 +302,10 @@ const unreadOf = (comments, rights) => judge(pull, comments, [], undefined, unde
     "rights read as no right to write, a review of another commit, an app's, one GitHub gives no say, no rights given, and a code review keep the mend they had");
   ok(is(unreadOf([ofHead("helper")], [right("helper")]), true, "is posted") && is(judge(pull, [ofHead("helper")], [], undefined, undefined, true, { reviewers: ["helper"], rights: [] }), true, "is posted"),
     "one whose rights were read as write, or whose account the project names, still counts");
+  // (one posted before the ready mark stands for none of Codex's, so its poster's unread rights are not what it waits on: #2497)
+  const marked = Date.parse("2026-11-12T10:30:00Z"), onDraft = { ...ofHead("helper"), created_at: "2026-11-12T10:00:00Z", updated_at: "2026-11-12T10:00:00Z" };
+  ok(is(judge(pull, [onDraft], [], undefined, undefined, true, { rights: [], ready: marked }), false, "no security review has run yet") && is(judge(pull, [ofHead("helper")], [], undefined, undefined, true, { rights: [], ready: marked }), false, "rights unread"),
+    "a review of the head posted on the draft by an account whose rights went unread waits as it did, one posted after the ready mark says its poster's rights went unread");
 }
 // an organisation's repository: its owner is the organisation, which posts nothing, so a person who owns it counts only
 // through the rights the host gives that person
