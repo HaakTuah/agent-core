@@ -21,6 +21,7 @@ Release 10's aim: #2474.
 | #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
 | #2262 | rule builder | #2259 |
 | #2265, points 1 to 10 | each by its kind; 1 on Opus at high | 1: the splits |
+| #2533 | rule builder | |
 | #2336, #2338, #2337 | rule builder | |
 | #2251 | rule builder at high; two security reviews | |
 | #2350 | rule builder; two security reviews | #2251 |
@@ -73,7 +74,6 @@ They read and change no rule.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2469 | builder on Opus at high; two security reviews; point 4, then 1 and 2, then 3 | |
 | #1833 to #1836, #1946, #2348's rest, #2319's "say so once" | builder on Opus at high; two security reviews | on the hooks: #2475 |
 | #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256's 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1815 to #1852: #2407; #1859: #2371; #2437: Codex's CLI |
 | #1911, #1912, #1954, #2047, #2053, #2077, #2097, #2163, #2172, #2183, #2295, #2399 | builder; #2399 last | #2163: a record that it holds in the cloud |
