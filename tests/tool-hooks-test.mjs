@@ -2553,6 +2553,20 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const REVIEWER = "Role: you are a reviewer. You built none of this: read the pull request of the builder's session, session_y, whose orchestrator is session_x.";
   const NAMED_FIRST = ["Start a builder for each free line. You are the orchestrator.", "The builder of #7 has stalled. Take the queue over as its orchestrator.", "A builder asked about this. Work as the adviser, and ask the orchestrator.",
     "Role: the stand-in. A builder asks, and the orchestrator relays.", "Role: you review the builder of #7's pull request for the orchestrator.", "You are not a builder; the orchestrator is session_x.", "Role: the builder's helper, for the orchestrator."];
+  // (first messages of sessions that are no builder's, each speaking of one: a role given by "you are" with a "Role:"
+  // elsewhere that is another session's or a list; what the session does to a builder, in the words between the mark
+  // and the name; a "Role:" that gives no role before one that is quoted; and a builder's brief quoted on its own lines)
+  const SPOKEN_OF = ["You are the orchestrator. Each session's brief names its role: builder, reviewer or stand-in.", "You are a reviewer of this pull request. The session that wrote it has the role: builder of #7, started by the orchestrator.",
+    "You are the owner's adviser. Start the orchestrator; give each session one role: a builder builds, a reviewer reviews.", "You are replacing the builder as orchestrator.", "You are taking over from builder session_y as the orchestrator of the queue.",
+    "You are to start a builder for each free line, as the orchestrator.", "Work the queue as the orchestrator. Where you are stuck on a builder, ask me.", "I want advice. Tell me if you are sure the builder the orchestrator started is stuck.",
+    "You're watching the builder of #7 for me. Ask the orchestrator if it stalls.", "Role: to watch the builder of #7 for the orchestrator.",
+    "Role: you work the queue of the repository as its orchestrator. Start each builder with a brief that opens \"Role: you are a builder of the line\" and names you.",
+    "Role: you built none of this; find what is wrong with it. The brief under review opens \"Role: you are a builder\" and names its orchestrator.",
+    "You are the orchestrator of the queue. Give each session you start its brief, the role first (Role: a builder of its line), and wake every 55 minutes.", "Work as the adviser. Have the orchestrator start one session with the role: builder, for #7.",
+    "Role: you start a builder for each free line of the queue and merge nothing yourself: the orchestrator.", "Work as my adviser. You are looking at a builder that stands still on #7: find out why and tell the orchestrator.",
+    "You're starting a builder per line; you are the orchestrator.", "If you are a builder, report to the orchestrator. You are the orchestrator here: wake every 55 minutes.",
+    "You are the orchestrator. Give each builder this brief:\nRole: you are a builder of its line.\nTask: its issue.", "Role: the orchestrator.\nStart each builder with:\nRole: a builder of the line.",
+    "Work as the adviser, with the orchestrator. A builder's brief reads:\n\nRole: reviewer\n\nwhich is wrong; you are the builder's last hope."];
   const said = (words, more = {}) => JSON.stringify({ type: "user", message: { role: "user", content: words }, ...more });
   const called = (id, name, pullNumber, more = {}) => JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "next" }, { type: "tool_use", id, name, input: { owner: "o", repo: "r", pullNumber } }] }, ...more });
   const answered = (id, failed = false) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "said", ...(failed ? { is_error: true } : {}) }] } });
@@ -2590,11 +2604,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(none.every(quiet) && stands.every(r => r.status === 2 && /sets no check-in beside them/.test(r.stderr)),
     "a subscription whose call failed, one ended since and a helper's are none; one whose ending failed, one beside another pull request's ended and one not yet answered stand", show([...none, ...stands]));
 
-  // (whose call: an orchestrator's, an adviser's, a reviewer's and a person's own session set what wakes they will,
-  // beside a subscription and a minute out, and so does one whose first message names a builder before it gives the
-  // session another role, or none; a builder's brief that gives its role by no name is read as none)
-  const others = [ORCHESTRATOR, ADVISER, PERSON, REVIEWER, ...NAMED_FIRST, "The orchestrator, session_x, started you, a builder of #7."].map(b => set(record(said(b), called("t1", ON, 7), answered("t1")), SEND, { delay_minutes: 1, message: "wake" }));
-  ok(others.every(quiet), "an orchestrator's, an adviser's, a reviewer's and a person's own session set what wakes they will, a first message that names a builder before its session's own role among them; a brief that gives a builder's role by no name is read as none", show(others));
+  // (whose call: by each first message tried here, an orchestrator's, an adviser's, a reviewer's and a person's own
+  // session sets a wake beside a subscription and a minute out, and so does one whose first message speaks of a
+  // builder, or quotes a builder's brief, and gives the session another role or none; a builder's brief that gives its
+  // role by no name is read as none)
+  const others = [ORCHESTRATOR, ADVISER, PERSON, REVIEWER, ...NAMED_FIRST, ...SPOKEN_OF, "The orchestrator, session_x, started you, a builder of #7."].map(b => set(record(said(b), called("t1", ON, 7), answered("t1")), SEND, { delay_minutes: 1, message: "wake" }));
+  ok(others.every(quiet), `each of ${others.length} first messages that give their session an orchestrator's, an adviser's, a reviewer's or a person's part, or no role by name, lets it set a wake a minute out beside a subscription: those that speak of a builder before or after the session's own role, say what the session does to one, or quote a builder's brief among them`, show(others.filter(r => !quiet(r))));
 
   // (what it cannot read goes on, saying it did not run)
   const unread = [set(path.join(tmp, "no-record.jsonl"), SEND, { delay_minutes: 1, message: "look" }), set(undefined, SEND, { delay_minutes: 1, message: "look" }), set(tmp, SEND, { delay_minutes: 1, message: "look" })], bad = raw("not json");
@@ -2620,22 +2635,29 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(crons.every(([c, n]) => cronOut(c, thursday) === n) && cronOut("5 12 * * 7", sunday) === 5 && cronOut("5 12 * * 0", sunday) === 5 && cronOut("5 12 * * 1", sunday) === 20 && cronOut(5, thursday) === null,
     "a one-shot cron's next minute is found within the 20 the hook asks of, a day of the month or of the week holding it where both are given, Sunday as 0 or 7; what is no such expression is none", crons.filter(([c, n]) => cronOut(c, thursday) !== n).map(([c]) => `${c}: ${cronOut(c, thursday)}`).join(", "));
   const BUILDERS = [BUILDER, "You are a Builder; your orchestrator is session_x.", "Role: you are the rule builder (`roles/builder.md`) of #7, started by the orchestrator session_x.", "**Role:** a builder. Tell the orchestrator when it merges.", "You're the orchestrator's builder for #7.", "Role: the orchestrator's builder for #7.",
-    "__Role:__ you   are\n  the *rule* builder of #7, for the orchestrator.", `orchestrator. Role: ${"a".repeat(ROLE_RUN)} builder`, `orchestrator. Role:${" ".repeat(ROLE_RUN)}builder`];
-  const NONE = [ORCHESTRATOR, ADVISER, PERSON, REVIEWER, ...NAMED_FIRST, "The orchestrator, session_x, started you, a builder.", "Build #7 and tell the orchestrator.", "Role: the rebuilder the orchestrator asked for.", "Role: a builder with no one to tell.", "You are a fresh eye on the builder of #7's pull request, for the orchestrator.",
-    "Role: you find what is wrong. Elsewhere you are the builder, says the orchestrator.", "Role: __builder__ for the orchestrator.", `orchestrator. Role: ${"a".repeat(ROLE_RUN + 1)} builder`, `orchestrator. Role:${" ".repeat(ROLE_RUN + 1)}builder`, "", null, 7];
-  ok(BUILDERS.every(builderOf) && !NONE.some(builderOf) && builderOf(BUILDER.padEnd(RECORD_LINE)) && !builderOf(BUILDER.padEnd(RECORD_LINE + 1)),
-    "a builder an orchestrator started is read from a first message that names an orchestrator and gives its session's own role as a builder, after \"Role:\" or \"you are\"; one that gives another role, a builder's to another session, or none by name is none, as is one whose word or gap after the mark runs past ROLE_RUN, or that is longer than a line the record's reader takes", [...BUILDERS.filter(b => !builderOf(b)), ...NONE.filter(builderOf)].join(" / "));
+    "__Role:__ you   are\n  the *rule* builder of #7, for the orchestrator.", `orchestrator.\nRole: ${"a".repeat(ROLE_RUN)} builder`, `orchestrator.\nRole:${" ".repeat(ROLE_RUN)}builder`, "You are a Sonnet builder; tell the orchestrator when it merges.",
+    "The orchestrator, session_x, started you.\n\n- Role: a Sonnet bug builder.\n- Task: mend #7.", "> Role: builder\n> Task: #7, for the orchestrator.", `orchestrator.\n${"-".repeat(ROLE_RUN)}Role: builder`, "Role: the builder of #7.\nYou are not to merge by hand. Tell the orchestrator."];
+  const NONE = [ORCHESTRATOR, ADVISER, PERSON, REVIEWER, ...NAMED_FIRST, ...SPOKEN_OF, "orchestrator. Role: a builder", "Role: a Sonnet bug fix builder, for the orchestrator.", "You are now a builder of #7. Tell the orchestrator.", `orchestrator.\n${"-".repeat(ROLE_RUN + 1)}Role: builder`, "The orchestrator, session_x, started you, a builder.", "Build #7 and tell the orchestrator.", "Role: the rebuilder the orchestrator asked for.", "Role: a builder with no one to tell.", "You are a fresh eye on the builder of #7's pull request, for the orchestrator.",
+    "Role: you find what is wrong. Elsewhere you are the builder, says the orchestrator.", "Role: __builder__ for the orchestrator.", `orchestrator.\nRole: ${"a".repeat(ROLE_RUN + 1)} builder`, `orchestrator.\nRole:${" ".repeat(ROLE_RUN + 1)}builder`, "", null, 7];
+  // (what the guess still reads wrong, kept here so a change to it shows: a builder spoken of right after the mark by
+  // words that are no STOP word, in a message no mark gives another role in)
+  const WRONG = ["You are the builder whisperer the orchestrator asked for.", "You are watching builder session_y for the orchestrator."];
+  ok(BUILDERS.every(builderOf) && !NONE.some(builderOf) && WRONG.every(builderOf) && builderOf(BUILDER.padEnd(RECORD_LINE)) && !builderOf(BUILDER.padEnd(RECORD_LINE + 1)),
+    "a builder an orchestrator started is read from a first message that names an orchestrator and gives its session's own role as a builder, on its first line that opens \"Role:\" or, with no such line, after \"you are\", an article and two words at most between; one in which a mark gives another role, one that gives a builder's to another session, says what the session does to a builder, or gives no role by name is none, as is one whose word or gap at the mark runs past ROLE_RUN, or that is longer than a line the record's reader takes; a builder spoken of right after the mark by other words is still read as the session's own",
+    [...BUILDERS.filter(b => !builderOf(b)), ...NONE.filter(builderOf), ...WRONG.filter(b => !builderOf(b))].join(" / "));
   // (a first message shaped to make the role's patterns try again and again, where the reader before took a minute on
   // 119 characters: after a mark, a run no role follows of what a word and a gap both once took, short, many times
-  // over, or as long as a line may be (RECORD_LINE, the most builderOf reads); marks one after another, each with all
-  // a mark reads after it, or each inside the last one's reach; each read as none inside the 5 s SECURITY.md declares)
+  // over, or as long as a line may be (RECORD_LINE, the most builderOf reads); a line's lead before "Role:" as long;
+  // marks one after another, each with all a mark reads after it, or each inside the last one's reach; and a builder's
+  // role at every mark, read as a builder's; each read inside the 5 s SECURITY.md declares)
   const runs = `m => { const fill = (head, unit) => (head + unit.repeat(Math.ceil(m.RECORD_LINE / unit.length))).slice(0, m.RECORD_LINE), w = "a".repeat(m.ROLE_RUN), g = " ".repeat(m.ROLE_RUN);
-    return ["An orchestrator started you. you are " + "_".repeat(80) + " x", "An orchestrator started you. Role: " + "_".repeat(80) + " x", "Tell the orchestrator.\\nRole: " + "_".repeat(50) + "\\nTask: mend #7", "orchestrator " + ("role: " + "_".repeat(20) + " x ").repeat(2000),
-      ...[" ", "\\n", "_", "*"].flatMap(c => [fill("orchestrator Role:", c), fill("orchestrator you are", c)]), fill("orchestrator ", "role:" + [g, "you", g, "are", g, w, g, w, g, w, g, "x "].join("")), fill("orchestrator ", "you are" + g), fill("orchestrator ", "you're*"),
-      fill("orchestrator you are ", "-"), fill("orchestrator ", "you are reviewer's ")]; }`;
-  const slow = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write((${runs})(m).map(b => { const t = Date.now(), y = m.builderOf(b); return Date.now() - t < 5_000 && !y; }).join()))`],
-    { encoding: "utf8", timeout: 60_000 });
-  ok(slow.stdout === Array(17).fill(true).join() && !slow.signal, "a first message shaped to make the role's patterns try again and again, short or as long as a line may be, is read as no builder's within 5 s each", `${slow.stdout} ${slow.signal} ${slow.stderr}`);
+    return [[fill("orchestrator ", "you are a builder "), fill("orchestrator\\n", "Role: builder\\n")], ["An orchestrator started you. you are " + "_".repeat(80) + " x", "An orchestrator started you.\\nRole: " + "_".repeat(80) + " x", "Tell the orchestrator.\\nRole: " + "_".repeat(50) + "\\nTask: mend #7",
+      "orchestrator " + ("\\nrole: " + "_".repeat(20) + " x ").repeat(2000), ...[" ", "\\n", "_", "*", "\\t", "-", ">"].flatMap(c => [fill("orchestrator\\nRole:", c), fill("orchestrator you are", c), fill("orchestrator\\n", c)]),
+      fill("orchestrator\\n", [g, "role:", g, "you", g, "are", g, "the", g, w, g, w, g, "x\\n"].join("")), fill("orchestrator ", ["you are", g, "the", g, w, g, w, g, "x "].join("")), fill("orchestrator ", "you are" + g), fill("orchestrator\\n", "role:\\n"), fill("orchestrator ", "you're*"),
+      fill("orchestrator\\nrole: ", "a"), fill("orchestrator ", "you are orchestrat" + "a".repeat(21) + " "), fill("orchestrator ", "you are reviewer's "), fill("", "you are a builder ")]]; }`;
+  const slow = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write((${runs})(m).flatMap((set, i) => set.map(b => { const t = Date.now(), y = m.builderOf(b); return Date.now() - t < 5_000 && y === (i === 0); })).join()))`],
+    { encoding: "utf8", timeout: 120_000 });
+  ok(slow.stdout === Array(36).fill(true).join() && !slow.signal, "a first message shaped to make the role's patterns try again and again, short or as long as a line may be, is read within 5 s each: as no builder's, or, with a builder's role at every mark, as a builder's", `${slow.stdout} ${slow.signal} ${slow.stderr}`);
   // (the record: the brief is the first message with words, a note of the tool's own and a tool's answer passed over; the
   // calls are read by their name's end under any server's; a line that is no JSON, or past RECORD_LINE, is skipped; past
   // RECORD_TIME it is read no further. A field of the wrong type is read as nothing, at no depth: a text that is no

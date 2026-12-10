@@ -4393,26 +4393,49 @@ export function checkinOf(input, now = Date.now()) {
   const delay = typeof given.delay_minutes === "string" && /^\d{1,9}$/u.test(given.delay_minutes.trim()) ? Number(given.delay_minutes) : given.delay_minutes;
   return { minutes: Number.isFinite(delay) ? Math.floor(delay) : out(instantOf(given.at)) };
 }
-// (the role a first message gives its session as its own, as far as words say it: the first word of a role of the
-// core's within three words after its mark, none of them "not", "no" or "never" and no stop between them; a role's
-// name with 's is another session's. The word is "builder" itself, or any word of another role's: one that reviews,
-// advises, audits, helps, stands in, orchestrates or designs is no builder. Read in time that grows no faster than
-// the message's length, by the patterns' own shape: a word's characters (WORD) and a gap's (GAP) share none, so no
-// two repeats side by side can take the same one, and each repeat is bounded, ROLE_RUN characters of a word or a
-// gap, so a mark is read some 400 characters on at most and a longer word or gap after it gives no role.)
+// (the role a mark of a first message gives its session as its own, as far as words say it. A mark is "Role:" where it
+// opens a line, with "you are" after it or not, or "you are" anywhere. The role is the word of a role of the core's
+// right after the mark, with nothing between them but an article and then two words at most, none of them a STOP
+// word: an article, "you", "to", "not", "no", "never", or a word that ties what follows to something else ("of", "on",
+// "from", "that"), so what a session does to a builder ("you are replacing the builder", "you are to start a
+// builder") gives none. A role's name with 's is another session's. The word is "builder" itself, or any word of
+// another role's: one that reviews, advises, audits, helps, stands in, orchestrates or designs is no builder. Read in
+// time that grows no faster than the message's length, by the patterns' own shape: a word's characters (WORD) and a
+// gap's (GAP) share none, so no two repeats side by side can take the same one, and each repeat is bounded, ROLE_RUN
+// characters of a word or a gap, so a mark is read some 300 characters on at most and a longer word or gap after it
+// gives no role.)
 export const ROLE_RUN = 40;
-const GAP = String.raw`[\s*_\x60]`, WORD = String.raw`[a-z\d'\u2019-]`, REST = String.raw`\w{0,20}`;
-const OWN_ROLE = String.raw`(?:(?!(?:not|no|never)\b)${WORD}{1,${ROLE_RUN}}${GAP}{1,${ROLE_RUN}}){0,3}?(builder|orchestrat${REST}|advis${REST}|review${REST}|stand[- ]in|audit${REST}|help${REST}|design${REST})\b(?!['\u2019]s)`;
-const YOU_ARE = String.raw`you(?:\s{1,${ROLE_RUN}}are|['\u2019]re)\b${GAP}{0,${ROLE_RUN}}`;
-const ROLE_LINE = new RegExp(String.raw`\brole:${GAP}{0,${ROLE_RUN}}(?:${YOU_ARE})?${OWN_ROLE}`, "iu"), ROLE_SAID = new RegExp(String.raw`\b${YOU_ARE}${OWN_ROLE}`, "iu");
+const GAP = String.raw`[\s*_\x60]`, WORD = String.raw`[a-z\d'’-]`, REST = String.raw`\w{0,20}`;
+const STOP = "an?|the|you|your|to|not|no|never|of|for|from|on|at|in|as|with|by|over|about|into|after|before|under|per|than|like|and|or|if|that|is|are";
+const OWN_ROLE = new RegExp(String.raw`(?:(?:an?|the)${GAP}{1,${ROLE_RUN}})?(?:(?!(?:${STOP})\b)${WORD}{1,${ROLE_RUN}}${GAP}{1,${ROLE_RUN}}){0,2}?(builder|orchestrat${REST}|advis${REST}|review${REST}|stand[- ]in|audit${REST}|help${REST}|design${REST})\b(?!['’]s)`, "iuy");
+const YOU_ARE = String.raw`\byou(?:\s{1,${ROLE_RUN}}are|['’]re)\b${GAP}{0,${ROLE_RUN}}`;
+const ROLE_LINE = new RegExp(String.raw`^[ \t>#*_\x60-]{0,${ROLE_RUN}}role:${GAP}{0,${ROLE_RUN}}(?:${YOU_ARE})?`, "gimu"), ROLE_SAID = new RegExp(YOU_ARE, "giu");
+// (the role each mark of `marks` in `brief` gives, in the message's order: "" where it gives none)
+function rolesBy(marks, brief) {
+  const roles = [];
+  marks.lastIndex = 0;
+  while (marks.exec(brief) !== null) {
+    OWN_ROLE.lastIndex = marks.lastIndex;
+    roles.push((OWN_ROLE.exec(brief)?.[1] ?? "").toLowerCase());
+  }
+  return roles;
+}
 // (whether a session is a builder an orchestrator started, by its first message, its brief: it names an orchestrator,
-// as merge-report.mjs reads one, and gives the session's own role as a builder: after "Role:" where the message holds
-// one, else after "you are". A guess at words, since no brief need say its role by name (tasks/helpers.md, "A brief is
-// written as a rule is"): a message that gives no role so, a builder's among them, is read as none, and its call goes
-// on; one that gives a builder's role to a session that is none, or names an orchestrator where none started it, is
-// read as a builder's and refused every time, with no way through but the refusal's last sentence. A message past
-// RECORD_LINE characters, which no line the record's reader takes can hold, is read as none.)
-export const builderOf = brief => typeof brief === "string" && brief.length <= RECORD_LINE && /\borchestrator\b/iu.test(brief) && ((/\brole:/iu.test(brief) ? ROLE_LINE : ROLE_SAID).exec(brief)?.[1] ?? "").toLowerCase() === "builder";
+// as merge-report.mjs reads one, and gives the session's own role as a builder, on the first line that opens "Role:",
+// that line alone deciding where the message holds one, else after a "you are"; and no mark of either kind anywhere
+// gives it another role, so a brief that opens "You are the orchestrator" and quotes a builder's is none. A guess at
+// words, since no brief need say its role by name (tasks/helpers.md, "A brief is written as a rule is"), and it leans
+// to none: a message that gives no role so, or gives a builder's and another's, is read as none and its call goes on,
+// a builder's own such message among them. One that gives a builder's role to a session that is none, or speaks of a
+// builder right after its mark with no STOP word between and gives no other role by a mark ("You are the builder
+// whisperer"), or names an orchestrator where none started it, is read as a builder's and refused every time, with
+// no way through but the refusal's last sentence. A message past RECORD_LINE characters, which no line the record's reader takes can hold,
+// is read as none.)
+export function builderOf(brief) {
+  if (typeof brief !== "string" || brief.length > RECORD_LINE || !/\borchestrator\b/iu.test(brief)) return false;
+  const lines = rolesBy(ROLE_LINE, brief), said = rolesBy(ROLE_SAID, brief);
+  return (lines.length > 0 ? lines[0] === "builder" : said.includes("builder")) && [lines, said].every(roles => roles.every(r => r === "" || r === "builder"));
+}
 // (a line of the record as its entry: null where it is no JSON object, or a helper's, whose lines are not the session's)
 const entryOf = line => {
   let e = null;
@@ -4447,7 +4470,10 @@ function subscriptionsIn(e, calls, failed) {
 // none. A line past RECORD_LINE is skipped, as one that is no entry is; once the brief is read, only the lines that
 // name either call or an error are parsed. Null once `clock` passes RECORD_TIME. The stop hook reads the same record
 // for the same rule (scripts/merge-report.mjs, read()), each file run alone from `main`'s copy and so importing
-// nothing of the other: what changes how one reads a brief or a subscription is changed in both.
+// nothing of the other. They differ in two things, each leaning to its own hook's safe side, a call that goes on
+// here and a turn that ends there: this one takes a call or its failure only from the entry that can hold it, its id
+// a text, where that one takes them from any entry; and this one asks a builder's role of the brief besides an
+// orchestrator's name (builderOf). What else changes how one reads a brief or a subscription is changed in both.
 export function recordSays(text, clock = Date.now) {
   const until = clock() + RECORD_TIME, calls = [], failed = new Set();
   let brief = null;
@@ -4467,7 +4493,7 @@ export function recordSays(text, clock = Date.now) {
   return { brief, subscribed: [...standing.values()].includes(true) };
 }
 const CHECKIN_RULE = `(the core's roles/builder.md, "A builder reports its merge when it happens")`;
-const NO_BUILDER = `Where this session is no builder an orchestrator started (the hook guesses one from the session's first message: it names an orchestrator, and gives the session's own role as a builder after "Role:" or "you are"), say so to whoever started you, who reports it to the core.`;
+const NO_BUILDER = `Where this session is no builder an orchestrator started (the hook guesses one from the session's first message: it names an orchestrator, and gives the session's own role as a builder, on its first line that opens "Role:" or after "you are", no such mark giving it another), say so to whoever started you, who reports it to the core.`;
 const NOT_AT_HOME = `never on the owner's computer (floor rule 8), where you stop as now`;
 function checkin(input) {
   const set = checkinOf(input);
