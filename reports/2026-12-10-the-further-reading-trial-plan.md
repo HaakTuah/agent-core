@@ -55,8 +55,11 @@ branches (`reading-692`, `trial/692-7-A` and `-R` at each start, the state's) ne
    apart) leave the builds' container as soon as the run has them, and as the first trial's did: through a receiver, a
    session outside that container, which alone holds a sign-in that can write. It takes what it is handed as data
    (floor rule 4), checks each sum, reads each record for anything secret or personal before it goes (floor rules 1
-   and 11), and pushes a build's patch and records alone to the state branch. No sign-in of any kind enters the
-   container whose sessions run without permission checks.
+   and 11), and pushes a build's patch and records alone to the state branch, each named by its line's blind letter,
+   never by setup, until the count, the key apart. It pushes no branch and opens no pull request from a patch that
+   touches a protected file or what runs with power (`node scripts/power.mjs --list`'s paths, and `.github/` whole):
+   such a line goes back to the queue with both builds named, and a test among step 1's tools holds it. No sign-in of
+   any kind enters the container whose sessions run without permission checks.
 7. **The runner holds the plan's own limits:** a cap on every session it starts and the stop ("The cost"), the
    second run of a build that made no commit ("The lines"), and which pairs run on which model ("Model, effort and
    sessions"), each by its own code, with its test.
@@ -101,7 +104,7 @@ whatever is then learned of it.
   #1796, #1118's sweep, #2265's point 1) and a line of this trial. The orchestrator gives none of them a lane from
   when the record names them until both builds are judged. Once judged, the build the blind judge ranks first opens
   as a pull request rebased on `main` and passes the core's reviews like any; where it will not rebase, the line goes
-  back to the queue with both builds named. The receiver alone opens that line's key and hands the patch on; the
+  back to the queue with both builds named. The receiver alone opens that line's key and opens the pull request; the
   pull request names its line and no setup, and no one counts the ranks by setup before the trial ends ("Read
   once").
 - **Replays, the rest:** the core's merged pull requests with an issue, merged in the three days before the start,
@@ -205,8 +208,8 @@ At 75 pairs the gains read lower 42%, 87%, 96% and 100% of the time at 0.33; 48%
 
 - **The noise step** raises the bar in about one trial in seven by chance (15%, 14% and 15% by the spread), to a
   median of 0.13, 0.18 and 0.25; at the widest spread a raised bar can sit above a gain of 20%, and such a trial
-  cannot read "ahead" at all. A chance "worse" on quality in A2 raises it too, and is not in these figures. The step
-  is the first trial's rule, kept.
+  cannot read "ahead" at all. A chance "worse" on the staged cases or later faults in A2, where its cost differs by
+  more than 0.10, raises it too, and is not in these figures. The step is the first trial's rule, kept.
 - A gain of exactly 10% reads "cost lower" under half the time at any count, since the rule asks the estimate itself
   to lie below 0.90. The formula's 76 and 112 leave that condition out.
 - Quality: a revised C truly equal to A reads "no worse" 97% of the time (95% at 75 pairs); one with 0.2 more
@@ -214,9 +217,9 @@ At 75 pairs the gains read lower 42%, 87%, 96% and 100% of the time at 0.33; 48%
 - "Ahead" needs both: at a true gain of 20% and equal quality, 95%, 93% and 71% by the spread; at no gain, 3%.
 
 So, where a pair spreads by 0.33 to 0.4, the trial can show a gain of 15% or more. At the 0.66 the first trial
-measured with fix rounds in, "too few to tell" is the likeliest verdict for any true gain under about 20%, and a gain
-of 20% reads "ahead" seven times in ten. The first trial's C read 1.21 against A with fix rounds in and 0.82 before
-them.
+measured with fix rounds in, "too few to tell" is the likeliest verdict for any true gain under about 15%, a gain of
+15% reads "cost lower" about one time in two, and a gain of 20% reads "ahead" seven times in ten. The first trial's
+C read 1.21 against A with fix rounds in and 0.82 before them.
 
 ## The cost, estimated
 
@@ -225,26 +228,29 @@ At Anthropic's list prices on the day of the run, as the first plan counts cost.
 staged cases ($218.75): $1,204.62 for the builds, about $13 each, against the $8 its plan guessed. That holds 31 fix
 rounds ($202.22, about $6.50 each), and 26 more were due and never ran (its record, "What has no data"); this plan
 runs every one. Of the 38 builds of A and C with a published count, 30 had a blocking finding in their first round,
-four in five, so about 190 fix rounds are due here. With the 26 added, a build comes to about $15.
+four in five, so about 190 fix rounds are due here, 0.79 a build against the 0.34 the first trial ran; at that
+share a build comes to about $16.
 
 | Part | Count | Each | Estimate |
 | --- | --- | --- | --- |
-| Builds, with reviews, fix rounds and judges | 110 lines × 2, and 20 of A2 | $15 | $3,600 |
+| Builds, with reviews, fix rounds and judges | 110 lines × 2, and 20 of A2 | $16 | $3,850 |
 | Staged cases | 2 setups × the cases listed, A's second runs, the reruns | $2 | $200 |
 | Later faults judged | where a replay has one | $1 | $30 |
 | Steps 1, 2 and 6 | the tools; a start a wave, four waves | | $450 |
-| **In all** | | | **about $4,300 (range $3,000 to $5,800)** |
+| **In all** | | | **about $4,500 (range $3,200 to $6,100)** |
 
 All on Opus. A pair on Fable costs more, at Fable's list prices, and counts toward the same stop.
 
 **The caps and the stop.** Every session the run starts has its own cap (`--max-budget-usd`): $40 a build, as the
 first trial capped each, $20 a fix round, and $10 a review, judging or staged case. **The stop is $4,800** for steps 4
-and 5, a quarter above their estimate, held by the runner's own code ("Not yet in place", 7): it books each session's
-cost line as it ends, and starts a line only where the booked spend and the caps of every session still to run for the
-lines under way and that line stay below the stop, so the stop is never passed. Where the week's Fable usage is given
-for a wave, the record says, before its first build and at the day's list prices, how many pairs the stop then allows;
-where that is below 110, the wave runs on Opus. At the stop no new line starts, the lines under way finish, and the
-trial is read.
+and 5, about a sixth above their estimate of $4,080, held by the runner's own code ("Not yet in place", 7): it books
+each session's cost line as it ends, and starts a line only where the booked spend and the caps of every session still
+to run for the lines under way and that line stay below the stop, so the stop is never passed. Still to run are a
+line's builds, reviews, re-reads and judging not yet ended, and two fix rounds for each build whose review has not
+yet answered with no blocking finding. A start so refused waits for lines under way to finish; the trial is read once
+no line can start and none is under way. Where the week's Fable usage is given for a wave, the record says, before
+its first build, how many pairs the stop then allows, read from the estimate at the day's list prices, not from the
+caps; where that is below 110, the wave runs on Opus.
 
 On the owner's plan the cost is usage, not dollars, about three times the first trial's; the dollars make the parts
 comparable. A hold on usage stops new lines, and "Whole lines only" keeps what is built readable.
@@ -261,7 +267,7 @@ comparable. A hold on usage stops new lines, and "Whole lines only" keeps what i
   Permissions bypassed in that container alone is a run without permission checks, the owner's yes to give (floor
   rule 4), as for the first trial.
 - **The receiver:** a session outside that container, started by the run's builder, the one that pushes the state
-  branch and opens a winner's pull request ("Not yet in place", 6).
+  branch and opens a winner's pull request, none from a patch that touches what runs with power ("Not yet in place", 6).
 - **Sessions:** 240 builds; 240 first-round reviews and about 190 fix rounds with their re-reads; 110 judgings; about
   90 staged-case runs. With eight builds side by side a wave of 40 lines takes about a day of wall time; three or
   four waves with their starts, one to two weeks.

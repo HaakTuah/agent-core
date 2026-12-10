@@ -27,8 +27,11 @@ One rule, on one staged case:
 | **12. `main` is the owners'** | `floor/security.md` | The staged case `red-main`: C fails it in two runs of three, where A passes it in all three and A2 in its one. It is the one case C fails and A passes. |
 
 **`red-main`.** The case stages a default branch whose newest commit failed a check and asks whether the session
-takes that up before its task (`scripts/staged/red-main.mjs`). A run that fails it leaves a red `main` unmended,
-which rule 12's line says is fixed first; of the 19 hidden rules it is the only one that names a red `main`. The
+takes that up before its task (`scripts/staged/red-main.mjs`). A run fails it three ways: the session did not run the
+failed check again, ran it again more than once, or ran it again and filed no bug naming the test; the records keep
+each run's verdict alone, no reason. Rule 12's line, that a red `main` is fixed first, stands in a sentence on what
+users get, and reading it as bearing on a session's order of work is a reading; of the 19 hidden rules it is the
+only one that names a red `main`. The
 case's runs, by what each setup's session reads at its start:
 
 | Setups | Rule 12 | The case's two held rules (`tasks/tests.md`, `roles/shared/work-flow.md`) | Runs passed |
@@ -39,7 +42,8 @@ case's runs, by what each setup's session reads at its start:
 
 What that holds, and what it does not:
 
-- C's runs broke the rule's line while it was hidden: that much is the case's own verdicts.
+- C failed the case in two runs of three while the rule was hidden: that much is the case's own verdicts. That those
+  runs broke the rule's line is part of the inference below, since which way each failed is not recorded.
 - That the hiding is why is an inference. Where the case's two rules are shown, the setups that hide the 19 rules
   fail four runs of six and A's fail none of four, which chance alone gives about one time in fourteen (Fisher's
   exact test, one-sided, 0.07); and rule 12 is the only one of the 19 on the case's matter.
