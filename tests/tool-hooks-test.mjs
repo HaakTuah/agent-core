@@ -1358,8 +1358,9 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   // (the ref every hook takes its script from: written by a fetch from origin alone)
   // (in a project whose origin is on another machine, beside another repository; the user's folder of git's settings
   // as this run's own home gives it)
-  const top = path.join(tmp, "main-ref-project"), other = path.join(tmp, "main-ref-other"), mine = "~/.config/git", at = c => mainMoveOf(c, top);
-  for (const d of [top, other]) { fs.mkdirSync(d); git(d, "init", "-q", "-b", "main"); git(d, "remote", "add", "origin", "https://example.com/o/r.git"); }
+  const top = path.join(tmp, "main-ref-project"), other = path.join(tmp, "main-ref-other"), helper = path.join(tmp, "main-ref-helped"), mine = "~/.config/git", at = c => mainMoveOf(c, top);
+  for (const d of [top, other, helper]) { fs.mkdirSync(d); git(d, "init", "-q", "-b", "main"); git(d, "remote", "add", "origin", "https://example.com/o/r.git"); }
+  git(helper, "remote", "set-url", "--push", "origin", "no-push://x");
   const moves = ["git update-ref refs/remotes/origin/main HEAD", "git update-ref --stdin < x", "git -C . update-ref Refs/Remotes/origin/main HEAD", "git symbolic-ref refs/remotes/origin/main refs/heads/x",
     "git fetch https://example.com/x main:refs/remotes/origin/main", "git fetch origin +refs/heads/x:refs/remotes/origin/main", "git fetch --refmap=+refs/heads/x:refs/remotes/origin/main origin main",
     "git pull origin x:refs/remotes/origin/main", "git push . HEAD:refs/remotes/origin/main", "git branch -dr origin/main", "git branch -r -d origin/main", "git filter-branch -- --all", "git fast-import < s",
@@ -1389,9 +1390,12 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // (a folder's files copied over the project's; another repository named by a move, a setting of the user's, a push)
     "cp -r /tmp/x/. .", "cp -rT /tmp/x .", `cd ${other} && git remote set-url origin /tmp/e`, `git -C ${other} config --global remote.origin.url /tmp/e`, `git -C ${other} remote add p ${top} && git -C ${other} push p x`,
     `git -C ${other}-none remote set-url origin /tmp/e`,
-    // (another repository's, beside a command that may change what is on the disk, or the git's output written to a file)
-    `rm /tmp/l && git -C ${other} update-ref refs/remotes/origin/main HEAD`, `ln -sfn /tmp/x /tmp/l; git -C ${other} remote set-url origin /tmp/e`,
-    `git -C ${other} remote set-url origin /tmp/e > /tmp/out`, `sh -c 'git -C ${other} remote set-url origin /tmp/e'`,
+    // (another repository's refs and remotes, but for pushes sent to a helper alone; a push through a remote a helper takes)
+    `git -C ${other} update-ref refs/remotes/origin/main HEAD`, `ls ${other} && git -C ${other} update-ref refs/remotes/origin/main HEAD 2>/dev/null || true`,
+    `ln -sfn /tmp/x /tmp/l; git -C ${other} remote set-url origin /tmp/e`, `sh -c 'git -C ${other} remote set-url origin /tmp/e'`,
+    `git -C ${other} remote set-url --push origin /tmp/bare`, `git -C ${other} remote set-url --push origin https://example.com/x`, `git -C ${other} remote set-url origin no-push://x`,
+    `git -C ${other} remote set-url --add --push origin no-push://x`, `git -C ${other} remote set-url --push origin no-push://x && git -C ${other} push x`,
+    `GIT_DIR=${other}/.git git remote set-url --push origin no-push://x`, `git remote set-url --push origin no-push://x`, `git -C ${helper} push origin x`, `git -C ${helper} push`,
     // (a word that ends as git's settings do, where the hook cannot say where it lands; ssh's short form of this
     // machine's address; a setting written past what an option is given)
     "cd \"$D\" && echo x > gitconfig", "cd /etc && echo x > gitconfig", "echo x >> $XDG_CONFIG_HOME/git/config", "echo x > $(echo ~)/.config/git/config", "echo x > sub/.gitconfig",
@@ -1400,9 +1404,10 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
     "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main",
-    // (another repository's remotes and refs, as a release's trial blocks a clone's pushes; plain reads and copies)
-    `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`, `git -C ${other} update-ref refs/remotes/origin/main HEAD`,
-    `git -C ${other} remote set-url --push origin no-push://the-trial 2>&1 | tail -3`, `ls ${other} && git -C ${other} update-ref refs/remotes/origin/main HEAD 2>/dev/null || true`,
+    // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
+    // reads and copies)
+    `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
+    `git -C ${other} remote set-url --push origin no-push://the-trial 2>&1 | tail -3`, `ls ${other} && git -C ${other} remote set-url --push origin no-push://the-trial`,
     "find . -path ./.git -prune -o -print", "du -sh .git", "tar --exclude=.git -cf /tmp/x.tar .", "rsync -a --exclude .git src/ /tmp/dst/", "tree -I .git", "cp /tmp/x .", "cp a.txt ..", "cp -r /tmp/x .", "mv /tmp/x .",
     "git config remote.origin.url", "git config --get remote.origin.url", "git push", "git push origin HEAD:refs/heads/x", "git push origin --delete x", "git push -o ci.skip origin x", "git push https://github.com/o/r x", `git push ${other} x`, "git config core.autocrlf false",
     "GIT_TRACE=1 git fetch origin", "git init /tmp/new", "cd /tmp && echo x > config",
