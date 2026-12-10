@@ -16,9 +16,10 @@
 //                            "No finding.", "Nothing blocks." or "Blocking: none." (none), the others from one that
 //                            opens with "Other findings: M." or "No other finding." ("No finding." too), with or
 //                            without ** round it; a comment without the line, or whose lines disagree, is not read for
-//                            it, and is never counted as none; nor is one posted from 12 December 2026 that names, in a
-//                            code span, no file its pull request changed by its merge (showsRead, review-comments.mjs;
-//                            tasks/reviews.md, "A review that read nothing is not one that found nothing"; #2386).
+//                            it, and is never counted as none; nor is one that names, in a code span, no file its pull
+//                            request changed by its merge (showsRead, review-comments.mjs), where it was posted once the
+//                            rule that asks it stood in this clone (shownSince, below; tasks/reviews.md, "A review
+//                            that read nothing is not one that found nothing"; #2386).
 //                            A "Security review: none needed" is a note, not a review.
 //                            A posted code review is counted again by its stance, from a line "Stance: adversarial." or
 //                            "Stance: regular." (stanceOf, review-comments.mjs; #397), and one with neither in neither row.
@@ -39,7 +40,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DAY, grid, mergedPulls, repoOf, rulesFor } from "./core-cost.mjs";
-import { JOBS, SHOWN_SINCE, broughtBy, jobsNamed, perPull, reviewEvents, ruleOf, rulesNamed } from "./review-comments.mjs";
+import { JOBS, broughtBy, jobsNamed, perPull, reviewEvents, ruleOf, rulesNamed } from "./review-comments.mjs";
 import { checksLines, checksRead, runsReader } from "./review-checks.mjs";
 import { roundsLines, roundsOf, wanted } from "./review-rounds.mjs";
 import { started } from "./started.mjs";
@@ -178,12 +179,31 @@ function jobLines(pulls, known) {
     ...(!known && next.length ? [`Named a missing check, but the rules could not be read, so nothing is filed for it until they are: ${once(next).map(n => `#${n.number}`).join(", ")}`] : [])];
 }
 
+// From when a posted review is read for the files it names (#2386): the moment the rule that asks it reached the clone,
+// the committer's date of the oldest commit on the first-parent line of `tip` (the default branch's newest merge) that
+// brought the rule's lead to a `tasks/reviews.md`, the core's own or a copy's wherever it stands. A review posted
+// before it was asked to name no file, so a project that syncs the rule later is read from its own sync, and no day is
+// written here. Null where no commit brought it or git cannot say: then no review is asked.
+export const SHOWN_LEAD = "A review that read nothing is not one that found nothing";
+export function shownSince(tip, git = gitExec) {
+  if (!/^[0-9a-f]{40,64}$/u.test(tip ?? "")) return null;
+  let log;
+  try { log = String(git(["log", "--first-parent", "-m", "--format=%cI", `-S${SHOWN_LEAD}`, tip, "--", ":(glob)**/tasks/reviews.md"], { encoding: "utf8" })); } catch { return null; }
+  const oldest = log.split("\n").map(l => l.trim()).filter(Boolean).at(-1);
+  return oldest && Number.isFinite(Date.parse(oldest)) ? oldest : null;
+}
+// What perPull and its kin are given for one merged pull request: its comments, the owner, and for perPull alone the
+// files it changed and the moment the rule reached the clone.
+export const givenOf = (m, issueComments, inline, owner, shown) => [issueComments.filter(c => c.issue === m.number), inline.filter(c => c.pull === m.number), owner, m.files ?? null, shown];
+
 // `known`: the rules that stand, as ruleOf keys them (standing, below), or null where they were not read; a rule found
-// twice that is none of them is listed apart, for no issue is filed for it.
-export function print(repo, since, pulls, t, bug, twice = [], known = null) {
+// twice that is none of them is listed apart, for no issue is filed for it. `shown`: shownSince's moment, or null.
+export function print(repo, since, pulls, t, bug, twice = [], known = null, shown = null) {
   const count = k => pulls.filter(p => p.kind === k).length;
   const out = [`The reviews in ${repo}, ${since ? `from ${since}` : "from the first merge read"}: ${pulls.length} merged pull requests (${KINDS.map(k => `${k} ${count(k)}`).join(", ")})`];
-  out.push(`A point blocks where it is P0 or P1 (Codex) or declared in the form read (a posted review); a posted review in any other wording is "not read", never none, and so for its other points, and so is one posted from ${SHOWN_SINCE.slice(0, 10)} that names no file its pull request changes (#2386).`);
+  out.push(`A point blocks where it is P0 or P1 (Codex) or declared in the form read (a posted review); a posted review in any other wording is "not read", never none, and so for its other points, ${shown
+    ? `and so is one posted from ${shown}, when the rule that asks it reached this clone, that names no file its pull request changes (#2386).`
+    : "and no review is yet asked which file of its pull request it names, the rule that asks it (#2386) not read on this clone's default branch."}`);
   for (const [key, name] of REVIEWS) {
     const rows = KINDS.map(k => [k, t[key][k]]);
     const got = rows.reduce((s, [, r]) => s + r.got, 0);
@@ -205,8 +225,8 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null) {
 }
 
 // What the record reads, from the clone it is run in and from GitHub (gh): `all` the merged pull requests, `merged`
-// those from `since` on, the comments, the bugs filed from `since` on, `of` a pull request's comments, owner and
-// changed files for perPull, its kin reading the first three, and `commitsOf` its commits (null where they cannot be read). `fail` is called with what went wrong.
+// those from `since` on, the comments, the bugs filed from `since` on, `shown` the moment the rule on a review's files
+// reached the clone (shownSince), `of` what givenOf gives of a pull request, and `commitsOf` its commits (null where they cannot be read). `fail` is called with what went wrong.
 export function gather(since, by, fail) {
   let rules;
   try { process.chdir(gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim()); rules = rulesFor(repoOf()); } catch (e) { fail(`run it in a project that takes the core: ${e.message.split("\n")[0]}`); }
@@ -224,10 +244,10 @@ export function gather(since, by, fail) {
   const labelled = pages(`repos/${repo}/issues?state=all&labels=bug`,
     ".[] | {number, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
   const issues = labelled.filter(b => !since || b.at >= `${since}T00:00:00Z`);
-  const of = m => [issueComments.filter(c => c.issue === m.number), inline.filter(c => c.pull === m.number), owner, m.files];
+  const shown = shownSince(all[0]?.sha), of = m => givenOf(m, issueComments, inline, owner, shown);
   const commitsOf = n => { try { return pages(`repos/${repo}/pulls/${n}/commits?`, ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json"); } catch { return null; } };
   const runsOf = runsReader(repo, pages);
-  return { repo, all, merged, owner, issueComments, inline, issues, labelled, of, commitsOf, runsOf };
+  return { repo, all, merged, owner, issueComments, inline, issues, labelled, shown, of, commitsOf, runsOf };
 }
 
 function main(args) {
@@ -236,13 +256,13 @@ function main(args) {
   const since = value("--since"), by = value("--owner");
   if (args.includes("--since") && !DAY.test(since ?? "")) fail("--since takes a day, YYYY-MM-DD");
   if (args.includes("--owner") && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(by ?? "")) fail("--owner needs the owner's account after it");
-  const { repo, all, merged, owner, issueComments, issues, of, commitsOf, runsOf } = gather(since, by, fail);
+  const { repo, all, merged, owner, issueComments, issues, shown, of, commitsOf, runsOf } = gather(since, by, fail);
   const named = new Map(all.map(m => [m.number, rulesNamed(...of(m))]));
   const pulls = merged.map(m => ({ number: m.number, kind: m.kind, reviews: perPull(...of(m)), rules: named.get(m.number), jobs: jobsNamed(...of(m)) }));
   const t = tally(pulls);
   const bug = bugs(issues, issueComments, new Map(merged.map(m => [m.number, m])), owner);
   const twice = foundTwice(all.map(m => ({ number: m.number, when: m.when, rules: named.get(m.number) })), since);
-  console.log(print(repo, since, pulls, t, bug, twice, standing()));
+  console.log(print(repo, since, pulls, t, bug, twice, standing(), shown));
   const want = wanted(merged, all, since);
   const commits = new Map(all.filter(m => want.has(m.number)).map(m => [m.number, commitsOf(m.number)]));
   const rounds = new Map(all.filter(m => want.has(m.number)).map(m => [m.number, commits.get(m.number) && roundsOf(reviewEvents(...of(m)), commits.get(m.number))]));

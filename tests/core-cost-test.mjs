@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { CAP_DAYS, mergedPulls, EVERY, REPO, cap, classify, pullsOf, sumOf, summed, sums, rulesFor, defaultRef, median, priced, print, reading, readings, sessionOf, table, weekOf } from "../scripts/core-cost.mjs";
+import { SHOWN_LEAD, shownSince } from "../scripts/review-record.mjs";
 import { dayOf, shallowGap } from "../scripts/shallow.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { line } from "../scripts/session-cost.mjs";
@@ -168,6 +169,19 @@ ok(!print(rows, false).includes("answers"), "without --cost the table says nothi
     ok(!got.split(" ").some(g => /^(1|3|9|12):/.test(g)) && mergedPulls(["AGENTS.md"]).merged.length === got.split(" ").length, "a subject with (#N) not at its end, a commit with none, a root commit and a commit of two parents that is not the host's merge form are no pull request");
     const files = n => mergedPulls(["AGENTS.md"]).merged.find(m => m.number === n).files.join(" ");
     ok(files(6) === "core-manifest.md core/a.md" && files(11) === "src/d.js", "each is given with the files it changed, a squash's against its parent and a merge's against its first (#2386)", `${files(6)} | ${files(11)}`);
+    run("mv", "src/a.js", "src/g.js"); dated("2026-11-14", "t@example.invalid", "commit", "-q", "-m", "Rename it (#21)");
+    ok(files(21) === "src/a.js src/g.js", "a renamed file is given under both its names, so a review that names either names a file of the change", files(21));
+    // The moment a rule reached the clone (review-record.mjs, shownSince; #2386), from git itself: here a copy's file, brought by a merge.
+    const tip = () => mergedPulls(["AGENTS.md"]).merged[0].sha, lead = `- **${SHOWN_LEAD}** (#2386).\n`;
+    ok(tip() === run("rev-parse", "HEAD").trim() && shownSince(tip()) === null, "the newest merged pull request stands first, and a clone no commit brought the rule to has no moment");
+    run("switch", "-q", "-c", "b22"); commit("2026-11-15", "side three", { "core/tasks/reviews.md": lead }); run("switch", "-q", "main");
+    commit("2026-11-16", "Other work (#23)", { "src/h.js": "1\n", "docs/tasks/reviews.md.txt": lead });
+    dated("2026-11-17", "t@example.invalid", "merge", "-q", "--no-ff", "b22", "-m", "Merge pull request #22 from o/b22");
+    const came = shownSince(tip());
+    ok(Date.parse(came) === Date.parse("2026-11-17T12:00:00Z"), "the moment is the date of the commit on the first-parent line that brought the rule's lead to a tasks/reviews.md, a merge's own and not its side commit's, another file that holds the lead aside", String(came));
+    commit("2026-11-18", "Change the rule's file (#24)", { "core/tasks/reviews.md": `${lead}More.\n` });
+    commit("2026-11-19", "Say it twice (#25)", { "core/tasks/reviews.md": `${lead}${lead}` });
+    ok(shownSince(tip()) === came && shownSince(run("rev-parse", "HEAD~3").trim()) === null, "later commits that change the file, or say the lead again, leave the moment at the oldest, and a tip from before the rule has none");
     delete process.env.GITHUB_REPOSITORY; console.error = () => {};
     const unknown = read(); console.error = noted;
     ok(unknown.includes("7:own:1") && unknown.includes("14:own:2"), "where the repository is not known, no squash commit counts as an update of Dependabot's, as no merge does", unknown);
