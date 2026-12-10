@@ -107,6 +107,29 @@ ok(nugetMend.includes("`config/licences.json` has a \"nuget\" part") && !/checks
   ok(/run by `vitest`/u.test(bugOf(vitest)?.why ?? "") && bugOf(vitest).check === "core/scripts/bug-fails-first.mjs" && !bugOf(nodeTest)
     && /names under "tests" no file node runs by itself/u.test(bugOf(goTests)?.why ?? ""),
     "the run of a bug's test on its base reads nothing where package.json's tests run by vitest or the shape check's \"tests\" hold no file node runs by itself, and something where node runs one", JSON.stringify({ vitest: bugOf(vitest), nodeTest: bugOf(nodeTest), goTests: bugOf(goTests) }));
+  // (and where the manifest's row *test system* names a system other than Linux, where its job runs; Linux itself, as
+  // before: #2265, point 5)
+  const onWindows = readNothing(bare, `${withTool}| *test system* | \`windows\` |\n`, testScript("node --test"));
+  const onLinux = readNothing(bare, `${withTool}| *test system* | \`linux\` |\n`, testScript("node --test"));
+  ok(/the project's tests run on Windows alone \(its manifest's row \*test system\*\), and it runs on Linux/u.test(bugOf(onWindows)?.why ?? "") && !bugOf(onLinux),
+    "the run of a bug's test on its base reads nothing where the manifest says the tests run on Windows alone, and something where it says Linux", JSON.stringify({ onWindows: bugOf(onWindows), onLinux: bugOf(onLinux) }));
+  // (the type check: read nothing where the project holds JavaScript of its own and no config names it, and something
+  // where the config stands; before any code of its own was added, nothing to read, so not named; #1110)
+  const typesOf = list => list.find(n => n.script === "scripts/types.mjs");
+  const typed = readNothing(bare, withTool, f => (f === ".github/types.json" ? "{}" : readsTests(f)));
+  ok(/of its own and no `\.github\/types\.json`/u.test(typesOf(nodeTest)?.why ?? "") && typesOf(nodeTest).check === "core/scripts/types.mjs"
+    && !typesOf(typed) && !typesOf(before.nothing),
+    "the type check reads nothing where the project's own JavaScript has no config, and something where one stands", JSON.stringify({ nodeTest: typesOf(nodeTest), typed: typesOf(typed) }));
+  // (and Python of its own with no config of Python's: named beside JavaScript's, and alone where TypeScript's config stands)
+  fs.mkdirSync(path.join(bare, "py"), { recursive: true });
+  fs.writeFileSync(path.join(bare, "py", "m.py"), "x: int = 1\n");
+  execFileSync("git", ["add", "--", "py/m.py"], { cwd: bare });
+  const pyBoth = readNothing(bare, withTool, readsTests), pyAlone = readNothing(bare, withTool, f => (f === ".github/types.json" ? "{}" : readsTests(f)));
+  const pyTyped = readNothing(bare, withTool, f => (/^\.github\/types(?:-python)?\.json$/u.test(f) ? "{}" : readsTests(f)));
+  ok(/JavaScript of its own and no `\.github\/types\.json`.*; .*Python of its own and no `\.github\/types-python\.json`/u.test(typesOf(pyBoth)?.why ?? "")
+    && /^the project holds Python of its own and no `\.github\/types-python\.json`/u.test(typesOf(pyAlone)?.why ?? "") && !typesOf(pyTyped),
+    "the type check reads nothing of the project's own Python where no config of Python's stands, said beside JavaScript's, and something where both stand", JSON.stringify({ pyBoth: typesOf(pyBoth), pyAlone: typesOf(pyAlone) }));
+  execFileSync("git", ["rm", "-q", "-r", "-f", "--", "py"], { cwd: bare });
   execFileSync("git", ["rm", "-q", "-r", "-f", "--", "go", "bin", "t"], { cwd: bare });
   // (a file of code the shape check does not read, a link or one listed and gone from the disk, makes it read nothing)
   fs.mkdirSync(path.join(bare, "ln"), { recursive: true });

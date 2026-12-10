@@ -1,0 +1,5 @@
+{
+  "rule": "AGENTS.md: The orchestrator reads the hook's trial",
+  "behind": ["#2379"],
+  "number": "correction: rule missing; outcome: fast"
+}

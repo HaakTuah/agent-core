@@ -6,6 +6,9 @@ import path from "node:path";
 import { CORE } from "./core-address.mjs";
 import { copiesConfig } from "./check-configs.mjs";
 import { project } from "./steps.mjs";
+import { BASELINE, configFor, own } from "./steps/832-the-project-s-own-code-has-its-types-checked.mjs";
+import { PYTHON_STEP } from "./steps/833-the-project-s-own-python-has-its-types-checked.mjs";
+import { DEFAULT as TYPES } from "./types.mjs";
 import { parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -18,6 +21,22 @@ export const write = (dir, f, text) => { fs.mkdirSync(path.dirname(at(dir, f)), 
 // The kit's mutation row told a reason other than "no tests yet", so that a stage that adds a test leaves the strength
 // step as it was.
 export const mutationReasonTold = dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(\| \*mutation tool\* \| `none`): no tests yet[^|\n]*\|/m, "$1: no mutation tool is named for this project's language yet |"));
+// The type check's config, naming the project's own code as the step words it, and a baseline that holds no error, as
+// the check writes it for code with none: so that a stage that adds code of the project's own leaves the step of
+// scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs as it was (#1110); and Python's the same, where
+// the project holds Python of its own (step 833).
+export { TYPES };
+export const pythonHeld = dir => {
+  const p = project(dir);
+  if (!own(p, PYTHON_STEP.code).length) return;
+  write(dir, PYTHON_STEP.config, `${JSON.stringify(configFor(p, PYTHON_STEP), null, 2)}\n`);
+  write(dir, PYTHON_STEP.baseline, "{}\n");
+};
+export const typesHeld = dir => {
+  write(dir, TYPES, `${JSON.stringify(configFor(project(dir)), null, 2)}\n`);
+  write(dir, BASELINE, "{}\n");
+  pythonHeld(dir);
+};
 // The manifest's line "Not taken:" without the module named, the line gone where it names no other.
 export const notTakenWithout = (text, name) => text.replace(/^Not taken: (.*?)\.?(\r?\n|$)/m, (all, items, end) => {
   const kept = items.split(/, (?=`)/).filter(i => !i.startsWith(`\`${name}\``));

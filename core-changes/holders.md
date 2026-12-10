@@ -26,8 +26,20 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   rules held by nothing but a session reading them, and nothing listed them. Held by
   `scripts/holders.mjs`, in `.github/workflows/tests.yml`, which fails where an entry names a rule that no longer
   stands, a check that is not there, a number in no form or `check fires` where none of the rule's holders is a check
-  (#1138), and by the heading's check, which asks the line "Number:" where the heading holds more than "None" and, here,
-  one of its own for each entry whose number the pull request adds or changes, each line a number an entry holds.
+  (#1138), and by the heading's check, which asks the line "Number:" where the heading holds more than "None" and lines
+  "Reads from:" and, here, one of its own for each entry whose number the pull request adds or changes, each line a
+  number an entry holds.
+- **A new check says where its full set comes from** (#593). By default a check reads what its writer thought of.
+  Nothing changes it. The trigger is a pull request that writes a check of the core or widens what one reads: its
+  builder writes under "What holds it" a line `Reads from:` with one of three, then what or why: `a source`, what a
+  script counts the full set from; `an authority`, what the check is compared with on the same inputs
+  (`tasks/code-shape.md`, "A part whose gaps repeat is read for its whole input"); or `no full set exists`, with the
+  reason. The design check reads the line against the check. It does not mean a project's own checks are asked
+  anything. Reason: 26 of the core's 58 bugs by 17 November 2026 were a kind of input a check's writer did not think of,
+  and nothing asked where the kinds came from. Held, in part, by the heading's check (`scripts/pr-form.mjs`), which asks
+  the line in one of its three forms where the heading names, by its path, a script, test, workflow or setup file of the
+  core that the pull request adds or changes; whether the answer is true, and whether a change that names none there
+  writes or widens a check, the design check alone reads.
 - **A project's own rules name what holds them** (#662). By default the rules a project writes for itself, in the
   rule files its sessions read as its own files name them, are read as the core's are: `scripts/holders.mjs --own`,
   run from the project, reads them against its list `checks/holders.json`, which the starter kit writes and a sync's
@@ -56,14 +68,15 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   builds it instead. A rule goes to its check's firing only where the check teaches before the act it guards, in
   seconds, and not first on the host: before the push for what is committed, and before the post, as a hook on the
   tool that posts, for what a session writes to the host or sends another session. That builder names each moment, and
-  for a check's firing when the check runs, in the rule's entry in `scripts/holders/`, and with the first such rule
-  builds the failure in `scripts/holders.mjs` that reads it. The one condition that changes it: a rule whose check can
+  for a check's firing when the check runs, in the rule's entry in `scripts/holders/` ("moment"). The one condition that changes it: a rule whose check can
   run only after the act stays shown at a session's start, as point 7's first kind. It does not mean a rule binds less
   where it comes later, that a check on the host goes, nor that a rule, new or standing, is given only when its check
   fires, or moved from a session's start to a task, before point 13 finds that change ahead: until then each stands
   where it would today. Reason: a rule learned from a check after the work comes too late where it shapes the work, and
-  a check of an issue's text fires once the text is public, the host keeping it. Held by nothing yet: no rule leaves a
-  session's start before that change, whose first rule to leave brings the failure.
+  a check of an issue's text fires once the text is public, the host keeping it. Held, in part, by `scripts/holders.mjs`, which
+  fails a moment in no form and a check's firing where none of the rule's holders is a check of the core's own, held
+  whole, that can run before the act (before the push, no workflow nor setting of the host's; before the post, a hook on
+  the tool that posts); which moment a rule is given, and that its check teaches in seconds, by nothing yet.
 - **A rule is given whole, never the check** (#692, point 9). By default a session finds a rule in the file that holds
   it and looks each placeholder up in the manifest. Where a session is given one rule rather than its file (a check's
   failure that names the rule it holds, as #692's point 12 asks, or a rule given when a task touches its ground, once
@@ -133,7 +146,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   (`tasks/tools.md`; #249). It does not mean that a
   case runs on a pull request or in a project, nor that one stands where a check could read the breach. Reason: no
   check sees how a session behaves, and the core's two staged runs, each of which changed it, were never run again
-  when the rules or the models changed. Held by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs` and `tests/staged-third-test.mjs`, with `scripts/staged/test-setup.mjs` (each case read as set, kept and broken;
+  when the rules or the models changed. Held by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`, `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs`, with `scripts/staged/test-setup.mjs` (each case read as set, kept and broken;
   what is due; when the cases hold a release), in `.github/workflows/tests.yml`, and by the look's issue.
 - **Rules are pruned by their numbers** (#303). By default with every second monthly state report, and in a month whose
   report a session of a newer generation of model takes than the last pruning's (`node scripts/pruning.mjs --due --model

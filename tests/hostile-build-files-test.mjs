@@ -4,8 +4,8 @@
 // writes. Read by licences.mjs (its lock and config readers), exact-versions.mjs, nuget.mjs (its lock and config
 // readers; its build files' XML has its own hostile block in nuget-test.mjs, "const hostile", near line 223, not
 // repeated here; its project readers' links out of the project), workflows.mjs with yaml-keys.mjs (the tools it runs aside, which the trial of #580 read on such files), parse-yaml.mjs (parseYaml, #864), sync.mjs (the move
-// of the pins in the workflows), runners.mjs (#733), and agent-tools-links.mjs (its links out of the checkout:
-// agent-tools-links-test.mjs). Each case is refused: nothing of it is taken as a pass or a value, and a failure
+// of the pins in the workflows), runners.mjs (#733), and agent-tools-links.mjs with agent-tools-unseen.mjs (its links out of the
+// checkout: agent-tools-links-test.mjs and agent-tools-unseen-test.mjs). Each case is refused: nothing of it is taken as a pass or a value, and a failure
 // says its mend. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/hostile-build-files-test.mjs

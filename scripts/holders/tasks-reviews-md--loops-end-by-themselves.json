@@ -2,7 +2,8 @@
   "rule": "tasks/reviews.md: Loops end by themselves",
   "holder": "check: scripts/stalled.mjs, in part",
   "behind": [
-    "#1134.5"
+    "#1134.5",
+    "#2251"
   ],
   "number": "findings; outcome: fast"
 }

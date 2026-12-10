@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/hosts.md: Ready pull requests merge in a line",
+  "behind": [
+    259,
+    "#2043.2"
+  ],
+  "number": "findings; outcome: fast"
+}

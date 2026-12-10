@@ -18,8 +18,9 @@
 # `git grep -I`, a diff's "Binary files differ"), pictures included, whatever a .gitattributes says, which the check
 # never reads. It prints only where a term was found, never the term nor a line's number: a file whose term stands in
 # a line the pull request wrote (in a file it adds whole, or among the lines it adds to one it changes or moves) by its name alone, or the outermost folder it
-# adds where it adds the file under one; a file whose name holds a term never by its name; any other file, one whose
-# term only main held, one it only moves among them, and on a push every file, by no place at all, only that one exists; or the commit. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
+# adds where it adds the file under one; a file whose name holds a term never by its name, and one whose name main
+# held, or on a push to the default branch any, failing by no place at all, whatever it holds (of text, binary or empty); any other file, one whose
+# term only main held, one it only moves among them, and on a push to the default branch every file, by no place at all, only that one exists; or the commit. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
 # described below, at the root and in the copy of the core (core/, or where the manifest names it), which floor rule 11 lets hold a copyright holder's name (#257), and the
 # random id of a link to a Claude Code session (https://claude.ai/code/session_01 and 22 characters of base58, a whole link, a blank, the line's end or a
 # mark of punctuation after it), which a
@@ -33,7 +34,14 @@
 # it could not be fetched (no network to its releases, or no pin below for the machine's system) the check fails, saying
 # how to mend it. Without the secret (a fork, Dependabot, a project that has not set it) the terms pass with a note that
 # none was looked for: that part is optional. Its step before it, which needs no secret, fails a commit of the pull
-# request's own whose author's or committer's address is no no-reply one (#460, point 2), save GitHub's own as above. It checks this repository, and every project that takes the core calls it (workflow_call), pinned to a full
+# request's own whose author's or committer's address is no no-reply one (#460, point 2), save GitHub's own as above.
+# A push to any other branch than the default one is read as a pull request is, the default branch its base and the
+# branch's name its only text: every commit of the branch's not on the default one, the files as the push leaves them and that name, each failure
+# saying "this branch"; where an open pull request of the repository's own, from that branch into the default one, has
+# the push's head and its own run reads it, the push's run reads nothing, so each push is read once (the step "What
+# the push brings"). A tag's push is read so too, by its own run, its name and an annotated tag's tagger and message its
+# text, saying "this tag". Both only where the repository is public, as the event says as the run starts: a private
+# one keeps the pull request's run and the default branch's. It checks this repository, and every project that takes the core calls it (workflow_call), pinned to a full
 # commit SHA (README.md, point 5), passing only that secret: the caller's event, checkout and token are the caller's own.
 name: Personal terms
 
@@ -42,8 +50,16 @@ on:
     branches: [main]
     types: [opened, edited, synchronize, reopened]
   push:
-    branches: [main]
+    branches: ['**']
+    tags: ['**']
   workflow_call:
+    # (set by no caller: it only tells a called run from this repository's own, so a project's runs group as before
+    # and read each push themselves; the call expects its caller's push to be to the default branch, since a push to
+    # another branch of a private repository skips the job, as the job's condition says)
+    inputs:
+      called:
+        type: boolean
+        default: true
     secrets:
       PERSONAL_TERMS:
         required: false
@@ -53,18 +69,80 @@ permissions:
 
 jobs:
   check:
+    # (a push that deletes a branch or a tag brings nothing to read; one to a branch other than the default one, or of a
+    # tag, is read only where the repository is public, as GitHub's event says as the run starts: in a private one
+    # neither is seen by any but those who can read the repository, so it keeps the pull request's run and the default
+    # branch's, at no new cost)
+    if: ${{ github.event.deleted != true && (github.event_name != 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || !github.event.repository.private) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # (a pull request's run gives way to a newer one for the same pull request, whose head it no longer is; a run on
-    # main, a schedule or a start by hand is its own group and is never cancelled; #388)
+    # (a pull request's run in a project that calls this file gives way to a newer one for the same pull request, as
+    # before; here, only its run for an edit of its title or description does, and its run for a new head, like a
+    # push's run, to main or to any other branch, is its own group and is never cancelled, since a push's run may leave
+    # its head to that pull request's run to read: a superseded head's run here finishes; #388)
     concurrency:
-      group: personal-terms-${{ github.repository }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      group: personal-terms-${{ github.repository }}-${{ github.event_name == 'pull_request' && (inputs.called || github.event.action == 'edited') && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && (inputs.called || github.event.action == 'edited') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      # (a push to a branch other than the default one: what of it the steps after read, as they read a pull request's,
+      # the default branch standing as its base, so that what it holds is placed nowhere: every commit of the branch's
+      # that the default branch does not hold, an earlier push's too, as a pull request's run reads all of its own, the
+      # files as the push leaves them and the branch's name. Read once: where an open pull request of this repository's own, from this branch into the default one,
+      # has this push's head as its head and GitHub can merge it, the pull request's own run reads that head, so this
+      # run reads nothing and says so; the pull requests are read with this run's token, a few tries over about 20 s
+      # while GitHub works out whether that head merges; where they cannot be read, or the answer stays unsure, the push
+      # is read here. A tag's push is read as a branch's, by its own run, since no pull request has a tag as its head,
+      # the tag's own name, and an annotated tag's message and tagger, its text; a project's call reads its push itself,
+      # since its pull request's runs give way to the newest)
+      - name: What the push brings
+        id: pushed
+        if: ${{ github.event_name == 'push' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+        env:
+          MAIN: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ github.ref_name }}
+          KIND: ${{ github.ref_type }}
+          AFTER: ${{ github.event.after }}
+          REPO: ${{ github.repository }}
+          API: ${{ github.api_url }}
+          TOKEN: ${{ github.token }}
+          CALLED: ${{ inputs.called }}
+        run: |
+          main=$(git rev-parse -q --verify "refs/remotes/origin/$MAIN^{commit}" || git rev-parse -q --verify "refs/heads/$MAIN^{commit}") \
+            || { echo "FAIL the default branch is not in the checkout, so what this push brings could not be told, and nothing was read. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; exit 1; }
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse -q --verify "$AFTER^{commit}")" ]; then echo "FAIL the checkout is not this push's head, so nothing was read. Mend: run the check again."; exit 1; fi
+          # (GitHub's answers are data: each one JSON value of 1 MB at most, nested 200 deep at most, and of the shape
+          # read, a pull request's number a whole number from 1 and its mergeable a true, false or null; any other is
+          # refused, and the push is read here)
+          ask() { curl -fsS --proto =https --connect-timeout 10 --max-time 15 --max-filesize 1048576 -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$@" 2> /dev/null; }
+          fit() { [ "${#1}" -le 1048576 ] && jq -se 'length == 1 and ((.[0] | [paths | length] | max // 0) <= 200)' <<< "$1" > /dev/null 2>&1; }
+          why="no open pull request from this branch into the default branch has it as its head" n=
+          tries="1 2 3 4 5 6"; if [ "$KIND" = tag ]; then why="a tag is no pull request's head" tries=; fi
+          if [ "$CALLED" = true ]; then why="a project's call reads each push it is given itself" tries=; fi
+          for try in $tries; do
+            list=$(ask --get --data-urlencode state=open --data-urlencode "base=$MAIN" --data-urlencode "head=${REPO%%/*}:$BRANCH" "$API/repos/$REPO/pulls") && fit "$list" \
+              && n=$(jq -r --arg repo "$REPO" --arg ref "$BRANCH" 'if type != "array" then error("no list") else [.[] | select(.head.repo.full_name == $repo and .head.ref == $ref)][0]
+                | if . == null then "" elif (.number | type) == "number" then .number else error("no number") end end' <<< "$list" 2> /dev/null) \
+              && [[ $n =~ ^([1-9][0-9]{0,8})?$ ]] || { why="its pull requests could not be read"; n=; break; }
+            [ -n "$n" ] || break
+            one=$(ask "$API/repos/$REPO/pulls/$n") && fit "$one" && state=$(jq -r --arg sha "$AFTER" --arg main "$MAIN" \
+              'if .state != "open" or .base.ref != $main then "gone" elif .head.sha != $sha then "behind"
+                elif .mergeable == true then "true" elif .mergeable == false then "false" elif .mergeable == null then "unsure" else error("no yes or no") end' <<< "$one" 2> /dev/null) \
+              || state=unread
+            case $state in
+              true) echo "Pull request #$n has this push's head as its own and its run reads it, so this run reads nothing."; echo "read=no" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              false) why="pull request #$n cannot be merged as it stands, so no run of its own reads it"; break ;;
+              gone) why="no open pull request from this branch into the default branch has it as its head"; break ;;
+              unread) why="pull request #$n could not be read"; break ;;
+              *) why="GitHub had not yet said whether pull request #$n merges at this head" ;;
+            esac
+            if [ "$try" -lt 6 ]; then sleep 4; fi
+          done
+          echo "This push is read here: $why."
+          { echo "base=$main"; echo "side=$main"; } >> "$GITHUB_OUTPUT"
       # (Betterleaks, which matches the terms, fetched before any term is read, as its own program
       # (core-changes/parts.md, "A tool that only runs is fetched at set-up"; #579): one exact version, the release
       # archive for the machine's system from Betterleaks' own releases, the archive and the program in it each checked
@@ -75,6 +153,7 @@ jobs:
       # new pin moves the version and every sum at once)
       - name: Fetch Betterleaks
         id: betterleaks
+        if: ${{ steps.pushed.outputs.read != 'no' }}
         env:
           WANTED: ${{ secrets.PERSONAL_TERMS != '' }}
         run: |
@@ -136,20 +215,25 @@ jobs:
       # It prints the commit and which line, never the address)
       - name: Look for personal addresses in commits
         id: addresses
+        if: ${{ steps.pushed.outputs.read != 'no' }}
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || steps.pushed.outputs.base }}
+          SIDE: ${{ steps.pushed.outputs.side }}
+          KIND: ${{ github.ref_type }}
         run: |
-          if [ -z "$BASE" ]; then echo "Not a pull request, so no commit's address was read."; exit 0; fi
+          if [ -z "$BASE" ]; then echo "Not a pull request nor a push to a branch, so no commit's address was read."; exit 0; fi
           # (its folders made under a mask that keeps them this run's alone where the system sets modes, as the step
           # after makes its own; on Windows, where Git's mkdir refuses a mode and the mask sets none, they are only as
           # private as the runner's temp folder, which holds the keyring below)
-          umask 077
+          umask 077; this="this pull request" again="push the branch again (git push --force-with-lease)"; if [ -n "$SIDE" ]; then this="this $KIND"; fi
+          if [ "$this" = "this tag" ]; then again="delete the tag on the remote (git push origin --delete <the tag>) and tag the rewritten commit again"; fi
           work="$RUNNER_TEMP/commit-addresses"; rm -rf "$work"
           mkdir -p "$work" 2> /dev/null || { echo "FAIL the folder this step works in, RUNNER_TEMP/commit-addresses, could not be made, so no commit's address was read. Mend: run the check again; where it fails again, give the account the runner runs as the right to write in the runner's temp folder (RUNNER_TEMP) and run it once more."; exit 1; }
           # (the pull request's own commits, as the step after takes them: GitHub's merge of it into its base checked
-          # out, whose first parent is the base's side and is left out, with that merge itself)
-          side=$BASE head=HEAD; if git rev-parse -q --verify 'HEAD^2' > /dev/null; then side=HEAD^1 head=HEAD^2; fi
-          commits=$(git rev-list "$BASE..$head" "^$side") || { echo "FAIL git could not list this pull request's commits. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; exit 1; }
+          # out, whose first parent is the base's side and is left out, with that merge itself; on a push to a branch,
+          # those it brings, the default branch the side)
+          side=$BASE head=HEAD; if [ -n "$SIDE" ]; then side=$SIDE; elif git rev-parse -q --verify 'HEAD^2' > /dev/null; then side=HEAD^1 head=HEAD^2; fi
+          commits=$(git rev-list "$BASE..$head" "^$side") || { echo "FAIL git could not list ${this}'s commits. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; exit 1; }
           # (GitHub's own signing key, from GitHub itself, in a keyring of this run's alone: a commit counts as GitHub's
           # only where its committer is GitHub and an OpenPGP signature on it is good by a key of that keyring, named
           # by its fingerprint; git's other signature formats, which may carry their own certificate, are read by no
@@ -190,27 +274,40 @@ jobs:
           echo "made=$own" >> "$GITHUB_OUTPUT"
           rm -rf "$work"
           if [ -n "$bad" ]; then
-            echo "FAIL These commits' author or committer address is not a no-reply one (below: the commit and which line), so it may be someone's personal address (floor rule 11). Mend: on the machine that made them, set git's address in this repository to the account's no-reply address (git config user.email <the address under Settings, Emails, ending @users.noreply.github.com>), or to the agent tool's own (noreply@anthropic.com for Claude Code), rewrite this pull request's commits with it (git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main) and push the branch again (git push --force-with-lease). main is never rewritten."
+            echo "FAIL These commits' author or committer address is not a no-reply one (below: the commit and which line), so it may be someone's personal address (floor rule 11). Mend: on the machine that made them, set git's address in this repository to the account's no-reply address (git config user.email <the address under Settings, Emails, ending @users.noreply.github.com>), or to the agent tool's own (noreply@anthropic.com for Claude Code), rewrite ${this}'s commits with it (git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main) and ${again}. main is never rewritten."
             printf '%s' "$bad"; exit 1
           fi
-          echo "Every commit of this pull request is under a no-reply address."
+          echo "Every commit of $this is under a no-reply address."
       # (run where the step before failed too, so that a pull request is read for both at once; GitHub's own commits are
       # those that step lists, none where it stopped before listing them)
       - name: Look for personal terms
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.pushed.outcome != 'failure' && steps.pushed.outputs.read != 'no' }}
         env:
           MADE: ${{ steps.addresses.outputs.made }}
           TERMS: ${{ secrets.PERSONAL_TERMS }}
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          PUSHED: ${{ github.ref_name }}
+          KIND: ${{ github.ref_type }}
+          BASE: ${{ github.event.pull_request.base.sha || steps.pushed.outputs.base }}
+          SIDE: ${{ steps.pushed.outputs.side }}
           BETTERLEAKS: ${{ steps.betterleaks.outputs.path }}
           BETTERLEAKS_SUM: ${{ steps.betterleaks.outputs.sum }}
         run: |
           if [ -z "$TERMS" ]; then echo "::notice::PERSONAL_TERMS is not set here, so nothing was checked."; exit 0; fi
           # (a pipeline's last command in this shell, so that what it sets stays set)
           umask 077; shopt -s lastpipe
+          # (on a push to a branch, the branch's own name is read as a pull request's is, and the failures say "this
+          # branch"; on a tag's, its name, and an annotated one's tagger and message, its signature aside, "this tag")
+          this="this pull request" again="push the branch again (git push --force-with-lease)"; if [ -n "$SIDE" ]; then this="this branch" BRANCH=$PUSHED; fi
+          if [ -n "$SIDE" ] && [ "$KIND" = tag ]; then
+            again="delete the tag on the remote (git push origin --delete <the tag>) and tag the rewritten commit again"
+            # (a lightweight tag is no object of its own: it has no tagger nor message, and its commit is read below)
+            this="this tag" type=$(git for-each-ref --format='%(objecttype)' "refs/tags/$PUSHED") && [ -n "$type" ] \
+              && { [ "$type" != tag ] || BODY=$(git for-each-ref --format='%(taggername) %(taggeremail)%0a%(contents:subject)%0a%(contents:body)' "refs/tags/$PUSHED"); } \
+              || { echo "FAIL git could not read this tag, so nothing was read. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; exit 1; }
+          fi
           work="$RUNNER_TEMP/personal-terms"; rm -rf "$work"
           mkdir -p "$work/none" 2> /dev/null || { echo "FAIL the folder this step works in, RUNNER_TEMP/personal-terms, could not be made, so nothing was read. Mend: run the check again; where it fails again, give the account the runner runs as the right to write in RUNNER_TEMP, and run it once more."; exit 1; }
           list="$work/terms"
@@ -294,8 +391,9 @@ jobs:
           # (and in the project's copy of the core, where the manifest the base holds, the merge's first parent, names it: its one
           # "Core:" line, in either form, by the sed the called workflows use, which core-path-test.mjs holds to readCore on lines
           # of the core's own address and shape; never the pull request's own manifest, which could name a folder to leave
-          # unread; core/ where it names none or two, and the head's own on a push, which is the base's)
-          ref=${BASE:-HEAD}; if [ -n "$BASE" ] && git rev-parse -q --verify 'HEAD^2' > /dev/null; then ref=HEAD^1; fi
+          # unread; core/ where it names none or two, and the head's own on a push to the default branch, which is the base's;
+          # on a push to another branch, the default branch's)
+          ref=${SIDE:-${BASE:-HEAD}}; if [ -z "$SIDE" ] && [ -n "$BASE" ] && git rev-parse -q --verify 'HEAD^2' > /dev/null; then ref=HEAD^1; fi
           copy=$(git show "$ref:core-manifest.md" 2> /dev/null | sed 's/\r$//' | grep -E '^Core: ' | awk 'END { if (NR == 1) print }' \
             | sed -n -E 's#^Core: [^ ]+( at [0-9a-f]{40}, copied whole|, carried by (([A-Za-z0-9_][A-Za-z0-9._-]*/)+)) under (([A-Za-z0-9_][A-Za-z0-9._-]*/)+)( .*)?$#\4 \2#p' | head -n 1)
           copy=${copy%% *}
@@ -346,16 +444,21 @@ jobs:
           # (git with no attributes at all, read from the empty tree, so a .gitattributes of the pull request's own
           # cannot have a file of text taken for binary and left unread; git older than 2.40 fails the check)
           empty=$(git hash-object -t tree /dev/null); g() { git --attr-source="$empty" "$@"; }
-          # (the files as they would merge, what main already held included: each file of text, as git's grep reads one,
-          # its lines as that grep gives them, a session's ids taken out; and the name of each, a line of its own in a
-          # part of their names, so that a file whose name holds a term is never named by it)
-          names=() counts=() rc=0
+          # (the files as they would merge, what main already held included: the name of every file, of text or not,
+          # empty, a link or a submodule too, a line of its own in a part of their names, so that a file whose name
+          # holds a term is never named by it; and each file of text, as git's grep reads one, its lines as that grep
+          # gives them, a session's ids taken out; where git cannot list the names, the job stops there, since no name
+          # could then be kept out of the log)
+          paths=() names=() counts=() rc=0
+          if git ls-files --cached -z > "$work/paths"; then
+            while IFS= read -r -d '' name; do paths+=("$name"); done < "$work/paths"
+          else echo "FAIL git could not list the files' names, so nothing was read. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; rm -rf "$work"; exit 1; fi
+          if [ "${#paths[@]}" -gt 0 ]; then for name in "${paths[@]}"; do printf '%s\n' "${name//$'\n'/ }"; done | add names -; fi
           g -c core.quotePath=false grep --cached -I -c -z -e '' -- . "${skip[@]}" > "$work/counts" || rc=$?
           g -c core.quotePath=false grep --cached -I -h -e '' -- . "${skip[@]}" > "$work/text" || rc=$((rc > $? ? rc : $?))
           if [ "$rc" -gt 1 ]; then echo "FAIL git could not read the files. Mend: run the check where git is 2.40 or later."; found=1; fi
           while IFS= read -r -d '' name && IFS= read -r count; do names+=("$name"); counts+=("$count"); done < "$work/counts"
           if [ "${#names[@]}" -gt 0 ]; then
-            for name in "${names[@]}"; do printf '%s\n' "${name//$'\n'/ }"; done | add names -
             at=$((lines + 1))
             unlinked < "$work/text" >> "$read"
             for i in "${!counts[@]}"; do printf '%s\tfile\t%s\n' "$at" "$i" >> "$parts"; at=$((at + counts[i])); done
@@ -367,10 +470,11 @@ jobs:
             # base's, whatever commit the event names as the base, so it is left out, and with it every commit main
             # already holds, which cannot be changed without rewriting history; none is left out by its date. That
             # merge itself is left out too: GitHub makes it only to check the pull request, under the opener's profile,
-            # adds nothing of its own, never reaches main, and no mend could change it.
-            side=$BASE head=HEAD; if git rev-parse -q --verify 'HEAD^2' > /dev/null; then side=HEAD^1 head=HEAD^2; fi
+            # adds nothing of its own, never reaches main, and no mend could change it. On a push to a branch, its
+            # head is checked out, and the default branch is the side.
+            side=$BASE head=HEAD; if [ -n "$SIDE" ]; then side=$SIDE; elif git rev-parse -q --verify 'HEAD^2' > /dev/null; then side=HEAD^1 head=HEAD^2; fi
             commits=$(git rev-list "$BASE..$head" "^$side")
-            rewrite="Mend: rewrite those commits without it, though a later one took it away, since merging keeps every commit (git rebase -i origin/main, a message reworded, a commit edited), and push the branch again (git push --force-with-lease); main is never rewritten."
+            rewrite="Mend: rewrite those commits without it, though a later one took it away, since merging keeps every commit (git rebase -i origin/main, a message reworded, a commit edited), and ${again}; main is never rewritten."
             for c in $commits; do
               short=$(git rev-parse --short "$c")
               git log -1 --format=%B "$c" | unlinked | tr '\n' ' ' | add message "$short"
@@ -394,8 +498,12 @@ jobs:
               else printf '%s\n' "$patch" | grep -a -E "$plus" | sed -E "s/$plus//" | unlinked | add added "$short"; fi
               # (the names of every file it writes, not of one it deletes, so that an older name is taken out freely, as
               # git holds them: empty, renamed or binary ones too, none quoted; a merge's,
-              # those its own resolution writes)
-              git diff-tree --root --no-commit-id -r --cc --name-only --no-renames --diff-filter=d -z "$c" | tr '\0' '\n' | add written "$short"
+              # those its own resolution writes; each a line, its line breaks blanks, as in the part of the files' names,
+              # and kept, so that a line found is taken back to its name; git that cannot list them fails the check, and
+              # no name it writes is then excused)
+              if git diff-tree --root --no-commit-id -r --cc --name-only --no-renames --diff-filter=d -z "$c" > "$work/wrote-$short"; then
+                tr '\n\0' ' \n' < "$work/wrote-$short" | add written "$short"
+              else echo "FAIL git could not list the names of the files $short writes, so none is excused. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
             done
           fi
           printf '%s\n' "$TITLE" "$BODY" "$BRANCH" | unlinked | add text -
@@ -413,10 +521,11 @@ jobs:
           # (where a term was found in a file, said only as far as the pull request wrote it, never by a line's number nor
           # a count. A file whose term stands in what the pull request wrote: under folders the side it merges into holds,
           # each as a folder, by its name alone; under a folder the side does not hold as one, by the outermost such folder
-          # alone, with its "/". Any other, one whose term stands only in what main held, and on a push every file, by no
+          # alone, with its "/". Any other, one whose term stands only in what main held, and on a push to the default branch every file, by no
           # place at all, so that nothing the pull request did not write is placed. A file whose name holds a term is named
           # "(a file whose name holds a term)", and a name's control characters shown as "?")
-          hidden=" $(printf '%s\n' "$hits" | awk -F'\t' '$1 == "names" { print $3 - 1 }' | tr '\n' ' ')"
+          declare -A hidden=()
+          for i in $(printf '%s\n' "$hits" | awk -F'\t' '$1 == "names" { print $3 - 1 }'); do hidden[${paths[i]}]=1; done
           filed=$(printf '%s\n' "$hits" | awk -F'\t' '$1 == "file" && !seen[$2]++ { print $2 }')
           # (what the pull request wrote, as its merge differs from the side, or, on a checkout of its head, from where it
           # left the base, renames found: each line of a file it adds whole or writes where the side holds none (a link, a
@@ -431,7 +540,7 @@ jobs:
                 case $status in R*) IFS= read -r -d '' to || break; moved[$to]=$name; name=$to ;; esac
                 changed[$name]=${status:0:1}
               done < "$work/changed"
-            else echo "FAIL git could not list the files this pull request changes. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
+            else echo "FAIL git could not list the files $this changes. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
           fi
           read="$work/fresh" parts="$work/fresh-parts" lines=0
           : > "$read"; : > "$parts"
@@ -445,7 +554,7 @@ jobs:
               else unshown=1; fi ;;
             esac
           done
-          if [ -n "${unshown-}" ]; then echo "FAIL git could not show the lines this pull request adds to a file it changes, so that file is taken as main's and placed nowhere. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
+          if [ -n "${unshown-}" ]; then echo "FAIL git could not show the lines $this adds to a file it changes, so that file is taken as main's and placed nowhere. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
           if [ -s "$parts" ]; then scanned; for i in $(printf '%s\n' "$found_at" | taken | awk -F'\t' '$1 == "fresh" { print $2 }'); do fresh[$i]=1; done; fi
           # (the side is read here, since the commits' list above read it or failed the job)
           top() {
@@ -463,14 +572,22 @@ jobs:
               [ -n "${fresh[$i]+x}" ] || continue
               name=${names[i]} out=${names[i]}
               if [[ $name == */* ]]; then out=$(top "$name"); fi
-              case $hidden in *" $i "*) out='(a file whose name holds a term)' ;; esac
+              if [ -n "${hidden[$name]+x}" ]; then out='(a file whose name holds a term)'; fi
               out=${out//[[:cntrl:]]/?}
               if [ -z "${said[$out]+x}" ]; then said[$out]=1; printf '%s\n' "$out"; fi
             done
           )
           for i in $filed; do [ -n "${fresh[$i]+x}" ] || kept=1; done
+          # (a file whose name holds a term, save one whose name a commit read above writes and where the term was found
+          # in that very name, which the failure of their names says: what main held, or, on a push to the default branch, every one, held and
+          # placed nowhere, so that it fails whatever the file holds)
+          declare -A wrote=()
+          printf '%s\n' "$hits" | awk -F'\t' '$1 == "written" { print $2 "\t" $3 }' | while IFS=$'\t' read -r short at; do
+            mapfile -d '' -t one < "$work/wrote-$short"; if [ -n "${one[at - 1]-}" ]; then wrote[${one[at - 1]}]=1; fi
+          done
+          for name in "${!hidden[@]}"; do [ -n "${wrote[$name]+x}" ] || kept=1; done
           if [ -n "$files" ]; then
-            echo "FAIL A personal term is in these files, in what this pull request wrote (below), each by its name alone, or by the outermost folder this pull request adds where it adds the file under one; no line is named. Mend: in this pull request, find the term in each and take it out, and rename or delete a file whose name holds the term; take out a file or folder it adds that was copied in from elsewhere (a package, a vendored or generated folder); in your own writing, look for a name, address, path or other detail of the owner's life (floor rule 11) and take it out, and where you find none, file an issue labelled needs-owner naming the file, since the owner knows the terms. LICENSE and NOTICE, at the root or in the copy of the core, go unread only while they hold a known licence's standard text, or a work's name, and copyright lines alone (floor rule 11): bring one named here back to that."
+            echo "FAIL A personal term is in these files, in what $this wrote (below), each by its name alone, or by the outermost folder $this adds where it adds the file under one; no line is named. Mend: in $this, find the term in each and take it out, and rename or delete a file whose name holds the term; take out a file or folder it adds that was copied in from elsewhere (a package, a vendored or generated folder); in your own writing, look for a name, address, path or other detail of the owner's life (floor rule 11) and take it out, and where you find none, file an issue labelled needs-owner naming the file, since the owner knows the terms. LICENSE and NOTICE, at the root or in the copy of the core, go unread only while they hold a known licence's standard text, or a work's name, and copyright lines alone (floor rule 11): bring one named here back to that."
             # (the names between GitHub's own marks that stop its runner reading workflow commands, under a token of
             # this run's alone, so that no name is read as one)
             token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n'); echo "::stop-commands::$token"
@@ -478,18 +595,22 @@ jobs:
             found=1
           fi
           if [ -n "$kept" ]; then
-            echo "FAIL A personal term is in a file where this pull request did not write it: in what main held before it, or, on a push, anywhere. No place is printed, neither a name, a folder nor a count, since none of it was written here and a search finds it. Mend: the owner, or a session that knows the terms, finds it with a search on their own machine (git grep -i -I -F -f <a file of the terms, kept out of the repository>) and takes it out in a pull request of its own, LICENSE and NOTICE brought back to a known licence's text and copyright lines alone; any other session files an issue labelled needs-owner saying that a term stands on main, since the owner knows the terms."
+            echo "FAIL A personal term is in a file, or in a file's name, where $this did not write it: in what main held before it, or, on a push to the default branch, anywhere. No place is printed, neither a name, a folder nor a count, since none of it was written here and a search finds it. Mend: the owner, or a session that knows the terms, finds it with a search on their own machine (git grep -i -I -F -f <a file of the terms, kept out of the repository>, and for the files' names git ls-files | grep -i -F -f <that file>) and takes it out in a pull request of its own, a file whose name holds it renamed or deleted, LICENSE and NOTICE brought back to a known licence's text and copyright lines alone; any other session files an issue labelled needs-owner saying that a term stands on main, since the owner knows the terms."
             found=1
           fi
           bad=$(of message) people=$(of people) added=$(of added) written=$(of written)
           if [ -n "$bad" ]; then echo "FAIL A personal term is in these commits' messages (below). $rewrite"; echo "$bad"; found=1; fi
           if [ -n "$people" ]; then
-            echo "FAIL A personal term is in these commits' author or committer (name or address), below. Mend: on the machine that made them, set git's name and address in this repository to the account's login and its no-reply address (git config user.name <login>; git config user.email <the no-reply address under Settings, Emails>), rewrite this pull request's commits with them (git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main) and push the branch again (git push --force-with-lease). main is never rewritten."
+            echo "FAIL A personal term is in these commits' author or committer (name or address), below. Mend: on the machine that made them, set git's name and address in this repository to the account's login and its no-reply address (git config user.name <login>; git config user.email <the no-reply address under Settings, Emails>), rewrite ${this}'s commits with them (git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main) and ${again}. main is never rewritten."
             echo "$people"; found=1
           fi
           if [ -n "$added" ]; then echo "FAIL A personal term is in a line that these commits add (below). $rewrite"; echo "$added"; found=1; fi
           if [ -n "$written" ]; then echo "FAIL A personal term is in the name of a file that these commits write (below). $rewrite"; echo "$written"; found=1; fi
-          if [ -n "$(of text)" ]; then
+          if [ -n "$(of text)" ] && [ "$this" = "this branch" ]; then
+            echo "FAIL A personal term is in this branch's name. Mend: push its work to a branch of another name, and delete this one on the remote (git push origin --delete <this branch>)."; found=1
+          elif [ -n "$(of text)" ] && [ "$this" = "this tag" ]; then
+            echo "FAIL A personal term is in this tag's name, tagger or message. Mend: delete the tag on the remote (git push origin --delete <the tag>) and tag again, with another name or message; the tagger is git's own name on the machine that tagged, set to the login as for a commit."; found=1
+          elif [ -n "$(of text)" ]; then
             echo "FAIL A personal term is in the PR's title, description or branch name. Mend: edit the title or the description; a branch's name is taken out by pushing its work to a branch of another name and opening the pull request from it."; found=1
           fi
           rm -rf "$work"

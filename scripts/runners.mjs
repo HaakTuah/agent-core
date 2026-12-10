@@ -42,7 +42,7 @@ const triggers = on => typeof on === "string" ? [on] : Array.isArray(on) ? on.fi
 // `${{ matrix.<key> }}`, the values that key takes: its list, and that key in each `include` entry, a list written as
 // `${{ fromJSON('...') }}` read from the lists its literals hold. Read to a depth and a count, and each object once, so a
 // file whose anchors refer to themselves reads as far as it goes and no further.
-function labelsOf(job) {
+export function labelsOf(job) {
   const out = [], seen = new Set();
   const walk = (v, depth) => {
     if (out.length > 500 || depth > 8 || v === null || v === undefined) return;
@@ -173,6 +173,18 @@ function unseen(job, read, seen) {
 
 // A workflow's jobs, as a list; none where it holds no mapping of them.
 const jobsOf = wf => (wf?.jobs && typeof wf.jobs === "object" ? Object.values(wf.jobs) : []);
+
+// The platforms of the host's runners a job runs on, each once, as `linux`, `windows` or `macos` (tasks/tests.md, "The
+// slow suites run once per batch, wherever they run"; #2216), read exactly: its runs-on the host's own labels, or
+// `${{ matrix.<key> }}` whose values the matrix lists plainly, an `include` a list and no `exclude`; null where it
+// runs on a runner of the owner's own or one not read so, as a matrix an expression chooses by the event.
+const PLATFORMS = { ubuntu: "linux", windows: "windows", macos: "macos" };
+export function platformsOf(job) {
+  const on = job?.["runs-on"], matrix = job?.strategy?.matrix;
+  if (typeof on === "string" && /\$\{\{/u.test(on) && (!matrix || typeof matrix !== "object" || "exclude" in matrix || (matrix.include !== undefined && !Array.isArray(matrix.include)))) return null;
+  if (runnerOf(job) !== "hosted") return null;
+  return [...new Set(labelsOf(job).labels.map(l => PLATFORMS[HOSTED.exec(l)[1]]))];
+}
 
 // The manifest's row *test runners*, or undefined where none holds a value it takes.
 export function runnersRow(manifest) {

@@ -1,5 +1,0 @@
-{
-  "rule": "floor/topics/weaknesses.md: A weakness a session cannot report privately goes to the orchestrator, which has it fixed",
-  "behind": ["#1858.2"],
-  "number": "findings; outcome: robust; rare harm"
-}

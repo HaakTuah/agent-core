@@ -11,3 +11,4 @@ The index, and how an item is written: `archive/instructions.md`.
      2026 auto mode refused each of those steps, and each then waited on the owner. Prose entries keep the classifier
      judging each step, where a permission rule would skip it. It stands behind "The owner may allow three steps once"
      in `tools/claude-auto-mode.md`.
+     Changed by: #2259.

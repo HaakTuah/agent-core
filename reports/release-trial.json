@@ -1,15 +1,15 @@
 {
-  "commit": "9f135bebba75738e1d7da4310cecb56e1cef0dc4",
-  "day": "2026-11-29",
+  "commit": "dab15ba00992a1ccf1aead5ad42f92e70b9839de",
+  "day": "2026-12-09",
   "projects": 2,
-  "passedBoth": 15,
-  "fixedAfter": 2,
+  "passedBoth": 17,
+  "fixedAfter": 0,
   "failedBoth": 0,
   "failedAfter": 0,
   "failedAfterAlone": 0,
   "stoppedAfter": 0,
   "stoppedNeither": 0,
-  "ranAfterAlone": 7,
+  "ranAfterAlone": 11,
   "ranBeforeAlone": 0,
   "failedBeforeAlone": 0,
   "unrunAfter": 0,
@@ -22,8 +22,7 @@
   "syncNotPure": 0,
   "syncUnproved": 0,
   "copiesFrom": {
-    "release-6": 1,
-    "release-7": 1
+    "release-8": 2
   },
   "mainsRead": {
     "origin": 2
@@ -37,8 +36,8 @@
   "draftFailedBoth": 0,
   "draftFailedAfter": 0,
   "draftFailedAlone": 0,
-  "draftPassedAlone": 8,
+  "draftPassedAlone": 12,
   "draftGated": 3,
-  "draftSkipped": 9,
+  "draftSkipped": 10,
   "draftSkippedAfter": 0
 }

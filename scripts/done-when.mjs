@@ -20,6 +20,7 @@ import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
+import { andHidden } from "./hidden.mjs";
 guardProcess();
 
 export const HEADING = "Done when", PROVED = "Proved by use", KIND = "feature";
@@ -188,8 +189,10 @@ export const progressOf = manifest => /\*progress file\*[ \t]*[|:][ \t]*`([^`\n]
 export function queueAt(dir, prefix) {
   const git = (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
   if (git("rev-parse", "--verify", "--quiet", "HEAD^1") === null) return null;
-  const manifest = git("show", `HEAD^1:${prefix ? "core-manifest.md" : "AGENTS.md"}`) ?? "", file = progressOf(manifest);
-  return { before: git("show", `HEAD^1:${file}`) ?? "", after: git("show", `HEAD:${file}`) ?? "", manifest };
+  // (the core's AGENTS.md with its part in the hidden place at the base, hidden.mjs)
+  const own = git("show", `HEAD^1:${prefix ? "core-manifest.md" : "AGENTS.md"}`);
+  const manifest = (prefix ? own : andHidden(dir, "AGENTS.md", own, f => git("show", `HEAD^1:${f}`))) ?? "", file = progressOf(manifest);
+  return { before: git("show", `HEAD^1:${file}`) ?? "", after: git("show", `HEAD:${file}`) ?? "", manifest, file };
 }
 
 // Who writes an issue's current text, as the base's manifest names the *owner's account* (the core's own, in the

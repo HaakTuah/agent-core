@@ -51,8 +51,9 @@ function linesOf(body) {
     if (open && !state.comment) { fence = open[1]; out.push({ at: i + 1, text: raw, prose: "" }); continue; }
     const { line, bare, code } = marked(raw, state, closes[i]);
     if (/^\s*>/u.test(line)) continue;
-    // (what stands in double quotes, "…" or “…”, outside code marks; one opening mark of each kind is read at a time)
-    const quotes = [...bare.matchAll(/"[^"]*"|“[^“”]*”/gu)].map(m => [m.index, m.index + m[0].length]);
+    // (what stands in double quotes, "…", “…”, «…» or „…“, outside code marks, so that a description in another language
+    // quotes as its own does; one opening mark of each kind is read at a time)
+    const quotes = [...bare.matchAll(/"[^"]*"|“[^“”]*”|«[^«»]*»|„[^„“”]*[“”]/gu)].map(m => [m.index, m.index + m[0].length]);
     out.push({ at: i + 1, text: cut(line, quotes), prose: cut(line, [...quotes, ...code]) });
   }
   return out;

@@ -1,0 +1,11 @@
+{
+  "rule": "tasks/reviews.md: A fix of a nit gets no new review",
+  "holder": [
+    "check: scripts/nit-fix.mjs, in part",
+    "check: scripts/code-review-wait.mjs, in part"
+  ],
+  "behind": [
+    "#2048"
+  ],
+  "number": "check fires; outcome: fast"
+}

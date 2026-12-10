@@ -39,6 +39,12 @@
 //     (release-due.mjs; #1413, point 4); and of the
 //     choices that are hard to undo (choices.mjs), the pass over them twice a year, and a sign written in a measure the
 //     shape check keeps, while it holds.
+//   - Ready pull requests that wait past the mark (merge-wait.mjs; #2217): while the median hours from the last merged
+//     pull requests' marking ready to their merge stand past the shape check's mark "merge-wait", in the core and in
+//     every project, with where the hours of those past it went; the orchestrator starts no new lane while it stands.
+//   - Bugs left open past the mark (bug-age.mjs; #2222): while an open bug stands past the shape check's mark "bug-age"
+//     in days with no fix in flight, as the open pull requests listed above show, and a state that does not say it
+//     waits, in the core and in every project, oldest first, those that wait apart.
 //   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
 //     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
 //     file (built-itself.mjs; #1118).
@@ -84,6 +90,8 @@ import { dueIssue as trialDue } from "./release-due.mjs";
 import { dueIssue as leaseDue } from "./lease.mjs";
 import { dueIssue as builtItself } from "./built-itself.mjs";
 import { dueIssue as stagedCases } from "./staged.mjs";
+import { dueIssue as mergeWaitDue, reportLine as readyLine } from "./merge-wait.mjs";
+import { dueIssue as bugAgeDue, reportLine as bugsLine } from "./bug-age.mjs";
 import { line as blindLine, reader as blindSample, shareNow, TITLE as BLIND } from "./blind-sample.mjs";
 import { ownReport } from "./holders.mjs";
 import { before as monthBefore, copies, monthOf, pushWait, readCounts, shape, body as stateReport, TITLE as REPORT } from "./state-report.mjs";
@@ -121,14 +129,16 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
 // (built-itself.mjs); a file past the split mark whose question stands
 // (look-split.mjs); the pass over
 // the choices that are hard to undo and a sign of theirs that has tripped (choices.mjs); and the cleaning and the audit
-// the dose makes due (dose.mjs); and the blind sample (blind-sample.mjs), whose draw is laid out on the first run of
-// each month. One that says `owner`, true or false, has its issue's state label kept to it:
+// the dose makes due (dose.mjs); the blind sample (blind-sample.mjs), whose draw is laid out on the first run of
+// each month; the wait from ready to merge past its mark (merge-wait.mjs; #2217); and the bugs left open past theirs (bug-age.mjs; #2222). One that says `owner`, true or false, has its issue's state label kept to it:
 // needs-owner where true, else queued; one that gives `requeue`, the key of a line of its lists, has it put back to
 // queued where an update brings a key the issue did not hold (`updating`).
-export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample];
+export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample, mergeWaitDue, bugAgeDue];
 
-// What the look gives each reader of what is due: its repository, manifest, time and the owner's account.
-export const dueContext = ({ repo, manifest, at, owner }) => ({ repo, manifest, at, owner });
+// What the look gives each reader of what is due: its repository, manifest, time, the owner's account, the open pull
+// requests it listed (null where it could not) and whether it reads the issues (`issues`, its reach; else the inbox's
+// files).
+export const dueContext = ({ repo, manifest, at, owner, pulls = null, issues = true }) => ({ repo, manifest, at, owner, pulls, issues });
 
 export const dueNow = (ctx, readers = DUE) => readers.map(read => read(ctx)).filter(Boolean).map(d => ({ title: d.title, what: d.body, unread: d.unread ?? null, owner: d.owner, ...(typeof d.requeue === "function" ? { requeue: d.requeue } : {}) }));
 
@@ -186,7 +196,8 @@ function findingsOf(ctx, reach, last) {
   const add = (title, what, unread = null) => findings.push({ title, what, unread });
   const { host, refused } = hostOf(ctx, reach);
   // pull requests that stand idle, the work standing still, those that would merge out of order, and late review findings
-  orderFinding({ repo, manifest, pulls: idleFinding(repo, add, manifest, owner) }, add);
+  ctx.pulls = idleFinding(repo, add, manifest, owner);
+  orderFinding({ repo, manifest, pulls: ctx.pulls }, add);
   lateFinding(repo, add, at);
   // checks failed on the default branch
   redFinding(repo, add);
@@ -216,7 +227,7 @@ function findingsOf(ctx, reach, last) {
   // a missed run
   if (last && hoursBetween(last, at) > MISSED) add(TITLES.missed, `The look before this one ran at ${last}, ${hoursBetween(last, at)} h before this run at ${at}: over ${MISSED} h. Find why and mend it, then close this issue: GitHub switches a scheduled workflow off after 60 days with no activity in the repository (\`gh workflow enable\` turns it back on, as an orchestrator's wake does), a run can fail, and an orchestrator that carries the look may not have woken.`);
   // what else is due, as each rule that sets it comes
-  findings.push(...dueNow(dueContext(ctx)));
+  findings.push(...dueNow(dueContext({ ...ctx, issues: reach.yes })));
   return { findings, stepsLeft };
 }
 
@@ -224,7 +235,7 @@ function findingsOf(ctx, reach, last) {
 const reopenedSince = (repo, i) => { try { return pagesOf(`repos/${repo}/issues/${i.number}/events`).filter(e => e.event === "reopened").map(e => e.created_at).sort().at(-1) ?? i.created_at; } catch { return i.created_at; } };
 
 // The state report, once a month: its title, its file in the inbox, and `monthly`, its body where it is due, else null.
-function monthlyOf({ repo, owner, manifest, at, scripts }, reach, kept, stepsLeft) {
+function monthlyOf({ repo, owner, manifest, at, scripts, pulls }, reach, kept, stepsLeft) {
   const month = monthOf(at), reportTitle = `${REPORT}, ${month}`;
   let monthly = null;
   // (in the inbox, a month's report is written once: while no commit has held its file)
@@ -235,7 +246,7 @@ function monthlyOf({ repo, owner, manifest, at, scripts }, reach, kept, stepsLef
     const overdue = [...kept.entries()].filter(([t, i]) => i.state === "open" && t !== RECORD && !t.startsWith(`${REPORT}, `) && hoursBetween(i.created_at, at) > 7 * 24)
       .map(([t, i]) => ({ number: i.number, title: t, since: reopenedSince(repo, i) })).filter(o => hoursBetween(o.since, at) > 7 * 24);
     const counts = manifest === null ? null : readCounts({ repo, manifest, month, steps: stepsLeft }), last = previous?.body ?? null;
-    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
+    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), ready: readyLine(repo, process.cwd(), manifest), bugs: bugsLine(repo, process.cwd(), manifest, pulls, { issues: reach.yes, owner }), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
   }
   return { reportTitle, reportFile, monthly };
 }

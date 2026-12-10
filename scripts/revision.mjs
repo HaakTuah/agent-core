@@ -6,11 +6,12 @@
 // project's repository gives them through git's environment (guardedEnv). Every script at the top of scripts/ that
 // starts a program guards its whole process first (guardProcess), and starts git through git-entry.mjs alone, which
 // gives git the environment gitEnv makes and refuses a repository whose own settings hold one outside ALLOWED
-// (refusedSettings), as tests/git-guard-test.mjs holds. It imports nothing.
+// (refusedSettings), as tests/git-guard-test.mjs holds. It imports what owns its own mend (own-mend.mjs) and that list, from the commit hook, which stands alone.
 //
 //   import { REVISION, SAFE, elsewhere, guardProcess, guardedEnv } from "./revision.mjs";
 //   guardProcess();      (the first statement after a script's imports)
 import { own } from "./own-mend.mjs";
+import { KEPT_KEYS } from "./tool-hooks.mjs";
 
 // A revision's name: a letter, digit or "_" first, then those, ".", "/", "^", "~" and "-" alone ("origin/main",
 // "HEAD^1", "HEAD~2", a commit's name): never an option, a path given as "<rev>:<path>" or a space.
@@ -55,29 +56,9 @@ export const elsewhere = /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERN
 // gitEnv drops them, and gives git's editor and pager as the values git runs nothing for.
 export const runs = /^(GIT_(EXEC_PATH|SSH|SSH_COMMAND|ASKPASS|ASK_YESNO|EXTERNAL_DIFF|PAGER|EDITOR|SEQUENCE_EDITOR|PROXY_COMMAND|CONFIG|CONFIG_SYSTEM|CONFIG_GLOBAL|TEMPLATE_DIR)|SSH_ASKPASS|PAGER|EDITOR|VISUAL)$/i;
 
-// The settings git may take from a repository's own files, and from the caller's environment: none names a program
-// for git to run. A key is matched as git prints it, its section and name in lower case. Those a project's checkout
-// commonly holds are here (git's own, a host's checkout, an editor's, a hooks manager's, large-file storage's); the
-// fsmonitor and hooks settings are allowed since SAFE's, given after, stand over them, and an include is allowed since
-// the settings it brings in are read and held to the same list, where it holds whatever branch is out or remote is set
-// (plain, or on the repository's folder), so what was read is what git reads later in the same folder; the
-// garbage collector's are named one by one, since one of them (its hook for recent objects) runs a command. Anything
-// else is refused (refusedSettings).
-export const ALLOWED = [
-  /^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|checkstat|trustctime|longpaths|untrackedcache|splitindex|commitgraph|multipackindex|preloadindex|abbrev|compression|loosecompression|bigfilethreshold|sparsecheckout|sparsecheckoutcone|sharedrepository|warnambiguousrefs|worktree|excludesfile|attributesfile|fsmonitor|hookspath)$/,
-  /^extensions\.[a-z]+$/,
-  /^remote\..+\.(url|pushurl|fetch|push|tagopt|prune|prunetags|mirror|promisor|partialclonefilter|skipdefaultupdate|skipfetchall|gh-resolved)$/,
-  /^branch\..+\.(?!mergeoptions$)[a-z][a-z0-9-]*$/,
-  /^(user|author|committer)\.(name|email)$/, /^user\.(signingkey|useconfigonly)$/, /^(commit|tag)\.gpgsign$/, /^gpg\.format$/, /^commit\.template$/,
-  /^gc\.((.+\.)?reflogexpire(unreachable)?|aggressivedepth|aggressivewindow|auto|autopacklimit|autodetach|bigpackthreshold|writecommitgraph|logexpiry|packrefs|cruftpacks|maxcruftsize|pruneexpire|worktreepruneexpire|rerereresolved|rerereunresolved)$/, /^(maintenance|color|column|i18n)\./, /^(pack|index|feature|advice|status|rerere|fetch|push|blame)\.[a-z]+$/, /^pull\.(ff|rebase)$/,
-  /^init\.defaultbranch$/, /^merge\.(ff|conflictstyle|renames|log|stat|autostash|renamelimit|directoryrenames|verbosity)$/,
-  /^diff\.(renames|algorithm|indentheuristic|mnemonicprefix|noprefix|relative|statgraphwidth|submodule|colormoved|context|interhunkcontext|renamelimit|ignoresubmodules)$/, /^diff\..+\.(xfuncname|funcname|wordregex|binary)$/, /^merge\..+\.name$/,
-  /^submodule\..+\.(url|active|branch|shallow|ignore|fetchrecursesubmodules)$/, /^submodule\.(active|recurse|fetchjobs)$/,
-  /^http\.(.+\.)?extraheader$/, /^http\.(postbuffer|version|lowspeedlimit|lowspeedtime|maxrequests)$/,
-  /^url\..+\.(insteadof|pushinsteadof)$/, /^safe\.(barerepository|directory)$/, /^credential\.interactive$/,
-  /^lfs\.(repositoryformatversion|url)$/, /^lfs\..+\.(access|locksverify)$/,
-  /^include\.path$/, /^includeif\.gitdir(\/i)?:.+\.path$/,
-];
+// The settings git may take from a repository's own files, and from the caller's environment: the list the commit hook
+// keeps (scripts/tool-hooks.mjs, KEPT_KEYS), written there alone since the hook imports nothing of its own (#1861).
+export const ALLOWED = KEPT_KEYS;
 export const allowed = key => ALLOWED.some(re => re.test(key.toLowerCase()));
 
 // git's settings as GIT_CONFIG_PARAMETERS holds them, read as git reads them: each a quoted 'key=value', or a quoted

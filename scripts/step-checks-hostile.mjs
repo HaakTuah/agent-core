@@ -29,7 +29,7 @@ function listItems(block) {
 // Whether an item names its tests: a path in backticks after the words "hostile tests" that is a file or folder of the
 // project (one the item names for what checks the input does not count).
 function namesTests(p, item) {
-  const there = f => { const n = f.replace(/^\.\//, "").replace(/\/+$/, ""); return !!n && p.files.some(x => x === n || x.startsWith(`${n}/`)); };
+  const there = f => { const n = f.replace(/^\.\//, "").replace(/(?<!\/)\/+$/, ""); return !!n && p.files.some(x => x === n || x.startsWith(`${n}/`)); };
   return [...(/hostile\s+tests\b([\s\S]*)/i.exec(item)?.[1] ?? "").matchAll(/`([^`]+)`/g)].some(m => there(m[1]));
 }
 

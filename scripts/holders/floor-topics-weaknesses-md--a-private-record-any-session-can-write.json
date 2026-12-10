@@ -1,0 +1,5 @@
+{
+  "rule": "floor/topics/weaknesses.md: A private record any session can write",
+  "behind": ["#2356"],
+  "number": "findings; outcome: robust; rare harm"
+}

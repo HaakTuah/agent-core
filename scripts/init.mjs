@@ -14,7 +14,7 @@
 //
 //   node <the clone>/scripts/init.mjs --owner <login> [--name <the project's name>] [--at <full SHA>]
 //                                     [--npm <the folder of package-lock.json>] [--nuget <the folder of the solution>]
-//                                     [--private] [--game] [--pages <its build workflow's name>] [--versions]
+//                                     [--private] [--game] [--pages <its build workflow's name>] [--versions] [--outline]
 //
 //   --owner    the owner's GitHub login: the *owner's account* (floor rule 4), the issue forms' assignee
 //   --name     the project's name in its rule files; left out, its folder's
@@ -30,6 +30,9 @@
 //   --pages    (with --game) a game served by GitHub Pages: its preview.yml, which calls the core's once the build of
 //              that name has run on a pull request (README.md, point 5, "A game served by GitHub Pages")
 //   --versions it has versions Dependabot cannot see: its versions.yml, monthly, with the config checks/versions.json
+//   --outline  it starts from an outline: its *purpose page*, docs/purpose.md, laid out empty under the headings
+//              outline.mjs reads, for the session that plans its queue to write (tasks/planning.md, "From an outline
+//              to a queue, one procedure")
 //   --no-verdict  ends without the copy's verdict (attached.mjs), for a test that reads the kit alone
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -37,7 +40,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sizeOf } from "./file-size.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { everyInstall } from "./packages.mjs";
+import { everyInstall, guardedStep } from "./packages.mjs";
 import { MODULES } from "./reading.mjs";
 import { plainEnv, untar } from "./releases.mjs";
 import { started } from "./started.mjs";
@@ -93,7 +96,7 @@ export function linked(root, to) {
 export function options(argv) {
   const o = {};
   const VALUE = { "--owner": "owner", "--name": "name", "--npm": "packages", "--nuget": "nuget", "--at": "at", "--pages": "pages" };
-  const FLAG = { "--private": "private", "--game": "game", "--versions": "versions", "--no-verdict": "noVerdict" };
+  const FLAG = { "--private": "private", "--game": "game", "--versions": "versions", "--outline": "outline", "--no-verdict": "noVerdict" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a in FLAG) o[FLAG[a]] = true;
@@ -107,7 +110,7 @@ export function options(argv) {
   callsAsked(o);
   for (const [flag, key] of [["--npm", "packages"], ["--nuget", "nuget"]]) {
     if (o[key] === undefined) continue;
-    o[key] = o[key].replace(/\\/g, "/").replace(/\/+$/, "") || ".";
+    o[key] = o[key].replace(/\\/g, "/").replace(/(?<!\/)\/+$/, "") || ".";
     if (!/^(\.|[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*)$/.test(o[key])) fail(`${flag} <folder>: a folder inside the project, from its root (. for the root itself)`);
   }
   return o;
@@ -204,7 +207,7 @@ function writeKit(o, here, pin, out) {
   if (fs.existsSync(installer)) {
     // (every install of the copy's, an older pin's (--at) as its installer knows them: #719)
     const r = spawnSync(process.execPath, [installer, ...everyInstall(path.join(here, "core"))], { cwd: here, env: guarded(), encoding: "utf8" });
-    if (r.status !== 0) console.log(own`note the core's packages are not installed: ${(r.stderr ?? "").trim().split("\n").slice(-1)[0]}. Mend: none is needed for the checks, which install them themselves before they read (#1093); to install them now, run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs; fi\``);
+    if (r.status !== 0) console.log(own`note the core's packages are not installed: ${(r.stderr ?? "").trim().split("\n").slice(-1)[0]}. Mend: none is needed for the checks, which install them themselves before they read (#1093); to install them now, run ${guardedStep("core/scripts/install.mjs")}`);
   }
   // (the folder of the mutation tool the manifest names, its package list and npm config written as mutation-tools.mjs
   // --write writes them, before the licence check's config, which names that npm config)

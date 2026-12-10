@@ -2,7 +2,8 @@
 // review-record.mjs, beside this file, prints after the reviews' counts: of the commits of a merged pull request that
 // the host's checks ran on, how many ended with a check that failed and were then changed (a later commit followed
 // them), read from the host's check runs of each commit (the newest run of each check: a re-run that passed stands).
-// A check run that failed, timed out or did not start is a failure; one cancelled (a push that supersedes a run
+// A check run that failed, timed out or did not start is a failure, but not the `tests` job's on a draft's head, where
+// every job it gates was skipped (it fails there by design, #733 point 2: no check sent work back); one cancelled (a push that supersedes a run
 // cancels it), skipped, neutral or still running is not. A commit that no check ran on (pushed together with a later
 // one) is no head and is not counted, and a pull request whose commits or check runs could not be read is "not read",
 // never none. Only check runs are read: the reviews' commit statuses are no check of the host's, but a check run of a
@@ -13,13 +14,18 @@ import { LAST } from "./review-rounds.mjs";
 
 const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
 
-// Whether any of the check runs `runs` (as GitHub gives them: { conclusion }) failed.
-export const failedOn = runs => runs.some(r => FAILED.has(r?.conclusion));
+// The jobs the `tests` job gates (.github/workflows/tests.yml): on a draft's head they are skipped and `tests` fails by
+// design (#733, point 2), which no check sent work back for; where one of them ran, a failure of `tests` is theirs.
+const GATED = /^(suites|upgrade|staged) \(/u;
+
+// Whether any of the check runs `runs` (as GitHub gives them: { name, conclusion }) failed, a draft's stand-in failure of
+// `tests` (every gated job skipped) apart.
+export const failedOn = runs => runs.some(r => FAILED.has(r?.conclusion) && !(r.name === "tests" && !runs.some(x => GATED.test(x?.name ?? "") && x.conclusion !== "skipped")));
 
 // A commit's check runs as `runsOf` of checksOn takes it, read of `repo` by `pages` (stand-in-record.mjs: gh, page by page),
-// the newest run of each check, each as { conclusion }; null where GitHub does not answer.
+// the newest run of each check, each as { name, conclusion }; null where GitHub does not answer.
 export const runsReader = (repo, pages) => sha => {
-  try { return pages(`repos/${repo}/commits/${sha}/check-runs?filter=latest`, ".check_runs[] | {conclusion} | @json"); } catch { return null; }
+  try { return pages(`repos/${repo}/commits/${sha}/check-runs?filter=latest`, ".check_runs[] | {name, conclusion} | @json"); } catch { return null; }
 };
 
 // The commit of a pull request that no other of its commits has as a parent, its head; the last of `commits` where that

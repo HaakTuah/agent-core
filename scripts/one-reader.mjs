@@ -14,7 +14,7 @@
 // read for what it holds, its escapes decoded, and a name written with an escape fails, its meaning not told. Where a /
 // may be division or start a regular expression (after a }, a condition's ), a > that may close type arguments, of,
 // yield or await), each script is read both ways, so that code taken for a regular expression is read too. Comments are
-// passed over, as is the reader itself. A module loaded by a name written as a template fails, its name not read; one
+// passed over, as are the reader itself and the type check's shim (PASSED). A module loaded by a name written as a template fails, its name not read; one
 // loaded by a name held or by a require that `createRequire` made cannot be told, as the core's own modules are loaded
 // so, and is left to review, as the core's own scripts are reviewed. Node's own modules and the lexer of the measures
 // (code-shape-lexer.mjs). This repository only: it reads the core's own scripts, which no project changes.
@@ -29,8 +29,10 @@ import { CORE_ROOT, ownText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 
 export const READER = "own-read.mjs";
-// (the reader itself, and this check, which names the reads as strings and reads through the reader alone)
-const PASSED = new Set([READER, "one-reader.mjs"]);
+// (the reader itself; this check, which names the reads as strings and reads through the reader alone; and the type
+// check's shim, loaded in the compiler's process alone, which reads nothing of its own but wraps the compiler's reads to
+// refuse what lies in a package folder, so it must name them; #1110)
+const PASSED = new Set([READER, "one-reader.mjs", "types-hidden.mjs"]);
 // (Node's names that read a file's content, whatever module object they are reached through)
 export const READS = new Set(["readFileSync", "readFile", "openSync", "createReadStream", "ReadStream", "FileReadStream", "readSync", "readvSync", "openAsBlob"]);
 // (the bindings of Node's file module that read where taken by name, and its promises)
@@ -284,15 +286,17 @@ export function scriptsOf(folder) {
 }
 
 /** The scripts Claude Code's settings (`settings`, their text) run as text from their hooks' commands, `git show
- *  <rev>:scripts/<file>` given to `node --input-type=module -e`: having no file of their own, they import nothing, so
+ *  <rev>:scripts/<file>` given to `node --input-type=module -e`, or written alone into a folder of the hook's own and
+ *  run there (hook-source.mjs, RUN): having no file of the core's beside them, they import nothing, so
  *  read past the reader; each reads what Claude Code gives its hook, and tool-hooks.mjs too the owner's terms file and
- *  the files a commit may add (#1115). Only a hook's command counts, read as JSON. */
+ *  the files a commit may add (#1115). Only a hook's command counts, read as JSON, the node call within 1000 characters
+ *  of the file's name, so that no start of a search reads on past the next. */
 export function asText(settings) {
   let parsed;
   try { parsed = JSON.parse(String(settings ?? "")); } catch { return new Set(); }
   const commands = [], walk = v => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { if (typeof v.command === "string") commands.push(v.command); Object.values(v).forEach(walk); } };
   walk(parsed?.hooks);
-  return new Set(commands.flatMap(c => [...c.matchAll(/ show \S+:scripts\/([\w./-]+\.mjs)\b[^"]*?node --input-type=module /gu)].map(m => m[1])));
+  return new Set(commands.flatMap(c => [...c.matchAll(/ show \S+:scripts\/([\w./-]+\.mjs)\b(?:[^"]{0,1000}?node --input-type=module | 2>\/dev\/null\) \|\| exit 0; d=\$\(mktemp -d\) \|\| exit 1; trap "rm -rf -- \\"\\\$d\\"" EXIT; printf %s "\$f" > "\$d\/[\w.-]+"; )/gu)].map(m => m[1])));
 }
 
 /** The report on `folder`: { status, out, err }; `settings`, the text of Claude Code's settings, the core's own where

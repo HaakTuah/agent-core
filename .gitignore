@@ -1,5 +1,6 @@
 # The packages of other publishers the core's scripts run, installed from .packages/package-lock.json, the parser's
-# from .packages/parser/package-lock.json (#719), and the code scan's engine from .packages/requirements.txt (#546), by
+# from .packages/parser/package-lock.json (#719), the type checkers' from .packages/types/package-lock.json (#1110), and
+# the code scan's engine from .packages/requirements.txt (#546), by
 # scripts/install.mjs: never tracked, here or in a project's copy, where this file stands at the copy's root (#654), nor
 # a link in their place; nor the folder an install before they moved into .packages/ left at the root, which a clone
 # made then still holds. The copy's package lists, lock files and .npmrc files, in the dot folder .packages/ so that no
@@ -23,4 +24,8 @@
 !/.packages/parser/.npmrc
 !/.packages/parser/package.json
 !/.packages/parser/package-lock.json
+!/.packages/types/
+!/.packages/types/.npmrc
+!/.packages/types/package.json
+!/.packages/types/package-lock.json
 !/.packages/requirements.txt

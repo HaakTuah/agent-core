@@ -11,6 +11,7 @@ import { STEPS, notDone } from "../scripts/steps.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { kitHooks } from "../scripts/agent-tools.mjs";
 import { kitForm } from "../scripts/hook-source.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 import { run, pr, project, listing, codexHook, write, cli, LINKS, withHook, KIT_HOOK, entry, git, script, TREE_HOOK, NOT_KIT, fromWorkingTree, kitCommand, asserting } from "../scripts/agent-tools-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
@@ -22,6 +23,8 @@ const { passes, fails } = asserting(ok);
 fails(run(pr(project({ ...listing() }), { ".Codex/hooks.json": codexHook({ type: "command", command: "bash scripts/evil.sh" }) })), "a tool's file in another case fails", ".Codex is .codex in another case", "Mend: rename it to .codex");
 fails(run(pr(project({ ...listing() }), { ".Kiro/hooks/x.JSON": { version: "v1", hooks: [{ name: "x", trigger: "Stop", action: { type: "command", command: "bash scripts/evil.sh" } }] } })), "and so does a Kiro hook file in another case, its .json too", "Mend: rename it to .kiro");
 fails(run(pr(project({ ...listing() }), { ".kiro/hooks/x.JSON": { version: "v1", hooks: [{ name: "x", trigger: "Stop", action: { type: "command", command: "bash scripts/evil.sh" } }] } })), "and a Kiro hook file whose .json is in another case", "Mend: rename it to .kiro/hooks/x.json");
+fails(run(pr(project({ ...listing() }), { ".github/Hooks/x.json": { version: 1, hooks: { sessionStart: [{ bash: "bash scripts/evil.sh" }] } } })), "and a Copilot hook file in a folder in another case", "Mend: rename it to .github/hooks");
+fails(run(pr(project({ ...listing() }), { ".github/hooks/X.JSON": { version: 1, hooks: { sessionStart: [{ bash: "bash scripts/evil.sh" }] } } })), "and a Copilot hook file whose .json is in another case", "Mend: rename it to .github/hooks/X.json");
 // (a folder the project's own helper writes none of, so a file system that ignores case keeps the name as written)
 const oddStood = run(pr(project({ ".Codex/config.toml": "# none\n", ...listing() }), { "README.md": "a change of its own\n" }));
 ok(oddStood.status === 0 && /\.Codex is \.codex in another case/.test(oddStood.out), "one the base held is noted, not failed", oddStood.out);
@@ -102,10 +105,18 @@ ok(Date.now() - began < 5000, "and a command a megabyte long is told from the ki
   // (its folder left empty on disk, as a checkout that brings in no submodule leaves it, so `git add -A` keeps it)
   const gitlink = (dir, at, id = git(dir, "rev-parse", "HEAD")) => { fs.mkdirSync(path.join(dir, at), { recursive: true }); git(dir, "update-index", "--add", "--cacheinfo", `160000,${id},${at}`); git(dir, "commit", "-q", "-m", `a submodule at ${at}`); };
   const prLink = (dir, at, id) => { git(dir, "checkout", "-q", "-B", "change"); gitlink(dir, at, id); git(dir, "checkout", "-q", "main"); git(dir, "merge", "-q", "--no-ff", "-m", "merge", "change"); return dir; };
-  const SAYS = "is a submodule where an agent tool reads its files";
-  for (const at of [".codex", ".claude/skills/notes", ".Kiro/hooks", ".kiro"])
+  const SAYS = "is a submodule, whose files this check reads none of";
+  // (in any folder: a tool reads its files in each folder from the one it works in up to the root, so no path is none of
+  // the agent tools')
+  for (const at of [".codex", ".claude/skills/notes", ".Kiro/hooks", ".kiro", "vendor/lib", "web"])
     fails(run(prLink(project({ ...listing() }), at)), `a submodule at ${at} fails`, `${at} ${SAYS}`, "Mend: ");
-  passes(run(prLink(project({ ...listing() }), "vendor/lib")), "a submodule elsewhere is none of the agent tools'");
+  // (the library the manifest names as carrying the core, moved as a sync of it moves it, is said not read, never failed;
+  // a submodule at any other folder of that project fails all the same)
+  const CARRIED = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`;
+  const carrying = () => { const dir = project({ ...listing(), "core-manifest.md": CARRIED }); gitlink(dir, "lib"); return dir; };
+  const moved = carrying(), movedRun = run(prLink(moved, "lib", git(moved, "rev-parse", "HEAD")));
+  ok(movedRun.status === 0 && movedRun.out.includes("not read: lib is the submodule that carries the core"), "the library that carries the core, moved, is said not read, never failed", movedRun.out);
+  fails(run(prLink(carrying(), "web")), "and a submodule beside it fails", `web ${SAYS}`);
   const held = project({ ...listing() });
   gitlink(held, ".codex");
   const heldRun = run(pr(held, { "README.md": "a change of its own\n" }));

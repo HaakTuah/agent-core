@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/weaknesses.md: A guard says whether it is the last line of defence",
+  "holder": "check: scripts/last-line.mjs, in part",
+  "behind": ["#2251"],
+  "number": "findings; outcome: fast"
+}

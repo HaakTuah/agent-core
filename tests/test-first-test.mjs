@@ -23,6 +23,8 @@ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   $
 // ---- what node's errors say it could not import ----
 const dir = "/tmp/test-first-x/base";
 ok(unimported(`Error [ERR_MODULE_NOT_FOUND]: Cannot find module '${dir}/src/new.mjs' imported from ${dir}/test/a.test.mjs`, dir) === "src/new.mjs, which is not there", "a module ESM cannot find is named, the copy's folder cut from its path");
+const winDir = "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\test-first-x\\base";
+ok(unimported(`Error [ERR_MODULE_NOT_FOUND]: Cannot find module '${winDir}\\src\\new.mjs' imported from ${winDir}\\test\\a.test.mjs`, winDir) === "src/new.mjs, which is not there", "and one Windows' node names with \"\\\" is named with \"/\", as every line names a file");
 ok(unimported("SyntaxError: The requested module '../src/sum.mjs' does not provide an export named 'product'") === "product, which ../src/sum.mjs does not export there", "an export a module does not provide is named with its module");
 ok(unimported("Error: Cannot find module 'left-pad'\nRequire stack:\n  code: 'MODULE_NOT_FOUND'") === "left-pad, which is not there", "a package CommonJS cannot find is named");
 ok(aPackage("Error: Cannot find module 'left-pad'") && aPackage("Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@scope/pkg' imported from /x/t.mjs") && !aPackage(`Cannot find module '${dir}/src/new.mjs'`) && !aPackage("Cannot find module './new.mjs'") && !aPackage("Cannot find module 'C:\\x\\new.mjs'"), "a package is told from a path node could not find");

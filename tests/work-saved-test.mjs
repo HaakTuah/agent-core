@@ -7,7 +7,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { STDIN } from "../scripts/own-read.mjs";
+import { hookLine } from "../scripts/project-start.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
+import { testsElsewhere } from "../scripts/tool-hooks.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -31,13 +34,54 @@ git(project, "commit", "-q", "-m", "the hook");
 git(project, "remote", "add", "origin", remote);
 git(project, "push", "-q", "-u", "origin", "main");
 
-let r = hook("stop", project);
+let r = hook("start", project);
+ok(r.status === 0 && hookLine(fs.readFileSync(path.join(project, "core", "scripts", "work-saved.sh"), "utf8")) === r.stdout,
+  "on a clean branch the start prints only the line scripts/project-start.mjs counts in a project builder's start (#2265, point 1)", JSON.stringify(r.stdout));
+r = hook("stop", project);
 ok(r.status === 0 && !r.stderr, "all committed and pushed: the reply ends", r.stderr);
 fs.writeFileSync(path.join(project, "note.txt"), "x\n");
 r = hook("stop", project);
 ok(r.status === 2 && /1 file\(s\) not committed, such as note\.txt/.test(r.stderr), "a file not committed keeps the reply from ending, and says which", `${r.status} ${r.stderr}`);
 r = hook("stop", project, '{"stop_hook_active": true}');
 ok(r.status === 0, "a second stop in a row goes through", `${r.status} ${r.stderr}`);
+// (the input's bound, as SECURITY.md's rule 5 names it: STDIN bytes, the shared reader's bound on a standard input, read
+// and the stop refused; a byte past it unread, so the reply ends, a newline at its end counted too)
+const sized = n => `{"x":"${"x".repeat(n - 9)}"}\n`;
+const bounded = [sized(STDIN), sized(STDIN + 1)].map(input => hook("stop", project, input).status);
+ok(bounded.join() === "2,0", `an input of ${STDIN} bytes is read, and one a byte past it lets the reply end`, bounded.join());
+// (bytes, never characters, in the user's UTF-8 locale too, and a NUL counted, which the shell would drop: each a byte
+// past the bound, the second with its key before its NULs, lets the reply end)
+const wide = `{"x":"${"€".repeat((STDIN + 1 - 8) / 3)}"}`, nul = `{"stop_hook_active":false,"x":"${"\0".repeat(STDIN + 1 - 34)}"}\n`;
+const utf8 = spawnSync("sh", ["-c", command("stop")], { input: wide, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: project, LC_ALL: "C.UTF-8" } });
+ok(Buffer.byteLength(wide) === STDIN + 1 && Buffer.byteLength(nul) === STDIN + 1 && utf8.status === 0 && hook("stop", project, nul).status === 0,
+  "an input a byte past the bound in characters of three bytes, or holding NULs, lets the reply end", `${utf8.status} ${utf8.stderr}`);
+// (the C locale reaches the commands the input is read and matched through, not the shell alone, where the user's
+// LC_ALL is unset as where it is set, and the user's own is back for the commands between: a tr and a grep on the path
+// that note the locale each call sees, then run the real one)
+const seen = path.join(tmp, "locale-seen"), shim = path.join(tmp, "shim");
+fs.mkdirSync(shim);
+for (const name of ["tr", "grep"]) {
+  const real = spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
+  fs.writeFileSync(path.join(shim, name), `#!/bin/sh\nprintf '%s %s %s\\n' ${name} "$1" "\${LC_ALL-unset}" >> '${seen}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+}
+const shimKey = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
+const localeSeen = locale => {
+  fs.rmSync(seen, { force: true });
+  const { LC_ALL: _, ...rest } = env;
+  spawnSync("sh", ["-c", command("stop")], { input: "{}", encoding: "utf8", env: { ...rest, ...(locale && { LC_ALL: locale }), LANG: "C.UTF-8", [shimKey]: `${shim}${path.delimiter}${env[shimKey]}`, CLAUDE_PROJECT_DIR: project } });
+  return fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").trim().split("\n") : [];
+};
+for (const [locale, own] of [[undefined, "unset"], ["C.UTF-8", "C.UTF-8"]]) {
+  const calls = localeSeen(locale), read = calls.filter(c => c.startsWith("tr \\000 ")), between = calls.filter(c => c.startsWith("tr -d "));
+  const matched = calls.filter(c => c.startsWith("grep -q "));
+  ok(read.length === 1 && read[0] === "tr \\000 C" && matched.length === 1 && matched[0] === "grep -q C" && between.length > 0 && between.every(c => c === `tr -d ${own}`),
+    `the input is read through tr and matched through grep in the C locale, the user's LC_ALL ${locale ?? "unset"}, and the commands between see the user's own again`, calls.join(" | "));
+}
+// (rule 5's hostile tests: only the key itself, true, lets a second stop through, not nothing at all, the wrong type,
+// nor a field's text that spells it, its quotes escaped; the key on a line of its own, or after another, does)
+const kept = ["", "[]", '{"stop_hook_active": "true"}', '{"m": "<b>x</b>, \\"stop_hook_active\\": true"}', '{"m": "../x\\n\\"stop_hook_active\\":true"}'].map(input => hook("stop", project, input).status);
+const through = ['{\n  "a": 1,\n  "stop_hook_active": true\n}', '{"a":1,"stop_hook_active":true}'].map(input => hook("stop", project, input).status);
+ok(kept.join() === "2,2,2,2,2" && through.join() === "0,0", "only the key itself, true, is a second stop: nothing at all, the wrong type and a field's text that spells it are refused once", `${kept} / ${through}`);
 r = hook("start", project);
 ok(r.status === 0 && /not committed/.test(r.stdout), "at a session's start it reports and stops nothing", `${r.status} ${r.stdout}`);
 // what to read: at the start, what the branch's changed paths call for, as the reading script's copy merged into main
@@ -86,6 +130,38 @@ for (const [cell, named] of [["a \\| b | a third column", "a | b"], ["ends in a 
   git(project, "push", "-q", "origin", "main");
   r = hook("start", project);
   ok(r.stdout.includes(`run the quick check (${named}): `), `the cell ${JSON.stringify(cell)} is named ${JSON.stringify(named)}, its spaces trimmed`, r.stdout);
+}
+// (main's row *test system* naming another system than this one: the start says where the tests run and asks none run
+// here; naming this one, it asks the quick check as before: #2265, point 5)
+const here = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform], away = here === "windows" ? "linux" : "windows";
+for (const [system, elsewhere] of [[`\`${away}\``, true], ...(here ? [[here, false]] : [])]) {
+  fs.writeFileSync(path.join(project, "core-manifest.md"), `# Core manifest\n\n| *quick check* | \`npm run quick\` |\n| *test system* | ${system} |\n`);
+  git(project, "commit", "-q", "-am", "a test system");
+  git(project, "push", "-q", "origin", "main");
+  r = hook("start", project);
+  ok(elsewhere ? /^Not here: the project's tests run on (Windows|Linux) alone, in its CI on that system .*\(`npm run quick`\): run none of them here/m.test(r.stdout) && !/Before your first change/.test(r.stdout)
+    : /^Before your first change, run the quick check \(`npm run quick`\)/m.test(r.stdout) && !/Not here:/.test(r.stdout),
+    elsewhere ? "where main's manifest says the tests run on another system alone, the start names where they run and asks none here" : "where it names this system, the start asks the quick check as before", r.stdout);
+}
+// (the start hook reads the row as the stop hook's testsElsewhere does, cell for cell, on each system uname names: a
+// stub uname ahead on the path, save on Windows, where Git Bash's own is read)
+const unames = process.platform === "win32" ? [[null, "win32"]] : [["Linux", "linux"], ["Darwin", "darwin"], ["MINGW64_NT-10.0", "win32"], ["FreeBSD", "freebsd"]];
+const stub = path.join(tmp, "stub");
+fs.mkdirSync(stub);
+const cells = ["| *test system* | `windows` |", "| *test system* | `windows |", "| *test system* | windows` |", "| *test system* | ` windows ` |", " | *test system* | `windows` |",
+  "| *test system* | windows 11 |\n| *test system* | `windows` |", "| *test system* | `Windows` |", "|*test system*|macos|", "| *test system* | `linux` |", "| *test system* | `windows`",
+  "| *test system* | `win\\|dows` |", "| *test system* | `` |"];
+for (const row of cells) {
+  const manifest = `# Core manifest\n\n| *quick check* | \`npm run quick\` |\n${row}\n`;
+  fs.writeFileSync(path.join(project, "core-manifest.md"), manifest);
+  git(project, "commit", "-q", "-am", "a cell");
+  git(project, "push", "-q", "origin", "main");
+  for (const [name, platform] of unames) {
+    if (name) fs.writeFileSync(path.join(stub, "uname"), `#!/bin/sh\necho ${name}\n`, { mode: 0o755 });
+    const run = spawnSync("sh", ["-c", command("start")], { input: "{}", encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: project, PATH: name ? `${stub}${path.delimiter}${env.PATH}` : env.PATH } });
+    const said = /^Not here: the project's tests run on (\w+) alone/m.exec(run.stdout)?.[1] ?? null;
+    ok(said === testsElsewhere(manifest, platform), `the start hook reads ${JSON.stringify(row)} on ${name ?? platform} as the stop hook does (${testsElsewhere(manifest, platform) ?? "here"})`, run.stdout);
+  }
 }
 fs.writeFileSync(path.join(project, "core-manifest.md"), "# Core manifest\n");
 git(project, "commit", "-q", "-am", "no row");
@@ -136,12 +212,12 @@ r = other(codexOf("Stop"), '{"stop_hook_active": true}');
 ok(r.status === 0, "Codex's stop hook lets a second stop in a row through", `${r.status} ${r.stderr}`);
 r = other(codexOf("SessionStart"));
 ok(r.status === 0 && /not committed/.test(r.stdout), "Codex's start hook reports and stops nothing", `${r.status} ${r.stdout}`);
-// with no node on the path, the start says in a line that the helper hook is off, and stops nothing
+// with no node on the path, the start says in a line that the core's hooks run on Node are off, with its mend, and stops nothing
 const noNode = (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(d => d && !["node", "node.exe"].some(n => fs.existsSync(path.join(d, n)))).join(path.delimiter);
 const pathKey = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
 const bare2 = spawnSync("sh", ["-c", command("start")], { input: "{}", encoding: "utf8", env: { ...env, [pathKey]: noNode, CLAUDE_PROJECT_DIR: project } });
-ok(bare2.status === 0 && /The helper hook is off here: Node is not on the path/.test(bare2.stdout) && /not committed/.test(bare2.stdout), "with no Node on the path, the start says in a line that the helper hook is off, beside what it reports, and stops nothing", `${bare2.status} ${bare2.stdout}${bare2.stderr}`);
-ok(!/helper hook is off/.test(r.stdout), "with Node on the path it says nothing of it", r.stdout);
+ok(bare2.status === 0 && /The core's hooks that run on Node are off here: Node is not on the path.*Mend: put Node on the path/.test(bare2.stdout) && /not committed/.test(bare2.stdout), "with no Node on the path, the start says in a line that the core's hooks run on Node are off, and its mend, beside what it reports, and stops nothing", `${bare2.status} ${bare2.stdout}${bare2.stderr}`);
+ok(!/hooks that run on Node are off/.test(r.stdout), "with Node on the path it says nothing of it", r.stdout);
 // the owner's stop switch: the branch agents-stop on origin, said at the start where it stands, and not where it is gone
 git(project, "push", "-q", "origin", "main:agents-stop");
 const stopped = hook("start", project);
@@ -249,7 +325,7 @@ ok(!/STOP|floor's own copy/.test(hook("start", project).stdout), "a project whos
   fs.mkdirSync(path.join(pkg, "core", ".packages"));
   const npmAt = (...f) => path.join(pkg, "core", ".packages", ...f);
   fs.copyFileSync(fileURLToPath(new URL("../scripts/work-saved.sh", import.meta.url)), path.join(pkg, "core", "scripts", "work-saved.sh"));
-  for (const f of ["packages.mjs", "own-read.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "git-entry.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(pkg, "core", "scripts", f));
+  for (const f of ["packages.mjs", "own-read.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(pkg, "core", "scripts", f));
   for (const f of ["package.json", "package-lock.json", ".npmrc"]) fs.copyFileSync(fileURLToPath(new URL(`../.packages/${f}`, import.meta.url)), npmAt(f));
   // (the cases ask for one package, yaml: the list and lock file keep it alone, so that the start's install, which the
   // hook cuts off at 20 s, takes the time of one package, not of every one the core names, as a slow runner's does)
@@ -306,6 +382,17 @@ ok(!/STOP|floor's own copy/.test(hook("start", project).stdout), "a project whos
   git(pkg, "push", "-q", "origin", "main");
   said = hook("start", pkg).stdout;
   ok(!installed() && /packages are not installed: main's core\/\.packages\/package\.json, core\/\.packages\/package-lock\.json or core\/\.packages\/\.npmrc names a source.*Mend: /.test(said), "where main's lock file names another source than npm's registry, the start runs no npm, and says the mend", said);
+}
+
+// ---- after a condense (#2147): the hand-off named, nothing read, whatever the project holds ----
+{
+  const kitCompact = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../setup/template/claude-settings.json.tmpl", import.meta.url)), "utf8")).hooks.SessionStart.find(e => e.matcher === "compact")?.hooks[0].command;
+  ok(kitCompact === command("compact"), "the kit's hook after a condense runs main's copy in the compact mode", kitCompact);
+  const said = "Condensed: before your next step, read your hand-off again (the core's roles/shared/work-flow.md, \"A session condenses and goes on\"): an orchestrator, the current text of its lease issue; a builder, the description of its pull request and the newest Next: line of its branch.\n";
+  const compacted = hook("compact", project, JSON.stringify({ hook_event_name: "SessionStart", source: "compact" }));
+  ok(compacted.status === 0 && compacted.stdout === said && !compacted.stderr, "after a condense it names where the hand-off stands, which Claude Code adds to the context", `${compacted.status} ${compacted.stdout} ${compacted.stderr}`);
+  const asPlugin = spawnSync("bash", [fileURLToPath(new URL("../scripts/work-saved.sh", import.meta.url)), "compact", "--plugin"], { input: "{}", encoding: "utf8", cwd: bare, env: { ...env, CLAUDE_PROJECT_DIR: bare } });
+  ok(asPlugin.status === 0 && asPlugin.stdout === said, "and the same from the plugin's copy, outside any repository", `${asPlugin.status} ${asPlugin.stdout} ${asPlugin.stderr}`);
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the work-saved hook`);

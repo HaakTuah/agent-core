@@ -95,8 +95,12 @@ const plain = copied("plain"), hostile = copied("hostile");
 ok(proveRevert({ cwd: plain, head: revert, main, own: OWN }).pure === true, "in a copy with no setting of its own beyond the allowed, the revert is pure");
 execFileSync("git", ["config", "filter.x.clean", "false"], { cwd: hostile, env });
 const refusal = /^git was not started in .*filter\.x\.clean.*Mend: /u;
-const refused = proveRevert({ cwd: hostile, head: revert, main, own: OWN });
-ok(refused.pure === false && refusal.test(refused.why ?? ""), "in a copy whose own settings name a program for git, the same revert is refused, the entry's refusal its reason", JSON.stringify(refused));
+// (the entry says its refusal once on a line of its own too, read here as the case's, so it prints no failure of the
+// test's: any other line it prints fails the case #2395)
+const printed = [], printedBy = console.error;
+let refused;
+try { console.error = (...said) => { printed.push(said.join(" ")); }; refused = proveRevert({ cwd: hostile, head: revert, main, own: OWN }); } finally { console.error = printedBy; }
+ok(refused.pure === false && refusal.test(refused.why ?? "") && printed.length === 1 && printed[0] === `FAIL ${refused.why}`, "in a copy whose own settings name a program for git, the same revert is refused, the entry's refusal its reason, said once on its own line", `${JSON.stringify(refused)} ${JSON.stringify(printed)}`);
 const inHostile = spawnSync(process.execPath, [script], { cwd: hostile, env, encoding: "utf8" });
 ok(inHostile.status === 1 && /^ {2}NOT PURE git was not started in .*filter\.x\.clean.*Mend: /mu.test(inHostile.stdout), "run there, the script says the entry's refusal and its mend, and exits 1", `${inHostile.status} ${inHostile.stdout}${inHostile.stderr}`);
 for (const at of [plain, hostile]) fs.rmSync(at, { recursive: true, force: true });
