@@ -6,7 +6,7 @@
   so no `pyproject.toml` loosens it, no child process started, so no interpreter; a `# type: ignore` hides nothing, and
   a `# pyright:` comment that does more than tighten it, or `no_type_check`, fails), with no output,
   JavaScript checked as written with types, a package a file imports that cannot be found not counted, the compiler shown no `node_modules` but its own install, nor any file outside the project and that install (`types-hidden.mjs`, loaded before it), so that its count does not hang on what the project installed and no value of a file outside reaches its report, and fails an
-  error above the baseline by file and code, naming it and its mend, or a baseline larger than the branch's it merges
+  error above the baseline by file and code (the baseline holds each file as the hash of its path, so that no tracked file names the project's files; #2388), naming it and its mend, or a baseline larger than the branch's it merges
   into, errors that moved with a file passing where their code's total does not rise, and a comment in a script that
   turns the checker off, a file given that the compiler did not read or an error of its setup, the files given by name
   with the script's own options so that no tsconfig or ignore file changes what it reads or how (#1110); `tests.yml`

@@ -14,12 +14,10 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
 | #2262 | rule builder | #2259 |
 | #2265, points 1 to 10, 1 with #1909 | each by its kind; 1 on Opus at high | |
-| #2311 | rule builder | |
-| #2217, #2222 | rule builder; one PR each | |
-| #2322, #2323 | rule builder; #2323 two security reviews | |
-| #2336, #2338 | rule builder | #2308, #2315, rule 8's move |
-| #2337 | rule builder | #2323 |
-| #2278, #2306, #2307, #2321, #2324 | rule builder | release 9's cut |
+| #2336, #2338, #2337 | rule builder | |
+| #2251 | rule builder at high; two security reviews | |
+| #2350 | rule builder; two security reviews | #2251 |
+| #2278, #2306, #2307, #2324, #2370, #2371, #2386, #2387, #2411, #2043's four rows | rule builder | release 9's cut |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
@@ -30,8 +28,7 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
 | #308, #457 | rule builder; one PR each | |
-| #484, points 8 to 10 | rule builder | |
-| #441, with #484, points 6 and 7 | rule builder | |
+| #441, with #484, points 6 to 10 | rule builder | |
 | #355 | builder | #530 |
 | #542, point 5 | rule builder | #457 |
 | #486, point 5 | builder | the types record reopening |
@@ -61,6 +58,7 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #1867 | rule builder at high; two security reviews; one PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
 | #1968 | rule builder | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
+| #2385, #2391, #2407, #2384's rule part | rule builder; one PR each | |
 
 ## Beside any line
 
@@ -68,8 +66,7 @@ They read and change no rule.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #555 | builder | #534's tools |
-| #556 | builder | #534's tools, for its linter rules |
+| #555, #556 | builder | #534's tools, #556 for its linter rules |
 | #557 | builder | #556 |
 | #558 | builder | #557 |
 | #884, #685 | builder; one PR each; `tests.yml` naming each split's new suite | |
@@ -78,12 +75,13 @@ They read and change no rule.
 | #1625, #1431, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102, #1531, #1433, #1421 | builder; on Sonnet; one PR each | |
 | #1527 (points 1, 2, 5), #1622, #1162, #1439, #1276, #1034, #1048, #1193, #453 | builder; one PR each | |
 | #1366, #1101 (point 1), #1440 (items 1 to 3, 5 to 7) | builder on Opus at high; one PR each | |
-| #1170, #1100, #1610, #1615, #1861, #1889, #1969, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018 | builder on Opus at high; two security reviews; one PR each | |
+| #1170, #1100, #1610, #1615, #1861, #1889, #1969, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018, #1883, #1885 | builder on Opus at high; two security reviews; one PR each; #1885 a PR a runner, vitest first | |
 | #1721, #847 | builder on Opus at high | a session that reaches the tool's pages |
-| #1883, #1885 | builder on Opus at high; two security reviews; one PR each; #1885 a PR a runner, vitest first | |
 | #1966, #1967, #1972 to #1976, #1978, #1980 to #1982, #1984 to #1991, #1993 to #1997, #1999 to #2006, #2008 to #2010, #2012 to #2017, #2019, #2020 | builder; one PR each; bugs on Sonnet | |
 | #1900 | builder; on Sonnet; two security reviews | |
 | #1880 | builder on Opus at high; two security reviews; one PR an item | |
+| #2384's case | builder; Antigravity's first | |
+| #2390 | builder; a standing rule's check | |
 
 ## Not taken up
 

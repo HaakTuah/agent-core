@@ -48,6 +48,7 @@
 //
 //   node tests/upgrade-test.mjs [--part all | older | newer | older-npm | older-dotnet | older-pre | newer-npm | newer-dotnet]
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,7 +56,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { fill, oneJob, readyOnly } from "../scripts/kit-files.mjs";
 import { ghStandIn, hostSays, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { where } from "../scripts/shape.mjs";
-import { STAGES } from "../scripts/steps-stage.mjs";
+import { STAGES, hidden as hiddenByStage } from "../scripts/steps-stage.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
 import { FORMS } from "../scripts/kit-skills.mjs";
@@ -837,7 +838,7 @@ function upgrade(p, from, ownChanges, expect) {
     if (asked.includes(PYTHON_LEAD)) {
       const config = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.config), "utf8"));
       const held = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.baseline), "utf8"));
-      ok(config.language === "python" && config.paths.includes("src") && held["src/py/tool.py"]?.reportAssignmentType === 1 && /Pyright read/u.test(outOf(onMend)),
+      ok(config.language === "python" && config.paths.includes("src") && held[`sha256:${createHash("sha256").update("src/py/tool.py").digest("hex")}`]?.reportAssignmentType === 1 && /Pyright read/u.test(outOf(onMend)),
         `${p.name}: Python's step writes its config and a baseline that counts the error a \`# type: ignore\` hid, and the copies job runs Pyright, passing`, JSON.stringify({ config, held }) + outOf(onMend).split(/\r?\n/u).filter(l => /Pyright|type/iu.test(l)).join("\n"));
       const mended = git(p.dir, "rev-parse", "HEAD");
       fs.writeFileSync(path.join(p.dir, "src/py/wrong.py"), "typed_wrong_1110: int = \"none\"\n");
@@ -910,9 +911,9 @@ function upgrade(p, from, ownChanges, expect) {
   console.log(`note ${p.name}: the steps taken out at random: ${out.join("; ")}`);
   for (const lead of out) STAGES[lead].stage(p.dir);
   r = stepsIn(p.dir);
-  // (a step whose stage says that another taken out beside it hides it, as no shape check's config leaves the run of a bug's test on its base unasked, is not among those)
-  const shown = STEP_LEADS.filter(l => out.includes(l) && !STAGES[l].hiddenBy?.some(h => out.includes(h)));
-  ok(JSON.stringify(reported(r.out)) === JSON.stringify(shown), `${p.name}: steps taken out at random are reported, exactly those (${out.length})`, `${out.join("\n")}\n---\n${r.out}`);
+  // (a step whose stage says that another taken out beside it, or several together, hides it, as no shape check's config leaves the run of a bug's test on its base unasked, is not among those)
+  const shown = STEP_LEADS.filter(l => out.includes(l) && !hiddenByStage(l, out));
+  ok(JSON.stringify(reported(r.out)) === JSON.stringify(shown), `${p.name}: steps taken out at random are reported, exactly those (${out.length})`, `missing: ${shown.filter(l => !reported(r.out).includes(l)).join("; ") || "none"}\nextra: ${reported(r.out).filter(l => !shown.includes(l)).join("; ") || "none"}\n${out.join("\n")}\n---\n${r.out}`);
   // (#1091: the steps' writers on them, committed, as a sync finds a project: each step a writer says is done reads
   // done, no step reads undone that did not before, and no rule file's words changed)
   git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "steps taken out");

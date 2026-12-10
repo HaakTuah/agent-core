@@ -244,7 +244,7 @@ const NOT_CHECKS = {
   "scripts/test-downloads.sh": "fetches, at set-up, what the tests that run with the network cut off need, and always exits 0; the tests that need it fail saying their own mend where it was not fetched",
   "scripts/workflow-tools.sh": "fetches the tools the workflow check runs, at set-up, and always exits 0; the check (workflows.mjs) says where one was not fetched",
   "scripts/versions.mjs": "runs on a schedule, and opens issues",
-  "scripts/release.mjs": "cuts a release, started by hand on main",
+  "scripts/release.mjs": "cuts a release, started on main by the trial's record merging, by hand or by the daily run that tries a held cut again",
   "scripts/tests-parts.mjs": "picks the jobs a start of the tests by hand that names parts runs: no pull request starts it",
   "scripts/site-publish.sh": "publishes a preview of a pull request's site",
   "scripts/printer.mjs": "runs the script a step names and passes on what it prints as text alone, exiting as that script did; it fails nothing of its own",
@@ -256,7 +256,7 @@ const NOT_CHECKS = {
   "scripts/power.mjs": "run by security-review.yml as a proof alone: where it fails or reads a commit too late, no later commit is light, each review is asked of the head as before, and each script or workflow changed asks floor rule 3's two",
   "scripts/queue-only.mjs": "run by own-security-review.yml as a proof alone: a pull request it does not prove gets its reviews as any other, the job passing and the status saying its own mend",
   ".github/workflows/preview.yml": "publishes a preview of a pull request's site",
-  ".github/workflows/release.yml": "cuts a release, started by hand on main, and runs the upgrade test on Windows on main once a day: no pull request runs it",
+  ".github/workflows/release.yml": "cuts a release, started on main by the trial's record merging, by hand or by its daily run where a cut was held, and runs the upgrade test on Windows on main once a day: no pull request runs it",
 };
 
 const workflows = [

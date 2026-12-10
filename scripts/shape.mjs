@@ -53,8 +53,11 @@
 // "not run:", needs no key ("not run: <test> -> <what>", found by the reader "skips"; tasks/tests.md); "select", for select.mjs and select-reach.mjs beside this file: "proof", pathspecs of the
 // tests never selected out, "whole", those of the tests that reach every file (one that copies or runs the whole
 // project), and "none", those of the files no test reads; "wait", the time mark in seconds on the checks of one push
-// (wait.mjs), which rises only as a suite's does; and "long", the seconds from which a measurement runs as a job of
-// its own, outside the session (an hour where none is given).
+// (wait.mjs), which rises only as a suite's does; "merge-wait", the mark in hours on the median from a pull request's
+// last marking ready to its merge (merge-wait.mjs; 8 where none is given), which rises only with a reason under
+// "grown"; "bug-age", the mark in days past which the scheduled look counts an open bug (bug-age.mjs; 7 where none is
+// given), which rises only so too; and "long", the seconds from which a measurement runs as a job of its own, outside the session (an hour
+// where none is given).
 //
 //   node core/scripts/shape.mjs [<config>]            the check; with no config named, the one the manifest's *shape
 //                                                     check* names (in the core, its AGENTS.md's), else

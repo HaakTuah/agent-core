@@ -77,6 +77,16 @@ out, everything held only in its sessions stopped with them, and a lane handed o
 code and none of what was tried and failed, so the next builder tries it again. Held, in part,
 by `scripts/stalled.mjs`, which the look and the orchestrator run, and which marks a stalled lane with no note.
 
+**Files pass between sessions through a pushed branch, never in a message** (#2323). By default, where one session
+hands another a file, a patch or any long text, it pushes it to a branch and sends the branch's name and the paths.
+Nothing changes it. It does not mean a message carries no paths, sums, short quotes or review texts within the size
+below, nor that a session that cannot push may send its work as messages instead: it says it cannot push, and its
+starter sees to the repository. Reason: on 8 December 2026 a release trial's runner sent its patches as messages, up
+to three a patch, to a session there only to commit them; every byte stayed in both sessions' contexts, read again at
+each request, and a pushed branch would have spared up to $15 of that day. Held by Claude's hook
+(`scripts/tool-hooks.mjs`, `message`), which refuses a message to another session over 8 KB, saying to push the text
+and send its branch instead.
+
 **Each pushed commit names its next step** (#1505, point 1). By default every commit a builder pushes to its task's
 branch holds a line opening `Next:` that names the task's next step (`Next: the code review`), so a session that
 stops without warning leaves it on its branch. Nothing changes it. It does not mean a commit made only to say it, a
@@ -189,6 +199,7 @@ open, only where it is run with `--open` and gh answers.
 | The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
 | The point a session condenses at, and its hand-off given again after each condense (#2147) | carried: `setup/template/claude-settings.json.tmpl`, its `autoCompactWindow` and its hook after a condense, running `scripts/work-saved.sh`; *Condenses at:* in `tools/claude-sessions.md` | carried: `tools/codex.md`, its *Condenses at:*; the starter kit sets neither yet: #2172 | carried: `tools/kiro.md`, its *Condenses at:*; the starter kit sets neither yet: #2172 | cannot: its pages "Compact command (/compact)" and "Hooks" (antigravity.google), read 5 December 2026 | cannot: its pages "Managing context for GitHub Copilot" and "GitHub Copilot hooks reference" (docs.github.com), read 5 December 2026 |
 | The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | not yet: #681 | not yet: #682 |
+| The hook before a message to another session, refusing one over 8 KB (#2323) | carried: the kit's PreToolUse entry for `SendMessage` and the cloud's calls that send a session text | not yet: #679 | not yet: #680 | not yet: #681 | not yet: #682 |
 | Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
 | The hooks that keep a builder on auto-merge until it reports its merge, and ask once before it edits a cleared pull request | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` at a stop and before a shell command | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
 | The map of the tiers to its models | carried: `tools/claude.md` | not yet | not yet | not yet | not yet |

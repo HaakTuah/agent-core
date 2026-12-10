@@ -33,6 +33,7 @@
 // sync's step 833 writes it, checks/types-python-baseline.json). Reads the project; writes the baseline where told.
 // Node's own modules, git and the checkers.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -197,6 +198,14 @@ function readNothing(own, ran) {
   return [`the type check did not run, and decides nothing: ${ran.none} (nothing locks a project)`];
 }
 
+// The baseline names no file of the project by its path (#2388): a project's own check that counts a path written in a
+// tracked file as a use of it would read the baseline as a use of every file with an error. Each file stands as the hash
+// of its path, "sha256:" and 64 hex digits; a baseline of an earlier sync, keyed by path, is read as the same counts.
+const KEYED = /^sha256:[0-9a-f]{64}$/u;
+const keyOf = file => `sha256:${createHash("sha256").update(file).digest("hex")}`;
+const keyed = counts => counts && Object.fromEntries(Object.entries(counts).map(([f, r]) => [KEYED.test(f) ? f : keyOf(f), r]).sort(([a], [b]) => (a < b ? -1 : 1)));
+const named = (by, w, more = []) => ({ ...w, file: [...Object.keys(by), ...more].find(f => keyOf(f) === w.file) ?? w.file }); // (a count's file by its path where one is read, else by its key)
+
 const lines = (by, worse) => worse.flatMap(w => by[w.file][w.rule].map(e => `  ${w.file}:${e.line} ${w.rule}: ${e.message}`));
 
 // A Failed where something kept errors out of the count: an error of the checker's setup, a file it was given and did
@@ -209,7 +218,7 @@ function unhidden(real, { files, hits }, { bare, listed }, language) {
 }
 
 function written(real, c, by, then) {
-  const now = counted(by), worse = then ? above(now, then) : [];
+  const now = keyed(counted(by)), worse = then ? above(now, keyed(then)).map(w => named(by, w)) : [];
   if (worse.length) fail(ownMend`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those errors first (run without --write), since the baseline only shrinks`, ...lines(by, worse));
   // (its folder made where none stands, as for a project's first in checks/, once its way is read as the project's own)
   const file = path.resolve(real, c.baseline);
@@ -234,13 +243,13 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   const given = new Set(walked.files.map(f => shown(real, f)));
   const by = Object.fromEntries(Object.entries(ran.result.by).filter(([f]) => given.has(f))), then = baselineOf(real, path.resolve(real, c.baseline));
   if (write) return written(real, c, by, then);
-  const now = counted(by);
+  const now = keyed(counted(by));
   if (!then) fail(ownMend`${c.baseline} ${then === null ? "is not there" : "is no object of files to codes to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/types.mjs ${config} --write`);
-  const worse = above(now, then);
+  const worse = above(now, keyed(then)).map(w => named(by, w));
   if (worse.length) fail(ownMend`${worse.length} counts of type errors stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: mend each error the lines below name (errors that moved with a file pass where the code's total does not rise); never raise ${c.baseline}`, ...lines(by, worse));
-  const base = from ? at(real, c, from) : null, raised = base ? above(then, base) : [];
+  const base = from ? at(real, c, from) : null, raised = base ? above(keyed(then), keyed(base)).map(w => named(by, w, Object.keys(then))) : [];
   if (raised.length) fail(ownMend`${c.baseline} holds more than ${from}'s: ${raised.map(w => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: take the baseline back as ${from} holds it (git checkout ${from} -- ${c.baseline}), then run node scripts/types.mjs ${config} --write to lower it`);
-  const debt = paid(now, then), left = own ? [] : unpathed(real, c, install, from, config);
+  const debt = paid(now, keyed(then)), left = own ? [] : unpathed(real, c, install, from, config);
   return [`${languageOf(c).name} read ${walked.files.length} files: ${total(now)} errors, none above the baseline`,
     ...(left.length ? [`the project's own code outside ${config}'s paths is not checked (${left.length} ${left.length === 1 ? "file" : "files"}): ${left.join(", ")}; add it to "paths" there`] : []),
     ...(debt ? [`the baseline stands ${debt} errors above what is left; node scripts/types.mjs ${config} --write lowers it`] : [])];

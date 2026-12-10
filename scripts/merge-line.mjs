@@ -1,4 +1,4 @@
-// The merge line (roles/shared/work-flow.md, "Ready pull requests merge in a line"; tasks/hosts.md; #702), read from
+// The merge line (tasks/hosts.md, "Ready pull requests merge in a line"; #702), read from
 // GitHub, for every project that takes the core. It reads three facts of the host, never declared: whether a branch
 // must be up to date with the default branch before it merges, whether the host offers a merge queue for the
 // repository and whether it is on, and whether the repository's runner minutes are billed, each following from who
@@ -22,7 +22,8 @@ import { Refused, json, line, measure, refuse } from "./merge-line-measure.mjs";
 import { ownText } from "./own-read.mjs";
 import { andHidden } from "./hidden.mjs";
 import { MANIFEST, rulesFile } from "./core-path.mjs";
-import { held } from "./releases.mjs";
+import { CORE } from "./core-address.mjs";
+import { OWN, held, CUT_JOB } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { COUNT } from "./wait.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -79,11 +80,31 @@ function newestOf(repo, branch, gh) {
   try { sha = json(gh(`repos/${repo}/commits/${encodeURIComponent(branch)}`))?.sha ?? null; } catch { /* (not read) */ }
   if (!/^[0-9a-f]{40}$/u.test(String(sha))) return { sha: null, state: null, said: `the default branch's newest commit: not read, so whether its checks passed is not known` };
   try { list = json(gh(`repos/${repo}/actions/runs?head_sha=${sha}&branch=${encodeURIComponent(branch)}&event=push&per_page=100`)); } catch { /* (held says so) */ }
-  // (no workflow is set aside: a project's own release workflow, run on a push, is one of its checks)
+  // (no workflow is set aside in a project: its own release workflow, run on a push, is one of its checks; in the core
+  // a run of its release workflow that failed in its cut alone is no check of the commit, so a cut refused never reads
+  // as a red main, its Windows test counted as any check: #2355)
+  if (String(repo).toLowerCase() === CORE.toLowerCase()) list = withoutCuts(repo, list, gh);
   const reasons = held(list, null), going = r => /: (?:queued|in_progress|waiting|pending|requested)$/u.test(r);
   const state = !reasons.length ? "passed" : list?.workflow_runs && reasons.every(r => going(r) || r === "no check has passed on it yet") ? "running" : reasons.some(r => /could not be read|were read/u.test(r)) ? null : "failed";
   const what = { passed: "its checks all passed", running: "its checks are still running", failed: `a check failed (${reasons.filter(r => !going(r)).map(r => oneLine(r).slice(0, 80)).join("; ")})` }[state] ?? "its checks could not be read";
   return { sha, state, said: `the default branch's newest commit, ${sha.slice(0, 7)}: ${what}` };
+}
+
+// `list` without the runs of the core's release workflow whose failed jobs are its cut alone (releases.mjs, CUT_JOB),
+// each run's jobs read through `gh`; a run whose jobs cannot be read is kept, counted as any check is.
+function withoutCuts(repo, list, gh) {
+  if (!Array.isArray(list?.workflow_runs)) return list;
+  const done = ["success", "skipped", "neutral"];
+  const refused = r => {
+    if (r?.path !== OWN || r.status !== "completed" || done.includes(r.conclusion) || !Number.isSafeInteger(r.id)) return false;
+    try {
+      const jobs = json(gh(`repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`))?.jobs;
+      const failed = Array.isArray(jobs) ? jobs.filter(j => !(j?.status === "completed" && done.includes(j.conclusion))) : [];
+      return failed.length > 0 && failed.every(j => j?.name === CUT_JOB);
+    } catch { return false; }
+  };
+  const kept = list.workflow_runs.filter(r => !refused(r));
+  return { ...list, workflow_runs: kept, total_count: list.total_count - (list.workflow_runs.length - kept.length) };
 }
 
 // The three facts of `repo`, read through `gh`, and overridden by `manifest`'s rows: { upToDate (true, false or null
@@ -111,15 +132,15 @@ export function follows(f) {
   if (f.users === "releases") {
     const own = "Its users get a release: a pull request merges on its own green checks, up to date or not, while no check on the default branch's newest commit failed (floor rule 12; the core's tasks/hosts.md)." + red;
     if (f.upToDate === false) return `${own} No up-to-date branch is asked: the line has nothing to act on.`;
-    if (f.upToDate === null) return `${own} Whether the host asks an up-to-date branch was not read, so the line is kept by hand meanwhile, as the core's roles/shared/work-flow.md says.`;
-    return `${own} The host still asks an up-to-date branch, a setting of the default branch's rules only the owner changes: where no open issue names it, file one for the owner, labelled needs-owner, to switch it off, and nothing waits on it. Until then the line is kept${f.queue === "on" ? " by the host's merge queue" : " by hand, as the core's roles/shared/work-flow.md says"}.`;
+    if (f.upToDate === null) return `${own} Whether the host asks an up-to-date branch was not read, so the line is kept by hand meanwhile, as the core's tasks/hosts.md says.`;
+    return `${own} The host still asks an up-to-date branch, a setting of the default branch's rules only the owner changes: where no open issue names it, file one for the owner, labelled needs-owner, to switch it off, and nothing waits on it. Until then the line is kept${f.queue === "on" ? " by the host's merge queue" : " by hand, as the core's tasks/hosts.md says"}.`;
   }
   // (where users get each merge, its publishing waits on no green branch yet: the step of the sync notes makes it, and
   // the row *users get* then says releases; #733, point 8; a red default branch is fixed first all the same)
   const pub = "Its users get each merge, published on a merge alone: a pull request is brought up to date first, until its agents make its publishing wait on a green default branch, a step of the core's sync notes, and the manifest's row *users get* then says `releases` (floor rule 12; the core's tasks/hosts.md)." + red;
   if (f.upToDate === false) return `${pub} No up-to-date branch is asked before a merge: the line has nothing to act on, and nothing waits.`;
   if (f.queue === "on") return `${pub} The host's merge queue keeps the line: bringing branches up to date by hand has nothing to act on.`;
-  const line = `${pub} The line is kept by hand, as the core's roles/shared/work-flow.md says: only the first ready pull request is brought up to date.`;
+  const line = `${pub} The line is kept by hand, as the core's tasks/hosts.md says: only the first ready pull request is brought up to date.`;
   return f.queue === "offered" ? `${line} The host offers a merge queue for this repository, a setting of the default branch's rules only the owner makes, which would keep the line: where no open issue names it, file one for the owner, labelled needs-owner, and nothing waits on it. (A queue set in the branch's classic protection is not read here; the owner's settings show it.)` : line;
 }
 

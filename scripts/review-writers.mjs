@@ -42,3 +42,12 @@ const writes = (answer) => answer !== null && typeof answer === "object" && type
   && answer.user !== null && typeof answer.user === "object" && answer.user.type === "User" && typeof answer.user.login === "string" && LOGIN.test(answer.user.login) && !answer.user.login.endsWith("[bot]")
   && (answer.user.permissions === undefined || answer.user.permissions?.push === true);
 export const writersOf = (rights) => new Set(flat(rights).filter(writes).map((answer) => answer.user.login.toLowerCase()));
+
+// Of `logins`, those the host lets write, each right read through `right(login)`, at most `most`: { writers, unread },
+// the logins past `most` and those whose right could not be read counted in `unread`, each read as no right to write.
+export function writersAmong(logins, right, most) {
+  const rights = [];
+  let unread = Math.max(0, logins.length - most);
+  for (const login of logins.slice(0, most)) { try { rights.push(right(login)); } catch { unread++; } }
+  return { writers: writersOf(rights), unread };
+}

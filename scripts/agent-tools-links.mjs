@@ -5,20 +5,23 @@
 // read as a string (sortBehind(), in agent-tools-base.mjs), and one into what an install fills is reported; one replaced
 // with the very files it named is its mend, what they configure standing as the base's. A tool's file, or a folder on its way, in another
 // letter case, as the commit holds it, fails, as the tool may read it, save one the base held while what the tool reads
-// through it stands; so does a submodule where a tool reads its files, save one the base held at that commit. So does a
+// through it stands; so does a submodule in any folder, save one the base held at that commit and the library that
+// carries the core, held to the base's (agent-tools-library.mjs), which is said not read. So does a
 // variable a tool's settings set (Claude Code's "env", Codex's shell environment policy) but those KEPT lists, in
 // agent-tools-codex.mjs, any other of which may change how the programs a hook runs start, save one the base held while
 // its entry stands.
 import path from "node:path";
 import { copyHeld } from "./core-path.mjs";
+import { carriedLibrary, namedLibrary } from "./agent-tools-library.mjs";
 import { fold, show, SKILL_FOLDERS } from "./agent-tools-entries.mjs";
 import { listing, commitReader } from "./agent-tools-listing.mjs";
 import { own } from "./own-mend.mjs";
 
 // The problems read from the commit `rev` itself, each as [its problem, what holds it]: a link where a tool reads its
-// files, a tool's file in another case, a submodule where a tool reads, a tool's folder below the root, and a skill
-// within a skill's folder.
-export const commitProblems = (root, rev) => [...linkProblems(root, rev), ...caseProblems(root, rev), ...serverCase(root, rev), ...submodules(root, rev), ...nestedFolders(root, rev), ...nestedSkills(root, rev)];
+// files, a tool's file in another case, a submodule in any folder, a tool's folder below the root, and a skill
+// within a skill's folder; `base`, where given, the commit the library that carries the core is held to
+// (agent-tools-library.mjs).
+export const commitProblems = (root, rev, base = null) => [...linkProblems(root, rev), ...caseProblems(root, rev), ...serverCase(root, rev), ...submodules(root, rev, base), ...nestedFolders(root, rev), ...nestedSkills(root, rev)];
 // Whether a path, in whatever case, is where an agent tool reads its files: a tool's file or folder, a step on the way to
 // one, or anything below a tool's folder; in any folder, a .mcp.json, a .github folder and its mcp.json, which Copilot
 // reads in each folder up to the root (#2250).
@@ -57,11 +60,17 @@ function serverCase(root, rev) {
   }
   return out;
 }
-// Each submodule where an agent tool reads its files, in whatever case, as [its problem, the commit it names]: git gives
-// this check none of what it holds, and a clone that brings in its submodules gives the tool all of it, so one the base
-// held is noted while it names that commit.
-function submodules(root, rev) {
-  return [...listing(root, rev).gitlinks].filter(([at]) => whereToolsRead(at)).map(([at, id]) => [own`${at} is a submodule where an agent tool reads its files, and this check reads none of what it holds. Mend: put those files in the project itself, or take the submodule out, in this pull request`, `${at}\0${id}`]);
+// Each submodule, in any folder, as [its problem, the commit it names]: git gives this check none of what it holds, a
+// clone that brings in its submodules gives a tool all of it, and a tool reads its files in each folder from the one it
+// works in up to the root (Copilot's tool servers, Claude Code's and the skill format's folders, the entry files), so no
+// folder is none of the tools'. One the base held is noted while it names that commit. The library that carries the
+// core is left out (carriedLibrary(), held to the base `base`), said not read instead; one the manifest names that the
+// base carried at another path or address fails with its own mend.
+function submodules(root, rev, base) {
+  const library = carriedLibrary(root, rev, base), named = namedLibrary(root, rev);
+  return [...listing(root, rev).gitlinks].filter(([at]) => at !== library).map(([at, id]) => [at === named
+    ? own`${at} is the submodule the manifest names as carrying the core, while the base carried the core from another library, path or address, so this check reads none of what it holds. Mend: carry the core from the library at the path and the address the base names; to move it to another, copy the core whole first (the manifest's first form) in a pull request of its own, then carry it from the new library in the next`
+    : own`${at} is a submodule, whose files this check reads none of, while an agent tool reads them where it works in that folder or below it. Mend: put those files in the project itself, or take the submodule out, in this pull request`, `${at}\0${id}`]);
 }
 // Each folder of Claude Code's below the project's root, in whatever case, a folder, a link or a submodule, as [its
 // problem, all it holds]: Claude Code reads its settings, agents, skills and commands where it works in that folder, and

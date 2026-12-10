@@ -4,26 +4,44 @@ Read in the core by whoever builds a release, its trial or a check of either, or
 report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `trial-*`, `daily-try*`, `toolchain.mjs`,
 `state-report.mjs`, `core-cost.mjs`, `evidence.mjs`, `staged-rates.mjs` and `EVIDENCE.md`.
 
-- **A release is cut on the owner's word:** another owner's project takes the core only from a release (`README.md`,
-  "How a project takes the core", point 1), so one is cut when the owner says the core as it stands may be handed on,
-  never by a session's own choice: the owner's standing word is that it may for each batch whose trial is due ("One
-  batch, then one release"). The owner tags nothing by hand: the owner, or a session the owner tells and whose own
-  limits let it, starts the `release` workflow on `main` (its page under Actions has the button;
-  `.github/workflows/release.yml`), and the workflow cuts it only where every check on the commit it stands on has passed
-  and, once the staged cases hold a release ("Staged cases hold what no check reads"), no case failed in its last run:
-  the tag `release-N` on that commit, never moved or deleted afterwards. `node scripts/release.mjs` says what the next
-  one would carry. **A release is cut from the commit its trial tried** (#1413, point 3). By default the `release`
+- **A release is cut on the owner's word** (#2355). By default a release of the core is cut by the `release` workflow
+  (`.github/workflows/release.yml`) by itself, on criteria the owner set, since another owner's project takes the core
+  only from a release (`README.md`, "How a project takes the core", point 1): the owner's standing word is that the core
+  may be handed on for each batch whose trial is due ("One batch, then one release") and has passed. The owner tags
+  nothing by hand. It cuts only where every check on the commit it stands on has passed and, once the staged cases hold
+  a release ("Staged cases hold what no check reads"), no case failed in its last run: the tag `release-N` on that
+  commit, never moved or deleted afterwards; where one does not hold, it cuts nothing and says the mend in its run. The
+  one condition that changes it: while the owner's stop switch, the branch `agents-stop`, stands on the core's
+  repository, it cuts nothing, its run passing and saying so; the owner can also turn the workflow off, or start it,
+  on its page under Actions. The trigger is the trial's record changing on `main`, or the workflow's daily run where
+  that record names a commit no release stands on or after yet, a cut held once, which it tries again. It does not mean that a
+  session starts a cut or holds one by its own choice, nor that a cut refused is a check of the commit it runs on: in
+  the core its job alone is set aside where `main`'s checks are read (`scripts/merge-line.mjs`,
+  `scripts/look-checks.mjs`), its own run saying the mend and its daily run trying again, its Windows test owned as any
+  check (`tasks/tests.md`), a run of that test again running the cut after it on the same criteria. Reason: a cut that waited
+  once its criteria held held back every fix in the batch and added no check (#2242). Held by `tests/release-test.mjs`,
+  `tests/merge-line-test.mjs` and `tests/look-test.mjs`. `node scripts/release.mjs` says what the next one would carry. **A release is cut from the commit its trial tried** (#1413, point 3). By default the `release`
   workflow tags the commit of `main` that the trial's record on `main`'s newest commit names, where every check on it
   passed, its tests in full and the Windows upgrade test among them, not `main`'s newest commit, so pull requests keep
-  merging while a trial runs. The one condition that changes it: the commit named is not of `main`, or does not follow
-  the newest release; then the workflow cuts nothing and says the mend, a trial on a newer commit. The trigger is the
-  start of the `release` workflow, by whoever starts it. A fix the trial finds moves the trial to a newer commit, whose
+  merging while a trial runs. The one condition that changes it: the commit named cannot carry the tag as it stands.
+  Where it is not of `main`, or does not follow the newest release, the workflow cuts nothing and says the mend, a trial
+  on a newer commit. Where its workflows differ from those of `main`'s newest commit, GitHub lets the workflow's token
+  create no tag on it, through git or its API (#2413); then, where nothing that ships to a project changed since (only
+  the core's own workflows, its records or its tests: `scripts/release-way.mjs`), the tag stands on `main`'s newest
+  commit, every check its push started passed, which ships the same as the commit tried; where something that ships
+  changed too, the workflow says so before the cut and cuts nothing, and a renewed trial on `main`'s newest commit is
+  due (`scripts/release-due.mjs`), which the orchestrator gives a lane as it gives any trial, its record's merge
+  starting the cut again. The trigger is the
+  trial's record merging on `main`, the daily run where a cut was held, or the owner's start by hand. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
-  commit tried, or that a release is cut on a merge alone or from a commit whose push's checks failed (floor rule 12).
+  commit tried, that anything that ships goes out untried, that a step goes to the owner, or that a release is cut on a
+  merge alone or from a commit whose push's checks failed (floor rule 12); nor that a login or secret is made for the
+  cut, which waits for the owner's yes (`floor/topics/accounts.md`).
   Reason: while the cut had to be on `main`'s newest commit, merging stopped for the length of a trial, or the trial ran
-  again on a newer commit. Held by `tests/release-test.mjs`, for the commit read, the refusals and the step that reads it, and
-  by `tests/workflows-test.mjs`, for the runs read on it. **Each release is tried on a real project first** (#1084). By default, before the `release` workflow
-  is started, the orchestrator has a builder at the strongest tier try the release on a copy of a project that takes the
+  again on a newer commit; and release 9's tag, refused on a commit whose workflows `main` had changed since, was left to
+  the owner (#2413). Held by `tests/release-test.mjs`, for the commit read, the refusals, the tag's commit and the step that reads it,
+  by `tests/release-due-test.mjs`, for the renewed trial, and by `tests/workflows-test.mjs`, for the runs read on it. **Each release is tried on a real project first** (#1084). By default, before its record
+  merges, the orchestrator has a builder at the strongest tier try the release on a copy of a project that takes the
   core and whose owner allows it, the owner's own as `scripts/state-report.mjs --projects` finds them, read-only,
   nothing written there: its checks run as on a pull request (`scripts/check.mjs --base <its main> --own --own-repository --verdicts <a
   file outside every repository>`, the flag only for the owner's own projects, and only where the copy's `check.mjs` knows it) once before the update, as a baseline, and again after it, the sync between; where
@@ -39,7 +57,9 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   it records the counts alone (`node scripts/release.mjs --trial`) in a pull request of its own. Another owner's project
   has its own code run only where no sign-in or key of the owner's is held (floor rule 18). The one condition that
   changes it: no such project allows a trial; the record says so, and so does the release. It does not mean that
-  another owner's project is written to, that a project's private code leaves it, or that a project is named anywhere. Reason: #1079 passed every check
+  another owner's project is written to, that a project's private code leaves it, or that a project is named anywhere.
+  Its builder records the trial as passed only once each step the release's issue adds is done, so the record's review
+  holds them, the cut following its merge (#2355). Reason: #1079 passed every check
   of the core and failed only on a real project, and the sync's proof was first met on one after the cut (#1261). Held
   by `scripts/release.mjs` with `scripts/release-trial.mjs`, which say the trial has not run, and cut nothing, where its
   record does not stand for the commit, cut nothing where a check passed before, or ran not before, and failed after, or

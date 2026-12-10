@@ -115,7 +115,7 @@ and by whoever builds a line in more than one pull request, or design-checks one
   built beside a line ahead of them and held back their shared edits until it merged; and with what a line waits on
   not saying which kind of wait it is, the number of builders was guessed, and the guess was taken as a cap. Held by
   `scripts/queue.mjs`, its test reading both forms; that lines merge in order, by "Ready pull requests merge in a line"
-  (`roles/shared/work-flow.md`, point 1) and its measure.
+  (`tasks/hosts.md`) and its measure.
 - **Every merge leaves `main` releasable** (#1111, point 3). By default, in a project whose *releasable main* is
   `yes`, whoever builds a line lands it on `main` whole in one pull request or in steps that each work by themselves
   (the new way added, then used, then the old taken out), a step that cannot work alone waiting on its branch for the
@@ -125,6 +125,17 @@ and by whoever builds a line in more than one pull request, or design-checks one
   a large change must be split into steps, nor that a project whose *releasable main* is not `yes`, as by default, is
   held to it. Reason: a release is cut from whatever commit its trial tried, and none should carry half a rewrite.
   Held by nothing yet: whether a step works by itself is the design check's reading.
+- **A pull request that completes its line's issue closes it** (#2375). By default the builder whose pull request
+  completes the issue its line of the *progress file* names, building the whole of it or its last step, writes GitHub's
+  closing words for it in the description ("Fixes #n"), so that the issue closes when the pull request merges; one that
+  builds an earlier part writes "Part of #n" (or "Step k of #n"), and the issue stays open. Nothing changes it. The
+  trigger is a ready pull request whose description names the issue of a line of the *progress file* on its base. It
+  does not mean that an issue left open before is closed for it, nor that a pull request that names no such issue,
+  changes the *progress file* alone, or opens by closing an issue no line names (a bug's fix outside the queue) is
+  asked anything of a line's issue it names after. Reason: on 9 December 2026 a pull request built the whole of its
+  line's issue, saying "Builds #n", the issue stayed open, and its close went to the owner. Held, in part, by the
+  description check (`scripts/pr-line.mjs`), which fails a ready pull request that names such an issue and neither
+  closes nor names an earlier part of any of them; whether it built the whole, by the reviews.
 - **Finding out is a task of its own.** By default, where a task is the *hard work* and no one can name its approach
   before it starts (which of two ways will do, whether a tool can, a number not yet measured), whoever queues it queues
   first a trial, a task whose pull request carries its *report* (what was tried, measured and found), and the build

@@ -222,7 +222,7 @@ ok(noYaml.fails.length === 4 && /^FAIL a\.yml:4:\d+: the core's reader cannot re
 ok(unparsed([]).fails.length === 0 && own.every(f => unparsed([{ file: f, text: fs.readFileSync(`${core}.github/workflows/${f}`, "utf8") }]).fails.length === 0), "the core's own workflows each parse");
 
 // the workflow check's own files, which a scratch project's copy of the core holds
-const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "own-mend.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "own-read.mjs"];
+const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "own-mend.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "own-read.mjs"];
 // run on a scratch project: each failure says its mend
 const tmp = scratchDir("workflows-test-");
 try {
@@ -601,7 +601,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   const testsUpgrade = tests.jobs.upgrade.steps.find(s => /tests\/upgrade-test\.mjs/.test(s.run ?? ""));
   ok(release.on.schedule?.length === 1 && /^\d{1,2} \d{1,2} \* \* \*$/.test(release.on.schedule[0].cron) && "workflow_dispatch" in release.on
     && release.jobs.upgrade["runs-on"] === "windows-latest" && upgradeStep
-    && release.jobs.upgrade.if === "${{ github.event_name != 'schedule' || needs.main.outputs.public == 'true' }}"
+    && release.jobs.upgrade.if === "${{ needs.main.outputs.commits != '[]' }}"
     && [release.jobs.release.needs].flat().includes("upgrade") && !Object.keys(release.on).some(e => e.startsWith("pull_request"))
     && /^\$\{\{ runner\.os == 'Linux' && (matrix\.part != '[\w ]+' && )?\(env\.RUN == 'all' \|\| contains\(env\.RUN, ' tests\/upgrade-test\.mjs '\)\) \}\}$/.test(String(testsUpgrade?.if)),
     "the upgrade test runs on Windows in the release workflow alone, once a day where minutes are free and before each release, never in a pull request's run (tasks/tests.md, \"A test that guards only what a release brings runs where the release is made\")",
@@ -613,6 +613,23 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   ok(declared && parts.join() === JSON.parse(declared[1]).join() && parts.length === 5 && /--suite "upgrade-\$PART" -- node tests\/upgrade-test\.mjs --part "\$PART"$/.test(upgradeStep?.run ?? "")
     && parts.every(x => shape.suites[`upgrade-${x}`]?.win32 > 0 && shape.suites[`upgrade-${x}`].win32 + 5 * 60 <= release.jobs.upgrade["timeout-minutes"] * 60) && release.jobs.upgrade["timeout-minutes"] <= 60,
     "the upgrade test's Windows job in the release workflow is five parts, a release's project kind each and the copy older than the first, each its own suite with a mark in .github/shape.json, five minutes or more inside its job's time, which is an hour at most (#1718)", JSON.stringify({ parts, limit: release.jobs.upgrade["timeout-minutes"] }));
+  // (#2367: on Linux the part older, whole, ran to its job's limit of 30 minutes, its three projects some 7, 8 and 10
+  // minutes each, so a pull request's run, a push's and a start by hand's take it as its three kinds, a job each)
+  const linux = l => (l ?? []).filter(x => x.os === "ubuntu-latest" && x.part !== "staged").map(x => x.part).join();
+  const kinds = JSON.parse(declared?.[1] ?? "[]").filter(x => x.startsWith("older-"));
+  ok(upgrades && kinds.length === 3 && [upgrades[0], upgrades[2]].every(l => linux(l) === [...kinds, "newer"].join()),
+    "on Linux the upgrade test's part older runs as its three kinds, a job each, beside the part newer, since whole it ran to its job's limit (#2367)", JSON.stringify(upgrades?.map(linux)));
+  // (#2392: on Windows the steps case took 17 of the 24 minutes of the part that ran it with the first third, so it is a
+  // file of its own; each file the staged step runs is one Windows part's alone, and the Linux part staged runs them all)
+  const stagedStep = tests.jobs.upgrade.steps.find(s => /tests\/staged-/.test(s.run ?? ""));
+  const runs = new Map([...String(stagedStep?.run).matchAll(/\*" (\w+) "\*\) .*node (tests\/staged-[\w-]+-test\.mjs)/g)].map(m => [m[1], m[2]]));
+  const words = new Map([...String(stagedStep?.env?.STAGED).matchAll(/matrix\.part == '([\w-]+)' && '([\w ]+)'/g)].map(m => [m[1], m[2].split(" ")]));
+  const windows = (upgrades?.[1] ?? []).map(x => x.part), stagedHolds = (file, re) => re.test(fs.readFileSync(path.join(wfDir, "..", "..", file), "utf8"));
+  ok(runs.get("steps") === "tests/staged-steps-test.mjs" && stagedHolds(runs.get("steps"), /^check\("steps",/m) && ![...runs].some(([w, f]) => w !== "steps" && stagedHolds(f, /^check\("steps",/m))
+    && windows.length === runs.size && windows.every(p => words.get(p)?.length === 1 && runs.has(words.get(p)[0])) && new Set(windows.map(p => words.get(p)?.[0])).size === runs.size
+    && words.get("staged")?.join() === [...runs.keys()].join(),
+    "the staged cases' steps case runs in a file and a Windows job of its own, each staged file in one Windows part alone and all in the Linux part staged, since with the first third it ran its job past 70% of its limit (#2392)",
+    JSON.stringify({ runs: [...runs], words: [...words], windows }));
 }
 
 // (#802: the copy's check removes the folders it fetched into, so no fetch there may leave git's own upkeep running

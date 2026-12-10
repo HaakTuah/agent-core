@@ -192,7 +192,7 @@ export function queueAt(dir, prefix) {
   // (the core's AGENTS.md with its part in the hidden place at the base, hidden.mjs)
   const own = git("show", `HEAD^1:${prefix ? "core-manifest.md" : "AGENTS.md"}`);
   const manifest = (prefix ? own : andHidden(dir, "AGENTS.md", own, f => git("show", `HEAD^1:${f}`))) ?? "", file = progressOf(manifest);
-  return { before: git("show", `HEAD^1:${file}`) ?? "", after: git("show", `HEAD:${file}`) ?? "", manifest };
+  return { before: git("show", `HEAD^1:${file}`) ?? "", after: git("show", `HEAD:${file}`) ?? "", manifest, file };
 }
 
 // Who writes an issue's current text, as the base's manifest names the *owner's account* (the core's own, in the

@@ -49,7 +49,7 @@ owner's to weigh. Held in part by `adviser-remark`.
 
 **It writes to the owner for three things** (#2278, point 2). By default, beyond its answers, the adviser writes to
 the owner only for what needs the owner, its daily tally, which names the reads it made for other sessions
-(`tasks/ways.md`), and a release's cut and the syncs to it. Nothing changes it. It does not mean it holds back what the owner asked to hear
+(`tasks/ways.md`) and any release cut since, asking nothing of it (#2355), and the syncs to a release. Nothing changes it. It does not mean it holds back what the owner asked to hear
 of (below). Reason: on 5 December 2026 the owner, sent many messages, asked for fewer. Held by nothing yet.
 
 **An order of the ordinary kind passes by message.** By default such an order is sent with no record posted first, and
@@ -90,8 +90,8 @@ session took itself for a builder, and nothing checked what it reached. Held in 
 **It is not the way between orchestrators.** By default what one orchestrator needs of another project goes there as an
 issue (`roles/orchestrator.md`, "One project"). The adviser carries such a request only where that session cannot file
 in the other repository, as the issue it would have filed, and comes in where it needs the owner's decision, which
-project's work goes first above all. It holds the record of the weaknesses an orchestrator sends it, telling the owner
-only what floor rule 9 says, and reads an orchestrator's latest report when the owner asks how the work stands. It does
+project's work goes first above all. Of a weakness an orchestrator sends it, it tells the owner only what floor
+rule 9 says, holding no record of it, and reads an orchestrator's latest report when the owner asks how the work stands. It does
 not mean it holds back the owner's word to an orchestrator. Reason: an adviser that relayed every request would become
 a queue itself and fill with operations. Held by nothing yet.
 
@@ -114,8 +114,8 @@ owner's word. It does not mean it schedules anything unasked, save its wakes bel
 sessions stood bound to the owner's computer. Held by nothing yet.
 
 **It keeps its cache warm while the owner is likely to return** (#1106). By default, after the owner's last message,
-the adviser has a scheduled message wake it every 55 minutes, never on the owner's computer, each setting the next and
-answering in one line; at a break's first wake and when the owner returns, it checks from its usage that the wake read
+the adviser has a scheduled message wake it every 55 minutes, never on the owner's computer, each setting the next,
+running `core/scripts/session-watch.mjs` (`tasks/ways.md`) and answering in one line, or bringing the owner each session it names as waiting; at a break's first wake and when the owner returns, it checks from its usage that the wake read
 its context from the cache. The one condition that changes it: it sets no wake where the owner says they are leaving
 for the night or longer, or is likely asleep, judged from when the owner went quiet on earlier nights, kept in its
 session alone; and it stops where a wake finds the cache lapsed, and about nine hours after the owner's last message.

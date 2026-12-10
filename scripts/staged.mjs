@@ -260,8 +260,8 @@ const keeps = (e, n) => Boolean(n) && n.verdict === e.verdict && n.why === e.why
 // `cut`: the verdicts of that record this one lost (lost()), which hold the release.
 export function forRelease(record, { boundBefore = false, cut = [], since = null, today } = {}) {
   if (record !== null && !wellFormed(record, today)) record = null;
-  if (cut.length) return { said: `The staged cases' record (${RECORD}) has lost verdicts the release before held.`, held: ownMend`the staged cases' record, ${RECORD}, no longer holds the verdicts ${cut.join(", ")}, which the release before held: the record only grows. Mend: put them back as they were, in a pull request of its own (a verdict found wrong is marked with --wrong, never taken out), then start the release again` };
-  if (record === null) return { said: `The staged cases' record (${RECORD}) could not be read.`, held: ownMend`the staged cases' record, ${RECORD}, is in that commit but cannot be read, or a run in it is in no form gate() reads. Mend: put it back as \`node scripts/staged.mjs --read <case> <folder> --record\` writes it, in a pull request of its own, then start the release again` };
+  if (cut.length) return { said: `The staged cases' record (${RECORD}) has lost verdicts the release before held.`, held: ownMend`the staged cases' record, ${RECORD}, no longer holds the verdicts ${cut.join(", ")}, which the release before held: the record only grows. Mend: put them back as they were, in a pull request of its own (a verdict found wrong is marked with --wrong, never taken out), then the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)` };
+  if (record === null) return { said: `The staged cases' record (${RECORD}) could not be read.`, held: ownMend`the staged cases' record, ${RECORD}, is in that commit but cannot be read, or a run in it is in no form gate() reads. Mend: put it back as \`node scripts/staged.mjs --read <case> <folder> --record\` writes it, in a pull request of its own, then the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)` };
   const g = gate(record);
   if (boundBefore) g.binding = true;
   let said = record.runs.length
@@ -269,7 +269,7 @@ export function forRelease(record, { boundBefore = false, cut = [], since = null
     : `The staged cases (${RECORD}): none has run yet; advisory.`;
   if (record.runs.length) said += toolsSaid(record, since);
   const held = g.binding && g.failing.length
-    ? ownMend`the staged case${g.failing.length > 1 ? "s" : ""} ${g.failing.map(f => `${f.name} (${f.at}: ${f.why})`).join(", ")} failed in its last run. Mend: find why, the rule, the case or the session, in a pull request of its own; then run it again (node scripts/staged.mjs --set ${g.failing[0].name} <a new folder>) and record it, or mark the verdict wrong with --wrong where the case misread what the session did; then start the release again`
+    ? ownMend`the staged case${g.failing.length > 1 ? "s" : ""} ${g.failing.map(f => `${f.name} (${f.at}: ${f.why})`).join(", ")} failed in its last run. Mend: find why, the rule, the case or the session, in a pull request of its own; then run it again (node scripts/staged.mjs --set ${g.failing[0].name} <a new folder>) and record it, or mark the verdict wrong with --wrong where the case misread what the session did; then the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)`
     : null;
   return { said, held };
 }
