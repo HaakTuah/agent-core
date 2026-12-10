@@ -1,4 +1,4 @@
-// Stryker run as a *mutation tool* (tasks/code-shape.md, "How strong the tests are"; #581): the core's own, as its
+// Stryker run as a *mutation tool* (tasks/test-strength.md, "How strong the tests are"; #581): the core's own, as its
 // AGENTS.md names it, and one any project whose code is JavaScript or TypeScript, and whose tests are files run by
 // `node <file>`, or by its own vitest (`vitest run <file>`, with --runner vitest; #1274), may name too, with Stryker
 // installed where it says. Stryker puts faults into the lines named (more

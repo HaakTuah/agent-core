@@ -1,4 +1,4 @@
-// The tests a pull request edits (tasks/code-shape.md, "A test taken out or weakened is said"; #307): in each test file
+// The tests a pull request edits (tasks/test-strength.md, "A test taken out or weakened is said"; #307): in each test file
 // it changes, each line that asserts (ASSERT) that it takes out or changes, and each line that skips a case or runs
 // one alone (SKIP) that it adds, read from git against the pull request's base (a merge commit's first parent, or
 // where the checkout is a branch head, where it left the base branch), each file on its own and as text, whatever its attributes say. A test file is one the *shape check*'s config names under "tests",
