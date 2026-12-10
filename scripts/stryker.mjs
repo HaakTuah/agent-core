@@ -16,7 +16,10 @@
 // - the budget: past it Stryker is stopped, with every test it was running, and the faults it had not run stand in
 //   the report as not run ("Pending"), since its reporter (stryker-plugin.mjs, beside this file) writes the report as
 //   the run goes;
-// - the report, in the open form strength.mjs reads, at the path given.
+// - the report, in the open form strength.mjs reads, at the path given;
+// - what is measured, as stryker-choice.mjs, beside this file, says: Stryker is told each file in a plain alphabet and
+//   no lines, the plug-in picks the files and lines named, each compared as written, and a run that ended without
+//   Stryker reading a file it was told is refused, and leaves no report (#2425).
 // Stryker itself is a tool that only runs, installed at one exact version from a lock file of the project's (the
 // core's: tests/mutation/), never with its install scripts (floor rules 7 and 15); --tool names that folder.
 //
@@ -24,8 +27,9 @@
 //       the faults on those lines, or with no file named every file of the config's "code" that is no test; the
 //       config is the one the shape check reads (shape.mjs, where()). A file of a language the core's list does not
 //       give Stryker (mutation-tools.json, beside this file) is left out, and the run says so, since a project in
-//       more than one is measured in its main language alone (#1247, point 5). The budget, where none is given, is
-//       MUTATE_BUDGET's, else none.
+//       more than one is measured in its main language alone (#1247, point 5). A file Stryker never reads (in
+//       node_modules, say) is refused, with its mend. The budget, where none is given, is MUTATE_BUDGET's,
+//       else none.
 // Reads the project; writes the report, and its working copy, which it takes away. git, Node's own modules and
 // Stryker.
 import { spawn, spawnSync } from "node:child_process";
@@ -38,6 +42,7 @@ import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
+import { linesOf, notTaken, told } from "./stryker-choice.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -139,12 +144,12 @@ export async function dispatch(map, active, run1 = once) {
 const leftOut = asIs => fs.readdirSync(asIs).filter(f => f.endsWith(".json")).map(f => [Buffer.from(f.slice(0, -5), "hex").toString(), parseBounded(readOwn(path.join(asIs, f), { root: asIs }))]).filter(([, r]) => r.result !== "passed").map(([t]) => t).sort();
 
 // The run's options for Stryker: its command runner starting this script with --tests, in place in the working copy,
-// with the core's reporter and nothing else.
-export function optionsOf({ mutate, mapAt, scratch, report, plan, sources, concurrency = Math.max(1, os.cpus().length) }) {
+// with the core's reporter and ignorer and nothing else; `mutate` the names as Stryker is told them (told).
+export function optionsOf({ mutate, mapAt, scratch, report, plan, sources, lines, took, concurrency = Math.max(1, os.cpus().length) }) {
   return {
     mutate, testRunner: "command", commandRunner: { command: `${word(process.execPath)} ${word(path.join(HERE, "stryker.mjs"))} --tests ${word(mapAt)}` },
     coverageAnalysis: "off", inPlace: true, timeoutMS: 24 * 3600 * 1000, timeoutFactor: 1, tempDirName: path.join(scratch, "stryker-tmp"), cleanTempDir: "always", concurrency,
-    plugins: [path.join(HERE, "stryker-plugin.mjs")], reporters: ["core-report"], coreRun: { report, plan, sources },
+    plugins: [path.join(HERE, "stryker-plugin.mjs")], reporters: ["core-report"], ignorers: ["core-lines"], coreRun: { report, plan, sources, lines, took },
     logLevel: "warn", fileLogLevel: "off", warnings: { unknownOptions: false }, allowConsoleColors: false,
   };
 }
@@ -197,12 +202,12 @@ function setUp(scratch, { wanted, named, texts, testTexts, report, prefix }) {
   fs.mkdirSync(asIs);
   fs.mkdirSync(path.join(scratch, "groups"));
   fs.writeFileSync(mapAt, JSON.stringify({ files: Object.fromEntries([...wanted.keys()].map(f => [f, testsOf(f, testTexts)])), plan, asIs, groups: path.join(scratch, "groups"), runner: prefix }));
-  const mutate = named.length ? named.flatMap(a => a.split(",")).filter(Boolean) : [...wanted.keys()];
   // (each file's text as it stands, for the report: Stryker writes its own into the files in place)
-  const sources = path.join(scratch, "sources.json");
+  const sources = path.join(scratch, "sources.json"), lines = path.join(scratch, "lines.json"), took = path.join(scratch, "took");
   fs.writeFileSync(sources, JSON.stringify(Object.fromEntries([...wanted.keys()].map(f => [f, texts[f]]))));
-  fs.writeFileSync(configAt, JSON.stringify(optionsOf({ mutate, mapAt, scratch, report, plan, sources })));
-  return { configAt, asIs };
+  fs.writeFileSync(lines, JSON.stringify(linesOf(named.length ? partsOf(named) : null, [...wanted.keys()])));
+  fs.writeFileSync(configAt, JSON.stringify(optionsOf({ mutate: [...new Set([...wanted.keys()].map(told))], mapAt, scratch, report, plan, sources, lines, took })));
+  return { configAt, asIs, took };
 }
 
 // The report of a run that measured nothing, in the open form strength.mjs reads.
@@ -246,11 +251,16 @@ async function main(argv) {
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
   try {
     copies.push(copyOf(path.join(scratch, "copy")));
-    const { configAt, asIs } = setUp(scratch, { wanted, named, texts, testTexts, report: out, prefix: program ? [program, "run"] : [] });
+    const { configAt, asIs, took } = setUp(scratch, { wanted, named, texts, testTexts, report: out, prefix: program ? [program, "run"] : [] });
     fs.rmSync(out, { force: true });
     const ran = await stryker(bin, configAt, copies[0], (until - Date.now()) / 1000);
     stopTests(path.join(scratch, "groups"));
     if (ran.ended && ran.code !== 0) refuse(`Stryker ended with ${ran.code}: ${ran.out.trim().split("\n").slice(-12).join("\n")}`, "run the tests that name the files as they stand, and Stryker by hand with the options above, and mend what it says");
+    const missed = ran.ended ? notTaken([...wanted.keys()], took) : [];
+    if (missed.length) {
+      fs.rmSync(out, { force: true });
+      refuse(`Stryker read no file named ${missed.map(f => JSON.stringify(f)).join(", ")}, so nothing in ${missed.length > 1 ? "them" : "it"} was measured`, `move each out of a folder Stryker never reads (node_modules, .git, .next, .nuxt, .svelte-kit), or name it in letters, digits and . _ - alone (a \\ in a name is never read); where it is so named already, run with the temporary folder (TMPDIR, or TEMP on Windows) at a path of those alone, which Stryker reads as it is written`);
+    }
     said(out, { asIs, ended: ran.ended, files: wanted.size });
   } finally { takeAway(copies, scratch); }
   return 0;
