@@ -78,6 +78,8 @@ ok(same(junit.map(r => r.cases), [{ passed: 2, failed: 0, notRun: 1 }, { passed:
 // A case holding many unclosed CDATA openings is read in one pass, not once for each (#2019, point 7: 40,000 took 1.9 s).
 const began = Date.now(), unclosed = fromJunit({ "5.xml": `<testcase file="tests/x-test.mjs" time="1"><system-out>${"<![CDATA[".repeat(40000)}</system-out><skipped/></testcase>` });
 ok(Date.now() - began < 500 && unclosed.length === 1 && unclosed[0].cases.notRun === 1, "a case with 40,000 unclosed CDATA openings is read in linear time, its elements as they stand", `${Date.now() - began} ms ${JSON.stringify(unclosed)}`);
+const beganOut = Date.now(), unclosedOut = fromJunit({ "6.xml": `<testcase file="tests/x-test.mjs" time="1">${"<system-out x".repeat(40000)}<skipped/></testcase>` });
+ok(Date.now() - beganOut < 500 && unclosedOut.length === 1, "a case with 40,000 unclosed <system-out openings is read in linear time, taken out to the next \"/>\" as before (#2019, siblings)", `${Date.now() - beganOut} ms ${JSON.stringify(unclosedOut)}`);
 const printed = fromJunit({ "4.xml": '<testcase file="tests/xml-test.mjs" time="0.5"><system-out><![CDATA[example: <skipped/> <failure/>]]></system-out></testcase><testcase file="tests/xml-test.mjs" time="0.5"><system-err>&lt;skipped/&gt;</system-err><skipped/></testcase>' });
 ok(same(printed.map(r => [r.cases, r.seconds]), [[{ passed: 1, failed: 0, notRun: 1 }, 1]]), "a case is read by its own elements: what it printed, <skipped/> or <failure/> in its output, counts for nothing", JSON.stringify(printed));
 

@@ -95,7 +95,7 @@ try {
   fs.writeFileSync(path.join(made, "tests/zz-scratch-child-test.mjs"), "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['-e', 'setTimeout(() => {}, 6000)'], { stdio: 'inherit', detached: true }).unref();\nconsole.log('ok   the child is left running');\nconsole.log('not run: the last line before the exit');\nprocess.exit(0);\n");
   const began = Date.now(), left = runner(defaultPart, { RUN: " tests/zz-scratch-child-test.mjs " }), took = Date.now() - began;
   ok(left.status === 0 && took < 4000 && /the child is left running/u.test(left.stdout) && /but not whole: 1 line "not run:"/u.test(left.stdout),
-    "a test that leaves a child holding its streams does not hold the runner, and its last lines, a \"not run:\" one among them, are still read (#2019, point 2)", `${took} ms\n${left.stdout}${left.stderr}`);
+    "a test that leaves a child holding its streams does not hold the runner, and its last lines, a \"not run:\" one among them, are still read where they come in the drain's time (#2019, point 2)", `${took} ms\n${left.stdout}${left.stderr}`);
   // (a spawn that fails emits "error" and "close" but never "exit": the runner fails it, never exits 0 having run nothing; #2019, point 2)
   fs.writeFileSync(path.join(made, "unspawnable.mjs"), "import cp from 'node:child_process';\nimport { syncBuiltinESMExports } from 'node:module';\nconst real = cp.spawn;\ncp.spawn = (cmd, ...rest) => real('/nonexistent-binary-for-the-test', ...rest);\nsyncBuiltinESMExports();\n");
   const unspawned = spawnSync(process.execPath, ["--import", "./unspawnable.mjs", "scripts/tests-run.mjs", defaultPart], { cwd: made, encoding: "utf8", env: { ...process.env, RUN: " tests/zz-scratch-added-test.mjs " } });

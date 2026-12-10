@@ -94,7 +94,26 @@ export function fromJobs(jobs, steps) {
 
 // A case's body with what it printed taken out (its <system-out> and <system-err>, and any CDATA), so that a case
 // whose output holds "<skipped/>" or "<failure>" is read by its own elements alone.
-const statusOf = body => withoutCdata(String(body ?? "")).replace(/<(system-out|system-err)\b[\s\S]*?(?:<\/\1>|\/>)/gu, "");
+const statusOf = body => withoutOutput(withoutCdata(String(body ?? "")));
+// (each <system-out> or <system-err> taken out to its closing tag or its "/>", whichever comes first, in one pass: a
+// closing that is nowhere after an opening is not looked for again, so unclosed openings hold nothing up; #2019, point 3)
+function withoutOutput(text) {
+  let out = "", at = 0;
+  const gone = {};
+  for (const m of text.matchAll(/<(system-out|system-err)\b/gu)) {
+    if (m.index < at) continue;
+    const ends = [`</${m[1]}>`, "/>"].map(end => {
+      if (gone[end] !== undefined) return -1;
+      const i = text.indexOf(end, m.index + m[0].length);
+      if (i < 0) gone[end] = true;
+      return i < 0 ? -1 : i + end.length;
+    }).filter(i => i >= 0);
+    if (!ends.length) continue;
+    out += text.slice(at, m.index);
+    at = Math.min(...ends);
+  }
+  return out + text.slice(at);
+}
 // (a text with each CDATA section taken out in one pass, each opening looked past to the next "]]>" once, so that none
 // unclosed holds it up; one never closed stays as it stands; #2019, point 7)
 function withoutCdata(text) {
