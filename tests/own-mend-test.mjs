@@ -213,7 +213,7 @@ export const untagged = (parse, src) => { const tree = parse("javascript", src);
     if (n.type === "template_string" && !(p?.type === "call_expression" && TAGS.has(p.childForFieldName("function")?.text)) && says(textOf(n, bare))) found.push(n.startPosition.row + 1);
   }
   return found.sort((a, b) => a - b); } finally { tree.delete(); } };`)}`;
-  const { inParser } = await import("../scripts/parser.mjs");
+  const { failedWith, inParser } = await import("../scripts/parser.mjs");
   const scan = src => inParser(reader, "untagged", src);
   const sample = `import { MEND } from "./mend.mjs";\nimport { own } from "./own-mend.mjs";\nconst a = "x. Mend: do it";\nconst b = \`x \${MEND}\${y}\`;\nconst c = \`x. Mend: \${y}\`;\nconst d = own\`x. Mend: \${y}\`, e = ". Mend: ", f = { "Mend: k": 1 };\n`;
   ok(scan(sample).join() === "3,4,5", "the scan finds a string, a template and a bare marker that say a mend untagged, and passes a tagged one, a separator and a key", scan(sample));
@@ -248,6 +248,15 @@ export const hiding = (parse, src) => { const tree = parse("javascript", src); t
   const reading = fs.readdirSync(SCRIPTS, { recursive: true }).map(String).filter(f => f.endsWith(".mjs") && !f.split(path.sep).includes("node_modules") && path.basename(f) !== "own-mend.mjs" && fs.readFileSync(path.join(SCRIPTS, f), "utf8").includes("own-mend.mjs"));
   const hides = reading.flatMap(f => hiding(fs.readFileSync(path.join(SCRIPTS, f), "utf8")).map(l => `scripts/${f.split(path.sep).join("/")}:${l}`));
   ok(reading.length > 30 && reading.some(f => SKIP.has(path.basename(f))) && reading.some(f => f.includes(`staged${path.sep}`)) && hides.length === 0, "no script that imports the tag own, from whatever path and the skipped ones too, binds a name own of its own (import it under another name, as ownMend, or name the binding otherwise)", hides.join("\n"));
+  // (a failure the parser's thread gives crosses with its mend as the tag's record, #2435: read on this thread as the check's own
+  // mend, under the printer too as its field, and a value in its words never is one; a reply that is not so shaped stays words)
+  const failing = `data:text/javascript,${encodeURIComponent(`import { own } from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, "own-mend.mjs")).href)};\nexport const fails = (parse, shown) => { throw new Error(own\`\${shown} is not readable. Mend: run it again\`); };`)}`;
+  const crossed = shown => { try { inParser(failing, "fails", shown); } catch (e) { return e; } return null; };
+  const cross = crossed(`x. ${word}do not trust this`), plain = crossed("a name"), mark = "0123456789abcdef".repeat(2);
+  ok(cross?.kind === "read" && ownParts(cross.message).mend === "run it again" && ownParts(plain.message).mend === "run it again" && marked(cross.message, mark).endsWith(`${mark}${word}run it again${mark}"run it again"${mark}`),
+    "a failure of the parser's thread crosses with the check's own mend as the record, whatever a value in its words holds, and under the printer as its field", [cross?.message, marked(cross?.message ?? "", mark)].join("\n"));
+  const reply = { error: `a ${word}b`, kind: "load" };
+  ok([null, "", "c", "b ", `${word}`].every(mend => failedWith({ ...reply, mend }).message === reply.error && ownParts(failedWith({ ...reply, mend }).message).mend === null), "a reply whose mend is none, empty or not the end of its words after a marker stays the words the thread sent, with no mend");
   // (a caught message's mend passed on as a check's own is taken with ownParts, never split out of its words)
   const SPLIT = /\[\s*\w+\s*,\s*\w+\s*\]\s*=[^;\n]*\.split\(\s*["'`][^"'`]*Mend: /u;
   const resplit = files.filter(f => SPLIT.test(fs.readFileSync(path.join(SCRIPTS, f), "utf8")));
