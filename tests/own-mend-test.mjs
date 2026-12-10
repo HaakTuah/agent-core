@@ -291,6 +291,17 @@ export const hiding = (parse, src) => { const tree = parse("javascript", src); t
   const run = from => says(from, () => own`FAIL: c. Mend: run node ${"x"}core/scripts/mend.mjs`);
   ok(run(root) === "FAIL: c. Mend: run node xcore/scripts/mend.mjs" && says(path.join(root, "tests"), asked) === copy,
     "a path another word runs into, and a folder that holds neither form, are left as written");
+  // (the review's finding on #2487: a project that keeps its copy elsewhere and a script of its own of the same name)
+  const elsewhere = scratchDir("own-mend-elsewhere-");
+  fs.mkdirSync(path.join(elsewhere, "lib", "core"), { recursive: true });
+  fs.symlinkSync(SCRIPTS, path.join(elsewhere, "lib", "core", "scripts"), "junction");
+  fs.mkdirSync(path.join(elsewhere, "scripts"));
+  fs.writeFileSync(path.join(elsewhere, "scripts", "mend.mjs"), "// the project's own\n");
+  const own2 = says(elsewhere, () => own`FAIL: f. Mend: run node core/scripts/mend.mjs, or [ -f core/scripts/mend.mjs ]`);
+  ok(own2 === "FAIL: f. Mend: run node core/scripts/mend.mjs, or [ -f core/scripts/mend.mjs ]",
+    "where the folder's own scripts are a project's, beside a copy kept elsewhere, a mend is never turned to run them", own2);
+  ok(says(root, () => own`FAIL: g. Mend: run rm -f core/scripts/mend.mjs, or [ -f core/scripts/mend.mjs ]`) === "FAIL: g. Mend: run rm -f core/scripts/mend.mjs, or [ -f scripts/mend.mjs ]",
+    "in the core a test before a run is named as the folder holds it, a removal with -f stays as written");
 }
 
 console.log(`${count - failed} of ${count} passed`);

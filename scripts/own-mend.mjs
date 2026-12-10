@@ -24,6 +24,7 @@
 import { randomInt } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // The mark the printer (printer.mjs) gives the program it runs, new each run: in a step's log only a line that opens
 // with it stands as one of the core's own workflow commands, and only a mend between two of it as a check's own. It is
@@ -99,13 +100,16 @@ export function own(strings, ...values) {
 // read are left as written. Only a script the mend has run, by its whole path (`node`, `bash` or `sh` before it, or the
 // test for it before the run, `[ -f ` or `Test-Path `), never a file of a project the mend says to edit that lies at
 // that path in it; `before` is the text the words follow, of which its end is read)
-const COPIED = /(?<=[\s(`'"](?:node|bash|sh|-f|Test-Path)\s+["'`]?)core\/scripts\/([\w.-]+\.(?:mjs|cjs|js|sh))(?![\w-])/gu;
+const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
+const COPIED = /(?<=[\s(`'"](?:node|bash|sh|\[\s+-f|Test-Path)\s+["'`]?)core\/scripts\/([\w.-]+\.(?:mjs|cjs|js|sh))(?![\w-])/gu;
 function copied(words, before = "") {
   let folder;
   try { folder = process.cwd(); } catch { return words; }
   const there = (...names) => fs.existsSync(path.join(folder, ...names));
+  // (the folder's `scripts` is the core running here, not a project's own folder of that name beside a copy kept elsewhere)
+  const mine = file => { try { return fs.realpathSync(path.join(folder, "scripts", file)) === fs.realpathSync(path.join(SCRIPTS, file)); } catch { return false; } };
   const context = ` ${before.slice(-16)}`;
-  return (context + words).replace(COPIED, (whole, file, at) => (at >= context.length && there("scripts", file) && !there("core", "scripts", file) ? `scripts/${file}` : whole)).slice(context.length);
+  return (context + words).replace(COPIED, (whole, file, at) => (at >= context.length && there("scripts", file) && !there("core", "scripts", file) && mine(file) ? `scripts/${file}` : whole)).slice(context.length);
 }
 // (an opener a line starts with, the mark before it or none; and the opener alone)
 const OPENED = new RegExp(`^(?:${MARK_FORM})?${OPENER_FORM}`, "u"), OPENER = new RegExp(`^${OPENER_FORM}`, "u");
