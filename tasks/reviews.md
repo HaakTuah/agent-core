@@ -50,20 +50,21 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
    - **A review that read nothing is not one that found nothing** (#2386). By default a reviewer shows in its answer
      that it read the change, naming the commit it read by its whole SHA and each file of the change it read in a code
      span, and its review counts once that answer declares what it found (point 3, "What a posted review declares").
-     The one condition that changes it: an answer that is empty or names no file of the change counts for nothing,
-     whatever it declares. The trigger is such an answer: the session that asked the review takes it for no review,
-     never for "No blocking finding.", posts nothing from it, and asks the same reviewer once more from a plain clone
-     of the repository, one that is no git worktree and stands outside the system's temporary folder; a second such
-     answer is an answer that is not a review (point 2). It does not mean that a review names a file it did not read,
-     that one naming files and no finding is asked again, nor that Codex's reviews on the host, which take no brief
-     and are read by their badges, are asked anything. Reason: on 9 November 2026 a review asked of Codex through its
-     plug-in from a git worktree came back with no findings, its sandbox unable to read the repository's git data, and
-     nothing told it from a review that read the change and found nothing. Held, in part: the commit, by the
+     The one condition that changes it: an answer that is empty, names no file of the change or names no commit by
+     its whole SHA counts for nothing, whatever it declares. The trigger is such an answer: the session that asked the
+     review takes it for no review, never for "No blocking finding.", posts nothing from it, and asks the same reviewer
+     once more, where the answer was empty or named no file from a plain clone of the repository, one that is no git
+     worktree and stands outside the system's temporary folder; a second such answer is an answer that is not a review
+     (point 2). It does not mean that a review names a file it did not read, that one naming its commit, its files and
+     no finding is asked again, nor that Codex's reviews on the host, which take no brief and are read by their
+     badges, are asked anything. Reason: on 9 November 2026 a review asked of Codex through its plug-in from a git
+     worktree came back with no findings, its sandbox unable to read the repository's git data, and nothing told it
+     from a review that read the change and found nothing. Held, in part: the commit of a posted review, by the
      `code-review` and `security-review` statuses (`core/scripts/code-review-wait.mjs`,
-     `core/scripts/security-review.mjs`), which count a posted review only for a commit its first line names by all
-     forty characters; the files and the asking again, by nothing yet: `core/scripts/review-record.mjs` counts a
-     review that names no file its pull request changed, posted once this rule stood in the clone, as "not read",
-     never as none, and fails nothing, and whether a status waits on one is #2456.
+     `core/scripts/security-review.mjs`), which count one only for a commit it names by all forty characters; that
+     the answer itself named it, the files and the asking again, by nothing yet: `core/scripts/review-record.mjs`
+     counts a review that names no file its pull request changed, posted once this rule stood in the clone, as "not
+     read", never as none, and fails nothing, and whether a status waits on one is #2456.
 2. **No sign in about 5 minutes, no finished review in about 20, or an answer that is not a review:** the next reviewer,
    last the fallback reviewer, takes the PR at once.
    - **A review already running is waited for,** never merged past: the `code-review` status holds a

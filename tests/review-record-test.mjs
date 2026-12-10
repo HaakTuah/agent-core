@@ -6,6 +6,7 @@
 // calls to git and gh are the program's own and are not made here.
 //
 //   node tests/review-record-test.mjs
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { blockingOf as trialBlocking, builderOf, changedOf, effortOf, groupOf, kindOf, print as trialPrint, verdict } from "../scripts/builder-trial.mjs";
 import { FIVE as trialFive, SHOWN_LEAD, blockingOf, broughtBy, bugs, codexFind, findingsOf, foundTwice, givenOf, jobsIn, jobsNamed, otherOf, perPull, postedKind, print, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, shownSince, stanceOf, standing, tally } from "../scripts/review-record.mjs";
@@ -106,6 +107,10 @@ ok(showsRead(`${NONE}\nRead: \`scripts/a.mjs\`.`, FILES) && showsRead("Code revi
   && !showsRead(NONE, FILES) && !showsRead("", FILES) && !showsRead(`${NONE}\nRead: scripts/a.mjs.`, FILES) && !showsRead(`${NONE}\nRead: \`scripts/other.mjs\`, \`scripts/\`, \`a.mjs\`, \`git diff\`.`, FILES)
   && !showsRead(`${NONE}\n> Read: \`scripts/a.mjs\`.`, FILES) && !showsRead(`${NONE}\n\`\`\`\n\`scripts/a.mjs\`\n\`\`\``, FILES) && !showsRead(`${NONE}\n<!-- \`scripts/a.mjs\` -->`, FILES) && !showsRead(`${NONE}\nRead: \`scripts/a.mjs\`.`, []),
   "a review shows it read the change by a file the pull request changes, in a code span, a line or a range after it aside, a path that holds a space too; a path outside a span, of no changed file, of a folder, in a quote, a fence or a hidden comment, an empty review, and a pull request with no file show none");
+// (what anyone can shape, floor rule 5: a body of the wrong type, and a spaced span past the bound it is read to)
+const LONG = n => `${"d ".repeat(n)}c.md`;
+ok(!showsRead(null, FILES) && !showsRead(7, FILES) && !showsRead({}, FILES) && showsRead(`${NONE}\nRead: \`${LONG(148)}\`.`, [LONG(148)]) && !showsRead(`${NONE}\nRead: \`${LONG(149)}\`.`, [LONG(149)]),
+  "a body that is no text names none, and a path with a space is read in a span of up to 300 characters, never in a longer one");
 r = perPull([on(NONE)], [], OWNER, FILES, SINCE);
 ok(same(r.postedSecurity, { got: true, blocked: "unread", points: 0, other: 0, otherUnread: true }), "a review posted at the moment the rule reached the clone that names no file of the change is not read for either count, never none", JSON.stringify(r.postedSecurity));
 r = perPull([on("Code review: a\nBlocking findings: 2.\nOther findings: 3.")], [], OWNER, FILES, SINCE);
@@ -128,6 +133,8 @@ ok(shownSince(TIP, reader("2026-12-01T10:00:00Z\n2026-11-20T09:30:00+01:00\n")) 
   "the moment the rule reached the clone is the date of the oldest commit named, the last line of the log");
 ok(same(asked[0], [["log", "--first-parent", "-m", "--format=%cI", `-S${SHOWN_LEAD}`, TIP, "--", ":(glob)**/tasks/reviews.md"], { encoding: "utf8" }]) && SHOWN_LEAD === "A review that read nothing is not one that found nothing",
   "the log asked is of the commits of the tip's first-parent line, merges too, that brought the rule's lead to a tasks/reviews.md wherever it stands", JSON.stringify(asked[0]));
+ok(readFileSync(new URL("../tasks/reviews.md", import.meta.url), "utf8").replace(/\s+/gu, " ").includes(`**${SHOWN_LEAD}**`),
+  "and that lead is the rule's own, as tasks/reviews.md words it: a reworded lead fails here, never silently in a project that syncs later");
 asked.length = 0;
 ok(shownSince(TIP, reader("")) === null && shownSince(TIP, reader("\n \n")) === null && shownSince(TIP, reader("not a date\n")) === null && shownSince(TIP, reader(new Error("fatal: bad object"))) === null
   && shownSince(undefined, reader(SINCE)) === null && shownSince("main", reader(SINCE)) === null && shownSince("--output=x", reader(SINCE)) === null && asked.length === 4,
