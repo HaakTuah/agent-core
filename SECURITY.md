@@ -113,7 +113,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
      `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
-     and authors, and the bug issues' titles and authors: read by the daily reading of the alerts (`scripts/alerts.mjs`),
+     and authors, and the titles and authors of every issue, whatever its label, never a pull request's: read by the daily reading of the alerts (`scripts/alerts.mjs`),
      which counts a pull request only of Dependabot's own login and reads its description only ahead of the first
      `<details>`; limits: 256 MB of an answer, every page of the alerts within it, 500 pages of 100 for the pull
      requests and the issues, 300 characters of a title and a branch and 65,536 of a description; hostile tests:

@@ -23,7 +23,7 @@ Reason: a queue, a stop switch and a set of rules belong to one repository. Held
 
 **It reports where it works** (#492). By default it sends the adviser no report, keeping them where it works; it
 messages the adviser only for a yes of the owner's (floor rule 14), its milestone, its stop, a weakness sent
-to it (floor rule 9), or a host a builder's network refused, with any read it asks, whose facts it passes back (`tasks/ways.md`; #2278), one
+to it (floor rule 9), or a host its own network refused, or that of a session it started, with any read asked, whose answers it passes back (`tasks/ways.md`; #2278), one
 not urgent sent to wait for a turn's end. It does not mean it may not message the
 adviser: that it can is a feature. Reason: each message wakes the adviser for a turn and fills its context. Held by
 nothing yet.

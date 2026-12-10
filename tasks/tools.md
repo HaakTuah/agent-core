@@ -187,7 +187,8 @@ preference: `tasks/roles.md`), or that a `not yet` goes ahead of a project's own
 the core grew up with one tool, and a project whose owner has another got less of it for no reason a rule gives. Held by
 `scripts/tools-offer.mjs`, which fails an empty cell, a `cannot` with no page and day, a `not yet` with no issue, a map
 with no day, a `carried` cell of the point a session condenses at whose files hold no line *Condenses at:* with its day
-(#2155), a tool of the list with no column and a file of a tool's own that no row names; that the issue is still
+(#2155), one of the helper that reads a page for another session whose file holds no such line with its day (#2306),
+a tool of the list with no column and a file of a tool's own that no row names; that the issue is still
 open, only where it is run with `--open` and gh answers.
 
 | What the core offers | Claude Code (`tools/claude.md`) | Codex (`tools/codex.md`) | Kiro (`tools/kiro.md`) | Antigravity (`tools/antigravity.md`) | GitHub Copilot (`tools/copilot.md`) |
@@ -208,6 +209,7 @@ open, only where it is run with `--open` and gh answers.
 | How a review is asked | carried: `tasks/reviews.md`, the revision's and the fallback reviewer | carried: `tools/codex.md`, its app on GitHub | carried: `tools/kiro.md`, a fresh session given the review's brief | carried: `tools/antigravity.md`, a fresh session of it with that brief | carried: `tools/copilot.md`, its code review |
 | The orchestrator | carried: `roles/orchestrator.md` | not yet | not yet | not yet | not yet |
 | Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | not yet: #907 | not yet: #907 | not yet: #907 | not yet: #907 |
+| The helper its adviser starts to read a page for a session whose network refused it (`tasks/ways.md`; #2306) | carried: `tools/claude-sessions.md`, its *Reads a page for another session:* | not yet | not yet | not yet | not yet |
 | What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing | not yet | not yet | not yet |
 | The staged run | carried: `scripts/staged.mjs`, every case passed | not yet | not yet: #400 | not yet | not yet |
 | Its issue for what is not yet carried | none | #679 | #680 | #681 | #682 |

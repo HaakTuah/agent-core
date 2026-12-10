@@ -1,0 +1,34 @@
+# The review guidelines, measured again (10 December 2026)
+
+The measure of #692's point 11, taken again for the three blocks #2307 adds or changes in
+`roles/shared/review-guidelines.md` (in "A trim is valid": the one condition that changes it, and the line on who names
+what; in the worked examples, the trim's), put to the same question as
+`reports/2026-11-30-the-review-guidelines-measured.md` puts each block, read as that record says: does a check hold it
+whole, with its mend, before the review begins? And is it of what a reviewer keeps whatever holds it? The other blocks
+are unchanged, and the rows of the earlier records stand for them; that record's blocks `37baa2caf5` ("Whoever proposes
+a trim names that other statement") and `b3d911395b` (the trim's example) are gone, each changed into one below. This
+record moves nothing.
+
+**Read:** `roles/shared/review-guidelines.md` as #2307's pull request leaves it. **The blocks:** each as
+`node scripts/applies.mjs --blocks roles/shared/review-guidelines.md` gives it. **Both counts** (#593, point 10): the
+file holds 66 blocks; 63 are measured in the earlier records and the three below.
+
+## The answer
+
+- **No block is a candidate.** Whether a story or an issue number cut from a rule stands in the archive item behind
+  it, whether the reason left is a reason, and whether a number cut is one its reader acts by, is a trim's validity,
+  which the record of 30 November gives as what no check can read. `scripts/holders.mjs` holds a part of it alone:
+  that the item a rule's entry names stands in the archive.
+- **The example goes with its line,** as each example does in that record.
+
+## The list, for the owner's yes
+
+Empty: no block is a candidate, so nothing is asked of the owner.
+
+## Each block
+
+| Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `c81d29b89b` | 315 | - The one condition that changes it: an incident's story… | `holders.mjs`, in part: that the item a rule's entry names stands in the archive; whether it holds what was cut, whether a reason stays, and whether a reader acts by a number cut, none | no check can read | stays |
+| `5016bdd6a3` | 114 | - Whoever proposes a trim names that other statement and… | none | no check can read | stays |
+| `397c7f9d1d` | 146 | - trim: one cutting a rule's reason, or an issue its rea… | (an example: goes with the line it shows) | — | stays, with its line |

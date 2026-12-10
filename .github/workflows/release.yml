@@ -84,17 +84,31 @@ jobs:
           at="$GITHUB_SHA" cut=true tested=()
           named=$(gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/reports/release-trial.json?ref=$GITHUB_SHA" | jq -r '.commit // empty' || true)
           if [ "$EVENT" = schedule ]; then
-            cut=false
+            cut=false held=false
             if [ "$PUBLIC" = true ]; then tested+=("$GITHUB_SHA"); fi
-            # (the newest release by its number; a cut is held where none stands on the commit named or after it, a
-            # release on main's newest commit standing for it where the workflows differ, #2413; a compare that fails
-            # cuts nothing)
-            if [[ "$named" =~ ^[0-9a-f]{40}$ ]] && refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/release-" --jq '.[].ref'); then
-              newest=$(printf '%s\n' "$refs" | sed -n 's#^refs/tags/release-\([0-9][0-9]*\)$#\1#p' | sort -n | tail -n 1)
-              if { [ -z "$newest" ] || { status=$(gh api "repos/$GITHUB_REPOSITORY/compare/release-$newest...$named" --jq .status) && [[ "$status" =~ ^(ahead|diverged)$ ]]; }; }; then
-                at="$named" cut=true tested+=("$named")
-                echo "the trial's record names a commit no release stands on or after yet: its cut is tried again"
+            # (the newest release by its number, of the names releasesIn takes alone, release-N with no leading zero;
+            # a cut is held where none stands on the commit named or after it, a release on main's newest commit
+            # standing for it where the workflows differ, #2413; where the record, the tags or the comparison cannot
+            # be read it cuts nothing and says which in a warning, so a held cut is never left untried in silence, #2416)
+            if [[ "$named" =~ ^[0-9a-f]{40}$ ]]; then
+              if refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/release-" --jq '.[].ref'); then
+                newest=$(printf '%s\n' "$refs" | sed -n 's#^refs/tags/release-\([1-9][0-9]\{0,8\}\)$#\1#p' | sort -n | tail -n 1)
+                if [ -z "$newest" ]; then
+                  held=true
+                elif status=$(gh api "repos/$GITHUB_REPOSITORY/compare/release-$newest...$named" --jq .status); then
+                  if [[ "$status" =~ ^(ahead|diverged)$ ]]; then held=true; fi
+                else
+                  echo "::warning::the comparison of release-$newest with the commit the trial's record names could not be read: no cut is tried again today"
+                fi
+              else
+                echo "::warning::the release tags could not be read: no cut is tried again today"
               fi
+            else
+              echo "::warning::the trial's record names no commit that was tried, or could not be read: no cut is tried again today"
+            fi
+            if [ "$held" = true ]; then
+              at="$named" cut=true tested+=("$named")
+              echo "the trial's record names a commit no release stands on or after yet: its cut is tried again"
             fi
           else
             at="$named"
