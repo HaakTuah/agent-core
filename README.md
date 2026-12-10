@@ -41,7 +41,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   tool is asked (`claude.md`, `codex.md`, `copilot.md`, `kiro.md`, `antigravity.md`, and `other-builders.md` for every
   tool but Claude); `tasks/` what a task calls for (`roles.md`, `helpers.md`, `reviews.md`, `tools.md`, `ways.md`,
   `github-calls.md`, `hosts.md`, `repositories.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
-  `test-runs.md`, `test-writing.md`, `test-strength.md`, `cleaning.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
+  `test-runs.md`, `test-writing.md`, `test-strength.md`, `cleaning.md`; for a reading of a project against the core, `core-reading.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
   `done-when.md`; for what is released, saved, done with an error or made faster, `keeps-working.md`; for what a
   product does with its users' data, `users-data.md`; for a project people use through a screen, `screens.md`; and,
   for games only, `game-design.md`, with a part beside it for each kind of game). A manifest takes or leaves out a
