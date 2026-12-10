@@ -75,7 +75,7 @@ export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
 
 // The median wait of the last `count` merged pull requests of `repo`, read through `gh`, and their median billed
 // minutes: { median, read, mark, billed, billedRead }, mark the config's, undefined where it gives none, or null where it could not be read.
-export function measure({ repo, count = COUNT, mark, why, gh = ghApi }) {
+export function measure({ repo, count = COUNT, mark, why = undefined, gh = ghApi }) {
   if (!aRepository(repo)) throw new Refused(own`${JSON.stringify(String(repo)).slice(0, 80)} names no repository. Mend: name it as <owner>/<name>`);
   // (a head that is no commit's whole name, as GitHub gives one, is not read: it would name another route than the commit's)
   const runs = lastMerged(repo, count, gh).filter(p => aCommit(p.head?.sha))
