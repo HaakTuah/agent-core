@@ -5,7 +5,8 @@
     "check: scripts/stalled.mjs, in part"
   ],
   "behind": [
-    "#2043.2"
+    "#2043.2",
+    "#2497"
   ],
   "number": "findings; outcome: fast"
 }
