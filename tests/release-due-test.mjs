@@ -100,6 +100,10 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   ok(fault({ tried: runs("failure") })?.join() === "tests: failure", "a check the push of the commit tried started that failed, main's newest passed, is a fault of its own");
   ok(fault({ release: [run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure"), leg("success", "main")] } })?.join() === "upgrade (windows-latest, older-pre, the release): failure",
     "so is its upgrade test on Windows failed in the release workflow's newest run since the record changed; main's own leg is not its");
+  ok(fault({ release: [run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure"), leg("failure", "main")] } }) === null
+    && fault({ release: [run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure")] } }) === null
+    && fault({ release: [run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure"), leg(null, "main")] } }) === null,
+    "where the same part failed on main's newest too, or its leg there is missing or still going, the fault is not read as the commit tried's own");
   ok(fault({ release: [run(1, "2026-11-12T04:41:00Z")], jobs: { 1: [leg("failure")] } }) === null, "a run from before the record changed tried another commit, and is not read");
   ok(fault({ release: [run(2, "2026-11-14T04:41:00Z"), run(3, "2026-11-15T04:41:00Z")], jobs: { 2: [leg("failure")], 3: [leg("success")] } }) === null
     && fault({ release: [run(3, "2026-11-15T04:41:00Z"), run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("success")], 3: [leg(null)] } }) === null,

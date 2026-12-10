@@ -114,7 +114,7 @@ function withoutCuts(repo, list, gh) {
 // "releases", the row *users get*), branch, said }, `said` how each was read.
 // In the core alone, `trial` is whether a release's trial runs, read at main's newest commit (release-due.mjs,
 // trialRuns; #2445), null elsewhere: { runs, said }.
-export function facts({ repo, manifest = null, gh = ghApi, trial = head => trialRuns({ head: head ?? "HEAD" }) }) {
+export function facts({ repo, manifest = null, gh = ghApi, trial = head => head ? trialRuns({ head }) : { runs: null, said: "main's newest commit was not read" } }) {
   const r = json(gh(`repos/${repo}`)), branch = r?.default_branch;
   if (typeof branch !== "string" || branch.length < 1 || branch.length > 255 || oneLine(branch) !== branch) refuse(`the default branch of ${repo} was not read as a name`, "run it where gh answers for the repository, or say in the report that it was not read");
   const up = upToDateOf(repo, branch, gh), q = queueOf(r, up.queued, gh);
@@ -134,7 +134,7 @@ export function facts({ repo, manifest = null, gh = ghApi, trial = head => trial
 
 // In the core, while a release's trial runs or that cannot be read, the pull requests that wait (core-changes/releases.md,
 // "Workflows hold still while a release's trial runs"; #2445); "" where none does, or in a project.
-const stillWorkflows = trial => !trial || trial.runs === false ? "" : ` ${trial.runs ? `A release's trial runs, its release not cut yet (${oneLine(trial.said).slice(0, 300)})` : `Whether a release's trial runs could not be read (${oneLine(trial.said).slice(0, 300)}), so it is taken as running`}: until its release is cut, no pull request that changes a file of .github/workflows merges, save a fix of a workflow the trial itself needs, its description naming the trial's find it fixes. Turn auto-merge off on every other such open pull request (the core's tasks/github-calls.md); each waits in the line, saying so in its line "Waits on:" (core-changes/releases.md, "Workflows hold still while a release's trial runs").`;
+const stillWorkflows = trial => !trial || trial.runs === false ? "" : ` ${trial.runs ? `A release's trial runs, its release not cut yet (${oneLine(trial.said).slice(0, 300)})` : `Whether a release's trial runs could not be read (${oneLine(trial.said).slice(0, 300)}), so it is taken as running`}: until its release is cut, no pull request that changes a file of .github/workflows merges, save a fix of a workflow the trial itself needs, its description naming the trial's find it fixes, and a weakness's fix (labelled hardening), which is never held. Turn auto-merge off on every other such open pull request (the core's tasks/github-calls.md); each waits in the line, saying so in its line "Waits on:" (core-changes/releases.md, "Workflows hold still while a release's trial runs").`;
 
 // What follows from the facts, as tasks/hosts.md says: who keeps the line, and the one line of advice to the owner.
 export function follows(f) {
@@ -181,7 +181,7 @@ function queuedRuns(repo, gh) {
 // host's merge queue keeps the line, it refuses: no turn would run those checks again.
 export function cancel({ repo, keep, manifest = null, gh = ghApi }) {
   // (a queue on, as read or as the manifest's row says, stops it either way: a row cannot let it cancel more)
-  const f = facts({ repo, manifest, gh });
+  const f = facts({ repo, manifest, gh, trial: () => null });
   if (f.upToDate === false || f.queue === "on" || f.queueRead === "on") refuse(`the line of ${repo} is not kept by hand (${f.upToDate === false ? f.said[0] : "the host's merge queue keeps it"}), so a run cancelled would not run again in a turn`, "cancel nothing: tasks/hosts.md's point 5 has nothing to act on here");
   const branch = f.branch, heads = keep.map(n => json(gh(`repos/${repo}/pulls/${n}`)));
   if (heads[0]?.state !== "open") refuse(`#${keep[0]}, named as the front, is no open pull request`, "name the open pull request at the front of the line first");

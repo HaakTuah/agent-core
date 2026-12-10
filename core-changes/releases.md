@@ -48,13 +48,14 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   **Workflows hold still while a release's trial runs** (#2445). By default, from the commit a release's trial tries
   until its cut, a pull request that changes a file of `.github/workflows` waits in the merge line, so the commit tried
   keeps the workflows of `main`'s newest commit and the cut tags it the first way (`cutWay`, `scripts/release-way.mjs`);
-  the session that reads the hold turns auto-merge off on each such pull request (`tasks/github-calls.md`), whose line
-  `Waits on:` says why. The one condition that changes it: a fix of a workflow the trial itself needs still merges, its
+  the session that reads the hold turns auto-merge off on each such pull request (`tasks/github-calls.md`), whose own
+  builder's line `Waits on:` says why. The one condition that changes it: a fix of a workflow the trial itself needs still merges, its
   description naming the trial's find it fixes, and its release then takes the renewed trial. The trigger is the merge
   line (`scripts/merge-line.mjs`) saying so: from the trial's start, its builder first pushing the branch
   `release-trial` of the core's repository to the commit it tries (`scripts/trial-brief.mjs`), while that branch or the
-  trial's record on `main` names a commit past the newest release, or where it cannot read either. It does not mean that any other pull request waits, that a trial waits for a
-  held one, or that a stored key or a tag by hand stands in for it. Reason: about one merge in six touched a workflow in
+  trial's record on `main` names a commit past the newest release, or where it cannot read either. It does not mean that any other pull request waits, nor a
+  weakness's fix (`hardening`), which is never held (`floor/topics/weaknesses.md`) and whose release takes the renewed
+  trial too, that a trial waits for a held one, or that a stored key or a tag by hand stands in for it. Reason: about one merge in six touched a workflow in
   the two weeks counted, each sending the cut to a renewed trial; a key that can change workflows, held where a workflow
   runs, is the threat model's highest prize, and a tag by hand puts back a step #2355 took from the owner. Held, in
   part, by `tests/merge-line-test.mjs` and `tests/release-due-test.mjs`, for what the merge line says; that a held pull

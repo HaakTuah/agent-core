@@ -112,11 +112,13 @@ const trialOf = runs => head => { heads.push(head); return { runs, said: runs ==
 const running = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } })), trial: trialOf(true) });
 const notRead = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } })), trial: trialOf(null) });
 const projectTrial = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } }), trial: trialOf(true) });
-const holds = /no pull request that changes a file of \.github\/workflows merges, save a fix of a workflow the trial itself needs[\s\S]*Turn auto-merge off on every other such open pull request[\s\S]*"Workflows hold still while a release's trial runs"/;
+const holds = /no pull request that changes a file of \.github\/workflows merges, save a fix of a workflow the trial itself needs[\s\S]*and a weakness's fix \(labelled hardening\), which is never held\. Turn auto-merge off on every other such open pull request[\s\S]*"Workflows hold still while a release's trial runs"/;
 ok(holds.test(follows(running)) && /trial runs, its release not cut yet \(the branch release-trial marks ddddddd\)/.test(follows(running)) && heads.join() === "c".repeat(40) + "," + "c".repeat(40),
   "in the core, while a trial runs, a pull request that changes a workflow waits, read at main's newest commit", follows(running));
 ok(holds.test(follows(notRead)) && /could not be read \(no tags here\), so it is taken as running/.test(follows(notRead)), "one that cannot be read holds them as one that runs does", follows(notRead));
 ok(!/workflows/.test(follows(inCore)) && !/workflows/.test(follows(projectTrial)) && projectTrial.trial === null && heads.length === 2, "with no trial, and in a project, nothing waits for it and nothing is read", `${follows(inCore)} | ${follows(projectTrial)}`);
+const newestUnread = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [] })) });
+ok(newestUnread.trial?.runs === null && holds.test(follows(newestUnread)), "where main's newest commit is not read, the trial is not read at the clone's own branch but taken as running", follows(newestUnread));
 // The core's own row, read from its AGENTS.md where no manifest stands.
 const root = scratchDir("merge-line-core-");
 fs.mkdirSync(path.join(root, "scripts"));

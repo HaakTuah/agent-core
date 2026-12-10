@@ -110,8 +110,8 @@ const DONE = ["success", "skipped", "neutral"];
 // #2376, point 2: why the commit tried, `tried`, has a fault of its own that main's newest commit, `tip`, is clear of, so
 // its cut can never stand and a renewed trial on `tip` is due: a check the push of `tried` started finished other than
 // passed, or its upgrade test on Windows failed in the newest finished run of the release workflow on main started
-// after the record last changed (`since`, a time), while every check the push of `tip` started has passed, so the fix
-// has merged. The reasons, or null where there is none, a check is still going, or a list was not read whole: a reading
+// after the record last changed (`since`, a time) where the same part passed on main's newest in that run, while every
+// check the push of `tip` started has passed, so the fix has merged. The reasons, or null where there is none, a check is still going, or a list was not read whole: a reading
 // never makes a trial due. Its tests in full are not read: a trial's brief starts only on a commit where they passed
 // (trial-brief.mjs). Only a repository's name, two whole SHAs and a run's number reach gh's route.
 export function faultOf(repo, tried, tip, since, ask = ghApi) {
@@ -128,14 +128,29 @@ export function faultOf(repo, tried, tip, since, ask = ghApi) {
   for (const run of after) {
     const jobs = read(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)?.jobs;
     if (!Array.isArray(jobs)) return null;
-    const legs = jobs.filter(j => TRIED_LEG.test(String(j?.name)));
-    if (!legs.length) continue;
-    if (legs.some(j => j?.status !== "completed")) return null;
-    windows = legs.filter(j => !DONE.includes(j.conclusion)).map(j => `${oneLine(String(j.name)).slice(0, 80)}: ${oneLine(String(j.conclusion)).slice(0, 20)}`);
+    if (!jobs.some(j => TRIED_LEG.test(String(j?.name)))) continue;
+    windows = windowsFault(jobs);
+    if (windows === null) return null;
     break;
   }
   const reasons = [...own, ...windows];
   return reasons.length ? reasons : null;
+}
+
+// Of one run's jobs, the upgrade test's legs on Windows that failed on the commit tried while the same part passed on
+// main's newest in that run (its leg "main"), so the fault is the commit tried's own; null where a leg is still going or
+// its part has no finished leg on main, which is not read as clear.
+function windowsFault(jobs) {
+  const named = name => jobs.find(j => String(j?.name) === name);
+  const failed = jobs.filter(j => TRIED_LEG.test(String(j?.name)));
+  if (failed.some(j => j?.status !== "completed")) return null;
+  const faults = [];
+  for (const leg of failed.filter(j => !DONE.includes(j.conclusion))) {
+    const onMain = named(String(leg.name).replace(/, the release\)$/u, ", main)"));
+    if (onMain?.status !== "completed") return null;
+    if (onMain.conclusion === "success") faults.push(`${oneLine(String(leg.name)).slice(0, 80)}: ${oneLine(String(leg.conclusion)).slice(0, 20)}`);
+  }
+  return faults;
 }
 
 // readGit's answer `r` with `fault` where its trial has run (faultOf, through `ask`), so dueness can read it.
