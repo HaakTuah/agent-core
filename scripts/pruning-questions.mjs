@@ -69,7 +69,7 @@ export function changes({ key, checks, runs, cases, harm, now }) {
   yes.push(...byFires(steps, now), ...byCorrections(now.prevented?.[key] ?? 0));
   if (yes.length) return { answer: "yes", why: yes };
   if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
-  const unread = unreadOf(checks, runs, now);
+  const unread = unreadOf(checks, runs, cases, now);
   if (unread.length) return { answer: "unread", why: unread };
   if (steps.length) no.push(`its check never fired from ${now.from} to ${now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
@@ -95,11 +95,12 @@ function byFires(steps, now) {
 // That `n` corrections name a rule as one that would have prevented them, or nothing.
 const byCorrections = n => (n ? [`${times(n, "correction")} name${n === 1 ? "s" : ""} it as one that would have prevented ${n === 1 ? "it" : "them"}`] : []);
 
-// Why the record cannot say a rule changes nothing: a check run by no step, or spans that do not reach back to the
-// core's start or whose failed steps or corrections were not counted.
-function unreadOf(checks, runs, now) {
-  const idle = checks.filter((c, i) => !runs[i]?.length);
+// Why the record cannot say a rule changes nothing: a check run by no step, a staged case not run without it, or spans
+// that do not reach back to the core's start or whose failed steps or corrections were not counted.
+function unreadOf(checks, runs, cases, now) {
+  const idle = checks.filter((c, i) => !runs[i]?.length), unrun = cases.filter(c => !["pass", "fail"].includes(now.without?.[c.name]?.verdict)).map(c => c.name);
   return [
+    ...(unrun.length ? [`its staged case ${unrun.join(", ")} was not run without it in this pruning`] : []),
     ...(idle.length ? [`its check is run by no step of a workflow (${idle.join(", ")})`] : []),
     ...(checks.length && !now.fired ? ["the span's failed steps were not counted"] : []),
     ...(checks.length && now.fired && !now.whole ? [`its check's fires before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),
@@ -131,7 +132,7 @@ export function costs({ key, file, text, where, steps, files, now }) {
   return {
     size, where, merged, picks, read,
     seconds: timed.length ? timed.reduce((a, b) => a + b, 0) : null,
-    bugs: now.bugs ? files.reduce((sum, f) => sum + (now.bugs[f] ?? 0), 0) : null,
+    bugs: now.bugs ? new Set(files.flatMap(f => now.bugs[f] ?? [])).size : null,
     rounds: now.rounds ? now.rounds[key] ?? 0 : null,
   };
 }

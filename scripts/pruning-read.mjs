@@ -80,8 +80,8 @@ async function findingsOf({ repo, from, to, owner, gh }) {
 // What the three questions of pruning-questions.mjs read beyond the numbers (#2407), from the merged pull requests
 // `merged`, the bugs `bugs` and the issues labelled `correction`: `merged`, their count; `picked`, by file, how many
 // named it on their line "Read for it:" (reading.mjs's listed, a copy's `core/` read past); `bugs`, by path of `files`
-// (the rules' checks and their tests), how many bugs of the span from the owner's account, not closed as not planned,
-// name it in their title or text, as check-cost.mjs's wronglyOf reads them; `rounds`, by rule key,
+// (the rules' checks and their tests), the numbers of the span's bugs from the owner's account, not closed as not
+// planned, that name it in their title or text, so that one naming a check and its test counts once against a rule, as check-cost.mjs's wronglyOf reads them; `rounds`, by rule key,
 // the merged pull requests whose review findings named it (findingsOf's), each a round of review at least; and
 // `prevented`, by rule key, the corrections of the span from the owner's account, not closed as not planned, whose
 // text names it on a line "Rule:".
@@ -104,7 +104,7 @@ const ownIn = ({ from, to, owner }) => x => x.created_at >= from && x.created_at
   && String(x.user?.login ?? "").toLowerCase() === owner.toLowerCase();
 
 // For each path of `files`, how many of the bugs `filed` name it in their title or text.
-const bugsNaming = (filed, files) => Object.fromEntries(files.map(f => [f, filed.filter(b => `${b.title ?? ""}\n${b.body ?? ""}`.includes(f)).length]));
+const bugsNaming = (filed, files) => Object.fromEntries(files.map(f => [f, filed.filter(b => `${b.title ?? ""}\n${b.body ?? ""}`.includes(f)).map(b => b.number)]));
 
 // The outcomes' direct measures and the corrections of each kind, from `from` to `to`, as outcomes-read.mjs reads
 // them: { direct: { key: count }, corrections: { kind: count } }. Read whole, with no budget: the look's job has one

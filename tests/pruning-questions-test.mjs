@@ -45,6 +45,9 @@ ok(show(seen.fired) === show({ "w#A": 3, "w#B": 1 }) && show(seen.prevented) ===
 ok(changes({ ...base, checks: ["GitHub's ruleset"], runs: [[]] }).answer === "unread" && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], now: { at: "2026-11-01", prevented: {} } }).answer === "unread"
   && changes({ ...base, now: { at: "2026-11-01", fired: {} } }).answer === "unread",
   "a check no step runs, a span whose failed steps or corrections were not counted, leave the answer unread");
+const unrun = changes({ ...base, cases: [{ name: "c" }] }), half = changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#B"]], cases: [{ name: "b" }, { name: "c" }] });
+ok(unrun.answer === "unread" && unrun.why.includes("its staged case c was not run without it in this pruning") && half.answer === "unread" && half.why.some(w => w.startsWith("its staged case c was not run")),
+  "a staged case whose verdict without the rule was not read leaves the answer unread, never a no", `${JSON.stringify(unrun)} ${JSON.stringify(half)}`);
 ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], harm: true }).answer === "unread" && changes({ ...base, harm: true, cases: [{ name: "b" }] }).answer === "no"
   && changes({ ...base, harm: true, key: "k", cases: [{ name: "a" }] }).why.length === 1,
   "a rule that guards against rare harm is judged by its staged case alone: neither its check nor a correction counts for it");
@@ -58,7 +61,7 @@ ok(show(reaches({ checks: ["scripts/tool-hooks.mjs", "scripts/a.mjs"], where: "n
 ok(reaches({ checks: [], where: "need", called: null, picks: 3, hooks }).answer === "no", "one read at no start, picked for no task and held by no check reaches no one");
 
 // ---- what does it cost ----
-const at = { merged: 40, picked: { "tasks/a.md": 3 }, checks: { "w#A": { seconds: 5 }, "w#B": { seconds: 2 } }, bugs: { "scripts/a.mjs": 1, "tests/a-test.mjs": 2 }, rounds: { x: 4 } };
+const at = { merged: 40, picked: { "tasks/a.md": 3 }, checks: { "w#A": { seconds: 5 }, "w#B": { seconds: 2 } }, bugs: { "scripts/a.mjs": [5, 6], "tests/a-test.mjs": [6, 7] }, rounds: { x: 4 } };
 const need = costs({ key: "x", file: "tasks/a.md", text: "abé", where: "need", steps: ["w#A", "w#B", "w#A"], files: ["scripts/a.mjs", "tests/a-test.mjs"], now: at });
 ok(show(need) === show({ size: 4, where: "need", merged: 40, picks: 3, read: 12, seconds: 7, bugs: 3, rounds: 4 }), "a rule read on need costs its bytes each time its file was picked, its checks' time, their bugs and its rounds", show(need));
 const start = costs({ key: "y", file: "AGENTS.md", text: "abcd", where: "start", steps: [], files: [], now: { merged: 10 } });
@@ -96,15 +99,15 @@ const issues = [
 const gh = route => (route.includes("labels=correction") && route.includes("page=1") ? JSON.stringify(issues) : "[]");
 const merged = [{ number: 1, body: "Read for it: `tasks/a.md`, `core/tasks/b.md`" }, { number: 2, body: "Read for it: `tasks/a.md`\n\nRead for it: `tasks/b.md`" }, { number: 3, body: "none" }];
 const bugs = [
-  { created_at: "2026-10-01T00:00:00Z", user: { login: "Owner" }, title: "scripts/a.mjs fails", body: "" },
-  { created_at: "2026-10-01T00:00:00Z", user: { login: "owner" }, title: "x", body: "tests/a-test.mjs and scripts/a.mjs" },
+  { number: 11, created_at: "2026-10-01T00:00:00Z", user: { login: "Owner" }, title: "scripts/a.mjs fails", body: "" },
+  { number: 12, created_at: "2026-10-01T00:00:00Z", user: { login: "owner" }, title: "x", body: "tests/a-test.mjs and scripts/a.mjs" },
   { created_at: "2026-10-01T00:00:00Z", user: { login: "owner" }, title: "scripts/a.mjs", body: "", pull_request: {} },
   { created_at: "2026-08-01T00:00:00Z", user: { login: "owner" }, title: "scripts/a.mjs", body: "" },
   { created_at: "2026-10-01T00:00:00Z", user: { login: "someone" }, title: "scripts/a.mjs", body: "" },
   { created_at: "2026-10-01T00:00:00Z", user: { login: "owner" }, title: "scripts/a.mjs", body: "", state_reason: "not_planned" },
 ];
 const q = await questionsOf({ repo: "o/r", from: "2026-09-01T00:00:00Z", to: "2026-11-01T00:00:00Z", owner: "owner", gh, all, files: ["scripts/a.mjs", "tests/a-test.mjs"], merged, bugs, findings: new Map([["tasks/b.md: second", 2]]) });
-ok(show(q) === show({ merged: 3, picked: { "tasks/a.md": 1, "tasks/b.md": 2 }, bugs: { "scripts/a.mjs": 2, "tests/a-test.mjs": 1 }, rounds: { "tasks/b.md: Second": 2 }, prevented: { "tasks/a.md: First": 1 } }),
+ok(show(q) === show({ merged: 3, picked: { "tasks/a.md": 1, "tasks/b.md": 2 }, bugs: { "scripts/a.mjs": [11, 12], "tests/a-test.mjs": [12] }, rounds: { "tasks/b.md: Second": 2 }, prevented: { "tasks/a.md: First": 1 } }),
   "the record counts the merged pull requests, the files their last line \"Read for it:\" names, the span's bugs of the owner's that name each check, none closed as not planned, the rounds by rule and the owner's corrections that name a rule", show(q));
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
