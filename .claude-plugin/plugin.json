@@ -75,6 +75,16 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "matcher": "mcp__claude-code-remote__send_later|mcp__claude-code-remote__create_trigger|CronCreate",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'mcp__claude-code-remote__send_later|mcp__claude-code-remote__create_trigger|CronCreate' tool-hooks.mjs checkin || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" checkin",
+            "timeout": 20
+          }
+        ]
       }
     ],
     "Stop": [

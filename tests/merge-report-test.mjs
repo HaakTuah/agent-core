@@ -34,10 +34,10 @@ const call = (name, input = {}, error = false) => {
 const record = (...entries) => entries.flat().map(e => JSON.stringify(e)).join("\n") + "\n";
 const ORCH = brief("You are a builder of the project, started by its orchestrator (session_x). Your line is #7.");
 const ON = call("mcp__github__enable_pr_auto_merge", { pullNumber: 7 });
-const later = () => call("mcp__claude-code-remote__send_later", { delay_minutes: 10, message: "check #7" });
+const later = () => call("mcp__claude-code-remote__send_later", { delay_minutes: 20, message: "check #7" });
 
 ok(refusal(record(ORCH, ON)) === WHY, "a record with auto-merge on and no check-in since is refused, saying the mend");
-ok(/10 minutes out/u.test(WHY) && /report the merge/u.test(WHY) && /next stop goes through/u.test(WHY), "the reason says the check-in, the report and that it asks once");
+ok(/set no check-in beside it; with no subscription, set one check-in at least 20 minutes out/u.test(WHY) &&/report the merge/u.test(WHY) && /next stop goes through/u.test(WHY), "the reason says the check-in, the report and that it asks once");
 ok(refusal(record(ORCH, ON, later())) === null, "a record with a check-in set since auto-merge went on lets the turn end");
 ok(refusal(record(ORCH, later(), ON)) === WHY, "a check-in set before auto-merge went on is none");
 ok(refusal(record(ORCH, ON, call("mcp__claude-code-remote__send_later", {}, true))) === WHY, "a check-in whose call failed is none");
