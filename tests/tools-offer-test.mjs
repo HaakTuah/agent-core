@@ -1,6 +1,6 @@
 // Tests the check of what the core offers each agent tool (scripts/tools-offer.mjs; tasks/tools.md, "What the core
 // offers one tool, it offers each"; #467): the core's own table passes, and each kind of wrong cell, a tool with no
-// column, a file no cell names, a map with no day, a session of its own whose file says no day (#492) and a part that leaves out a way a review is asked, or names the ways
+// column, a file no cell names, a map with no day, a session of its own whose file says no day (#492), a helper that reads a page for another session whose file says none (#2306) and a part that leaves out a way a review is asked, or names the ways
 // out of order (#397), fails, saying its mend; and so does a part of tasks/ways.md out of its form (#397); and the table
 // is read with its part in the hidden place (#692, point 13's plan, step 4). Its tests workflow runs it on every pull
 // request here. Node's own modules.
@@ -59,8 +59,8 @@ const startsRow = "Starts a session of its own, for the adviser (`roles/adviser.
 const sessions = readWithHidden(root, "tools/claude-sessions.md");
 ok(/^- \*Starts a session:\*/mu.test(sessions) && check(text).wrong.length === 0, "Claude Code's file of a session of its own holds the line with its day, and passes");
 ok(says(check(cell(startsRow, "Codex", "carried: `tools/other-builders.md`")), "holds no line *Starts a session:*"), "a carried cell of that row whose file holds no such line fails, saying its mend");
-// (with a dated line *Condenses at:* after it, which the row of the condensing point reads in the same file)
-const withSessions = to => check(text, { read: f => (f === "tools/claude-sessions.md" ? `${to}\n\n- *Condenses at:* set, read on 5 December 2026.\n` : readWithHidden(root, f)) });
+// (with the dated lines *Condenses at:* and *Reads a page for another session:* after it, which their rows read in the same file)
+const withSessions = to => check(text, { read: f => (f === "tools/claude-sessions.md" ? `${to}\n\n- *Condenses at:* set, read on 5 December 2026.\n- *Reads a page for another session:* a helper, read on 10 December 2026.\n` : readWithHidden(root, f)) });
 ok(says(withSessions("- *Starts a session:* yes, by its command.\n\n- Another item, read on 20 November 2026.\n"), "holds no line *Starts a session:*")
   && says(withSessions("- *Starts a session:* yes, by its command.\n- Another item, read on 20 November 2026.\n"), "holds no line *Starts a session:*"),
   "a line that says no day before its item ends fails, a day in a later item or paragraph not counting for it");
@@ -80,6 +80,13 @@ ok(says(condensing(sessions.replace(/\*Condenses at:\*/gu, "Condenses at:")), "s
   && says(condensing(sessions.replace(/read on\s+5 December 2026/gu, "read lately")), "hold no line *Condenses at:*")
   && check(cell(condenseRow, "Codex", "cannot: developers.openai.com, its page on configuration, read 5 December 2026")).wrong.length === 0,
   "a cell of several files passes where one holds the dated line, fails naming them all where none does or its day is gone, and a cannot with its page and day passes");
+// (the row of the helper an adviser starts to read a page for another session: tasks/ways.md; #2306)
+const readsRow = "The helper its adviser starts to read a page for a session whose network refused it (`tasks/ways.md`; #2306)";
+ok(/^- \*Reads a page for another session:\*/mu.test(sessions) && table(text).rows.some(r => r.what === readsRow)
+  && says(check(cell(readsRow, "Codex", "carried: `tools/codex.md`")), "tools/codex.md holds no line *Reads a page for another session:*")
+  && says(condensing(sessions.replace(/read on\s+10 December 2026/gu, "read lately")), "tools/claude-sessions.md holds no line *Reads a page for another session:*")
+  && says(check(cell(readsRow, "Kiro", "")), "is empty"),
+  "a carried cell of the helper that reads a page whose file holds no dated line *Reads a page for another session:* fails, saying its mend, Claude Code's, which holds one, passes, and a tool's cell left empty there fails");
 // (Kiro's part as it stands, read through `read`, with its ways' lines written anew)
 const kiro = readWithHidden(root, "tools/kiro.md");
 const withKiro = to => check(text, { read: f => (f === "tools/kiro.md" ? to : readWithHidden(root, f)) });

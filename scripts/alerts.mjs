@@ -5,8 +5,8 @@
 // advisory's id and the first fixed version), never an advisory's own text, which is outsiders' (floor rule 4). Each
 // alert open more than a day with no open pull request of Dependabot's for its package becomes one bug issue, labelled
 // bug, queued and by:orchestrator, worded as Dependabot's pull requests are: what it updates, and that it fixes a
-// published advisory. An alert whose issue stands, in any state, opened by the owner's account or this sign-in, is never
-// filed again: the alert's number is in its title. Where the sign-in cannot read the alerts (the host's job token cannot; floor rule 1 makes no key for it), it
+// published advisory. An alert whose issue stands, in any state and under any label, opened by the owner's account or this
+// sign-in, is never filed again: the alert's number is in its title, alone, in a list or in a range. Where the sign-in cannot read the alerts (the host's job token cannot; floor rule 1 makes no key for it), it
 // says it read nothing and why, and fails nothing. It reads no secret-scanning or code-scanning alert, and dismisses
 // none. It writes issues alone, and fails nothing (exit 0), save on a wrong option. gh, git and Node's own modules.
 //
@@ -35,6 +35,26 @@ const bare = text => plain(text).replace(/`/g, "'").trim();
 
 // The title of an alert's issue, which finds it again: the alert's number makes it one of its own.
 export const titleOf = a => `Update ${bare(a.package?.name)} (${bare(a.package?.ecosystem)}): it fixes a published advisory (Dependabot alert ${a.number})`;
+
+// The alerts an issue's title names, as [first, last] pairs: after "Dependabot alert" or "Dependabot alerts", one number or
+// several joined by ",", "&" or "and", with "-" (or a longer dash) or "to" between the ends of a range ("alerts 24, 25
+// and 28-37"; "alert 28 to 37"). A range read backwards names nothing. A title is read to 300 characters, a number to 7
+// digits; nothing is expanded, so a range of any size costs one pair.
+const LISTED = /dependabot alerts?\s+#?\d{1,7}(?!\d)(?:\s*(?:,\s*and\b|,|&|\band\b|\bto\b|[-–—])\s*#?\d{1,7}(?!\d))*/gi;
+export const alertsNamedIn = title => {
+  const spans = [];
+  if (typeof title !== "string") return spans;
+  for (const [list] of title.slice(0, 300).matchAll(LISTED)) {
+    const t = list.slice(list.search(/\d/)).match(/\d+|\bto\b|[-–—]/gi);
+    for (let i = 0; i < t.length; i++) {
+      const range = i + 2 < t.length && /^(?:to|[-–—])$/i.test(t[i + 1]) && /^\d/.test(t[i + 2]);
+      const first = Number(t[i]), last = range ? Number(t[i + 2]) : first;
+      if (last >= first) spans.push([first, last]);
+      if (range) i += 2;
+    }
+  }
+  return spans;
+};
 
 // Whether an open pull request of Dependabot's is for the package, by Dependabot's own forms alone: its title ("Bump <name>
 // from …", names joined by ", " or " and "), its branch (`dependabot/<ecosystem>/[<folder>/]<name>-<version>`), and its
@@ -97,15 +117,16 @@ export function reading({ repo, at = new Date().toISOString(), dry = false, gh =
   const read = readAlerts(repo, gh);
   if (read.unread) { say(`The Dependabot alerts of ${repo} read nothing: ${read.unread}. Nothing waits on it; a session whose sign-in reads them reads them at its wake.`); return { unread: read.unread, filed: [] }; }
   let pulls, issues;
-  try { pulls = pagesOf(`repos/${repo}/pulls?state=open`, gh); issues = pagesOf(`repos/${repo}/issues?state=all&labels=bug`, gh); }
+  try { pulls = pagesOf(`repos/${repo}/pulls?state=open`, gh); issues = pagesOf(`repos/${repo}/issues?state=all`, gh).filter(i => !i.pull_request); }
   catch { say(`The pull requests or issues of ${repo} could not be read, so no alert was filed. Run it again where gh answers.`); return { unread: "the pull requests or issues", filed: [] }; }
   // (an issue counts only where the owner's account or this sign-in opened it: anyone may file a bug under the same title)
   let me = null; try { me = String(gh("user", "--jq", ".login")).trim() || null; } catch { /* the owner's account alone */ }
   const trusted = new Set([repo.split("/")[0], me].filter(Boolean).map(l => l.toLowerCase()));
-  const titles = new Set(issues.filter(i => trusted.has(String(i.user?.login ?? "").toLowerCase())).map(i => i.title)), filed = [];
+  // (whatever its label: an issue that names several alerts, as a dismissal asked of the owner does, carries no bug label)
+  const spans = issues.filter(i => trusted.has(String(i.user?.login ?? "").toLowerCase())).flatMap(i => alertsNamedIn(i.title)), filed = [];
   for (const a of tasksOf(read.alerts, pulls, at)) {
     const title = titleOf(a);
-    if (titles.has(title)) continue;
+    if (spans.some(([first, last]) => a.number >= first && a.number <= last)) continue;
     if (!dry) { try { gh("--method", "POST", `repos/${repo}/issues`, "-f", `title=${title}`, "-f", `body=${bodyOf(a)}`, ...LABELS.flatMap(l => ["-f", `labels[]=${l}`])); } catch { say(own`FAIL: the issue "${title}" could not be filed. Mend: file it by hand with the labels ${LABELS.join(", ")}, or run this again where gh may write issues`); continue; } }
     filed.push(title); say(`${dry ? "Would file" : "Filed"}: ${title}`);
   }

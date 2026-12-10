@@ -14,3 +14,4 @@ The index, and how an item is written: `archive/instructions.md`.
      adviser" in `tasks/ways.md`, the line on such a read in "Hands over, gets back" and "It writes to the owner for
      three things" in `roles/adviser.md`, the clause on it in "It reports where it works" in `roles/orchestrator.md`,
      and the line on it in "Hands over, gets back" in `roles/builder.md`.
+     Changed by: #2306.

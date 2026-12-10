@@ -2,6 +2,6 @@
   "name": "trial-npm",
   "private": true,
   "dependencies": {
-    "npm": "11.20.0"
+    "npm": "11.21.3"
   }
 }

@@ -140,7 +140,15 @@ for (const rf of RULES.filter(f => !AT && tracked.includes(f) && !ALONE.has(f) &
   console.error(ownMend`FAIL: ${logged(said)}, so its pointers cannot be read. Mend: ${mend}`); process.exitCode = 1;
 }
 if (process.exitCode) process.exit(1);
-const files = new Set(tracked), dirs = new Set(tracked.flatMap(f => f.split('/').slice(0, -1).map((_, i, p) => p.slice(0, i + 1).join('/') + '/')));
+const files = new Set(tracked), dirs = new Set();
+// From a path's deepest folder upward, each folder is cut once and the walk stops at one already held: its parents are held too.
+for (const f of tracked) {
+  for (let i = f.lastIndexOf('/'); i > 0; i = f.lastIndexOf('/', i - 1)) {
+    const d = f.slice(0, i + 1);
+    if (dirs.has(d)) break;
+    dirs.add(d);
+  }
+}
 const plain = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 const FLOOR = tracked.filter(f => f.startsWith(`${HOME}floor/`) && f.endsWith(".md"));
 const ITEMS = tracked.filter(f => new RegExp(`^${HOME}archive/instructions/(?:items-\\d+|issue-\\d+(?:\\.\\d+)?)\\.md$`).test(f));

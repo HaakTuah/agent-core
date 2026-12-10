@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      commit tried held workflows `main` had changed since, and the tag was left to the owner. It stands behind "A
      release is cut from the commit its trial tried" in `core-changes/releases.md` and "One batch, then one release" in
      `AGENTS.md`.
+     Changed by: #2416.7.

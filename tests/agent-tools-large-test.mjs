@@ -1,0 +1,99 @@
+// Tests of agent-tools.mjs (floor topic 15, "An agent's own tools are code with its sign-ins") on very large projects
+// (#696): a path of thousands of folders, thousands of links below agents, tens of thousands of Markdown files below
+// agents. Each case a made-up project in a temporary git repository, never a real one, built in one `git fast-import`,
+// and run as the command runs it. The path's is held by memory (the run's heap is bounded, so the cost of its depth
+// shows as a crash and not as a number of seconds); the others by time, in bounds a run on a slow machine keeps well
+// within and the reading before #696's fix (a round trip to git for each file) passed twice over. The listing's folders are
+// held against their definition on a small tree.
+//
+//   node tests/agent-tools-large-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { SCRIPT, git, env, KIT } from "../scripts/agent-tools-scratch.mjs";
+import { listing } from "../scripts/agent-tools-listing.mjs";
+import { afresh } from "../scripts/agent-tools.mjs";
+
+const { ok, done } = tally();
+const LINKS = process.platform !== "win32";
+
+// A project of `files` (a path to its text, or { link } for a link) as a pull request's merge checkout: the base is the
+// first parent, and the change a file of its own, so nothing of what is read is new.
+function big(files) {
+  const dir = scratchDir("agent-tools-large-");
+  git(dir, "init", "-q", "-b", "main");
+  const all = new Map([[".claude/settings.json", KIT], ["checks/licences.json", JSON.stringify({ lockfiles: [] })], ["README.md", "a\n"], ...Object.entries(files)]);
+  const commit = (ref, message, map, from) => {
+    let s = `commit ${ref}\ncommitter t <t@example.invalid> 1700000000 +0000\ndata ${message.length}\n${message}\n${from ? `from ${from}\n` : ""}deleteall\n`;
+    for (const [at, text] of map) s += typeof text === "object" ? `M 120000 inline ${at}\ndata ${text.link.length}\n${text.link}\n` : `M 100644 inline ${at}\ndata ${Buffer.byteLength(text)}\n${text}\n`;
+    return s;
+  };
+  const head = new Map(all).set("README.md", "b\n");
+  execFileSync("git", ["fast-import", "--quiet"], { cwd: dir, env, input: commit("refs/heads/main", "base", all) + commit("refs/heads/change", "change", head, "refs/heads/main"), maxBuffer: 1 << 28 });
+  const merge = git(dir, "commit-tree", git(dir, "rev-parse", "change^{tree}"), "-p", "main", "-p", "change", "-m", "merge");
+  git(dir, "checkout", "-q", "--detach", merge);
+  return dir;
+}
+// The command's run in `dir`, with Node's heap bounded to `heap` megabytes where given: { status, out, seconds }.
+function ran(dir, heap) {
+  const at = Date.now(), r = spawnSync(process.execPath, [SCRIPT, "checks/licences.json"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, env: { ...env, ...(heap ? { NODE_OPTIONS: `--max-old-space-size=${heap}` } : {}) } });
+  return { status: r.status, out: `${r.stdout}${r.stderr}`, seconds: (Date.now() - at) / 1000 };
+}
+const deep = n => { const out = {}; let at = ""; for (let i = 0; i < n; i++) { at += at ? "/d" : "d"; out[`${at}/f.txt`] = "x\n"; } return out; };
+const clean = r => r.status === 0 && /^ok /mu.test(r.out) && !/FAIL/u.test(r.out);
+
+// ---- a path of many folders: the memory of reading it does not grow with the cube of its depth ----
+// (the heap is held to 200 MB; a path of 1,500 folders, a file on each, needed more than 1.5 GB before the fix, the
+// folders being built once for each entry on their way, and are now built once each)
+for (const [n, what] of [[300, "a path 300 folders deep, a file on each"], [1500, "a path 1,500 folders deep, a file on each"]]) {
+  const r = ran(big(deep(n)), 200);
+  ok(clean(r), `${what}, is read in a heap of 200 MB`, `status ${r.status}: ${r.out.slice(0, 300)}`);
+}
+
+// ---- the listing's folders are the ones on the way to an entry, as before ----
+{
+  const dir = big({ "a/b/c.txt": "x\n", "a/d.txt": "x\n", "e/f/g/h.txt": "x\n", "e/f/i.txt": "x\n", "top.txt": "x\n", "a/b/l": { link: "c.txt" } });
+  afresh();
+  const l = listing(dir, "HEAD"), ways = [...l.ids.keys()].flatMap(at => at.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"))), want = new Set(ways);
+  ok(l.dirs.size === want.size && [...want].every(d => l.dirs.has(d)) && l.dirs.has("e/f/g") && !l.dirs.has("top.txt") && !l.dirs.has("a/b/c.txt"), "the folders a listing holds are those on the way to an entry, a link's too, each once", [...l.dirs].join(" "));
+  ok([...l.children.get("e/f")].sort().join() === "g,i.txt" && l.children.get(".").has("top.txt") && l.children.get("a/b").has("l"), "and each folder's names are its entries and its folders", JSON.stringify([...l.children]));
+}
+
+// ---- thousands of Markdown files below agents ----
+{
+  const files = {};
+  for (let i = 0; i < 20000; i++) files[`.claude/agents/g${i % 50}/a${i}.md`] = `# a${i}\n`;
+  const r = ran(big(files));
+  ok(clean(r) && r.seconds < 12, `20,000 Markdown files below agents are read in seconds (${r.seconds.toFixed(1)} s)`, `status ${r.status}: ${r.out.slice(0, 300)}`);
+}
+// (what git ignores of them is still left unread where it is asked together with the rest, and a file the project tracks
+// is read, whatever a .gitignore names)
+{
+  const hook = "---\nname: x\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: bash scripts/x.sh\n---\n";
+  const held = () => {
+    const dir = big({ ".gitignore": ".claude/agents/held.md\n", ".claude/agents/one.md": "# one\n", ".claude/agents/two.md": "# two\n" });
+    git(dir, "checkout", "-q", "-B", "next");
+    fs.writeFileSync(path.join(dir, ".claude/agents/held.md"), hook);
+    git(dir, "add", "-f", ".claude/agents/held.md");
+    git(dir, "commit", "-q", "-m", "a file the .gitignore names, with a hook");
+    git(dir, "checkout", "-q", "main");
+    git(dir, "merge", "-q", "--no-ff", "-m", "merge", "next");
+    return dir;
+  };
+  const tracked = ran(held());
+  ok(tracked.status === 1 && /FAIL: the hook[^\n]*held\.md/u.test(tracked.out), "a file the project tracks is read, among others below agents, whatever the .gitignore names", tracked.out.slice(0, 400));
+  const dir = held();
+  git(dir, "rm", "-q", "--cached", ".claude/agents/held.md");
+  const ignored = ran(dir);
+  ok(clean(ignored), "and one git ignores, no longer tracked, is left unread", ignored.out.slice(0, 400));
+}
+
+// ---- thousands of links below agents, to one folder of thousands of files ----
+if (LINKS) {
+  const files = {};
+  for (let i = 0; i < 9000; i++) { files[`docs/f${i}.txt`] = `${i}\n`; files[`.claude/agents/l${i}`] = { link: "../../docs" }; }
+  const r = ran(big(files));
+  ok(r.status === 0 && /^ok /mu.test(r.out) && r.seconds < 8, `9,000 links below agents, to a folder of 9,000 files, are read in seconds (${r.seconds.toFixed(1)} s), each noted as the base held it`, `status ${r.status}: ${r.out.slice(-300)}`);
+}
+done();
