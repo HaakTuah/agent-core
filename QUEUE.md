@@ -5,11 +5,12 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 ## In order
 
-Release 10's aim: #2474. Its measure: rules a check holds whole, 17 of 490 on 10 December.
+Release 10's aim: #2474.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #2471, then #2466 | rule builder | |
+| #2445's option 3 with #2376's point 2 | rule builder; before release 10's trial | |
 | #2407, then #1968 | rule builder; the rules that go or move first | |
 | #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
 | #441, with #484, points 6 to 10 | rule builder | |
@@ -26,9 +27,9 @@ Release 10's aim: #2474. Its measure: rules a check holds whole, 17 of 490 on 10
 | #2278, #2324, #2370, #2371, #2386, #2387, #2411, #2043's four rows | rule builder | |
 | #2463 | rule builder at high; then its arms in turn | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
-| #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check | |
+| #1758 | builder on Opus at high; its four steps in order; two security reviews for the install and the check | |
 | #692, points 1, 6 and 8 to 12 | rule builder; in order; point 8's moves past 8 December's wait for 13's trial | |
-| #1118, #1113, #1116, #1119, #1121 | rule builder | |
+| #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | #2458's 1: #2430 |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
 | #812 | builder; on Sonnet; `tests.yml` timing | |
 | #767 | rule builder; point 5 | |
@@ -54,7 +55,7 @@ Release 10's aim: #2474. Its measure: rules a check holds whole, 17 of 490 on 10
 | #1060 | rule builder; `roles/adviser.md` | #1052; after #974 |
 | #1123 | rule builder | after #974 |
 | #1566 | rule builder; `roles/adviser.md` | after #974 |
-| #1534, #1503, #1484, #971, #1626, #1532 | rule builder; meaning kept, no new rule; one at a time | after #1118's open batches |
+| #1534, #1503, #1484, #971, #1626, #1532 | rule builder; meaning kept; one at a time | after #1118's open batches |
 | #1161, #1176, #1178 | builder; one PR | |
 | #1847, #822, #805, #795, #815 | rule builder, #815 a step each | |
 | #1822, #2224 | rule builder at high; two security reviews | |
@@ -83,7 +84,7 @@ They read and change no rule.
 | #449 | builder; on Sonnet | after #1118's open batches |
 | #1625, #1431, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102, #1531, #1433, #1421 | builder; on Sonnet | |
 | #1527 (points 1, 2, 5), #1622, #1162, #1439, #1276, #1034, #1048, #1193, #453 | builder | |
-| #1366, #1101 (point 1), #1440 (items 1 to 3, 5 to 7) | builder on Opus at high | |
+| #1366, #1101 (point 1), #1440 (items 1 to 3, 5 to 7), #1269 | builder on Opus at high | |
 | #1926, #1170, #1100, #1610, #1615, #1861, #1889, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018, #1883, #1885 | builder on Opus at high; two security reviews; #1885 a PR a runner, vitest first | |
 | #1721, #847 | builder on Opus at high | a session that reaches the tool's pages |
 | #1967, #1972 to #1976, #1978, #1980 to #1982, #1984 to #1991, #1993 to #1997, #1999 to #2006, #2008 to #2010, #2012 to #2017, #2020 | builder; bugs on Sonnet | |
