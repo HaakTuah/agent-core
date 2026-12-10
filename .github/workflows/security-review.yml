@@ -297,8 +297,7 @@ jobs:
               "$d/files.json" > /dev/null
           then shape=1; fi
           if [ -f "$ROOT/scripts/clean-merges.mjs" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]] \
-            && jq -e --arg h "$head" '[.[][]] as $c | [$c[].sha] as $s | any($c[]; .sha == $h
-              and (.parents | length) == 2 and (.parents[1].sha as $p | any($s[]; . == $p) | not))' \
+            && jq -e '[.[][]] as $c | [$c[].sha] as $s | any($c[]; (.parents | length) == 2 and (.parents[1].sha as $p | any($s[]; . == $p) | not))' \
               "$d/commits.json" > /dev/null
           then merge=1; fi
           # and where it has a pure revert's shape (floor rule 8; #309, point 1): one commit, whose one parent is its base
