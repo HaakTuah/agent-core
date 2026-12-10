@@ -12,11 +12,11 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   stands past a cap, or the queue past its mark, because pull requests that each fitted merged together, it is a task
   to trim, which the scheduled look keeps, never a red that stops merging (#750, point 6): only a pull request whose
   own change takes a start or the queue past its cap, by growing it or lowering the cap, fails. It does not mean a rule is moved from where it belongs, cut short or
-  left out to fit, nor another rule's reason, name or example cut to make room, save a story or an issue number its
-  archive item holds, a one-clause reason staying, which is a valid trim (`roles/shared/review-guidelines.md`, "A trim
-  is valid"), nor that a cap is raised by a task to trim. Reason: each start is paid at every task, and a cap that
-  decided where a rule stands would hide it from who must keep it; under merge-on-green two rule changes can each fit
-  and together pass a cap. Held by
+  left out to fit, nor another rule's reason, name or example cut to make room, save an incident's story or an issue
+  number its archive item holds, a one-clause reason staying, where that is a valid trim
+  (`roles/shared/review-guidelines.md`, "A trim is valid"), nor that a cap is raised by a task to trim. Reason: each
+  start is paid at every task, and a cap that decided where a rule stands would hide it from who must keep it; under
+  merge-on-green two rule changes can each fit and together pass a cap. Held by
   `scripts/size.mjs`, against the pull request's base, and `.github/workflows/size.yml`, which fails a raise of more
   than one step, and one in a PR with no "Leanness check:" comment; the task, by the scheduled look's reader of it
   (`scripts/look.mjs`, from `due` in `scripts/size.mjs`).

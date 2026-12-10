@@ -16,9 +16,9 @@ file holds 66 blocks; 63 are measured in the earlier records and the three below
 ## The answer
 
 - **No block is a candidate.** Whether a story or an issue number cut from a rule stands in the archive item behind
-  it, and whether the reason left is a reason, is a trim's validity, which the record of 30 November gives as what no
-  check can read. `scripts/holders.mjs` holds a part of it alone: that the item a rule's entry names stands in the
-  archive.
+  it, whether the reason left is a reason, and whether a number cut is one its reader acts by, is a trim's validity,
+  which the record of 30 November gives as what no check can read. `scripts/holders.mjs` holds a part of it alone:
+  that the item a rule's entry names stands in the archive.
 - **The example goes with its line,** as each example does in that record.
 
 ## The list, for the owner's yes
@@ -29,6 +29,6 @@ Empty: no block is a candidate, so nothing is asked of the owner.
 
 | Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| `f2089c2066` | 279 | - The one condition that changes it: an incident's story… | `holders.mjs`, in part: that the item a rule's entry names stands in the archive; whether it holds what was cut, and whether a reason stays, none | no check can read | stays |
+| `c81d29b89b` | 315 | - The one condition that changes it: an incident's story… | `holders.mjs`, in part: that the item a rule's entry names stands in the archive; whether it holds what was cut, whether a reason stays, and whether a reader acts by a number cut, none | no check can read | stays |
 | `5016bdd6a3` | 114 | - Whoever proposes a trim names that other statement and… | none | no check can read | stays |
-| `e2dec021bb` | 117 | - trim: one cutting a rule's whole reason since the arch… | (an example: goes with the line it shows) | — | stays, with its line |
+| `397c7f9d1d` | 146 | - trim: one cutting a rule's reason, or an issue its rea… | (an example: goes with the line it shows) | — | stays, with its line |
