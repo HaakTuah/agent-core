@@ -32,6 +32,7 @@ import { SETTINGS, checklist, readHost, shown, statesOf } from "../scripts/owner
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { cancel, facts, follows } from "../scripts/merge-line.mjs";
+import { visible } from "../scripts/guards.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -320,7 +321,7 @@ ok([undefined, null, "", "OPEN", "opened", "open; closed", 42, ["open"], { state
     asked.length = 0;
     let said = null;
     try { facts({ repo: "o/n", gh: host({ rules: [], commit: { sha: "c".repeat(40) }, runs: { total_count: 0, workflow_runs: [] } }, row({ default_branch: branch })) }); } catch (e) { said = e.message; }
-    ok(typeof said === "string" && said.length < 400 && !/[\n\r]/u.test(said) && asked.length === 1, `merge-line: a default branch answered as ${JSON.stringify(branch)?.slice(0, 30)} is refused, and nothing more is asked`);
+    ok(typeof said === "string" && said.length < 400 && !/[\n\r]/u.test(said) && asked.length === 1, `merge-line: a default branch answered as ${visible(JSON.stringify(branch) ?? "nothing").slice(0, 30)} is refused, and nothing more is asked`);
   }
   for (const branch of ["../../x?y#z", "x".repeat(255)]) {
     asked.length = 0;
@@ -351,13 +352,13 @@ ok([undefined, null, "", "OPEN", "opened", "open; closed", 42, ["open"], { state
 {
   const posted = [];
   const front = { state: "open", head: { sha: "a".repeat(40) } };
-  const gh = (queued, pull = front) => (...a) => {
+  const gh = (queued, pull = front, next = front) => (...a) => {
     const route = a.at(-1);
     if (a[0] === "-X") { posted.push(route); return ""; }
     if (route === "repos/o/n") return JSON.stringify({ default_branch: "main", private: false, owner: { type: "User", login: "o" } });
     if (route.startsWith("repos/o/n/rules/")) return JSON.stringify([{ type: "required_status_checks", parameters: { strict_required_status_checks_policy: true } }]);
     if (route.includes("/protection/")) throw new Error("gh: Branch not protected (HTTP 404)");
-    if (/pulls\/\d+$/u.test(route)) return typeof pull === "string" ? pull : JSON.stringify(pull);
+    if (/pulls\/\d+$/u.test(route)) { const got = route.endsWith("/2") ? next : pull; return typeof got === "string" ? got : JSON.stringify(got); }
     if (route.includes("actions/runs?status=queued")) return typeof queued === "string" ? queued : JSON.stringify(queued);
     throw new Error(`no such route: ${route}`);
   };
@@ -375,6 +376,13 @@ ok([undefined, null, "", "OPEN", "opened", "open; closed", 42, ["open"], { state
     ok(unparsed ? thrown !== null && thrown.message.length < 400 && !/[\n\r]/u.test(thrown.message) && posted.length === 0
       : thrown === null && out.every(l => !/[\n\r]/u.test(l) && l.length < 600) && JSON.stringify(posted) === JSON.stringify(want),
       `merge-line: queued runs answered as ${JSON.stringify(queued)?.slice(0, 60)} ${unparsed ? "are refused in a line, cancelling none" : `are read without a throw, and cancel ${want.length ? "only the run of another pull request into the default branch" : "none"}`}`);
+  }
+  // the next pull request in line answered as nothing: no throw, and the run of another pull request is still the only one cancelled
+  for (const next of [null, "null", 7, [], {}, { head: null }]) {
+    posted.length = 0;
+    let out = null, thrown = null;
+    try { out = cancel({ repo: "o/n", keep: [1, 2], gh: gh({ workflow_runs: [frontRun, { ...other, id: 6 }] }, front, next) }); } catch (e) { thrown = e; }
+    ok(thrown === null && JSON.stringify(posted) === JSON.stringify(["repos/o/n/actions/runs/6/cancel"]), `merge-line: a next pull request answered as ${JSON.stringify(next)} is no head, and the run of another pull request is still the only one cancelled`);
   }
   for (const pull of [null, "not json", 7, {}, [], { state: ["open"] }, { state: "closed" }, { state: "OPEN" }]) {
     posted.length = 0;
