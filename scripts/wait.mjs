@@ -20,7 +20,7 @@ import { andHidden } from "./hidden.mjs";
 import { ghApi } from "./labels.mjs";
 import { notLinked, parseConfig, where } from "./shape.mjs";
 import { started } from "./started.mjs";
-import { named as asNamed } from "./mend.mjs";
+import { named as asNamed, unreadWhy } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
 
 class Refused extends Error {}
@@ -74,21 +74,21 @@ export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
 }
 
 // The median wait of the last `count` merged pull requests of `repo`, read through `gh`, and their median billed
-// minutes: { median, read, mark, billed, billedRead }, mark the config's, or undefined where it gives none.
-export function measure({ repo, count = COUNT, mark, gh = ghApi }) {
+// minutes: { median, read, mark, billed, billedRead }, mark the config's, undefined where it gives none, or null where it could not be read.
+export function measure({ repo, count = COUNT, mark, why = undefined, gh = ghApi }) {
   if (!aRepository(repo)) throw new Refused(own`${JSON.stringify(String(repo)).slice(0, 80)} names no repository. Mend: name it as <owner>/<name>`);
   // (a head that is no commit's whole name, as GitHub gives one, is not read: it would name another route than the commit's)
   const runs = lastMerged(repo, count, gh).filter(p => aCommit(p.head?.sha))
     .map(p => parseBounded(gh(`repos/${repo}/commits/${p.head.sha}/check-runs?filter=all&per_page=100`) || "{}").check_runs ?? []);
   const times = runs.map(r => waited(latest(r))).filter(t => t !== null), bills = runs.map(billed).filter(b => b !== null);
-  return { median: median(times), read: times.length, mark, billed: median(bills), billedRead: bills.length };
+  return { median: median(times), read: times.length, mark, why, billed: median(bills), billedRead: bills.length };
 }
 
 // The line the state report gives: the median against its mark.
 export function line(m) {
   if (m.median === null) return `- what a push waits on: not read (no merged pull request's checks could be read).`;
   const minutes = s => `${(s / 60).toFixed(1)} min`;
-  const against = m.mark === undefined ? "; the shape check's config gives no mark under \"wait\"" : m.median > m.mark ? `, past its mark of ${minutes(m.mark)}: a task brings it down (tasks/tests.md)` : `, within its mark of ${minutes(m.mark)}`;
+  const against = m.mark === null ? `; the shape check's config could not be read${m.why ? ` (${m.why})` : ""}, so no mark is held to` : m.mark === undefined ? "; the shape check's config gives no mark under \"wait\"" : m.median > m.mark ? `, past its mark of ${minutes(m.mark)}: a task brings it down (tasks/tests.md)` : `, within its mark of ${minutes(m.mark)}`;
   return `- what a push waits on: ${minutes(m.median)}, the median of the last ${m.read} merged pull requests' checks${against}.`;
 }
 
@@ -98,15 +98,19 @@ export function billedLine(m, hosted = false) {
   return `- billed minutes a pull request: ${m.billed}, the median of the last ${m.billedRead} merged pull requests' last push, each job and each attempt rounded up to a whole minute as GitHub bills it, not weighted by the runner's system${hosted ? "; a workflow here names a self-hosted runner, whose jobs GitHub does not bill, so it is a ceiling" : ""}.`;
 }
 
+// The mark the config at `at` gives under "wait": { mark } (undefined where it gives none or stands nowhere), or, where it
+// cannot be read, { mark: null, why } (the cause and its mend, unreadWhy).
+export function markAt(at) {
+  try { return { mark: fs.existsSync(notLinked(at)) ? parseConfig(readOwn(at), at).wait : undefined }; } catch (e) { return { mark: null, why: unreadWhy(e) }; }
+}
+
 function main(argv) {
   const named = argv[0] && !argv[0].startsWith("--") ? argv[0] : null, rest = named ? argv.slice(1) : argv;
   const opt = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : undefined; };
   const repo = opt("--repo"), count = Number(opt("--count") ?? COUNT);
   if (!aRepository(repo) || !(Number.isInteger(count) && count > 0)) refuse("no repository was named, or the count is no whole number", `run node ${asNamed(import.meta.url)} [<config>] --repo <owner>/<name> [--count <n>]`);
   const rules = rulesFile(), at = named ?? where(rules ? andHidden(".", rules, readOwn(rules)) : "");
-  let mark;
-  try { mark = fs.existsSync(notLinked(at)) ? parseConfig(readOwn(at), at).wait : undefined; } catch { mark = undefined; }
-  const m = measure({ repo, count, mark });
+  const m = measure({ repo, count, ...markAt(at) });
   console.log(`${line(m)}\n${billedLine(m, selfHosted())}`);
   return 0;
 }

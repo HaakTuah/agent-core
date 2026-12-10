@@ -156,8 +156,9 @@ export function growth(r, root = ".") {
 
 // The report's lines: `rows` [{ key, outcome, label, text, months }] as `measure` gives them, `grown` as growth gives
 // it, `first`: the first reading's texts by key, or null, `previous`: the last report's text, or null, `blind`: the blind
-// sample's line (blind-sample.mjs), which follows the five, or null where it was not read.
-export function lines({ rows, grown, share = null, first = null, previous = null, blind = null }) {
+// sample's line (blind-sample.mjs), which follows the five, or null where it was not read; `unread`: why the code's
+// size was not read where the check is taken but its reading failed, with the mend (outcomes-read.mjs, growthOf).
+export function lines({ rows, grown, unread = null, share = null, first = null, previous = null, blind = null }) {
   const was = label => { const m = previous ? new RegExp(`^ *- ${label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: ([^\n]*?)\\.(?: At the |$)`, "mu").exec(previous) : null; return m ? ` At the last report: ${m[1]}.` : ""; };
   const line = r => `- ${r.label}: ${r.text}${r.months > 1 ? `, over the last ${r.months} months${r.small ? `, still under ${LEAST}` : ""}` : ""}.${first?.[r.key] ? ` At the first reading: ${first[r.key]}.` : ""}${was(r.label)}`;
   const out = [`The five outcomes the owner named, each led by its direct measure or said to have none yet, then what stands for it; last what the work cost. A count stands with the range chance alone gives it (±), and where it is under ${LEAST} the months before are added. None is a target (\`scripts/outcomes.mjs\`; #302).`];
@@ -168,7 +169,7 @@ export function lines({ rows, grown, share = null, first = null, previous = null
     if (key === "readable" && grown) {
       out.push(`  ${line({ key: "size", label: "the code's size", text: `${grown.kb} KB in ${grown.files} files, ${grown.large} of them over ${SPLIT / 1024} KB` })}`);
       out.push(`  ${line({ key: "functions", label: "functions over each mark", text: Object.entries(grown.over).map(([k, n]) => `${n} over ${grown.marks[k]} ${k}`).join(", ") })}`);
-    } else if (key === "readable") out.push("  - the code's size: not read (the shape check is not taken here, or could not be read).");
+    } else if (key === "readable") out.push(`  - the code's size: not read (${unread ?? "the shape check is not taken here"}).`);
     if (key === "robust") out.push("  - dropped errors: not measured yet (#1815).");
     if (key === "cost") out.push(`  - the core's share of merged work: ${share ?? "in the core, all of it; in a project, as its counts for the core below give it"}.`);
   }

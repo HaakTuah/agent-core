@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, loggedAlone, loggedCause, markers, noSignInWhole, unmarked, unmarkedEnd, visible } from "./guards.mjs";
-import { fields, isFile, markOf, own, ownMendOf } from "./own-mend.mjs";
+import { fields, isFile, markOf, own, ownMendOf, ownParts } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 
 export const MEND = "Mend: ";
@@ -58,6 +58,15 @@ export const saysMend = text => SAID.test(mendOf(text) ?? "");
  *  and holding no marker, nor a "mend" at its end, or one written right to left at its start, that the check's own
  *  colon beside it would make one (guards.mjs, unmarkedEnd), so the line's one mend is the check's. */
 export const asShown = text => unmarkedEnd(logged(text));
+/** Why a reading failed, for a line of a report that says it was not read: the failure's cause (cut at 300 characters) and,
+ *  where its words end ". Mend: " and a mend (or the check's own tag gave one), "; to read it: " and that mend whole,
+ *  as one shown line (asShown). */
+export function unreadWhy(error) {
+  const text = String(error?.message ?? error), tagged = ownParts(text), at = text.indexOf(". " + MEND);
+  const [what, mend] = tagged.mend !== null ? [tagged.what, tagged.mend] : at < 0 ? [text, null] : [text.slice(0, at), text.slice(at + 2 + MEND.length)];
+  const flat = s => s.replace(/\s+/gu, " ").trim();
+  return asShown(flat(what).slice(0, 300) + (mend === null ? "" : "; to read it: " + flat(mend)));
+}
 /** A failure line with each control and format character it holds as an escape (guards.mjs, visible), so what it shows
  *  is what it holds, and, where it holds more than one marker, each quoted (unmarked) and a mend of its own naming the
  *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. */
