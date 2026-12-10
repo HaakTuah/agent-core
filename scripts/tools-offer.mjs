@@ -59,12 +59,14 @@ const FORMS = [/^carried: \S.*$/u, new RegExp(String.raw`^cannot: \S.*, read ${D
 const ISSUES = /^Its issue for what is not yet carried$/u;
 const MAP = /^The map of the tiers/u;
 // The rows whose carried cell names a file that holds a dated line: a session of its own (tasks/tools.md, "Each tool's
-// part says whether it starts a session of its own"; #492) and the point a session condenses at (#2147, point 3;
-// #2155). The line, its label as a list item's lead or at a paragraph's start, says, before the next item, paragraph or
-// heading, the day its documentation was read; `says`, what the mend asks it to say.
+// part says whether it starts a session of its own"; #492), the point a session condenses at (#2147, point 3; #2155)
+// and the helper its adviser starts to read a page for a session whose network refused it (tasks/ways.md; #2306). The
+// line, its label as a list item's lead or at a paragraph's start, says, before the next item, paragraph or heading,
+// the day its documentation was read; `says`, what the mend asks it to say.
 const DATED = [
   { row: /^Starts a session of its own/u, label: "Starts a session:", says: "whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived" },
   { row: /^The point a session condenses at/u, label: "Condenses at:", says: "whether a project can set the point a session of the tool condenses at, and how, and whether the session is given its hand-off again after each condense" },
+  { row: /^The helper its adviser starts to read a page/u, label: "Reads a page for another session:", says: "which helper of the tool holds no tool but a read of the web, how the adviser starts it and how a session tells that it holds no other tool" },
 ];
 const dated = (text, label) => {
   const lead = String.raw`\*${label}\*`, leads = [new RegExp(String.raw`^[ \t]*- ${lead}`, "mu"), new RegExp(String.raw`(?:^|\n[ \t]*\n)[ \t]*${lead}`, "u")];

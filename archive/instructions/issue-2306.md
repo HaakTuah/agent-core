@@ -1,0 +1,18 @@
+# The reasons behind the core: issue #2306
+
+The index, and how an item is written: `archive/instructions.md`.
+
+#2306. **8 December 2026**, #2306: three loose ends of the read of a refused host, each a finding of its reviews, which
+     the owner agreed to queue as the issue's text sets out, as a chat session with the adviser records. The questions
+     sent with such a read are held to the same bound as the address, neither holding anything taken from a project,
+     its sessions or its data. Each tool's part names the helper its adviser starts for such a read, Claude's naming
+     one that holds only the web fetch; where a part names none the adviser's session can start, the read goes to the
+     owner. The orchestrator's message list names the hosts its own network refused beside a builder's, and the files
+     call what comes back "answers" alike. The reason: a question can carry out what the bound on the address keeps in;
+     a rule that gave its helper by example alone left a Claude adviser with none it could name, so every read went to
+     the owner and the standing order did nothing; and two files said one thing two ways. It stands behind the bound
+     on the questions and the naming of the helper in "A host the network refuses is read by the adviser" in
+     `tasks/ways.md`, the line *Reads a page for another session:* in `tools/claude-sessions.md` and in each other
+     tool's part, its row in the table of `tasks/tools.md`, and the clause on a refused host in "It reports where it
+     works" in `roles/orchestrator.md`.
+     Changes: #2278.1.

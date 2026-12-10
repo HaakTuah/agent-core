@@ -1,5 +1,6 @@
 {
   "rule": "tasks/ways.md: A host the network refuses is read by the adviser",
-  "behind": ["#2278.1", "#2278.2"],
+  "holder": "check: scripts/tools-offer.mjs, in part",
+  "behind": ["#2278.1", "#2278.2", "#2306"],
   "number": "correction: rule missing; outcome: fast"
 }

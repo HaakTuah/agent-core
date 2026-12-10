@@ -32,6 +32,8 @@ With none of these, a new chat in its editor is handed the brief.
   (its pages on hooks, kiro.dev, read on 30 November 2026: before a tool, an exit other than 0 blocks it, its stderr
   sent to the agent); what Kiro does with a stop
   hook's exit and words, its documentation does not say, so #400's run shows it.
+- *Reads a page for another session:* not yet: whether Kiro gives a helper whose one tool reads a page, the core has
+  not read, and until it has, its adviser passes every such read to the owner (`tasks/ways.md`).
 - *Condenses at:* from its command line's 3.3.0, `compaction.autoCompactionThreshold`, the percentage of the context
   window at which a session condenses (80 unset), which a workspace's .kiro/settings/cli.json sets for it; its editor
   condenses as a conversation nears the model's limit, by no setting stated. A Post Compaction hook (its editor from

@@ -1,6 +1,6 @@
 ---
 name: core-tools-claude-sessions
-description: "Read by whoever starts a session of its own in Claude Code, or asks whether one goes on once the session that started it is archived."
+description: "Read by whoever starts a session of its own in Claude Code, or asks whether one goes on once the session that started it is archived, and by an adviser there asked to read a page for a session whose network refused it."
 ---
 # The core's `tools/claude-sessions.md`
 
