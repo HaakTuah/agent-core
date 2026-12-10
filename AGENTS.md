@@ -32,7 +32,7 @@ Read on need, as its opening line says: the files of `floor/topics/` and `core-c
 `tasks/tools.md`, `tasks/ways.md`, `tools/claude-sessions.md`, `tools/claude-auto-mode.md`, `tools/codex.md`, `tools/copilot.md`, `tools/kiro.md`,
 `tools/antigravity.md`, `tasks/github-calls.md`, `tasks/hosts.md`, `tasks/repositories.md`, `roles/shared/teams.md`,
 `roles/orchestrator.md`, `roles/auditor.md`, `tasks/updates.md`, `tasks/choices.md`, `tasks/moves.md`, `tasks/code-shape.md`, `tasks/tests.md`,
-`tasks/test-strength.md`, `tasks/cleaning.md`, `tasks/bugs.md`, `tasks/done-when.md`, `tasks/keeps-working.md`, `tasks/planning.md` and `roles/shared/records.md`.
+`tasks/test-strength.md`, `tasks/cleaning.md`, `tasks/core-reading.md`, `tasks/bugs.md`, `tasks/done-when.md`, `tasks/keeps-working.md`, `tasks/planning.md` and `roles/shared/records.md`.
 
 Not taken, each for its reason:
 
@@ -42,8 +42,8 @@ Not taken, each for its reason:
 - `tasks/users-data.md`: the core's users are projects, not people.
 
 The slots here: the *progress file*: `QUEUE.md` ("The queue"); the *milestone*: a batch and its release ("One batch,
-then one release"; #322), and of `tasks/planning.md` the point on a task's release and of `tasks/cleaning.md` the reading of a project
-against the core (#259 is that reading here) have nothing to act on here, which holds no copy; the *report*: the PR's description (`reports/` keeps
+then one release"; #322), and of `tasks/planning.md` the point on a task's release and `tasks/core-reading.md` (#259 is its
+reading here) have nothing to act on here, which holds no copy; the *report*: the PR's description (`reports/` keeps
 those written before 12 November 2026, the staged cases' record and the trial's); the *audits*: `reports/`; the *choice records*:
 `CHOICES.md`, a file each in `choices/` (#870); the *shape check*: `scripts/shape.mjs` with `.github/shape.json` (one system, the scripts, as `CHOICES.md` records);
 the *mutation tool*: `node scripts/stryker.mjs --tool tests/mutation --report {report} {lines}`, Stryker at the version
