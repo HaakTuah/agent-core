@@ -4009,7 +4009,7 @@ function sentOff(root, text, at) {
 // over it; each of these in a shell's or eval's text too; and an edit of a file in git's own folder or of git's
 // settings (edit); and, as it reads nothing at one, a word or an edit's file that is a path on another machine
 // outside the project (farPath). A git that runs in another repository, by its `-C` or where the session stands, in a command that
-// pushes nothing, is left that repository's refs and remotes (elsewhere). A word the shell builds as it runs, a
+// pushes nothing and holds nothing else that may change what is on the disk, is left that repository's refs and remotes (elsewhere). A word the shell builds as it runs, a
 // program or a script that does any of these is past the hook: its Done says so.
 const MAIN_KEYS = /^(?:--config-env=)?(?:(?:remote|url|include|includeif|http|fetch|alias|protocol|extensions|safe)\.|core\.(?:sshcommand|gitproxy|repositoryformatversion)|init\.templatedir)/iu;
 const FETCH_KEYS = /^(?:--config-env=)?fetch\./iu, ALIAS_KEYS = /^(?:--config-env=)?alias\./iu;
@@ -4102,9 +4102,10 @@ const isText = (words, k) => words.texts?.has(k) ?? false;
 // (whether the git read runs in another repository than the project's, wherever the command's moves may have led:
 // each folder it may run in stands, lies in a repository, and shares none of its folders with the project's; never
 // where it names git's folders itself, by an option or, anywhere in the command, a variable, or the command pushes, a
-// push reading the remotes as they stood before it)
-function elsewhere(g, words, place) {
-  if (g.named || place.pushes || place.named) return false;
+// push reading the remotes as they stood before it; and never where the command, or the one its text stands in, holds
+// anything else that may change what is on the disk (busyIn), since the folders are read as they stand before it runs)
+function elsewhere(g, place) {
+  if (!g.alone || g.named || place.pushes || place.named) return false;
   const mine = place.repos();
   return mine.length > 0 && place.cwds.every(d => {
     const at = g.dirs.reduce((a, c) => path.resolve(a, homeOf(c)), d), theirs = !farPath(at, place.top) && fs.existsSync(at) ? reposAt(at) : [];
@@ -4115,17 +4116,29 @@ function elsewhere(g, words, place) {
 function gitMoveOf(words, heads, i, place) {
   if (!isGit(words[i]) || isText(words, i) || (heads[i] !== i && heads[i] >= 0)) return null;
   const o = optionsOf(words, i + 1), args = words.slice(o.end + 1).filter((w, k) => heads[o.end + 1 + k] === heads[o.end] && !isText(words, o.end + 1 + k));
-  const g = { sub: o.next, args, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
-  for (const [why, left] of GIT_MOVES) { const said = why(g); if (said && !(left(g) && elsewhere(g, words, place))) return said; }
+  const g = { sub: o.next, args, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, alone: place.busy === (heads[i] === i ? 1 : 0), place };
+  for (const [why, left] of GIT_MOVES) { const said = why(g); if (said && !(left(g) && elsewhere(g, place))) return said; }
   return null;
 }
 // (whether the word at `k` is an operand of a program that only reads, given to no redirection, what an option that
 // leaves files out is given, or a lock file of git's that `rm` takes, as a stale one is cleared)
 function onlyRead(words, heads, k) {
   if (!(heads[k] >= 0 && heads[k] < k) || redirectAt(words, k) !== undefined || redirectOf(words, k - 1)) return false;
-  const name = nameOf(words[heads[k]]), unless = READS_UNLESS.get(name);
   if (/^--exclude(?:-dir)?=/u.test(words[k]) || (/^--exclude(?:-dir)?$/u.test(words[k - 1]) && heads[k - 1] === heads[k])) return true;
-  return READS_ONLY.has(name) || (unless !== undefined && !words.some((w, j) => heads[j] === heads[k] && j > heads[k] && unless.test(w))) || (name === "rm" && /\.lock$/u.test(words[k]));
+  return readerAt(words, heads, heads[k]) || (nameOf(words[heads[k]]) === "rm" && /\.lock$/u.test(words[k]));
+}
+// (whether the command at `h` is a program that only reads, given no option of its own that writes or runs)
+function readerAt(words, heads, h) {
+  const name = nameOf(words[h]), unless = READS_UNLESS.get(name);
+  return READS_ONLY.has(name) || (unless !== undefined && !words.some((w, j) => heads[j] === h && j > h && unless.test(w)));
+}
+// (how many of a part's commands may change what is on the disk: each but a program that only reads and runs none
+// (`rg` and `less` run one an option or a variable of theirs names), a move from folder to folder and a word that does
+// nothing; and each redirection that writes a file)
+const IDLE = new Set(["true", "false", ":", "pwd"]), STARTERS = new Set(["rg", "less"]);
+function busyIn(words) {
+  const heads = headsOf(words), still = h => MOVES.has(nameOf(words[h])) || IDLE.has(nameOf(words[h])) || (!STARTERS.has(nameOf(words[h])) && readerAt(words, heads, h));
+  return words.filter((_, i) => redirectAt(words, i, true) === false || (heads[i] === i && !still(i))).length;
 }
 const operandOf = (words, heads, k, programs) => heads[k] >= 0 && heads[k] < k && programs.has(nameOf(words[heads[k]])) && !isText(words, k) && !words[k].startsWith("-");
 // (a word as a path the shell would take it for: its home written out, where it is `~` or `$HOME`)
@@ -4147,9 +4160,10 @@ function ledAll(parts, starts) {
   return dirs;
 }
 // (git's places: the files and folders of git's settings, and the folders git keeps the project's repository in, read
-// from its `.git` where that is a file, as a work tree's or a moved folder's is; each as named and as the disk holds it)
+// from its `.git` where that is a file, as a work tree's or a moved folder's is; each as named and as the disk holds it;
+// never a device such as /dev/null, where git's settings may be set to be read from and a write changes nothing)
 function gitPlaces(top) {
-  const home = os.homedir(), places = [path.join(home, ".gitconfig"), path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git"), "/etc/gitconfig", process.env.GIT_CONFIG_GLOBAL, process.env.GIT_CONFIG_SYSTEM].filter(Boolean);
+  const home = os.homedir(), places = [path.join(home, ".gitconfig"), path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git"), "/etc/gitconfig", process.env.GIT_CONFIG_GLOBAL, process.env.GIT_CONFIG_SYSTEM].filter(p => p && !DEVICES.test(p));
   if (top) {
     places.push(path.join(top, ".git"));
     try {
@@ -4229,15 +4243,16 @@ const textsRun = (words, heads) => { const scripts = scriptsOf(words); return [.
 // (what a command holds for the reading of its parts: the project's folder and the names of it and of each folder it
 // lies in, the folders the command may stand in, git's places, the project's repository, read once and only where
 // asked for, and whether the command, or the one its text stands in, names git's folders by a variable, fetches or
-// pushes, pushes, moves, or moves by a folder not written out (`blind`))
-const NO_OUTER = { named: false, sends: false, pushes: false, moved: false, blind: false, cwds: null, places: null, repos: null };
+// pushes, pushes, moves, or moves by a folder not written out (`blind`), and how many of its commands, with those of the
+// one its text stands in, may change what is on the disk (`busy`))
+const NO_OUTER = { named: false, sends: false, pushes: false, moved: false, blind: false, busy: 0, cwds: null, places: null, repos: null };
 const movesBlind = parts => parts.some(words => { const heads = headsOf(words); return words.some((w, i) => heads[i] === i && MOVES.has(nameOf(w)) && !oneOperand(words, heads, i)); });
 function mainPlace(parts, top, cwds, was) {
   const names = new Set(), subs = parts.flatMap(words => gitsOf(words).map(o => o.next)), any = test => parts.some(words => words.some(test));
   for (let p = top; p && path.dirname(p) !== p; p = path.dirname(p)) names.add(path.basename(p));
   let held;
   const repos = was.repos ?? (() => held ??= top ? reposAt(top) : []);
-  return { top, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))), blind: was.blind || movesBlind(parts) };
+  return { top, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))), blind: was.blind || movesBlind(parts), busy: was.busy + parts.reduce((n, words) => n + busyIn(words), 0) };
 }
 // (the refusal's text where `text`, a command run from `cwd` in the project at `root`, may move that ref; null where
 // it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it.)
@@ -4253,7 +4268,7 @@ export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER) {
   }
   return null;
 }
-const mainRefusal = why => `Not run: ${/^edits/u.test(why) ? "the edit" : "the command"} ${why.replace(/^edits/u, "is of")}, so it may change refs/remotes/origin/main, from which every hook of the core's takes its own script, or what a later fetch writes there (floor rules 1, 3 and 11). That ref is written by a fetch from origin alone (\`git fetch origin main\`); read git's own folder with ${GIT_READERS}; change a remote's or git's settings outside the session, or another repository's with \`git -C <its folder>\` in a command that pushes nothing; and copy into the project by naming where each file goes.`;
+const mainRefusal = why => `Not run: ${/^edits/u.test(why) ? "the edit" : "the command"} ${why.replace(/^edits/u, "is of")}, so it may change refs/remotes/origin/main, from which every hook of the core's takes its own script, or what a later fetch writes there (floor rules 1, 3 and 11). That ref is written by a fetch from origin alone (\`git fetch origin main\`); read git's own folder with ${GIT_READERS}; change a remote's or git's settings outside the session, or another repository's with \`git -C <its folder>\` in a command that does nothing else but read; and copy into the project by naming where each file goes.`;
 // (whether a push may follow submodules and send their commits, each from a nested repository's own git folder, which
 // the hook never reads: by the last of its options on it, a `-c` before it among them, else by the settings; whatever
 // the repository holds now, as git follows the nested repositories the commits it sends name)
