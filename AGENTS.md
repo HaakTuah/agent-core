@@ -146,16 +146,16 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   commit the newest release stands on, and the release after it is cut on the owner's standing word (`core-changes/releases.md`, "A release is cut
   on the owner's word"; #2355). Its trial is due once ten lines have merged since that commit, or seven
   days have passed since it with at least one merged, as `node scripts/release-due.mjs` counts them, a line merged
-  where its issue's close was made by a merged pull request or an account that can write, a close it cannot read so
-  is not counted and is named. The one condition
+  where its issue's close was made by a merged pull request or an account that can write, a close it cannot read
+  named and not counted. The one condition
   that changes it: the file holds no line a session can take, no PR of a session's is open, every check on `main`'s
   newest commit has passed and no open issue is left that is to be queued; then the trial is due whatever the count.
   The trigger is the scheduled look's issue "A release's trial is due", or the orchestrator finding the queue worked
-  through at the end of its work: the orchestrator gives the trial a lane, and the cut follows its record's merge by
+  through: the orchestrator gives the trial a lane, and the cut follows its record's merge by
   itself (`.github/workflows/release.yml`); the lines that merge after the commit tried go to the
   next batch. It does not mean that a second trial is due while a trial's
-  record that holds no cut, past the newest release, stands, save a renewed one (`core-changes/releases.md`; #2413), nor
-  that a line waits for a release. Reason: a big batch
+  record that holds no cut, past the newest release, stands, save a renewed one (#2413), nor that a line waits for a
+  release. Reason: a big batch
   held every fix in it back for weeks, and points 1, 3 and 5 of #1413 made each release cheaper. Held by `tests/release-due-test.mjs` (the
   count, the marks and the look's issue); that the orchestrator starts the trial, by nothing yet.
 - **A batch is sized by what the projects can take:** once its release is synced, the count of "The core is measured
