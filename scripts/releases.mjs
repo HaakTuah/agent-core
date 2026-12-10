@@ -13,9 +13,8 @@ import { CORE, OWNER } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { aRepository, logged } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
-import { modulesOf } from "./manifest-reads.mjs";
 import { ownText } from "./own-read.mjs";
-import { MODULES } from "./reading.mjs";
+import { MODULES, leftOut } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
@@ -197,6 +196,11 @@ export function greenMain(dir, ask = route => execFileSync("gh", ["api", route],
 // This repository's own release workflow: its runs on a commit are no check of that commit.
 export const OWN = ".github/workflows/release.yml";
 
+// The job of the release workflow that cuts: in the core, where `main`'s checks are read, a run of it whose failed
+// jobs are this one alone is set aside, a cut refused, its other jobs, the Windows test among them, counted as any
+// check is (#2355).
+export const CUT_JOB = "release";
+
 // Why a release may not stand on a commit yet, each reason a line, from GitHub's list of the workflow runs that the
 // push of that commit to main started (repos/<core>/actions/runs?head_sha=<sha>&branch=main&event=push); none where
 // it may. It may where every such run has finished and passed, and at least one did more than skip: a run still going,
@@ -251,8 +255,7 @@ export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", "
 export function matters(file, manifest) {
   if (/^scripts\/[^/]+-test\.mjs$/.test(file) || file.startsWith("tests/") || file.startsWith(".github/ISSUE_TEMPLATE/") || OWN_FILES.includes(file)) return false;
   const module = MODULES.includes(file.slice(0, Math.max(0, file.lastIndexOf("/")))) && file.endsWith(".md") ? file.slice(file.lastIndexOf("/") + 1) : undefined;
-  const { taken, notTaken } = modulesOf(manifest);
-  return !(module && taken instanceof Set && !taken.has(module) && notTaken.has(module));
+  return !(module && leftOut(manifest).has(module));
 }
 
 // What of what the project takes changed from `old` to `pin` (each file, a removed or renamed one by both its names),

@@ -38,8 +38,10 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
   ok(own("dir") === null && code(() => readOwn(at("dir"), { root: top })) === "ENOTOWN", "the wrong type: a folder is not read");
   ok(own("none.md") === null && code(() => readOwn(at("none.md"), { root: top })) === "ENOENT" && code(() => readOwn(null)) === "ENOTOWN" && ownText(42) === null,
     "nothing at all: a file not there throws ENOENT, as fs.readFileSync does, and what is no path is not read");
-  const unlooked = at(`${"n".repeat(300)}.md`);
-  ok(code(() => readOwn(unlooked, { root: top })) === "ENOTOWN" && /cannot be looked at \(ENAMETOOLONG\)/u.test(String((() => { try { readOwn(unlooked, { root: top }); } catch (e) { return e.message; } })())),
+  // (a path node refuses to look at, on every system, and a name past the system's bound, where the system says so: on
+  // Windows it says such a name stands nowhere)
+  const unlooked = [[at("a\u0000b.md"), "ERR_INVALID_ARG_VALUE"], ...process.platform === "win32" ? [] : [[at(`${"n".repeat(300)}.md`), "ENAMETOOLONG"]]];
+  ok(unlooked.every(([f, why]) => code(() => readOwn(f, { root: top })) === "ENOTOWN" && String((() => { try { readOwn(f, { root: top }); } catch (e) { return e.message; } })()).includes(`cannot be looked at (${why})`)),
     "a path that cannot be looked at, otherwise than by standing nowhere, is not read and says why, never taken for missing");
   ok(code(() => readOwn(path.join(at("a.md"), "b.md"), { root: top })) === "ENOENT",
     "a path through a file, as if it were a folder, stands nowhere: missing, as one not there is");
@@ -49,10 +51,12 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
     "readOwn's error names the file, why it was not read and its mend");
   {
     const said = (f, o) => { try { readOwn(f, o); } catch (e) { return e.message; } return ""; };
+    // (a path as the error's message shows it, quoted as JSON: so with each backslash doubled, as on Windows)
+    const shown = p => JSON.stringify(p).slice(1, -1);
     const inRoot = said(at("dir"), { root: top }), outRoot = said(path.join(top, "..", "x.md"), { root: top });
-    ok(inRoot.startsWith('"dir" ') && !inRoot.includes(top), "readOwn, given a root, names the file from it, never by its whole path");
-    ok(outRoot.startsWith('"x.md" ') && !outRoot.includes(path.dirname(top)), "and one out of the root by its own name alone");
-    ok(said(at("dir")).startsWith(JSON.stringify(at("dir"))) && said(at("dir"), { root: null }).includes(top), "given no root, or one that is no path, it names the file as given, and throws no other error");
+    ok(inRoot.startsWith('"dir" ') && !inRoot.includes(shown(top)), "readOwn, given a root, names the file from it, never by its whole path");
+    ok(outRoot.startsWith('"x.md" ') && !outRoot.includes(shown(path.dirname(top))), "and one out of the root by its own name alone");
+    ok(said(at("dir")).startsWith(JSON.stringify(at("dir"))) && said(at("dir"), { root: null }).includes(shown(top)), "given no root, or one that is no path, it names the file as given, and throws no other error");
   }
 
   if (LINKS) {
@@ -72,9 +76,14 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
 {
   ok(coreText("scripts/own-read.mjs").includes("export function readOwn") && path.resolve(CORE_ROOT, "scripts") === path.resolve(import.meta.dirname, "..", "scripts"),
     "a file of the core's own is read from the core's own folder");
-  const outside = path.join(scratchDir("own-read-outside-"), "outside.md");
-  fs.writeFileSync(outside, "outside\n");
-  ok(code(() => coreText(path.relative(CORE_ROOT, outside))) === "ENOTOWN", "and nothing out of it, a file that stands there refused");
+  // (named from the core's folder, as coreText takes it: where the temporary folder lies on another drive, as on
+  // Windows' runners, no such name reaches it, and the file is made beside the core's folder instead, then taken away)
+  let outside = path.join(scratchDir("own-read-outside-"), "outside.md"), beside = null;
+  if (path.isAbsolute(path.relative(CORE_ROOT, outside))) outside = path.join(beside = fs.mkdtempSync(path.join(path.dirname(CORE_ROOT), "own-read-outside-")), "outside.md");
+  try {
+    fs.writeFileSync(outside, "outside\n");
+    ok(code(() => coreText(path.relative(CORE_ROOT, outside))) === "ENOTOWN", "and nothing out of it, a file that stands there refused");
+  } finally { if (beside) fs.rmSync(beside, { recursive: true, force: true }); }
 }
 
 {

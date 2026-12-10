@@ -1,0 +1,19 @@
+move `floor/security.md: 12. `main` is the owners'` to hidden/floor/security.md
+move `floor/topics/dependencies.md: A new one is looked up in its registry` to hidden/floor/topics/dependencies.md
+move `roles/shared/teams.md: A person's approval follows the host` to hidden/roles/shared/teams.md
+move `roles/shared/work-flow.md: Work from `main`` to hidden/roles/shared/work-flow.md
+move `tasks/code-shape.md: A function is held to three marks` to hidden/tasks/code-shape.md
+move `tasks/code-shape.md: A comment says why the code is so, never what changed` to hidden/tasks/code-shape.md
+move `tasks/planning.md: The pull request that takes out a milestone's last line reaches it` to hidden/tasks/planning.md
+move `tasks/repositories.md: The manifest says where the core's copy is` to hidden/tasks/repositories.md
+move `tasks/repositories.md: The core's files are in the checkout when a session starts` to hidden/tasks/repositories.md
+move `tasks/reviews.md: A pull request of the *progress file* alone needs no review of its own` to hidden/tasks/reviews.md
+move `tasks/reviews.md: A pull request's rounds are read while it is reviewed` to hidden/tasks/reviews.md
+move `tasks/reviews.md: A check that asks a small model is measured before it binds` to hidden/tasks/reviews.md
+move `tasks/tests.md: A test opens a screen only where the screen is what it guards` to hidden/tasks/tests.md
+move `tasks/tests.md: A test reaches a real clock or another process only where it guards it` to hidden/tasks/tests.md
+move `tasks/tests.md: A test that did not run is counted as not run` to hidden/tasks/tests.md
+move `tasks/tools.md: One door in: `AGENTS.md`` to hidden/tasks/tools.md
+move `tasks/tools.md: Each tool loads what a task needs` to hidden/tasks/tools.md
+move `tasks/updates.md: CodeQL` to hidden/tasks/updates.md
+move `tools/kiro.md: Its includes` to hidden/tools/kiro.md

@@ -33,6 +33,17 @@ ok(hook().stdout === "What this branch has changed calls for `core/tasks/screens
   "where the branch's changed paths call for a file, it names that file, by main's modules and config: a module, a line or a config the branch itself holds changes nothing of it", hook().stdout + hook().stderr);
 git("add", "-A"); git("commit", "-q", "-m", "more"); git("tag", "origin/main", "HEAD"); git("branch", "origin/main", "HEAD");
 ok(/calls for `core\/tasks\/screens\.md`/.test(hook().stdout), "a tag and a branch named origin/main move nothing: the changed paths are still read against the remote's main", hook().stdout + hook().stderr);
+// (a manifest whose "Modules:" list is bare leaves out what its "Not taken:" names, in the hook as elsewhere: the hook's
+// script comes on node's input, with no folder beside it, so the core's module names are read from main's tree, #2264)
+const manifestAt = path.join(project, "core-manifest.md"), listed = "# Core manifest\n\nFloor: whole. Modules: updates, screens, helpers, reviews, tools.\n";
+fs.writeFileSync(manifestAt, listed);
+git("add", "-A"); git("commit", "-q", "-m", "bare list"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+fs.writeFileSync(path.join(project, "src", "screens", "bare.js"), "w\n");
+ok(/calls for `core\/tasks\/choices\.md`/.test(hook().stdout), "a bare list that names no module it leaves out leaves none out", hook().stdout + hook().stderr);
+fs.writeFileSync(manifestAt, `${listed}Not taken: \`choices.md\` (no choices).\n`);
+git("add", "-A"); git("commit", "-q", "-m", "bare list, not taken"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+fs.writeFileSync(path.join(project, "src", "screens", "bare2.js"), "v\n");
+ok(hook().status === 0 && hook().stdout === "", "a bare list leaves out what \"Not taken:\" names, as one in backticks does", hook().stdout + hook().stderr);
 // (a main that tracks the core's own script is the core's own repository, whatever manifest stands at its root, #1842:
 // it holds no copy, so the manifest's path is not read and no line of a copy's files is said)
 fs.mkdirSync(path.join(project, "scripts"), { recursive: true });

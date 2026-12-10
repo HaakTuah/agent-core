@@ -1,0 +1,5 @@
+{
+  "rule": "floor/topics/weaknesses.md: Nothing asks the owner to file",
+  "behind": ["#2356"],
+  "number": "correction: does not work; outcome: asked"
+}

@@ -1,5 +1,5 @@
 {
   "rule": "core-changes/holders.md: Staged cases hold what no check reads",
-  "holder": ["check: tests/staged-first-test.mjs", "check: tests/staged-second-test.mjs", "check: tests/staged-third-test.mjs", "check: scripts/look.mjs, in part"],
+  "holder": ["check: tests/staged-first-test.mjs", "check: tests/staged-second-test.mjs", "check: tests/staged-third-test.mjs", "check: tests/staged-steps-test.mjs", "check: scripts/look.mjs, in part"],
   "behind": [228]
 }

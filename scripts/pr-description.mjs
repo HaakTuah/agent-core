@@ -1,4 +1,4 @@
-// The description check ("Each PR has the headings" in roles/shared/work-flow.md), for every project that takes the core, on every
+// The description check ("Each PR has the headings" in tasks/reviews.md), for every project that takes the core, on every
 // PR that is not a draft: it fails a description without a heading for each part the project names, by default "What
 // the owner can try" and "Readings taken". A part is there when a line of the description is a heading (one to six #)
 // that starts with its words, whatever the case, with no letter or digit right after them and whatever marks before
@@ -34,8 +34,9 @@
 // a queue planned from an outline, as outline.mjs reads it (pr-outline.mjs; #325; #1867, point 1).
 // It asks in the same way, of a pull request opened since the copy on its base held COST_SINCE, the line the cost script
 // prints (session-cost.mjs, beside this file), or in its place the mark NO_COST, so that a line left out by the rule can
-// be told from one forgotten ("An exemption leaves a mark" in roles/shared/work-flow.md; #302). And where the part
-// "What holds it" is asked and holds more than "None", of a pull request opened since the copy on its base held
+// be told from one forgotten ("An exemption leaves a mark" in tasks/reviews.md; #302). And where the part
+// "What holds it" is asked and holds more than "None" and lines "Reads from:", of a pull request opened since the copy
+// on its base held
 // NUMBER_SINCE, a line under it that names a rule's number in its form ("Number: findings; outcome: robust";
 // outcomes.mjs's NUMBER; #303), and, in the core's own repository since ENTRIES_SINCE, such lines in step with the
 // entries of scripts/holders/ whose number the pull request adds or changes (#1138, part 3). And, since YES_SINCE, the owner's yes where the core's floor or review guidelines change
@@ -51,13 +52,16 @@
 // ("No description left untrue" in roles/shared/how-to-work.md; #1136). And, of any, that each line "Taken as obvious:"
 // links a comment and stands in no pull request that changes a file asking the owner's yes (pr-obvious.mjs; #1632).
 // And, in the core's own repository, of one opened since the copy on its base held FORM_SINCE, a line "Reading only:"
-// under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1). These
-// two of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's ownLines; #1708).
+// under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1), and,
+// since READS_FROM_SINCE, the line "Reads from:" where that part names a file of a check it adds or changes (#593,
+// point 11). These three of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's
+// ownLines; #1708).
 // And, of one opened since the copy on its base held BUGS_SINCE that closes an issue labelled `bug`, the lines of a
-// bug's mend (pr-bugs.mjs; tasks/bugs.md; #308).
+// bug's mend (pr-bugs.mjs; tasks/bugs.md; #308). And, of one opened since the copy on its base held LINE_SINCE that
+// names its line's issue, that it closes it or names a part of it (pr-line.mjs; tasks/planning.md; #2375).
 // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the
 // line "Waits on:" in pr-waits.mjs, the cost line in pr-cost.mjs, the rule's number in pr-number.mjs, "Read for it:" in
-// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, a bug's lines in pr-bugs.mjs, a queue planned from an outline in pr-outline.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
+// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, a bug's lines in pr-bugs.mjs, its line's issue in pr-line.mjs, a queue planned from an outline in pr-outline.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
 // the run that asks them.
 // Reads only: the description comes in PR_BODY, never on the command line; gh, git and Node's own modules. Run by the
 // description workflow (.github/workflows/pr-description.yml).
@@ -73,6 +77,7 @@ import { proven } from "./path-only.mjs";
 import { lineMend, pathIn, textOf, whole } from "./reading.mjs";
 import { changedMend, plain, testsChanged } from "./weakened.mjs";
 import { bugCheck } from "./pr-bugs.mjs";
+import { lineCheck } from "./pr-line.mjs";
 import { outlineCheck } from "./pr-outline.mjs";
 import { NO_COST, costMend } from "./pr-cost.mjs";
 import { headMends, headOf } from "./pr-head.mjs";
@@ -81,7 +86,7 @@ import { calledFor, coreHere } from "./pr-reads.mjs";
 import { MANIFEST_MAX, REASONS, UNREADABLE, differencesAdded, reasonsMend } from "./pr-reasons.mjs";
 import { OBVIOUS, obviousMend } from "./pr-obvious.mjs";
 import { BASE_FORM, HOST_TIME, WAITS, heldAt, outOfForm, repoInForm, waitsMend, waitsOn } from "./pr-waits.mjs";
-import { asText, parseBounded } from "./guards.mjs";
+import { asText, logged, opener, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -120,6 +125,11 @@ export const YES_SINCE = "2026-11-18T00:00:00Z";
 // The day from which, in the core's own repository, a rule a pull request adds or changes that a reading alone holds is
 // asked its line "Reading only:" (pr-form.mjs, beside this file; #896, part 1), as the lines above are.
 export const FORM_SINCE = "2026-11-29T00:00:00Z";
+// The day from which, in the core's own repository, a pull request whose part "What holds it" names a file of a check
+// it adds or changes is asked the line "Reads from:" (pr-form.mjs; #593, point 11), as the lines above are, and whether
+// it is asked.
+export const READS_FROM_SINCE = "2026-12-06T00:00:00Z";
+export const readsFromAsked = (created, then) => String(created) >= READS_FROM_SINCE && Boolean(then?.includes("export const READS_FROM_SINCE"));
 
 // The day from which a description is asked to name no archive key its head does not hold and to leave no placeholder
 // in (pr-head.mjs, beside this file; #1136), as the lines above are, and whether it is asked.
@@ -140,6 +150,10 @@ export const bugsAsked = (created, then) => String(created) >= BUGS_SINCE && Boo
 // milestone's heading (pr-outline.mjs; #1867, point 1), in the same way.
 export const OUTLINE_SINCE = "2026-12-01T00:00:00Z";
 export const outlineAsked = (created, then) => String(created) >= OUTLINE_SINCE && Boolean(then?.includes("export const OUTLINE_SINCE"));
+// The day from which a pull request that names its line's issue is asked to close it or name a part of it (pr-line.mjs;
+// #2375), in the same way.
+export const LINE_SINCE = "2026-12-09T00:00:00Z";
+export const lineAsked = (created, then) => String(created) >= LINE_SINCE && Boolean(then?.includes("export const LINE_SINCE"));
 
 // The path of the copy whose history says which lines a pull request is asked, in the checkout at `dir`, the merge commit
 // against its first parent, the base: where the base's manifest puts the core (its "Core:" line, read by pathIn), or the
@@ -166,6 +180,14 @@ export function missing(body, parts = PARTS) {
   // a heading's words: what follows the #, read as milestones.mjs, beside this file, reads a part's heading
   const headings = textOf(body).split(/\r\n|\r|\n/u).map(line => HEADING.exec(line)?.[1]).filter(Boolean);
   return parts.filter(part => !headings.some(h => isPart(h, part)));
+}
+
+// The warning for the items, of those the run read, that none of its checks could read (as on a private repository every
+// issue, since the core's job asks `contents: read` alone, which an older caller grants: #2289), never passed in silence
+// (#2275); null where it read each one, or none. `seen` maps each item to what it read, null where it could not.
+export function unreadWarning(seen) {
+  const unread = [...seen].filter(([, got]) => got === null).map(([item]) => item);
+  return unread.length ? `${opener("warning")}${logged(ownMend`The description check could not read these items the description names, so it asked nothing of them: ${unread.join(", ")}. On a private repository its token, which reads contents alone, is shown no issue, and an issue that is not there reads the same. Mend: none in a session; the pull request's reviewer reads each of them against the description`)}` : null;
 }
 
 if (guard(import.meta.url)) {
@@ -202,8 +224,8 @@ if (guard(import.meta.url)) {
         else console.log(`ok   the description lists what its changed paths call for (${called.length} file${called.length === 1 ? "" : "s"})`);
       }
     } else console.log(`ok   the line that lists what the changed paths call for is not asked here: ${why}`);
-    const bugs = bugsAsked(created, then), outlined = outlineAsked(created, then);
-    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs || outlined ? queueAt(process.cwd(), at) : null;
+    const bugs = bugsAsked(created, then), outlined = outlineAsked(created, then), lined = lineAsked(created, then);
+    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs || outlined || lined ? queueAt(process.cwd(), at) : null;
     // (one read of each item for every check, so that none is read twice and a run reads a dozen at most between them)
     const owner = queue ? ownerAt(queue.manifest, at, repo) : null, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
@@ -237,6 +259,15 @@ if (guard(import.meta.url)) {
       if (bug.mends.length) mends.push(...bug.mends);
       else console.log(bug.bugs.length ? "ok   the bug it closes: the lines of tasks/bugs.md are there" : "ok   it closes no issue labelled `bug`");
     }
+    const line = lineCheck({ asked: lined, why, queue, at, body: process.env.PR_BODY, dir: process.cwd() });
+    if (line.line) console.log(`ok   ${line.line}`);
+    else {
+      for (const note of line.notes) console.log(`ok   ${note}`);
+      if (line.mends.length) mends.push(...line.mends);
+      else console.log("ok   its line's issue: closed or named as a part, or none named");
+    }
+    const unread = unreadWarning(seen);
+    if (unread) console.log(unread);
     if (created >= COST_SINCE && then?.includes("export const COST_SINCE")) { const mend = costMend(process.env.PR_BODY); if (mend) mends.push(mend); else console.log("ok   the description has its cost line, or the mark that the script printed none"); }
     else console.log(`ok   the cost line or its mark is not asked here: ${why}`);
     if (created >= CHANGED_SINCE && then?.includes("export const CHANGED_SINCE")) {
@@ -252,12 +283,15 @@ if (guard(import.meta.url)) {
     // (asked only where the part is, which is where the rules change)
     if (parts.includes(HOLDS) && created >= NUMBER_SINCE && then?.includes("export const NUMBER_SINCE")) { const mend = numberMend(process.env.PR_BODY); if (mend) mends.push(mend); else console.log(`ok   the part "${HOLDS}" names a rule's number, or "None"`); }
     else if (parts.includes(HOLDS)) console.log(`ok   the number under "${HOLDS}" is not asked here: ${why}`);
-    // (the core's own repository alone, read from its base: pr-form.mjs's ownLines; the line "Reading only:" whatever parts
-    // are asked, since its AGENTS.md and core-changes/ hold rules too)
-    const own = { entries: parts.includes(HOLDS) && created >= ENTRIES_SINCE && Boolean(then?.includes("export const ENTRIES_SINCE")), form: created >= FORM_SINCE && Boolean(then?.includes("export const FORM_SINCE")) };
+    // (the core's own repository alone, read from its base: pr-form.mjs's ownLines; the lines "Reading only:" and "Reads
+    // from:" whatever parts are asked, since its AGENTS.md and core-changes/ hold rules too, and a description may give
+    // the part where the workflow asks none)
+    const own = { entries: parts.includes(HOLDS) && created >= ENTRIES_SINCE && Boolean(then?.includes("export const ENTRIES_SINCE")), form: created >= FORM_SINCE && Boolean(then?.includes("export const FORM_SINCE")),
+      readsFrom: readsFromAsked(created, then) };
     if (parts.includes(HOLDS) && !own.entries) console.log(`ok   the lines "Number:" are not held to the entries here: ${why}`);
     if (!own.form) console.log(`ok   the line "Reading only:" is not asked here: ${why}`);
-    if (own.entries || own.form) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); mends.push(...r.mends); for (const l of r.said) console.log(l); }
+    if (!own.readsFrom) console.log(`ok   the line "Reads from:" is not asked here: ${why}`);
+    if (own.entries || own.form || own.readsFrom) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); mends.push(...r.mends); for (const l of r.said) console.log(l); }
     if (created >= REASONS_SINCE && then?.includes("export const REASONS_SINCE")) {
       const added = differencesAdded(process.cwd()), mend = added === null ? null : reasonsMend(process.env.PR_BODY, added, here.at ?? "core/");
       if (mend) mends.push(mend);

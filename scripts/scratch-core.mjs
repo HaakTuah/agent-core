@@ -25,13 +25,22 @@ import { own as ownMend } from "./own-mend.mjs";
 /** The core's root, where these scripts stand. */
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** A test's tally: `ok(cond, what, detail)` prints "ok" or "FAIL" and what is asserted, with up to 800 characters of
- *  the detail under a failure; `done(what)` prints how many failed, or the count of assertions on `what`, and sets the
- *  exit code. */
-export function tally() {
+/** A test's tally: `ok(cond, what, detail)` prints "ok" or "FAIL" and what is asserted, with up to `cut` characters of
+ *  the detail under a failure (a function given as the detail is called only then, so a costly reading is made only for
+ *  a failure, and one that throws is said in its place: #812); `done(what)` prints how many failed, or the count of assertions on `what`, and sets the exit code. */
+export function tally({ cut = 800 } = {}) {
   let failed = 0, count = 0;
   return {
-    ok: (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 800).replace(/\n/g, "\n     ")}`}`); } },
+    /** @param {unknown} cond @param {string} what @param {unknown} [detail] */
+    ok: (cond, what, detail = "") => {
+      count++;
+      if (cond) { console.log(`ok   ${what}`); return; }
+      failed++;
+      // (a reading that throws in the state that failed still leaves the failure named)
+      let said;
+      try { said = typeof detail === "function" ? detail() : detail; } catch (e) { said = `(the detail could not be read: ${e?.message ?? e})`; }
+      console.error(`FAIL ${what}${said && `\n     ${String(said).slice(0, cut).replace(/\n/g, "\n     ")}`}`);
+    },
     done: what => { console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on ${what}`); process.exitCode = failed ? 1 : 0; },
   };
 }
@@ -71,15 +80,16 @@ function sweep() {
   }
 }
 
-/** A temporary folder named from `prefix`, removed when the test ends; one a stopped test left (its process gone) is
- *  removed as the next test makes its own. */
+/** A temporary folder named from `prefix`, removed when the test ends, save on a runner GitHub hosts, which is thrown
+ *  away at its job's end (removing a staged cases' test's took over two minutes of a Windows job: #2392); one a stopped
+ *  test left, or one left there (its process gone), is removed as the next test makes its own. */
 export function scratchDir(prefix) {
   sweep();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   fs.writeFileSync(path.join(tmp, OWNER), owner());
   made.add(tmp);
   // (one listener for all of a process's folders: a test that makes one for each of its cases would pass Node's limit of ten)
-  if (made.size === 1) process.on("exit", () => {
+  if (made.size === 1 && process.env.RUNNER_ENVIRONMENT !== "github-hosted") process.on("exit", () => {
     // (a program a test started may hold a file a moment longer, on Windows: tried again, and never the test's failure)
     for (const dir of made) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* (left to the system's own cleaning) */ } }
   });

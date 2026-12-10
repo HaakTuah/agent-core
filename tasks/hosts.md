@@ -2,7 +2,7 @@
 
 Read when a project's repository is to live on a host other than GitHub, when a part of its host a rule needs cannot be
 reached, when a host's part is written, and when ready pull requests are merged or lined up to merge
-(`roles/shared/work-flow.md`, "Ready pull requests merge in a line"): the kind `host`; the paths `scripts/check.mjs`
+("Ready pull requests merge in a line", below): the kind `host`; the paths `scripts/check.mjs`
 and `scripts/merge-line.mjs`. GitHub's part: `tasks/github-calls.md`.
 
 **One layer knows no host** (#250). By default every check of the core runs from plain git: from a
@@ -42,8 +42,8 @@ where a project still publishes on each merge (the *users get* slot, `merges` wh
 brought up to date with the default branch first, until its agents make its publishing wait on a green branch, a step of
 the release (`setup/sync-notes.md`). The trigger is a pull request whose reviews answered with no finding open: its
 builder reads the checks of the default branch's newest commit (`core/scripts/merge-line.mjs` prints them) and, where
-none failed, merges it or turns auto-merge on, as `roles/shared/work-flow.md`, point 1, says. Where one failed, no pull
-request but its fix merges, save a test that reaches the network whose failure the network alone caused, run again once
+none failed, merges it or turns auto-merge on, as `tasks/reviews.md`, "Review in the background", says. Where one
+failed, no pull request but its fix merges, save a test that reaches the network whose failure the network alone caused, run again once
 and filed (`tasks/tests.md`, "A test that reaches the network runs once per batch"), never a check that guards against
 harm (floor rule 14): the session that reads it so, a builder before its merge or the orchestrator on its wake, turns
 auto-merge off on every other open pull request (`tasks/github-calls.md`) and gives the fix the first lane, or takes it
@@ -62,8 +62,15 @@ it; by the step of the sync notes, for a project's publishing; by the host's rul
 default branch fixed first, by nothing yet: a check that failed each pull request while it is red would fail its fix
 too, and auto-merge already on merges a pull request that went green before the default branch went red.
 
-**The merge line follows the host** (#702). By default the line of ready pull requests that `roles/shared/work-flow.md`
-sets is kept by hand. Where the host offers a merge queue for the repository and it is on, the queue takes the line, and
+**Ready pull requests merge in a line.** By default only the first whose reviews answered, none blocking, is brought up
+to date; one in a round of fixes keeps its place and lets the next go first. The orchestrator keeps the order; with
+none, the oldest goes first, each builder bringing its own up to date once the one ahead merged; the host's merge queue,
+where on, keeps the line (`tasks/hosts.md`). It does not mean a builder holds back its own fixes, nor that anything
+waits where no up-to-date branch is asked. Reason: each merge makes every open PR stale, and each brought up to date
+runs its tests again. Held by the state report's measure (`scripts/merge-line.mjs`).
+
+**The merge line follows the host** (#702). By default the line of ready pull requests that "Ready pull requests merge in a
+line" sets is kept by hand. Where the host offers a merge queue for the repository and it is on, the queue takes the line, and
 bringing branches up to date by hand has nothing to act on; where it is offered and off, turning it on is a setting only
 the owner makes: the session that first reads it so files one issue for the owner, labelled `needs-owner`, where none
 stands, and nothing waits on it ("Nothing locks a project"). Whether a branch must be up to date before it merges,

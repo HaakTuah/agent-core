@@ -202,6 +202,9 @@ export function leftFor(tool, has, config = null, at = "checks/licences.json") {
   return left;
 }
 
+// A text without the line ends ("\n" or "\r\n") it ends in, read from its end.
+const withoutLineEnds = text => { let e = text.length; while (text[e - 1] === "\n") e -= text[e - 2] === "\r" ? 2 : 1; return text.slice(0, e); };
+
 // The manifest's text with the row written: in place of the one that stands, or after the last row of its slots.
 // Its line ends are the manifest's own, "\r\n" where it holds them.
 export function written(manifest, row) {
@@ -210,7 +213,7 @@ export function written(manifest, row) {
   const slots = lines.findIndex(l => /^## Slots\s*$/u.test(l));
   let last = slots;
   for (let i = slots + 1; slots >= 0 && i < lines.length && !lines[i].startsWith("## "); i++) if (lines[i].startsWith("| *")) last = i;
-  if (last < 0) return `${manifest.replace(/(?:\r?\n)*$/u, "")}${end}${end}## Slots${end}| Slot | Here |${end}| --- | --- |${end}${line}${end}`;
+  if (last < 0) return `${withoutLineEnds(manifest)}${end}${end}## Slots${end}| Slot | Here |${end}| --- | --- |${end}${line}${end}`;
   lines.splice(last + 1, 0, line);
   return lines.join(end);
 }
@@ -226,7 +229,7 @@ export function readProject(root, manifest, read = ownReader(root)) {
   const code = measuredCode(config, root).filter(own);
   const tests = config.tests.length > 0 && measuredTests(config, root).some(own);
   const json = read("package.json"), runner = testRunner(json), how = LIST.tools.Stryker.runners[runner];
-  return { code, tests, runner, locked: Boolean(how?.locked) && lockHolds(read("package-lock.json"), how.locked), plain: !how?.plain || how.plain.includes(scriptOf(json)), copy };
+  return { code, tests, runner, packaged: json !== null, locked: Boolean(how?.locked) && lockHolds(read("package-lock.json"), how.locked), plain: !how?.plain || how.plain.includes(scriptOf(json)), copy };
 }
 
 // own-files.mjs's reader of the project at `root`; where git cannot list its files, one that reads nothing.
@@ -248,10 +251,10 @@ export function named(p) {
   const project = now && (fillable(p.manifest) || now.command) ? readProject(p.root, p.manifest, read) : null;
   if (!project) return null;
   const row = rowFor(project), yet = reason => /^no (?:tests|code) yet/u.test(reason ?? "");
-  const tool = LIST.tools[row.tool], list = tool?.folder && `${tool.folder}/package.json`, write = `node ${project.copy}scripts/mutation-tools.mjs --write`;
-  if (line === lineOf(row)) return list ? listNamed(read(list), list, row.tool, write) : null;
+  const name = "tool" in row ? row.tool : undefined, tool = LIST.tools[name], list = tool?.folder && `${tool.folder}/package.json`, write = `node ${project.copy}scripts/mutation-tools.mjs --write`;
+  if (line === lineOf(row)) return list ? listNamed(read(list), list, name, write) : null;
   if (!fillable(p.manifest) || (yet(row.none) && yet(now.none))) return null;
-  return ownMend`The manifest's row *mutation tool* is not what the core's list gives this project: ${lineOf(row)}. Mend: run \`${write}\`, which writes it, and do what it prints as left to do (for Stryker, the lock file of checks/mutation/, its entries in the licence check's config, and the job's install and strength step); to keep the measure off, the owner writes \`none\` with a reason of the owner's own in that row`;
+  return ownMend`The manifest's row *mutation tool* is not what the core's list gives this project: ${lineOf(row)}. Mend: run \`${write}\`, which writes it, and do what it prints as left to do${tool?.folder ? ` (for ${name}, the lock file of ${tool.folder}/, its entries in the licence check's config, and the job's install and strength step)` : ""}; or write in that row the command of a mutation tool of the project's own, which stays (\`${project.copy}scripts/strength-report.mjs\` sets out the report it writes); to keep the measure off, the owner writes \`none\` with a reason of the owner's own in that row`;
 }
 
 // Of the package list `list` the tool `name` is installed from, its text `text` (null where it is no file of the
@@ -316,12 +319,20 @@ async function writeRow(manifest, row) {
   return 0;
 }
 
+// What the script says it read of the project `p` (readProject); one with no package.json, a .NET or Python one, is
+// told nothing of npm's test script (#2265, point 4).
+export function readOf(p) {
+  const languages = [...new Set(p.code.map(languageOf))].sort();
+  const ran = p.runner ? `, the tests run by ${p.runner}` : p.packaged ? ", the tests run by no script of package.json's" : "";
+  return `Read: ${p.code.length} files of code (${languages.join(", ") || "none"}), ${p.tests ? "tests" : "no tests"}${ran}.`;
+}
+
 async function main(argv) {
   const { fail, advice, manifest, project: p } = readHere(argv);
   if (fail) { console.error(`FAIL: ${fail}`); return 1; }
   if (advice) { console.log(`Not read, so no row is given and nothing written: ${advice}`); return 0; }
-  const row = rowFor(p), languages = [...new Set(p.code.map(languageOf))].sort();
-  console.log(`Read: ${p.code.length} files of code (${languages.join(", ") || "none"}), ${p.tests ? "tests" : "no tests"}, the tests run by ${p.runner ?? "no script of package.json's"}.`);
+  const row = rowFor(p);
+  console.log(readOf(p));
   console.log(`The list gives: ${lineOf(row)}`);
   const line = manifest.split(/\r?\n/u).find(l => l.includes(ROW));
   if (!fillable(manifest) && line !== lineOf(row)) console.log(`${MANIFEST}'s row is the project's own, and stays: ${line}`);

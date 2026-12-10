@@ -21,7 +21,7 @@ import { MAP, TEST as RUNS, TESTS, partsCarried, problems, readMap, runIn } from
 import { own } from "./own-mend.mjs";
 
 const TEST = /-test\.mjs$/u;
-const RUNNER = /(?:^|[\s;&|(])node\s+(?:-\S+\s+)*["']?scripts\/tests-run\.mjs(?=$|["'\s;&|)])/u;
+const RUNNER = /(?:^|[\s;&|(])node\s+(?:-[^\s;&|(]+\s+)*["']?scripts\/tests-run\.mjs(?=$|["'\s;&|)])/u;
 
 // Whether a line of the workflow's text that is no comment runs scripts/tests-run.mjs.
 export const runsRunner = text => String(text).split(/\r?\n/u).some(line => !/^\s*#/u.test(line) && RUNNER.test(line));

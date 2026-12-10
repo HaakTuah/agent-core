@@ -11,23 +11,28 @@ import { named } from "./review-stands.mjs";
 
 export { blockingOf, otherOf, scoreOf };
 
-const RECEIPT = /^<!-- codex-review-receipt:v1 -->/u;
-const REVIEWED = /^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`/mu; // (the commit a receipt of Codex's names, as its app writes it)
+export const RECEIPT = /^<!-- codex-review-receipt:v1 -->/u;
+export const REVIEWED = /^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`/mu; // (the commit a receipt of Codex's names, as its app writes it)
 const BADGE = /!\[(P[0-3]) Badge\]/u;
 
 // (the first line that is not blank: a posted review's, which names its kind and the commit it read)
 export const firstLine = body => lines(body).find(l => l.trim()) ?? "";
 
+/** The line a nit's fix's note carries, which scripts/nit-fix.mjs prints and code-review-wait.mjs reads: [the line,
+ * HEAD, the commit the findings were made on] (tasks/reviews.md, "A fix of a nit gets no new review"; #2048). */
+export const PROVED = /^Nit fix proved: ([0-9a-f]{40}) on ([0-9a-f]{40})\b/mu;
+
 // Which posted review a comment is, from its first line unquoted: security, code, design, or none-needed (a note that
-// no security review is needed), or null where it is none.
+// no security review is needed, or that a nit's fix needs no code review: tasks/reviews.md, point 3; #2048), or null
+// where it is none.
 export function postedKind(body) {
   const first = firstLine(body);
   if (/^\s*>/.test(first)) return null;
   const m = /^\s*(?:\*\*)?(Security review|Code review|Design check):\s*(?!\s)(.*)$/su.exec(first); // (s: a line separator left in the line still matches, so the pattern never goes back over the spaces)
   if (!m) return null;
   if (m[1] === "Design check") return "design";
-  if (m[1] === "Code review") return "code";
-  return /^(?:\*\*)?\s*none needed\b/iu.test(m[2]) ? "none-needed" : "security";
+  if (/^(?:\*\*)?\s*none needed\b/iu.test(m[2])) return "none-needed";
+  return m[1] === "Code review" ? "code" : "security";
 }
 
 
@@ -96,7 +101,9 @@ const fileOf = comment => typeof comment.path === "string" && comment.path ? [co
 // the commit the review names (a posted review's first line, the commit a receipt of Codex's names, the one a find of
 // Codex's was made on, and the one each review its summary says completed read, the newest alone, as its app keeps it)
 // and at the time it was asked or posted, read where no commit is named. A review asked is a line
-// "@codex review" alone, in a comment of the owner's account; a note that no security review is needed is none.
+// "@codex review" alone, in a comment of the owner's account, marked `asked`; a note that no security review is needed
+// is none. A review that answered is marked `answered`: a posted review whose blocking count is read, a receipt of
+// Codex's, a review its summary says completed, and a find of Codex's.
 // Each posted review and each find of Codex's also gives `files`: the paths its findings name (findingPaths), or the
 // file an inline find is on (#1182).
 export function reviewEvents(issueComments, inline, owner) {
@@ -104,15 +111,15 @@ export function reviewEvents(issueComments, inline, owner) {
   const out = [];
   for (const c of issueComments) {
     const kind = mine(c) ? postedKind(c.body) : null;
-    if (["security", "code", "design"].includes(kind)) out.push({ sha: named(firstLine(c.body))[0], at: c.at, blocking: blockingOf(c.body) > 0, files: findingPaths(c.body) });
-    else if (mine(c) && lines(seen(c.body)).some(l => l.trim() === "@codex review")) out.push({ at: c.at, blocking: false });
-    else if (codexs(c) && RECEIPT.test(c.body)) out.push({ sha: REVIEWED.exec(c.body)?.[1], at: c.at, blocking: false });
+    if (["security", "code", "design"].includes(kind)) out.push({ sha: named(firstLine(c.body))[0], at: c.at, blocking: blockingOf(c.body) > 0, answered: blockingOf(c.body) !== null, files: findingPaths(c.body) });
+    else if (mine(c) && lines(seen(c.body)).some(l => l.trim() === "@codex review")) out.push({ at: c.at, blocking: false, asked: true });
+    else if (codexs(c) && RECEIPT.test(c.body)) out.push({ sha: REVIEWED.exec(c.body)?.[1], at: c.at, blocking: false, answered: true });
   }
   const { state } = codexState(issueComments);
-  for (const review of [state?.code_review, state?.security_review]) if (review?.status === "completed" && review.commit_sha) out.push({ sha: review.commit_sha, blocking: false });
+  for (const review of [state?.code_review, state?.security_review]) if (review?.status === "completed" && review.commit_sha) out.push({ sha: review.commit_sha, blocking: false, answered: true });
   for (const c of [...inline, ...issueComments]) {
     const find = codexFind(c);
-    if (find) out.push({ sha: c.original_commit_id ?? c.commit_id, at: c.at, blocking: find.blocking, files: fileOf(c) });
+    if (find) out.push({ sha: c.original_commit_id ?? c.commit_id, at: c.at, blocking: find.blocking, answered: true, files: fileOf(c) });
   }
   return out;
 }
@@ -124,7 +131,7 @@ export function reviewEvents(issueComments, inline, owner) {
 // characters taken out. A quoted line, and one in an HTML comment or a fence, names none: what a person reading it sees.
 const RULE = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Rule:(?:\*\*)?[ \t]+(\S.*)$/u;
 export const ruleOf = text => String(text).slice(0, 300).replace(/[\p{Cc}\p{Cf}`*"\u201c\u201d]/gu, "").replace(/\s+/gu, " ").trim()
-  .replace(/[.:,;]+$/u, "").trim().replace(/^core\//u, "").toLowerCase();
+  .replace(/(?<![.:,;])[.:,;]+$/u, "").trim().replace(/^core\//u, "").toLowerCase();
 export const rulesIn = body => lines(seen(body)).map(l => RULE.exec(l)?.[1]).filter(Boolean).map(ruleOf).filter(Boolean);
 // (the comments whose findings are read: Codex's finds, and the reviews the owner's account posted)
 const findsOf = (issueComments, inline) => [...inline, ...issueComments].filter(c => codexFind(c));

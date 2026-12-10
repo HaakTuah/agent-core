@@ -67,9 +67,10 @@ export function flagShape(state, file, what, form, value, mend = "write it as on
 }
 // The hooks one settings file configures, into configured()'s `state`: Claude Code's, or, with `tool`, another tool's
 // written the same way (Codex's). A value in a shape the tool's hooks are not written in (an event's that is no list, a
-// group that is no object, a group's "hooks" that is no list) is refused, never passed over unread; so is a "hooks" that
-// is no object in Claude Code's files (Codex's, `state.entries` refuses).
-const given = v => v !== undefined && v !== null, object = v => v && typeof v === "object" && !Array.isArray(v);
+// group that is no object, a group's "hooks" that is no list or not there) is refused, never passed over unread; so is a "hooks" that
+// is no object in Claude Code's files (Codex's, `state.entries` refuses), and, there, a key of Copilot's own hooks on a
+// group or a hook (COPILOT), since Copilot reads Claude Code's files too and would run what this reading leaves out.
+export const given = v => v !== undefined && v !== null, object = v => v && typeof v === "object" && !Array.isArray(v);
 export function readHooks(state, file, settings, tool = "") {
   const all = settings?.hooks;
   if (!tool && given(all) && !object(all)) flagShape(state, file, `"hooks"`, "a JSON object, of each event to its hooks", all);
@@ -78,16 +79,25 @@ export function readHooks(state, file, settings, tool = "") {
     for (const group of Array.isArray(groups) ? groups : []) readGroup(state, file, tool, event, group);
   }
 }
+const COPILOT = ["bash", "powershell", "exec", "args", "cwd", "env"], GROUP = ["matcher", "hooks"];
 // One group of an event's hooks, its matcher and each hook, into configured()'s `state`, a part in the wrong shape refused.
 function readGroup(state, file, tool, event, group) {
   if (!object(group)) return void flagShape(state, file, `a group of "hooks.${event}"`, "an object of a matcher and its hooks", group);
-  if (given(group.hooks) && !Array.isArray(group.hooks)) flagShape(state, file, `the "hooks" of a group of "hooks.${event}"`, "a list of hooks", group.hooks);
+  if (!Array.isArray(group.hooks)) flagShape(state, file, `the "hooks" of a group of "hooks.${event}"`, "a list of hooks", given(group.hooks) ? group.hooks : group, "write it as one, as the tool that reads it takes it: a group of a \"matcher\" and its list of \"hooks\", each hook's command under \"command\"");
+  if (!tool) copilotKeys(state, file, `a group of "hooks.${event}"`, group, Object.keys(group).filter(k => !GROUP.includes(k)));
   const matcher = typeof group.matcher === "string" && group.matcher ? group.matcher : "";
   for (const hook of Array.isArray(group.hooks) ? group.hooks : []) {
+    if (!tool && object(hook)) copilotKeys(state, file, `a hook of "hooks.${event}"`, hook, COPILOT.filter(k => Object.hasOwn(hook, k)));
     const { bad, ...read } = commandsOf(hook);
     for (const k of bad) flagShape(state, file, `the "${k}" of a hook of "hooks.${event}"`, "a text, the one command it runs", hook[k]);
     addHook(state, file, { tool, event, matcher, given: group.matcher, hook, ...read });
   }
+}
+// In Claude Code's settings, a key of a group but its matcher and its hooks, and a key of Copilot's own on a hook,
+// refused: Claude Code takes none of them, and what Copilot, which reads these files too, would run by one is no command
+// this reading names.
+function copilotKeys(state, file, where, part, keys) {
+  for (const k of keys) flagShape(state, file, `the "${k}" of ${where}`, "a key Claude Code's hooks take", part[k], "take it out, and write a Copilot hook in a file of .github/hooks, where it is read as Copilot's");
 }
 // One hook, into configured()'s `state`: its name, as the list writes it, `tool`, `event`, `matcher` and `text`; its
 // id, all of it, and that id in its file; and the files of the project its `commands` take from the working tree.
@@ -135,12 +145,13 @@ export const NO_KIT = "(no form of the starter kit's)", NO_KIT_WHY = "is of a ki
 export const NO_COMMAND = "(no command: a hook of another type)", NO_COMMAND_WHY = "is of a type that runs no command the check can read";
 const NO_KIT_HOW = "take it out of the project's files, the owner setting it in the tool's own configuration on the machine where it is wanted; or move what it runs into a hook of .claude/settings.json in the starter kit's form";
 // A marketplace that runs a command by itself, to print the headers it is fetched with, or as a plug-in's source: read
-// whole, as a setting no starter kit writes, so one the pull request adds or changes is new.
-export function readMarkets(state, file, settings) {
+// whole, as a setting no starter kit writes, so one the pull request adds or changes is new; with `tool`, another tool's
+// (Copilot's).
+export function readMarkets(state, file, settings, tool = "") {
   const declared = settings?.extraKnownMarketplaces;
   if (!declared || typeof declared !== "object" || Array.isArray(declared)) return;
   const runs = v => Array.isArray(v) ? v.some(runs) : v && typeof v === "object" && Object.entries(v).some(([k, w]) => fold(k) === "headershelper" || (k === "source" && w === "command") || runs(w));
-  for (const [name, m] of Object.entries(declared)) if (runs(m)) addHook(state, file, { tool: "", event: `extraKnownMarketplaces.${name}`, matcher: "", hook: m, runs: true, text: "a command it runs", commands: [NO_KIT], setting: true });
+  for (const [name, m] of Object.entries(declared)) if (runs(m)) addHook(state, file, { tool, event: `extraKnownMarketplaces.${name}`, matcher: "", hook: m, runs: true, text: "a command it runs", commands: [NO_KIT], setting: true });
 }
 // What a skill's, a subagent's or a command's frontmatter may have Claude Code run: its hooks, and a subagent's tool
 // servers. The frontmatter is split from the file as Claude Code splits it, and held whole, as a setting no starter kit
@@ -169,7 +180,7 @@ export function readFrontmatter(state, file, text) {
   // (and a permission mode of a subagent's own but the default, which lets it run what it would ask about)
   // (each key that folds to it, whichever one a reader keeps: all must be exactly "permissionMode: default")
   const modes = top.map(l => SIMPLE.exec(l)).filter(m => m && fold(m[1]).replace(/[_-]/gu, "") === "permissionmode");
-  const values = modes.map(m => `${m[1]}: ${m[0].slice(m[0].indexOf(":") + 1).replace(/\s#.*$/u, "").trim().replace(/^["']|["']$/gu, "")}`);
+  const values = modes.map(m => `${m[1]}: ${m[0].slice(m[0].indexOf(":") + 1).replace(/\s#[^]*$/u, "").trim().replace(/^["']|["']$/gu, "")}`);
   if (values.some(v => v !== "permissionMode: default")) addHook(state, file, { tool: "", event: `${file} permissionMode`, matcher: "", hook: front, runs: true, text: values.join(", "), commands: [NO_KIT], setting: true });
 }
 // A skill's or a command's body that runs a command where it is invoked (`!` and a command in backquotes, or a block

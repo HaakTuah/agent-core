@@ -127,6 +127,7 @@ The index, and how an item is written: `archive/instructions.md`.
      and copies checks, the parts the first trials would replace. The owner agreed to it, with the issue's other points,
      after asking what the core lacked that let an inventory's check miss a part. It stands behind "A trial of a
      maintained tool replays the part's past bugs" in `tasks/choices.md`, and the inventory's line `Replayed:`.
+     Changed by: #593.7.
 
 257. **18 November 2026**, #457, points 2, 4 and 5. A test that needs time has it handed in and asserts no duration on
      a real clock, a measure of speed excepted with room above its floor; a push that merges an up-to-date pull request
@@ -160,6 +161,7 @@ The index, and how an item is written: `archive/instructions.md`.
      pull requests merge in a line" in `roles/shared/work-flow.md`, "A new lane only where it merges sooner" in
      `roles/orchestrator.md`, and "The merge line follows the host" and "Where the front waits behind the cap, runs far
      from their turn are cancelled" in `tasks/hosts.md`.
+     Changed by: #2043.2.
 260. **19 November 2026**, #457, point 1, built as #715 orders it. A test reaches a real clock or another process
      only where the clock or the process is what it guards, counted by the shape check with the share of the tests'
      time each takes, those that stood listed and a new one failing, since in a project of another owner (#426) the

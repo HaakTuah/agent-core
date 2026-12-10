@@ -16,7 +16,7 @@ export const marked = to => /^\.github\/(?:workflows\/[^/]+\.yml|dependabot\.yml
 // The kinds: the rule files the core holds a part of; the kit's files that are the project's own from its first
 // commit, written only where they are not there; and the core's whole files, every other the kit writes.
 export const BLOCKS = ["AGENTS.md", "CLAUDE.md"];
-export const OWN = new Set(["core-manifest.md", "SECURITY.md", "docs/threat-model.md", "docs/PROGRESS.md", "docs/choices.md", "checks/copies.json", "checks/shape.json", "checks/licences-audit.json"]);
+export const OWN = new Set(["core-manifest.md", "SECURITY.md", "docs/threat-model.md", "docs/PROGRESS.md", "docs/choices.md", "docs/purpose.md", "checks/copies.json", "checks/shape.json", "checks/licences-audit.json"]);
 const WHOLE = [".github/dependabot.yml", ".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md", ".claude/settings.json", ".codex/hooks.json", ".kiro/steering/core.md", ".kiro/hooks/work-saved.json", ".agents/rules/core.md"];
 export const whole = to => /^\.github\/workflows\/[^/]+\.yml$/u.test(to) || WHOLE.includes(to) || SKILLS.test(to);
 

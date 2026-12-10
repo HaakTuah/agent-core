@@ -1,5 +1,5 @@
 {
   "rule": "roles/orchestrator.md: One yes covers a whole job",
-  "behind": [133, 134, 137, "#594", "#1413.2"],
+  "behind": [133, 134, 137, "#594", "#1413.2", "#2242"],
   "number": "correction: misread; outcome: fast"
 }

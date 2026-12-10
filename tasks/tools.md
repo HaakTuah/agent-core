@@ -32,15 +32,16 @@ is read; that a session then opens what is printed, by nothing yet.
 **Each tool loads what a task needs** (#1116, points 1 and 3). By default the starter kit and the one process write,
 for each module of the copy read on need, a skill in each tool's own form (`scripts/kit-skills.mjs`): `.claude/skills/`
 for Claude Code, `.agents/skills/` in the shared skill format for Codex, Copilot and Antigravity, `.kiro/skills/` for
-Kiro; each is named `core-` and the module's path, its description the module's opening, its body a pointer to the
-module. The tool offers the description ahead of the work and opens the module once a task matches it; the entry files
-above carry only what is read at the start, so no module is offered both by an entry file and as a skill. Whatever else
-the core carries to a tool (#679 to #682) goes the same way: in that tool's own form, written from the copy. The one
-condition that changes it: a skill the manifest names under "Differences" stands as the project writes it. It does not
-mean the rule text moves: it stays the core's own, and only its delivery changes; nor that a module read at the start,
-or one the project leaves out, gets a skill. Reason: a session of any tool reached a module read on need only by running
-the reading script, and one its tool loads when a task matches keeps the briefing as short as #692 asks. Held by
-`tests/kit-skills-test.mjs`, the upgrade test, the one process's check and, in the core, `scripts/own-skills.mjs`.
+Kiro; each is named `core-` and the module's path, its description the first sentence of the module's opening, its
+asides and the kinds and paths the reading script gives left out, its body a pointer to the module. The tool offers the description ahead of the work and opens the module once a task matches it;
+the entry files above carry only what is read at the start, so no module is offered both by an entry file and as a
+skill. Whatever else the core carries to a tool (#679 to #682) goes the same way: in that tool's own form, written from
+the copy. The one condition that changes it: a skill the manifest names under "Differences" stands as the project writes
+it. It does not mean the rule text moves: it stays the core's own, and only its delivery changes; nor that a module read
+at the start, or one the project leaves out, gets a skill. Reason: a session of any tool reached a module read on need
+only by running the reading script, and one its tool loads when a task matches keeps the briefing as short as #692 asks.
+Held by `tests/kit-skills-test.mjs`, the upgrade test, the one process's check and, in the core,
+`scripts/own-skills.mjs`.
 
 **Hooks save time; checks are the guarantee.** By default no rule is held by a hook alone: what a
 tool's hook holds is also held where the tool does not matter, by a check on the pull request, a staged case or the
@@ -57,7 +58,7 @@ each tool whose documentation gives the events, three hooks of `scripts/tool-hoo
 rule 3 protects, asking once whether the session may change it; before a commit, refusing a secret or a personal term
 (floor rules 1 and 11), and before every shell command and at a stop, naming once a commit not yet on `main` that holds
 one, on whatever path git was reached (#1861); and at a stop after an edit, running the *quick check* and keeping the session going while it
-fails. A safety hook (the first two) fails closed, the same call made again going through; a hook of quality fails open
+fails, save where the tests run on another system alone (`tasks/tests.md`, "Tests are asked only where they can run"). A safety hook (the first two) fails closed, the same call made again going through; a hook of quality fails open
 where the fault is the core's, saying why where the tool shows a hook's words (in Claude Code, its transcript view).
 Nothing changes it. It does not mean a hook decides who may change a protected file. Reason:
 what must happen every time belongs in a hook, not in an instruction a model may decide does not apply. Held by
@@ -75,6 +76,16 @@ the tool that stopped hands over by itself, nor a note where the task ends merge
 out, everything held only in its sessions stopped with them, and a lane handed over from its branch alone shows the
 code and none of what was tried and failed, so the next builder tries it again. Held, in part,
 by `scripts/stalled.mjs`, which the look and the orchestrator run, and which marks a stalled lane with no note.
+
+**Files pass between sessions through a pushed branch, never in a message** (#2323). By default, where one session
+hands another a file, a patch or any long text, it pushes it to a branch and sends the branch's name and the paths.
+Nothing changes it. It does not mean a message carries no paths, sums, short quotes or review texts within the size
+below, nor that a session that cannot push may send its work as messages instead: it says it cannot push, and its
+starter sees to the repository. Reason: on 8 December 2026 a release trial's runner sent its patches as messages, up
+to three a patch, to a session there only to commit them; every byte stayed in both sessions' contexts, read again at
+each request, and a pushed branch would have spared up to $15 of that day. Held by Claude's hook
+(`scripts/tool-hooks.mjs`, `message`), which refuses a message to another session over 8 KB, saying to push the text
+and send its branch instead.
 
 **Each pushed commit names its next step** (#1505, point 1). By default every commit a builder pushes to its task's
 branch holds a line opening `Next:` that names the task's next step (`Next: the code review`), so a session that
@@ -175,7 +186,8 @@ tools or their models are equal, that a project must use more than one tool (whi
 preference: `tasks/roles.md`), or that a `not yet` goes ahead of a project's own work: each is an ordinary task. Reason:
 the core grew up with one tool, and a project whose owner has another got less of it for no reason a rule gives. Held by
 `scripts/tools-offer.mjs`, which fails an empty cell, a `cannot` with no page and day, a `not yet` with no issue, a map
-with no day, a tool of the list with no column and a file of a tool's own that no row names; that the issue is still
+with no day, a `carried` cell of the point a session condenses at whose files hold no line *Condenses at:* with its day
+(#2155), a tool of the list with no column and a file of a tool's own that no row names; that the issue is still
 open, only where it is run with `--open` and gh answers.
 
 | What the core offers | Claude Code (`tools/claude.md`) | Codex (`tools/codex.md`) | Kiro (`tools/kiro.md`) | Antigravity (`tools/antigravity.md`) | GitHub Copilot (`tools/copilot.md`) |
@@ -185,12 +197,14 @@ open, only where it is run with `--open` and gh answers.
 | A module read on need, loaded when a task matches it | carried: `.claude/skills/`, each tool's skills written by `scripts/kit-skills.mjs` | carried: `.agents/skills/` | carried: `.kiro/skills/` | carried: `.agents/skills/` | carried: `.agents/skills/` and `.claude/skills/` |
 | The core's hooks and skills beyond a project, by a plugin kept in the core's repository, its own marketplace, optional (#1116, point 2) | carried: `.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json` | not yet | not yet | not yet | not yet |
 | The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
-| The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | cannot: its page on rules (antigravity.google) names no hooks, read 15 November 2026 | not yet: #682 |
+| The point a session condenses at, and its hand-off given again after each condense (#2147) | carried: `setup/template/claude-settings.json.tmpl`, its `autoCompactWindow` and its hook after a condense, running `scripts/work-saved.sh`; *Condenses at:* in `tools/claude-sessions.md` | carried: `tools/codex.md`, its *Condenses at:*; the starter kit sets neither yet: #2172 | carried: `tools/kiro.md`, its *Condenses at:*; the starter kit sets neither yet: #2172 | cannot: its pages "Compact command (/compact)" and "Hooks" (antigravity.google), read 5 December 2026 | cannot: its pages "Managing context for GitHub Copilot" and "GitHub Copilot hooks reference" (docs.github.com), read 5 December 2026 |
+| The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | not yet: #681 | not yet: #682 |
+| The hook before a message to another session, refusing one over 8 KB (#2323) | carried: the kit's PreToolUse entry for `SendMessage` and the cloud's calls that send a session text | not yet: #679 | not yet: #680 | not yet: #681 | not yet: #682 |
 | Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
-| The hook that keeps a builder on auto-merge until it reports its merge | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
+| The hooks that keep a builder on auto-merge until it reports its merge, and ask once before it edits a cleared pull request | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` at a stop and before a shell command | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
 | The map of the tiers to its models | carried: `tools/claude.md` | not yet | not yet | not yet | not yet |
 | How a task is handed over | carried: `roles/orchestrator.md`, a session or helper it starts | carried: `tools/codex.md`, its plug-in's subagent or its command line | carried: `tools/kiro.md`, its editor or `kiro-cli chat` | carried: `tools/antigravity.md`, a conversation in its editor | carried: `tools/copilot.md`, a conversation on GitHub |
-| How a review is asked | carried: `tasks/reviews.md`, the fallback reviewer | carried: `tools/codex.md`, its app on GitHub | carried: `tools/kiro.md`, a fresh session given the review's brief | carried: `tools/antigravity.md`, a fresh session of it with that brief | carried: `tools/copilot.md`, its code review |
+| How a review is asked | carried: `tasks/reviews.md`, the revision's and the fallback reviewer | carried: `tools/codex.md`, its app on GitHub | carried: `tools/kiro.md`, a fresh session given the review's brief | carried: `tools/antigravity.md`, a fresh session of it with that brief | carried: `tools/copilot.md`, its code review |
 | The orchestrator | carried: `roles/orchestrator.md` | not yet | not yet | not yet | not yet |
 | Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | not yet: #907 | not yet: #907 | not yet: #907 | not yet: #907 |
 | What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing | not yet | not yet | not yet |

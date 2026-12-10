@@ -6,19 +6,25 @@ Read at its start by the role `orchestrator`: a session started on the owner's w
 `roles/shared/work-flow.md`.
 
 **Hands over, gets back:**
-- a builder: a line and its brief; back, word when its PR is ready and when it merges.
+- a builder: a line and its brief; back, word when its PR is ready and when it merges. The brief asks it to report its
+  merge when it happens (`roles/builder.md`): by default a builder whose PR is on auto-merge stays until it merges, then
+  tells whoever started it, woken by the host's events on the PR where it can be, else by a check-in about 10 minutes
+  out, set again until it merges or closes. It does not mean a sleep, a poll or a check-in on the owner's computer
+  (floor rule 8), nor that the orchestrator sets no wakes.
 - the stand-in: the call; back, a verdict on each open idea.
 - the design session: nothing; back, the lines it adds to the *progress file*.
 - the adviser: the messages of "It reports where it works"; back, orders (floor rule 4).
+- each: a file or long text by a pushed branch, never in a message (`tasks/tools.md`; #2323).
 
 **One project** (#492). By default an orchestrator writes in its own repository alone, and files what it needs of
 another project or of the core there as an issue, for that project's queue. It does not mean orchestrators never
-message: a message is a heads-up, the issue the request. Reason: a queue, a stop switch and a set of rules belong to one
-repository. Held by nothing yet.
+message: a message is a heads-up, the issue the request; nor a record in the *private records* (floor rule 9).
+Reason: a queue, a stop switch and a set of rules belong to one repository. Held by nothing yet.
 
 **It reports where it works** (#492). By default it sends the adviser no report, keeping them where it works; it
-messages the adviser only for a yes of the owner's (floor rule 14), its milestone, its stop, or a weakness sent
-to it (floor rule 9), one not urgent sent to wait for a turn's end. It does not mean it may not message the
+messages the adviser only for a yes of the owner's (floor rule 14), its milestone, its stop, a weakness sent
+to it (floor rule 9), or a host a builder's network refused, with any read it asks, whose facts it passes back (`tasks/ways.md`; #2278), one
+not urgent sent to wait for a turn's end. It does not mean it may not message the
 adviser: that it can is a feature. Reason: each message wakes the adviser for a turn and fills its context. Held by
 nothing yet.
 
@@ -62,8 +68,11 @@ nothing yet.
   - each step `core/scripts/steps.mjs` reports not done, and each difference `core/scripts/fresh.mjs` lists, gets a
     lane, one only the owner can do labelled `needs-owner`;
   - sync the core in a routine lane;
+  - run `core/scripts/session-watch.mjs` on the running sessions the core started that it can read (`tasks/ways.md`);
   - run the scheduled look, which does nothing more where it ran less than 20 hours before;
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
+  - where the manifest's *private records* names a repository, read its open issues, and give each record of this
+    project's its lane and close it as floor rule 9 says ("A private record any session can write");
   - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);
   - start free lines, plan what is new in the *progress file* (`tasks/planning.md`);
   - once an open idea has waited a week with no verdict of the stand-in's, call the stand-in.
@@ -84,22 +93,23 @@ nothing yet.
     data.
   - Reason: an owner who never asks for an audit, or for anything else, is kept to the standard all the same.
 - **Hand over at once:** start the next session as soon as a task merges, where a lane merges sooner (below). One
-  session per task, continued for its review fixes while its context is under an hour old and under the mark of "A
-  builder hands over by its context"; otherwise a fresh one, from its hand-off note.
+  session per task, continued for its review fixes while its context is under an hour old; otherwise a fresh one, from
+  its hand-off note.
 - **A finished session is archived** by the orchestrator, never by itself, where the tool that runs the sessions can:
   once its task merged, or it stopped with its hand-off note in its PR, its last message read and nothing scheduled
   bound to it.
   - It first checks that the session cleaned up and does so for one that could not.
   - Never deleted; never one the owner works in or that waits only on the owner's yes.
-- **A new lane only where it merges sooner** (#702). By default each independent entry gets a lane, cleaning its share
-  by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
+- **A new lane only where it merges sooner** (#702). By default each independent entry chosen gets a lane, cleaning
+  its share by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
   while paying down. Where a PR opened now could not merge before the wait ahead is over (the ready PRs times a
   merge's time: `core/scripts/merge-line.mjs --measure`), it starts none and keeps its builders on the line: the next few
-  kept ready, what makes a merge faster, long or blocked work others wait on. It does not mean a session idles where a
+  kept ready, what makes a merge faster, long or blocked work others wait on; so too while the look's issue "Ready
+  pull requests wait past the mark" stands (`tasks/tests.md`, "Ready work has a time mark"; #2217). It does not mean a session idles where a
   lane would speed things up, that a bug waits, nor that an entry the owner asked
   for waits for cleaning's share, a target the look shows. Reason: a PR opened behind a day of line cannot merge for a
-  day, goes stale and starts runs that hold the front back; a share nobody hands out is never got. Held, in part, by
-  that measure.
+  day, goes stale and starts runs that hold the front back; at a given pace of merging the wait grows with the work in
+  flight; a share nobody hands out is never got. Held, in part, by that measure; that no lane starts while the look's issue stands, by nothing yet.
 - **One queue-only pull request at a time** (#1413, point 7). By default the orchestrator keeps open at most one pull
   request that changes the *progress file* alone, adding each new line to it. Nothing changes it. It does not mean a
   line waits to gather others. Reason: 47 of the core's 392 pull requests merged from 19 to 26 November 2026 were such,
@@ -133,7 +143,7 @@ nothing yet.
   reports where it works, asking neither the owner nor the adviser. Nothing changes it. Before it reports anything as
   waiting on the owner, it checks GitHub: a yes already in the PR (the owner's or the design session's relay), a branch
   already deleted or a setting already made is never reported again. It does not mean a yes stretches to one floor rule
-  14 names, nor past the app's own permission prompts. Reason: the owner wants no question that is a pure formality.
+  14 names, save one the adviser carries (floor rule 4), nor past the app's own permission prompts. Reason: the owner wants no question that is a pure formality.
   Held by nothing yet.
 - **Where the agents run side by side** (floor rule 18), it starts every session through the tool that runs them, each
   in a clone of its own, and wakes when one's state changes.

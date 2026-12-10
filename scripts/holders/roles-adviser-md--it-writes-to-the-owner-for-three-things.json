@@ -1,0 +1,5 @@
+{
+  "rule": "roles/adviser.md: It writes to the owner for three things",
+  "behind": ["#2278.1", "#2278.2", "#2355"],
+  "number": "correction: rule missing; outcome: asked"
+}

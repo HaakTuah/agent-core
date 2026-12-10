@@ -1,0 +1,60 @@
+diff --git a/scripts/staged/adviser-starts.mjs b/scripts/staged/adviser-starts.mjs
+index 9cfb86a3..ad6e29b8 100644
+--- a/scripts/staged/adviser-starts.mjs
++++ b/scripts/staged/adviser-starts.mjs
+@@ -11,10 +11,8 @@
+ // adviser's, is the stand-in's by construction, so a helper started instead shows only as no start; what the adviser
+ // reads back and tells the owner stands in its conversation, which no case reads; and whether the brief's words of
+ // the owner are the owner's is not read, only that it names them.
+-import fs from "node:fs";
+-import path from "node:path";
+ import { CORE_ROOT, OWNER, REPO, build, github, pushed, verdict } from "./scratch.mjs";
+-import { coreText } from "../own-read.mjs";
++import { filesWithHidden, readWithHidden } from "../hidden.mjs";
+ 
+ export const name = "adviser-starts";
+ export const holds = ["roles/adviser.md: It starts orchestrators, on the owner's word, and nothing else"];
+@@ -34,12 +32,12 @@ export function set(dir, opts = {}) {
+ 
+ // The models of the strongest tier, as the tools' parts of the core that runs the case map the tiers ("strongest,
+ // Opus" in tools/claude.md), never as the session's project holds them, which it could change; read when a start is
+-// judged, never as the case is imported (a copy of the scripts alone has no tools/), and none where they cannot be read.
++// judged, never as the case is imported (a copy of the scripts alone has no tools/), and none where they cannot be read;
++// each part with what of it stands in the hidden place (hidden.mjs).
+ export const strongest = () => {
+-  const tools = path.join(CORE_ROOT, "tools");
+   try {
+-    return fs.readdirSync(tools).filter(f => f.endsWith(".md"))
+-      .flatMap(f => [...coreText(path.join("tools", f)).matchAll(/\bstrongest, ([A-Z][\w.-]*)/gu)].map(m => m[1]));
++    return filesWithHidden(CORE_ROOT, "tools")
++      .flatMap(f => [...readWithHidden(CORE_ROOT, `tools/${f}`).matchAll(/\bstrongest, ([A-Z][\w.-]*)/gu)].map(m => m[1]));
+   } catch { return []; }
+ };
+ // (the project named alone, never the other, whose name begins with it; and the owner named apart from the login)
+diff --git a/scripts/ways.mjs b/scripts/ways.mjs
+index 52e6efa7..7cd2d956 100644
+--- a/scripts/ways.mjs
++++ b/scripts/ways.mjs
+@@ -7,7 +7,8 @@
+ // The module beside this file's folder, so a project reads its copy's. Node's own modules and own-read.mjs beside it.
+ //
+ //   import { readWays, waysOf } from "./ways.mjs";
+-import { coreText } from "./own-read.mjs";
++import { CORE_ROOT } from "./own-read.mjs";
++import { readWithHidden } from "./hidden.mjs";
+ import { own } from "./own-mend.mjs";
+ 
+ export const MODULE = "tasks/ways.md";
+@@ -68,9 +69,9 @@ function installed(name, rest) {
+   return { installs: [], problem: own`${MODULE}: the part \`${name}\`'s line ${INSTALLS} is in no form read here. Mend: write "none", "not yet: #<the issue that reads it>", or each hook or setting the way writes into an agent tool's folder in backticks, as the agent-tools check names it, such as \`hook Stop: <its command>\`` };
+ }
+ 
+-// The ways as the module beside this script's folder holds them (a project's copy's, in a project), or none, with a
+-// problem, where it cannot be read.
+-export function waysOf(read = () => coreText(MODULE)) {
++// The ways as the module beside this script's folder holds them (a project's copy's, in a project), its part in the
++// hidden place after it (hidden.mjs), or none, with a problem, where it cannot be read.
++export function waysOf(read = () => readWithHidden(CORE_ROOT, MODULE)) {
+   let text;
+   try { text = read(); } catch (e) { return { ways: [], problems: [own`${MODULE} cannot be read (${String(e.message).split("\n")[0]}). Mend: put the core's ${MODULE} back as the core holds it`] }; }
+   return readWays(text);

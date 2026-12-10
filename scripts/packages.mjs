@@ -39,7 +39,8 @@ const own = fs.existsSync(path.join(root, "tests"));
 // job names it (#719, #1110).
 export const INSTALLS = { npm: ".packages", parser: ".packages/parser", types: ".packages/types" };
 // The installs `install.mjs all` names, as the sync and the starter kit run it: every one but the type checkers', which
-// only the job that runs the type check names, until a project's own run of it needs them (#1110).
+// only the jobs that run the type check name: the core's own, and the copies check's where a project holds the check's
+// config (#1110).
 export const EVERY = Object.keys(INSTALLS).filter(n => n !== "types");
 
 const FIRST = Object.keys(INSTALLS)[0];
@@ -143,7 +144,7 @@ export function npmrcOthers(text) {
 // the package list its own fields alone; each lock entry a folder of node_modules/ named in npm's name characters,
 // fetched from npm's registry at an address in its one plain form and held to its sha512, with no field but those a
 // package fetched from the registry carries, and none of those that make npm skip an entry or install it only on
-// some platforms, which the core's locks write for its linter and its reader of code nothing uses alone (`platforms`, below; ACTED); and every dependency spec a version, range or tag of
+// some platforms, which the core's locks write for its linter, its reader of code nothing uses and its type checkers alone (`platforms`, below; ACTED); and every dependency spec a version, range or tag of
 // npm's registry, never one that names git, a web address, a file, a folder or a tarball, which the npm that comes with the least Node
 // would fetch, and run its prepare script, whatever setting says otherwise (#654). Each fault as a line; none, [].
 export const ENTRY_FIELDS = new Set(["version", "resolved", "integrity", "license", "dev", "peer", "engines", "bin", "funding",
@@ -164,7 +165,7 @@ const plainAddress = r => { try { return /^https:\/\/registry\.npmjs\.org\//u.te
 // for the core's own mutation tool's install alone (install.mjs, #581), never for an install a copy carries, since npm
 // acts on it in place of what the packages ask. `platforms` lets an entry hold the fields that name the systems a package
 // is for (optional, os, cpu, libc), which a program built for each system has in its lock, one entry for each: given for
-// the core's own installs of such programs (its linter's, #589, and its reader of code nothing uses', knip's, #591), where npm acts on them only to leave a package named
+// the core's own installs of such programs (its linter's, #589, and its reader of code nothing uses', knip's, #591) and to the type checkers', which a copy carries, for Pyright's one optional entry for macOS (#1110), where npm acts on them only to leave a package named
 // in the lock, with its address and integrity, out of one machine's install; the program then not found says so.
 export function lockFaults(list, lock, { overrides = false, platforms = false } = {}) {
   const out = [], specs = (where, o) => { for (const [n, v] of Object.entries(o ?? {})) if (!registrySpec(v)) out.push(`${where}: the spec of ${JSON.stringify(n)} is not of npm's registry: it names no version, range or tag there`); };
@@ -262,17 +263,20 @@ function lastWords(r) {
 // (own-mend.mjs); or, where the copy holds no installer (false), that, with its own mend.
 function untried(head, install) {
   if (tried[install] === false) return ownMend`${head}: the copy holds no ${shownPath(INSTALLER)}. Mend: take the core's copy back as the core holds it (node ${shownPath(path.join(root, "scripts", "sync.mjs"))})`;
-  return ownMend`${head}: ${quotedMarkers(tried[install]).replace(/\.$/u, "")}. Mend: run the copy's installer by hand (\`${installStep(install)}\`), act on the mend it gives, then run this again; if it fails again, file it as a fault`;
+  return ownMend`${head}: ${quotedMarkers(tried[install]).replace(/\.$/u, "")}. Mend: run the copy's installer by hand, ${installStep(install)}, act on the mend it gives, then run this again; if it fails again, file it as a fault`;
 }
 // A path as a step of a job names it, from where the script runs, with "/" between its parts on any system.
 const shownPath = f => (path.relative(process.cwd(), f) || f).split(path.sep).join("/");
 
 /** The command that installs `which` (an install's name, "all", or none for the first), as every mend that names an
- *  install gives it: guarded, so that a step written ahead of a sync passes on a copy that holds no installer yet (#1080,
- *  #1090; #1093, point 1). */
-export function installStep(which = FIRST) {
-  const at = shownPath(INSTALLER);
-  return `if [ -f ${at} ]; then node ${at}${which === FIRST ? "" : ` ${which}`}; fi`;
+ *  install gives it, each form quoted: guarded, so that a step written ahead of a sync passes on a copy that holds no
+ *  installer yet (#1080, #1090; #1093, point 1), in bash and in PowerShell (#2265, point 4). */
+export const installStep = (which = FIRST) => guardedStep(shownPath(INSTALLER), which);
+
+/** installStep() for the installer at `at`, a path as the step names it. */
+export function guardedStep(at, which = FIRST) {
+  const run = `node ${at}${which === FIRST ? "" : ` ${which}`}`;
+  return `\`if [ -f ${at} ]; then ${run}; fi\` (in PowerShell, \`if (Test-Path ${at}) { ${run} }\`)`;
 }
 
 // Whether the package could not be installed here, so that what needs it did not run, said as a warning that fails
@@ -292,7 +296,7 @@ export function notInstalled(name, rel) {
   const install = installOf(name) ?? FIRST, at = shownPath(path.join(dirOf(install), "node_modules"));
   if (process.env.CORE_PACKAGES_UNREACHED === "1") return ownMend`the package ${name} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
   if (tried[install] != null) return untried(`the package ${name} could not be installed in ${at}`, install);
-  return ownMend`the package ${name} is not installed in ${at} as ${lockOf(install)} names it${rel ? ` (${rel})` : ""}. Mend: run \`${installStep(install)}\`, which installs the core's packages from its lock file (in a job, as a step before the one that runs this check), then run the check again`;
+  return ownMend`the package ${name} is not installed in ${at} as ${lockOf(install)} names it${rel ? ` (${rel})` : ""}. Mend: run ${installStep(install)}, which installs the core's packages from its lock file (in a job, as a step before the one that runs this check), then run the check again`;
 }
 
 /** The warning that `what` did not run for want of the package `name`, with why and the mend (notInstalled()). A
@@ -305,7 +309,7 @@ export function didNotRun(what, name) {
 // copy taken back as the core holds it, or, in the core, the package added to a list and its lock (#254, #719).
 function unlisted(name) {
   const lists = Object.values(INSTALLS).map(f => `${f}/package.json`).join(", ");
-  console.error(ownMend`FAIL: the check did not run: the package ${name} is not installed: no package list of the core's names it (${lists}). Mend: in a project, take the core's copy back as the core holds it (node core/scripts/sync.mjs); in the core, add the package to the package list and lock file the script's install reads (${lists}), as npm's own install there writes them, then run \`${installStep()}\` and the check again`);
+  console.error(ownMend`FAIL: the check did not run: the package ${name} is not installed: no package list of the core's names it (${lists}). Mend: in a project, take the core's copy back as the core holds it (node core/scripts/sync.mjs); in the core, add the package to the package list and lock file the script's install reads (${lists}), as npm's own install there writes them, then run ${installStep()} and the check again`);
   process.exit(1);
 }
 
@@ -333,7 +337,7 @@ export function pypiNotInstalled(rel) {
   const at = shownPath(path.join(root, ".packages", "pypi"));
   if (process.env.CORE_PACKAGES_UNREACHED === "1") return ownMend`${rel} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
   if (tried.pypi != null) return untried(`${rel} could not be installed in ${at}`, "pypi");
-  return ownMend`${rel} is not installed in ${at}. Mend: run \`${installStep("pypi")}\`, which installs it from the core's .packages/requirements.txt with Python's pip, then run the check again`;
+  return ownMend`${rel} is not installed in ${at}. Mend: run ${installStep("pypi")}, which installs it from the core's .packages/requirements.txt with Python's pip, then run the check again`;
 }
 
 // Whether that file could not be installed here, as unreached() says of a package.

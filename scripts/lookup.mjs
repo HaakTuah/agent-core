@@ -241,7 +241,7 @@ function ofVersion(doc, version) {
 export function repository(field) {
   const url = typeof field === "string" ? field : typeof field?.url === "string" ? field.url : null;
   if (!url) return null;
-  const dir = typeof field?.directory === "string" && /^[\w./-]{1,200}$/u.test(field.directory) && !field.directory.split("/").includes("..") ? field.directory.replace(/^\.?\/+|\/+$/gu, "") : "";
+  const dir = typeof field?.directory === "string" && /^[\w./-]{1,200}$/u.test(field.directory) && !field.directory.split("/").includes("..") ? field.directory.replace(/^\.?\/+/u, "").replace(/(?<!\/)\/+$/u, "") : "";
   const gh = /^(?:git\+)?(?:https?|git|ssh):\/\/(?:git@)?github\.com\/([\w.-]{1,100})\/([\w.-]{1,100}?)(?:\.git)?\/?$/u.exec(url) ?? /^(?:github:)?([\w.-]{1,100})\/([\w.-]{1,100})$/u.exec(url);
   return gh && ![gh[1], gh[2]].some((part) => part === "." || part === "..") ? { url: `github.com/${gh[1]}/${gh[2]}`, owner: gh[1], name: gh[2], dir } : { url };
 }

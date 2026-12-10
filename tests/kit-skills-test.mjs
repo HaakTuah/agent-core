@@ -1,10 +1,12 @@
 // Tests of each tool's file for a module read on need (scripts/kit-skills.mjs; #1116, point 1): one skill a module the
 // core reads on need, never one read at a role's start, one of the core's own rules or one the manifest leaves out (a
 // topic of the floor never is), in Claude Code's, the shared and Kiro's folders, each named as the shared format asks,
-// its description the module's opening within the format's 1,024 characters and its body a pointer to the module in the
-// copy; the core's whole files by their path; and, in a project the starter kit writes from a scratch copy of the core,
-// the skills written, the one process's plan with nothing more to write, and a skill whose module the manifest then
-// leaves out taken out, a project's own skill and one it changed kept. Git and Node's own modules.
+// its description the first sentence of the module's opening within the format's 1,024 characters and its body a
+// pointer to the module in the copy; the core's whole files by their path; and, in a project the starter kit writes
+// from a scratch copy of the core, the skills written, the one process's plan with nothing more to write, and a skill
+// whose module the manifest then leaves out taken out, a project's own skill and one it changed kept; and the core's
+// own (own-skills.mjs), its AGENTS.md read with its part in the hidden place (#692, point 13's plan, step 4). Git and
+// Node's own modules.
 //
 //   node tests/kit-skills-test.mjs
 import fs from "node:fs";
@@ -13,14 +15,14 @@ import { SKILLS, SKILL_MARK, whole } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
 import { project as held } from "../scripts/steps.mjs";
 import { FORMS, describedBy, nameOf, named, onNeed, rendered, skillAt, skillFiles } from "../scripts/kit-skills.mjs";
-import { HERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
+import { HERE, THERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
 import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { faults, read as ownRead, write as ownWrite } from "../scripts/own-skills.mjs";
 import { kitSkills } from "../scripts/agent-tools.mjs";
 
 const { ok, done } = tally();
-const list = folder => fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`);
+const list = folder => (fs.existsSync(path.join(root, folder)) ? fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`) : []);
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
 
 // ---- which modules ----
@@ -36,12 +38,18 @@ ok(!out.includes("tasks/reviews.md") && out.includes("floor/topics/dependencies.
 let said = "";
 onNeed(() => ["tasks/Two_Words.md"], () => "# A module\n\nRead when a task calls for it.\n", new Set(), msg => { said = msg; });
 ok(/Mend: /u.test(said), "a module whose name the shared format cannot carry fails, with its mend", said);
+// (a module of the project's own place, THERE, beside one shared, read on need)
+const placed = folder => ({ tasks: ["tasks/shared.md"], [THERE]: [`${THERE}/updates.md`] })[folder] ?? [];
+const onNeedText = () => "# A module\n\nRead when a task calls for it: the kind `update`.\n";
+ok(onNeed(placed, onNeedText).map(m => m.file).join() === `${THERE}/updates.md,tasks/shared.md` && onNeed(placed, onNeedText, new Set(), undefined, true).map(m => m.file).join() === "tasks/shared.md", "a module a project alone reads gets a skill in a project, and none in the core's own render (#692, point 2)");
 
 // ---- the description ----
 const long = `# A module\n\nRead when ${"a task of one kind or another calls for it. ".repeat(40)}\n\nThe rest.\n`;
 const cut = describedBy(long);
 ok(cut.length <= 1024 && cut.endsWith(".") && cut.startsWith("Read when"), "an opening past 1,024 characters is cut at a sentence's end", `${cut.length}: …${cut.slice(-40)}`);
 ok(describedBy("# A module\n\nRead when it is asked.\n\n- **A point.** Text.\n") === "Read when it is asked.", "  the opening ends at its paragraph, never taking in a point");
+const trimmed = describedBy("# A module\n\nRead when a queue is planned (#322, `x.md`): the kind `planning`, a task that adds lines; and by a\nbuilder of steps (#1111): the kinds `stepped` and `step`; the paths `a.md`, `b/c.md`, whose pin a sync moves. Its\nsafety rules: floor rules 7 and 15.\n");
+ok(trimmed === "Read when a queue is planned, a task that adds lines; and by a builder of steps.", "  of it, the first sentence alone, with no aside and none of the kinds and paths the reading script matches (#2265, point 1)", trimmed);
 
 // ---- the files ----
 const one = modules.find(m => m.file === "tasks/reviews.md"), written = skillFiles([one]);
@@ -126,5 +134,19 @@ fs.writeFileSync(path.join(dir, gonePath), "x\n");
 const wrote = ownWrite(dir, { want: small, stand: new Map([[gonePath, "x\n"]]) });
 ok(JSON.stringify(wrote) === JSON.stringify([keys[0], gonePath].sort()) && fs.readFileSync(path.join(dir, keys[0]), "utf8") === small.get(keys[0]) && !fs.existsSync(path.join(dir, path.dirname(gonePath))),
   "  where none stands, it writes each skill and takes out one no module gives", JSON.stringify(wrote));
+{
+  // (the hidden place, #692 point 13's plan, step 4: AGENTS.md's "Not taken" read with what a trial's setup moved of it
+  // there, so that a module it leaves out is still left out)
+  const at = scratchDir("own-skills-hidden-");
+  const putIn = (f, t) => { fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true }); fs.writeFileSync(path.join(at, f), t); };
+  putIn("AGENTS.md", "@floor/security.md\n");
+  putIn("hidden/AGENTS.md", "## The core this repository takes\n\nNot taken, each for its reason:\n\n- `tasks/bugs.md`: none here.\n");
+  putIn("floor/security.md", "# The floor\n"); putIn("tasks/bugs.md", "# Mending a bug\n\nRead when a bug is mended: the kind `bug`.\n");
+  let read = null, why = "";
+  try { read = ownRead(at); } catch (e) { why = e.message; }
+  ok(read !== null && read.want.size === 0, "  it reads AGENTS.md's \"Not taken\" with its part in the hidden place, and renders no skill of a module left out there", why || JSON.stringify([...(read?.want.keys() ?? [])]));
+  putIn("hidden/AGENTS.md", "## The core this repository takes\n\nNot taken, each for its reason:\n\n- `tasks/other.md`: none here.\n");
+  ok(ownRead(at).want.size > 0, "  and renders the skill of one it takes", JSON.stringify([...ownRead(at).want.keys()]));
+}
 
 done("each tool's file for a module read on need");
