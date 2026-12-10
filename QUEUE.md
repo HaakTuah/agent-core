@@ -5,23 +5,29 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 ## In order
 
-Release 10's aim: #2474.
+Release 10's aim: #2474. Release 11's aim: #2537, its chain first.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #2466 | rule builder | |
 | #2445's option 3 with #2376's point 2 | rule builder; before release 10's trial | |
 | #2407, then #1968 | rule builder; the rules that go or move first | |
-| #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
 | #441, with #484's 6 to 10 | rule builder | |
 | #943, #1156, #1132, #1853, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
 | #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #2472 | rule builder | |
+| #2265, point 1 | Opus at high | the splits |
+| #1968's checks, worst first | rule builder | #1968 |
+| #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
+| #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
+| #692, point 13, then 7 | rule builder; 7 as 13's trial finds | the chain above, built |
+| #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
+| #2265, points 2 to 10 | each by its kind | |
 | #2259 | rule builder | |
 | #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
 | #2262 | rule builder | #2259 |
-| #2265, points 1 to 10 | each by its kind; 1 on Opus at high | 1: the splits |
 | #2533 | rule builder | |
+| #2535 | builder | |
 | #2336, #2338, #2337 | rule builder | |
 | #2251 | rule builder at high; two security reviews | |
 | #2350 | rule builder; two security reviews | #2251 |
@@ -30,9 +36,7 @@ Release 10's aim: #2474.
 | #2463 | rule builder at high; then its arms in turn | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in order, a PR each; two security reviews for the install and the check | |
-| #692, points 1, 6 and 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
-| #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
-| #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
+| #692, points 1 and 6 | rule builder; a PR a point | |
 | #812 | builder; on Sonnet; `tests.yml` timing | |
 | #767 | rule builder; point 5 | |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
@@ -48,7 +52,7 @@ Release 10's aim: #2474.
 | #650, #679 to #682, #707 | rule builder | |
 | #739 | rule builder; it changes the game module (`tasks/game-design.md`) | |
 | #786 | rule builder; it changes the floor (the threat model) | |
-| #831 | rule builder; a page for owners beside the floor, with the rule and check that keep it in step; the floor's words unchanged | |
+| #831 | rule builder | |
 | #907 | rule builder | |
 | #974 | rule builder; `roles/adviser.md` | |
 | #1046 | rule builder; #767's third kind, `AGENTS.md` | #2463 |
