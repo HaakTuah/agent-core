@@ -258,12 +258,23 @@ export function ownRecord(home, session) {
   return "";
 }
 
-/** The record of the one helper of a session whose record holds `mark`, a word its brief gave it, or "" where none or
- *  more do, or the mark is of another shape: a reviewer started as a helper prints its own cost with it (#2463). */
+/** A helper's brief: its record's first entry where that is the helper's own opening message, else "" (a session's own
+ *  record opens otherwise). */
+export function briefOf(text) {
+  let first;
+  try { first = JSON.parse(String(text).split("\n", 1)[0]); } catch { return ""; }
+  if (first?.isSidechain !== true || first.type !== "user") return "";
+  const said = first.message?.content;
+  return typeof said === "string" ? said : Array.isArray(said) ? said.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n") : "";
+}
+
+/** The record of the one helper of a session whose brief holds `mark`, or "" where none or more do, or the mark is of
+ *  another shape: a reviewer started as a helper prints its own cost with it (#2463). Only the brief is read, so a
+ *  helper that met the mark later in its work, and the session's own record, never match. */
 export const MARK_SHAPE = /^[A-Za-z0-9][\w.-]{5,79}$/u;
 export function helperRecord(home, session, mark) {
   if (!MARK_SHAPE.test(mark ?? "")) return "";
-  const own = ownRecord(home, session), found = records(home, session).filter((text) => text !== own && text.includes(mark));
+  const found = records(home, session).filter((text) => briefOf(text).includes(mark));
   return found.length === 1 ? found[0] : "";
 }
 

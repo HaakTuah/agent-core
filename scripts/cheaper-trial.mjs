@@ -38,9 +38,12 @@ export const KEPT = /^(?:\.github|\.claude|setup|floor|roles|tasks|core-changes|
 // What `took` (core-cost.mjs's priced, or reviewsOf's cost) cost in dollars at `prices` (pricesFrom) of the families of
 // MODELS `families` names: of one, at its prices; of more, where `side` is given, at the dearest of them for "high" and
 // the cheapest for "low", which no line splits by family; else, or where one has no price or none is named, null.
-// The cheaper group is priced high and the dearer low, so a cost reads lower only where it is so however it splits.
+// The cheaper group is priced high and the dearer low, so a cost reads lower only where it is so however it splits;
+// one that reads not lower on such a bound decides nothing (boundOf).
+const namedIn = families => MODELS.filter(m => new RegExp(`\\b${m}\\b`, "iu").test(families ?? ""));
+export const boundOf = families => namedIn(families).length > 1;
 export function dollarsOf(took, families, prices, side) {
-  const named = MODELS.filter(m => new RegExp(`\\b${m}\\b`, "iu").test(families ?? "")), each = named.map(m => prices?.get(m.toLowerCase()));
+  const named = namedIn(families), each = named.map(m => prices?.get(m.toLowerCase()));
   if (!took || !named.length || each.some(p => !p) || named.length > 1 && !side) return null;
   const at = each.map(p => (took.input * p[0] + took.written * p[1] + took.read * p[2] + took.out * p[3]) / 1e6);
   return side === "low" ? Math.min(...at) : Math.max(...at);
@@ -108,13 +111,28 @@ export function missedOf(reviews) {
 // Whether `cheaper`'s cost comes out lower than `dearer`'s: below it by more than twice the standard error of the
 // difference, "too few to tell" where either has fewer than two priced, "not priced" where neither has one.
 export function lowerOf(cheaper, dearer) {
-  if (!cheaper.length && !dearer.length) return "not priced (no --prices, or no cost line naming one family)";
+  if (!cheaper.length && !dearer.length) return "not priced (no --prices, or no cost line its prices cover)";
   const said = verdict(dearer, cheaper);
   return said.startsWith("worse, by ") ? `lower, by ${said.slice(10)}` : said === "too few to tell" ? said : "not lower within noise";
 }
 
+// Where an arm stands, from its cheaper group's pulls `a` and dearer's `b`, `said` (each measure of quality's verdict),
+// `cost` (lowerOf's), `name` (a measure's name by its key) and `early` (the key point 6 stops an arm on).
+function stateOf([cheap, dear], a, b, said, cost, name, early) {
+  const worse = Object.keys(said).filter(key => said[key].startsWith("worse")), unread = Object.keys(said).filter(key => said[key] === "too few to tell");
+  const bound = [...a, ...b].some(p => p.bound && p.dollars !== null);
+  if (a.length >= EARLY && said[early].startsWith("worse")) return `Stops early: its ${name(early)} read worse after ${EARLY} (#2463, point 6).`;
+  if (a.length < WANTED || b.length < WANTED) return `Runs: ${a.length} and ${b.length} of the ${WANTED} merged.`;
+  if (worse.length) return `Done: stays on ${dear}, worse on ${worse.map(name).join(", ")}.`;
+  if (unread.length) return `Undecided: ${unread.map(name).join(", ")} too few to tell; it moves only where each reads no worse (#2463, point 4).`;
+  if (cost.startsWith("lower")) return `Done: moves to ${cheap} (#2463, point 4).`;
+  if (!cost.startsWith("not lower")) return `Undecided: its cost ${cost}.`;
+  return bound ? "Undecided: its cost not lower on the bounds of lines naming two families, which no line splits." : `Done: stays on ${dear}, its cost not lower.`;
+}
+
 // The printout, from `pulls` as { number, kind, group, ...a value of each measure, null where not read }, for `arms`
-// (kind: [cheaper group, dearer group]), `measures` ([key, name], "dollars" the cost), `decide` (the keys of quality)
+// (kind: [cheaper group, dearer group]), `measures` ([key, name], "dollars" the cost, "bound" true where it was priced
+// at a bound, a line naming two families), `decide` (the keys of quality)
 // and `early` (the key point 6 stops an arm on): kind by kind, the verdicts and where the arm stands.
 export function armsPrint(title, pulls, arms, measures, decide, early) {
   const fmt = n => n === null ? "-" : Number.isInteger(n) ? String(n) : n.toFixed(2);
@@ -126,13 +144,7 @@ export function armsPrint(title, pulls, arms, measures, decide, early) {
   out.push("", "Kind by kind, the cheaper against the dearer: a measure is worse where the cheaper's mean is above the dearer's by more than twice the standard error of the difference, and the cost lower where it is below by as much.");
   for (const kind of kinds) {
     const [cheap, dear] = arms[kind], a = of(kind, cheap), b = of(kind, dear), said = Object.fromEntries(decide.map(key => [key, verdict(values(a, key), values(b, key))]));
-    const cost = lowerOf(values(a, "dollars"), values(b, "dollars")), worse = decide.filter(key => said[key].startsWith("worse")), unread = decide.filter(key => said[key] === "too few to tell");
-    const state = a.length >= EARLY && said[early].startsWith("worse") ? `Stops early: its ${name(early)} read worse after ${EARLY} (#2463, point 6).`
-      : a.length < WANTED || b.length < WANTED ? `Runs: ${a.length} and ${b.length} of the ${WANTED} merged.`
-      : worse.length ? `Done: stays on ${dear}, worse on ${worse.map(name).join(", ")}.`
-      : unread.length ? `Undecided: ${unread.map(name).join(", ")} too few to tell; it moves only where each reads no worse (#2463, point 4).`
-      : cost.startsWith("lower") ? `Done: moves to ${cheap} (#2463, point 4).` : cost.startsWith("not lower") ? `Done: stays on ${dear}, its cost not lower.`
-      : `Undecided: its cost ${cost}.`;
+    const cost = lowerOf(values(a, "dollars"), values(b, "dollars")), state = stateOf(arms[kind], a, b, said, cost, name, early);
     out.push(`- ${kind}, ${cheap} against ${dear}: ${decide.map(key => `${name(key)} ${said[key]}`).join("; ")}; cost ${cost}. ${state}`);
   }
   const none = pulls.filter(p => p.group === null);
@@ -164,14 +176,15 @@ function builderRow(m, read, prices) {
   if (!kind) return null;
   const { reviews, cost, ...measures } = measuresOf(m, read);
   const group = armGroupOf(builderOf(body, MODELS), effortOf(body), ARMS[kind]);
-  return { number: m.number, kind, group, ...measures, dollars: dollarsOf(cost, familiesOf(body), prices, sideOf(group, ARMS[kind])) };
+  const families = familiesOf(body);
+  return { number: m.number, kind, group, ...measures, dollars: dollarsOf(cost, families, prices, sideOf(group, ARMS[kind])), bound: boundOf(families) };
 }
 function reviewerRow(m, read, prices) {
   if (!plainMerge(m, setOf)) return null;
   const [comments, , owner] = read.of(m), { reviews, rounds, bugs } = measuresOf(m, read), { group: named, cost } = reviewsOf(comments, owner);
   const group = named && REVIEWER_ARM.reviews.includes(named) ? named : null;
   return { number: m.number, kind: "reviews", group, missed: missedOf(reviews), rounds, bugs,
-    dollars: dollarsOf(cost, cost?.families ?? group, prices, sideOf(group, REVIEWER_ARM.reviews)), answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
+    dollars: dollarsOf(cost, cost?.families ?? group, prices, sideOf(group, REVIEWER_ARM.reviews)), bound: boundOf(cost?.families ?? group), answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
 }
 
 const COST = [["dollars", "dollars"], ["answers", "answers"], ["out", "output tokens"], ["into", "tokens carried in"]];

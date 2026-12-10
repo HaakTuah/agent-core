@@ -6,7 +6,7 @@
 //
 //   node tests/cheaper-trial-test.mjs
 import { setOf } from "../scripts/power.mjs";
-import { ARMS, EARLY, KEPT, REVIEWER_ARM, armGroupOf, armsPrint, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewsOf } from "../scripts/cheaper-trial.mjs";
+import { ARMS, EARLY, KEPT, REVIEWER_ARM, armGroupOf, armsPrint, boundOf, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewsOf } from "../scripts/cheaper-trial.mjs";
 import { WANTED } from "../scripts/builder-trial.mjs";
 import { pricesFrom } from "../scripts/replay-results.mjs";
 
@@ -98,6 +98,10 @@ ok(run([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at 
 const dear = rows => rows.map(p => ({ ...p, dollars: 5 + p.number % 3 / 10 }));
 ok(run(dear([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)])).includes("Done: stays on Opus at high, its cost not lower."),
   "an arm whose cost is not lower stays on the dearer model");
+const bounded = rows => dear(rows).map(p => ({ ...p, bound: p.number === 3 }));
+ok(run(bounded([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)])).includes("Undecided: its cost not lower on the bounds of lines naming two families")
+  && boundOf("Opus, Sonnet") && !boundOf("Sonnet") && !boundOf(""),
+  "an arm whose cost reads not lower where a line of two families was priced at a bound is undecided, never said to stay");
 ok(run([...many(WANTED, "Sonnet at high", () => null), ...many(WANTED, "Opus at high", () => null)]).includes("Undecided: blocking findings missed too few to tell"),
   "an arm with a measure too few to tell never moves, whatever its cost");
 const unpriced = rows => rows.map(p => ({ ...p, dollars: null }));
