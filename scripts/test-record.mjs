@@ -96,17 +96,17 @@ export function fromJobs(jobs, steps) {
 // whose output holds "<skipped/>" or "<failure>" is read by its own elements alone.
 const statusOf = body => withoutOutput(withoutCdata(String(body ?? "")));
 // (each <system-out> or <system-err> taken out to its closing tag or its "/>", whichever comes first, in one pass: a
-// closing that is nowhere after an opening is not looked for again, so unclosed openings hold nothing up; #2019, point 3)
+// ending is looked for again only once an opening lies past where it was last found, or never where it is nowhere
+// after one, so neither unclosed openings nor far-off endings hold it up; #2019, point 7's sibling)
 function withoutOutput(text) {
   let out = "", at = 0;
-  const gone = {};
+  const found = {};
   for (const m of text.matchAll(/<(system-out|system-err)\b/gu)) {
     if (m.index < at) continue;
+    const from = m.index + m[0].length;
     const ends = [`</${m[1]}>`, "/>"].map(end => {
-      if (gone[end] !== undefined) return -1;
-      const i = text.indexOf(end, m.index + m[0].length);
-      if (i < 0) gone[end] = true;
-      return i < 0 ? -1 : i + end.length;
+      if (found[end] === undefined || (found[end] >= 0 && found[end] < from)) found[end] = text.indexOf(end, from);
+      return found[end] < 0 ? -1 : found[end] + end.length;
     }).filter(i => i >= 0);
     if (!ends.length) continue;
     out += text.slice(at, m.index);
