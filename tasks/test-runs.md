@@ -1,8 +1,8 @@
 # Where and when the tests run, and what is measured of them
 
 Read when the jobs that run the tests or a pull request's checks change, and by the audit's reader (#733; #943): the
-kinds `workflow` and `audit`. Which tests a pull request runs, and what the tests cost: `tasks/tests.md`. What every
-check here reads is the *shape check*'s config.
+kinds `workflow` and `audit`. Which tests a pull request runs, and what the tests cost: `tasks/tests.md`. The checks
+of these rules read the *shape check*'s config.
 
 - **Each test is measured.** By default every test file of a project has its numbers: how long it takes, when it last
   failed for a real reason, how often it failed for no reason (it failed, and passed, on the same commit in the same

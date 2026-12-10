@@ -1,7 +1,7 @@
 # How a test is written
 
-Read when a test or a suite is added, changed or taken out (#457; #943): the kind `test`. Which tests a pull request
-runs, and what the tests cost: `tasks/tests.md`. What every check here reads is the *shape check*'s config.
+Read when a pull request adds, changes or takes out a test or a suite (#457; #943): the kind `test`. What the tests
+cost, and which a pull request runs: `tasks/tests.md`. Its checks read the *shape check*'s config.
 
 - **A new test says what it guards.** By default a test file opens with a line that names the rule it holds or the
   fault it catches (a module's rule, an issue, a bug's number), and sets up only what that needs (`roles/shared/how-to-work.md`,

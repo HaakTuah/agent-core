@@ -2,9 +2,9 @@
 
 Read when a test or a suite is added, changed or taken out, when the jobs that run them or a pull request's checks
 change, when a measurement may run an hour or more, and by the audit's reader (#275, #321): the kinds `test`,
-`workflow` and `audit`. How a test is written: `tasks/test-writing.md`; where and when the tests run, and what is
-measured of them: `tasks/test-runs.md`; how strong they are, and a test taken out: `tasks/test-strength.md`. What
-every check here reads is the *shape check*'s config.
+`workflow` and `audit`. How a test is written: `tasks/test-writing.md`; where they run and when, and what is
+measured of them: `tasks/test-runs.md`; how strong they are, and one taken out: `tasks/test-strength.md`. What every
+check here reads is the *shape check*'s config.
 
 - **A pull request runs the tests its change can reach.** By default the job that runs a project's tests runs, on a
   pull request, only those `core/scripts/select.mjs` selects against its base: each test whose imports, followed from
@@ -92,7 +92,7 @@ every check here reads is the *shape check*'s config.
   day and before each release where releases are cut apart from merging and minutes are free; before each release
   only where minutes are billed, a daily run there the owner's choice, since it costs; and where every merge goes live,
   on each pull request, since a merge there is the release. Who pays and whether every merge goes live are read, never
-  asked, as `tasks/test-runs.md`, "The slow suites run once per batch, wherever they run", says. The trigger is a pull
+  asked, as the slow suites' rule in `tasks/test-runs.md` says. The trigger is a pull
   request's run whose job times, with the test record's (`core/scripts/test-record.mjs`), show such a test slow: the
   session that reads them, its builder or the orchestrator, moves the test to that run (in the core, the release
   workflow's daily run, `.github/workflows/release.yml`), and a failure there is owned as `tasks/test-runs.md`, "A check
@@ -109,8 +109,7 @@ every check here reads is the *shape check*'s config.
   same commit in the same job, which the record names: the session that meets it, or the audit's next cleaning task,
   mends it or takes it out, saying so under "Readings taken". It does not mean that a job is never run again: a job
   run again for a cause outside the tests (a runner lost, the network) says so in the pull request, and one on the
-  default branch is run again and filed as `tasks/test-runs.md`, "A check that fails on the default branch has an
-  owner", says. Reason: a test that fails at random teaches every session to run again rather than read. Held by the
+  default branch is run again and filed as `tasks/test-runs.md` says of a check failed on the default branch. Reason: a test that fails at random teaches every session to run again rather than read. Held by the
   audit, through the record.
 - **A check that fires names its rule, and the session it stopped says whether it fired rightly** (#692, point 12). By
   default a check of the core's that fails a pull request says, beside what is wrong and its mend, the rule it holds,

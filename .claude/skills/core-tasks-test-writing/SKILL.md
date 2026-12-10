@@ -1,6 +1,6 @@
 ---
 name: core-tasks-test-writing
-description: "Read when a test or a suite is added, changed or taken out."
+description: "Read when a pull request adds, changes or takes out a test or a suite."
 ---
 # The core's `tasks/test-writing.md`
 
