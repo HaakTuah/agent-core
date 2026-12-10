@@ -47,12 +47,12 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   by `tests/release-due-test.mjs`, for the renewed trial, and by `tests/workflows-test.mjs`, for the runs read on it.
   **Workflows hold still while a release's trial runs** (#2445). By default, from the commit a release's trial tries
   until its cut, a pull request that changes a file of `.github/workflows` waits in the merge line, so the commit tried
-  keeps the workflows of `main`'s newest commit and the cut tags it the first way (`cutWay`, `scripts/release-way.mjs`):
-  the merge line (`scripts/merge-line.mjs`) says so from the moment the trial is due, the commit it will try being read
-  nowhere before its record, or where it cannot read whether one is, and the session that reads it turns auto-merge off
-  on each such pull request (`tasks/github-calls.md`), whose line `Waits on:` says why. The one condition that changes
-  it: a fix of a workflow the trial itself needs still merges, its description naming the trial's find it fixes, and
-  its release then takes the renewed trial. It does not mean that any other pull request waits, that a trial waits for a
+  keeps the workflows of `main`'s newest commit and the cut tags it the first way (`cutWay`, `scripts/release-way.mjs`);
+  the session that reads the hold turns auto-merge off on each such pull request (`tasks/github-calls.md`), whose line
+  `Waits on:` says why. The one condition that changes it: a fix of a workflow the trial itself needs still merges, its
+  description naming the trial's find it fixes, and its release then takes the renewed trial. The trigger is the merge
+  line (`scripts/merge-line.mjs`) saying so, from the moment the trial is due, since the commit it will try is read
+  nowhere before its record, or where it cannot read whether one is. It does not mean that any other pull request waits, that a trial waits for a
   held one, or that a stored key or a tag by hand stands in for it. Reason: about one merge in six touched a workflow in
   the two weeks counted, each sending the cut to a renewed trial; a key that can change workflows, held where a workflow
   runs, is the threat model's highest prize, and a tag by hand puts back a step #2355 took from the owner. Held, in
