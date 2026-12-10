@@ -44,7 +44,7 @@ import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { fresh, kind } from "./fresh.mjs";
 import { FOLDERS, FORMS, toolPart, toolSkill } from "./kit-skills.mjs";
-import { listOf } from "./reading.mjs";
+import { bareModules } from "./reading.mjs";
 import { privateOf } from "./host-private.mjs";
 import { headFrom } from "./own-head.mjs";
 import { project } from "./steps.mjs";
@@ -227,7 +227,7 @@ function provedOwned(dir) {
       try { return inBare(dir, ["show", `${pin}:${g.slice(at.length)}`], { maxBuffer: 1 << 26 }).toString(); } catch { return null; }
     };
     const { write, remove } = plan(p, kit, [every, ...older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true }))], { exists, stubText });
-    provedGone(dir, write, remove, new Set(every.map(([to]) => to)), bareList(manifest));
+    provedGone(dir, write, remove, new Set(every.map(([to]) => to)), bareModules(manifest));
     const onMain = (f) => { try { raw(["cat-file", "-e", `${base}:${f}`]); return true; } catch { return false; } };
     for (const f of later) {
       const want = write.find((w) => w.to === f);
@@ -252,9 +252,9 @@ function provedOwned(dir) {
 // does (a link into the copy, a submodule), so such a sync gets the reviews any other change does. A tool's skill the
 // kit writes for no tool, one of a module the project no longer takes among them, is proved as any other skill is, since
 // the modules are read from the manifest alone (kit-skills.mjs, `toolPart`; #2370). Never a skill, in any form, where
-// the manifest's "Modules:" line is a bare list (`bare`): the core's process has read such a list otherwise at one pin
-// than at another, and otherwise than this checkout, so which modules it leaves out there is not proved here.
-const bareList = (manifest) => { const list = listOf(/\bModules:[^\n]*/u.exec(manifest)?.[0] ?? ""); return Boolean(list && !list.ticks && list.items.length); };
+// the manifest's "Modules:" line is bare (`bare`; reading.mjs, `bareModules`): the core's process has read such a line
+// otherwise at one pin than at another, and otherwise than this checkout, so which modules it leaves out there is not
+// proved here.
 function provedGone(dir, write, remove, everyWrites, bare) {
   if (!gone.length) return;
   try { inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]); } catch { for (const f of gone) fail.push(`${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`); return; }
