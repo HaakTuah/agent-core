@@ -27,7 +27,7 @@ Read at the start of every task too: by Claude, `tools/claude.md` (`CLAUDE.md` i
 other tool, `tools/other-builders.md` and its tool's part, a file of `tools/` (`tasks/tools.md`, "Each tool's part"),
 which its entry file pulls in.
 
-Read when a task calls for it, as its opening line says: the files of `floor/topics/` and `core-changes/`,
+Read on need, as its opening line says: the files of `floor/topics/` and `core-changes/`,
 `floor/threat-model.md`, `tasks/roles.md`, `tasks/helpers.md`, `tasks/reviews.md`, `roles/shared/review-guidelines.md`,
 `tasks/tools.md`, `tasks/ways.md`, `tools/claude-sessions.md`, `tools/claude-auto-mode.md`, `tools/codex.md`, `tools/copilot.md`, `tools/kiro.md`,
 `tools/antigravity.md`, `tasks/github-calls.md`, `tasks/hosts.md`, `tasks/repositories.md`, `roles/shared/teams.md`,
