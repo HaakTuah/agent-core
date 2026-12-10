@@ -2,7 +2,7 @@
 // posted review a comment is (postedKind), the counts and the score its lines declare (blockingOf, otherOf, scoreOf,
 // read by review-lines.mjs and given on from here) and the stance (stanceOf), what a find of Codex's is (codexFind), what each of the reviews did on one pull request
 // (perPull), the heads they were asked or posted on and the files their findings name (reviewEvents, findingPaths), the rules a pull request's findings name
-// (rulesNamed), the job each names (jobsNamed; #1120) and the pull request a bug names (broughtBy). Split from review-record.mjs, whose counts, report and reads
+// (rulesNamed), the job each names (jobsNamed; #1120), whether a posted review names a file of the change (showsRead; #2386) and the pull request a bug names (broughtBy). Split from review-record.mjs, whose counts, report and reads
 // of GitHub it keeps; nothing here changed in the split. It reads; it writes nothing. Node's own modules.
 import { seen } from "./guards.mjs";
 import { blockingOf, lines, otherOf, scoreOf } from "./review-lines.mjs";
@@ -56,7 +56,13 @@ export function codexFind(comment) {
 // What the five reviews, and the posted code review by stance, did on one pull request, from its comments (issue comments and inline ones, as GitHub's API
 // gives them): each of REVIEWS' keys gives { got, blocked: null | "yes" | "no" | "unread", points, other, otherUnread },
 // otherUnread true where a posted review that ran declares no count of its other points (Codex's are read by badge).
-export function perPull(issueComments, inline, owner) {
+// `files` and `since`, where both are given: the paths the pull request changes (core-cost.mjs's mergedPulls gives them,
+// a renamed file under both its names) and the moment the rule reached the clone (shownSince, review-record.mjs); a
+// review posted at or after it (its `at`) that names none of them (showsRead) is not read for either count, never none,
+// whatever its lines declare (tasks/reviews.md, "A review that read nothing is not one that found nothing"; #2386). One
+// with no day is not asked, nor is any where a caller gives neither (replay-read.mjs). Only these counts read the rule:
+// reviewEvents, rulesNamed and jobsNamed, below, read such a review as it was posted.
+export function perPull(issueComments, inline, owner, files = null, since = null) {
   const state = codexState(issueComments);
   const finds = [...inline, ...issueComments].map(codexFind).filter(Boolean); // (a find can be an issue comment too, as security-review.mjs reads them)
   const codex = review => {
@@ -70,7 +76,8 @@ export function perPull(issueComments, inline, owner) {
   };
   const posted = (kind, stance) => {
     const mine = issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && postedKind(c.body) === kind && (!stance || stanceOf(c.body) === stance));
-    const reads = mine.map(c => blockingOf(c.body)), others = mine.map(c => otherOf(c.body));
+    const shown = c => files === null || since === null || !(Date.parse(c.at ?? "") >= Date.parse(since)) || showsRead(c.body, files);
+    const reads = mine.map(c => shown(c) ? blockingOf(c.body) : null), others = mine.map(c => shown(c) ? otherOf(c.body) : null);
     return { got: mine.length > 0, blocked: !mine.length ? null : reads.some(n => n > 0) ? "yes" : reads.every(n => n === 0) ? "no" : "unread",
       points: reads.reduce((s, n) => s + (n ?? 0), 0), other: others.reduce((s, n) => s + (n ?? 0), 0), otherUnread: others.some(n => n === null) };
   };
@@ -81,6 +88,13 @@ export function perPull(issueComments, inline, owner) {
 // it (`scripts/a.mjs:12`, `:12-20`) left out: what a check reads as the files its findings name, which keeps only those
 // the pull request changes, so that a span of code or a command names none.
 export const pathsIn = body => [...new Set(lines(seen(body)).filter(l => !/^\s*>/u.test(l)).flatMap(l => [...l.matchAll(/`([^`\s]{1,300})`/gu)].map(m => m[1].replace(/:\d+(?:-\d+)?$/u, ""))))];
+
+// Whether a posted review shows that it read the change (#2386): it names, as pathsIn reads them, at least one of
+// `files`, the paths its pull request changes, or a code span of it that holds a space, which pathsIn passes over, is
+// one of them, read the same way. A path the pull request does not change, a folder, and a span of code name none.
+const SPACED = /`([^`]{1,300})`/gu;
+export const showsRead = (body, files) => { const changed = new Set(files);
+  return pathsIn(body).some(p => changed.has(p)) || lines(seen(body)).some(l => !/^\s*>/u.test(l) && [...l.matchAll(SPACED)].some(m => changed.has(m[1].replace(/:\d+(?:-\d+)?$/u, "")))); };
 
 // The paths a posted review's findings name (#1182): those in its numbered points (a line opening "1.", "**1." or
 // "**1.**", and the lines that go on from it to a blank one), read only where its lines declare a finding, so that one
@@ -161,7 +175,7 @@ export function jobsIn(body) {
   return out;
 }
 // What a pull request's findings name by job: `jobs`, each line "Job:" read ({ job, rules, from }, `from` "codex" for a
-// find of Codex's and "posted" for a review the owner's account posted), of the comments whose findings perPull counts,
+// find of Codex's and "posted" for a review the owner's account posted), of the comments perPull reads its counts from (one it holds not shown too),
 // a find of Codex's for one finding and a posted review for as many as its two counts declare, read by the same
 // blockingOf and otherOf, the lines that name a job kept first and those naming none only in the room left; `unread`,
 // the lines left out, those of a posted review whose counts are not both read and those past its count, never counted
