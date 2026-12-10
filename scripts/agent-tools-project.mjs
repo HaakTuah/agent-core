@@ -12,6 +12,8 @@ import { ignoredAt, ignoredDone } from "./git-objects.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { ownText } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The project at `root`, at its working tree or at a commit `rev`: configured()'s answer. Nothing is read through a
 // link, at a commit (where git lists nothing below one) or in the working tree: each link where a tool reads its files
