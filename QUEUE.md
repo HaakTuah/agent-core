@@ -9,7 +9,7 @@ Release 10's aim: #2474.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2471, then #2466 | rule builder | |
+| #2466 | rule builder | |
 | #2445's option 3 with #2376's point 2 | rule builder; before release 10's trial | |
 | #2407, then #1968 | rule builder; the rules that go or move first | |
 | #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
@@ -24,7 +24,8 @@ Release 10's aim: #2474.
 | #2336, #2338, #2337 | rule builder | |
 | #2251 | rule builder at high; two security reviews | |
 | #2350 | rule builder; two security reviews | #2251 |
-| #2278, #2324, #2370, #2371, #2386, #2387, #2411, #2043's four rows | rule builder | |
+| #2278, #2371, #2387, #2411, #2043's four rows | rule builder | |
+| #1011, #1548's 4, 7, 9 and 16, #2428's last point | rule builder | #1548: #2391, #2411 |
 | #2463 | rule builder at high; then its arms in turn | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
 | #1758 | builder on Opus at high; its four steps in order, a PR each; two security reviews for the install and the check | |
@@ -63,7 +64,7 @@ Release 10's aim: #2474.
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 | #2385, #2391, #2384's rule part | rule builder | |
 | #2227, #2241, #2252, #2253, #2293 | rule builder | |
-| #2342, #2376 points 1, 3 to 6, #1844, #2424 points 1 to 4, #2428 bar its last point, #2181, #2333 points 1 to 4, #2366, #1947, #2442, #2456, #2087, #1548's 12, #2282's 3 to 6, 10, 12, 14 and 15 | builder; meaning kept | #1548's 12: #2391, #2411; #2181's 5: #2172; #2333's 3: #2265's 1; #2456: #2386 |
+| #2342, #2376's 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4, #2366, #1947, #2442, #2456, #2087, #1548's 12, #2282's 3 to 6, 10, 12, 14 and 15 | builder; meaning kept | #1548's 12: #2391, #2411; #2181's 5: #2172; #2333's 3: #2265's 1 |
 
 ## Beside any line
 
@@ -73,9 +74,9 @@ They read and change no rule.
 | --- | --- | --- |
 | #2469 | builder on Opus at high; two security reviews; point 4, then 1 and 2, then 3 | |
 | #1833 to #1836, #1946, #2348's rest, #2319's "say so once" | builder on Opus at high; two security reviews | on the hooks: #2475 |
-| #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256 points 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1815 to #1852: #2407; #1859: #2371; #2437: Codex's CLI |
+| #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256's 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1815 to #1852: #2407; #1859: #2371; #2437: Codex's CLI |
 | #1911, #1912, #1954, #2047, #2053, #2077, #2097, #2163, #2172, #2183, #2295, #2399 | builder; #2399 last | #2163: a record that it holds in the cloud |
-| #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar points 4, 7, 9, 11, 12 and 16, #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282 items 1, 2, 8, 11 and 13, #2327, #2363 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411; #2211, #2212: #2254 |
+| #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar 4, 7, 9, 11, 12 and 16, #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282's 1, 2, 8, 11 and 13, #2327, #2363 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411; #2211, #2212: #2254 |
 | #555, #556 | builder | #534's tools, #556 for its linter rules |
 | #557 | builder | #556 |
 | #558 | builder | #557 |
@@ -83,8 +84,8 @@ They read and change no rule.
 | #1064 | builder; splits weighed, each its meaning kept | |
 | #449 | builder; on Sonnet | after #1118's open batches |
 | #1625, #1431, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102, #1531, #1433, #1421 | builder; on Sonnet | |
-| #1527 (points 1, 2, 5), #1622, #1162, #1439, #1276, #1034, #1048, #1193, #453 | builder | |
-| #1366, #1101 (point 1), #1440 (items 1 to 3, 5 to 7), #1269 | builder on Opus at high | |
+| #1527's 1, 2, 5, #1622, #1162, #1439, #1276, #1034, #1048, #1193, #453 | builder | |
+| #1366, #1101's 1, #1440 (items 1 to 3, 5 to 7), #1269 | builder on Opus at high | |
 | #1926, #1170, #1100, #1610, #1615, #1861, #1889, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018, #1883, #1885 | builder on Opus at high; two security reviews; #1885 a PR a runner, vitest first | |
 | #1721, #847 | builder on Opus at high | a session that reaches the tool's pages |
 | #1967, #1972 to #1976, #1978, #1980 to #1982, #1984 to #1991, #1993 to #1997, #1999 to #2006, #2008 to #2010, #2012 to #2017, #2020 | builder; bugs on Sonnet | |
