@@ -52,8 +52,7 @@ owner's to accept: floor rule 18):
   mend, save the last (#2277). Whether Codex on Windows runs them is the owner's test on #2277;
   `tests/codex-windows-test.mjs` runs the commands alone in all three shells.
 - *Reads a page for another session:* not yet: the core has not read whether Codex gives a helper that holds no tool
-  but a read of the web, so an adviser on Codex sends each such read to the owner (`tasks/ways.md`, "A host the
-  network refuses is read by the adviser").
+  but a read of the web, so an adviser on Codex sends each such read to the owner (`tasks/ways.md`).
 - *Condenses at:* the point a project sets as `model_auto_compact_token_limit`, in tokens, in its .codex/config.toml,
   which Codex loads once the owner trusts the project; unset, the model's own, which its documentation gives in no number. After
   it condenses a root session, a `SessionStart` hook whose matcher takes the source `compact` runs before the next
