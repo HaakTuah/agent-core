@@ -137,14 +137,14 @@ function runOne(file, root) {
       });
       return at;
     });
-    child.on("error", e => { error = e; });
+    let timer, ended = false;
+    const finish = (status, signal) => { if (ended) return; ended = true; clearTimeout(timer); done({ status: error ? null : status, signal, error, notRun: notRun + lines.filter(l => l.head.startsWith(NOT_RUN)).length }); };
     // (counted on the test's exit, its streams given DRAIN ms to end: a child it left holding them does not hold the
-    // runner, and the lines it wrote last are read where they come in that time; #2019, point 2)
-    child.on("exit", (status, signal) => {
-      const finish = () => { clearTimeout(timer); done({ status: error ? null : status, signal, error, notRun: notRun + lines.filter(l => l.head.startsWith(NOT_RUN)).length }); };
-      const timer = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); finish(); }, DRAIN);
-      child.on("close", finish);
-    });
+    // runner, and the lines it wrote last are read where they come in that time; a spawn that fails emits "error" and
+    // "close" but never "exit", so it settles there too; #2019, point 2)
+    child.on("error", e => { error = e; if (!child.pid) finish(null, null); });
+    child.on("exit", (status, signal) => { timer = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); finish(status, signal); }, DRAIN); });
+    child.on("close", finish);
   });
 }
 
