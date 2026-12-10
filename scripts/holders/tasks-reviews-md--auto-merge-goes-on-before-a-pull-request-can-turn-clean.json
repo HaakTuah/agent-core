@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/reviews.md: Auto-merge goes on before a pull request can turn clean",
+  "behind": ["#2497"],
+  "number": "correction: does not work; outcome: fast"
+}

@@ -281,8 +281,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
    case `review` and the look's issue "Staged cases to run", which `scripts/staged.mjs` keeps due monthly; the kinds no
    case plants yet, by no check.
 10. **The order follows cost** (#397). By default every stage of a pull request's proof and review (the host's checks,
-    and each review, asked or starting by itself) starts together once it is marked ready. The one condition that
-    changes it: `core/scripts/stage-order.mjs` reads that the run is short of something, from what it can read exactly
+    and each review, asked or starting by itself) starts together once it is marked ready, save those point 12 asks on
+    the draft ("Auto-merge goes on before a pull request can turn clean"). The one condition that changes it: `core/scripts/stage-order.mjs` reads that the run is short of something, from what it can read exactly
     (its header): the proof billed (a private repository whose suites run on the host's runners, their rate printed),
     the allowance of a tool that builds, or that of the session's own tool while the session sees its usage warning,
     which it tells the script. Then a stage goes early where it spends little of what is short and often sends the work
@@ -329,8 +329,19 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
     - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge (a sync or
       pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
       the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
-      12 says. A check that then fails on `main` is yours while you run (`tasks/tests.md`).
-    - A push after that turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
+      12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
+      A check that then fails on `main` is yours while you run (`tasks/tests.md`).
+    - **Auto-merge goes on before a pull request can turn clean** (#2497). By default it goes on as the point before
+      says. The one condition that changes it: the host holds the reviews, a ruleset requiring the `security-review`
+      status, its check not advisory, as in the core. Then the builder gets on the draft what that status does not wait
+      on, the revision's reviewer's reviews, none blocking, and the owner's yes where the PR waits on one; then, where no
+      check failed on `main`'s newest commit (`tasks/hosts.md`), it marks the PR ready and turns auto-merge on at once,
+      while the statuses a draft lacks still hold it, and the host merges once its checks and the reviews it reads pass.
+      It does not mean a gate is loosened, nor a PR pushed to or called on to take it out of `clean`. Reason: on #2478,
+      every gate passed, the host refused auto-merge as clean and auto mode the merge, so it waited for the owner. Held
+      by nothing yet: when auto-merge goes on leaves no mark a check reads; the gates, by the host's ruleset.
+    - A push after that turns auto-merge off first and, where the host holds the reviews, on again once pushed;
+      bringing the branch up to date with `main` keeps it on.
     - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
       and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
     - **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so

@@ -42,7 +42,8 @@ where a project still publishes on each merge (the *users get* slot, `merges` wh
 brought up to date with the default branch first, until its agents make its publishing wait on a green branch, a step of
 the release (`setup/sync-notes.md`). The trigger is a pull request whose reviews answered with no finding open: its
 builder reads the checks of the default branch's newest commit (`core/scripts/merge-line.mjs` prints them) and, where
-none failed, merges it or turns auto-merge on, as `tasks/reviews.md`, "Review in the background", says. Where one
+none failed, merges it or turns auto-merge on, as `tasks/reviews.md`, "Review in the background", says, or, where the
+host holds the reviews, does so as it marks the pull request ready (the same point). Where one
 failed, no pull request but its fix merges, save a test that reaches the network whose failure the network alone caused, run again once
 and filed (`tasks/tests.md`, "A test that reaches the network runs once per batch"), never a check that guards against
 harm (floor rule 14): the session that reads it so, a builder before its merge or the orchestrator on its wake, turns
