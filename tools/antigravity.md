@@ -26,6 +26,8 @@ With none of these, a project asks in its editor, a new conversation given the r
   its.
 - **Hooks:** in .agents/hooks.json, at a conversation's start, before and after a tool and a model call, and at a
   stop (its page "Hooks", read on 5 December 2026); the starter kit writes none yet (#681).
+- *Reads a page for another session:* not yet, its documentation on helpers unread: a read its adviser is asked for
+  goes to the owner, as `tasks/ways.md` says where a part names no helper.
 - *Condenses at:* not stated: it condenses older turns into a checkpoint as a conversation nears the model's context
   limit, and its pages name no setting for that point. No hook is told of a condense: its start hook runs once, before
   a conversation's first model call, and the input of the one before each model call names none, so none gives the

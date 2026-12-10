@@ -2,21 +2,24 @@
 // a link, a letter case, a submodule or an attribute makes of them (agent-tools-links.mjs, agent-tools-unseen.mjs).
 import fs from "node:fs";
 import path from "node:path";
-import { commitReader, listing, notFile, shownNotBlob, libraryHolds, LISTING_MAX } from "./agent-tools-listing.mjs";
+import { commitReader, listing, notFile, shownNotBlob, libraryHolds, prefetch, LISTING_MAX } from "./agent-tools-listing.mjs";
 import { configured } from "./agent-tools-configured.mjs";
 import { commitProblems, SERVER_FILE } from "./agent-tools-links.mjs";
 import { libraryUnread } from "./agent-tools-library.mjs";
 import { linksOut, attributesChanging } from "./agent-tools-unseen.mjs";
 import { fold } from "./agent-tools-entries.mjs";
 import { ignoredAt, ignoredDone } from "./git-objects.mjs";
+import { gitSync } from "./git-entry.mjs";
 import { ownText } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The project at `root`, at its working tree or at a commit `rev`: configured()'s answer. Nothing is read through a
 // link, at a commit (where git lists nothing below one) or in the working tree: each link where a tool reads its files
 // is a problem of its own (linkProblems()), so what it leads to is never read, and the head and the base read alike.
 export function readProject(root, rev = null, linkedOnMain = () => false, alias = f => f, base = null) {
-  const commit = rev ? commitReader(root, rev, alias) : null;
+  const commit = rev ? commitRead(root, rev, alias) : null;
   // (in the working tree, a path with a link anywhere on its way is read as holding nothing: a link of the file system's,
   // or one git's HEAD holds, which a checkout with core.symlinks off writes as a plain file of the link's text)
   const linkedAtHead = rev ? null : listing(root, "HEAD").linked;
@@ -27,11 +30,13 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   // reads is what a checkout writes, wherever the file stands; agent-tools-unseen.mjs)
   const readFrom = new Set();
   const kept = (at, text) => { if (text !== null) readFrom.add(at); return text; };
+  // (what git ignores of the Markdown files of agents and commands, asked together; any other path, one at a time)
+  const ignored = ignoredReader(root, rev);
   const read = rev ? f => kept(alias(f), commit.read(f))
     : f => {
       if (viaLink(f)) return null;
       const text = ownText(path.join(root, f), { root });
-      return kept(f, text === null || ignoredAt(root, f) ? null : text);
+      return kept(f, text === null || ignored(f) ? null : text);
     };
   // (the names in a folder of the project, at the commit or in the working tree, where what git ignores is left out, as
   // read() leaves it, so a folder walked whole reads as the commit's does)
@@ -63,6 +68,41 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   libraryUnread(root, commitRev, base).forEach(note => project.notRead.add(note));
   if (!rev && listing(root, "HEAD").failed) project.problems.push(ownMend`the commit HEAD cannot be listed by git (an error, or names past ${LISTING_MAX} bytes), so this check cannot read the tools' files there. Mend: run the check again; where it fails the same way, take out of this pull request what makes its tree too large to list`);
   return project;
+}
+// The reader of a commit's files, its Markdown files of agents and commands, which are most of what is read there, asked
+// of git together first.
+function commitRead(root, rev, alias) {
+  prefetch(root, rev, agentMarkdown(root, rev));
+  return commitReader(root, rev, alias);
+}
+// Whether git ignores a file of the working tree (none at a commit, which has no such file): what ignoredTogether()
+// answered for the Markdown files of agents and commands, else asked of git alone.
+function ignoredReader(root, rev) {
+  if (rev) return null;
+  const known = ignoredTogether(root, agentMarkdown(root, "HEAD"));
+  return f => (known.has(f) ? known.get(f) : ignoredAt(root, f));
+}
+// Whether git ignores each of `files` in the working tree, as a Map, in one process of `git check-ignore`, with the arguments
+// and the reading of its answer that git-objects.mjs's ignoredAt() uses for one path (#696: a process's answer for each of
+// tens of thousands of files is most of what reading them costs). A name that holds a line's end is left out; where git
+// refuses any path, as one beyond a link, or does not answer to the end, nothing is known and each is asked alone.
+function ignoredTogether(root, files) {
+  const known = new Map(), plain = files.filter(f => !/[\r\n]/u.test(f));
+  if (plain.length < 2) return known;
+  // (a file the index holds is no ignored file whatever .gitignore says, which git's own answer for one is too, so only the
+  // rest is asked: git's check of each path costs most of what the whole costs)
+  let tracked;
+  try { tracked = new Set(gitSync(["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).stdout?.split("\0")); } catch (e) { if (e.refused) throw e; tracked = new Set(); }
+  for (const f of plain) if (tracked.has(f)) known.set(f, false);
+  const asked = plain.filter(f => !known.has(f));
+  if (!asked.length) return known;
+  let done;
+  try { done = gitSync(["check-ignore", "--stdin", "-z", "-v", "-n"], { cwd: root, input: `${asked.join("\0")}\0`, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"] }); } catch (e) { if (e.refused) throw e; return known; }
+  const fields = done.stdout?.split("\0") ?? [];
+  if (done.error || (done.status !== 0 && done.status !== 1) || fields.length !== 4 * asked.length + 1) return known;
+  // (each answer names its path: one that names another is left to be asked alone)
+  asked.forEach((f, i) => { if (fields[4 * i + 3] === f) known.set(f, fields[4 * i + 2] !== "" && !fields[4 * i + 2].startsWith("!")); });
+  return known;
 }
 // Each .mcp.json and .github/mcp.json the commit `rev` holds, in any folder, as Copilot reads them, and with `alias` those
 // a link's files put in its place (#2250).

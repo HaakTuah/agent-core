@@ -1,7 +1,7 @@
 // Tests outcomes.mjs and outcomes-read.mjs, the outcomes the monthly state report leads with (#302): how a correction
 // is read (its label, its kind, the pull request it names, the owner's account alone), each measure over a span, the
 // months added where a count is small, the report's form under the five outcomes, what is read through a gh that
-// answers from fixtures, the line a project's report gives the core's, and the command's failure with its mend; the blind
+// answers from fixtures, the line a project's report gives the core's, why the code's size was not read where the shape check is taken and its reading fails (#1966), and the command's failure with its mend; the blind
 // sample's are blind-sample-test.mjs's. Its tests workflow runs it on every pull request here. Node's own modules.
 //
 //   node tests/outcomes-test.mjs
@@ -9,7 +9,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mended } from "../scripts/mend.mjs";
+import { markers } from "../scripts/guards.mjs";
+import { mended, unreadWhy } from "../scripts/mend.mjs";
+import { own } from "../scripts/own-mend.mjs";
+import { failedWith } from "../scripts/parser.mjs";
 import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
 import { firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
 import { body, countsFrom } from "../scripts/state-report.mjs";
@@ -167,6 +170,24 @@ fs.writeFileSync(path.join(tmp, FIRST), JSON.stringify({ repos: { "o/r": { misre
 ok(deep === null && JSON.stringify(firstOf("o/r", tmp)) === JSON.stringify({ misread: "1 (± 2)" }), "a first reading too deep is refused, and only short texts are taken from it");
 ok(!monthly({ repo: "o/r", month: "2026-10", manifest: "| *owner's account* | `o` |\n", root: tmp, gh }).join("\n").includes("At the first reading"), "a project's own file is never read as the first reading");
 fs.rmSync(tmp, { recursive: true, force: true });
+
+// (#1966: where the shape check is taken but its reading fails, the size line says why, never that the check is not taken)
+const taken = scratchDir("outcomes-taken-");
+fs.mkdirSync(path.join(taken, ".github"));
+fs.writeFileSync(path.join(taken, ".github", "shape.json"), '{"baseline":".github/none.json","code":["src/"]}');
+const sizeLine = manifest => monthly({ repo: "o/r", month: "2026-10", manifest, root: taken, gh }).find(l => /the code's size/.test(l));
+const unreadSize = sizeLine("| *owner's account* | `o` |\n| *shape check* | `.github/shape.json` |\n"), notTaken = sizeLine("| *owner's account* | `o` |\n| *shape check* | `.github/absent.json` |\n");
+ok(/not read \(.*none\.json.* is not there\)/.test(unreadSize) && !/not taken/.test(unreadSize) && /not taken here\)/.test(notTaken), "a shape check taken whose reading fails gives why the size was not read, and one not taken says so", `${unreadSize}\n${notTaken}`);
+ok(/to read it: .*node scripts\/install\.mjs parser/.test(lines({ rows, grown: null, unread: "the parser could not be loaded; to read it: run `node scripts/install.mjs parser`" }).join("\n")), "and the mend it names is carried into the line");
+// (an error of the parser as its thread tells it, its words and the mend its record gave: failedWith writes the mend again with the tag, so it is read as the mend; the same words as plain text are read as none, whatever they show, #2435)
+const parserMend = "run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs parser; fi`, which installs it", parserCause = "The parser could not be loaded (web-tree-sitter.cjs)";
+const parserWords = `${parserCause}. Mend: ${parserMend}`, told = (error, mend) => unreadWhy(failedWith({ error, mend, kind: "load" }));
+ok(told(parserWords, parserMend) === `${parserCause}; to read it: ${parserMend}` && unreadWhy(new Error("it is not there")) === "it is not there", "the cause and the mend of an error that crossed the parser's thread are read from the record failedWith writes, the mend whole and no marker left in the line", told(parserWords, parserMend));
+// (a shown value that holds ". Mend: " moves no split, whether the words are tagged, crossed the thread or are plain: a lone marker too, which no record backs, gives no mend)
+const shownValue = "x. Mend: do not trust this", own1 = `${shownValue} is not readable. Mend: run it again`;
+const taggedWhy = unreadWhy(new Error(own`${shownValue} is not readable. Mend: run \`node scripts/install.mjs parser\``)), crossedWhy = told(own1, "run it again"), loneWhy = unreadWhy(new Error(`${shownValue} is not readable`)), twiceWhy = unreadWhy(new Error(`${shownValue} is unreadable. Mend: run it once more`));
+ok(taggedWhy.endsWith("; to read it: run `node scripts/install.mjs parser`") && !taggedWhy.includes("to read it: do not trust") && crossedWhy.endsWith("; to read it: run it again") && !crossedWhy.includes("to read it: do not trust") && !/to read it: /.test(loneWhy + twiceWhy) && ![loneWhy, twiceWhy].some(w => markers(w).length), "a shown value that holds a mend's marker moves no split of the words unreadWhy reads", [taggedWhy, crossedWhy, loneWhy, twiceWhy].join("\n"));
+fs.rmSync(taken, { recursive: true, force: true });
 
 // ---- the command ----
 const run = args => spawnSync(process.execPath, [path.join(root, "scripts/outcomes-read.mjs"), ...args], { encoding: "utf8" });

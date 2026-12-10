@@ -113,7 +113,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
      `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
-     and authors, and the bug issues' titles and authors: read by the daily reading of the alerts (`scripts/alerts.mjs`),
+     and authors, and the titles and authors of every issue, whatever its label, never a pull request's: read by the daily reading of the alerts (`scripts/alerts.mjs`),
      which counts a pull request only of Dependabot's own login and reads its description only ahead of the first
      `<details>`; limits: 256 MB of an answer, every page of the alerts within it, 500 pages of 100 for the pull
      requests and the issues, 300 characters of a title and a branch and 65,536 of a description; hostile tests:
@@ -244,8 +244,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      reader, a hostile file of the longest text read costing both readers, head and base, no more than five times (and 0.3 s) the
      time of the same file with no break, and each file that holds one named at a sync; where a base's breaks, read so, leave
      it no YAML to the package for their sake alone (such as a break inside a single-quoted string whose next line is under-indented), what it held behind them cannot be told, and
-     what the changed file then shows is noted, not failed (a base no YAML for another reason is read as it stands); in the core's own run each fails), and NuGet's lock file version 2, a newer refused (npm's
-     lock file's number is not read yet: #663); hostile tests: `tests/hostile-build-files-test.mjs`, for the
+     what the changed file then shows is noted, not failed (a base no YAML for another reason is read as it stands); in the core's own run each fails), and NuGet's lock file version 2 and npm's
+     lock file version 3 (`scripts/npm-lock.mjs`, asked by every reader of a project's), a newer refused; hostile tests: `tests/hostile-build-files-test.mjs`, for the
      reader of where the tests run `tests/runners-test.mjs`, and for the owner's settings `tests/owner-settings-test.mjs`
      (the file missing, a link, on no fetched default branch or in the working tree alone, the core too) and `tests/review-caller-test.mjs` (no YAML, a call of another repository's or in another case, a root that does not hold the core or is not plain, jobs as a list, no call of the core's, an input read only at its run, a
      condition on the call, a job needed with none, no pull request among its triggers or only some, GitHub's own types, no comment trigger, no right to write statuses, a call granted less than it asks, a job needed that is not there, a call of another's, a concurrency, an input not defined or not of its type, a secret passed, a runner on a call, jobs needing each other or themselves, a job not a call, a key not the kit's, a job named as GitHub refuses, a comment on the line, each in a public repository and a private one; its

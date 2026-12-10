@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { DEEPEST, leadsOut, parseBounded, quotedAlone } from "./guards.mjs";
 import { lockInstalled, lockPathOk, lockRead, workspacesIn } from "./licences.mjs";
 import { guard } from "./mend.mjs";
+import { lockVersionWrong } from "./npm-lock.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -150,6 +151,8 @@ function lockIn(dir) {
   let lock;
   // (a lock file read up to the 64 MB the licence check reads of one: SECURITY.md)
   try { lock = parseBounded(readOwn(join(dir, name), { root: dir, bound: 64 * MIB })); } catch { throw new Error(ownMend`cannot read ${name} as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
+  const wrong = lockVersionWrong(lock, name);
+  if (wrong) throw new Error(wrong);
   if (!lock || typeof lock.packages !== "object" || !lock.packages || Array.isArray(lock.packages)) throw new Error(ownMend`${name} has no "packages" (npm's lockfile version 2 or 3). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only, with npm 7 or later`);
   return { name, lock };
 }

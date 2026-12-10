@@ -2,7 +2,7 @@
 // first one's start to the last one's end, a check skipped or not ended counting nothing; the median; the last merged
 // pull requests read through a stand-in for gh, a head that is no commit's whole name left out; the line the state
 // report gives, against the mark or with none; the minutes GitHub bills a push, each job and attempt of its runners
-// rounded up, a ceiling where a workflow names a self-hosted runner, their median beside the wait, and both carried into a project's row of the core's report (#460, point 6); and a run told no repository, or one named by dots, refused with its
+// rounded up, a ceiling where a workflow names a self-hosted runner, their median beside the wait, and both carried into a project's row of the core's report (#460, point 6); the mark read from the config alone, so a config whose whole shape reading fails still gives it (#1966); and a run told no repository, or one named by dots, refused with its
 // mend (mend.mjs). Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/wait-test.mjs
@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { body, countsFrom, pushWait } from "../scripts/state-report.mjs";
-import { billed, billedLine, latest, line, measure, median, selfHosted, waited } from "../scripts/wait.mjs";
+import { billed, billedLine, latest, line, markAt, measure, median, selfHosted, waited } from "../scripts/wait.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -76,6 +76,26 @@ ok(mb.billed === 6 && mb.billedRead === 3 && /^- billed minutes a pull request: 
 ok(/not read/.test(billedLine({ billed: null })) && measure({ repo: "o/n", count: 2, gh }).billed === null, "a push no job of GitHub's runners ran is not billed, and the line says so");
 const both = pushWait("o/n", ".", null, billedGh);
 ok(/^- what a push waits on: .*\n- billed minutes a pull request: 6,/.test(both) && /\n- billed minutes a pull request: not read \(GitHub did not answer/.test(pushWait("o/n", ".", null, () => { throw new Error("403"); })), "the state report gives the billed minutes beside the wait, or says they were not read", both);
+// (#1966: the mark is read from the config alone: where the whole shape reading throws, here for a baseline that stands
+// nowhere, as it does where the parser is not installed, the line still gives it; a config that gives none says so,
+// and one that cannot be read says that, never that it gives no mark)
+const project = (config, manifest = "| *shape check* | `.github/shape.json` |") => {
+  const dir = scratchDir("wait-mark-");
+  fs.mkdirSync(path.join(dir, ".github"), { recursive: true });
+  fs.writeFileSync(path.join(dir, ".github", "shape.json"), config);
+  const said = pushWait("o/n", dir, manifest, billedGh);
+  fs.rmSync(dir, { recursive: true, force: true });
+  return said;
+};
+const marked = project('{"baseline":".github/none.json","code":["src/"],"wait":500}'), unmarked = project('{"baseline":".github/none.json","code":["src/"]}'), broken = project("{not json");
+ok(/within its mark of 8\.3 min/.test(marked) && !/gives no mark/.test(marked), "the wait line gives the mark of a config whose whole reading cannot be made", marked);
+ok(/gives no mark under "wait"/.test(unmarked) && /config could not be read \(.+\)/.test(broken) && !/gives no mark/.test(broken), "a config with no mark says so, and one that cannot be read says that, and why", `${unmarked}\n${broken}`);
+const badConfig = "wait-test-bad-shape.json"; // (in the project's own folder, where the reading may go)
+fs.writeFileSync(badConfig, "{not json");
+const read = markAt(badConfig), none = markAt("wait-test-absent-shape.json");
+ok(read.mark === null && /\S/.test(read.why ?? "") && none.mark === undefined && none.why === undefined, "the command reads a config it cannot read as no mark and its cause, and one that stands nowhere as none", JSON.stringify(read));
+ok(line({ median: 360, read: 3, ...read }).includes(`config could not be read (${read.why}), so no mark`) && !/\(\)/.test(line({ median: 360, read: 3, mark: null })), "the wait line carries the cause and the mend of a config it could not read, as the command gives them");
+fs.rmSync(badConfig, { force: true });
 const theirs = `**The measures against their baselines**\n${both}\n\n**Counts for the core**\n- steps not done: 2.\n`;
 ok(countsFrom(theirs, false) === "steps not done: 2; a push waits 6.0 min (median of 3); billed minutes a pull request: 6 (median of 3)", "a project's row carries its wait and billed minutes, their numbers alone", countsFrom(theirs, false));
 

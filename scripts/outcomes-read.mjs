@@ -16,6 +16,7 @@ import { priced, reading as costOf, sessionOf } from "./core-cost.mjs";
 import { reading as shapeReading, rulesOf } from "./dose.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
+import { unreadWhy } from "./mend.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lines, measure, same, windowOf } from "./outcomes.mjs";
 import { ownerOf } from "./releases.mjs";
@@ -178,16 +179,21 @@ export function report({ repo, month, manifest = null, root = ".", previous = nu
   let data;
   try { data = read(repo, windowOf(month, MONTHS).from, windowOf(month).to, ownerOf(manifest ?? "") ?? repo.split("/")[0], gh, budget); }
   catch (e) { return [e instanceof RangeError ? `- Not read: the pull requests and issues of the months to ${month} took more than the ${budget.calls} calls and ${budget.ms / 1000} seconds a run may spend.` : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
-  let grown = null;
-  try { grown = growth(shapeReading(rulesOf(manifest, root).rules, root), root); } catch { grown = null; }
-  return withShort(lines({ rows: measure(data, month), grown, share, first: manifest ? null : firstOf(repo, root), previous, blind }), data.short);
+  const { grown, unread } = growthOf(manifest, root);
+  return withShort(lines({ rows: measure(data, month), grown, unread, share, first: manifest ? null : firstOf(repo, root), previous, blind }), data.short);
 }
 
 // How the code grows in the project at `root` (its manifest's shape check, or the core's AGENTS.md where it has no
-// manifest); null where it cannot be read.
+// manifest): { grown } as growth gives it, null where the check is not taken; where its reading fails, `unread`
+// instead, the cause and its mend in one line, so that the report never says the check is not taken where it is (#1966).
+function growthOf(manifest, root) {
+  try { return { grown: growth(shapeReading(rulesOf(manifest, root).rules, root), root), unread: null }; }
+  catch (e) { return { grown: null, unread: unreadWhy(e) }; }
+}
+
 export function grownAt(root) {
   const manifest = ownText(`${root}/core-manifest.md`, { root }); // (none in the core's own)
-  try { return growth(shapeReading(rulesOf(manifest, root).rules, root), root); } catch { return null; }
+  return growthOf(manifest, root);
 }
 
 if (started(import.meta.url)) {
@@ -203,8 +209,8 @@ if (started(import.meta.url)) {
     const data = read(repo, w.from, w.to, undefined, ghApi, { calls: 20000, ms: 3600e3 }); // (a session's one reading of history, no job's run)
     if (given) data.corrections = parseBounded(readOwn(given, { root: path.dirname(given) }));
     const rows = MEASURES.map(m => ({ key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text: m.of(data, w).text, months: 1 }));
-    const grown = dir ? grownAt(dir) : null;
-    console.log(withShort(lines({ rows, grown }), data.short).join("\n"));
+    const { grown = null, unread = null } = dir ? grownAt(dir) : {};
+    console.log(withShort(lines({ rows, grown, unread }), data.short).join("\n"));
     console.log(JSON.stringify(Object.fromEntries([...rows.map(r => [r.key, r.text]), ...(grown ? [["size", `${grown.kb} KB in ${grown.files} files, ${grown.large} of them over 20 KB`], ["functions", Object.entries(grown.over).map(([k, n]) => `${n} over ${grown.marks[k]} ${k}`).join(", ")]] : [])])));
   }
 }

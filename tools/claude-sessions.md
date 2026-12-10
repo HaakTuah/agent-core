@@ -1,7 +1,8 @@
 # Claude's part: a session of its own
 
 Read by whoever starts a session of its own in Claude Code, or asks whether one goes on once the session that started
-it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #492).
+it is archived, and by an adviser there asked to read a page for a session whose network refused it: the kind `way`
+(the rule this line answers: `tasks/tools.md`, #492).
 
 - *Starts a session:* yes. A project's conversation starts each of its threads as a session of its own, with its own
   context, usually in the cloud, which reports back to it when it finishes; and `claude --cloud "<the brief>"`, from a
@@ -40,3 +41,25 @@ it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #4
   the point shown. Its documentation
   (code.claude.com, the pages "Hooks reference", "Hooks", "Model configuration" and "Environment variables"), read on
   5 December 2026.
+- *Reads a page for another session:* by the helper of the type `web-fetch`, built into Claude Code, which the adviser
+  starts with the Agent tool, its prompt the address, the questions and the rule's limits alone (`tasks/ways.md`, "A
+  host the network refuses is read by the adviser"; #2306). It calls WebFetch and sends back its answer; the list of
+  helper types a session is given names it with WebFetch as its one tool. A type defined under that name (a
+  project's, the account's, a plug-in's or the start's own) is not the one meant, and the list does not tell the two
+  apart: before its first such read the adviser looks for a definition of that name where its session can read
+  definitions, and the read goes to the owner where one stands. The built-in one starts without the session's
+  `CLAUDE.md` files; those asked in cloud sessions held no branch, commit or changed file, and among what they held
+  were paths of the machine, the day, the platform, the repository's and the model's names and what names the session
+  that started them, which only the helper's own instructions and its one tool keep out of an address. Left to those
+  instructions it may fetch a redirect's target and some of what the address links to, quotes within a cap and reads a
+  long text in part, so the limits stand in the prompt, and the adviser holds each answer to what it can check, the
+  count of its words and what the answer shows. The adviser sends the helper no second message, opens no file a read
+  leaves in
+  its session, such a read going to the owner, and passes on that an answer says it read in part. Where that list
+  names no `web-fetch`, or gives it any other tool, the session can start no such helper: one of a type a project
+  defines starts with the session's instruction files and its repository's state, one whose definition names no
+  `tools` inherits the session's, no other built-in type holds WebFetch alone, and WebFetch called by the adviser
+  itself may bring back a text another account wrote. Its model is its definition's, Haiku, which the call names, with
+  low effort (`tools/claude.md`, "Pass both model and effort"). Its documentation (code.claude.com, the pages "Tools
+  reference", under "WebFetch tool behavior", and "Create custom subagents"), read on 10 December 2026; the list, and
+  what a helper said it holds, in a cloud session that day.

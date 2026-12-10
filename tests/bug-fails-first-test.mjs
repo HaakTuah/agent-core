@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { MOST } from "../scripts/pr-bugs.mjs";
 import { bugsOf, readsNone, runnable, skipsAlone, testFirst, verdict } from "../scripts/bug-fails-first.mjs";
-import { NOT_RUN } from "../scripts/tests-run.mjs";
+import { NOT_RUN } from "../scripts/not-run.mjs";
 import { entryOf } from "../scripts/done-when.mjs";
 import { takeAway } from "../scripts/mutate.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";

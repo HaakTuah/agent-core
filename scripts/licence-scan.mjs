@@ -55,6 +55,7 @@ import { cdnScripts, has, named } from "./licence-cdn.mjs";
 import { MODEL, NEWEST, WEIGHTS, addressesOf, coversWeights, fetchedForUsers, weightsAddresses } from "./licence-models.mjs";
 import { executable } from "./licence-pages.mjs";
 import { copyAmong, underCopy } from "./core-path.mjs";
+import { lockVersionWrong } from "./npm-lock.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -102,6 +103,10 @@ function linesIn(json, f, byHand, fail) {
   return [];
 }
 
+/** The packages the npm lock file of `text` names; none where it is of a version no reader here knows (npm-lock.mjs),
+ *  which the licence check fails for at the head before it scans. */
+const lockNames = (text) => { const lock = parseBounded(text); return lockVersionWrong(lock, "") ? {} : lock.packages ?? {}; };
+
 /** The failures of the scan of the project at `root`, against its audit's `entries` (read from `auditPath`). */
 export function scan(settings, root, entries, auditPath, lockfiles = [], base = null, baseAudit = null, baseLockfiles = [], baseSettings = null) {
   const failures = [], reports = [];
@@ -116,7 +121,7 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base = 
 
   for (const key of ["served", "tools", "skip"]) for (const p of settings[key] ?? []) if (p !== "" && !tracked.some((f) => holds(p, f))) fail(ownMend`the config's "scan.${key}": ${p} names no tracked file. Mend: correct the path, a folder ending in "/", or take it out`);
   for (const e of entries) entryFaults(c, e);
-  c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: parseBounded(readOwn(join(root, l), { root, bound: FILE_MAX })).packages ?? {} }));
+  c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: lockNames(readOwn(join(root, l), { root, bound: FILE_MAX })) }));
   for (const f of files) scanned(c, f);
   return { failures, reports, scanned: files.length };
 }
@@ -292,7 +297,7 @@ function cdnNamed(c, f, text) {
   const missing = cdnScripts(text).filter((p) => !has(locks, p));
   if (!missing.length) return;
   const was = c.base ? atBase(c, f) : null;
-  const before = was === null ? null : named((c.baseLockfiles?.length ? c.baseLockfiles : c.lockfiles).map((l) => { try { return parseBounded(atBase(c, l) ?? "{}").packages ?? {}; } catch { return {}; } }));
+  const before = was === null ? null : named((c.baseLockfiles?.length ? c.baseLockfiles : c.lockfiles).map((l) => { try { return lockNames(atBase(c, l) ?? "{}"); } catch { return {}; } }));
   const old = was === null ? [] : cdnScripts(was).filter((p) => !has(before, p));
   for (const p of missing) {
     const said = `${f}: it loads ${p.name}@${p.version} from a content network, and no lock file names it at that version, so nothing watches it for a vulnerability and no update proposal reaches it (floor rule 15)`;

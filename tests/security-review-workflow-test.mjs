@@ -254,6 +254,13 @@ ok(merged.passed && /merges from main could not be proved|Merges from main that 
   "the merge filter: a head that merges a commit from beyond the pull request takes the proof", show(merged));
 const ownMerge = run({ commits: [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: OWN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }, { sha: OWN }] }] });
 ok(ownMerge.passed && !/[Mm]erges from main/u.test(ownMerge.out) && ownMerge.security?.state === "pending", "  one that merges the pull request's own commit does not", show(ownMerge));
+// (a head that is the pull request's own commit over an update from main takes the proof, #2420; over a merge of its own commit it does not)
+const UNDER = sha("5");
+const under = run({ commits: [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: UNDER, parents: [{ sha: SEEN }, { sha: MAIN }] }, { sha: HEAD, parents: [{ sha: UNDER }] }] });
+ok(under.passed && /merges from main could not be proved|Merges from main that are/u.test(under.out) && under.security?.state === "pending",
+  "  an own commit over an update from main takes the proof too", show(under));
+const underOwn = run({ commits: [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: OWN, parents: [{ sha: BASE }] }, { sha: UNDER, parents: [{ sha: SEEN }, { sha: OWN }] }, { sha: HEAD, parents: [{ sha: UNDER }] }] });
+ok(underOwn.passed && !/[Mm]erges from main/u.test(underOwn.out) && underOwn.security?.state === "pending", "  one over a merge of the pull request's own commit does not", show(underOwn));
 const older = run({ commits: fromMain, missing: ["scripts/clean-merges.mjs"] });
 ok(older.passed && !/[Mm]erges from main/u.test(older.out) && older.security?.state === "success" && older.code?.state === "success",
   "  nor any, on a default branch whose core has no clean-merges.mjs: its scripts read the merge's parents alone, as before, and post both statuses", show(older));

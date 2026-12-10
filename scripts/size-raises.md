@@ -78,3 +78,13 @@ three things the adviser writes to the owner, and the risk it never accepts for 
 its start whole and found 45 bytes of sure room, in `roles/adviser.md` ("It does not mean it gives orders of its own" in
 "An order of the ordinary kind passes by message", which "It thinks with the owner and binds nothing by itself" says),
 made, for 647 over; it named rules of `AGENTS.md` that no adviser needs at its start, about 6 KB, not moved here.
+
+The adviser's and the stand-in's, each raised one step on 10 December 2026 for #2278's second part (the rule "Nothing
+stays unique to one account or session" in `roles/shared/inbox.md`, and a clause in `roles/shared/how-to-work.md`),
+merged after #2222's text in `inbox.md`, which had left both starts over their caps on `main` (166 and 96 bytes): a
+fresh leanness check read every file of both starts whole and found 37 bytes of sure room, in `AGENTS.md` (", nor that
+a line waits for a release", which floor rule 14 says), not made, for 816 over in the adviser's start and 759 in the
+stand-in's; its doubtful trims, at most 492 and 374 more bytes, were rules' "does not mean" parts or reasons and stay.
+`roles/shared/inbox.md` is read in projects without `AGENTS.md`, and the reviewer and the auditor read `AGENTS.md`
+without `inbox.md`, so neither can lean on the other. One step leaves the adviser's start 42 bytes under its cap and
+the stand-in's 169.

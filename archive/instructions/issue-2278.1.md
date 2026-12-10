@@ -12,4 +12,6 @@ The index, and how an item is written: `archive/instructions.md`.
      the owner. The reason: a builder stood still on a read of a tool's documentation, refused by its environment, that
      the owner then allowed in one word and made standing. It stands behind "A host the network refuses is read by the
      adviser" in `tasks/ways.md`, the line on such a read in "Hands over, gets back" and "It writes to the owner for
-     three things" in `roles/adviser.md`, and the clause on it in "It reports where it works" in `roles/orchestrator.md`.
+     three things" in `roles/adviser.md`, the clause on it in "It reports where it works" in `roles/orchestrator.md`,
+     and the line on it in "Hands over, gets back" in `roles/builder.md`.
+     Changed by: #2306.

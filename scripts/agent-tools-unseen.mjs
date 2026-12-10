@@ -11,9 +11,8 @@
 // Each fails where the pull request adds or changes it and is noted where the base held it the same way, as the links'
 // problems are (agent-tools-project.mjs).
 import path from "node:path";
-import { textAt } from "./git-objects.mjs";
 import { gitExec } from "./git-entry.mjs";
-import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
+import { listing, LISTING_MAX, textOf, prefetch } from "./agent-tools-listing.mjs";
 import { whereToolsRead } from "./agent-tools-links.mjs";
 import { ruleByName } from "./rule-files.mjs";
 import { show } from "./agent-tools-entries.mjs";
@@ -55,8 +54,9 @@ const heldWay = (l, way) => {
 // its target].
 export function linksOut(root, rev) {
   const l = listing(root, rev);
+  prefetch(root, rev, l.links);
   return l.links.filter(at => !whereToolsRead(at)).filter(at => {
-    const text = textAt(root, rev, at) ?? null;
+    const text = textOf(root, rev, at) ?? null;
     return ![false, true].every(win => heldWay(l, namedWay(at, text, win)));
   }).map(at => [own`${show(at)} is a link that leads where this commit holds no file or folder of the project's own (out of the checkout, a whole path, past another link, into a submodule, or to what an install or a build fills, as node_modules), so an agent tool that works through it reads files this check never reads. Mend: point it at a file or folder the project commits, with no link or submodule on the way, or replace it with what it leads to, committed in the project, in this pull request`, `${at}\0${l.ids.get(at)}`]);
 }
@@ -77,7 +77,7 @@ const leadsTo = (root, rev, l) => {
     if (l.blobs.has(at)) return [at];
     if (!l.linked.has(at) || seen.has(at)) return [];
     seen.add(at);
-    const text = textAt(root, rev, at) ?? null;
+    const text = textOf(root, rev, at) ?? null;
     return [...new Set([false, true].map(win => namedWay(at, text, win)).filter(way => heldWay(l, way)).map(way => way.to))].flatMap(to => ends(to, seen));
   };
   return at => ends(at, new Set());
@@ -127,9 +127,10 @@ function bracketed(text, open, after) {
 // leads to (leadsTo()).
 function imported(root, rev, l, files, to) {
   const held = new Set(files), work = [...files];
+  prefetch(root, rev, work);
   while (work.length) {
     const at = work.pop();
-    for (const [from, name] of importsOf(at, textAt(root, rev, at) ?? ""))
+    for (const [from, name] of importsOf(at, textOf(root, rev, at) ?? ""))
       for (const way of [namedWay(from, name), namedWay(from, name, true)])
         for (const f of way ? to(way.to) : []) if (!held.has(f)) { held.add(f); work.push(f); }
   }

@@ -202,6 +202,18 @@ const tool = (e) => listed({ agentTools: [{ kind: "plugin", name: "p", publisher
   ok(said(nv.failures) && !nv.packages.some((p) => p.version === "-1"), "NuGet's lock reader takes no version below nought, and fails one the project does not ask for exactly");
   ok([3, -1, 1e308, "1"].every((v) => said(nuLock({ version: v, dependencies: {} }).failures)), "a NuGet lock file of a version it does not know, a large or negative number among them, is refused with its mend");
   ok(said(tool({ version: "99999999999999999999.0.0" }).problems) && said(tool({ version: "-1" }).problems), "an agentTools version out of range is no exact version, with its mend");
+  // (npm's lock file says its version in "lockfileVersion": its readers know none, 1, 2 and 3, and refuse a newer number,
+  // or what is no number npm writes, whole: the range and the licence in it, which a version they know fails for, go unread)
+  const versioned = (v) => ({ ...(v === undefined ? {} : { lockfileVersion: v }), packages: { "": {}, "node_modules/moss-a": { version: "1.0.0", license: "Moss-1.0" } } });
+  const refusal = (line) => /lockfileVersion/u.test(line) && !/moss-a|Moss-1\.0/u.test(line);
+  const exactAt = (v) => exactOn(versioned(v), { dependencies: { "moss-a": "^1.0.0" } });
+  const licencesAt = (v) => { try { return licences(fresh({ "package-lock.json": JSON.stringify(versioned(v)), "package.json": "{}" })).failures; } catch (e) { return [`thrown: ${e.message}`]; } };
+  const KNOWN = [undefined, 1, 2, 3], NEWER = [4, 5, 3.5, 1e308], NONE = ["4", "3", null, 0, -1, 2.5, [3], true, {}];
+  ok(KNOWN.every((v) => { const r = exactAt(v); return r.length === 1 && said(r) && /moss-a/u.test(r[0]); }), "exact-versions reads a lock file of version 3, 2 or 1, or of none, and fails the range in it");
+  ok([...NEWER, ...NONE].every((v) => { const r = exactAt(v); return r.length === 1 && said(r) && refusal(r[0]); }), "exact-versions refuses a lock file of version 4, of a later or a part number, or of a version that is no whole number from 1 (a text, null, nought, a list, true), with its mend and nothing of it read");
+  ok(KNOWN.every((v) => { const r = licencesAt(v); return r.length === 1 && said(r) && /moss-a/u.test(r[0]); }), "the licence check reads a lock file of version 3, 2 or 1, or of none, and fails the licence in it");
+  ok([...NEWER, ...NONE].every((v) => { const r = licencesAt(v); return r.length === 1 && /^thrown: /u.test(r[0]) && mended(`FAIL: ${r[0].slice(8)}`) && refusal(r[0]); }), "the licence check refuses a lock file of version 4, of a later or a part number, or of a version that is no whole number from 1, whole, with its mend");
+  ok(NEWER.every((v) => /newer than the 3 /u.test(exactAt(v)[0]) && /--lockfile-version 3\b/u.test(exactAt(v)[0]) && /Reporting to the core/u.test(exactAt(v)[0])), "the refusal of a newer version says how the lock file is written at one the check knows, and how the core comes to read the newer one");
 }
 
 // ---- nothing at all ----

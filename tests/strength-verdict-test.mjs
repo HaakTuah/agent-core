@@ -122,6 +122,9 @@ ok(!before.fails && before.lines.some(l => l.startsWith("survived: a.js:2")) && 
   "before the baseline stands, a survivor is shown and fails nothing; a deleted test file is named", before.lines.join("\n"));
 const after = verdict({ faults: [f("survivor: z", "Survived"), f("survivor: x", "Survived")], baseline: b({ "survivor: x": { count: 1 } }), was: b({ "survivor: x": { count: 1 } }), at: "checks/strength-baseline.json", deleted: [] });
 ok(after.fails && after.lines.filter(l => l.startsWith("FAIL")).length === 1 && mended(after.lines.join("\n")) && after.lines.join("\n").includes('"survivor: z"'), "once it stands, a survivor it does not list fails, naming its id, with its mend; one listed passes", after.lines.join("\n"));
+const passed = verdict({ faults: [f("survivor: o", "Ignored")], baseline: b({}), was: b({}), at: "s.json", deleted: [] }), shown = verdict({ faults: [f("survivor: o", "Ignored")], baseline: null, was: null, at: "s.json", deleted: [] });
+ok(passed.fails && passed.lines.some(l => l.startsWith("FAIL") && l.includes("the tool passing it over") && l.includes("take out what has the tool pass it over")) && mended(passed.lines.join("\n")) && shown.lines.some(l => l.startsWith("survived: a.js:2") && l.includes("the tool passed it over")),
+  "a fault the tool passed over (Ignored) is a survivor: once the baseline stands, one it does not list fails, its mend saying to have it run; before, it is shown as passed over", `${passed.lines.join("\n")}\n${shown.lines.join("\n")}`);
 const short = verdict({ faults: [f("k", "Killed"), f("p", "Pending")], baseline: b({}), was: b({}), at: "s.json", deleted: [] });
 ok(!short.fails && short.lines.some(l => l.startsWith("1 faults on the changed lines were not run")), "once it stands, faults past the tool's budget are said to be held nowhere", short.lines.join("\n"));
 const taken = verdict({ faults: [], baseline: null, was: b({ "survivor: x": { count: 1 } }), at: "s.json", deleted: [] });
