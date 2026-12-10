@@ -77,6 +77,10 @@
 // requires holds a pull request that needs a code review until one is posted in its form (#1339); one it cannot read
 // waits too; a head proved a pure sync (PURE) needs no review, and waits on none.
 //
+// Last line: yes; the ruleset requires its status, and with auto-merge on nothing else stands between it and the merge.
+// Done: a ready pull request is merged neither before a security review has run on its head (Codex's, or one posted
+// after its ready mark by an account it counts; floor rule 3's two where what runs with power changed), nor while a
+// blocking security finding is open on it.
 // Usage:  node scripts/security-review.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its review comments, the same> [<its commits, the same> [<its files, the same> [<the merges proved>]]]]
 //         ADVISORY=false for a status that waits; BOUND=false for a pull request from before the check, with SINCE

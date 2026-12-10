@@ -55,6 +55,11 @@
 // "advisory" (the workflow's input, on unless turned off) the status is always a pass that says what the check would
 // have done, as the security-review status's.
 //
+// Last line: yes; the `security-review` status waits for it, and with auto-merge on nothing else stands between it and
+// the merge.
+// Done: a ready pull request that needs a code review is merged neither before one has run on its head (Codex's, one
+// posted after its ready mark, or a check of a fix of a blocking finding of Codex's), nor while Codex's runs there
+// with none posted after the ready mark, nor while a blocking finding of Codex's code review is open on it.
 // Usage:  node scripts/code-review-wait.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its commits, the same> <its files, the same> [<the merges clean-merges.mjs proved>]]
 //         ADVISORY=false for a status that waits; BOUND=false and SINCE for a pull request from before the check; RUN_URL for
@@ -100,8 +105,9 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   // there; and no commit it found something blocking in counts as reviewed while that finding is open: on the head or a
   // commit only updates from main lead from to it, the status holds on it, whatever else passed; #2074)
   const { blocked, barred } = verdictOf(flat(comments), read.state?.code_review, more, read.at);
-  // (the time of Codex's first blocking finding, after which a posted check of its fix counts on the draft too: lateShas)
-  more = { ...more, found: Math.min(...blocked.values()) };
+  // (the newest of the times verdictOf marks, commit by commit, each the newest blocking finding of Codex's there, after
+  // which a posted check of its fix counts on the draft too: lateShas; with none marked, never)
+  more = { ...more, found: blocked.size === 0 ? Infinity : Math.max(...blocked.values()) };
   const chain = standsFrom(pull, flat(commits), sha, merges);
   const open = new Set([...blocked].filter(([at, when]) => !chain.has(at) || !settled(flat(comments), pull, bound, more, chain, when)).map(([at]) => at));
   const held = [...chain].find((at) => open.has(at));
@@ -138,8 +144,9 @@ function postedOf(list, pull, bound, more, clear = false, kind = POSTED) {
 const postedShas = (list, pull, bound, more, clear = false, kind = POSTED) => new Set(postedOf(list, pull, bound, more, clear, kind).flatMap((comment) => named(comment.body)));
 // those of a posted code review that may stand in for Codex's: posted after the pull request was last marked ready
 // (more.ready, readyOf's in security-review.mjs), never on the draft (#2497); save a check of a fix, one declaring no
-// blocking finding posted after Codex's first blocking finding (more.found, judge's), which stands in for no review of
-// Codex's, counted wherever it was posted, as security-review.mjs's codexFound counts one
+// blocking finding posted after the newest blocking finding of Codex's (more.found, judge's), which stands in for no
+// review of Codex's, counted wherever it was posted, as security-review.mjs's codexFound counts one, save to end the
+// wait on Codex's running review (judgeWith)
 const lateShas = (list, pull, bound, more, clear = false) => {
   const late = afterReady(more?.ready), found = more?.found ?? Infinity;
   const check = (comment) => blockingOf(comment.body) === 0 && (Date.parse(comment.created_at) || -Infinity) > found;
@@ -299,7 +306,8 @@ const foundNothing = (at, all, { shas = [], bound = true } = {}) => {
 };
 function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges, copy, more, checked = new Set(), barred = new Set(), open = new Set(), held = undefined) {
   const posted = lateShas(list, pull, bound, more);
-  if (review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status)) return whileRunning(sha, posted, bound, held);
+  // (a check of a fix posted on the draft never ends the wait on Codex's running review: only one after the ready mark)
+  if (review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status)) return whileRunning(sha, lateShas(list, pull, bound, { ...more, found: Infinity }), bound, held);
   if (commits === undefined || files === undefined || (whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true))) return { sha, done: true, why: "no code review is running" };
   // (one its caller proved queue-only, its files as queueOnly reads them, needs none: floor rule 8, #750)
   if (more?.queue === true && queueOnly(pull, files, copy)) return { sha, done: true, why: "queue-only, as queue-only.mjs proves: no code review needed" };

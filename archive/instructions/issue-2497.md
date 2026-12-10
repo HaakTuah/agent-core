@@ -2,8 +2,8 @@
 
 The index, and how an item is written: `archive/instructions.md`.
 
-#2497. **10 December 2026**, #2497: a bug's mend, drawn up by the builder that took it, put to the owner by the adviser,
-        and agreed to by the owner as mend (A). Where the host holds the reviews (a ruleset requires the
+#2497. **10 December 2026**, #2497: a bug's mend, drawn up by the builder that took it and agreed to by the owner
+        as mend (A), as a chat session with the owner recorded on the issue. Where the host holds the reviews (a ruleset requires the
         `security-review` status, its check not advisory, as in the core) and the pull request changes nothing that
         runs with power, a builder gets everything else on the draft's head: the revision's reviewer's posted reviews,
         their blocking findings mended, the design check, and any owner's yes the pull request waits on. Then it marks
@@ -19,4 +19,4 @@ The index, and how an item is written: `archive/instructions.md`.
         while it is a draft and floor rule 3's two security reviews come first. The other way, naming every such merge
         to the owner, would have kept the owner's time spent; it holds until this mend merges. It stands behind "Auto-merge
         goes on as a pull request is marked ready" in `tasks/reviews.md`.
-        Changes: 135.
+        Changes: 135, #2043.2.

@@ -229,8 +229,12 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
   const readied = (comments, findings) => judge({ commits: line.length, changed_files: 1, ...pull }, comments, line, code, [], true, undefined, null, { findings, ready: Date.parse("2026-11-14T12:00:00Z") });
   ok(is(readied([codexOn({ ...done, commit_sha: OLD }), clean(HEAD)], [p1(OLD, "2026-11-14T11:20:00Z")]), true, "a code review has run")
     && is(readied([codexOn({ ...done, commit_sha: OLD }), clean(HEAD)], [p1(OLD, "2026-11-14T11:55:00Z")]), false, "draft's review is no Codex's")
-    && is(readied([codexOn({ ...done, commit_sha: OLD }), said(`Code review: ${HEAD}\nBlocking findings: 1.\nOther findings: 0.`)], [p1(OLD, "2026-11-14T11:20:00Z")]), false, "draft's review is no Codex's"),
-    "a check of a fix of Codex's blocking finding, posted on the draft after it, counts; one posted before it, or that blocks, does not");
+    && is(readied([codexOn({ ...done, commit_sha: OLD }), said(`Code review: ${HEAD}\nBlocking findings: 1.\nOther findings: 0.`)], [p1(OLD, "2026-11-14T11:20:00Z")]), false, "draft's review is no Codex's")
+    && is(readied([codexOn({ ...done, commit_sha: OLD }), clean(HEAD)], [p1(OLD, "2026-11-14T11:20:00Z"), p1(Z0, "2026-11-14T11:55:00Z")]), false, "draft's review is no Codex's"),
+    "a check of a fix of Codex's blocking finding, posted on the draft after its newest, counts; one posted before that, or that blocks, does not");
+  const runningOn = (ready) => judge({ commits: line.length, changed_files: 1, ...pull }, [summary(running), clean(HEAD)], line, code, [], true, undefined, null, { findings: [p1(OLD, "2026-11-14T11:20:00Z")], ready: Date.parse(ready) });
+  ok(is(runningOn("2026-11-14T12:00:00Z"), false, "still running") && is(runningOn("2026-11-14T11:00:00Z"), true, "is posted"),
+    "nor does such a check posted on the draft end the wait on Codex's code review running on the head, as one after the ready mark does");
   // (the summary's last change is a finding's time only where no finding read gives one: a later change to it, Codex's
   // security review finishing, unsettles nothing)
   const later = { ...summary(done), updated_at: "2026-11-14T12:30:00Z" };

@@ -348,7 +348,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
       host refused auto-merge as `clean` and auto mode the merge, so it waited for the owner; turned on at the ready
       mark, it goes on while the statuses still hold. Held, in part, by the `security-review` status
       (`scripts/security-review.mjs` and `scripts/code-review-wait.mjs` count no review posted before the ready mark
-      in Codex's place); that auto-merge goes on then, by nothing yet.
+      in Codex's place); that auto-merge goes on then, and that one posted after the mark counts only where Codex hangs,
+      by nothing yet.
     - A push after that turns auto-merge off first and, where that condition holds, on again once pushed; bringing the
       branch up to date with `main` keeps it on.
     - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
