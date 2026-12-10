@@ -2,5 +2,6 @@
   "rule": "roles/builder.md: A builder reports its merge when it happens",
   "holder": ["check: scripts/merge-report.mjs, in part", "check: scripts/tool-hooks.mjs, in part"],
   "behind": ["#1181", "#2324"],
-  "number": "check fires; outcome: fast"
+  "number": "check fires; outcome: fast",
+  "noCheck": "whether a session reports its merge, and when it sets a check-in, happens in that session, which no script reads from the repository; Claude's hooks read it there alone"
 }

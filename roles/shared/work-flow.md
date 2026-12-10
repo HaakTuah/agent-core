@@ -24,8 +24,7 @@ device to stop its agents and deletes to let them go on.
 **Sessions:**
 - Started task by task, stop when your task is merged, saying in your last message what merged and what is next (with
   no orchestrator, also that it can be archived); otherwise carry on with the next task.
-- Before that message, on a machine that outlives the session, clean up what you made: push what later work needs,
-  stop what you started, and remove your own worktree or clone, scratch files and local branches, save what holds
+- Before that message, on a machine that outlives the session, clean up what you made: stop what you started, and remove your own worktree or clone, scratch files and local branches, save what holds
   anything uncommitted or unpushed, which you push or leave and name in the message.
 - A session runs the *quick check* before its first change, save where the manifest's row *test system* names a system
   other than its own (`tasks/tests.md`, "Tests are asked only where they can run"); any failure there is a bug outside
