@@ -88,3 +88,11 @@ stand-in's; its doubtful trims, at most 492 and 374 more bytes, were rules' "doe
 `roles/shared/inbox.md` is read in projects without `AGENTS.md`, and the reviewer and the auditor read `AGENTS.md`
 without `inbox.md`, so neither can lean on the other. One step leaves the adviser's start 42 bytes under its cap and
 the stand-in's 169.
+
+The queue's mark (`QUEUE`), raised one step on 10 December 2026, from 6 KB to 7 KB (#2489), for the lines of the owner's
+adviser's audit of that day, queued in a pull request of their own, since one that changes more than `QUEUE.md` is
+asked to close its lines' issues: checks, tests, findings and changes that keep their meaning, which join without the
+owner's word, took `QUEUE.md` 1,024 bytes past the mark. A fresh leanness check read the file whole and found 60 bytes
+of sure room (comment 7593393112): "one PR a point" twice, which the header's new sentence says once, and a row's "as
+its design check states", which `AGENTS.md`, "The queue", asks of every such change; all three go with the lines. It
+found 316 doubtful bytes, which stay: release 10's measure, tiers, reasons in cells and the tables' markup.
