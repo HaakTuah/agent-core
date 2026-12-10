@@ -52,7 +52,7 @@ project's own guidelines, its `SECURITY.md` and the floor.
 **For every reviewer,** blocking:
 - read first, since the checks carry the rules (#692, point 11): a check weakened, narrowed or switched off, or a test
   weakened, skipped or deleted, beyond what the task forces, or one the PR does not name with a reason that holds (a
-  test on its line `Tests changed:`), each line `core/scripts/weakened.mjs` lists ruled on (`tasks/code-shape.md`, #253);
+  test on its line `Tests changed:`), each line `core/scripts/weakened.mjs` lists ruled on (`tasks/test-strength.md`, #253);
 - a departure from the design or from the PR's description;
 - a broken rule of the project, the core or the floor;
 - a quote of the owner's, in the change or its description, that holds more than a decision and the reason behind it,

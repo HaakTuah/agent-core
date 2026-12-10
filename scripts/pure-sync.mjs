@@ -29,8 +29,9 @@
 // it reads that diff again. Done: a sync's head proved pure only where each change in it is the new pin, a call moved
 // to it, or what the core's process at that pin writes for the project as its main holds it; never where it takes out a
 // part of a tool's own that the kit still writes for a project using its tool, since whether the project uses the tool
-// can read otherwise in the proof's scratch project than in its checkout (#2370), nor where it takes out a skill while
-// the manifest's "Modules:" line is a bare list, which the process has read otherwise at one pin than at another.
+// can read otherwise in the proof's scratch project than in its checkout (#2370), nor where it writes, changes or takes
+// out a skill while the manifest's "Modules:" line is a bare list, which the process has read otherwise at one pin than
+// at another.
 import "./whole-output.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -117,6 +118,16 @@ for (const f of files) {
   if (f.startsWith(at) || gone.includes(f)) continue;
   if (f === "core-manifest.md") pinsOnly(f);
   else later.push(f);
+}
+// (no skill, in any form, written, changed or deleted, is proved where the manifest's "Modules:" line is bare: the core's
+// process has read such a line otherwise at one pin than at another, and otherwise than this checkout, so which modules
+// it takes there is not proved here; each is set aside before any proof reads it, and the sync gets its reviews;
+// reading.mjs, `bareModules`; #2370)
+if (bareModules(show(head, "core-manifest.md"))) {
+  for (const list of [later, gone]) for (const f of list.filter((g) => FORMS.some((form) => g.startsWith(`${form.folder}/`)))) {
+    list.splice(list.indexOf(f), 1);
+    fail.push(`${f}: a skill, where the manifest's "Modules:" line is a bare list (no module in backticks), which the core's process has read otherwise at one pin than at another, so whether the process at ${pin} writes, changes or takes it out is not proved here and the sync gets its reviews (reading.mjs, \`modulesOf\`); naming the modules in backticks reads the same at every pin`);
+  }
 }
 
 // Each hunk's removed lines, then its added ones: the nth added line must be the nth removed with only its pins moved.
@@ -227,7 +238,7 @@ function provedOwned(dir) {
       try { return inBare(dir, ["show", `${pin}:${g.slice(at.length)}`], { maxBuffer: 1 << 26 }).toString(); } catch { return null; }
     };
     const { write, remove } = plan(p, kit, [every, ...older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true }))], { exists, stubText });
-    provedGone(dir, write, remove, new Set(every.map(([to]) => to)), bareModules(manifest));
+    provedGone(dir, write, remove, new Set(every.map(([to]) => to)));
     const onMain = (f) => { try { raw(["cat-file", "-e", `${base}:${f}`]); return true; } catch { return false; } };
     for (const f of later) {
       const want = write.find((w) => w.to === f);
@@ -251,11 +262,9 @@ function provedOwned(dir) {
 // project uses no such tool, which the scratch project here, written blob by blob, can read otherwise than the checkout
 // does (a link into the copy, a submodule), so such a sync gets the reviews any other change does. A tool's skill the
 // kit writes for no tool, one of a module the project no longer takes among them, is proved as any other skill is, since
-// the modules are read from the manifest alone (kit-skills.mjs, `toolPart`; #2370). Never a skill, in any form, where
-// the manifest's "Modules:" line is bare (`bare`; reading.mjs, `bareModules`): the core's process has read such a line
-// otherwise at one pin than at another, and otherwise than this checkout, so which modules it leaves out there is not
-// proved here.
-function provedGone(dir, write, remove, everyWrites, bare) {
+// the modules are read from the manifest alone (kit-skills.mjs, `toolPart`; #2370); none where the manifest's "Modules:"
+// line is bare, set aside above.
+function provedGone(dir, write, remove, everyWrites) {
   if (!gone.length) return;
   try { inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]); } catch { for (const f of gone) fail.push(`${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`); return; }
   const at_ = (sha) => { try { return gitExec(["show", `${sha}:${CORE_YML}`], { maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
@@ -263,7 +272,6 @@ function provedGone(dir, write, remove, everyWrites, bare) {
   const runs = headCore !== null && (folds ? headCore.equals(Buffer.from(folds.text)) : baseCore !== null && headCore.equals(baseCore));
   for (const f of gone) {
     if (toolPart(f) && (!toolSkill(f) || everyWrites.has(f))) fail.push(`${f}: deleted, a part of a tool's own (kit-tool-parts.mjs, or a skill under ${FORMS.filter((form) => form.tool).map((form) => `${form.folder}/`).join(", ")} the kit still writes for a project that uses its tool), whose deletion is never proved here: the process takes one out where the project uses no such tool, a reading the scratch project can make otherwise than the checkout, so the sync gets its reviews (converge.mjs, \`unused\`)`);
-    else if (bare && FORMS.some((form) => f.startsWith(`${form.folder}/`))) fail.push(`${f}: deleted, a skill, where the manifest's "Modules:" line is a bare list (no module in backticks), which the core's process has read otherwise at one pin than at another, so whether the process at ${pin} takes it out is not proved here and the sync gets its reviews (reading.mjs, \`modulesOf\`); naming the modules in backticks reads the same at every pin`);
     else if (!remove.some((r) => r.to === f) || !runs) fail.push(`${f}: deleted, and not a file the core's process at ${pin} takes out: a workflow of the core's whose check the one job of the core.yml it ends with runs, or a tool's file of the core's for a module the kit no longer writes (converge.mjs)`);
   }
 }

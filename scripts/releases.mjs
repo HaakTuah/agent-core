@@ -218,6 +218,9 @@ export function held(list, own = OWN) {
   return reasons;
 }
 
+// A reason of held's for a run still going, not one that failed (merge-line.mjs, release-due.mjs).
+export const going = r => /: (?:queued|in_progress|waiting|pending|requested)$/u.test(r);
+
 
 // What taking the core from `old` to `pin` asks of a project beyond the copy: the entries the sync notes hold at `pin`
 // and did not at `old`, each read whole, in a file or in the folder (a commit from before the notes gives every entry),

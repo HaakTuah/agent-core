@@ -262,7 +262,9 @@ export function library(dir, prefix) {
 
 // How a manifest's lines "Modules:" and "Not taken:" are read, here because this script stands alone (it imports no
 // script of the core: a check runs it from a copy it does not trust), and manifest-reads.mjs and the sync's steps read
-// the lines through these (#2264).
+// the lines through these (#2264). The sync's proof takes each form of both lines but a bare "Modules:" list to read
+// here as the core's process read it at any pin (pure-sync.mjs, the gate before its proofs; `bareModules`, #2370): a
+// change to how one is read changes that proof.
 // The modules a text names in backticks, as `<name>.md`.
 export const namesIn = text => [...text.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`);
 // The modules the manifest's line "Not taken:" leaves out, each with its reason ("" where it names none).
@@ -320,7 +322,7 @@ export function leftOut(manifest, known = namesAt(CORE_HOME)) {
 }
 // Whether a manifest's "Modules:" line, as modulesOf reads it, is bare: neither "all" nor naming a module in backticks.
 // The core's process has read such a line otherwise at one pin than at another (before #2264, as naming no module), so
-// what it leaves out is not the same at every pin (pure-sync.mjs, `provedGone`; #2370).
+// what it leaves out is not the same at every pin (pure-sync.mjs, the gate before its proofs; #2370).
 export const bareModules = manifest => (({ line }) => line !== "" && !/^all\b/iu.test(line) && !line.includes("`"))(modulesOf(manifest ?? ""));
 // The core's roles and units without the modules a project leaves out; a topic of the floor is never left out. In a
 // project (`prefix`, the path of its copy), the core's own rules (HERE) are left out too, and in the core a project's

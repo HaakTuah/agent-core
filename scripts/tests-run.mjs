@@ -51,7 +51,7 @@ export function runIn(text) {
   return run;
 }
 
-// The parts the suites' jobs of a pull request's run and a push's carry, from the workflow's text (tests-parts.mjs);
+// The parts the suites' jobs of a pull request's run carry, from the workflow's text (tests-parts.mjs);
 // null where unread.
 export function partsCarried(text) {
   const lists = pullLists(text);

@@ -8,7 +8,11 @@
 // or admin, read by the workflow from its rights each run: a team's owners, roles/shared/teams.md, #412), or an account
 // the project names (the workflow's input "reviewers"), with a say in the repository by GitHub's own word (owner, member
 // or collaborator), which is how another reviewer's, or the fallback reviewer's, is posted (tasks/reviews.md, point 3;
-// #99). Given the pull request's commits, a review stands for the
+// #99). Given the pull request's events (EVENTS), a posted one stands in for Codex's, and counts among floor rule 3's two
+// where Codex's has not run, only where posted after the pull request was last marked ready (readyOf: its newest
+// ready_for_review event, else its opening; events that cannot be read, never), since one posted on the draft comes
+// before Codex's can start and would let the host merge on it (#2497); a fix's check of a finding of Codex's counts
+// either way. Given the pull request's commits, a review stands for the
 // head only where it saw the head, or a commit that only updates from main follow (merges whose second parent is no
 // commit of the pull request's, as GitHub's "Update branch" makes): Codex's by the commit its summary names, a posted
 // one by a commit it names by its whole SHA; any other later commit needs a posted review, or the note that none is
@@ -73,6 +77,10 @@
 // requires holds a pull request that needs a code review until one is posted in its form (#1339); one it cannot read
 // waits too; a head proved a pure sync (PURE) needs no review, and waits on none.
 //
+// Last line: yes; the ruleset requires its status, and with auto-merge on nothing else stands between it and the merge.
+// Done: a ready pull request is merged neither before a security review has run on its head (Codex's, or one posted
+// after its ready mark by an account it counts; floor rule 3's two where what runs with power changed), nor while a
+// blocking security finding is open on it.
 // Usage:  node scripts/security-review.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its review comments, the same> [<its commits, the same> [<its files, the same> [<the merges proved>]]]]
 //         ADVISORY=false for a status that waits; BOUND=false for a pull request from before the check, with SINCE
@@ -80,7 +88,8 @@
 //         the link the status carries; REVIEWERS for the accounts named; RIGHTS for a file of GitHub's answers on
 //         their rights (collaborators/<login>/permission, as a JSON list); PURE for the head pure-sync.mjs proved;
 //         QUEUE for the head the caller's queue-only.mjs proved (#750); CODE for the file scripts/code-review-wait.mjs
-//         printed into for the same head, whose waiting this status waits for too (withCode; #1339).
+//         printed into for the same head, whose waiting this status waits for too (withCode; #1339); EVENTS for a
+//         file of the pull request's issue events (issues/<n>/events, paginated and slurped), for its ready mark (#2497).
 // Its parts stand beside it, each read on its own (#931): how Codex's summary and findings are read
 // (review-codex.mjs), whose posted review counts (review-writers.mjs), what a review of one commit stands for
 // (review-stands.mjs), floor rule 3's count and the pins (review-two.mjs), and the status posted (review-status.mjs).
@@ -113,14 +122,16 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const { all, edited, theirs } = postedBy(pull, list, bound, more.reviewers, more.rights);
   const read = codex(list), review = read.review, warning = read.unread ? UNREAD : undefined;
   const { running, posted, changed } = sinceBegun(all, read);
-  // (whether a review of the head was not counted since its poster's rights went unread, which a waiting status says: #792)
-  const lost = unreadBy(pull, list, POSTED, more.reviewers, more.rights).some((comment) => named(comment.body).includes(sha));
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
+  // (a posted review stands in for Codex's only where it came after the pull request was last marked ready: #2497)
+  const late = afterReady(more.ready);
+  // (whether a review of the head, posted after that mark, was not counted since its poster's rights went unread, which a waiting status says: #792)
+  const lost = unreadBy(pull, list, POSTED, more.reviewers, more.rights).some((comment) => late(comment) && named(comment.body).includes(sha));
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
-  let verdict = judgeWith({ sha, list, posted, forHead, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
+  let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  verdict = floorTwo(verdict, { sha, pull, files, posted, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
+  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
@@ -152,6 +163,30 @@ export function boundOf(held, pull, since) {
   const opened = Date.parse(pull?.created_at), came = Date.parse(since);
   return !(Number.isFinite(opened) && Number.isFinite(came) && opened < came);
 }
+// when the pull request was last marked ready (#2497), as a time in milliseconds: its newest `ready_for_review` event,
+// among its events as GitHub's API gives them (pages, as `gh api --paginate --slurp` writes them); with none, its
+// opening, where it was opened ready; Infinity where the events, or a time among them, cannot be read, so that no posted
+// review stands in for Codex's; undefined where no events were given (a caller that reads none), as before
+export function readyOf(pull, events) {
+  if (events === undefined) return undefined;
+  if (!Array.isArray(events) || !events.every(Array.isArray)) return Infinity;
+  const marks = flat(events).filter((event) => event.event === "ready_for_review").map((event) => Date.parse(event.created_at));
+  if (marks.some((at) => !Number.isFinite(at))) return Infinity;
+  if (marks.length > 0) return Math.max(...marks);
+  const opened = Date.parse(pull?.created_at);
+  return Number.isFinite(opened) ? opened : Infinity;
+}
+// the pull request's events from the file EVENTS names, where the workflow wrote one: undefined where it names none;
+// null where it cannot be read as JSON (the host gave none in time, say), which readyOf reads as no ready mark known;
+// code-review-wait.mjs reads them so too
+export function eventsOf(file, bound) {
+  if (!file) return undefined;
+  try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound })); } catch { return null; }
+}
+// whether a posted review came after the ready mark (readyOf's), so that it may stand in for a review of Codex's: one
+// posted on the draft never does (tasks/reviews.md, "Auto-merge goes on as a pull request is marked ready"); a time that
+// cannot be read is none after it
+export const afterReady = (ready) => (comment) => ready === undefined || (Date.parse(comment.created_at) || -Infinity) > ready;
 // whether Codex's own review runs, the posted reviews that count while it does, and when its summary last changed
 function sinceBegun(all, read) {
   const review = read.review;
@@ -206,10 +241,11 @@ function codexClear({ sha, short, bind, stand, pure, forHead, postedWhy, cut, pu
   return hold(own`Codex saw ${saw}, not head. Mend: ${CHECKS}`, `Codex's review saw ${saw}, not the head ${short}`);
 }
 // a finding of it is marked open: only a review posted after its newest finding, and its summary's last change,
-// settles it, and one that names the head (or a commit only updates from main follow)
-function codexFound({ sha, short, list, reviewComments, forHead, posted, changed, bound, hold }, on) {
+// settles it, and one that names the head (or a commit only updates from main follow); a check of the fix, which
+// stands in for no review of Codex's, counts posted on the draft too (`settles`, `ever`: every one, #2497)
+function codexFound({ sha, short, list, reviewComments, settles, ever: posted, changed, bound, hold }, on) {
   const found = newest([...list, ...flat(reviewComments)].filter((comment) => codexs(comment) && FINDING.test(comment.body)).map((comment) => Date.parse(comment.created_at) || Infinity));
-  const last = newest(forHead.map((comment) => Date.parse(comment.created_at) || -Infinity));
+  const last = newest(settles.map((comment) => Date.parse(comment.created_at) || -Infinity));
   const ever = newest(posted.map((comment) => Date.parse(comment.created_at) || -Infinity));
   if (found !== -Infinity) {
     if (last <= found) {
@@ -235,7 +271,7 @@ function codexFound({ sha, short, list, reviewComments, forHead, posted, changed
 // why a head proved queue-only, a pure revert (naming the merge it undoes, where given) or a pure sync needs no review
 const pureWhy = (queue, reverted) => queue ? "queue-only, as queue-only.mjs proves: no review needed, none begun by itself yet (floor rule 8)" : reverted ? `${PASSED}${typeof reverted === "string" ? `, ${reverted.slice(0, 7)}` : ""}, as pure-revert.mjs proves: no review needed, none begun by itself yet (floor rule 8)` : "a pure sync, as pure-sync.mjs proves: no review needed, none begun by itself yet (floor rule 8)";
 
-function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, cut, merges, hold, notGits, mends, lost }) {
+function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, drafted, cut, merges, hold, notGits, mends, lost }) {
   // a pure sync, as pure-sync.mjs proved it, needs no review where none has begun by itself (floor rule 8): one that
   // has, Codex's running, is waited for as above
   if (pure && !(review !== null && typeof review === "object" && RUNNING.includes(review.status))) return { sha, done: true, why: pureWhy(queue, reverted) };
@@ -250,6 +286,8 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
   const loose = cut === undefined ? undefined : standsFrom(pull, all, sha);
   if (cut !== undefined && posted.some((comment) => named(comment.body).some((at) => loose.has(at)))) return hold(own`merge ${cut.slice(0, 7)} unproved. Mend: ${mends.post}`, `a security review saw an earlier commit${notGits}`);
   if (posted.length > 0) return hold(own`review not on head. Mend: ${mends.post}`, `a security review is posted, but names not the head ${short}`);
+  // (one posted on the draft alone stands in for no review of Codex's: #2497)
+  if (drafted) return hold(own`draft's review is no Codex's. Mend: wait for Codex's, or post one after the ready mark`, "a security review is posted on the draft alone, which stands in for no review of Codex's");
   return { sha, done: false, why: own`no security review has run yet. Mend: ${mends.none}` };
 }
 // whether a pull request is Dependabot's own: opened by it from a branch of the repository, every commit written by
@@ -288,6 +326,7 @@ if (guard(import.meta.url)) {
       queue: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.QUEUE === pull.head.sha, reverted: SHA.test(process.env.REVERTED ?? "") ? process.env.REVERTED : false,
       merges: mergesFile ? read(mergesFile) : undefined,
       light: lightOf(process.env.POWER, read), power: powerFilesOf(process.env.POWER, read),
+      ready: readyOf(pull, eventsOf(process.env.EVENTS, ANSWER)),
       copy: copyHeld(".") }); // (the copy at the path the default branch's manifest names, checked out here, none in the core's own repository, as code-review-wait.mjs reads it)
   // (CODE: the file code-review-wait.mjs printed into, where the workflow ran it; missing, empty or not JSON, it is
   // read as not worked out, which waits)

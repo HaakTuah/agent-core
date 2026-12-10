@@ -1,4 +1,4 @@
-// The verdict on a run of the strength check (scripts/strength.mjs; tasks/code-shape.md, "How strong the tests are";
+// The verdict on a run of the strength check (scripts/strength.mjs; tasks/test-strength.md, "How strong the tests are";
 // #253, #920): the baseline's entries by kind (kindOf, totals), the lines a change left alone that are measured as well
 // (needed, watched, again) and the survivors the baseline cannot hold, with what the check says and whether it fails
 // (unlisted, unsure, undercut, joinedUnsaid, verdict). The report it reads is strength-report.mjs; where the tool is run

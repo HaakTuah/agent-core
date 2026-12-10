@@ -1,5 +1,5 @@
 // The mutation tool a project's manifest names, read from the core's list (mutation-tools.json, beside this file;
-// tasks/code-shape.md, "How strong the tests are"; #1107): the row *mutation tool* is filled by the starter kit at the
+// tasks/test-strength.md, "How strong the tests are"; #1107): the row *mutation tool* is filled by the starter kit at the
 // first copy, and by --write after it, from what can be read exactly, never asked: the languages of the project's code
 // (the files of its shape check's "code" that are no test, by their endings), whether it has tests (its "tests"), and,
 // for a tool that runs the tests in set ways, how the project runs them (the test script of its package.json) and, for

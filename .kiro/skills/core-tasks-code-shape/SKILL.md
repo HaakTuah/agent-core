@@ -1,6 +1,6 @@
 ---
 name: core-tasks-code-shape
-description: "Read when a system is designed, added or named, when code is ported or rewritten, when a pull request deletes a test or weakens one, before a session writes more than about 50 lines for one job, and when a bug is mended."
+description: "Read when a system is designed, added or named, when code is ported or rewritten, and before a session writes more than about 50 lines for one job."
 ---
 # The core's `tasks/code-shape.md`
 
