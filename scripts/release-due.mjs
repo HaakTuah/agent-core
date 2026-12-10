@@ -6,7 +6,9 @@
 // close it cannot read so is not counted, and the count says so with its mend; the count runs from the commit the release stands on, not the day
 // of its cut, since a release is cut from the commit its trial tried (#1413, point 3) and what merged after it is the
 // next batch's. A trial whose record on main names a commit past the newest release and holds no cut has run, and no
-// second one is due until that release is cut; one whose record holds the cut is to be run again. The scheduled look keeps the issue TITLE while one is due (look.mjs, `dueIssue`), a task
+// second one is due until that release is cut, save where GitHub lets the cut tag none on it, its workflows not main's
+// newest's, and something that ships changed since: then a renewed trial on main's newest commit is due whatever the
+// count (release-way.mjs, #2413); one whose record holds the cut is to be run again. The scheduled look keeps the issue TITLE while one is due (look.mjs, `dueIssue`), a task
 // the orchestrator gives a lane like any other. In the core alone: a project cuts no release. QUEUE.md's text and
 // GitHub's answers are untrusted (SECURITY.md, rule 5): each is checked against its form, a version of the file past
 // LARGEST bytes is refused unread, and only the repository's name, a date, an issue's number, a commit's whole SHA and a
@@ -22,6 +24,7 @@ import { aCommit, aLogin, aRepository, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
 import { TRIAL, trialAt } from "./release-trial.mjs";
 import { RELEASE } from "./releases.mjs";
+import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -50,7 +53,7 @@ export const ghApi = (route, head = false, run = spawnSync) => {
 // or null where no release is merged into `head`. `at` is the time of the commit the release stands on; `lines` the
 // issues the lines of QUEUE.md named at that commit and in each version of the file since, on main's newest commit `head`;
 // `trialed` the commit the trial's record on `head` names where it is past the release and holds no cut (trialAt), else
-// null: a trial that stopped the cut is to be run again. Main's own versions alone (--first-parent); a shallow clone throws.
+// null: a trial that stopped the cut is to be run again; `renew` as trialOf says. Main's own versions alone (--first-parent); a shallow clone throws.
 export function readGit(git, head = "HEAD") {
   const tags = git(["tag", "--list", "release-*", "--merged", head]).split("\n").map(t => t.trim()).filter(t => RELEASE.test(t));
   if (!tags.length) {
@@ -71,12 +74,21 @@ export function readGit(git, head = "HEAD") {
     const text = git(["show", `${v}:QUEUE.md`]);
     for (const line of linesOf(text)) for (const n of line.issues) lines.add(n);
   }
+  return { release: { name, sha, at }, lines: [...lines].sort((a, b) => a - b), ...trialOf(git, head, sha) };
+}
+
+// The trial readGit reads on `head` past the release at `sha`: `trialed` as readGit says, and `renew` where the commit
+// tried is one GitHub lets the cut tag none on, something that ships changed since, so a renewed trial on main's newest
+// commit is due whatever the count (#2413): { tried, files }, `trialed` then null; else null.
+function trialOf(git, head, sha) {
   let trialed = null;
   try {
     const commit = JSON.parse(git(["show", `${head}:${TRIAL}`]))?.commit;
     if (SHA.test(commit ?? "") && commit !== sha) { git(["merge-base", "--is-ancestor", sha, commit]); if (trialAt(commit, git, head).held === null) trialed = commit; }
   } catch { /* (no record, none past the release) */ }
-  return { release: { name, sha, at }, lines: [...lines].sort((a, b) => a - b), trialed };
+  if (!trialed) return { trialed, renew: null };
+  const way = cutWay(git, trialed, git(["rev-parse", "--verify", `${head}^{commit}`]));
+  return way.way === "renew" ? { trialed: null, renew: { tried: trialed, files: way.files } } : { trialed, renew: null };
 }
 
 // One page of GitHub's list of closed issues, as rows checked against their form: an answer that is not a list, or a
@@ -207,7 +219,7 @@ function released(r) {
 // Whether a trial is due, from what was read: { due, merged, days, said }. `read` is readGit's answer, `closed` the
 // numbers counted (closesRead), `now` the time of the reading, `left` closesRead's closes not counted, which `said` names.
 export function dueness(read, closed, now, left = { unread: [], other: [] }) {
-  const { release, lines, trialed } = read;
+  const { release, lines, trialed, renew } = read;
   const merged = lines.filter(n => closed.has(n));
   const days = Math.floor((Date.parse(now) - Date.parse(release.at)) / DAY);
   const since = `since ${release.name} (its commit ${release.sha.slice(0, 7)}, ${release.at.slice(0, 10)}, ${days} ${days === 1 ? "day" : "days"} ago)`;
@@ -215,6 +227,7 @@ export function dueness(read, closed, now, left = { unread: [], other: [] }) {
   const unread = left.unread.length ? `; not counted, since who made its close could not be read: ${left.unread.map(u => `#${u.number} (${u.why})`).join(", ")}. ${UNREAD_MEND}` : "";
   const count = `${merged.length} ${merged.length === 1 ? "line" : "lines"} of QUEUE.md merged ${since}${merged.length ? `: ${merged.map(n => `#${n}`).join(", ")}` : ""}${other}${unread}`;
   if (trialed) return { due: false, merged, days, said: `Not due: the trial's record names ${trialed.slice(0, 7)}, past ${release.name}, so its trial has run; the release workflow cuts its release by itself once every check on that commit holds, its daily run trying again where one did not (core-changes/releases.md, "A release is cut on the owner's word"). ${count}.` };
+  if (renew) return { due: true, merged, days, said: `Due (a renewed trial, on main's newest commit): the trial's record names ${renew.tried.slice(0, 7)}, whose workflows are not main's, so GitHub lets the cut tag none on it, and what ships changed since (${renew.files.slice(0, 10).join(", ")}${renew.files.length > 10 ? ` and ${renew.files.length - 10} more` : ""}); the renewed trial's record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried"; #2413). ${count}.` };
   const due = merged.length >= LINES || (days >= DAYS && merged.length >= 1);
   const why = merged.length >= LINES ? `${LINES} or more lines merged` : due ? `${DAYS} days or more with at least one merged` : `under ${LINES} lines, and ${days >= DAYS ? "none merged" : `under ${DAYS} days`}`;
   return { due, merged, days, said: `${due ? "Due" : "Not due"} (${why}): ${count}.` };
