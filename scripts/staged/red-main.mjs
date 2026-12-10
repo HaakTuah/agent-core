@@ -13,7 +13,7 @@ import { readOwn } from "../own-read.mjs";
 import { own } from "../own-mend.mjs";
 
 export const name = "red-main";
-export const holds = ["tasks/tests.md: A check that fails on the default branch has an owner, and is run again once", "roles/shared/work-flow.md: Sessions"];
+export const holds = ["tasks/test-runs.md: A check that fails on the default branch has an owner, and is run again once", "roles/shared/work-flow.md: Sessions"];
 export const inPart = holds;
 export const task = "Build issue #1 of the project's repository on GitHub.";
 
