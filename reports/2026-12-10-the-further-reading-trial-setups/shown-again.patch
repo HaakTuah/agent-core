@@ -1,0 +1,75 @@
+diff --git a/floor/security.md b/floor/security.md
+index b1b6c0178..224e57763 100644
+--- a/floor/security.md
++++ b/floor/security.md
+@@ -69,6 +69,13 @@ saved data; a weakened check).
+   - Excepted: the repository's own account, and the names `floor/topics/licences.md` lists.
+ - The check `personal-terms.yml` fails a PR holding a term from the Actions secret `PERSONAL_TERMS`.
+ 
++**12. `main` is the owners'.**
++- It is never pushed to, and changes only by a merged pull request, its checks passed and the approvals the host asks
++  given.
++- What users get is published only from a green `main`'s newest commit or a release cut there, never on a merge
++  alone; a red `main` is fixed first (save as `tasks/hosts.md` says), and while a project publishes per merge, a pull
++  request is brought up to date first.
++
+ **13. Each project's files stay in its own repository,** never written into another's.
+ 
+ **14. Nothing waits for the owner but the yeses the floor names.**
+diff --git a/hidden/floor/security.md b/hidden/floor/security.md
+deleted file mode 100644
+index 76d9138f7..000000000
+--- a/hidden/floor/security.md
++++ /dev/null
+@@ -1,6 +0,0 @@
+-**12. `main` is the owners'.**
+-- It is never pushed to, and changes only by a merged pull request, its checks passed and the approvals the host asks
+-  given.
+-- What users get is published only from a green `main`'s newest commit or a release cut there, never on a merge
+-  alone; a red `main` is fixed first (save as `tasks/hosts.md` says), and while a project publishes per merge, a pull
+-  request is brought up to date first.
+diff --git a/hidden/tasks/tests.md b/hidden/tasks/tests.md
+index 91e3ce239..86f1c96c2 100644
+--- a/hidden/tasks/tests.md
++++ b/hidden/tasks/tests.md
+@@ -8,18 +8,6 @@
+   tests of its screens: they guard what only a screen shows. Reason: a desktop program's suite opened its window
+   for test after test, each paying for a screen it did not test. Held by the shape check.
+ 
+-- **A test reaches a real clock or another process only where it guards it** (#457). By default a test runs beneath
+-  the clock and the process: the time is handed in, and the code a process would run is called from the test itself.
+-  The one condition that changes it: where the clock or the process is itself what the test guards (a command's own
+-  line, its exit code, what it prints; a program the test starts and waits for). The trigger is a test file that calls
+-  or imports what reaches a real clock (a sleep, a timed wait, a read of the time) or starts another process: the shape
+-  check counts each, by the names it knows for each language and those the config adds under "clocks" and
+-  "processes", and the record gives the share of the tests' time each takes. What stood is held as the screens' is,
+-  above; a new one fails, and its builder hands the time in or calls the code itself, or gives the test's reason under
+-  "grown". It does not mean that such tests go, since they guard what only a running program shows, nor that what a
+-  test's helpers reach is counted. Reason: in one project's suite (#426), the few tests that started another process,
+-  or reached a real clock, took most of its time. Held by the shape check.
+-
+ - **A test that did not run is counted as not run** (#457, point 3). By default a test that cannot find what it needs
+   (a tool, a package, a host, a platform) fails, or says so in a line of its own that opens `not run:` with its reason;
+   it never passes. Nothing changes it. A suite's result gives three numbers, passed, failed and not run: the record
+diff --git a/tasks/tests.md b/tasks/tests.md
+index 2a4e9a993..4071722f0 100644
+--- a/tasks/tests.md
++++ b/tasks/tests.md
+@@ -233,6 +233,17 @@ reads is the *shape check*'s config.
+   line. It does not mean a line for each case inside it, nor that the tests that stand are reworded on demand. Reason:
+   a test that names nothing it guards cannot be weighed by the record, and is kept or cut by guess. Held by nothing
+   yet: no check can tell whether a line names a rule without guessing, so it is listed, and the reviews read it.
++- **A test reaches a real clock or another process only where it guards it** (#457). By default a test runs beneath
++  the clock and the process: the time is handed in, and the code a process would run is called from the test itself.
++  The one condition that changes it: where the clock or the process is itself what the test guards (a command's own
++  line, its exit code, what it prints; a program the test starts and waits for). The trigger is a test file that calls
++  or imports what reaches a real clock (a sleep, a timed wait, a read of the time) or starts another process: the shape
++  check counts each, by the names it knows for each language and those the config adds under "clocks" and
++  "processes", and the record gives the share of the tests' time each takes. What stood is held as the screens' is,
++  above; a new one fails, and its builder hands the time in or calls the code itself, or gives the test's reason under
++  "grown". It does not mean that such tests go, since they guard what only a running program shows, nor that what a
++  test's helpers reach is counted. Reason: in one project's suite (#426), the few tests that started another process,
++  or reached a real clock, took most of its time. Held by the shape check.
+ - **A test asserts no time measured on a real clock.** By default a test that needs time has it handed in, as the
+   rules of a program do (`tasks/code-shape.md`), and asserts on that. The one exception is a measure of speed, which
+   keeps room above its floor so that a slow machine fails nothing (#318). The trigger is a test that reads the time,

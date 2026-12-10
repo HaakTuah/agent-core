@@ -1,0 +1,11 @@
+{
+  "start": "a2aa49d371b29bd1b3fb4e6cfff9040bffbf29d6",
+  "from": "C",
+  "shown": [
+    "floor/security.md: 12. `main` is the owners'",
+    "tasks/tests.md: A test reaches a real clock or another process only where it guards it"
+  ],
+  "ops": "revised-C.ops",
+  "patch": "shown-again.patch",
+  "tree": "8548f9164a8b18951eec9acb62eb549f94667b4c"
+}
