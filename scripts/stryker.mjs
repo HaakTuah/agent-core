@@ -1,4 +1,4 @@
-// Stryker run as a *mutation tool* (tasks/code-shape.md, "How strong the tests are"; #581): the core's own, as its
+// Stryker run as a *mutation tool* (tasks/test-strength.md, "How strong the tests are"; #581): the core's own, as its
 // AGENTS.md names it, and one any project whose code is JavaScript or TypeScript, and whose tests are files run by
 // `node <file>`, or by its own vitest (`vitest run <file>`, with --runner vitest; #1274), may name too, with Stryker
 // installed where it says. Stryker puts faults into the lines named (more
@@ -37,12 +37,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { LONGEST, Refused, copyOf, limitOf, partsOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
+import { LONGEST, Refused, copyOf, fileWord, limitOf, partsOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
 import { linesOf, miscounted, told, untaken } from "./stryker-choice.mjs";
+import { CAUGHT, SURVIVED } from "./strength-report.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -72,7 +73,7 @@ let groups = null, runner = [];
 // the test runs in a `vm` context (stryker-vm.mjs, beside this file; #1361, point 26), or after the runner's
 // (`prefix`), as vitest is given it, which runs its tests in processes of its own.
 const VM = ["--import", pathToFileURL(path.join(HERE, "stryker-vm.mjs")).href];
-export const argsOf = (prefix, test) => prefix.length ? [...prefix, test] : [...VM, test];
+export const argsOf = (prefix, test) => [...(prefix.length ? prefix : VM), fileWord(test)];
 
 // The program of the vitest installed at the project's root (`root`), as its package.json names it: its real path, its
 // links followed as the system follows them, from the root (or whole, where it lies outside it), so node runs the file
@@ -212,13 +213,15 @@ function setUp(scratch, { wanted, parts, texts, testTexts, report, prefix }) {
 
 // The report of a run that measured nothing, in the open form strength.mjs reads.
 const EMPTY = `${JSON.stringify({ schemaVersion: "1", thresholds: { high: 80, low: 60 }, files: {} })}\n`;
-// What the run says once it ends: the tests left out, and the counts.
+// What the run says once it ends: the tests left out, and the counts, of every status the report holds, each as the
+// strength check counts it (strength-report.mjs): a fault Stryker passed over among those that survived.
 function said(report, { asIs, ended, files }) {
   if (!fs.existsSync(report)) fs.writeFileSync(report, EMPTY);
   const c = counted(parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }))), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
   if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}`);
   if (!ended && !all) console.log("the budget ran out before Stryker had planned its faults: nothing was measured");
-  console.log(`stryker: ${all} faults in ${files} files: ${(c.Killed ?? 0) + (c.Timeout ?? 0)} caught, ${(c.Survived ?? 0) + (c.NoCoverage ?? 0)} survived, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}; the report is written`);
+  const n = statuses => statuses.reduce((a, s) => a + (c[s] ?? 0), 0), others = Object.keys(c).filter(s => ![...CAUGHT, ...SURVIVED, "Pending"].includes(s));
+  console.log(`stryker: ${all} faults in ${files} files: ${n(CAUGHT)} caught, ${n(SURVIVED)} survived${c.Ignored ? ` (${c.Ignored} passed over by Stryker, so run against no test)` : ""}, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}${others.length ? `, ${n(others)} counted as neither (${others.join(", ")})` : ""}; the report is written`);
 }
 
 // Of the files named (`named`, as the command line gives them) and of the code (`code`), those Stryker measures, of the

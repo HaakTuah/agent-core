@@ -146,8 +146,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   and only the modules of the kinds the project is, and a check fails a rendered file that differs from what the
   script gives, while the copy under `core/` stays the source and the proof that it is the core's. It does not mean a
   copy cut by hand for a project, a template language in the rules or a setting an owner gives for
-  what is read, nor that a rendering goes out before point 13's trial finds the change to what sessions read ahead.
-  Reason: on 28 November 2026 the measure found a builder's start in each of the owner's projects 19% not about it or
+  what is read, nor that a rendering leaves out a line that applies to the project, which #692's point 7 weighs after
+  its further trial. Reason: on 28 November 2026 the measure found a builder's start in each of the owner's projects 19% not about it or
   behind a placeholder (0.5 KB and 5.4 KB of 30.9 KB), while a rendering is a part written by hand, with a check of its
   own and a second move of paths in every project. Held, in part, by `scripts/applies.mjs`, which says in a project's
   run whether a builder's start passes the mark, and its test; that the rendering is then built, by the review
@@ -164,8 +164,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   #1778). It does not mean a template language in the rules, nor a split for a
   kind's or a fact's lines, which point 3's mark decides ("A fact earns a module of its own by the measure"), nor a
   split of the floor or the review guidelines but on the owner's yes to the list the measure gives (floor rule 3; #692,
-  points 6 and 11), nor that a split goes out before point 13's trial finds the change to what sessions read ahead.
-  Reason: on 30 November 2026 the measure found 16 of the core's rule files holding lines for two places, 16.4 KB for
+  points 6 and 11), nor that a split takes a line that applies to a session out of what it reads, which #692's point
+  7 weighs after its further trial. Reason: on 30 November 2026 the measure found 16 of the core's rule files holding lines for two places, 16.4 KB for
   the core alone in files a project reads and 14.1 KB for a project alone in files the core reads, while a condition
   inside a file would have every reader of it, and every check that reads the rules, read a template; and a split is
   weighed by what everyone reads as a whole (#469). Held, in part, by `scripts/applies.mjs`, which names each such file

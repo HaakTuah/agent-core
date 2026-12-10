@@ -25,6 +25,13 @@
 // be that commit, read as the release it is to be. A reading, no proof: it never exits 0 nor names a head to merge, and
 // ends with `trial answer: ` and JSON, for release-trial.mjs. The merge's gate gives no argument. Git and Node's own modules only, and gh for the head's pull requests and where no workflow's event says whose
 // account holds the repository (releases.mjs, hostAccount); it changes nothing.
+// Last line: yes: a head it proves pure merges with no review of its own (floor/topics/reviews.md), and nothing behind
+// it reads that diff again. Done: a sync's head proved pure only where each change in it is the new pin, a call moved
+// to it, or what the core's process at that pin writes for the project as its main holds it; never where it takes out a
+// part of a tool's own that the kit still writes for a project using its tool, since whether the project uses the tool
+// can read otherwise in the proof's scratch project than in its checkout (#2370), nor where it writes, changes or takes
+// out a skill while the manifest's "Modules:" line is a bare list, which the process has read otherwise at one pin than
+// at another.
 import "./whole-output.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,16 +40,17 @@ import { copyTree, coreIsFolder, entries, executable } from "./copy-tree.mjs";
 import { CORE as ADDRESS, CORE_SOURCE as A } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { followsOf, hostSaid, inBare, pinsBefore, releasesIn, untar } from "./releases.mjs";
-import { asEarlier, plan, unformed } from "./converge.mjs";
+import { PARTS_BY_USE, asEarlier, everyTool, plan, unformed } from "./converge.mjs";
 import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { fresh, kind } from "./fresh.mjs";
-import { FOLDERS } from "./kit-skills.mjs";
+import { FOLDERS, FORMS, toolPart, toolSkill } from "./kit-skills.mjs";
+import { bareModules } from "./reading.mjs";
 import { privateOf } from "./host-private.mjs";
 import { headFrom } from "./own-head.mjs";
 import { project } from "./steps.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
-import { guardProcess } from "./revision.mjs";
+import { guardProcess, SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
@@ -111,6 +119,16 @@ for (const f of files) {
   if (f === "core-manifest.md") pinsOnly(f);
   else later.push(f);
 }
+// (no skill, in any form, written, changed or deleted, is proved where the manifest's "Modules:" line is bare: the core's
+// process has read such a line otherwise at one pin than at another, and otherwise than this checkout, so which modules
+// it takes there is not proved here; each is set aside before any proof reads it, and the sync gets its reviews;
+// reading.mjs, `bareModules`; #2370)
+if (bareModules(show(head, "core-manifest.md"))) {
+  for (const list of [later, gone]) for (const f of list.filter((g) => FORMS.some((form) => g.startsWith(`${form.folder}/`)))) {
+    list.splice(list.indexOf(f), 1);
+    fail.push(`${f}: a skill, where the manifest's "Modules:" line is a bare list (no module in backticks), which the core's process has read otherwise at one pin than at another, so whether the process at ${pin} writes, changes or takes it out is not proved here and the sync gets its reviews (reading.mjs, \`modulesOf\`); naming the modules in backticks reads the same at every pin`);
+  }
+}
 
 // Each hunk's removed lines, then its added ones: the nth added line must be the nth removed with only its pins moved.
 function pinsOnly(f) {
@@ -131,10 +149,15 @@ function pinsOnly(f) {
   }
 }
 
-// The tree of the project's commit `sha` written out at `to`, the copy left out: each file's bytes as git holds them,
-// read blob by blob, never through `git archive`, which applies the tree's own attributes (an `export-ignore` would hide
-// a file of the project's from the proof, which would then read it as not there); a link as a link, a submodule left.
+// The tree of the project's commit `sha` written out at `to`, a repository of its own, the copy left out: each file's
+// bytes as git holds them, read blob by blob, never through `git archive`, which applies the tree's own attributes (an
+// `export-ignore` would hide a file of the project's from the proof, which would then read it as not there); a link as a
+// link, a submodule left. Each is then in that repository's index as the commit holds it, entry by entry, no filter run,
+// so git lists the project's files there as it lists them in the project's checkout, a tracked file its `.gitignore`
+// matches among them: written out alone, such a file read as ignored, and the proof read less of the project than its
+// process does (which tools it uses, #2370).
 function tracked(sha, to) {
+  const entries = [];
   for (const entry of raw(["ls-tree", "-r", "-z", "--full-tree", sha]).split("\0").filter(Boolean)) {
     const [, mode, type, id, f] = /^(\d{6}) (\w+) ([0-9a-f]+)\t(.*)$/su.exec(entry);
     if (type !== "blob" || f.startsWith(at)) continue;
@@ -143,7 +166,9 @@ function tracked(sha, to) {
     const bytes = gitExec(["cat-file", "blob", id], { maxBuffer: 1 << 28 });
     if (mode === "120000") symlinkSync(bytes.toString("utf8"), file);
     else writeFileSync(file, bytes);
+    entries.push(`${mode} ${id}\t${f}\0`);
   }
+  gitExec([...SAFE, "update-index", "-z", "--add", "--index-info"], { cwd: to, input: entries.join(""), stdio: ["pipe", "ignore", "pipe"] });
 }
 
 // Whether the project is private, as the host says it of the checkout's repository, from GitHub's event, gh or a read
@@ -188,10 +213,17 @@ function provedOwned(dir) {
     mkdirSync(base_);
     gitExec(["init", "-q"], { cwd: base_ });
     tracked(base, base_);
-    writeFileSync(join(base_, "core-manifest.md"), raw(["show", `${head}:core-manifest.md`]));
+    const manifest = raw(["show", `${head}:core-manifest.md`]);
+    writeFileSync(join(base_, "core-manifest.md"), manifest);
     const p = project(base_), k = kind(p, heldPrivate()), bad = unformed(p, k);
     if (bad.length) { unproved(`the project's kind or values cannot be read in their forms, so it is not proved what the core's process writes: ${bad.join("; ")}`); return; }
-    const kit = fresh(p, join(kits, "now", "setup", "template"), { kitOnly: true, k });
+    // (the kit with every tool's own parts: what the kit at a pin before #2370 wrote for any project, as that pin's tree
+    // holds no entry of the sync notes for it, and, from that pin on, what a part the kit wrote while the project used
+    // its tool is known by, as converge.mjs's `kits` gives the process)
+    const every = fresh(p, join(kits, "now", "setup", "template"), { kitOnly: true, k: everyTool(k) });
+    let byUse = true;
+    try { inBare(dir, ["cat-file", "-e", `${pin}:${PARTS_BY_USE}`]); } catch { byUse = false; }
+    const kit = byUse ? fresh(p, join(kits, "now", "setup", "template"), { kitOnly: true, k }) : every;
     if (!kit.length) { unproved(`the kit at ${pin} gives no file this checkout of the core can render`); return; }
     // (whether an import's path is there, as the sync reads it with the copy at the new pin: a path in the copy, from the
     // core at the pin, since the project here is written without it; any other, from the project; each path asked once)
@@ -205,8 +237,8 @@ function provedOwned(dir) {
       if (!g.startsWith(at) || !pinned.has(g.slice(at.length))) return null;
       try { return inBare(dir, ["show", `${pin}:${g.slice(at.length)}`], { maxBuffer: 1 << 26 }).toString(); } catch { return null; }
     };
-    const { write, remove } = plan(p, kit, older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true })), { exists, stubText });
-    provedGone(dir, write, remove);
+    const { write, remove } = plan(p, kit, [every, ...older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true }))], { exists, stubText });
+    provedGone(dir, write, remove, new Set(every.map(([to]) => to)));
     const onMain = (f) => { try { raw(["cat-file", "-e", `${base}:${f}`]); return true; } catch { return false; } };
     for (const f of later) {
       const want = write.find((w) => w.to === f);
@@ -222,16 +254,26 @@ function provedOwned(dir) {
 }
 
 // Each file the sync deleted, proved one the process takes out (converge.mjs, `remove`, from main's tree): a workflow of
-// the core's whose check the one job of core.yml runs, and only where the head's core.yml is that one job as the
-// process writes it, or, where it writes none, as main holds it: never one left otherwise; and only where the pin's own
-// tree holds the process, so no deletion is proved that the kit at the pin would never make (its renderer: #1101).
-function provedGone(dir, write, remove) {
+// the core's whose check the one job of core.yml runs, or a tool's file of the core's for a module the kit no longer
+// writes, and only where the head's core.yml is that one job as the process writes it, or, where it writes none, as
+// main holds it: never one left otherwise; and only where the pin's own tree holds the process, so no deletion is proved
+// that the kit at the pin would never make (its renderer: #1101). Never a part of a tool's own (kit-tool-parts.mjs, or
+// a tool's form of the skills where the kit with every tool still writes it): the process takes one out where the
+// project uses no such tool, which the scratch project here, written blob by blob, can read otherwise than the checkout
+// does (a link into the copy, a submodule), so such a sync gets the reviews any other change does. A tool's skill the
+// kit writes for no tool, one of a module the project no longer takes among them, is proved as any other skill is, since
+// the modules are read from the manifest alone (kit-skills.mjs, `toolPart`; #2370); none where the manifest's "Modules:"
+// line is bare, set aside above.
+function provedGone(dir, write, remove, everyWrites) {
   if (!gone.length) return;
   try { inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]); } catch { for (const f of gone) fail.push(`${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`); return; }
   const at_ = (sha) => { try { return gitExec(["show", `${sha}:${CORE_YML}`], { maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
   const folds = write.find((w) => w.to === CORE_YML), headCore = at_(head), baseCore = at_(base);
   const runs = headCore !== null && (folds ? headCore.equals(Buffer.from(folds.text)) : baseCore !== null && headCore.equals(baseCore));
-  for (const f of gone) if (!remove.some((r) => r.to === f) || !runs) fail.push(`${f}: deleted, and not a workflow of the core's whose check the one job of the core.yml the core's process at ${pin} ends with runs, which alone it takes out (converge.mjs)`);
+  for (const f of gone) {
+    if (toolPart(f) && (!toolSkill(f) || everyWrites.has(f))) fail.push(`${f}: deleted, a part of a tool's own (kit-tool-parts.mjs, or a skill under ${FORMS.filter((form) => form.tool).map((form) => `${form.folder}/`).join(", ")} the kit still writes for a project that uses its tool), whose deletion is never proved here: the process takes one out where the project uses no such tool, a reading the scratch project can make otherwise than the checkout, so the sync gets its reviews (converge.mjs, \`unused\`)`);
+    else if (!remove.some((r) => r.to === f) || !runs) fail.push(`${f}: deleted, and not a file the core's process at ${pin} takes out: a workflow of the core's whose check the one job of the core.yml it ends with runs, or a tool's file of the core's for a module the kit no longer writes (converge.mjs)`);
+  }
 }
 
 // every pin the branch ends with: the manifest's and each call's

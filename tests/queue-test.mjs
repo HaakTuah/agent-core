@@ -9,7 +9,7 @@ import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { LARGEST, cleared, closedAt, command, fileAt, linesOf, placed, read, statesOf, unplaced } from "../scripts/queue.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { projectOf, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -103,7 +103,10 @@ let r = command(undefined, at);
 ok(r.status === 0 && !/^\| #10 /mu.test(r.out) && /^\| #11, point 2 /mu.test(r.out) && /4 open lines, 1 of closed issues skipped \(#10\)/u.test(r.out) && /free to start, 2: #11; #13$/mu.test(r.out), "the reader prints the open lines and every line free to start", r.out);
 r = command("--check", at);
 ok(r.status === 1 && mended(r.out) && /closed: #10/u.test(r.out) && /run node scripts\/queue\.mjs --clear/u.test(r.out), "a pull request that changes the queue and leaves the line of a closed issue fails, saying the mend, in the core by its own path", r.out);
-ok(/run node core\/scripts\/queue\.mjs --clear/u.test(command("--check", { ...at, project: "core/" }).out), "and in a project by its copy's (Codex's finding on #757)");
+const core = process.cwd();
+let inProject;
+try { process.chdir(projectOf()); inProject = command("--check", { ...at, project: "core/" }).out; } finally { process.chdir(core); }
+ok(/run node core\/scripts\/queue\.mjs --clear/u.test(inProject), "and in a project by its copy's (Codex's finding on #757)");
 ok(/run node lib\/core\/scripts\/queue\.mjs --clear/u.test(command("--check", { ...at, project: "lib/core/" }).out) && fileAt(slot("lib/core/QUEUE.md"), [], "lib/core/") === null && fileAt(slot("docs/PLAN.md"), [], "lib/core/") === "docs/PLAN.md" && fileAt(slot("lib/core-manifest.md"), [], "lib/") === null && fileAt(slot("Lib/x.md"), [], "lib/") === null, "a copy the manifest places elsewhere is read where it stands: its mend names its path, and the progress file is never inside it, nor inside the library that carries it (Codex's review of c2c351c; the fallback reviewer's check of 3c0720b)");
 r = command("--clear", at);
 ok(r.status === 0 && /took out the lines of #10/u.test(r.out) && file === cleared(queue, closed) && command("--check", at).status === 0, "--clear writes the queue without them, and the check then passes", r.out);

@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { TESTS, fullRun } from "../scripts/release.mjs";
+import { TESTS, fullRun } from "../scripts/full-tests.mjs";
 import { FULL, NARROWED, WORKFLOW, fullLists, pick, run } from "../scripts/tests-parts.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -23,11 +23,12 @@ const same = (a, b) => key([...a].map(key).sort()) === key([...b].map(key).sort(
 
 // ---- the full run, read from the workflow ----
 const lists = fullLists(text);
-// (every list each job's matrix holds: a pull request's and a push's, the hourly run's, and the full run's)
+// (every list each job's matrix holds: a pull request's where it has one apart (#2469, point 1), a push's, the hourly
+// run's, and the full run's)
 const all = job => { const at = text.indexOf(`\n  ${job}:\n`), line = text.slice(at).split("\n").find(l => /^\s+include: \$\{\{ fromJSON\(/u.test(l)); return [...line.matchAll(/'(\[[^']*\])'/gu)].map(m => JSON.parse(m[1])); };
 ok(lists && lists.suites.length > 0 && lists.upgrade.length > 0, "the jobs of a full run are read from the matrices of the jobs suites and upgrade", key(lists).slice(0, 300));
-ok(lists && ["suites", "upgrade"].every(job => { const [linux, hourly, full] = all(job); return same(full, [...linux, ...hourly]) && same(lists[job], full); }),
-  "they are the last list of each matrix, the whole of a pull request's and the hourly run's, so a narrowed run picks from every job there is");
+ok(lists && ["suites", "upgrade"].every(job => { const l = all(job), [linux, hourly, full] = l.slice(-3); return [3, 4].includes(l.length) && l.slice(0, -3).every(pull => pull.every(x => linux.some(y => key(y) === key(x)))) && same(full, [...linux, ...hourly]) && same(lists[job], full); }),
+  "they are the last list of each matrix, the whole of a push's and the hourly run's, a pull request's own within the push's, so a narrowed run picks from every job there is");
 ok(fullLists("jobs:\n  suites:\n    x: 1\n") === null && fullLists(text.replace("}]') }}", "}]x') }}")) === null && fullLists(text.replace("}]') }}", "}")) === null,
   "a workflow whose matrices cannot be read gives no lists, never a list that does not end the expression");
 

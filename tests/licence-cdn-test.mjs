@@ -77,4 +77,7 @@ f = run(both(lock(), page("https://unpkg.com/mossgrip@1.3.0/dist/moss.min.js")),
 ok(f.length === 1 && f[0].includes("mossgrip@1.3.0"), "a new version of one that stood so fails: the debt does not move", JSON.stringify(f));
 f = run(both(lock(), page(MOSS)), both(lock(["mossgrip", "1.2.3"]), page(MOSS)));
 ok(f.length === 1 && f[0].includes("mossgrip@1.2.3"), "one a lock file named at the base and a pull request takes out fails", JSON.stringify(f));
+// (a lock file of a version the readers do not know, npm-lock.mjs, names nothing: at the base, what it would name stood unnamed)
+f = run(both(lock(), page(MOSS)), both(lock(["mossgrip", "1.2.3"]), json("package-lock.json", (j) => { j.lockfileVersion = 4; }), page(MOSS)));
+ok(f.length === 0 && f.reports.some((m) => m.includes("mossgrip@1.2.3") && m.includes("at the pull request's base")), "one only a lock file of a newer version than the readers know named at the base stood unnamed there: nothing of that lock file is read", JSON.stringify([f, f.reports]));
 done();

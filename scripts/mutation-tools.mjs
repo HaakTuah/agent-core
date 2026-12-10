@@ -1,5 +1,5 @@
 // The mutation tool a project's manifest names, read from the core's list (mutation-tools.json, beside this file;
-// tasks/code-shape.md, "How strong the tests are"; #1107): the row *mutation tool* is filled by the starter kit at the
+// tasks/test-strength.md, "How strong the tests are"; #1107): the row *mutation tool* is filled by the starter kit at the
 // first copy, and by --write after it, from what can be read exactly, never asked: the languages of the project's code
 // (the files of its shape check's "code" that are no test, by their endings), whether it has tests (its "tests"), and,
 // for a tool that runs the tests in set ways, how the project runs them (the test script of its package.json) and, for
@@ -34,6 +34,7 @@ import { started } from "./started.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
 import { installIn } from "./stryker.mjs";
 import { parseBounded } from "./guards.mjs";
+import { lockVersionWrong } from "./npm-lock.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 export const LIST = parseBounded(coreText("scripts/mutation-tools.json"));
@@ -79,9 +80,9 @@ export function testRunner(packageJson) {
 }
 
 // Whether the npm lock file at the project's root (its text, `lock`) holds `name` installed at the root, where the
-// project's own scripts find it; false where it does not, or cannot be read.
+// project's own scripts find it; false where it does not, cannot be read, or is of a version no reader here knows.
 export function lockHolds(lock, name) {
-  try { return Boolean(JSON.parse(lock ?? "null")?.packages?.[`node_modules/${name}`]); } catch { return false; }
+  try { const read = JSON.parse(lock ?? "null"); return !lockVersionWrong(read, "") && Boolean(read?.packages?.[`node_modules/${name}`]); } catch { return false; }
 }
 
 // The row the list gives a project: { command, tool, rest } or { none } (its reason), from `code` (its files of code that

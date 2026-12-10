@@ -15,7 +15,8 @@ With none of these, a new chat in its editor is handed the brief.
 
 - **What it reads:** an `AGENTS.md` at the root, always, and one in any folder it works in; the steering files under
   .kiro/steering, in which `#[[file:<path from the root>]]` pulls a file in. Its entry file from the starter kit,
-  `.kiro/steering/core.md`, holds a line of that kind for each file `AGENTS.md` names, this part and
+  written with its skills and its hook file only where the project uses Kiro (`tasks/tools.md`, "A tool's own parts
+  follow its use"), `.kiro/steering/core.md`, holds a line of that kind for each file `AGENTS.md` names, this part and
   `tools/other-builders.md`.
 - **Skills:** `.kiro/skills`, read by its editor and its command line, which from 3.7.1 reads `.agents/skills` too,
   `.kiro/skills` winning for one name (its page on skills, kiro.dev, read on 30 November 2026). The kit's skills stand

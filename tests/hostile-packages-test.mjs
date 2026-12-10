@@ -22,7 +22,7 @@ import { licenceOk } from "../scripts/licences.mjs";
 import { quick, said, scratch } from "../scripts/hostile.mjs";
 import { manifestLicence } from "../scripts/nuget.mjs";
 import { contentHash, fetchAll, named, nuspecOf } from "../scripts/nuget-fetch.mjs";
-import { lookUp, npmFacts, repository } from "../scripts/lookup.mjs";
+import { lookUp, npmFacts, npmPackages, repository } from "../scripts/lookup.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -135,6 +135,17 @@ const scanned = (files) => {
   zipped.writeUInt16LE(0xffff, zipped.length - 12);
   ok(throws(() => nuspecOf(zipped)) && refusedFetch(await fetch(zipped)), "a zip that counts more entries than it holds is refused with its mend, not a raw error");
   ok(refusedFetch(await fetch(zip([["Moss.A.nuspec", nuspec("MIT")]]), "A".repeat(88))), "a package file whose content hash is not its lock's is refused with its mend, and nothing is written");
+  // (npm's lock file says its version in "lockfileVersion": its readers know none, 1, 2 and 3, and refuse a newer number,
+  // or what is no number npm writes, whole: the installed package and the lock's entry for it go unread)
+  const versioned = (v) => JSON.stringify({ ...(v === undefined ? {} : { lockfileVersion: v }), packages: { "": {}, "node_modules/moss-a": { version: "1.0.0", license: "MIT" } } });
+  const installedAt = (v) => { try { return installed(fresh({ "package-lock.json": versioned(v), "node_modules/moss-a/package.json": JSON.stringify({ name: "moss-a", version: "1.0.0", license: "Moss-1.0" }) }), LINUX).failures; } catch (e) { return `FAIL: ${e.message}`; } };
+  const lookedUp = (v) => { try { return npmPackages(versioned(v), "package-lock.json").map((p) => p.name); } catch (e) { return `FAIL: ${e.message}`; } };
+  const refusal = (line) => /lockfileVersion/u.test(line) && !/moss-a|Moss-1\.0/u.test(line);
+  const KNOWN = [undefined, 1, 2, 3], NEWER = [4, 5, 3.5, 1e308], NONE = ["4", "3", null, 0, -1, 2.5, [3], true, {}];
+  ok(KNOWN.every((v) => { const r = installedAt(v); return Array.isArray(r) && r.length === 1 && said(r) && /moss-a/u.test(r[0]); }), "the installed licences are read against a lock file of version 3, 2 or 1, or of none, and the package whose own licence is not the lock's fails");
+  ok([...NEWER, ...NONE].every((v) => { const r = installedAt(v); return typeof r === "string" && said([r.slice(6)]) && refusal(r); }), "a lock file of version 4, of a later or a part number, or of a version that is no whole number from 1 (a text, null, nought, a list, true) is refused by the installed licences with its mend, and nothing of the lock or the install read");
+  ok(KNOWN.every((v) => String(lookedUp(v)) === "moss-a"), "the lookup reads a lock file of version 3, 2 or 1, or of none");
+  ok([...NEWER, ...NONE].every((v) => { const r = lookedUp(v); return typeof r === "string" && said([r.slice(6)]) && refusal(r); }), "the lookup refuses a lock file of version 4, of a later or a part number, or of a version that is no whole number from 1, with its mend and no package of it looked up");
 }
 
 // ---- nothing at all ----

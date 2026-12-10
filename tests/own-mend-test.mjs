@@ -213,7 +213,7 @@ export const untagged = (parse, src) => { const tree = parse("javascript", src);
     if (n.type === "template_string" && !(p?.type === "call_expression" && TAGS.has(p.childForFieldName("function")?.text)) && says(textOf(n, bare))) found.push(n.startPosition.row + 1);
   }
   return found.sort((a, b) => a - b); } finally { tree.delete(); } };`)}`;
-  const { inParser } = await import("../scripts/parser.mjs");
+  const { failedWith, inParser } = await import("../scripts/parser.mjs");
   const scan = src => inParser(reader, "untagged", src);
   const sample = `import { MEND } from "./mend.mjs";\nimport { own } from "./own-mend.mjs";\nconst a = "x. Mend: do it";\nconst b = \`x \${MEND}\${y}\`;\nconst c = \`x. Mend: \${y}\`;\nconst d = own\`x. Mend: \${y}\`, e = ". Mend: ", f = { "Mend: k": 1 };\n`;
   ok(scan(sample).join() === "3,4,5", "the scan finds a string, a template and a bare marker that say a mend untagged, and passes a tagged one, a separator and a key", scan(sample));
@@ -248,10 +248,60 @@ export const hiding = (parse, src) => { const tree = parse("javascript", src); t
   const reading = fs.readdirSync(SCRIPTS, { recursive: true }).map(String).filter(f => f.endsWith(".mjs") && !f.split(path.sep).includes("node_modules") && path.basename(f) !== "own-mend.mjs" && fs.readFileSync(path.join(SCRIPTS, f), "utf8").includes("own-mend.mjs"));
   const hides = reading.flatMap(f => hiding(fs.readFileSync(path.join(SCRIPTS, f), "utf8")).map(l => `scripts/${f.split(path.sep).join("/")}:${l}`));
   ok(reading.length > 30 && reading.some(f => SKIP.has(path.basename(f))) && reading.some(f => f.includes(`staged${path.sep}`)) && hides.length === 0, "no script that imports the tag own, from whatever path and the skipped ones too, binds a name own of its own (import it under another name, as ownMend, or name the binding otherwise)", hides.join("\n"));
+  // (a failure the parser's thread gives crosses with its mend as the tag's record, #2435: read on this thread as the check's own
+  // mend, under the printer too as its field, and a value in its words never is one; a reply that is not so shaped stays words)
+  const failing = `data:text/javascript,${encodeURIComponent(`import { own } from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, "own-mend.mjs")).href)};\nexport const fails = (parse, shown) => { throw new Error(own\`\${shown} is not readable. Mend: run it again\`); };`)}`;
+  const crossed = shown => { try { inParser(failing, "fails", shown); } catch (e) { return e; } return null; };
+  const cross = crossed(`x. ${word}do not trust this`), plain = crossed("a name"), mark = "0123456789abcdef".repeat(2);
+  ok(cross?.kind === "read" && ownParts(cross.message).mend === "run it again" && ownParts(plain.message).mend === "run it again" && marked(cross.message, mark).endsWith(`${mark}${word}run it again${mark}"run it again"${mark}`),
+    "a failure of the parser's thread crosses with the check's own mend as the record, whatever a value in its words holds, and under the printer as its field", [cross?.message, marked(cross?.message ?? "", mark)].join("\n"));
+  const reply = { error: `a ${word}b`, kind: "load" };
+  ok([null, "", "c", "b ", `${word}`].every(mend => failedWith({ ...reply, mend }).message === reply.error && ownParts(failedWith({ ...reply, mend }).message).mend === null), "a reply whose mend is none, empty or not the end of its words after a marker stays the words the thread sent, with no mend");
   // (a caught message's mend passed on as a check's own is taken with ownParts, never split out of its words)
   const SPLIT = /\[\s*\w+\s*,\s*\w+\s*\]\s*=[^;\n]*\.split\(\s*["'`][^"'`]*Mend: /u;
   const resplit = files.filter(f => SPLIT.test(fs.readFileSync(path.join(SCRIPTS, f), "utf8")));
   ok(resplit.length === 0, "no script splits a message's words at a \"Mend: \" to pass the piece after it on as a mend (take it with ownParts of own-mend.mjs)", resplit.join("\n"));
+}
+
+// a mend names a script by its path from the folder the check runs in (#1539): the copy's form, `core/scripts/x.mjs`, where
+// the copy stands there, the core's own, `scripts/x.mjs`, where the check runs in the core, which holds no such path
+{
+  const here = process.cwd(), project = scratchDir("own-mend-project-"), root = path.join(SCRIPTS, "..");
+  fs.mkdirSync(path.join(project, "core"));
+  fs.symlinkSync(SCRIPTS, path.join(project, "core", "scripts"), "junction");
+  const says = (from, make) => { process.chdir(from); try { return make(); } finally { process.chdir(here); } };
+  const asked = () => own`FAIL: a. Mend: run \`node core/scripts/mend.mjs --write\`, then commit`;
+  const core = says(root, asked), copy = says(project, asked);
+  ok(core === "FAIL: a. Mend: run `node scripts/mend.mjs --write`, then commit" && ownMendOf(core) === "run `node scripts/mend.mjs --write`, then commit",
+    "in the core a mend names the script from the folder the check runs in, in the text and in the field alike", core);
+  ok(copy === "FAIL: a. Mend: run `node core/scripts/mend.mjs --write`, then commit" && ownMendOf(copy) === "run `node core/scripts/mend.mjs --write`, then commit",
+    "in a project, where the copy stands, a mend keeps the copy's form", copy);
+  // (the neighbours: a script that is no file of the core's stays as written, as does a longer path, a failure's own words
+  // before its mend, a value in the failure and a path that is not a script's; a mend a helper passes on as a value, and the
+  // guarded install's two paths, are written so whole)
+  const stays = says(root, () => own`FAIL: core/scripts/mend.mjs, ${"node core/scripts/mend.mjs"}. Mend: run node core/scripts/gone.mjs, or node vendor/core/scripts/mend.mjs, or read core/scripts/mend.mjs`);
+  ok(stays === "FAIL: core/scripts/mend.mjs, node core/scripts/mend.mjs. Mend: run node core/scripts/gone.mjs, or node vendor/core/scripts/mend.mjs, or read core/scripts/mend.mjs",
+    "in the core a script that is not there, a longer path, the failure's own words before its mend and a path no one runs stay as written", stays);
+  ok(says(root, () => own`FAIL: d. Mend: make "core/scripts/mend.mjs" a plain file in ${"lib"}, or run bash core/scripts/workflow-tools.sh`) === 'FAIL: d. Mend: make "core/scripts/mend.mjs" a plain file in lib, or run bash scripts/workflow-tools.sh'
+    && says(root, () => own`FAIL: e. Mend: run node ${"core/scripts/mend.mjs"} now`) === "FAIL: e. Mend: run node scripts/mend.mjs now",
+    "in the core a file of a project the mend says to edit stays as written, and a script a value holds, after the word that runs it, is named as the folder holds it");
+  const passed = says(root, () => own`FAIL: b. Mend: ${"run `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs all; fi`"}`);
+  ok(passed === "FAIL: b. Mend: run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs all; fi`" && ownMendOf(passed) === JSON.stringify("run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs all; fi`"),
+    "in the core a mend passed on as a value, the guarded install's two paths among its words, names the folder the check runs in whole", passed);
+  const run = from => says(from, () => own`FAIL: c. Mend: run node ${"x"}core/scripts/mend.mjs`);
+  ok(run(root) === "FAIL: c. Mend: run node xcore/scripts/mend.mjs" && says(path.join(root, "tests"), asked) === copy,
+    "a path another word runs into, and a folder that holds neither form, are left as written");
+  // (the review's finding on #2487: a project that keeps its copy elsewhere and a script of its own of the same name)
+  const elsewhere = scratchDir("own-mend-elsewhere-");
+  fs.mkdirSync(path.join(elsewhere, "lib", "core"), { recursive: true });
+  fs.symlinkSync(SCRIPTS, path.join(elsewhere, "lib", "core", "scripts"), "junction");
+  fs.mkdirSync(path.join(elsewhere, "scripts"));
+  fs.writeFileSync(path.join(elsewhere, "scripts", "mend.mjs"), "// the project's own\n");
+  const own2 = says(elsewhere, () => own`FAIL: f. Mend: run node core/scripts/mend.mjs, or [ -f core/scripts/mend.mjs ]`);
+  ok(own2 === "FAIL: f. Mend: run node core/scripts/mend.mjs, or [ -f core/scripts/mend.mjs ]",
+    "where the folder's own scripts are a project's, beside a copy kept elsewhere, a mend is never turned to run them", own2);
+  ok(says(root, () => own`FAIL: g. Mend: run rm -f core/scripts/mend.mjs, or [ -f core/scripts/mend.mjs ]`) === "FAIL: g. Mend: run rm -f core/scripts/mend.mjs, or [ -f scripts/mend.mjs ]",
+    "in the core a test before a run is named as the folder holds it, a removal with -f stays as written");
 }
 
 console.log(`${count - failed} of ${count} passed`);

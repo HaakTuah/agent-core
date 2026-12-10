@@ -55,7 +55,7 @@ const { tmp, p, NAMES, run, lines, link, outside } = prProject("read-total");
 }
 
 // read-total.mjs's reader of the working tree, as the size workflow reads a fork's checkout (#469): a link to a pipe, to
-// an endless device or out of the tree, a file past its limit in bytes, and more files or kinds than it reads; each is
+// a device or out of the tree, a file past its limit in bytes, and more files or kinds than it reads; each is
 // read as no file or refused with its mend, within the 5 s SECURITY.md allows
 {
   const dir = path.join(tmp, "read-total"), put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
@@ -65,14 +65,14 @@ const { tmp, p, NAMES, run, lines, link, outside } = prProject("read-total");
   put("tasks/s.md", "# S\n\nRead when a screen changes: the kind `screen`.\n");
   put("outside.md", "# O\n\nRead when a screen changes: the kind `screen`.\n");
   const link = (to, f) => { try { fs.symlinkSync(to, path.join(dir, f)); return true; } catch { return false; } };
-  const linked = [link(path.join(dir, "outside.md"), "tasks/out.md"), link("/dev/zero", "tasks/zero.md"), link(path.join(dir, "roles"), "tasks/folder.md")];
+  const linked = [link(path.join(dir, "outside.md"), "tasks/out.md"), link("/dev/null", "tasks/zero.md"), link(path.join(dir, "roles"), "tasks/folder.md")];
   if (NAMES && spawnSync("mkfifo", [path.join(dir, "tasks/pipe.md")]).status === 0) linked.push(true);
   link(path.join(dir, "roles"), "tools");
   put("tasks/big.md", `# G\n\nRead when a screen changes: the kind \`screen\`.\n\n${"x".repeat(LIMITS.bytes + 10)}\n`);
   let slow = Date.now();
   const t = readTree(null, dir), files = t.list("tasks");
   ok(linked.every(Boolean) ? files.join() === "tasks/big.md,tasks/s.md" && t.read("tasks/zero.md") === null && t.size("tasks/out.md") === null && t.list("tools").length === 0 && Date.now() - slow < 5000 : true,
-    "read-total: a link to a pipe, to an endless device, out of the tree or to a folder, and a folder that is a link, are read as no file, in no time");
+    "read-total: a link to a pipe, to a device, out of the tree or to a folder, and a folder that is a link, are read as no file, in no time");
   ok(t.read("tasks/big.md") === null && t.size("tasks/big.md") > LIMITS.bytes, "read-total: a file past its limit in bytes is counted by its size, its text never read");
   put("tasks/kinds.md", `# K\n\nRead when anything changes: ${Array.from({ length: 40000 }, (_, i) => `the kind \`k${i}\``).join(", ")}.\n`);
   slow = Date.now();

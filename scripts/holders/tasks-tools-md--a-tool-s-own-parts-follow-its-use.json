@@ -1,0 +1,13 @@
+{
+  "rule": "tasks/tools.md: A tool's own parts follow its use",
+  "holder": [
+    "check: tests/converge-test.mjs",
+    "check: tests/kit-skills-test.mjs",
+    "check: tests/pure-sync-test.mjs",
+    "check: tests/copies-parts-test.mjs"
+  ],
+  "behind": [
+    "#2370"
+  ],
+  "number": "check fires; outcome: readable"
+}

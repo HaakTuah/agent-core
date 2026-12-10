@@ -17,6 +17,7 @@ import { chosen } from "../scripts/stryker-choice.mjs";
 import { coreIgnorer, coreReporter, named, progress, strykerPlugins } from "../scripts/stryker-plugin.mjs";
 import { argsOf, asItStands, counted, dispatch, optionsOf, stopTests, strykers, testsFor, vitestAt, word } from "../scripts/stryker.mjs";
 import { handed } from "../scripts/stryker-vm.mjs";
+import { counted as countedFaults, faultsOf } from "../scripts/strength-report.mjs";
 import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -183,7 +184,7 @@ try {
   // ---- the fault handed to a test's vm contexts (#1361, point 26) ----
   const made = handed({ a: 1 }, "4"), kept = { __stryker__: { activeMutant: "9" } };
   ok(made.__stryker__.activeMutant === "4" && same(Object.keys(made), ["a"]) && handed(undefined, "4").__stryker__.activeMutant === "4" && handed({}, undefined).__stryker__ === undefined
-    && handed(kept, "4").__stryker__.activeMutant === "9" && handed(vm.createContext({}), "4").__stryker__ === undefined && argsOf([], "t.mjs")[0] === "--import" && same(argsOf(["v.mjs", "run"], "t.mjs"), ["v.mjs", "run", "t.mjs"]),
+    && handed(kept, "4").__stryker__.activeMutant === "9" && handed(vm.createContext({}), "4").__stryker__ === undefined && argsOf([], "t.mjs")[0] === "--import" && same(argsOf(["v.mjs", "run"], "t.mjs"), ["v.mjs", "run", "./t.mjs"]),
   "a new context's object is given the fault switched on, unseen by its keys; none where none is on, nor one that is a context or holds its own; a test node runs is given the preload, one vitest runs is not");
   const refusing = new Proxy({}, { defineProperty: () => false }), frozen = Object.freeze({ a: 1 }), sealed = Object.seal({ a: 1 });
   ok([frozen, sealed, Object.preventExtensions({}), refusing].every(o => handed(o, "4") === o && !Object.hasOwn(o, "__stryker__")),
@@ -194,6 +195,10 @@ try {
   const inVm = "import vm from 'node:vm';\nconst read = 'typeof __stryker__ === \"object\" ? __stryker__.activeMutant : \"none\"';\nconsole.log([vm.runInContext(read, vm.createContext({})), vm.runInNewContext(read), new vm.Script(read).runInNewContext({})].join());\n";
   fs.writeFileSync(path.join(scratch, "in-vm.mjs"), inVm);
   const vmRun = active => spawnSync(process.execPath, argsOf([], path.join(scratch, "in-vm.mjs")), { encoding: "utf8", env: { ...process.env, __STRYKER_ACTIVE_MUTANT__: active } }).stdout.trim();
+  // (a test named as an option is told to node as a file, so that node, and vitest after it, read it as one: #2440)
+  fs.writeFileSync(path.join(scratch, "-dashed.mjs"), "console.log('ran');\n");
+  const dashedRun = spawnSync(process.execPath, argsOf([], "-dashed.mjs"), { cwd: scratch, encoding: "utf8" });
+  ok(dashedRun.status === 0 && dashedRun.stdout.trim() === "ran" && argsOf(["v.mjs", "run"], "--x.mjs").at(-1) === "./--x.mjs" && argsOf([], "/abs/t.mjs").at(-1) === "/abs/t.mjs", "a test whose name opens with the mark of an option is run by node as that file, an absolute path as it stands", dashedRun.stderr);
   ok(vmRun("12") === "12,12,12" && vmRun("") === "none,none,none", "with the preload, code a test runs in a vm context reads the fault switched on, by each way a context is made, and none where none is", `${vmRun("12")} / ${vmRun("")}`);
 
   // ---- a run with Stryker itself, in a scratch repository ----
@@ -244,6 +249,17 @@ try {
     const wrun = spawnSync(process.execPath, [SCRIPT, "--tool", TOOL, "--report", out, "src/v.js"], { cwd: w.dir, encoding: "utf8" });
     const inContext = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")).files["src/v.js"]?.mutants ?? [] : [];
     ok(wrun.status === 0 && inContext.some(m => m.status === "Killed"), "with Stryker: a fault in code a test runs in a vm context is caught by that test", `${wrun.stdout}${wrun.stderr}\n${inContext.map(m => m.status).join(", ")}`);
+    // (faults Stryker passes over on the lines told, whole file and next line: counted as surviving, by the run and the check)
+    const o = repoOf("over-repo", "test/a-test.mjs");
+    o.write("src/a.mjs", `// Stryker disable all\n${SOURCE}`);
+    o.write("src/b.mjs", `// Stryker disable next-line all\n${SOURCE}`);
+    o.git("add", "-A"); o.git("commit", "-q", "-m", "base");
+    fs.rmSync(out, { force: true });
+    const orun = spawnSync(process.execPath, [SCRIPT, "--tool", TOOL, "--report", out, "src/a.mjs,src/b.mjs:2-2"], { cwd: o.dir, encoding: "utf8" });
+    const overFaults = fs.existsSync(out) ? faultsOf(fs.readFileSync(out, "utf8"), null) : [], overCount = countedFaults(overFaults);
+    ok(orun.status === 0 && overFaults.length > 0 && overFaults.every(g => g.status === "Ignored") && overCount.survived === overFaults.length && overCount.caught === 0
+      && orun.stdout.includes(`0 caught, ${overFaults.length} survived (${overFaults.length} passed over by Stryker`),
+    "with Stryker: a fault it passes over on a line told is counted as surviving, by the run's own line and by the strength check, never as nothing", `${orun.stdout}${orun.stderr}\n${overFaults.map(g => `${g.file}:${g.line} ${g.status}`).join(", ")}`);
     // (files whose names hold a mark Stryker's own reader of what to fault takes as more than a letter, a line break,
     // or letters outside the alphabet Stryker is told, beside files such a name would lead that reader to, src/a.mjs and src/_a_.mjs: each is measured as
     // itself, on the lines told)
@@ -313,7 +329,7 @@ try {
     fs.rmSync(out, { force: true });
     const vran = vrun(), asked = fs.existsSync(log) ? [...new Set(fs.readFileSync(log, "utf8").trim().split("\n"))] : [];
     got = faults();
-    ok(vran.status === 0 && on(1, "Survived") && on(2, "Killed") && same(asked, ["run test/a.test.mjs"]),
+    ok(vran.status === 0 && on(1, "Survived") && on(2, "Killed") && same(asked, ["run ./test/a.test.mjs"]),
       "tests vitest runs are each run through the project's vitest and measured", `${vran.stdout}${vran.stderr}\nasked: ${asked}`);
   } else console.log("note the run with Stryker itself needs --tool <its folder>, which the tests workflow gives where it installs Stryker");
 } finally { fs.rmSync(scratch, { recursive: true, force: true }); }

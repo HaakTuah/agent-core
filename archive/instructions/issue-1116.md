@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      Antigravity's rules carrying only what is read at the start, on the stand-in's verdicts that a module offered twice
      costs every session and buys nothing. It stands behind "Each tool loads what a task needs" in `tasks/tools.md`,
      `scripts/kit-skills.mjs` and `scripts/own-skills.mjs`.
+     Changed by: #2370.

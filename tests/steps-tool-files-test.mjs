@@ -57,6 +57,7 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
     // (a tracked link to a file git does not track: what the step says follows that file, read through the link)
     fs.mkdirSync(path.join(d, "notes"), { recursive: true });
     fs.writeFileSync(path.join(d, "notes/g.md"), "# G\n\nAs `docs/nowhere-g.md` says.\n");
+    fs.mkdirSync(path.join(d, ".kiro/steering"), { recursive: true }); // (a folder of the project's own: the kit writes none where the project uses no Kiro, #2370)
     fs.symlinkSync("../../notes/g.md", path.join(d, ".kiro/steering/g.md"));
     execFileSync("git", ["add", ".kiro/steering/g.md"], { cwd: d });
     const before = step.check(project(d)) ?? "";
@@ -90,7 +91,7 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
     const staged = unread.map(f => { stage(f); return state() === base; });
     unread.forEach((f, i) => { put(f, copies[i]); stage(f); });
     ok(staged.every(Boolean) && state() === base && said() === words, "nor does the same change staged, and the checks run again say what they said", `${staged}`);
-    const reads = ["AGENTS.md", "core-manifest.md", "docs/PROGRESS.md", "core/scripts/guards.mjs", "checks/copies.json", "checks/copies-baseline.json", ".kiro/steering/core.md"];
+    const reads = ["AGENTS.md", "core-manifest.md", "docs/PROGRESS.md", "core/scripts/guards.mjs", "checks/copies.json", "checks/copies-baseline.json", ".agents/skills/core-tasks-reviews/SKILL.md"];
     const restaged = f => {
       const [mode, sha] = execFileSync("git", ["ls-files", "-s", "--", f], { cwd: d, encoding: "utf8" }).split(/\s/u), was = original(f);
       put(f, `${was}\n`); stage(f); const now = state(); put(f, was);
@@ -182,7 +183,10 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
   const changed = (script, read) => {
     const at = path.join(d, "core/scripts", script), was = fs.readFileSync(at);
     fs.writeFileSync(at, `(await import("node:fs")).writeFileSync(${JSON.stringify(mark)}, "ran");\n${was}`);
-    const out = said(read), ran = fs.existsSync(mark);
+    const core = process.cwd();
+    let out;
+    try { process.chdir(d); out = said(read); } finally { process.chdir(core); } // (the steps run from the project's root, where its mends name the copy's form)
+    const ran = fs.existsSync(mark);
     fs.writeFileSync(at, was); fs.rmSync(mark, { force: true });
     return { out, ran };
   };

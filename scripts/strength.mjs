@@ -1,12 +1,17 @@
-// How strong the tests are (tasks/code-shape.md, "How strong the tests are"; #253), for every project that takes the
+// How strong the tests are (tasks/test-strength.md, "How strong the tests are"; #253), for every project that takes the
 // core: whether the tests would fail if a fault were put into the code on purpose, measured on the lines a pull request
 // changes. The project's *mutation tool* (its manifest's row: a tool of the project's own or of the core's list; the
 // core's AGENTS.md names its own, Stryker run by stryker.mjs beside this file) puts the faults in and writes what it
 // found in the report strength-report.mjs sets out for any tool; this script runs it, with no shell, as the row says,
 // `{lines}` given the lines to fault (./<file>:<first>-<last>, joined by commas) and `{report}` the file to write, and
-// reads the report: a fault a test failed on (Killed, Timeout) was caught, one none did (Survived, NoCoverage)
-// survived, and one the tool did not run (Pending) is counted as not run. Where the row names no tool, or `none`, it
-// says that it reads no report and measures nothing (#2265, point 6).
+// reads the report: a fault a test failed on (Killed, Timeout) was caught, one none did (Survived, NoCoverage), or the
+// tool passed over (Ignored), survived, and one the tool did not run (Pending) is counted as not run. Where the row
+// names no tool, or `none`, it says that it reads no report and measures nothing (#2265, point 6).
+// Last line: yes; the code review reads the tests too, but no check behind this one counts what they catch.
+// Done: each fault the report holds on the lines measured, of a status the open schema names, is counted as caught,
+// surviving, not run or, where it left the code unable to compile or start, neither, as strength-report.mjs sets out;
+// once a baseline stands, a survivor on a changed line it does not list fails. A status outside that schema, which no
+// tool that writes it gives, is not its to stop.
 //
 // Reported first: the number is printed, and in the job's summary, and fails nothing while the project has no
 // baseline. Its baseline stands beside the shape check's (strength-baseline.json in the same folder), in its form:

@@ -139,7 +139,10 @@ try {
   fs.rmSync(path.join(dir, "checks"), { recursive: true, force: true });
   put("core-manifest.md", MANIFEST(lineOf(js)));
   const p = { root: dir, manifest: read("core-manifest.md") };
-  ok(/checks\/mutation\/package\.json, the package list it is installed from, is not there as a file of the project.s own\. Mend: run `node core\/scripts\/mutation-tools\.mjs --write`/.test(named(p) ?? ""), "the list's row with no package list is named, its mend the writer", named(p));
+  const here = process.cwd();
+  let said;
+  try { process.chdir(dir); said = named(p) ?? ""; } finally { process.chdir(here); } // (a project's folder, where its mend names the copy's form)
+  ok(/checks\/mutation\/package\.json, the package list it is installed from, is not there as a file of the project.s own\. Mend: run `node core\/scripts\/mutation-tools\.mjs --write`/.test(said), "the list's row with no package list is named, its mend the writer", said);
   r = run("--write");
   ok(r.status === 0 && same(JSON.parse(read("checks/mutation/package.json")), core) && named(p) === null, "--write writes the package list where the list's row already stands, and the check then passes", r.stdout + r.stderr);
   put("checks/mutation/package.json", "{}\n");
@@ -153,9 +156,11 @@ try {
   fs.rmSync(path.join(dir, "package.json"));
   // (vitest, as the test script names it, read as installed only where the root's npm lock file holds it there: #1274)
   put("package.json", '{"scripts":{"test":"vitest run"}}\n');
-  const lockOf = packages => put("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: { "": {}, ...packages } }));
+  const lockOf = (packages, lockfileVersion = 3) => put("package-lock.json", JSON.stringify({ lockfileVersion, packages: { "": {}, ...packages } }));
   lockOf({ "node_modules/vitest": { version: "3.2.4", dev: true } });
   const locked = readProject(dir, "");
+  // (a lock file of a version no reader here knows, npm-lock.mjs, is not read for it: a newer one, or what is no number)
+  const newer = [4, "3", 0].map(v => { lockOf({ "node_modules/vitest": { version: "3.2.4", dev: true } }, v); return readProject(dir, "")?.locked; });
   lockOf({ "node_modules/other/node_modules/vitest": { version: "3.2.4" } });
   const nested = readProject(dir, "");
   put("package-lock.json", "{ not json");
@@ -164,6 +169,7 @@ try {
   const unlockedProject = readProject(dir, "");
   ok(locked?.runner === "vitest" && locked.locked === true && nested?.locked === false && broken?.locked === false && unlockedProject?.locked === false,
     "vitest is read as installed where the root's npm lock file holds it at the root, and not where it holds it deeper, cannot be read or is not there", JSON.stringify({ locked, nested, broken, unlockedProject }));
+  ok(newer.every(l => l === false), "vitest is not read as installed from a lock file of version 4, or of a version that is no number npm writes", JSON.stringify(newer));
   const plainOf = script => { put("package.json", JSON.stringify({ scripts: { test: script } })); return readProject(dir, "")?.plain; };
   ok(plainOf("vitest run") === true && plainOf(" vitest ") === true && plainOf("vitest run --globals") === false && plainOf("vitest run && node x.mjs") === false && plainOf("node --test") === true,
     "a vitest test script is plain where it holds vitest, or vitest run, alone; another runner's is not read for it");

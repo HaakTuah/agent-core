@@ -179,7 +179,7 @@ try {
       fs.writeFileSync(path.join(away0, "out.md"), `${words}.\n${words}.\n`);
       put("src/a.js", Array.from({ length: 12 }, (_, i) => `export const value${i} = "${Array.from({ length: 24 }, (_, k) => `w${i}x${k}`).join(" ")}";`).join("\n"));
       put("notes/a.md", `# Notes\n\n${OTHER}.\n`);
-      for (const [to, f] of [["/dev/zero", "src/zero.js"], ["/proc/self/fd/1", "src/out.js"], ["../notes", "src/dir"], ["gone.js", "src/gone.js"], [path.join(away0, "out.md"), "notes/out.md"], ["a.md", "notes/link.md"], ["../src/a.js", "notes/code.md"]]) fs.symlinkSync(to, path.join(dir, f));
+      for (const [to, f] of [["/dev/null", "src/zero.js"], ["/proc/self/fd/1", "src/out.js"], ["../notes", "src/dir"], ["gone.js", "src/gone.js"], [path.join(away0, "out.md"), "notes/out.md"], ["a.md", "notes/link.md"], ["../src/a.js", "notes/code.md"]]) fs.symlinkSync(to, path.join(dir, f));
       fs.symlinkSync("a.js", path.join(dir, "src/b.js"));
       // (and one through a folder link, then back up from the folder it reached, is read where the system reads it)
       put("notes/sub/s.md", "# Sub\n"); put("notes/a3.md", "# Three\n"); fs.symlinkSync("notes/sub", path.join(dir, "xl")); fs.symlinkSync("../xl/../a3.md", path.join(dir, "notes/up.md"));

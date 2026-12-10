@@ -9,7 +9,7 @@ import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { main, platformsOf, read, runnersRow, workflowsIn } from "../scripts/runners.mjs";
-import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -78,12 +78,12 @@ try {
   fs.writeFileSync(path.join(files, "big.yml"), `${ci}#${"x".repeat(256 * 1024)}\n`);
   fs.symlinkSync(at("outside", "workflows", "ci.yml"), path.join(files, "ci.yml"));
   fs.mkdirSync(path.join(files, "dir.yml"));
-  if (fs.existsSync("/dev/zero")) fs.symlinkSync("/dev/zero", path.join(files, "zero.yml"));
+  if (fs.existsSync("/dev/null")) fs.symlinkSync("/dev/null", path.join(files, "zero.yml"));
   const w = workflowsIn(files);
   r = read({ repo: "o/n", dir: files, manifest: rel, gh: host(false) });
-  const notRead = ["big.yml", "ci.yml", "dir.yml", ...fs.existsSync("/dev/zero") ? ["zero.yml"] : []];
+  const notRead = ["big.yml", "ci.yml", "dir.yml", ...fs.existsSync("/dev/null") ? ["zero.yml"] : []];
   ok(notRead.every(f => w.unread.includes(f)) && !w.onHost && r.where === "self-hosted" && /workflows not read: .*ci\.yml/.test(r.said.join("\n")) && /a workflow named below could not be read, so taken as the owner's own; mend: /.test(r.said[0]) && /workflows named above could not be read/.test(r.advice ?? ""),
-    "a workflow that is a link out of the checkout, to a file or to a device that reads without end, a folder and a file past its size are not read, named, and never read as no jobs, and a public repository is advised", r.said.join(" | ") + (r.advice ?? ""));
+    "a workflow that is a link out of the checkout, to a file or to a device, a folder and a file past its size are not read, named, and never read as no jobs, and a public repository is advised", r.said.join(" | ") + (r.advice ?? ""));
   if (process.platform !== "win32" && process.getuid?.() !== 0) {
     const shut = at("shut", ".github", "workflows");
     fs.mkdirSync(shut, { recursive: true }); fs.chmodSync(shut, 0);
@@ -136,7 +136,7 @@ try {
   const err = console.error; console.error = l => { said += `${l}\n`; };
   const status = main(["--repo", "../.."], { gh: host(false), say: () => {} });
   console.error = err;
-  ok(status === 1 && mended(said, { from: projectOf() }), "a repository not named as <owner>/<name> is refused, saying its mend", said);
+  ok(status === 1 && mended(said), "a repository not named as <owner>/<name> is refused, saying its mend", said);
   // The platforms a job runs on, read only where its runner is named plainly (#2216).
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(same(platformsOf({ "runs-on": "ubuntu-latest" }), ["linux"]), "a job on the host's Ubuntu runner runs on Linux");

@@ -32,3 +32,14 @@ Empty: no block is a candidate, so nothing is asked of the owner.
 | `c81d29b89b` | 315 | - The one condition that changes it: an incident's story… | `holders.mjs`, in part: that the item a rule's entry names stands in the archive; whether it holds what was cut, whether a reason stays, and whether a reader acts by a number cut, none | no check can read | stays |
 | `5016bdd6a3` | 114 | - Whoever proposes a trim names that other statement and… | none | no check can read | stays |
 | `397c7f9d1d` | 146 | - trim: one cutting a rule's reason, or an issue its rea… | (an example: goes with the line it shows) | — | stays, with its line |
+
+## Measured again the same day, for #2527
+
+The guidelines' first blocking line (`f29e7a61f7` in the record of 30 November) changes only its pointer for the lines
+`weakened.mjs` lists, from `tasks/code-shape.md` to `tasks/test-strength.md`, where #2515 moved the rule (#1853); its
+words and what holds it are the same, so its row is the earlier one's under its new key. **Both counts:** the file
+holds 66 blocks; 65 are measured in the earlier records and the one below. The rows above stand as written.
+
+| Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `22e493a32b` | 361 | - read first, since the checks carry the rules (#692, po… | `weakened.mjs`, in part: it lists a test's lines taken out and asks a name on `Tests changed:`, never whether the reason holds; a check weakened, none | a check weakened | stays |

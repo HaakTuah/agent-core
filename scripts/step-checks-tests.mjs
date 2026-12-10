@@ -45,7 +45,7 @@ function strengthRuns(p) {
 }
 
 // Whether the project names its mutation tool, or none with its reason, and where it names one, a workflow runs the
-// strength check (core/tasks/code-shape.md, "How strong the tests are is measured on the lines a pull request
+// strength check (core/tasks/test-strength.md, "How strong the tests are is measured on the lines a pull request
 // changes").
 export function strengthNamed(p) {
   const tool = toolOf(p.manifest), copy = copyAt(p);

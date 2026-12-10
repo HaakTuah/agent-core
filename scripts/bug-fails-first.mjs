@@ -58,7 +58,7 @@ import { guardProcess } from "./revision.mjs";
 import { own } from "./own-mend.mjs";
 import { MANIFEST } from "./core-path.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
-import { NOT_RUN } from "./tests-run.mjs";
+import { NOT_RUN } from "./not-run.mjs";
 import { groupOf } from "./shape-baseline.mjs";
 import { isObject } from "./shape-config.mjs";
 guardProcess();

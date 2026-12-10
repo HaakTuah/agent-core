@@ -53,6 +53,7 @@ import { projectAt } from "./core-path.mjs";
 import { CORE_ROOT, ownText as ownFile, readOwn } from "./own-read.mjs";
 import { readWithHidden } from "./hidden.mjs";
 import { guard } from "./mend.mjs";
+import { lockVersionWrong } from "./npm-lock.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -551,7 +552,8 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
     const f = posix.join(base, p), t = text(f);
     try { return parseBounded(t); } catch (e) { throw new Error(ownMend`${f} cannot be read as JSON (${e.message}). Mend: ${posix.basename(p) === "package.json" ? "correct it to JSON, then write" : "write"} the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
   };
-  const lock = read(posix.basename(lockPath));
+  const lock = read(posix.basename(lockPath)), wrong = lockVersionWrong(lock, lockPath);
+  if (wrong) throw new Error(wrong);
   if (!lock.packages || typeof lock.packages !== "object" || Array.isArray(lock.packages)) throw new Error(ownMend`${lockPath} has no "packages" (npm's lockfile version 2 or 3). Mend: write it anew with npm, version 7 or later: its install, given --package-lock-only`);
   const odd = Object.entries(lock.packages).find(([path, entry]) => !lockPathOk(path) || !entry || typeof entry !== "object" || Array.isArray(entry));
   if (odd) throw new Error(ownMend`${lockPath} holds an entry at ${quotedAlone(odd[0]).slice(0, 200)} that is not written as npm writes one. Mend: write it anew with npm, never by hand: its install, given --package-lock-only`);

@@ -81,7 +81,7 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
   const state = { code_review: { commit_sha: reviewed, status: "completed" }, security_review: { commit_sha: reviewed, has_any_findings: false, has_unresolved_findings: false, status: "completed" } };
   const summary = { user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, author_association: "NONE", created_at: "2026-11-15T10:00:00Z", updated_at: "2026-11-15T10:00:00Z",
     body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify(state)} -->\n<details>the table</details>` };
-  fs.writeFileSync(ghData, JSON.stringify({ "pulls/7$": pull, "issues/7/comments": [summary, ...comments], "pulls/7/comments": [], "pulls/7/commits": commits, "pulls/7/files": files, ...data }));
+  fs.writeFileSync(ghData, JSON.stringify({ "pulls/7$": pull, "issues/7/comments": [summary, ...comments], "pulls/7/comments": [], "pulls/7/commits": commits, "pulls/7/files": files, "issues/7/events": [], ...data }));
   fs.writeFileSync(ghLog, "");
   // (a copy, its history with it, where a script is taken out of the working tree; otherwise the one repository, which
   // the shell writes nothing into, and to which a case adds at most a ref its fetch needs)
@@ -304,6 +304,15 @@ const unreviewed = run({ comments: [securityPosted] }), posted = run({ comments:
 ok(unreviewed.passed && unreviewed.code?.state === "pending" && unreviewed.security?.state === "pending" && unreviewed.security.description.startsWith("Waiting: code-review waits: no code review.")
   && posted.passed && posted.code?.state === "success" && posted.security?.state === "success",
   "while the code-review status waits for a code review the pull request needs, the security-review status, which a ruleset requires, waits too; once one is posted, both pass", show(unreviewed) + show(posted));
+// (#2497: the same two reviews, posted at 11:00, before the pull request was marked ready, stand in for no review of
+// Codex's, none of which has run)
+const both = [securityPosted, member("someone", `Code review: ${HEAD}\nNo blocking finding.\nNo other finding.`, "OWNER")];
+const drafted = run({ comments: both, data: { "issues/7/comments": both, "issues/7/events": [{ event: "ready_for_review", created_at: "2026-11-15T12:00:00Z" }] } });
+ok(drafted.passed && drafted.code?.state === "pending" && drafted.security?.state === "pending" && drafted.gets.some((get) => get.includes("issues/7/events")),
+  "  posted on the draft, before the ready mark its events give, both wait for Codex's", show(drafted));
+const noEvents = run({ comments: both, data: { "issues/7/comments": both, "issues/7/events": undefined } }), codexOwn = run({ reviewed: HEAD, data: { "issues/7/events": undefined } });
+ok(noEvents.passed && noEvents.security?.state === "pending" && noEvents.out.includes("The host gave no events") && codexOwn.passed && codexOwn.security?.state === "success",
+  "  where the host gives no events, the run warns and no posted review stands in for Codex's, whose own still passes", show(noEvents) + show(codexOwn));
 const advisedWait = run({ comments: [securityPosted], inputs: { root: "." } });
 ok(advisedWait.passed && advisedWait.security?.state === "success" && advisedWait.security.description.startsWith("Advisory: code-review waits"), "  advisory, it says so and passes", show(advisedWait));
 const brokenWait = run({ broken: ["scripts/code-review-wait.mjs"], reviewed: HEAD });

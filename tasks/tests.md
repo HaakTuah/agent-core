@@ -2,7 +2,7 @@
 
 Read when a test or a suite is added, changed or taken out, when the jobs that run them or a pull request's checks
 change, when a measurement may run an hour or more, and by the audit's reader (#275, #321): the kinds `test`,
-`workflow` and `audit`. How strong the tests are, and a test taken out: `tasks/code-shape.md`. What every check here
+`workflow` and `audit`. How strong the tests are, and a test taken out: `tasks/test-strength.md`. What every check here
 reads is the *shape check*'s config.
 - **Each test is measured.** By default every test file of a project has its numbers: how long it takes, when it last
   failed for a real reason, how often it failed for no reason (it failed, and passed, on the same commit in the same
@@ -62,7 +62,7 @@ reads is the *shape check*'s config.
   failed for a real reason; the project's proof keeps its place too. The record reads a test as guarding a rule where
   a rule file names its path, or its opening line names a rule file or an issue (`#n`). By default the audit's record proposes each
   other test for removal or for merging with its neighbour, and the audit's reader decides, never by coverage alone,
-  each in a small pull request that leaves the tests' strength (`tasks/code-shape.md`) no worse. The trigger is the
+  each in a small pull request that leaves the tests' strength no worse. The trigger is the
   record's table at an audit; a test whose faults no run has counted is never proposed. It does not mean that a test
   is taken out because a script proposed it, nor that a pull request's own work removes tests beyond what its task
   forces. Reason: a study of 5.5 million tests found every failure in about 63 thousand, and judging a test by
@@ -268,16 +268,16 @@ reads is the *shape check*'s config.
   thousands of runs came from a test that asserted a duration on a real clock. Held by the record's list of tests that
   failed for no reason, at the audit.
 - **A test that did not run is counted as not run** (#457, point 3). By default a test that cannot find what it needs
-  (a tool, a package, a host, a platform) fails, or says so in a line of its own that opens `not run:` with its reason;
+  (a tool, a package, a host, a platform, or the history of the clone it runs in) fails, or says so in a line of its own that opens `not run:` with its reason;
   it never passes. Nothing changes it. A suite's result gives three numbers, passed, failed and not run: the record
   gives them for each test file and in all, a case a JUnit report marks `<skipped>` counted as not run. The trigger is
   a test file, in a language the shape check reads as code (`tasks/code-shape.md`), that skips a case (the marks the
   check of a weakened test reads: `.skip`, `[Ignore]`, pytest's skip and their kin) or holds a string that opens
   `not run:`: the shape check lists each as an entry ("not run: <test> -> <what>", found by the reader "skips"). What
   stood is held as the screens' is, above, so the tests that may not run do not grow: a new one fails, and its builder
-  makes it run, or fail where it cannot, or, where it cannot run everywhere, gives what it needs (a platform, a tool, a
-  host) under "grown". It does not mean a test of one platform is forced onto another: it is listed, its platform its
-  reason. Reason: a test that finds nothing it needs and passes reads as a guard where none ran. Held, in part, by the
+  makes it run, or fail where it cannot, or, where it cannot run everywhere, gives what it needs, as the list of this
+  rule's opening names it, under "grown". It does not mean a test of one platform is forced onto another: it is listed,
+  its platform its reason. Reason: a test that finds nothing it needs and passes reads as a guard where none ran. Held, in part, by the
   shape check, which reads a string that opens `not run:` and the skip marks, not such a line built another way, and
   by the record.
 - **Tests are asked only where they can run** (#2265, point 5). By default what a rule

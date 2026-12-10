@@ -90,6 +90,17 @@ const segmented = text => {
 // script written without blanks a clause has a letter next to it, so a boundary, not the want of a letter beside it, is
 // what makes it whole.
 const bound = (text, at) => at === text.length || segmented(text).containing(at)?.index === at;
+// Where the segmenter joins a word to a "_" (emphasis: _a quote_), or to a "." or ":" with no blank after it (said:a
+// quote), a boundary all the same: an "_" with no letter, digit, mark or "_" on its far side, or, at the piece's start
+// only, a "." or ":" after a word (at its end one would cut a token: release.example), never between two digits (1.5).
+// x86_64 stays joined. Read by code points.
+const WORD_END = /[\p{L}\p{N}\p{M}]$/u, WORDISH_END = /[\p{L}\p{N}\p{M}_]$/u, DIGIT_END = /\p{N}$/u, DIGIT_START = /^\p{N}/u;
+const markStart = (text, at) => {
+  const m = text[at - 1], far = text.slice(0, at - 1);
+  if (m === "_") return !WORDISH_END.test(far);
+  return (m === "." || m === ":") && WORD_END.test(far) && !(DIGIT_END.test(far) && DIGIT_START.test(text.slice(at)));
+};
+const markEnd = (text, at) => text[at] === "_" && !/^[\p{L}\p{N}\p{M}_]/u.test(text.slice(at + 1));
 // Whether a word runs on across an edge through an apostrophe or hyphen that joins it (owner's, well-known), where the
 // segmenter may set a boundary: a joiner just outside the piece with a letter, digit or mark past it, or a joiner at the
 // piece's edge with one just outside. Read by code points.
@@ -105,7 +116,7 @@ const runsOn = (text, piece, at, end) => {
 const wholeAt = (text, piece, from) => {
   for (let at = text.indexOf(piece, from); at !== -1; at = text.indexOf(piece, at + 1)) {
     const end = at + piece.length;
-    if (!runsOn(text, piece, at, end) && bound(text, at) && bound(text, end)) return end;
+    if (!runsOn(text, piece, at, end) && (bound(text, at) || markStart(text, at)) && (bound(text, end) || markEnd(text, end))) return end;
   }
   return -1;
 };

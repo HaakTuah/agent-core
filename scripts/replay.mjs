@@ -78,7 +78,7 @@ guardProcess();
 
 export const KINDS = ["bug fix", "tests", "rule", "script"];
 /** The rule files of the core, whose change makes a line a rule's. */
-export const RULE_PATHS = /^(?:floor|roles|tasks|tools|core-changes)\/|^AGENTS\.md$/u;
+export const RULE_PATHS = /^(?:floor|roles|tasks|tools|core-changes|setup\/rules)\/|^AGENTS\.md$/u;
 
 /** The issue a pull request rebuilds: the first "(#n)" or "(#n, point p)" of its title, the core's way of naming a
  *  line's issue, else the first "Fixes/Closes/Resolves #n" that leads a line of its description (alone or after a

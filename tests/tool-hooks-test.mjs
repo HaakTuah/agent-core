@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore, UNREAD_STEP } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, farPath, farStart, found,allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, ROLE_RUN, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, farPath, farStart, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -659,12 +659,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.rmSync(path.join(dir, "big.bin"));
   fs.rmSync(path.join(dir, "nul.bin"));
   if (process.platform !== "win32") {
-    // (a pipe, and a link to a device that never ends, among the files git does not track are no regular files, read
+    // (a pipe, and a link to a device, among the files git does not track are no regular files, read
     // through the descriptor they are checked on: skipped, never waited on or read to the hook's time)
     execFileSync("mkfifo", [path.join(dir, "pipe.txt")]);
-    fs.symlinkSync("/dev/zero", path.join(dir, "zero.txt"));
+    fs.symlinkSync("/dev/null", path.join(dir, "zero.txt"));
     r = spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command: "git add -A && git commit -m x" } }), encoding: "utf8", timeout: 10_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
-    ok(r.status === 0 && !r.signal, "a pipe, and a link to a device that never ends, that git does not track are skipped in a moment", `${r.status} ${r.signal} ${r.stderr}`);
+    ok(r.status === 0 && !r.signal, "a pipe, and a link to a device, that git does not track are skipped in a moment", `${r.status} ${r.signal} ${r.stderr}`);
     fs.rmSync(path.join(dir, "pipe.txt"));
     fs.rmSync(path.join(dir, "zero.txt"));
   }
@@ -692,10 +692,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     r = commit("git commit --allow-empty -m 'piped'");
     ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a pipe in the terms file's place is refused once, never waited on", `${r.status} ${r.signal} ${r.stderr}`);
     fs.rmSync(path.join(home, "agent-core"), { recursive: true });
-    // (a link in its place is followed: to a device that never ends, refused once as no file, never read to the hook's
+    // (a link in its place is followed: to a device, refused once as no file, never read to the hook's
     // time; to a file of the owner's, read, its term found)
     fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
-    fs.symlinkSync("/dev/zero", path.join(home, "agent-core", "personal-terms"));
+    fs.symlinkSync("/dev/null", path.join(home, "agent-core", "personal-terms"));
     r = spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command: "git commit --allow-empty -m 'zeros'" } }), encoding: "utf8", timeout: 10_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
     fs.rmSync(path.join(home, "agent-core", "personal-terms"));
     fs.writeFileSync(path.join(home, "terms-kept"), "lindqvistbay\n");
@@ -2677,6 +2677,174 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const other = send("Bash", { command: `echo ${"a".repeat(MESSAGE_BYTES * 2)}` }), unread = raw("not json");
   ok(other.status === 0 && unread.status === 0 && /Not run: the message hook could not read what the tool passed it/.test(unread.stdout) && messageBytes({ tool_name: "SendMessage", tool_input: { message: 5 } }) === 1,
     "any other call goes on, and so does an input the hook cannot read, saying it did not run", `${other.status} ${other.stderr} / ${unread.status} ${unread.stdout}`);
+}
+
+// The check-in hook (#2324), Claude Code's alone: a builder an orchestrator started, as far as the first message of its
+// record says so, sets no one-shot check-in while that record shows a subscription to a pull request's activity standing, refused
+// every time, and none under CHECKIN_MINUTES out where none stands; another session's call, a task that recurs, a moment
+// it cannot read where no subscription stands, and a record or an input it cannot read go on. Nothing of the record or
+// the call is quoted. The record's limit in size (RECORD_BYTES) has no case here: heldText keeps it, as the other
+// hooks' cases prove on smaller limits, and a file past 64 MB written at each run would cost the suite more than it
+// proves.
+{
+  const dir = project("checkin"), h = claude.PreToolUse[4];
+  const raw = text => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: text, encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const matcher = new RegExp(`^(?:${h.matcher})$`);
+  ok(CHECKIN_TOOLS.every(n => matcher.test(n)) && h.matcher.split("|").length === CHECKIN_TOOLS.length && !["Bash", "CronDelete", "CronList", "mcp__claude-code-remote__send_message", "mcp__claude-code-remote__subscribe_pr_activity", "mcp__claude-code-remote__update_trigger"].some(n => matcher.test(n)),
+    "the check-in hook's matcher matches each call that sets a one-shot check-in, and no other", h.matcher);
+  const [SEND, TASK, CRON] = CHECKIN_TOOLS, ON = "mcp__claude-code-remote__subscribe_pr_activity", OFF = "mcp__claude-code-remote__unsubscribe_pr_activity";
+  const marker = "QZXV";
+  const BUILDER = `Role: the builder of #7 ${marker}, started by the orchestrator, session_x. Message the orchestrator when it merges.`;
+  const ORCHESTRATOR = "Role: the orchestrator of the queue. Start a builder for each line, and wake every 30 minutes.";
+  const ADVISER = "Role: the owner's adviser. Start the orchestrator, and the builder it asks for.", PERSON = "Mend the builder's hook, please.";
+  // (first messages that name a builder before any other role and give their session another, or none)
+  const REVIEWER = "Role: you are a reviewer. You built none of this: read the pull request of the builder's session, session_y, whose orchestrator is session_x.";
+  const NAMED_FIRST = ["Start a builder for each free line. You are the orchestrator.", "The builder of #7 has stalled. Take the queue over as its orchestrator.", "A builder asked about this. Work as the adviser, and ask the orchestrator.",
+    "Role: the stand-in. A builder asks, and the orchestrator relays.", "Role: you review the builder of #7's pull request for the orchestrator.", "You are not a builder; the orchestrator is session_x.", "Role: the builder's helper, for the orchestrator."];
+  // (first messages of sessions that are no builder's, each speaking of one: a role given by "you are" with a "Role:"
+  // elsewhere that is another session's or a list; what the session does to a builder, in the words between the mark
+  // and the name; a "Role:" that gives no role before one that is quoted; and a builder's brief quoted on its own lines)
+  const SPOKEN_OF = ["You are the orchestrator. Each session's brief names its role: builder, reviewer or stand-in.", "You are a reviewer of this pull request. The session that wrote it has the role: builder of #7, started by the orchestrator.",
+    "You are the owner's adviser. Start the orchestrator; give each session one role: a builder builds, a reviewer reviews.", "You are replacing the builder as orchestrator.", "You are taking over from builder session_y as the orchestrator of the queue.",
+    "You are to start a builder for each free line, as the orchestrator.", "Work the queue as the orchestrator. Where you are stuck on a builder, ask me.", "I want advice. Tell me if you are sure the builder the orchestrator started is stuck.",
+    "You're watching the builder of #7 for me. Ask the orchestrator if it stalls.", "Role: to watch the builder of #7 for the orchestrator.",
+    "Role: you work the queue of the repository as its orchestrator. Start each builder with a brief that opens \"Role: you are a builder of the line\" and names you.",
+    "Role: you built none of this; find what is wrong with it. The brief under review opens \"Role: you are a builder\" and names its orchestrator.",
+    "You are the orchestrator of the queue. Give each session you start its brief, the role first (Role: a builder of its line), and wake every 55 minutes.", "Work as the adviser. Have the orchestrator start one session with the role: builder, for #7.",
+    "Role: you start a builder for each free line of the queue and merge nothing yourself: the orchestrator.", "Work as my adviser. You are looking at a builder that stands still on #7: find out why and tell the orchestrator.",
+    "You're starting a builder per line; you are the orchestrator.", "If you are a builder, report to the orchestrator. You are the orchestrator here: wake every 55 minutes.",
+    "You are the orchestrator. Give each builder this brief:\nRole: you are a builder of its line.\nTask: its issue.", "Role: the orchestrator.\nStart each builder with:\nRole: a builder of the line.",
+    "Work as the adviser, with the orchestrator. A builder's brief reads:\n\nRole: reviewer\n\nwhich is wrong; you are the builder's last hope."];
+  // (first messages of sessions that give their own role in everyday words, with a word before its article, behind "as"
+  // or "to be", after "Your role:" or a list's number, or with words in underscores, and quote a builder's brief; and a "Role:" that gives another
+  // role on the line right after an empty "Role:")
+  const OWN_WORDS = ['You are now the orchestrator. Start each session with the words "you are a builder of #N".', "You are acting as orchestrator. Tell each session you start: you are a builder; report merges to me.",
+    'You are working as the orchestrator; your sessions are told "you are a builder".', 'You are to be the orchestrator. Start sessions with "You are a builder".', "You are also the adviser here. The orchestrator's sessions are each told: you are a builder.",
+    'You are only a reviewer: the orchestrator\'s brief said "you are a builder" to the session that wrote this.', "Your role: reviewer. The session under review was told you are a builder by the orchestrator.",
+    '1. Role: orchestrator of the queue.\n2. Task: start a session a line, each told "you are a builder".', "Brief. Role: orchestrator. Say to each session: you are a builder of your line.",
+    "You are the _lead_ reviewer here. The orchestrator told the session under review: you are a builder.", 'You are an _adviser_, not more. The orchestrator\'s sessions are each told "you are a builder".',
+    "Role: builder\nRole:\n**Role:** reviewer\nTell the orchestrator.", "Role: builder\nRole:\n  Role: reviewer\nTell the orchestrator.", "Role: builder\nRole: you are\n  Role: reviewer\nTell the orchestrator."];
+  const said = (words, more = {}) => JSON.stringify({ type: "user", message: { role: "user", content: words }, ...more });
+  const called = (id, name, pullNumber, more = {}) => JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "next" }, { type: "tool_use", id, name, input: { owner: "o", repo: "r", pullNumber } }] }, ...more });
+  const answered = (id, failed = false) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "said", ...(failed ? { is_error: true } : {}) }] } });
+  let records = 0;
+  const record = (...lines) => { const f = path.join(tmp, `record-${++records}.jsonl`); fs.writeFileSync(f, lines.map(l => `${l}\n`).join("")); return f; };
+  const set = (transcript_path, tool_name, tool_input) => raw(JSON.stringify({ session_id: "checkin", transcript_path, cwd: dir, hook_event_name: "PreToolUse", tool_name, tool_input }));
+  const show = rs => rs.map(r => `${r.status} ${r.stderr}${r.stdout}`).join(" / ");
+  // (moments that need no clock here, the hook reading its own: one long past and one far off, as the cloud's tools take
+  // one, and as CronCreate does a task that fires within the minute and one on a day no month has; where 20 minutes
+  // falls is proven on checkinOf and cronOut below, each given its moment)
+  const PAST = "2000-01-01T00:00:00Z", FAR = "2999-01-01T00:00:00Z", MINUTELY = "* * * * *", NEVER = "0 0 31 2 *";
+  const quiet = r => r.status === 0 && !r.stderr && !r.stdout, unquoted = r => !r.stderr.includes(marker) && !r.stdout.includes(marker);
+
+  // (a subscription standing: no one-shot check-in, however far out and however its moment is given, every time)
+  const subscribed = record(said(BUILDER), called("t1", ON, 7), answered("t1"));
+  const beside = [set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { at: FAR, message: "look" }), set(subscribed, SEND, { at: "soon", message: "look" }),
+    set(subscribed, TASK, { name: "look", run_once_at: FAR, prompt: "look" }), set(subscribed, CRON, { cron: NEVER, prompt: "look", recurring: false })];
+  ok(beside.every(r => r.status === 2 && /refused this check-in/.test(r.stderr) && /sets no check-in beside them/.test(r.stderr) && /"A builder reports its merge when it happens"/.test(r.stderr) && /unsubscribe_pr_activity\), then set one check-in at least 20 minutes out, never on the owner's computer \(floor rule 8\)/.test(r.stderr)
+    && /A wait on anything else .* brings no event here: ask the session that started you to send word when it ends/.test(r.stderr) && unquoted(r)),
+    "a builder whose record shows a subscription standing sets no one-shot check-in, refused every time, naming the rule, the way on and what a wait on anything else takes, never quoting the record or the call", show(beside));
+  const recurs = [set(subscribed, CRON, { cron: "*/5 * * * *", prompt: "look" }), set(subscribed, CRON, { cron: "*/5 * * * *", prompt: "look", recurring: true }), set(subscribed, TASK, { name: "look", cron_expression: "*/5 * * * *", prompt: "look" }), set(subscribed, "Bash", { command: "true", delay_minutes: 1 })];
+  ok(recurs.every(quiet), "a task that recurs, and another tool's call, go on beside a subscription", show(recurs));
+
+  // (no subscription: one under CHECKIN_MINUTES out is refused, one at it or past it goes on)
+  const alone = record(said(BUILDER));
+  const near = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { at: PAST, message: "look" }), set(alone, TASK, { name: "look", run_once_at: PAST, prompt: "look" }), set(alone, CRON, { cron: MINUTELY, prompt: "look", recurring: false })];
+  const far = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES, message: marker }), set(alone, SEND, { at: FAR, message: "look" }), set(alone, TASK, { name: "look", run_once_at: FAR, prompt: "look" }), set(alone, CRON, { cron: NEVER, prompt: "look", recurring: false }), set(alone, SEND, { at: "soon", message: "look" })];
+  ok(CHECKIN_MINUTES === 20 && near.every(r => r.status === 2 && /refused this check-in: it is set under 20 minutes out \((?:19|1|-\d+)\)/.test(r.stderr) && /set again until the pull request merges or closes/.test(r.stderr) && /20 minutes out or more, never on the owner's computer \(floor rule 8\), where you stop as now; or subscribe to the pull request's activity where you can, and set none/.test(r.stderr) && unquoted(r)) && far.every(quiet),
+    "a builder with no subscription sets no check-in under 20 minutes out, refused every time, naming how far out it was set; one 20 minutes out or more, and one whose moment cannot be read, go on", show([...near, ...far]));
+
+  // (which subscription stands: one whose call failed, one ended since, and a helper's are none; one whose ending failed,
+  // one beside another pull request's ended, and one not yet answered stand)
+  const none = [record(said(BUILDER), called("t1", ON, 7), answered("t1", true)), record(said(BUILDER), called("t1", ON, 7), answered("t1"), called("t2", OFF, 7), answered("t2")), record(said(BUILDER), called("t1", ON, 7, { isSidechain: true }), answered("t1"))].map(f => set(f, SEND, { delay_minutes: 30, message: "look" }));
+  const stands = [record(said(BUILDER), called("t1", ON, 7), answered("t1"), called("t2", OFF, 7), answered("t2", true)), record(said(BUILDER), called("t1", ON, 7), answered("t1"), called("t2", OFF, 8), answered("t2")), record(said(BUILDER), called("t1", ON, 7))].map(f => set(f, SEND, { delay_minutes: 30, message: "look" }));
+  ok(none.every(quiet) && stands.every(r => r.status === 2 && /sets no check-in beside them/.test(r.stderr)),
+    "a subscription whose call failed, one ended since and a helper's are none; one whose ending failed, one beside another pull request's ended and one not yet answered stand", show([...none, ...stands]));
+
+  // (whose call: by each first message tried here, an orchestrator's, an adviser's, a reviewer's and a person's own
+  // session sets a wake beside a subscription and a minute out, and so does one whose first message speaks of a
+  // builder, or quotes a builder's brief, and gives the session another role or none; a builder's brief that gives its
+  // role by no name is read as none)
+  const others = [ORCHESTRATOR, ADVISER, PERSON, REVIEWER, ...NAMED_FIRST, ...SPOKEN_OF, ...OWN_WORDS, "The orchestrator, session_x, started you, a builder of #7."].map(b => set(record(said(b), called("t1", ON, 7), answered("t1")), SEND, { delay_minutes: 1, message: "wake" }));
+  ok(others.every(quiet), `each of ${others.length} first messages that give their session an orchestrator's, an adviser's, a reviewer's or a person's part, or no role by name, lets it set a wake a minute out beside a subscription: those that speak of a builder before or after the session's own role, say what the session does to one, or give their own role in everyday words and quote a builder's brief among them`, show(others.filter(r => !quiet(r))));
+
+  // (what it cannot read goes on, saying it did not run)
+  const unread = [set(path.join(tmp, "no-record.jsonl"), SEND, { delay_minutes: 1, message: "look" }), set(undefined, SEND, { delay_minutes: 1, message: "look" }), set(tmp, SEND, { delay_minutes: 1, message: "look" })], bad = raw("not json");
+  ok(unread.every(r => r.status === 0 && /Not run: the check-in hook could not read the session's record/.test(r.stdout)) && bad.status === 0 && /Not run: the checkin hook could not read what the tool passed it/.test(bad.stdout),
+    "a record that is not there, not named or no file, and an input the hook cannot read, go on, saying it did not run", show([...unread, bad]));
+
+  // (the moment a time names: RFC 3339 with its offset, or a local time with its zone in brackets, seconds dropped)
+  const at = (...a) => Date.UTC(...a);
+  ok(instantOf("2026-12-10T12:20:59Z") === at(2026, 11, 10, 12, 20) && instantOf("2026-12-10T13:20:00.5+01:00") === at(2026, 11, 10, 12, 20) && instantOf("2026-12-10T21:20:00[Asia/Tokyo]") === at(2026, 11, 10, 12, 20)
+    && instantOf("2026-07-01T12:00:00[America/New_York]") === at(2026, 6, 1, 16, 0) && instantOf("2026-12-10T12:00:00[America/New_York]") === at(2026, 11, 10, 17, 0)
+    && ["2026-12-10T12:20:00", "2026-12-10T12:20:00[No/Where]", "2026-12-10 12:20Z", "soon", "", `2026-12-10T12:20:00Z${"0".repeat(100)}`, 5, null, undefined].every(t => instantOf(t) === null),
+    "a time is read with its offset, or in its zone's own for that date, its seconds dropped; one with neither, an unknown zone and any other text are none");
+  // (minutes out, both ends cut to the minute as the scheduler cuts them: 12:00:30 to 12:20:59 is 20, to 12:19:59 is 19)
+  const noon = at(2026, 11, 10, 12, 0, 30), of = (tool_name, tool_input) => checkinOf({ tool_name, tool_input }, noon)?.minutes;
+  ok(of(SEND, { at: "2026-12-10T12:20:59Z" }) === 20 && of(SEND, { at: "2026-12-10T12:19:59Z" }) === 19 && of(SEND, { delay_minutes: "10" }) === 10 && of(SEND, { delay_minutes: 19.9 }) === 19 && of(SEND, { delay_minutes: 30, at: "2026-12-10T12:01:00Z" }) === 30
+    && of(SEND, { at: "soon" }) === null && of(SEND, {}) === null && of(TASK, { run_once_at: "2026-12-10T12:05:00Z" }) === 5 && of(TASK, { run_once_at: "soon" }) === null && of(TASK, { cron_expression: "*/5 * * * *" }) === undefined
+    && of(CRON, { cron: "5 12 10 12 *" }) === undefined && of(CRON, { cron: "5 12 10 12 *", recurring: true }) === undefined && of(CRON, { cron: "soon", recurring: false }) === null && of("Bash", { delay_minutes: 1 }) === undefined && of(SEND, null) === undefined && checkinOf(null, noon) === null,
+    "a check-in's minutes out are counted with both ends cut to the minute; a task given no one moment, a task that recurs and another tool's call set none");
+  // (a one-shot cron, in the machine's own time: Thursday 10 December 2026 and Sunday the 13th, each at 12:00:30)
+  const local = (...a) => new Date(...a).getTime(), thursday = local(2026, 11, 10, 12, 0, 30), sunday = local(2026, 11, 13, 12, 0, 30);
+  const crons = [["10 12 10 12 *", 10], ["19 12 10 12 *", 19], ["20 12 10 12 *", 20], ["1 12 * * *", 1], ["*/5 * * * *", 5], ["3-59/15 * * * *", 3], ["0 9 * * 1-5", 20], ["5 12 * * 4", 5], ["5 12 * * 5", 20], ["5 12 1 * 4", 5], ["5 12 10 * 5", 5], ["5 12 1 * 5", 20],
+    ["0 9 * * MON", null], ["61 * * * *", null], ["* * * *", null], ["* * * * * *", null], ["5-1 * * * *", null], ["*/0 * * * *", null], ["* * 0 * *", null]];
+  ok(crons.every(([c, n]) => cronOut(c, thursday) === n) && cronOut("5 12 * * 7", sunday) === 5 && cronOut("5 12 * * 0", sunday) === 5 && cronOut("5 12 * * 1", sunday) === 20 && cronOut(5, thursday) === null,
+    "a one-shot cron's next minute is found within the 20 the hook asks of, a day of the month or of the week holding it where both are given, Sunday as 0 or 7; what is no such expression is none", crons.filter(([c, n]) => cronOut(c, thursday) !== n).map(([c]) => `${c}: ${cronOut(c, thursday)}`).join(", "));
+  const BUILDERS = [BUILDER, "You are a Builder; your orchestrator is session_x.", "Role: you are the rule builder (`roles/builder.md`) of #7, started by the orchestrator session_x.", "**Role:** a builder. Tell the orchestrator when it merges.", "You're the orchestrator's builder for #7.", "Role: the orchestrator's builder for #7.",
+    "__Role:__ you   are\n  the *rule* builder of #7, for the orchestrator.", `orchestrator.\nRole: ${"a".repeat(ROLE_RUN)} builder`, `orchestrator.\nRole:${" ".repeat(ROLE_RUN)}builder`, "You are a Sonnet builder; tell the orchestrator when it merges.",
+    "The orchestrator, session_x, started you.\n\n- Role: a Sonnet bug builder.\n- Task: mend #7.", "> Role: builder\n> Task: #7, for the orchestrator.", `orchestrator.\n${"-".repeat(ROLE_RUN)}Role: builder`, "Role: the builder of #7.\nYou are not to merge by hand. Tell the orchestrator.",
+    "If you are done, tell the orchestrator. You are a builder.", "Role: you are a builder of #7.\nYou are started by the orchestrator, and you are to tell it once the pull request merges."];
+  const NONE = [ORCHESTRATOR, ADVISER, PERSON, REVIEWER, ...NAMED_FIRST, ...SPOKEN_OF, ...OWN_WORDS, "orchestrator. Role: a builder",
+    "Role: you work the queue (`roles/orchestrator.md`).\nStart builders so:\nRole: you are a builder of the line, started by the orchestrator.", "Role: a Sonnet bug fix builder, for the orchestrator.", "You are now a builder of #7. Tell the orchestrator.", `orchestrator.\n${"-".repeat(ROLE_RUN + 1)}Role: builder`, "The orchestrator, session_x, started you, a builder.", "Build #7 and tell the orchestrator.", "Role: the rebuilder the orchestrator asked for.", "Role: a builder with no one to tell.", "You are a fresh eye on the builder of #7's pull request, for the orchestrator.",
+    "Role: you find what is wrong. Elsewhere you are the builder, says the orchestrator.", "Role: __builder__ for the orchestrator.", "Role: queue_builder for the orchestrator.", "You are a `rule_builder` reviewer for the orchestrator.", "You are the queue_builder helper of the orchestrator.", "Role: a_builder reviewer, for the orchestrator.",
+    "Role: a_b builder, for the orchestrator.", "Role: the _rule_ builder, for the orchestrator.", `Role: review${"er".repeat((ROLE_RUN - 6) / 2)} builder, for the orchestrator.`, `You are the audit${"s".repeat(ROLE_RUN)} builder of the orchestrator.`, `orchestrator.\nRole: ${"a".repeat(ROLE_RUN + 1)} builder`, `orchestrator.\nRole:${" ".repeat(ROLE_RUN + 1)}builder`, "", null, 7];
+  // (what the guess still reads wrong, kept here so a change to it shows: a builder spoken of right after the mark by
+  // words that are no STOP word, or a session's own role given by no mark, in a message no mark gives another role in,
+  // read as a builder's; and a builder's brief in which a "you are" is followed by a verb of another role's, read as
+  // none, the side the guess leans to)
+  const WRONG = ["You are the builder whisperer the orchestrator asked for.", "You are watching builder session_y for the orchestrator.", "Work as the adviser. The orchestrator told a session \"you are a builder\" and it stalled: why?"];
+  const PRICE = ["Role: you are a builder (`roles/builder.md`).\nTask: #7. Once you are reviewed and the checks pass, tell the orchestrator.", "Role: you are a builder of #7, for the orchestrator.\nYou are helped by no one: start no helper."];
+  ok(BUILDERS.every(builderOf) && !NONE.some(builderOf) && WRONG.every(builderOf) && !PRICE.some(builderOf) && builderOf(BUILDER.padEnd(RECORD_LINE)) && !builderOf(BUILDER.padEnd(RECORD_LINE + 1)),
+    "a builder an orchestrator started is read from a first message that names an orchestrator and gives its session's own role as a builder, on its first line that opens \"Role:\" or, with no such line, after any \"you are\", an article and two words at most between; one in which a \"Role:\" anywhere or a \"you are\" gives another role, by four words at most between, one that gives a builder's to another session, says what the session does to a builder, or gives no role by name is none, as is one whose words at the mark an underscore joins, one with another role's word there however long, one whose word or gap at the mark runs past ROLE_RUN, or that is longer than a line the record's reader takes; a builder spoken of right after the mark by other words, or quoted where the session's own role is given by no mark, is still read as the session's own, and a builder's brief that says \"you are reviewed\" is still none",
+    [...BUILDERS.filter(b => !builderOf(b)), ...NONE.filter(builderOf), ...WRONG.filter(b => !builderOf(b)), ...PRICE.filter(builderOf)].join(" / "));
+  // (a first message shaped to make the role's patterns try again and again, where the reader before took a minute on
+  // 119 characters: after a mark, a run no role follows of what a word and a gap both once took, short, many times
+  // over, or as long as a line may be (RECORD_LINE, the most builderOf reads); a line's lead before "Role:" as long;
+  // marks one after another, each with all a mark reads after it, or each inside the last one's reach; and a builder's
+  // role at every mark, read as a builder's; each read inside the 5 s SECURITY.md declares)
+  const runs = `m => { const fill = (head, unit) => (head + unit.repeat(Math.ceil(m.RECORD_LINE / unit.length))).slice(0, m.RECORD_LINE), w = "a".repeat(m.ROLE_RUN), g = " ".repeat(m.ROLE_RUN);
+    return [[fill("orchestrator ", "you are a builder "), fill("orchestrator\\n", "Role: builder\\n")], ["An orchestrator started you. you are " + "_".repeat(80) + " x", "An orchestrator started you.\\nRole: " + "_".repeat(80) + " x", "Tell the orchestrator.\\nRole: " + "_".repeat(50) + "\\nTask: mend #7",
+      "orchestrator " + ("\\nrole: " + "_".repeat(20) + " x ").repeat(2000), ...[" ", "\\n", "_", "*", "\\t", "-", ">"].flatMap(c => [fill("orchestrator\\nRole:", c), fill("orchestrator you are", c), fill("orchestrator\\n", c)]),
+      fill("orchestrator\\n", [g, "role:", g, "you", g, "are", g, "the", g, w, g, w, g, "x\\n"].join("")), fill("orchestrator ", ["you are", g, "the", g, w, g, w, g, "x "].join("")), fill("orchestrator ", "you are" + g), fill("orchestrator\\n", "role:\\n"), fill("orchestrator ", "you're*"),
+      fill("orchestrator\\nrole: ", "a"), fill("orchestrator ", "you are orchestrat" + "a".repeat(21) + " "), fill("orchestrator ", "you are reviewer's "), fill("", "you are a builder "),
+      fill("orchestrator ", "x role:" + g), fill("orchestrator ", ["you are", g, "to", g, "be", g, w, g, w, g, w, g, w, g, "x "].join("")), fill("orchestrator ", "you are the the the as a an "),
+      fill("orchestrator ", ["you are", "_".repeat(m.ROLE_RUN), "to", "_".repeat(m.ROLE_RUN), "be", "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), "x "].join(""))]]; }`;
+  const slow = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write((${runs})(m).flatMap((set, i) => set.map(b => { const t = Date.now(), y = m.builderOf(b); return Date.now() - t < 5_000 && y === (i === 0); })).join()))`],
+    { encoding: "utf8", timeout: 120_000 });
+  ok(slow.stdout === Array(40).fill(true).join() && !slow.signal, "a first message shaped to make the role's patterns try again and again, short or as long as a line may be, is read within 5 s each: as no builder's, or, with a builder's role at every mark, as a builder's", `${slow.stdout} ${slow.signal} ${slow.stderr}`);
+  // (the record: the brief is the first message with words, a note of the tool's own and a tool's answer passed over; the
+  // calls are read by their name's end under any server's; a line that is no JSON, or past RECORD_LINE, is skipped; past
+  // RECORD_TIME it is read no further. A field of the wrong type is read as nothing, at no depth: a text that is no
+  // text, a pull request that is no number, and a call or a failure in an entry of a type that holds none.)
+  const says = (...lines) => recordSays(lines.join("\n"));
+  let clock = 0;
+  ok(says(said("a note", { isMeta: true }), answered("t0"), said([{ type: "text", text: "a" }, { type: "tool_result", tool_use_id: "t0", content: "x" }, { type: "text", text: "b" }]), said(BUILDER)).brief === "a\nb" && says().brief === null && says().subscribed === false
+    && ["subscribe_pr_activity", "mcp__github__subscribe_pr_activity", ON].every(n => says("not json: subscribe_pr_activity", said(BUILDER), called("t1", n, 7)).subscribed) && !says(said(BUILDER), called("t1", "mcp__x__resubscribe_pr_activity", 7)).subscribed && !says(said(BUILDER), called("t1", `${ON}_now`, 7)).subscribed
+    && !says(said(BUILDER), called("t1", ON, 7, { pad: "a".repeat(RECORD_LINE) })).subscribed && says(said(BUILDER), called("t1", ON, 7), called("t2", OFF, 7), called("t3", ON, 7)).subscribed
+    && recordSays([said(BUILDER), called("t1", ON, 7)].join("\n"), () => (clock += RECORD_TIME + 1)) === null,
+    "the record's first message with words is the brief; the calls are read by name under any server's; a line that is no JSON or too long is skipped, and a read past its time is given up");
+  let deep = [];
+  for (let k = 0; k < 2000; k++) deep = [deep];
+  // (and nested past what a walk of it could hold, written as text: read as nothing, or the line skipped, never a fault)
+  const abyss = `${"[".repeat(100_000)}${"]".repeat(100_000)}`, sunk = says(said(BUILDER), `{"type":"assistant","message":{"content":[{"type":"text","text":${abyss}},{"type":"tool_use","id":"t1","name":"${ON}","input":{"pullNumber":${abyss}}}]}}`);
+  const typed = (type, block) => JSON.stringify({ type, message: { content: [block] } }), use = { type: "tool_use", id: "t1", name: ON, input: { pullNumber: 7 } }, fail = { type: "tool_result", tool_use_id: "t1", is_error: true };
+  ok(says(said([{ type: "text", text: deep }, { type: "text", text: 7 }, { type: "text", text: "a" }])).brief === "a" && says(said(BUILDER), called("t1", ON, deep), called("t2", OFF, 7), called("t3", OFF, "08")).subscribed && sunk.brief === BUILDER && typeof sunk.subscribed === "boolean"
+    && !says(said(BUILDER), called("t1", ON, deep), called("t2", OFF, [[]])).subscribed && !says(said(BUILDER), called("t1", ON, "7"), called("t2", OFF, 7)).subscribed
+    && ["attachment", "system", "summary", "user", undefined].every(type => !says(said(BUILDER), typed(type, use)).subscribed) && says(said(BUILDER), typed("assistant", use)).subscribed
+    && ["attachment", "system", "assistant"].every(type => says(said(BUILDER), typed("assistant", use), typed(type, fail)).subscribed) && !says(said(BUILDER), typed("assistant", use), typed("user", fail)).subscribed
+    && [undefined, null, 7, "", ["t1"]].every(id => !says(said(BUILDER), called(id, ON, 7)).subscribed && says(said(BUILDER), called("t1", ON, 7), answered(id, true)).subscribed && !says(said(BUILDER), called(id, ON, 7), called("t2", ON, 8), answered("t2", true)).subscribed),
+    "a text that is no text is no word of the brief; a pull request that is no number or text of digits is read as none named, at no depth; a call counts in the session's own entry alone, and a failure in an answer's alone; a call or a failure whose id is no text, or an empty one, is none");
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.

@@ -127,7 +127,7 @@ if (process.platform !== "win32") {
   fs.mkdirSync(path.join(dir, "tasks", "d.md"), { recursive: true }); fs.mkdirSync(path.join(dir, "floor"));
   fs.writeFileSync(outside, "For every game.\n"); fs.writeFileSync(path.join(dir, "floor", "a.md"), "# The floor\n"); fs.writeFileSync(path.join(dir, "AGENTS.md"), "# Here\n");
   fs.writeFileSync(path.join(dir, "general.json"), JSON.stringify(config));
-  fs.symlinkSync(outside, path.join(dir, "tasks", "c.md")); fs.symlinkSync("/dev/zero", path.join(dir, "tasks", "e.md"));
+  fs.symlinkSync(outside, path.join(dir, "tasks", "c.md")); fs.symlinkSync("/dev/null", path.join(dir, "tasks", "e.md"));
   git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", "links");
   const got = spawnSync(process.execPath, [script, "general.json"], { cwd: dir, env, encoding: "utf8", timeout: 60000 }), out = `${got.stdout}${got.stderr}`;
   ok(got.status === 1 && /tasks\/c\.md is a symbolic link/u.test(out) && /tasks\/e\.md is a symbolic link/u.test(out) && !/tasks\/c\.md:1/u.test(out) && !/EISDIR/u.test(out) && mended(out),

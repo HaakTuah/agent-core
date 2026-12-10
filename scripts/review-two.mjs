@@ -17,10 +17,11 @@ import { own } from "./own-mend.mjs";
 // default branch whose core is older), what runs by itself alone, as that core reads it
 const withPower = (file, copy, power) => (power instanceof Set ? [file.filename, file.previous_filename].some((name) => typeof name === "string" && power.has(name))
   : runs(file, copy) || (power === null && [file.filename, file.previous_filename].some((name) => typeof name === "string" && !aside(name, copy) && mayRun(name))));
-export function floorTwo(verdict, { sha, pull, files, posted, review, bound, pure, copy, power }) {
+export function floorTwo(verdict, { sha, pull, files, posted, late = posted, review, bound, pure, copy, power }) {
   if (!(verdict.done && pure !== true && files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha)))) return verdict;
   const codexDone = review !== null && typeof review === "object" && review.status === "completed";
-  if ((codexDone ? 1 : 0) + posted.length < 2) {
+  // (where Codex's has not run, two posted, one of them after the ready mark, `late`, in its place: #2497)
+  if ((codexDone ? 1 : 0) + posted.length < 2 || (!codexDone && late.length === 0)) {
     const why = own`floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}`;
     // a pull request whose head does not hold this check as the default branch does stood before it came: reported
     return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };

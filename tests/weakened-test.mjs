@@ -1,4 +1,4 @@
-// Tests of the reader of tests a pull request edits (weakened.mjs; tasks/code-shape.md, "A test taken out or weakened
+// Tests of the reader of tests a pull request edits (weakened.mjs; tasks/test-strength.md, "A test taken out or weakened
 // is said"; #307): which lines it lists, what it leaves, the mend the description check gives, and the read of a
 // merge commit against its base, the test files named by the shape check's config as the base holds it. Node's own
 // modules and git.
@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { ASSERT, LINE, SKIP, baseOf, changedMend, testFiles, testsChanged, weakened } from "../scripts/weakened.mjs";
-import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { bugCheck } from "../scripts/pr-bugs.mjs";
 
 let failed = 0, count = 0;
@@ -59,11 +59,14 @@ ok(byFile["test/new.test.mjs"].skips.length === 1 && !byFile["test/new.test.mjs"
   const added = weakened("diff --git a/test/x.test.mjs b/test/x.test.mjs\n--- a/test/x.test.mjs\n+++ b/test/x.test.mjs\n@@ -1 +1 @@\n-deleted file mode 100644\n+x");
   ok(added.length === 0, "a line of a file's body that reads like git's header is no deletion", JSON.stringify(added));
 }
+// A case turned into a line that says "not run:" is a skip (#2019, point 1); a line that only holds the words, a moved one and a plain string are not.
+const said = weakened(["diff --git a/t/a.mjs b/t/a.mjs", "--- a/t/a.mjs", "+++ b/t/a.mjs", "@@ -1,2 +1,2 @@", "-assert.equal(run(), 1);", "+console.log(\"not run: no git\");", "diff --git a/t/b.mjs b/t/b.mjs", "--- a/t/b.mjs", "+++ b/t/b.mjs", "@@ -1 +1 @@", "-const a = 1;", "+const a = \"a case was not run: later\";", "diff --git a/t/c.mjs b/t/c.mjs", "--- a/t/c.mjs", "+++ b/t/c.mjs", "@@ -1 +1 @@", "-x();", "+console.log(`not run: ${why}`);"].join("\n"));
+ok(said.map(f => `${f.file}:${f.skips.length}:${f.weaker}`).join() === "t/a.mjs:1:true,t/c.mjs:1:true", "an added string that opens \"not run:\" is a skip added, in quotes or a template; one that only holds the words is not", JSON.stringify(said));
 ok(weakened("").length === 0 && weakened(null).length === 0, "no diff, nothing found");
 
 // ---- the mend ----
 const mend = changedMend("## Readings taken\nNone.", found);
-ok(mended(`FAIL ${mend}`, { from: projectOf() }) && mend.includes("`test/sum.test.mjs` (2 assertion lines taken out or changed)") && mend.includes("`test/new.test.mjs` (1 skip added)") && mend.includes(`"${LINE}"`), "a description that names none fails with its mend, each file and what was found in it", mend);
+ok(mended(`FAIL ${mend}`) && mend.includes("`test/sum.test.mjs` (2 assertion lines taken out or changed)") && mend.includes("`test/new.test.mjs` (1 skip added)") && mend.includes(`"${LINE}"`), "a description that names none fails with its mend, each file and what was found in it", mend);
 ok(changedMend(`Readings…\n\n${LINE} \`test/sum.test.mjs\` (the case moved to sum-cases); \`test/gone.test.mjs\` (it proved nothing)\n- \`test/new.test.mjs\`: skipped until #9 lands\n\nWaits on: a review`, found) === null, "the line and the lines right after it, to a blank line, name each: no mend");
 ok(/`test\/new\.test\.mjs`/.test(changedMend(`${LINE} \`test/sum.test.mjs\`, \`test/gone.test.mjs\`\n\n\`test/new.test.mjs\``, found) ?? ""), "a file named only past the blank line is not named on the line");
 ok(changedMend("no line", []) === null, "nothing found asks nothing");

@@ -2,7 +2,8 @@
 // the root of a project that has none of these files yet, it writes what the project needs before its first task (the
 // manifest, the rule files, the hooks' settings, the configs of the copies, shape, reading-size and licence checks, the issue
 // forms, the choice records, Dependabot's config and its calls to the core's workflows, each pinned to the commit the
-// manifest pins; what each file holds: kit-files.mjs, beside this file) and makes the first copy of the core under
+// manifest pins; what each file holds: kit-files.mjs, beside this file; a tool's own parts only where the project holds
+// a file of its own in that tool's folder, #2370) and makes the first copy of the core under
 // core/. The templates and the copy are both read from the commit the manifest pins, never from the clone's working
 // folder, so what it writes is what was reviewed. It never overwrites (#1083): of a file of its own that the project
 // holds already it takes what the core owns alone, as every sync does (converge.mjs), its part of AGENTS.md and
@@ -40,6 +41,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sizeOf } from "./file-size.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
+import { toolsUsed } from "./manifest-reads.mjs";
 import { everyInstall, guardedStep } from "./packages.mjs";
 import { MODULES } from "./reading.mjs";
 import { plainEnv, untar } from "./releases.mjs";
@@ -274,6 +276,9 @@ function init(argv) {
     if (host.private) o.private = true;
     else if (host.unread) console.log(`note ${host.unread}; the kit writes it as a public repository: give --private for a private one`);
   }
+  // (the tools the project uses already, of those the kit has own parts for, as its own files say: #2370; one it takes
+  // up later gets its parts at the next sync or run of the process, once its files or its manifest's "Tools" table say so)
+  o.tools = toolsUsed({ files: raw(["ls-files", "--cached", "--others", "--exclude-standard", "-z"], here, guarded()).split("\0").filter(Boolean) });
   const pin = pinOf(o);
   const moduleNames = modulesAt(pin);
   // (the manifest's row *mutation tool*, from the core's list for the code and tests the project holds already; #1107)

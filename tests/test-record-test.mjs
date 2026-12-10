@@ -60,11 +60,14 @@ const step = (name, from, to, conclusion = "success") => ({ name, started_at: t(
 const jobs = [
   { name: "suites (linux)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("The a check", 0, 4), step("The b check, timed", 4, 14, "failure"), step("Not a test", 14, 15)] },
   { name: "suites (linux)", head_sha: "s1", created_at: "2026-11-10T01:00:00Z", steps: [step("The a check", 0, 6), step("The b check, timed", 6, 16)] },
-  { name: "suites (windows)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("The a check", 0, 2, "failure"), step("The b check, timed", 2, 3, "skipped")] },
+  { name: "suites (windows)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("The b check, timed", 0, 1, "skipped"), step("The a check", 1, 2, "failure")] },
+  // (a step skipped because an earlier step of its job failed is no case that did not run: #2019, point 3)
+  { name: "suites (macos)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("Not a test", 0, 2, "failure"), step("The b check, timed", 2, 3, "skipped")] },
 ];
 const runs = fromJobs(jobs, steps);
-ok(runs.length === 6 && runs.every(r => tests.has(r.test)) && runs[0].seconds === 4 && runs[0].key === "s1 suites (linux)" && same(runs.map(r => r.passed), [true, false, true, true, false, null]) && same(runs[5].cases, { passed: 0, failed: 0, notRun: 1 }),
+ok(runs.length === 6 && runs.every(r => tests.has(r.test)) && runs[0].seconds === 4 && runs[0].key === "s1 suites (linux)" && same(runs.map(r => r.passed), [true, false, true, true, null, false]) && same(runs[4].cases, { passed: 0, failed: 0, notRun: 1 }),
   "a run of each test is read from each job's steps, a step skipped counted as not run, never passed, and one of no test left out", JSON.stringify(runs));
+ok(runs.every(r => r.key !== "s1 suites (macos)"), "a step skipped after a step of its job failed is left out, not counted as not run (#2019, point 3)", JSON.stringify(runs));
 const junit = fromJunit({
   "1.xml": '<testsuite><testcase classname="test/c-test.mjs" name="one" time="1.5"/><testcase file="test/c-test.mjs" name="two" time="0.5"></testcase><testcase classname="test/c-test.mjs" name="three"><skipped/></testcase><testcase classname="test/d-test.mjs" name="x" time="2"><failure message="no"/></testcase></testsuite>',
   "2.xml": '<testsuite><testcase classname="test/d-test.mjs" name="x" time="3"><error/></testcase></testsuite>',
@@ -72,6 +75,13 @@ const junit = fromJunit({
 });
 ok(same(junit.map(r => [r.test, r.seconds, r.passed, r.key]), [["test/c-test.mjs", 2, true, "1.xml"], ["test/d-test.mjs", 2, false, "1.xml"], ["test/d-test.mjs", 3, false, "2.xml"], ["test/e-test.mjs", 0, null, "3.xml"]]), "a JUnit report is a run: each file's cases summed, failed where one fails or errs, and none passed where none ran", JSON.stringify(junit));
 ok(same(junit.map(r => r.cases), [{ passed: 2, failed: 0, notRun: 1 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 0, notRun: 1 }]), "a case a JUnit report marks <skipped> is counted as not run, never as passed (#457, point 3)", JSON.stringify(junit));
+// A case holding many unclosed CDATA openings is read in one pass, not once for each (#2019, point 7: 40,000 took 1.9 s).
+const began = Date.now(), unclosed = fromJunit({ "5.xml": `<testcase file="tests/x-test.mjs" time="1"><system-out>${"<![CDATA[".repeat(40000)}</system-out><skipped/></testcase>` });
+ok(Date.now() - began < 500 && unclosed.length === 1 && unclosed[0].cases.notRun === 1, "a case with 40,000 unclosed CDATA openings is read in linear time, its elements as they stand", `${Date.now() - began} ms ${JSON.stringify(unclosed)}`);
+const beganOut = Date.now(), unclosedOut = fromJunit({ "6.xml": `<testcase file="tests/x-test.mjs" time="1">${"<system-out x".repeat(40000)}<skipped></skipped></testcase>` });
+ok(Date.now() - beganOut < 500 && unclosedOut.length === 1 && unclosedOut[0].cases.notRun === 1, "a case with 40,000 unclosed <system-out openings, nothing closing them, is read in linear time, its elements as they stand (#2019, point 7's sibling)", `${Date.now() - beganOut} ms ${JSON.stringify(unclosedOut)}`);
+const beganFar = Date.now(), farOut = fromJunit({ "7.xml": `<testcase file="tests/x-test.mjs" time="1">${"<system-out>a</system-out>".repeat(40000)}<skipped/></testcase>` });
+ok(Date.now() - beganFar < 500 && farOut.length === 1 && farOut[0].cases.notRun === 1, "and 40,000 closed ones, a \"/>\" far past them, in linear time too", `${Date.now() - beganFar} ms ${JSON.stringify(farOut)}`);
 const printed = fromJunit({ "4.xml": '<testcase file="tests/xml-test.mjs" time="0.5"><system-out><![CDATA[example: <skipped/> <failure/>]]></system-out></testcase><testcase file="tests/xml-test.mjs" time="0.5"><system-err>&lt;skipped/&gt;</system-err><skipped/></testcase>' });
 ok(same(printed.map(r => [r.cases, r.seconds]), [[{ passed: 1, failed: 0, notRun: 1 }, 1]]), "a case is read by its own elements: what it printed, <skipped/> or <failure/> in its output, counts for nothing", JSON.stringify(printed));
 

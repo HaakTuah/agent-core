@@ -59,11 +59,12 @@ export const saysMend = text => SAID.test(mendOf(text) ?? "");
  *  colon beside it would make one (guards.mjs, unmarkedEnd), so the line's one mend is the check's. */
 export const asShown = text => unmarkedEnd(logged(text));
 /** Why a reading failed, for a line of a report that says it was not read: the failure's cause (cut at 300 characters) and,
- *  where its words end ". Mend: " and a mend (or the check's own tag gave one), "; to read it: " and that mend whole,
- *  as one shown line (asShown). */
+ *  where the check's own tag recorded a mend for them (own-mend.mjs, ownParts), "; to read it: " and that mend whole,
+ *  as one shown line (asShown); words with no mend so recorded give none, whatever they show. */
 export function unreadWhy(error) {
-  const text = String(error?.message ?? error), tagged = ownParts(text), at = text.indexOf(". " + MEND);
-  const [what, mend] = tagged.mend !== null ? [tagged.what, tagged.mend] : at < 0 ? [text, null] : [text.slice(0, at), text.slice(at + 2 + MEND.length)];
+  // (the mend is the tag's record alone, never a split of the words at a ". Mend: ", which a value they show may hold; an
+  // error that crossed the parser's thread has its record written again here, parser.mjs, failedWith)
+  const text = String(error?.message ?? error), { what, mend } = ownParts(text);
   const flat = s => s.replace(/\s+/gu, " ").trim();
   return asShown(flat(what).slice(0, 300) + (mend === null ? "" : "; to read it: " + flat(mend)));
 }
