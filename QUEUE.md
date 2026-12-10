@@ -5,72 +5,91 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 ## In order
 
-Release 10's aim: #2474. Release 11's aim: #2537, its chain first.
+### Release 10's must-haves: #2474
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #2466 | rule builder | |
-| #2445's option 3 with #2376's point 2 | rule builder; before release 10's trial | |
-| #2407, then #1968 | rule builder; the rules that go or move first | |
+| #1968 | rule builder; the rules that go or move first | |
 | #441, with #484's 6 to 10 | rule builder | |
-| #943, #1156, #1132, #1853, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
+| #943, #1156, #1132, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
 | #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #2472 | rule builder | |
 | #2265, point 1 | Opus at high | the splits |
 | #1968's checks, worst first | rule builder | #1968 |
+| #1528 | strongest builder | the rows above |
+
+### Release 11's chain: #2537
+
+| Issue | Who | Waits on |
+| --- | --- | --- |
+| #2488 | builder; the pruning's | |
 | #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
-| #692, point 13, then 7 | rule builder; 7 as 13's trial finds | the chain above, built |
-| #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
+| #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #2537's 1, built |
+
+### What sessions read, models and tools
+
+| Issue | Who | Waits on |
+| --- | --- | --- |
 | #2265, points 2 to 10 | each by its kind | |
-| #2259 | rule builder | |
-| #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
-| #2262 | rule builder | #2259 |
-| #2533 | rule builder | |
-| #2535 | builder | |
-| #2336, #2338, #2337 | rule builder | |
-| #2251 | rule builder at high; two security reviews | |
-| #2350 | rule builder; two security reviews | #2251 |
-| #2278, #2371, #2387, #2411, #2043's four rows | rule builder | |
-| #1011, #1548's 4, 7, 9 and 16, #2428's last point | rule builder | #1548: #2391, #2411 |
 | #2463 | rule builder at high; then its arms in turn | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
-| #1758 | builder on Opus at high; its four steps in order, a PR each; two security reviews for the install and the check | |
 | #692, points 1 and 6 | rule builder; a PR a point | |
-| #812 | builder; on Sonnet; `tests.yml` timing | |
 | #767 | rule builder; point 5 | |
-| #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
+| #502, case 2 | rule builder; it changes what every role reads at its start | |
+| #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
+| #650, #679 to #682, #707, #739, #907 | rule builder | |
+| #1046 | rule builder | #2463 |
+| #1052 | rule builder | after #1046 |
+| #1185 | rule builder | #1052 |
+
+### Hooks, guards and the floor
+
+| Issue | Who | Waits on |
+| --- | --- | --- |
+| #2259, #2533, #786, #831 | rule builder | |
+| #2262 | rule builder | #2259 |
+| #2251 | rule builder at high; two security reviews | |
+| #2350 | rule builder; two security reviews | #2251 |
+| #1758 | builder on Opus at high; a step a PR, in order; two security reviews | |
+| #204 | builder; it changes what a builder and the orchestrator read at their start | |
+| #1161, #1176, #1178, #2529 | builder; one PR | |
+| #1822, #2224 | rule builder at high; two security reviews | |
+
+### Reviews, lanes and the adviser
+
+| Issue | Who | Waits on |
+| --- | --- | --- |
+| #2043, its note's row "Stop paying for finished reviews" | rule builder at high | |
+| #2336, #2338, #2337 | rule builder | |
+| #2278, #2371, #2387, #2411, #2043's four rows | rule builder | |
+| #1011, #1548's 4, 7, 9 and 16, #2428's last point | rule builder | #1548: #2391, #2411 |
+| #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
+| #974 | rule builder | |
+| #1060 | rule builder | #1052; after #974 |
+| #1123, #1566 | rule builder | after #974 |
+| #1867 | rule builder at high; two security reviews; a PR a point; point 3 only the design check's brief and review (the stand-in's bounds); not the `--page` note | |
+| #2385, #2391, #2384's rule part, #2227, #2241, #2252, #2253, #2293 | rule builder | |
+
+### Tests, checks and text kept
+
+| Issue | Who | Waits on |
+| --- | --- | --- |
+| #2535, #2352 | builder | |
+| #812 | builder; on Sonnet | |
+| #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #308, #457 | rule builder | |
 | #355 | builder | #530 |
 | #542, point 5 | rule builder | #457 |
 | #486, point 5 | builder | the types record reopening |
-| #502, case 2 | rule builder; it changes what every role reads at its start | |
-| #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
-| #204 | builder; it changes what a builder and the orchestrator read at their start | |
 | #416 | builder | after #441 |
-| #650, #679 to #682, #707 | rule builder | |
-| #739 | rule builder; it changes the game module (`tasks/game-design.md`) | |
-| #786 | rule builder; it changes the floor (the threat model) | |
-| #831 | rule builder | |
-| #907 | rule builder | |
-| #974 | rule builder; `roles/adviser.md` | |
-| #1046 | rule builder; #767's third kind, `AGENTS.md` | #2463 |
-| #1052 | rule builder; `AGENTS.md`, the workflow tries its own settings | after #1046 |
-| #1185 | rule builder | #1052 |
-| #1060 | rule builder; `roles/adviser.md` | #1052; after #974 |
-| #1123 | rule builder | after #974 |
-| #1566 | rule builder; `roles/adviser.md` | after #974 |
 | #1534, #1503, #1484, #971, #1626, #1532 | rule builder; meaning kept; one at a time | after #1118's open batches |
-| #1161, #1176, #1178 | builder; one PR | |
 | #1847, #822, #805, #795, #815 | rule builder, #815 a step each | |
-| #1822, #2224 | rule builder at high; two security reviews | |
-| #1867 | rule builder at high; two security reviews; a PR a point; point 3 only the design check's brief and review (the stand-in's bounds); not the `--page` note | |
-| #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
-| #2385, #2391, #2384's rule part | rule builder | |
-| #2227, #2241, #2252, #2253, #2293 | rule builder | |
 | #2342, #2376 points 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1 |
-| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15 | builder; meaning kept | #1548's 12: #2391, #2411 |
+| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15, #2532 | builder; meaning kept | #1548's 12: #2391, #2411 |
+| #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
 
@@ -78,11 +97,12 @@ They read and change no rule.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #1833 to #1836, #1946, #2348's rest, #2319's "say so once" | builder on Opus at high; two security reviews | on the hooks: #2475 |
-| #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256's 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1815 to #1852: #2407; #1859: #2371; #2437: Codex's CLI |
+| #1833 to #1836, #1946, #2348's rest, #2319's "say so once", #1864 | builder on Opus at high; two security reviews | |
+| #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256's 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1859: #2371; #2437: Codex's CLI |
 | #1911, #1912, #1954, #2047, #2053, #2077, #2097, #2163, #2172, #2183, #2295, #2399 | builder; #2399 last | #2163: a record that it holds in the cloud |
 | #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar 4, 7, 9, 11, 12 and 16 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411 |
-| #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282's 1, 2, 8, 11 and 13, #2327, #2363 | builder | #2211, #2212: #2254 |
+| #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282's 1, 2, 8, 11 and 13, #2327, #2363, #2034, #2521, #2524, #2540 | builder | #2211, #2212: #2254 |
+| #390, #391, #452, #565, #1529, #1961, #2045 | builder; the look's issues | |
 | #555, #556 | builder | #534's tools, #556 for its linter rules |
 | #557 | builder | #556 |
 | #558 | builder | #557 |
@@ -98,7 +118,7 @@ They read and change no rule.
 | #1900 | builder; on Sonnet; two security reviews | |
 | #1880 | builder on Opus at high; two security reviews; one PR an item | |
 | #2384's case | builder; Antigravity's first | |
-| #2390 | builder; a standing rule's check | |
+| #2390, #1487 | builder; a standing rule's check | |
 
 ## Not taken up
 
