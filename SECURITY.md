@@ -388,9 +388,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; of a call that sets a check-in
      only its name and the moment it names (minutes, a time or a cron expression), and of the session's record, the
      transcript at the path that input gives, with tool results and so outsiders' text in it, only the first message's
-     words, read for the three roles' names alone, and each call that subscribes to a pull request's activity or ends
-     that, with its pull request's number and whether it failed, a line's JSON read no deeper than a message's blocks,
-     nothing in them run, followed, kept or quoted, and a record it cannot read let through; the
+     words, read for the role they give the session and an orchestrator's name alone, and, of the session's own
+     entries, each call that subscribes to a pull request's activity or ends that, with its pull request's number, and
+     of an answer's whether it failed, a line's JSON read no deeper than a message's blocks, a field of them of another
+     type than its own read as nothing, nothing in them run, followed, kept or quoted, and a record it cannot read let
+     through; the
      whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
      lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,
      with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE and the

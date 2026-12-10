@@ -14,7 +14,9 @@
 // - started by an orchestrator: the session's first message, its brief, names an orchestrator; a session whose brief
 //   does not is one no orchestrator started, with no one to report to, and nothing is refused in it.
 // A tool's name is read by its last part after `__`, so the same tool under another server's name counts. A helper's
-// lines in the record (`isSidechain`) are not the builder's and are skipped.
+// lines in the record (`isSidechain`) are not the builder's and are skipped. The check-in hook reads the same record for
+// the same rule (scripts/tool-hooks.mjs, recordSays()), each file run alone from `main`'s copy and so importing nothing
+// of the other: what changes how one reads a brief or a subscription is changed in both.
 // It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot
 // read (no input, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end
 // too, and a command go on; a line that is no JSON, longer than LINE or nested past DEEPEST is skipped, and a shell

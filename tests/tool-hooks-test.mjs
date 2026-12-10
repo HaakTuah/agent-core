@@ -2531,11 +2531,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "any other call goes on, and so does an input the hook cannot read, saying it did not run", `${other.status} ${other.stderr} / ${unread.status} ${unread.stdout}`);
 }
 
-// The check-in hook (#2324), Claude Code's alone: a builder an orchestrator started, as the first message of its record
-// says, sets no one-shot check-in while that record shows a subscription to a pull request's activity standing, refused
+// The check-in hook (#2324), Claude Code's alone: a builder an orchestrator started, as far as the first message of its
+// record says so, sets no one-shot check-in while that record shows a subscription to a pull request's activity standing, refused
 // every time, and none under CHECKIN_MINUTES out where none stands; another session's call, a task that recurs, a moment
 // it cannot read where no subscription stands, and a record or an input it cannot read go on. Nothing of the record or
-// the call is quoted.
+// the call is quoted. The record's limit in size (RECORD_BYTES) has no case here: heldText keeps it, as the other
+// hooks' cases prove on smaller limits, and a file past 64 MB written at each run would cost the suite more than it
+// proves.
 {
   const dir = project("checkin"), h = claude.PreToolUse[4];
   const raw = text => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: text, encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
@@ -2547,6 +2549,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const BUILDER = `Role: the builder of #7 ${marker}, started by the orchestrator, session_x. Message the orchestrator when it merges.`;
   const ORCHESTRATOR = "Role: the orchestrator of the queue. Start a builder for each line, and wake every 30 minutes.";
   const ADVISER = "Role: the owner's adviser. Start the orchestrator, and the builder it asks for.", PERSON = "Mend the builder's hook, please.";
+  // (first messages that name a builder before any other role and give their session another, or none)
+  const REVIEWER = "Role: you are a reviewer. You built none of this: read the pull request of the builder's session, session_y, whose orchestrator is session_x.";
+  const NAMED_FIRST = ["Start a builder for each free line. You are the orchestrator.", "The builder of #7 has stalled. Take the queue over as its orchestrator.", "A builder asked about this. Work as the adviser, and ask the orchestrator.",
+    "Role: the stand-in. A builder asks, and the orchestrator relays.", "Role: you review the builder of #7's pull request for the orchestrator.", "You are not a builder; the orchestrator is session_x.", "Role: the builder's helper, for the orchestrator."];
   const said = (words, more = {}) => JSON.stringify({ type: "user", message: { role: "user", content: words }, ...more });
   const called = (id, name, pullNumber, more = {}) => JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "next" }, { type: "tool_use", id, name, input: { owner: "o", repo: "r", pullNumber } }] }, ...more });
   const answered = (id, failed = false) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "said", ...(failed ? { is_error: true } : {}) }] } });
@@ -2564,8 +2570,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const subscribed = record(said(BUILDER), called("t1", ON, 7), answered("t1"));
   const beside = [set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { at: FAR, message: "look" }), set(subscribed, SEND, { at: "soon", message: "look" }),
     set(subscribed, TASK, { name: "look", run_once_at: FAR, prompt: "look" }), set(subscribed, CRON, { cron: NEVER, prompt: "look", recurring: false })];
-  ok(beside.every(r => r.status === 2 && /refused this check-in/.test(r.stderr) && /sets no check-in beside them/.test(r.stderr) && /"A builder reports its merge when it happens"/.test(r.stderr) && /unsubscribe_pr_activity\), then set one check-in at least 20 minutes out/.test(r.stderr) && unquoted(r)),
-    "a builder whose record shows a subscription standing sets no one-shot check-in, refused every time, naming the rule and the way on, never quoting the record or the call", show(beside));
+  ok(beside.every(r => r.status === 2 && /refused this check-in/.test(r.stderr) && /sets no check-in beside them/.test(r.stderr) && /"A builder reports its merge when it happens"/.test(r.stderr) && /unsubscribe_pr_activity\), then set one check-in at least 20 minutes out, never on the owner's computer \(floor rule 8\)/.test(r.stderr)
+    && /A wait on anything else .* brings no event here: ask the session that started you to send word when it ends/.test(r.stderr) && unquoted(r)),
+    "a builder whose record shows a subscription standing sets no one-shot check-in, refused every time, naming the rule, the way on and what a wait on anything else takes, never quoting the record or the call", show(beside));
   const recurs = [set(subscribed, CRON, { cron: "*/5 * * * *", prompt: "look" }), set(subscribed, CRON, { cron: "*/5 * * * *", prompt: "look", recurring: true }), set(subscribed, TASK, { name: "look", cron_expression: "*/5 * * * *", prompt: "look" }), set(subscribed, "Bash", { command: "true", delay_minutes: 1 })];
   ok(recurs.every(quiet), "a task that recurs, and another tool's call, go on beside a subscription", show(recurs));
 
@@ -2573,7 +2580,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const alone = record(said(BUILDER));
   const near = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { at: PAST, message: "look" }), set(alone, TASK, { name: "look", run_once_at: PAST, prompt: "look" }), set(alone, CRON, { cron: MINUTELY, prompt: "look", recurring: false })];
   const far = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES, message: marker }), set(alone, SEND, { at: FAR, message: "look" }), set(alone, TASK, { name: "look", run_once_at: FAR, prompt: "look" }), set(alone, CRON, { cron: NEVER, prompt: "look", recurring: false }), set(alone, SEND, { at: "soon", message: "look" })];
-  ok(CHECKIN_MINUTES === 20 && near.every(r => r.status === 2 && /refused this check-in: it is set under 20 minutes out \((?:19|1|-\d+)\)/.test(r.stderr) && /set again until the pull request merges or closes/.test(r.stderr) && /or subscribe to the pull request's activity where you can, and set none/.test(r.stderr) && unquoted(r)) && far.every(quiet),
+  ok(CHECKIN_MINUTES === 20 && near.every(r => r.status === 2 && /refused this check-in: it is set under 20 minutes out \((?:19|1|-\d+)\)/.test(r.stderr) && /set again until the pull request merges or closes/.test(r.stderr) && /20 minutes out or more, never on the owner's computer \(floor rule 8\), where you stop as now; or subscribe to the pull request's activity where you can, and set none/.test(r.stderr) && unquoted(r)) && far.every(quiet),
     "a builder with no subscription sets no check-in under 20 minutes out, refused every time, naming how far out it was set; one 20 minutes out or more, and one whose moment cannot be read, go on", show([...near, ...far]));
 
   // (which subscription stands: one whose call failed, one ended since, and a helper's are none; one whose ending failed,
@@ -2583,10 +2590,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(none.every(quiet) && stands.every(r => r.status === 2 && /sets no check-in beside them/.test(r.stderr)),
     "a subscription whose call failed, one ended since and a helper's are none; one whose ending failed, one beside another pull request's ended and one not yet answered stand", show([...none, ...stands]));
 
-  // (whose call: an orchestrator's, an adviser's and a person's own session set what wakes they will, beside a
-  // subscription and a minute out; a builder's brief that names its orchestrator first is read as none)
-  const others = [ORCHESTRATOR, ADVISER, PERSON, "The orchestrator, session_x, started you, a builder of #7."].map(b => set(record(said(b), called("t1", ON, 7), answered("t1")), SEND, { delay_minutes: 1, message: "wake" }));
-  ok(others.every(quiet), "an orchestrator's, an adviser's and a person's own session set what wakes they will; a brief that names its orchestrator before a builder is read as none", show(others));
+  // (whose call: an orchestrator's, an adviser's, a reviewer's and a person's own session set what wakes they will,
+  // beside a subscription and a minute out, and so does one whose first message names a builder before it gives the
+  // session another role, or none; a builder's brief that gives its role by no name is read as none)
+  const others = [ORCHESTRATOR, ADVISER, PERSON, REVIEWER, ...NAMED_FIRST, "The orchestrator, session_x, started you, a builder of #7."].map(b => set(record(said(b), called("t1", ON, 7), answered("t1")), SEND, { delay_minutes: 1, message: "wake" }));
+  ok(others.every(quiet), "an orchestrator's, an adviser's, a reviewer's and a person's own session set what wakes they will, a first message that names a builder before its session's own role among them; a brief that gives a builder's role by no name is read as none", show(others));
 
   // (what it cannot read goes on, saying it did not run)
   const unread = [set(path.join(tmp, "no-record.jsonl"), SEND, { delay_minutes: 1, message: "look" }), set(undefined, SEND, { delay_minutes: 1, message: "look" }), set(tmp, SEND, { delay_minutes: 1, message: "look" })], bad = raw("not json");
@@ -2611,11 +2619,15 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ["0 9 * * MON", null], ["61 * * * *", null], ["* * * *", null], ["* * * * * *", null], ["5-1 * * * *", null], ["*/0 * * * *", null], ["* * 0 * *", null]];
   ok(crons.every(([c, n]) => cronOut(c, thursday) === n) && cronOut("5 12 * * 7", sunday) === 5 && cronOut("5 12 * * 0", sunday) === 5 && cronOut("5 12 * * 1", sunday) === 20 && cronOut(5, thursday) === null,
     "a one-shot cron's next minute is found within the 20 the hook asks of, a day of the month or of the week holding it where both are given, Sunday as 0 or 7; what is no such expression is none", crons.filter(([c, n]) => cronOut(c, thursday) !== n).map(([c]) => `${c}: ${cronOut(c, thursday)}`).join(", "));
-  ok(builderOf(BUILDER) && builderOf("You are a Builder; your orchestrator is session_x.") && ![ORCHESTRATOR, ADVISER, PERSON, "The orchestrator, session_x, started you, a builder.", "Build #7 and tell the orchestrator.", "The rebuilder the orchestrator asked for.", "A builder with no one to tell.", "", null, 7].some(builderOf),
-    "a builder an orchestrator started is read from a brief that names an orchestrator, and a builder before any orchestrator or adviser");
+  const BUILDERS = [BUILDER, "You are a Builder; your orchestrator is session_x.", "Role: you are the rule builder (`roles/builder.md`) of #7, started by the orchestrator session_x.", "**Role:** a builder. Tell the orchestrator when it merges.", "You're the orchestrator's builder for #7.", "Role: the orchestrator's builder for #7."];
+  const NONE = [ORCHESTRATOR, ADVISER, PERSON, REVIEWER, ...NAMED_FIRST, "The orchestrator, session_x, started you, a builder.", "Build #7 and tell the orchestrator.", "Role: the rebuilder the orchestrator asked for.", "Role: a builder with no one to tell.", "You are a fresh eye on the builder of #7's pull request, for the orchestrator.",
+    "Role: you find what is wrong. Elsewhere you are the builder, says the orchestrator.", "", null, 7];
+  ok(BUILDERS.every(builderOf) && !NONE.some(builderOf),
+    "a builder an orchestrator started is read from a first message that names an orchestrator and gives its session's own role as a builder, after \"Role:\" or \"you are\"; one that gives another role, a builder's to another session, or none by name is none", [...BUILDERS.filter(b => !builderOf(b)), ...NONE.filter(builderOf)].join(" / "));
   // (the record: the brief is the first message with words, a note of the tool's own and a tool's answer passed over; the
   // calls are read by their name's end under any server's; a line that is no JSON, or past RECORD_LINE, is skipped; past
-  // RECORD_TIME it is read no further)
+  // RECORD_TIME it is read no further. A field of the wrong type is read as nothing, at no depth: a text that is no
+  // text, a pull request that is no number, and a call or a failure in an entry of a type that holds none.)
   const says = (...lines) => recordSays(lines.join("\n"));
   let clock = 0;
   ok(says(said("a note", { isMeta: true }), answered("t0"), said([{ type: "text", text: "a" }, { type: "tool_result", tool_use_id: "t0", content: "x" }, { type: "text", text: "b" }]), said(BUILDER)).brief === "a\nb" && says().brief === null && says().subscribed === false
@@ -2623,6 +2635,16 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     && !says(said(BUILDER), called("t1", ON, 7, { pad: "a".repeat(RECORD_LINE) })).subscribed && says(said(BUILDER), called("t1", ON, 7), called("t2", OFF, 7), called("t3", ON, 7)).subscribed
     && recordSays([said(BUILDER), called("t1", ON, 7)].join("\n"), () => (clock += RECORD_TIME + 1)) === null,
     "the record's first message with words is the brief; the calls are read by name under any server's; a line that is no JSON or too long is skipped, and a read past its time is given up");
+  let deep = [];
+  for (let k = 0; k < 2000; k++) deep = [deep];
+  // (and nested past what a walk of it could hold, written as text: read as nothing, or the line skipped, never a fault)
+  const abyss = `${"[".repeat(100_000)}${"]".repeat(100_000)}`, sunk = says(said(BUILDER), `{"type":"assistant","message":{"content":[{"type":"text","text":${abyss}},{"type":"tool_use","id":"t1","name":"${ON}","input":{"pullNumber":${abyss}}}]}}`);
+  const typed = (type, block) => JSON.stringify({ type, message: { content: [block] } }), use = { type: "tool_use", id: "t1", name: ON, input: { pullNumber: 7 } }, fail = { type: "tool_result", tool_use_id: "t1", is_error: true };
+  ok(says(said([{ type: "text", text: deep }, { type: "text", text: 7 }, { type: "text", text: "a" }])).brief === "a" && says(said(BUILDER), called("t1", ON, deep), called("t2", OFF, 7), called("t3", OFF, "08")).subscribed && sunk.brief === BUILDER && typeof sunk.subscribed === "boolean"
+    && !says(said(BUILDER), called("t1", ON, deep), called("t2", OFF, [[]])).subscribed && !says(said(BUILDER), called("t1", ON, "7"), called("t2", OFF, 7)).subscribed
+    && ["attachment", "system", "summary", "user", undefined].every(type => !says(said(BUILDER), typed(type, use)).subscribed) && says(said(BUILDER), typed("assistant", use)).subscribed
+    && ["attachment", "system", "assistant"].every(type => says(said(BUILDER), typed("assistant", use), typed(type, fail)).subscribed) && !says(said(BUILDER), typed("assistant", use), typed("user", fail)).subscribed,
+    "a text that is no text is no word of the brief; a pull request that is no number or text of digits is read as none named, at no depth; a call counts in the session's own entry alone, and a failure in an answer's alone");
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.
