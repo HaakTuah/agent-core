@@ -1,0 +1,49 @@
+# A probe for #2413, on this pull request's branch alone, removed before it is marked ready: whether the job's own token
+# may create a tag on a commit whose workflows differ from main's (dab15ba, release 9's tried commit) through GitHub's
+# git refs API, where git's push is refused. Each tag it makes is a throwaway name, never release-*, deleted in the same job.
+name: probe-2413
+
+on:
+  push:
+    branches: [claude/release-cut-api-2413]
+    paths: [.github/workflows/probe-2413.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Create and delete a throwaway tag on the tried commit, by the API and, as the control, by git's push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AT: dab15ba00992a1ccf1aead5ad42f92e70b9839de
+        run: |
+          api="probe-2413-api-$GITHUB_RUN_ID" push="probe-2413-push-$GITHUB_RUN_ID"
+          echo "== the API (git refs)"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$api" -f sha="$AT" --jq '.ref + " -> " + .object.sha' && echo "API: created" || echo "API: refused"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$api" --jq '.object.sha' || true
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$api" && echo "API tag deleted" || echo "API tag: nothing to delete"
+          echo "== the control (git's push)"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/$GITHUB_REPOSITORY/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          git init -q bare && cd bare
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$AT"
+          git push "https://github.com/$GITHUB_REPOSITORY" "$AT:refs/tags/$push" && echo "push: created" || echo "push: refused"
+          cd ..
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$push" && echo "push tag deleted" || echo "push tag: nothing to delete"
+      - name: No throwaway tag is left
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in "probe-2413-api-$GITHUB_RUN_ID" "probe-2413-push-$GITHUB_RUN_ID"; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$t" > /dev/null 2>&1 && echo "removed $t" || true
+          done
+          left=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/probe-2413-" --jq 'length')
+          echo "throwaway tags left: $left"
