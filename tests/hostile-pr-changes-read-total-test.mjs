@@ -65,7 +65,7 @@ const { tmp, p, NAMES, run, lines, link, outside } = prProject("read-total");
   put("tasks/s.md", "# S\n\nRead when a screen changes: the kind `screen`.\n");
   put("outside.md", "# O\n\nRead when a screen changes: the kind `screen`.\n");
   const link = (to, f) => { try { fs.symlinkSync(to, path.join(dir, f)); return true; } catch { return false; } };
-  const linked = [link(path.join(dir, "outside.md"), "tasks/out.md"), link("/dev/zero", "tasks/zero.md"), link(path.join(dir, "roles"), "tasks/folder.md")];
+  const linked = [link(path.join(dir, "outside.md"), "tasks/out.md"), link("/dev/null", "tasks/zero.md"), link(path.join(dir, "roles"), "tasks/folder.md")];
   if (NAMES && spawnSync("mkfifo", [path.join(dir, "tasks/pipe.md")]).status === 0) linked.push(true);
   link(path.join(dir, "roles"), "tools");
   put("tasks/big.md", `# G\n\nRead when a screen changes: the kind \`screen\`.\n\n${"x".repeat(LIMITS.bytes + 10)}\n`);

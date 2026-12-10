@@ -60,13 +60,13 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
   }
 
   if (LINKS) {
-    for (const [to, f] of [["a.md", "in.md"], [path.join(away, "b.md"), "out.md"], ["dir", "folder.md"], ["/dev/zero", "zero.md"], ["gone.md", "gone.md"]]) fs.symlinkSync(to, at(f));
+    for (const [to, f] of [["a.md", "in.md"], [path.join(away, "b.md"), "out.md"], ["dir", "folder.md"], ["/dev/null", "zero.md"], ["gone.md", "gone.md"]]) fs.symlinkSync(to, at(f));
     fs.mkdirSync(path.join(away, "sub")); fs.symlinkSync(path.join(away, "sub"), at("lnk"));
     ok(own("in.md") === "inside\n" && own("in.md", { linked: false }) === null, "a link inside the folder reads as the file it leads to, and as none where links are refused");
     ok(["out.md", "folder.md", "zero.md"].every(f => own(f) === null) && ownText(`${top}/lnk/../a.md`, { root: top }) === null,
       "a link out of the folder, to a folder or to a device is not read, nor a path with a `..` after a link out of it");
     ok(own("gone.md") === null && code(() => readOwn(at("gone.md"), { root: top })) === "ENOTOWN", "a link that leads nowhere is not read");
-    ok(quick(() => own("zero.md", { bound: 1 << 30 }) === null) && quick(() => ownText("/dev/zero", { root: "/dev" }) === null),
+    ok(quick(() => own("zero.md", { bound: 1 << 30 }) === null) && quick(() => ownText("/dev/null", { root: "/dev" }) === null),
       "a device is not opened, in time, whatever the bound");
     const fifo = at("fifo");
     if (pipe(fifo)) ok(quick(() => own("fifo") === null), "the wrong type: a pipe is not read, and nothing waits on it");
