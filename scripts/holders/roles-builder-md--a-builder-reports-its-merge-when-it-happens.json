@@ -1,6 +1,6 @@
 {
   "rule": "roles/builder.md: A builder reports its merge when it happens",
-  "holder": "check: scripts/merge-report.mjs, in part",
-  "behind": ["#1181"],
+  "holder": ["check: scripts/merge-report.mjs, in part", "check: scripts/tool-hooks.mjs, in part"],
+  "behind": ["#1181", "#2324"],
   "number": "check fires; outcome: fast"
 }

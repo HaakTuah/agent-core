@@ -381,11 +381,18 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      the script runs in, nothing printed but ids, links, counts, costs and minutes; limits: 1 MB of the file, which
      bounds the count of records, read as JSON nested no deeper than `scripts/guards.mjs` allows, in one pass with no
      call out; hostile tests: `tests/session-watch-test.mjs`.
-   - what an agent tool hands the core's hooks before an edit, before a shell command, before a message to another session and at a stop, which the tool
+   - what an agent tool hands the core's hooks before an edit, before a shell command, before a message to another session, before a check-in is set and at a stop, which the tool
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
-     `scripts/tool-hooks.mjs` (#1115, #1861, #2323), run from `main`'s copy alone, so past the shared reader below, as the
+     `scripts/tool-hooks.mjs` (#1115, #1861, #2323, #2324), run from `main`'s copy alone, so past the shared reader below, as the
      merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
-     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; the
+     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; of a call that sets a check-in
+     only its name and the moment it names (minutes, a time or a cron expression), and of the session's record, the
+     transcript at the path that input gives, with tool results and so outsiders' text in it, only the first message's
+     words, read for the role they give the session and an orchestrator's name alone, and, of the session's own
+     entries, each call that subscribes to a pull request's activity or ends that, with its pull request's number, and
+     of an answer's whether it failed, a line's JSON read no deeper than a message's blocks, a field of them of another
+     type than its own read as nothing, nothing in them run, followed, kept or quoted, and a record it cannot read let
+     through; the
      whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
      lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,
      with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE and the
@@ -415,7 +422,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      followed, else one it cannot read; 15 s of a safety hook's own work before an edit and 25 s before a command
      (`BUDGET`), each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
      its work ended, it refuses once; and of the quick check, `main`'s command, 240 s and 16 MB of its output
-     (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; hostile tests: `tests/tool-hooks-test.mjs`.
+     (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; of the record the check-in hook
+     reads, 64 MB (`RECORD_BYTES`), past which it is not read, 4,194,304 characters of a line (`RECORD_LINE`), past
+     which the line is skipped, and 5 s of reading it, asked before each line parsed (`RECORD_TIME`), past which the
+     call goes on unread; of its first message's words, as many characters as a line at most, past which they give no
+     role, read for the role in time that grows no faster than their length, a word or a gap after "Role:" or "you
+     are", a line's lead before "Role:", and another role's word past its stem, each read for 40 characters
+     (`ROLE_RUN`), past which it gives none; hostile tests: `tests/tool-hooks-test.mjs`.
    - what Claude Code hands the helper hook before a helper starts (`scripts/helper-call.mjs`; `tools/claude.md`, "Pass
      both model and effort"), run as the hooks above are: only the call's tool name, its type, model, effort and
      prompt and the session's id are taken, as text, the prompt and the id only hashed to name a mark, with the names
