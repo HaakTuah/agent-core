@@ -4396,17 +4396,23 @@ export function checkinOf(input, now = Date.now()) {
 // (the role a first message gives its session as its own, as far as words say it: the first word of a role of the
 // core's within three words after its mark, none of them "not", "no" or "never" and no stop between them; a role's
 // name with 's is another session's. The word is "builder" itself, or any word of another role's: one that reviews,
-// advises, audits, helps, stands in, orchestrates or designs is no builder.)
-const OWN_ROLE = String.raw`[\s*_\x60]*(?:(?!(?:not|no|never)\b)[\w'\u2019-]+[\s*_\x60]+){0,3}?(builder|orchestrat\w*|advis\w*|review\w*|stand[- ]in|audit\w*|help\w*|design\w*)\b(?!['\u2019]s)`;
-const YOU_ARE = String.raw`you(?:\s+are|['\u2019]re)`;
-const ROLE_LINE = new RegExp(String.raw`\brole:[\s*_\x60]*(?:${YOU_ARE}\b)?${OWN_ROLE}`, "iu"), ROLE_SAID = new RegExp(String.raw`\b${YOU_ARE}\b${OWN_ROLE}`, "iu");
+// advises, audits, helps, stands in, orchestrates or designs is no builder. Read in time that grows no faster than
+// the message's length, by the patterns' own shape: a word's characters (WORD) and a gap's (GAP) share none, so no
+// two repeats side by side can take the same one, and each repeat is bounded, ROLE_RUN characters of a word or a
+// gap, so a mark is read some 400 characters on at most and a longer word or gap after it gives no role.)
+export const ROLE_RUN = 40;
+const GAP = String.raw`[\s*_\x60]`, WORD = String.raw`[a-z\d'\u2019-]`, REST = String.raw`\w{0,20}`;
+const OWN_ROLE = String.raw`(?:(?!(?:not|no|never)\b)${WORD}{1,${ROLE_RUN}}${GAP}{1,${ROLE_RUN}}){0,3}?(builder|orchestrat${REST}|advis${REST}|review${REST}|stand[- ]in|audit${REST}|help${REST}|design${REST})\b(?!['\u2019]s)`;
+const YOU_ARE = String.raw`you(?:\s{1,${ROLE_RUN}}are|['\u2019]re)\b${GAP}{0,${ROLE_RUN}}`;
+const ROLE_LINE = new RegExp(String.raw`\brole:${GAP}{0,${ROLE_RUN}}(?:${YOU_ARE})?${OWN_ROLE}`, "iu"), ROLE_SAID = new RegExp(String.raw`\b${YOU_ARE}${OWN_ROLE}`, "iu");
 // (whether a session is a builder an orchestrator started, by its first message, its brief: it names an orchestrator,
 // as merge-report.mjs reads one, and gives the session's own role as a builder: after "Role:" where the message holds
 // one, else after "you are". A guess at words, since no brief need say its role by name (tasks/helpers.md, "A brief is
 // written as a rule is"): a message that gives no role so, a builder's among them, is read as none, and its call goes
 // on; one that gives a builder's role to a session that is none, or names an orchestrator where none started it, is
-// read as a builder's and refused every time, with no way through but the refusal's last sentence.)
-export const builderOf = brief => typeof brief === "string" && /\borchestrator\b/iu.test(brief) && ((/\brole:/iu.test(brief) ? ROLE_LINE : ROLE_SAID).exec(brief)?.[1] ?? "").toLowerCase() === "builder";
+// read as a builder's and refused every time, with no way through but the refusal's last sentence. A message past
+// RECORD_LINE characters, which no line the record's reader takes can hold, is read as none.)
+export const builderOf = brief => typeof brief === "string" && brief.length <= RECORD_LINE && /\borchestrator\b/iu.test(brief) && ((/\brole:/iu.test(brief) ? ROLE_LINE : ROLE_SAID).exec(brief)?.[1] ?? "").toLowerCase() === "builder";
 // (a line of the record as its entry: null where it is no JSON object, or a helper's, whose lines are not the session's)
 const entryOf = line => {
   let e = null;
@@ -4421,16 +4427,18 @@ const saidIn = e => {
 };
 // (the pull request a call names, as text: a number or a text of digits, else "")
 const pullOf = n => (typeof n === "number" || typeof n === "string") && /^\d{1,12}$/u.test(String(n)) ? String(n) : "";
+// (whether a call's id is one: a text that is not empty)
+const idOf = id => typeof id === "string" && id !== "";
 // (what an entry's blocks say of a subscription, added to `calls` and `failed`: of the session's own entry, each call
 // that takes one or ends one, read by its name's end under any server's, as [its id, its pull request, whether it
 // takes one]; of an entry that answers, the id of each call its result says failed; an entry of any other type holds
-// neither)
+// neither, and a call or a failure whose id is no text, or an empty one, is counted as none)
 function subscriptionsIn(e, calls, failed) {
   const content = e.type === "assistant" || e.type === "user" ? e.message?.content : null;
   for (const b of Array.isArray(content) ? content : []) {
     const call = e.type === "assistant" && b?.type === "tool_use" && typeof b.name === "string" ? /(?:^|__)(un)?subscribe_pr_activity$/u.exec(b.name.slice(-200)) : null;
-    if (call) calls.push([b.id, pullOf(b.input?.pullNumber), !call[1]]);
-    else if (e.type === "user" && b?.type === "tool_result" && b.is_error === true) failed.add(b.tool_use_id);
+    if (call) { if (idOf(b.id)) calls.push([b.id, pullOf(b.input?.pullNumber), !call[1]]); }
+    else if (e.type === "user" && b?.type === "tool_result" && b.is_error === true && idOf(b.tool_use_id)) failed.add(b.tool_use_id);
   }
 }
 // What the record's text (JSON lines) says of its session: { brief, subscribed }, the brief its first message's words

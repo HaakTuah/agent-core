@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, ROLE_RUN, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -2619,11 +2619,23 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ["0 9 * * MON", null], ["61 * * * *", null], ["* * * *", null], ["* * * * * *", null], ["5-1 * * * *", null], ["*/0 * * * *", null], ["* * 0 * *", null]];
   ok(crons.every(([c, n]) => cronOut(c, thursday) === n) && cronOut("5 12 * * 7", sunday) === 5 && cronOut("5 12 * * 0", sunday) === 5 && cronOut("5 12 * * 1", sunday) === 20 && cronOut(5, thursday) === null,
     "a one-shot cron's next minute is found within the 20 the hook asks of, a day of the month or of the week holding it where both are given, Sunday as 0 or 7; what is no such expression is none", crons.filter(([c, n]) => cronOut(c, thursday) !== n).map(([c]) => `${c}: ${cronOut(c, thursday)}`).join(", "));
-  const BUILDERS = [BUILDER, "You are a Builder; your orchestrator is session_x.", "Role: you are the rule builder (`roles/builder.md`) of #7, started by the orchestrator session_x.", "**Role:** a builder. Tell the orchestrator when it merges.", "You're the orchestrator's builder for #7.", "Role: the orchestrator's builder for #7."];
+  const BUILDERS = [BUILDER, "You are a Builder; your orchestrator is session_x.", "Role: you are the rule builder (`roles/builder.md`) of #7, started by the orchestrator session_x.", "**Role:** a builder. Tell the orchestrator when it merges.", "You're the orchestrator's builder for #7.", "Role: the orchestrator's builder for #7.",
+    "__Role:__ you   are\n  the *rule* builder of #7, for the orchestrator.", `orchestrator. Role: ${"a".repeat(ROLE_RUN)} builder`, `orchestrator. Role:${" ".repeat(ROLE_RUN)}builder`];
   const NONE = [ORCHESTRATOR, ADVISER, PERSON, REVIEWER, ...NAMED_FIRST, "The orchestrator, session_x, started you, a builder.", "Build #7 and tell the orchestrator.", "Role: the rebuilder the orchestrator asked for.", "Role: a builder with no one to tell.", "You are a fresh eye on the builder of #7's pull request, for the orchestrator.",
-    "Role: you find what is wrong. Elsewhere you are the builder, says the orchestrator.", "", null, 7];
-  ok(BUILDERS.every(builderOf) && !NONE.some(builderOf),
-    "a builder an orchestrator started is read from a first message that names an orchestrator and gives its session's own role as a builder, after \"Role:\" or \"you are\"; one that gives another role, a builder's to another session, or none by name is none", [...BUILDERS.filter(b => !builderOf(b)), ...NONE.filter(builderOf)].join(" / "));
+    "Role: you find what is wrong. Elsewhere you are the builder, says the orchestrator.", "Role: __builder__ for the orchestrator.", `orchestrator. Role: ${"a".repeat(ROLE_RUN + 1)} builder`, `orchestrator. Role:${" ".repeat(ROLE_RUN + 1)}builder`, "", null, 7];
+  ok(BUILDERS.every(builderOf) && !NONE.some(builderOf) && builderOf(BUILDER.padEnd(RECORD_LINE)) && !builderOf(BUILDER.padEnd(RECORD_LINE + 1)),
+    "a builder an orchestrator started is read from a first message that names an orchestrator and gives its session's own role as a builder, after \"Role:\" or \"you are\"; one that gives another role, a builder's to another session, or none by name is none, as is one whose word or gap after the mark runs past ROLE_RUN, or that is longer than a line the record's reader takes", [...BUILDERS.filter(b => !builderOf(b)), ...NONE.filter(builderOf)].join(" / "));
+  // (a first message shaped to make the role's patterns try again and again, where the reader before took a minute on
+  // 119 characters: after a mark, a run no role follows of what a word and a gap both once took, short, many times
+  // over, or as long as a line may be (RECORD_LINE, the most builderOf reads); marks one after another, each with all
+  // a mark reads after it, or each inside the last one's reach; each read as none inside the 5 s SECURITY.md declares)
+  const runs = `m => { const fill = (head, unit) => (head + unit.repeat(Math.ceil(m.RECORD_LINE / unit.length))).slice(0, m.RECORD_LINE), w = "a".repeat(m.ROLE_RUN), g = " ".repeat(m.ROLE_RUN);
+    return ["An orchestrator started you. you are " + "_".repeat(80) + " x", "An orchestrator started you. Role: " + "_".repeat(80) + " x", "Tell the orchestrator.\\nRole: " + "_".repeat(50) + "\\nTask: mend #7", "orchestrator " + ("role: " + "_".repeat(20) + " x ").repeat(2000),
+      ...[" ", "\\n", "_", "*"].flatMap(c => [fill("orchestrator Role:", c), fill("orchestrator you are", c)]), fill("orchestrator ", "role:" + [g, "you", g, "are", g, w, g, w, g, w, g, "x "].join("")), fill("orchestrator ", "you are" + g), fill("orchestrator ", "you're*"),
+      fill("orchestrator you are ", "-"), fill("orchestrator ", "you are reviewer's ")]; }`;
+  const slow = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write((${runs})(m).map(b => { const t = Date.now(), y = m.builderOf(b); return Date.now() - t < 5_000 && !y; }).join()))`],
+    { encoding: "utf8", timeout: 60_000 });
+  ok(slow.stdout === Array(17).fill(true).join() && !slow.signal, "a first message shaped to make the role's patterns try again and again, short or as long as a line may be, is read as no builder's within 5 s each", `${slow.stdout} ${slow.signal} ${slow.stderr}`);
   // (the record: the brief is the first message with words, a note of the tool's own and a tool's answer passed over; the
   // calls are read by their name's end under any server's; a line that is no JSON, or past RECORD_LINE, is skipped; past
   // RECORD_TIME it is read no further. A field of the wrong type is read as nothing, at no depth: a text that is no
@@ -2643,8 +2655,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(says(said([{ type: "text", text: deep }, { type: "text", text: 7 }, { type: "text", text: "a" }])).brief === "a" && says(said(BUILDER), called("t1", ON, deep), called("t2", OFF, 7), called("t3", OFF, "08")).subscribed && sunk.brief === BUILDER && typeof sunk.subscribed === "boolean"
     && !says(said(BUILDER), called("t1", ON, deep), called("t2", OFF, [[]])).subscribed && !says(said(BUILDER), called("t1", ON, "7"), called("t2", OFF, 7)).subscribed
     && ["attachment", "system", "summary", "user", undefined].every(type => !says(said(BUILDER), typed(type, use)).subscribed) && says(said(BUILDER), typed("assistant", use)).subscribed
-    && ["attachment", "system", "assistant"].every(type => says(said(BUILDER), typed("assistant", use), typed(type, fail)).subscribed) && !says(said(BUILDER), typed("assistant", use), typed("user", fail)).subscribed,
-    "a text that is no text is no word of the brief; a pull request that is no number or text of digits is read as none named, at no depth; a call counts in the session's own entry alone, and a failure in an answer's alone");
+    && ["attachment", "system", "assistant"].every(type => says(said(BUILDER), typed("assistant", use), typed(type, fail)).subscribed) && !says(said(BUILDER), typed("assistant", use), typed("user", fail)).subscribed
+    && [undefined, null, 7, "", ["t1"]].every(id => !says(said(BUILDER), called(id, ON, 7)).subscribed && says(said(BUILDER), called("t1", ON, 7), answered(id, true)).subscribed && !says(said(BUILDER), called(id, ON, 7), called("t2", ON, 8), answered("t2", true)).subscribed),
+    "a text that is no text is no word of the brief; a pull request that is no number or text of digits is read as none named, at no depth; a call counts in the session's own entry alone, and a failure in an answer's alone; a call or a failure whose id is no text, or an empty one, is none");
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.
