@@ -91,8 +91,8 @@ const segmented = text => {
 // what makes it whole.
 const bound = (text, at) => at === text.length || segmented(text).containing(at)?.index === at;
 // Where the segmenter joins a word to a "_" (emphasis: _a quote_), or to a "." or ":" with no blank after it (said:a
-// quote), a boundary all the same: an "_" with no letter, digit or "_" on its far side, or a "." or ":" between the piece
-// and a word. x86_64 stays joined. `at` is the piece's start or end.
+// quote), a boundary all the same: an "_" with no letter, digit or "_" on its far side, or, at the piece's start only, a
+// "." or ":" after a word (at its end one would cut a token: release.example). x86_64 stays joined.
 const ALNUM = /[\p{L}\p{N}]/u, WORDISH = /[\p{L}\p{N}_]/u;
 const markStart = (text, at) => {
   const m = text[at - 1];
@@ -100,9 +100,7 @@ const markStart = (text, at) => {
   return (m === "." || m === ":") && ALNUM.test(text[at - 2] ?? " ");
 };
 const markEnd = (text, at) => {
-  const m = text[at];
-  if (m === "_") return !WORDISH.test(text[at + 1] ?? " ");
-  return (m === "." || m === ":") && ALNUM.test(text[at + 1] ?? " ");
+  return text[at] === "_" && !WORDISH.test(text[at + 1] ?? " ");
 };
 // Whether a word runs on across an edge through an apostrophe or hyphen that joins it (owner's, well-known), where the
 // segmenter may set a boundary: a joiner just outside the piece with a letter, digit or mark past it, or a joiner at the
