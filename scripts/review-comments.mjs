@@ -58,7 +58,7 @@ export function codexFind(comment) {
 // otherUnread true where a posted review that ran declares no count of its other points (Codex's are read by badge).
 // `files`, where given: the paths the pull request changes; a review posted on or after SHOWN_SINCE (its `at`, or
 // `created_at`) that names none of them (showsRead) is not read for either count, never none, whatever its lines
-// declare (tasks/reviews.md, "A review that read nothing is not a clean review"; #2386). One with no day is not asked.
+// declare (tasks/reviews.md, "A review that read nothing is not one that found nothing"; #2386). One with no day is not asked.
 export function perPull(issueComments, inline, owner, files = null) {
   const state = codexState(issueComments);
   const finds = [...inline, ...issueComments].map(codexFind).filter(Boolean); // (a find can be an issue comment too, as security-review.mjs reads them)

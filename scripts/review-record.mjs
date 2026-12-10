@@ -18,8 +18,7 @@
 //                            without ** round it; a comment without the line, or whose lines disagree, is not read for
 //                            it, and is never counted as none; nor is one posted from 12 December 2026 that names, in a
 //                            code span, no file its pull request changed by its merge (showsRead, review-comments.mjs;
-//                            tasks/reviews.md, "A review that read nothing is not a clean review"; #2386): a review
-//                            that shows nothing it read is not one that found nothing.
+//                            tasks/reviews.md, "A review that read nothing is not one that found nothing"; #2386).
 //                            A "Security review: none needed" is a note, not a review.
 //                            A posted code review is counted again by its stance, from a line "Stance: adversarial." or
 //                            "Stance: regular." (stanceOf, review-comments.mjs; #397), and one with neither in neither row.
