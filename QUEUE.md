@@ -23,7 +23,6 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2488 | builder; the pruning's | |
 | #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #2537's 1, built |
@@ -97,7 +96,7 @@ They read and change no rule.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #1833 to #1836, #1946, #2348's rest, #2319's "say so once", #1864 | builder on Opus at high; two security reviews | |
+| #1833 to #1836, #1946, #2348's rest, #2319's "say so once", #1864 | builder on Opus at high; two security reviews | on the hooks: #2475 |
 | #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256's 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1859: #2371; #2437: Codex's CLI |
 | #1911, #1912, #1954, #2047, #2053, #2077, #2097, #2163, #2172, #2183, #2295, #2399 | builder; #2399 last | #2163: a record that it holds in the cloud |
 | #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar 4, 7, 9, 11, 12 and 16 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411 |
