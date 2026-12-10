@@ -1,0 +1,98 @@
+// Tests of #2463's arms (cheaper-trial.mjs): what a pull request costs at a family's prices, what runs with power as the
+// arms read it and which pull requests are plain, a pull request's kind and group in the builders' arms, the reviewer
+// its posted reviews name and what they cost, the blockers Codex found that the reviewer missed, whether a cost is
+// lower, and the printout of where an arm stands. Node's own modules only; the calls to git and gh are the program's
+// own and are not made here.
+//
+//   node tests/cheaper-trial-test.mjs
+import { ARMS, EARLY, KEPT, REVIEWER_ARM, armGroupOf, armsPrint, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewsOf } from "../scripts/cheaper-trial.mjs";
+import { WANTED } from "../scripts/builder-trial.mjs";
+import { pricesFrom } from "../scripts/replay-results.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// the cost in dollars, at the one family its cost line names
+const prices = pricesFrom("opus:5,6,0.5,25/sonnet:3,4,0.3,15/haiku:1,1,0.1,5");
+const took = { input: 1e6, written: 1e6, read: 1e6, out: 1e6 };
+ok(dollarsOf(took, "Opus", prices) === 36.5 && dollarsOf(took, "Haiku", prices) === 7.1 && dollarsOf(took, "Sonnet at high", prices) === 22.3,
+  "a pull request's cost is its four counts at the prices of the one family its cost line names");
+ok(dollarsOf(took, "Opus, Sonnet", prices) === null && dollarsOf(took, "", prices) === null && dollarsOf(took, "Fable", prices) === null
+  && dollarsOf(null, "Opus", prices) === null && dollarsOf(took, "Opus", null) === null,
+  "two families, none, a family with no price, no cost or no prices: not priced, never guessed");
+
+// what runs with power, as the arms read it
+const tree = files => ({ paths: Object.keys(files), read: name => files[name] ?? null });
+const repo = tree({
+  ".github/workflows/tests.yml": "permissions:\n  contents: write\njobs:\n  a:\n    steps:\n      - run: node scripts/gate.mjs\n",
+  "scripts/gate.mjs": "console.log(1);\n", "scripts/calls.mjs": "import x from \"node:https\";\n", "scripts/count.mjs": "console.log(2);\n", "README.md": "x",
+});
+const power = powerOf(repo);
+ok(power.has(".github/workflows/tests.yml") && power.has("scripts/calls.mjs") && power.has("scripts/gate.mjs") && !power.has("scripts/count.mjs"),
+  "a seed and a file a workflow names run with power; a script that only stands beside a seed does not");
+ok(plain(["scripts/count.mjs", "tests/count-test.mjs", "reports/x.md"], [power]) && !plain(["scripts/count.mjs", "scripts/gate.mjs"], [power])
+  && !plain(["scripts/count.mjs"], [new Set(), new Set(["scripts/count.mjs"])]) && !plain([], [power]),
+  "a pull request is plain where every path stands outside power at the merge and at its parent, and it changes one");
+ok(["AGENTS.md", "core/AGENTS.md", "x/CLAUDE.md", "floor/security.md", "tasks/reviews.md", ".claude/settings.json", ".agents/a.md", "QUEUE.md", "setup/x.sh", "GEMINI.md"].every(f => KEPT.test(f))
+  && !["scripts/a.mjs", "tests/a-test.mjs", "CHOICES.md", "choices/a.md", "archive/instructions/issue-1.md", "reports/a.md", "EVIDENCE.md"].some(f => KEPT.test(f)),
+  "rule text, settings, the queue and the README are kept on Opus; scripts, tests and records are not");
+
+// the kind and group in the builders' arms
+const bugSet = new Set([5]), few = { tests: 1, all: 10 };
+ok(cheaperKind("Fixes #5", bugSet, few, () => false) === "bug fix" && cheaperKind("x", bugSet, few, () => true) === "scripts"
+  && cheaperKind("x", bugSet, few, () => false) === null && cheaperKind("x\nTrial kind: neither", bugSet, few, () => true) === null,
+  "a bug fix and a rework of tests keep their kinds; else a plain pull request is of scripts; one marked neither is none");
+ok(armGroupOf("Haiku", "high", ARMS["bug fix"]) === "Haiku at high" && armGroupOf("Sonnet", null, ARMS.tests) === "Sonnet at medium"
+  && armGroupOf("Sonnet", "high", ARMS.tests) === null && armGroupOf("Haiku", null, ARMS.scripts) === null && armGroupOf(null, "high", ARMS.scripts) === null,
+  "a pull request stands in its arm's group of its model, and in none where its first line names another effort or another model");
+ok(Object.values(ARMS).every(arm => arm.length === 2 && new Set(arm.map(g => g.split(" ")[0])).size === 2),
+  "each arm sets two models against each other, so a pull request's model gives one group at most");
+
+// the reviewer, and what the reviews cost
+const OWNER = "some-owner", by = (login, body) => ({ user: { login }, body });
+const line = n => `Session so far: ${n} answers (Sonnet); tokens in 1, cache written 2, cache read 3, out 4.`;
+const A = "a".repeat(40), B = "b".repeat(40);
+ok(reviewerOf("Code review: x\n\nReviewer: Sonnet at high.\nNo blocking finding.") === "Sonnet at high" && reviewerOf("**Reviewer: Opus at high.**") === "Opus at high"
+  && reviewerOf("Reviewer: Sonnet at high.\nReviewer: Opus at high.") === null && reviewerOf("> Reviewer: Sonnet at high.") === null && reviewerOf("Reviewer: Gpt at high.") === null,
+  "a review names its reviewer on a line of its own; two, a quoted one or an unknown model name none");
+const two = [by(OWNER, `Code review: of ${A}.\nReviewer: Sonnet at high.\nNo blocking finding.`), by(OWNER, `Security review: of ${A}.\nReviewer: Sonnet at high.\n\n${line(10)}`),
+  by(OWNER, `Code review: of ${B}, for what it changes since ${A}.\nReviewer: Sonnet at high.\n${line(4)}`), by(OWNER, `Security review: of ${B}.\nReviewer: Sonnet at high.\n${line(6)}`),
+  by(OWNER, "Design check: Reviewer: Opus at high."), by("someone", `Code review: of ${A}.\nReviewer: Opus at high.`)];
+const both = reviewsOf(two, OWNER);
+ok(both.group === "Sonnet at high" && same(both.cost, { answers: 16, input: 2, written: 4, read: 6, out: 8, into: 12 }),
+  "the reviews' cost is, per head reviewed, the cost line with the most answers, summed; a design check and another account's review are not read");
+ok(reviewsOf([two[0], two[1], by(OWNER, `Code review: of ${B}.\nReviewer: Opus at high.`)], OWNER).group === null
+  && reviewsOf([two[0], by(OWNER, `Security review: of ${A}.\nNo blocking finding.`)], OWNER).group === null && reviewsOf([], OWNER).group === null,
+  "the reviewer is read only where every posted review names the same one");
+ok(reviewsOf([two[0], two[2]], OWNER).cost === null && reviewsOf([], OWNER).cost === null,
+  "a head whose reviews hold no cost line leaves the pull request's cost unread, never counted as none");
+
+// the blockers missed
+const r = (got, blocked, points) => ({ got, blocked, points });
+ok(missedOf({ codexCode: r(true, "yes", 2), codexSecurity: r(true, "no", 0) }) === 2 && missedOf({ codexCode: r(true, "no", 0), codexSecurity: r(false, null, 0) }) === 0
+  && missedOf({ codexCode: r(true, "unread", 0), codexSecurity: r(true, "yes", 1) }) === null && missedOf({ codexCode: r(false, null, 0), codexSecurity: r(false, null, 0) }) === null,
+  "the blockers missed are Codex's blocking points; unread where Codex ran unread, or did not run");
+
+// whether the cost is lower, and the printout
+ok(lowerOf([1, 1.2, 0.9], [5, 5.5, 4.8]).startsWith("lower, by ") && lowerOf([5, 5.1], [5, 5.2]) === "not lower within noise"
+  && lowerOf([1], [5, 6]) === "too few to tell" && lowerOf([], []) === "not priced (give --prices)",
+  "a cost is lower where the cheaper's mean is below the dearer's by more than twice the standard error");
+const row = (n, kind, group, v) => ({ number: n, kind, group, missed: v, rounds: 1, bugs: 0, dollars: group.startsWith("Sonnet") ? 1 + n % 3 / 10 : 5 + n % 3 / 10 });
+const measures = [["missed", "blocking findings missed"], ["rounds", "rounds"], ["bugs", "bugs"], ["dollars", "dollars"]];
+const run = rows => armsPrint("Title.", rows, REVIEWER_ARM, measures, ["missed", "rounds", "bugs"], "missed");
+const many = (k, group, v) => Array.from({ length: k }, (_, i) => row(i + (group.startsWith("Opus") ? 100 : 0), "reviews", group, v(i)));
+ok(run([...many(3, "Sonnet at high", () => 0), ...many(3, "Opus at high", () => 0)]).includes(`Runs: 3 and 3 of the ${WANTED} merged.`),
+  "an arm with fewer than its twenty on either model runs on");
+ok(run([...many(EARLY, "Sonnet at high", i => i % 2 + 2), ...many(EARLY, "Opus at high", i => i % 2)]).includes("Stops early: its blocking findings missed read worse after 10"),
+  "an arm whose cheaper model misses more after ten stops early");
+ok(run([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)]).includes("Done: moves to Sonnet at high (#2463, point 4)."),
+  "an arm no worse within noise and lower in cost moves to the cheaper model");
+const dear = rows => rows.map(p => ({ ...p, dollars: 5 + p.number % 3 / 10 }));
+ok(run(dear([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)])).includes("Done: stays on Opus at high, its cost not lower."),
+  "an arm whose cost is not lower stays on the dearer model");
+ok(run([row(7, "reviews", "Sonnet at high", 0), { ...row(8, "reviews", "Sonnet at high", 0), group: null }]).includes("In neither group (no model of its arm read, or another effort named): #8"),
+  "a pull request in neither group is named");
+
+console.log(`\n${count - failed} of ${count} passed`);
+if (failed) process.exit(1);

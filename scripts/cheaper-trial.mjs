@@ -1,0 +1,175 @@
+// The arms of #2463 (the core's AGENTS.md, "A bug fix and a rework of tests are built on Sonnet"): of the pull requests
+// merged from --since on (by default CHEAPER_SINCE), each kind of work on a cheaper model set against a dearer one, by
+// what builder-trial.mjs, beside this file, reads of each.
+//   The builders' arms (points 1 and 10), ARMS: a pull request's kind is "bug fix" or "tests" as builder-trial.mjs reads
+//   it, else "scripts" where every path it changes stands outside KEPT and outside what runs with power (powerOf), at
+//   the merge and at its parent; its model is the one of MODELS its first line names, else its cost line's alone; and
+//   a first line that names another effort than its arm's puts it in neither group, so no pull request stands in two.
+//   With --reviewers, the reviewers' arm (point 11), REVIEWER_ARM: every pull request whose paths all stand outside
+//   KEPT and what runs with power, whoever built it; its group is the one model and effort every code and security
+//   review the owner's account posted on it names on a line "Reviewer: <model> at <effort>.", and its cost what their
+//   cost lines give (reviewsOf); what decides it is the blocking points Codex found, which the reviewer missed
+//   (missedOf), the rounds and the bugs.
+// Given --prices (as replay.mjs takes them, dollars a million tokens), the cost is priced at its one family's prices.
+// Then, kind by kind, the verdicts, whether the cost is lower, and where the arm stands (armsPrint): it waits for WANTED
+// merged on each model and stops early where the cheaper's blocking findings, or the blockers it missed, read worse
+// after EARLY of its own (points 2 and 6).
+// It reads; it writes nothing. Git, gh and Node's own modules.
+//
+//   node core/scripts/cheaper-trial.mjs [--reviewers] [--since YYYY-MM-DD] [--prices <family>:<in>,<written>,<read>,<out>[/...]] [--owner login]
+import { DAY, PARTS, grid, less, reading } from "./core-cost.mjs";
+import { WANTED, builderOf, changedAt, effortOf, familiesOf, kindOf, lines, mean, measuresOf, oneOf, readAll, verdict } from "./builder-trial.mjs";
+import { firstLine, postedKind } from "./review-record.mjs";
+import { WORKFLOW, gitTree, setOf } from "./power.mjs";
+import { pricesFrom } from "./replay-results.mjs";
+import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
+guardProcess();
+
+export const CHEAPER_SINCE = "2026-12-10", EARLY = 10, MODELS = ["Haiku", "Sonnet", "Opus", "Fable"];
+// Kind by kind, the cheaper group and the dearer, each at its lane's effort.
+export const ARMS = { "bug fix": ["Haiku at high", "Sonnet at high"], tests: ["Haiku at high", "Sonnet at medium"], scripts: ["Sonnet at high", "Opus at high"] };
+export const REVIEWER_ARM = { reviews: ["Sonnet at high", "Opus at high"] };
+// What the arms keep on Opus by where it stands: rule text and settings (floor rule 3's rule files, the rules' folders,
+// the setup, .github/ and .claude/), the queue and the README.
+export const KEPT = /^(?:\.github|\.claude|setup|floor|roles|tasks|core-changes|tools)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$|(?:^|\/)\.agents?\/|^(?:README|SECURITY|QUEUE)\.md$/u;
+
+// What `took` (core-cost.mjs's priced, or reviewsOf's cost) cost in dollars at `prices` (pricesFrom) of the one family
+// of MODELS `families` names, or null where it names none or more, or that family has no price.
+export function dollarsOf(took, families, prices) {
+  const family = took && prices && oneOf(families ?? "", MODELS)?.toLowerCase(), p = family && prices.get(family);
+  return p ? (took.input * p[0] + took.written * p[1] + took.read * p[2] + took.out * p[3]) / 1e6 : null;
+}
+
+// The paths of `tree` (power.mjs's gitTree) that run with power as the arms read it: a seed of power.mjs's set (a
+// workflow with power, a place, a script that calls out or cannot be read), and a file a workflow names, which may gate
+// a merge; not a file that joins the set only for a seed beside it ("runs"), which would leave the arms no script.
+export function powerOf(tree) {
+  const why = new Map(), flows = tree.paths.filter(f => WORKFLOW.test(f)).map(f => tree.read(f) ?? "");
+  setOf(tree, why);
+  return new Set([...[...why].filter(([, from]) => from !== "runs").map(([f]) => f), ...tree.paths.filter(f => flows.some(text => text.includes(f)))]);
+}
+
+// Whether `paths`, the paths a merge changes, all stand outside KEPT and every set of `powers` (powerOf at the merge and
+// at its parent): point 10's kind, and point 11's.
+export const plain = (paths, powers) => paths.length > 0 && paths.every(f => !KEPT.test(f) && !powers.some(set => set.has(f)));
+
+// The kind of a pull request in the builders' arms: kindOf's, else "scripts" where `isPlain()` holds; a line "Trial
+// kind: neither" puts it in none.
+export const cheaperKind = (body, bugIssues, changed, isPlain) => kindOf(body, bugIssues, changed)
+  ?? (lines(body).some(l => /^Trial kind: neither\s*$/u.test(l.trim())) || !isPlain() ? null : "scripts");
+
+// The group of `arm` a pull request stands in, from its model and the effort its first line names, or null: an effort
+// named that is not its arm's puts it in none.
+export function armGroupOf(model, effort, arm) {
+  const group = model ? arm.find(g => g.startsWith(`${model} at `)) : null;
+  return group && (!effort || group === `${model} at ${effort}`) ? group : null;
+}
+
+// The reviewer a posted review names on a line of its own ("Reviewer: Sonnet at high."), or null where none or two.
+export function reviewerOf(body) {
+  const said = new Set(lines(body).map(l => /^Reviewer: (\w+) at (low|medium|high|xhigh|max)\.$/u.exec(l.replaceAll("**", "").trim())).filter(m => m && MODELS.includes(m[1])).map(m => `${m[1]} at ${m[2]}`));
+  return said.size === 1 ? [...said][0] : null;
+}
+
+// What the revision's reviewers did on a pull request, from its issue comments and `owner` (gather's): `group`, the
+// one reviewer every code and security review the owner's account posted names, else null; `cost`, the cost lines'
+// counts, per head a review's first line names the line with the most answers, summed over the heads, with the tokens
+// carried in, or null where a head's reviews hold none.
+export function reviewsOf(comments, owner) {
+  const mine = comments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && ["code", "security"].includes(postedKind(c.body)));
+  const named = new Set(mine.map(c => reviewerOf(c.body))), heads = new Map();
+  for (const c of mine) {
+    const head = /\b[0-9a-f]{40}\b/u.exec(firstLine(c.body))?.[0] ?? "", r = reading(c.body), was = heads.get(head);
+    if (!was || r && r.answers > was.answers) heads.set(head, r);
+  }
+  const all = [...heads.values()];
+  return { group: named.size === 1 && !named.has(null) ? [...named][0] : null,
+    cost: all.length && all.every(Boolean) ? less(Object.fromEntries(PARTS.map(k => [k, all.reduce((s, r) => s + r[k], 0)]))) : null };
+}
+
+// The blocking points Codex's reviews found, which the revision's reviewer missed, from perPull's answer: null where
+// neither of Codex's reviews ran or one that ran was not read for them.
+export function missedOf(reviews) {
+  const ran = ["codexCode", "codexSecurity"].filter(k => reviews[k].got);
+  return !ran.length || ran.some(k => reviews[k].blocked === "unread") ? null : ran.reduce((s, k) => s + reviews[k].points, 0);
+}
+
+// Whether `cheaper`'s cost comes out lower than `dearer`'s: below it by more than twice the standard error of the
+// difference, "too few to tell" where either has fewer than two priced, "not priced" where neither has one.
+export function lowerOf(cheaper, dearer) {
+  if (!cheaper.length && !dearer.length) return "not priced (give --prices)";
+  const said = verdict(dearer, cheaper);
+  return said.startsWith("worse, by ") ? `lower, by ${said.slice(10)}` : said === "too few to tell" ? said : "not lower within noise";
+}
+
+// The printout, from `pulls` as { number, kind, group, ...a value of each measure, null where not read }, for `arms`
+// (kind: [cheaper group, dearer group]), `measures` ([key, name], "dollars" the cost), `decide` (the keys of quality)
+// and `early` (the key point 6 stops an arm on): kind by kind, the verdicts and where the arm stands.
+export function armsPrint(title, pulls, arms, measures, decide, early) {
+  const fmt = n => n === null ? "-" : Number.isInteger(n) ? String(n) : n.toFixed(2);
+  const of = (kind, group) => pulls.filter(p => p.kind === kind && p.group === group), values = (ps, key) => ps.map(p => p[key]).filter(v => v !== null && v !== undefined);
+  const name = key => measures.find(([k]) => k === key)[1], kinds = Object.keys(arms);
+  const out = [title, `Each a mean per pull request, over those it was read for (how many: in brackets). An arm waits for ${WANTED} merged on each model, and stops early where the cheaper model's ${name(early)} read worse after ${EARLY} of its own (#2463, points 2 and 6).`, ""];
+  out.push(grid([["", "pull requests", ...measures.map(([, n]) => n)], ...kinds.flatMap(kind => arms[kind].map(group => { const ps = of(kind, group);
+    return [`${kind}, ${group}`, String(ps.length), ...measures.map(([key]) => { const v = values(ps, key); return v.length ? `${fmt(mean(v))} (${v.length})` : "-"; })]; }))]));
+  out.push("", "Kind by kind, the cheaper against the dearer: a measure is worse where the cheaper's mean is above the dearer's by more than twice the standard error of the difference, and the cost lower where it is below by as much.");
+  for (const kind of kinds) {
+    const [cheap, dear] = arms[kind], a = of(kind, cheap), b = of(kind, dear), said = Object.fromEntries(decide.map(key => [key, verdict(values(a, key), values(b, key))]));
+    const cost = lowerOf(values(a, "dollars"), values(b, "dollars")), worse = decide.filter(key => said[key].startsWith("worse"));
+    const state = a.length >= EARLY && said[early].startsWith("worse") ? `Stops early: its ${name(early)} read worse after ${EARLY} (#2463, point 6).`
+      : a.length < WANTED || b.length < WANTED ? `Runs: ${a.length} and ${b.length} of the ${WANTED} merged.`
+      : worse.length ? `Done: stays on ${dear}, worse on ${worse.map(name).join(", ")}.` : cost.startsWith("lower") ? `Done: moves to ${cheap} (#2463, point 4).` : `Done: stays on ${dear}, its cost not lower.`;
+    out.push(`- ${kind}, ${cheap} against ${dear}: ${decide.map(key => `${name(key)} ${said[key]}`).join("; ")}; cost ${cost}. ${state}`);
+  }
+  const none = pulls.filter(p => p.group === null);
+  if (none.length) out.push("", `In neither group (no model of its arm read, or another effort named): ${none.map(p => `#${p.number}`).join(", ")}`);
+  return out.join("\n");
+}
+
+// The options given: { reviewers, since, by, prices }; `fail` is called with what is wrong.
+function options(args, fail) {
+  const value = name => { const i = args.indexOf(name); return i < 0 ? null : args[i + 1]; };
+  const since = value("--since") ?? CHEAPER_SINCE, by = value("--owner"), prices = args.includes("--prices") ? pricesFrom(value("--prices")) : null;
+  if (!DAY.test(since ?? "")) fail("--since takes a day, YYYY-MM-DD");
+  if (args.includes("--owner") && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(by ?? "")) fail("--owner needs the owner's account after it");
+  if (args.includes("--prices") && !prices) fail("--prices takes <family>:<in>,<written>,<read>,<out>, dollars a million tokens, joined by /, each family once");
+  return { reviewers: args.includes("--reviewers"), since, by, prices };
+}
+
+// Whether merge `m` changes only paths that stand outside KEPT and what runs with power, at it and at its parent
+// (powerOf, each commit's read once; both names of a moved file).
+const trees = new Map();
+const powerAt = sha => { if (!trees.has(sha)) trees.set(sha, powerOf(gitTree(sha, process.cwd()))); return trees.get(sha); };
+const pathsOf = m => gitExec(["diff", "--name-only", "-z", "--no-renames", `${m.sha}^1`, m.sha], { encoding: "utf8" }).split("\0").filter(Boolean);
+const plainMerge = m => plain(pathsOf(m), [powerAt(m.sha), powerAt(`${m.sha}^1`)]);
+
+// One merged pull request `m` as an arm reads it, or null where it is of no kind of the arms; `read` is readAll's.
+function builderRow(m, read, prices) {
+  const body = read.bodies.get(m.number) ?? "", kind = cheaperKind(body, read.bugSet, changedAt(m), () => plainMerge(m));
+  if (!kind) return null;
+  const { reviews, cost, ...measures } = measuresOf(m, read);
+  return { number: m.number, kind, group: armGroupOf(builderOf(body, MODELS), effortOf(body), ARMS[kind]), ...measures, dollars: dollarsOf(cost, familiesOf(body), prices) };
+}
+function reviewerRow(m, read, prices) {
+  if (!plainMerge(m)) return null;
+  const [comments, , owner] = read.of(m), { reviews, rounds, bugs } = measuresOf(m, read), { group, cost } = reviewsOf(comments, owner);
+  return { number: m.number, kind: "reviews", group: group && REVIEWER_ARM.reviews.includes(group) ? group : null, missed: missedOf(reviews), rounds, bugs,
+    dollars: dollarsOf(cost, group, prices), answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
+}
+
+const COST = [["dollars", "dollars"], ["answers", "answers"], ["out", "output tokens"], ["into", "tokens carried in"]];
+
+function main(args) {
+  const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
+  const { reviewers, since, by, prices } = options(args, fail), read = readAll(since, by, fail);
+  const rows = read.merged.map(m => (reviewers ? reviewerRow : builderRow)(m, read, prices)).filter(Boolean);
+  console.log(reviewers
+    ? armsPrint(`The reviewers' arm of #2463 in ${read.repo}, from ${since}: the revision's reviewer on pull requests that change no rule text and nothing that runs with power, Sonnet against Opus.`,
+      rows, REVIEWER_ARM, [["missed", "blocking findings missed"], ["rounds", "rounds"], ["bugs", "bugs that reached main"], ...COST], ["missed", "rounds", "bugs"], "missed")
+    : armsPrint(`The builders' arms of #2463 in ${read.repo}, from ${since}: bug fixes and reworks of tests, Haiku against Sonnet; scripts, checks and records, Sonnet against Opus.`,
+      rows, ARMS, [["findings", "findings"], ["blocking", "blocking findings"], ["rounds", "rounds"], ["bugs", "bugs that reached main"], ...COST], ["findings", "blocking", "rounds", "bugs"], "blocking"));
+}
+
+if (started(import.meta.url)) main(process.argv.slice(2));
