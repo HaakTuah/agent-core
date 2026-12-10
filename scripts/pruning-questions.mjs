@@ -42,31 +42,48 @@ const counted = x => typeof x === "number";
 // each the steps that run it; `cases`, the staged cases that hold it; `harm`, whether it guards against rare and severe
 // harm; `now`, the newest pruning.
 export function changes({ key, checks, runs, cases, harm, now }) {
+  const { yes, no } = byCases(cases, now);
+  if (harm) return yes.length ? { answer: "yes", why: yes } : no.length ? { answer: "no", why: no }
+    : { answer: "unread", why: ["it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it"] };
+  const steps = [...new Set(runs.flat())];
+  yes.push(...byFires(steps, now), ...byCorrections(now.prevented?.[key] ?? 0));
+  if (yes.length) return { answer: "yes", why: yes };
+  const unread = unreadOf(checks, runs, now);
+  if (unread.length) return { answer: "unread", why: unread };
+  if (steps.length) no.push(`its check never fired from ${now.from ?? "the start"} to ${now.at} (${steps.join("; ")})`);
+  if (!checks.length && !cases.length) no.push("no check or staged case holds it");
+  return { answer: "no", why: [...no, "no correction names it"] };
+}
+
+// What the staged cases `cases` that hold a rule say of it, by their verdicts without it in `now`: { yes, no }.
+function byCases(cases, now) {
   const yes = [], no = [];
   for (const c of cases) {
     const v = now.without?.[c.name]?.verdict;
     if (v === "fail") yes.push(`its staged case ${c.name} failed without it`);
     else if (v === "pass") no.push(`its staged case ${c.name} passed without it`);
   }
-  if (harm) {
-    if (yes.length) return { answer: "yes", why: yes };
-    if (no.length) return { answer: "no", why: no };
-    return { answer: "unread", why: ["it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it"] };
-  }
-  const steps = [...new Set(runs.flat())], fired = steps.filter(x => (now.fired?.[x] ?? 0) > 0), prevented = now.prevented?.[key] ?? 0;
-  if (fired.length) yes.push(`its check fired ${times(fired.reduce((sum, x) => sum + now.fired[x], 0), "time")} on pull requests (${fired.join("; ")})`);
-  if (prevented) yes.push(`${times(prevented, "correction")} name${prevented === 1 ? "s" : ""} it as one that would have prevented ${prevented === 1 ? "it" : "them"}`);
-  if (yes.length) return { answer: "yes", why: yes };
-  const idle = checks.filter((c, i) => !runs[i]?.length), unread = [
+  return { yes, no };
+}
+
+// That a step of `steps`, which run a rule's checks, failed on a pull request in the span, or nothing.
+function byFires(steps, now) {
+  const fired = steps.filter(x => (now.fired?.[x] ?? 0) > 0);
+  return fired.length ? [`its check fired ${times(fired.reduce((sum, x) => sum + now.fired[x], 0), "time")} on pull requests (${fired.join("; ")})`] : [];
+}
+
+// That `n` corrections name a rule as one that would have prevented them, or nothing.
+const byCorrections = n => (n ? [`${times(n, "correction")} name${n === 1 ? "s" : ""} it as one that would have prevented ${n === 1 ? "it" : "them"}`] : []);
+
+// Why the record cannot say a rule changes nothing: a check run by no step, or a span whose failed steps or
+// corrections were not counted.
+function unreadOf(checks, runs, now) {
+  const idle = checks.filter((c, i) => !runs[i]?.length);
+  return [
     ...(idle.length ? [`its check is run by no step of a workflow (${idle.join(", ")})`] : []),
     ...(checks.length && !now.fired ? ["the span's failed steps were not counted"] : []),
     ...(now.prevented ? [] : ["the span's corrections that name a rule were not counted"]),
   ];
-  if (unread.length) return { answer: "unread", why: unread };
-  if (steps.length) no.push(`its check never fired from ${now.from ?? "the start"} to ${now.at} (${steps.join("; ")})`);
-  if (!checks.length && !cases.length) no.push("no check or staged case holds it");
-  no.push("no correction names it");
-  return { answer: "no", why: no };
 }
 
 // Does it reach the session when its case comes up: { answer: "yes" | "no", why: [...] }. `where`: "start" (a role's),

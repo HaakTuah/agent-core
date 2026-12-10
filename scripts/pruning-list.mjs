@@ -110,6 +110,21 @@ export function unheldLines({ all, none, starts, toolStarts = new Set(), proposa
   ];
 }
 
+// The three answers of the rule `r` (pruning-questions.mjs), `a`, and the step that follows, `s`, from what list() reads.
+function judged(r, { named, numbers, cases, steps, starts, toolStarts, called, hooks, now }) {
+  const checks = checksOf(r.key, named), runs = checks.map(by => stepsOf(by, steps)), held = cases.filter(c => c.holds.includes(r.key));
+  const where = starts.has(r.key) ? "start" : toolStarts.has(r.key) ? "tool" : "need";
+  const a = {
+    changes: changes({ key: r.key, checks, runs, cases: held, harm: rare(r, numbers[r.key]), now }),
+    reaches: reaches({ checks, where, called: called[r.file] ?? null, picks: now.picked ? now.picked[r.file] ?? 0 : null, hooks }),
+    cost: costs({ key: r.key, file: r.file, text: r.text, where, steps: runs.flat(), files: checkFiles(checks), now }),
+  };
+  return { a, s: step(r, a) };
+}
+
+// A listed rule's line: its step, the question that decided it, each answer and its numbers.
+const lineOf = (r, { a, s }, n, now) => `- ${r.key}: ${s.what} Decided by: ${s.question}. Changes what happens: ${a.changes.answer}, ${a.changes.why.join("; ")}. Reaches the session: ${a.reaches.answer}, ${a.reaches.why.join("; ")}. Costs where it lives: ${costSaid(a.cost)}. Its number: ${n ?? "none named"}; cited ${now.cited?.[r.key] ?? 0} times.`;
+
 // The list's lines. `all`: the rules (rules.mjs's); `named`: the entries' "holder"; `numbers`: their "number";
 // `record`; `cases`: the staged cases ({ name, holds }); `steps`: the workflows' steps, { path: [{ name, run }] };
 // `starts`: the keys of the rules a role reads at its start, and `toolStarts` those a tool's part holds; `called`: for
@@ -125,21 +140,15 @@ export function list({ all, named, numbers, record, cases, steps, starts, toolSt
   const goes = [], cheaper = [], early = [], unread = [], unjudged = [];
   let stays = 0;
   for (const r of all) {
-    const n = numbers[r.key], checks = checksOf(r.key, named), runs = checks.map(by => stepsOf(by, steps)), held = cases.filter(c => c.holds.includes(r.key));
-    const where = starts.has(r.key) ? "start" : toolStarts.has(r.key) ? "tool" : "need";
-    const a = {
-      changes: changes({ key: r.key, checks, runs, cases: held, harm: rare(r, n), now }),
-      reaches: reaches({ checks, where, called: called[r.file] ?? null, picks: now.picked ? now.picked[r.file] ?? 0 : null, hooks }),
-      cost: costs({ key: r.key, file: r.file, text: r.text, where, steps: runs.flat(), files: checkFiles(checks), now }),
-    };
-    const s = step(r, a);
-    if (s.step === "stays") { stays++; continue; }
-    if (s.step === "unjudged") { unjudged.push(`${r.key} (${a.changes.why.join("; ")})`); continue; }
-    const came = joined(r);
-    if (came === null) { unread.push(r.key); continue; }
-    if (came < EARLY) { early.push(`${r.key} (${came})`); continue; }
-    const line = `- ${r.key}: ${s.what} Decided by: ${s.question}. Changes what happens: ${a.changes.answer}, ${a.changes.why.join("; ")}. Reaches the session: ${a.reaches.answer}, ${a.reaches.why.join("; ")}. Costs where it lives: ${costSaid(a.cost)}. Its number: ${n ?? "none named"}; cited ${now.cited?.[r.key] ?? 0} times.`;
-    (s.step === "cheaper" ? cheaper : goes).push({ line, read: a.cost.read ?? -1 });
+    const j = judged(r, { named, numbers, cases, steps, starts, toolStarts, called, hooks, now });
+    if (j.s.step === "stays") stays++;
+    else if (j.s.step === "unjudged") unjudged.push(`${r.key} (${j.a.changes.why.join("; ")})`);
+    else {
+      const came = joined(r);
+      if (came === null) unread.push(r.key);
+      else if (came < EARLY) early.push(`${r.key} (${came})`);
+      else (j.s.step === "cheaper" ? cheaper : goes).push({ line: lineOf(r, j, numbers[r.key], now), read: j.a.cost.read ?? -1 });
+    }
   }
   return [
     ...first,
