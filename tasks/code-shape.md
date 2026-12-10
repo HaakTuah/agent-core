@@ -3,7 +3,8 @@
 Read when a system is designed, added or named, when code is ported or rewritten, and before a session writes more
 than about 50 lines for one job (#486): the kinds `system` and `port`. How what already stands is brought to it:
 `tasks/cleaning.md`. What the tests cost, their time marks among it: `tasks/tests.md`; how strong they are, and a test
-taken out: `tasks/test-strength.md`.
+taken out: `tasks/test-strength.md`. A part whose gaps repeat, and one written anew where an authority says the whole
+set: `tasks/bugs.md`.
 
 A **system** is a part of the code that someone can describe in a sentence: what it offers the others. A project names
 its systems, and the marks below, in the config of its *shape check* (`core/scripts/shape.mjs`), which runs on every
