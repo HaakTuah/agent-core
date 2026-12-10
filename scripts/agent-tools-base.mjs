@@ -4,7 +4,7 @@
 import path from "node:path";
 import { textAt, objectAt as objectIn } from "./git-objects.mjs";
 import { canonical, show, markOf, fold, describe, SKILL_FOLDERS } from "./agent-tools-entries.mjs";
-import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
+import { listing, LISTING_MAX, textOf, prefetch } from "./agent-tools-listing.mjs";
 import { whereToolsRead, TOOL_FILES, READS, OPENAI, PLUGIN_AT, SERVER_WAY, SERVER_FILE, nestedSkill, startingWith } from "./agent-tools-links.mjs";
 import { agentFile, readProject } from "./agent-tools-project.mjs";
 import { namedWay } from "./agent-tools-unseen.mjs";
@@ -134,8 +134,9 @@ export function sortBehind(root, base, fail, notes) {
   // (the folders read whole where each path stands, once; behindOne() adds those that stand so only through its link,
   // from the paths below where it leads alone, found in `sorted` by their shared start)
   const sorted = [...holds].sort(), wholeAt = new Set(sorted.flatMap(wholeOf));
+  prefetch(root, "HEAD", standing);
   for (const at of standing) {
-    const text = textAt(root, "HEAD", at) ?? null, ways = [false, true].map(win => namedWay(at, text, win));
+    const text = textOf(root, "HEAD", at) ?? null, ways = [false, true].map(win => namedWay(at, text, win));
     for (const key of new Set(ways.map(w => JSON.stringify(w)))) behindOne(at, parseBounded(key), { was, now, raw, changed, holds, sorted, wholeAt }, fail, notes);
   }
 }
