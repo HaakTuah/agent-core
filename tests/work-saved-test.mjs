@@ -277,6 +277,49 @@ git(project, "add", "-A");
 git(project, "commit", "-q", "-m", "on a detached head");
 r = hook("stop", project);
 ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.test(r.stderr), "a commit on a detached HEAD, on no branch at all, keeps the reply from ending", `${r.status} ${r.stderr}`);
+// A fresh clone's HEAD (#1201): the commit is one origin holds, while the clone's remote-tracking ref stands on an
+// older one, so the commits between are on no ref here and on origin all the same: the reply ends, on a detached HEAD
+// and on a branch alike; a commit the session makes there, on that commit or on an older one, keeps it from ending.
+{
+  const fresh = path.join(tmp, "fresh");
+  git(tmp, "clone", "-q", remote, fresh);
+  const stale = git(fresh, "rev-parse", "HEAD").trim();
+  git(project, "checkout", "-q", "main");
+  fs.writeFileSync(path.join(project, "later.txt"), "x\n");
+  git(project, "add", "-A");
+  git(project, "commit", "-q", "-m", "a later commit of main");
+  git(project, "push", "-q", "origin", "main");
+  const tip = git(project, "rev-parse", "HEAD").trim();
+  git(fresh, "fetch", "-q", "origin");
+  git(fresh, "checkout", "-q", "--detach", tip);
+  git(fresh, "update-ref", "refs/remotes/origin/main", stale);
+  r = hook("stop", fresh);
+  ok(r.status === 0, "a detached HEAD at a commit origin holds, its remote-tracking ref older: the reply ends", `${r.status} ${r.stderr}`);
+  git(fresh, "reset", "-q", "--hard", tip);
+  git(fresh, "checkout", "-q", "main");
+  git(fresh, "reset", "-q", "--hard", tip);
+  r = hook("stop", fresh);
+  ok(r.status === 0, "so does a branch at that commit, its upstream ref older", `${r.status} ${r.stderr}`);
+  git(fresh, "checkout", "-q", "--detach", tip);
+  fs.writeFileSync(path.join(fresh, "made.txt"), "x\n");
+  git(fresh, "add", "-A");
+  git(fresh, "commit", "-q", "-m", "made on it");
+  r = hook("stop", fresh);
+  ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.test(r.stderr), "a commit made on it keeps the reply from ending, counted alone", `${r.status} ${r.stderr}`);
+  git(fresh, "checkout", "-q", "--detach", stale);
+  fs.writeFileSync(path.join(fresh, "older.txt"), "y\n");
+  git(fresh, "add", "-A");
+  git(fresh, "commit", "-q", "-m", "made on an older commit");
+  r = hook("stop", fresh);
+  ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.test(r.stderr), "so does one made on a commit older than origin's", `${r.status} ${r.stderr}`);
+  git(fresh, "checkout", "-q", "main");
+  git(fresh, "reset", "-q", "--hard", stale);
+  fs.writeFileSync(path.join(fresh, "onmain.txt"), "z\n");
+  git(fresh, "add", "-A");
+  git(fresh, "commit", "-q", "-m", "made on main");
+  r = hook("stop", fresh);
+  ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr), "and one made on the branch", `${r.status} ${r.stderr}`);
+}
 git(project, "checkout", "-q", "task");
 // The working tree's copy is never the one that runs: an edit there changes nothing until it is merged into main.
 fs.writeFileSync(path.join(project, "core", "scripts", "work-saved.sh"), "exit 0\n");
