@@ -1399,7 +1399,13 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // (a word that ends as git's settings do, where the hook cannot say where it lands; ssh's short form of this
     // machine's address; a setting written past what an option is given)
     "cd \"$D\" && echo x > gitconfig", "cd /etc && echo x > gitconfig", "echo x >> $XDG_CONFIG_HOME/git/config", "echo x > $(echo ~)/.config/git/config", "echo x > sub/.gitconfig",
-    "git push localhost:x/y z", "git config --type path remote.origin.url /tmp/e"];
+    "git push localhost:x/y z", "git config --type path remote.origin.url /tmp/e",
+    // (the push address a helper takes, set where the words lead into the project; a fetch's mapping past an option and
+    // its value, or past an option that takes none; a remote's symbolic ref written or deleted)
+    "git -C . remote set-url --push origin no-push://x", `git -C ${top} remote set-url --push origin no-push://x`, `cd ${other} && git -C ../main-ref-project remote set-url --push origin no-push://x`,
+    "git -C sub/.. remote set-url --push origin no-push://x", "git fetch --depth 1 origin x:refs/remotes/origin/main", "git pull --jobs origin x:refs/remotes/origin/main",
+    "git fetch --recurse-submodules origin x:refs/remotes/origin/main", "git fetch -j 2 origin +x:refs/remotes/origin/main", "git fetch -- origin x:refs/remotes/origin/main",
+    "git symbolic-ref -m r refs/remotes/origin/HEAD refs/remotes/origin/x", "git symbolic-ref --delete refs/remotes/origin/HEAD", "git symbolic-ref -qd refs/remotes/origin/HEAD", "git symbolic-ref --short refs/remotes/origin/HEAD refs/heads/x"];
   const keeps = ["git fetch origin main", "git fetch --no-progress --depth 50 origin refs/heads/main", "git pull --rebase origin main", "git fetch https://github.com/x/y main", "git config --get-all remote.origin.fetch",
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
@@ -1414,7 +1420,10 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // (a project's own file that only ends as git's settings do; ssh's short form with no user; a read past what an
     // option is given)
     "git add templates/gitconfig", "git diff -- docs/git/config", "cd docs && git add git/config", "git push github.com:o/r.git HEAD:x", "git config --type path --get remote.origin.url",
-    "git config --file /tmp/c --get remote.origin.url"];
+    "git config --file /tmp/c --get remote.origin.url",
+    // (a fetch's or a pull's options given their values apart; a remote's symbolic ref read)
+    "git fetch --depth 1 https://example.com/o/r main", "git fetch --filter blob:none origin main", "git fetch -o x:y origin main", "git pull -s ort -X theirs origin main", "git pull --dep 1 origin main",
+    "git symbolic-ref --short refs/remotes/origin/HEAD", "git symbolic-ref -q --no-recurse refs/remotes/origin/HEAD"];
   const missed = moves.filter(c => !at(c)), stopped = keeps.filter(c => at(c));
   ok(!missed.length && !stopped.length && /git fetch origin main/u.test(at(moves[0])), "a command that may move the ref the hooks take their script from is refused, saying its mend; a fetch from origin, a push of a branch and reads of git's folder go through",
     `missed: ${missed.join(" | ")}; stopped: ${stopped.join(" | ")}`);
@@ -1429,6 +1438,20 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "a path on another machine is told from a drive's and a folder's, and from one in the project's own folder");
   if (process.platform !== "win32") console.log("not run: a command naming a path on another machine: only Windows resolves one");
   else ok(at("echo x > //localhost/none/f") && at("git push //localhost/none/r x") && at("git -C //localhost/none/r remote add p x") && !at("cat //localhost/none/f"), "a path on another machine is refused unread, outside a program that only reads it");
+}
+{
+  // (the step let through for another repository, through the whole hook as a tool runs it: a `-C` folder the shell
+  // fills in, by a variable, a quoted one or the home, is refused by the hook's reading of the words the shell builds,
+  // which the reading of that ref leaves to it; one written out goes through)
+  const dir = project("main-ref-whole"), other = path.join(tmp, "main-ref-whole-other"), t = TOOLS["Claude Code"];
+  fs.mkdirSync(other); git(other, "init", "-q", "-b", "main"); git(other, "remote", "add", "origin", "https://example.com/o/r.git");
+  const run = command => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "main-ref-whole", cwd: dir, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir, D: other } });
+  const filled = ["git -C $D remote set-url --push origin no-push://the-trial", "git -C \"$D\" remote set-url --push origin no-push://the-trial", "git -C ~/x remote set-url --push origin no-push://the-trial",
+    `git -C "${other}$(true)" remote set-url --push origin no-push://the-trial`, `git -C "${other}$(true)" update-ref refs/remotes/origin/main HEAD`, `git -C "${other}\`true\`" update-ref refs/remotes/origin/main HEAD`,
+    `git -C ${other}$(true) update-ref refs/remotes/origin/main HEAD`].map(run);
+  const written = run(`git -C ${other} remote set-url --push origin no-push://the-trial`);
+  ok(filled.every(r => r.status === 2 && /^Not (?:run|committed): /u.test(r.stderr)) && written.status === 0 && !written.stderr,
+    "through the whole hook, a `-C` folder the shell fills in is refused, for the push address a helper takes and for that ref, and one written out goes through", [...filled, written].map(r => `${r.status} ${r.stderr.slice(0, 200)}`).join(" / "));
 }
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
   && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");
