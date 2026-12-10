@@ -9,6 +9,7 @@ import { counted, faultsOf, idOf } from "../scripts/strength-report.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- a fault's id, a report ----
 const source = "const a = 1;\nif (x === 1)   return;\n";
@@ -18,6 +19,10 @@ const report = files => JSON.stringify({ schemaVersion: "1", files });
 const read = faultsOf(report({ "a.js": { source, mutants: [mutant(2, 7, 10, "Survived"), mutant(2, 7, 10, "Killed", "=="), mutant(1, 1, 6, "NoCoverage", "")] } }), new Map([["a.js", new Set([2])]]));
 ok(read.length === 2 && read.every(f => f.line === 2), "only the faults on the lines wanted are read", JSON.stringify(read));
 ok(faultsOf(report({ [path.resolve("x", "b.js")]: { source, mutants: [mutant(1, 1, 2, "Killed")] } }), null, "x")[0].file === "b.js", "a file the report names by its full path is read as the project's own");
+ok(same(faultsOf(report({ "./b.js": { source, mutants: [mutant(1, 1, 2, "Killed")] } }), new Map([["b.js", new Set([1])]])).map(f => f.file), ["b.js"])
+  && same(faultsOf(report({ "c./d.js": { source, mutants: [mutant(1, 1, 2, "Killed")] } }), null).map(f => f.file), ["c./d.js"])
+  && same(faultsOf(report({ "e\\f.js": { source, mutants: [mutant(1, 1, 2, "Killed")] } }), null).map(f => f.file), ["e/f.js"]),
+  "a file the report names from ./, as the tool was told it, or with backslashes, is read as the project's own; a ./ inside a name stays");
 for (const [bad, what] of [["{", "not JSON"], [JSON.stringify({ schemaVersion: "1" }), "no files"], [report({ "a.js": { source, mutants: [{ status: "Killed" }] } }), "a fault with no place"]]) {
   let said = "";
   try { faultsOf(bad, null); } catch (e) { said = `FAIL: ${e.message}`; }
