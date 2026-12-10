@@ -89,7 +89,8 @@ const project = (config, manifest = "| *shape check* | `.github/shape.json` |") 
 };
 const marked = project('{"baseline":".github/none.json","code":["src/"],"wait":500}'), unmarked = project('{"baseline":".github/none.json","code":["src/"]}'), broken = project("{not json");
 ok(/within its mark of 8\.3 min/.test(marked) && !/gives no mark/.test(marked), "the wait line gives the mark of a config whose whole reading cannot be made", marked);
-ok(/gives no mark under "wait"/.test(unmarked) && /config could not be read/.test(broken) && !/gives no mark/.test(broken), "a config with no mark says so, and one that cannot be read says that", `${unmarked}\n${broken}`);
+ok(/gives no mark under "wait"/.test(unmarked) && /config could not be read \(.+\)/.test(broken) && !/gives no mark/.test(broken), "a config with no mark says so, and one that cannot be read says that, and why", `${unmarked}\n${broken}`);
+ok(/config could not be read \(it is not json; to read it: mend it\), so no mark/.test(line({ median: 360, read: 3, mark: null, why: "it is not json; to read it: mend it" })) && !/\(\)/.test(line({ median: 360, read: 3, mark: null })), "the wait line carries the cause and the mend of a config it could not read, as the command gives them");
 const theirs = `**The measures against their baselines**\n${both}\n\n**Counts for the core**\n- steps not done: 2.\n`;
 ok(countsFrom(theirs, false) === "steps not done: 2; a push waits 6.0 min (median of 3); billed minutes a pull request: 6 (median of 3)", "a project's row carries its wait and billed minutes, their numbers alone", countsFrom(theirs, false));
 

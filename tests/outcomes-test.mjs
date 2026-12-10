@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mended } from "../scripts/mend.mjs";
+import { mended, unreadWhy } from "../scripts/mend.mjs";
 import { FIRST, HEADING, KINDS, LABEL, LEAST, MEASURES, MONTHS, OUTCOMES, corrections, counted, kindOf, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
 import { firstOf, gather, read, report as monthly, spending } from "../scripts/outcomes-read.mjs";
 import { body, countsFrom } from "../scripts/state-report.mjs";
@@ -176,6 +176,8 @@ const sizeLine = manifest => monthly({ repo: "o/r", month: "2026-10", manifest, 
 const unreadSize = sizeLine("| *owner's account* | `o` |\n| *shape check* | `.github/shape.json` |\n"), notTaken = sizeLine("| *owner's account* | `o` |\n| *shape check* | `.github/absent.json` |\n");
 ok(/not read \(.*none\.json.* is not there\)/.test(unreadSize) && !/not taken/.test(unreadSize) && /not taken here\)/.test(notTaken), "a shape check taken whose reading fails gives why the size was not read, and one not taken says so", `${unreadSize}\n${notTaken}`);
 ok(/to read it: .*node scripts\/install\.mjs parser/.test(lines({ rows, grown: null, unread: "the parser could not be loaded; to read it: run `node scripts/install.mjs parser`" }).join("\n")), "and the mend it names is carried into the line");
+const parserWords = "The parser could not be loaded (web-tree-sitter.cjs). Mend: run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs parser; fi`, which installs it";
+ok(unreadWhy(new Error(parserWords)) === "The parser could not be loaded (web-tree-sitter.cjs); to read it: run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs parser; fi`, which installs it" && unreadWhy(new Error("it is not there")) === "it is not there", "the cause and the mend of an error worded as the parser's are split at its \". Mend: \", the mend whole and no marker left in the line", unreadWhy(new Error(parserWords)));
 fs.rmSync(taken, { recursive: true, force: true });
 
 // ---- the command ----

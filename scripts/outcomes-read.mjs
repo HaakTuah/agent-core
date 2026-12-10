@@ -16,12 +16,12 @@ import { priced, reading as costOf, sessionOf } from "./core-cost.mjs";
 import { reading as shapeReading, rulesOf } from "./dose.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
-import { asShown } from "./mend.mjs";
+import { unreadWhy } from "./mend.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lines, measure, same, windowOf } from "./outcomes.mjs";
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
-import { own as ownMend, ownParts } from "./own-mend.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 
@@ -188,10 +188,7 @@ export function report({ repo, month, manifest = null, root = ".", previous = nu
 // instead, the cause and its mend in one line, so that the report never says the check is not taken where it is (#1966).
 function growthOf(manifest, root) {
   try { return { grown: growth(shapeReading(rulesOf(manifest, root).rules, root), root), unread: null }; }
-  catch (e) {
-    const { what, mend } = ownParts(String(e?.message ?? e));
-    return { grown: null, unread: asShown(`${what.replace(/\s+/gu, " ").slice(0, 300)}${mend === null ? "" : `; to read it: ${mend.replace(/\s+/gu, " ").slice(0, 300)}`}`) };
-  }
+  catch (e) { return { grown: null, unread: unreadWhy(e) }; }
 }
 
 export function grownAt(root) {

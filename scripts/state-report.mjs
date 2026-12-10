@@ -39,6 +39,7 @@ import { billedLine, line as waitLine, measure as measureWait, selfHosted } from
 import { parseBounded } from "./guards.mjs";
 import { ownWhole } from "./own-repo.mjs";
 import { readOwn } from "./own-read.mjs";
+import { unreadWhy } from "./mend.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 export const TITLE = "State report";
@@ -77,9 +78,9 @@ function strength(root, config) {
 // What a push waits on (wait.mjs), against the shape check's mark "wait", and the minutes GitHub bills a pull request,
 // read through gh: the report's two lines, which say "not read", and why, where GitHub did not answer.
 export function pushWait(repo, root, manifest, gh) {
-  let mark; // (undefined: the config gives none; null: it could not be read)
-  try { mark = configOf(rulesOf(manifest, root).rules, root)?.config.wait; } catch { mark = null; }
-  try { const m = measureWait({ repo, mark, ...(gh ? { gh } : {}) }); return `${waitLine(m)}\n${billedLine(m, selfHosted(root))}`; }
+  let mark, why; // (mark undefined: the config gives none; null: it could not be read, and why)
+  try { mark = configOf(rulesOf(manifest, root).rules, root)?.config.wait; } catch (e) { mark = null; why = unreadWhy(e); }
+  try { const m = measureWait({ repo, mark, why, ...(gh ? { gh } : {}) }); return `${waitLine(m)}\n${billedLine(m, selfHosted(root))}`; }
   catch {
     const why = "GitHub did not answer for the pull requests' checks: the look's job needs `pull-requests: read` and `checks: read`";
     return `- what a push waits on: not read (${why}).\n- billed minutes a pull request: not read (${why}).`;
