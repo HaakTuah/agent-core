@@ -1,5 +1,6 @@
 {
   "rule": "roles/shared/review-guidelines.md: A reviewer does four jobs",
   "behind": ["#1120"],
-  "number": "correction: does not work; outcome: robust"
+  "number": "correction: does not work; outcome: robust",
+  "noCheck": "what a reviewer looked for, and which job a finding fits first, is the reviewer's judgement of the change, which no script can read; review-record.mjs counts findings by their line `Job:`, never whether the job it names is the right one or a job went unlooked for"
 }
