@@ -13,8 +13,9 @@
 //     "mutants": each fault put in, with
 //       "mutatorName": the kind of fault, any name the tool gives;
 //       "location": "start" and "end", each a "line" and a "column" counted from 1, "end" just past the text replaced;
-//       "status": "Killed" or "Timeout" where a test caught it, "Survived" or "NoCoverage" where none did, "Pending"
-//         where the tool did not run it (its budget); any other is counted as neither;
+//       "status": "Killed" or "Timeout" where a test caught it, "Survived" or "NoCoverage" where none did, "Ignored"
+//         where the tool passed it over, whatever its reason, which is counted as surviving, since no test was run
+//         against it, "Pending" where the tool did not run it (its budget); any other is counted as neither;
 //       "replacement": the text put in, where the tool gives one (a survivor's id in the baseline names it);
 //       "killedBy": where given, the ids of the tests that caught it, which "testFiles" names
 //         ({ "<file>": { "tests": [{ "id" }] } }), read by test-record.mjs alone.
@@ -27,8 +28,8 @@ import { own } from "./own-mend.mjs";
 
 // (the form, as a mend names it: the copy's path is not known here)
 const FORM = "the form the core's scripts/strength-report.mjs sets out at its top";
-const CAUGHT = ["Killed", "Timeout"];
-export const SURVIVED = ["Survived", "NoCoverage"];
+export const CAUGHT = ["Killed", "Timeout"];
+export const SURVIVED = ["Survived", "NoCoverage", "Ignored"];
 
 export class Refused extends Error {}
 export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };

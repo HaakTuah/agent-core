@@ -4,8 +4,8 @@
 // core's AGENTS.md names its own, Stryker run by stryker.mjs beside this file) puts the faults in and writes what it
 // found in the report strength-report.mjs sets out for any tool; this script runs it, with no shell, as the row says,
 // `{lines}` given the lines to fault (./<file>:<first>-<last>, joined by commas) and `{report}` the file to write, and
-// reads the report: a fault a test failed on (Killed, Timeout) was caught, one none did (Survived, NoCoverage)
-// survived, and one the tool did not run (Pending) is counted as not run. Where the row names no tool, or `none`, it
+// reads the report: a fault a test failed on (Killed, Timeout) was caught, one none did (Survived, NoCoverage), or the
+// tool passed over (Ignored), survived, and one the tool did not run (Pending) is counted as not run. Where the row names no tool, or `none`, it
 // says that it reads no report and measures nothing (#2265, point 6).
 //
 // Reported first: the number is printed, and in the job's summary, and fails nothing while the project has no

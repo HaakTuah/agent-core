@@ -33,6 +33,8 @@ for (const [bad, what] of [["{", "not JSON"], [JSON.stringify({ schemaVersion: "
 const f = (id, status) => ({ file: "a.js", line: 2, id, status, mutatorName: "EqualityOperator", original: "===", replacement: "!==" });
 const c = counted([f("x", "Killed"), f("y", "Timeout"), f("z", "Survived"), f("w", "NoCoverage"), f("v", "Pending"), f("u", "CompileError")]);
 ok(c.caught === 2 && c.survived === 2 && c.pending === 1 && c.line.includes("2 of 4") && c.line.includes("50%") && c.line.includes("1 not run"), "Killed and Timeout are caught, Survived and NoCoverage survived, Pending not run, the rest not counted", c.line);
+const over = counted([f("x", "Killed"), f("t", "Ignored"), f("s", "Ignored")]);
+ok(over.caught === 1 && over.survived === 2 && over.line.includes("1 of 3") && over.line.includes("2 survived"), "a fault the tool passed over (Ignored) is counted as surviving, since no test was run against it, never as nothing", over.line);
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;
