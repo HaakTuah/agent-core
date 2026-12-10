@@ -230,9 +230,9 @@ const fillAt = (words, ch, quote) => void (/[$`]/u.test(ch) && quote !== "'" && 
 // short one.)
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]), SOURCES = new Set(["source", "."]);
 const STARTS = new Set(["{", "!", "if", "elif", "then", "while", "until", "do", "else", "time"]), CHDIR = /^(?:-[A-Za-z]*[CD]|--chdir)/u;
-// (a word after which a command starts again: one of STARTS, or the `run` of git's `bisect run`, which runs the words
-// after it)
-const startsAt = (words, i) => STARTS.has(words[i]) || (words[i] === "run" && words[i - 1] === "bisect");
+// (a word after which a command starts again: one of STARTS where the shell takes it as such, first in its part or
+// after another, never an argument (`git x then`); or the `run` of git's `bisect run`, which runs the words after it)
+const startsAt = (words, i) => (STARTS.has(words[i]) && words.slice(0, i).every(w => STARTS.has(w))) || (words[i] === "run" && words[i - 1] === "bisect");
 // (zsh's `=git`, the program's path, among them)
 const isGit = w => /(?:^=?|[\\/])git(?:\.exe)?$/iu.test(w), GIT_COMMIT = /(?:^=?|[\\/])git-commit(?:\.exe)?$/iu;
 function movesAt(words, i, name) {
@@ -3116,13 +3116,16 @@ function rootOf(input) {
 // begins with two slashes or backslashes names a folder on another machine, which a read of the disk or a run of git
 // there reaches before any guard has judged the call, its folder, a file it edits or, before a command, a word of the
 // command that begins so, outside the project's own folder (farPath): each word as the hook's own reader takes it, the
-// shell's quotes and escapes undone, given to `-C` or after an `=`, and the command's text too, for a word in a text the
-// shell runs, so one that only looks like such a path is refused too. Null where none is.
+// shell's quotes and escapes undone, given to `-C` or after an `=`, each text the shell runs (`sh -c`, `eval`) read so in
+// turn, as the commit guard reads it, and the command's text too, so one that only looks like such a path is refused
+// too. Null where none is.
 const FAR_WORD = /(?:^|[\s"'`=<>(){};&|]|-C)[\\/]{2}(?=[^\\/\s"'`])/u;
-function farWords(command, far) {
+function farWords(command, far, depth = 0) {
+  if (depth > 8) return true;
   try {
     const said = joined(command);
-    return partsRead(said, said !== command).some(words => words.some(w => [w, w.replace(/^-C/u, ""), w.slice(w.indexOf("=") + 1)].some(far)));
+    return partsRead(said, said !== command).some(words => words.some(w => [w, w.replace(/^-C/u, ""), w.slice(w.indexOf("=") + 1)].some(far))
+      || textsRun(words, headsOf(words)).some(k => FAR_WORD.test(words[k]) || farWords(words[k], far, depth + 1)));
   } catch { return true; }
 }
 export function farStart(input, kind, windows = process.platform === "win32") {
@@ -4172,7 +4175,8 @@ function fetchOperands(g) {
   return out;
 }
 // (whether a `git symbolic-ref` reads a ref and writes none: one name, given no option but those of its reading form,
-// every word plain as written, none the shell expands, fills in or splits)
+// every word plain as written, none the shell expands, fills in or splits, and no word after its own in its part, where
+// the hook's reader may have taken one of git's for the start of a command)
 const symbolicRead = g => g.sub === "symbolic-ref" && !g.hidden && g.said.filter(w => !w.startsWith("-")).length === 1
   && g.args.every(w => /^[\w./@-]+$/u.test(w)) && g.said.every(w => !w.startsWith("-") || w === "-q" || (w.startsWith("--") && longOpt(w, "quiet", "short", "recurse", "no-quiet", "no-short", "no-recurse")));
 // (the git at `i` of a part, where it starts a command, read for GIT_MOVES)
@@ -4180,7 +4184,7 @@ function gitMoveOf(words, heads, i, place) {
   if (!isGit(words[i]) || isText(words, i) || (heads[i] !== i && heads[i] >= 0)) return null;
   const o = optionsOf(words, i + 1), own = [...words.keys()].filter(k => k > o.end && heads[k] === heads[o.end] && !isText(words, k)), args = own.map(k => words[k]);
   const said = own.filter(k => redirectAt(words, k) === undefined).map(k => words[k]);
-  const hidden = Boolean(words.opens || words.after) || [...words.keys()].some(k => k > o.end && heads[k] === heads[o.end] && isText(words, k));
+  const hidden = Boolean(words.opens || words.after) || [...words.keys()].some(k => k > o.end && (heads[k] !== heads[o.end] || isText(words, k)));
   const g = { sub: o.next, args, said, hidden, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
   return GIT_MOVES.map(why => why(g)).find(Boolean) ?? null;
 }
@@ -4298,7 +4302,7 @@ const textsRun = (words, heads) => { const scripts = scriptsOf(words); return [.
 // pushes, pushes, moves, or moves by a folder not written out (`blind`))
 const NO_OUTER = { named: false, sends: false, pushes: false, moved: false, blind: false, cwds: null, places: null, repos: null };
 const movesBlind = parts => parts.some(words => { const heads = headsOf(words); return words.some((w, i) => heads[i] === i && MOVES.has(nameOf(w)) && !oneOperand(words, heads, i)); });
-function mainPlace(parts, top, cwds, was, written = was.written ?? null) {
+function mainPlace(parts, top, cwds, was, written) {
   const names = new Set(), subs = parts.flatMap(words => gitsOf(words).map(o => o.next)), any = test => parts.some(words => words.some(test));
   for (let p = top; p && path.dirname(p) !== p; p = path.dirname(p)) names.add(path.basename(p));
   let held;
