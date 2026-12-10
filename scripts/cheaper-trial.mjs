@@ -99,7 +99,7 @@ export function missedOf(reviews) {
 // Whether `cheaper`'s cost comes out lower than `dearer`'s: below it by more than twice the standard error of the
 // difference, "too few to tell" where either has fewer than two priced, "not priced" where neither has one.
 export function lowerOf(cheaper, dearer) {
-  if (!cheaper.length && !dearer.length) return "not priced (give --prices)";
+  if (!cheaper.length && !dearer.length) return "not priced (no --prices, or no cost line naming one family)";
   const said = verdict(dearer, cheaper);
   return said.startsWith("worse, by ") ? `lower, by ${said.slice(10)}` : said === "too few to tell" ? said : "not lower within noise";
 }

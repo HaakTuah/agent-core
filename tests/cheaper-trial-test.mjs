@@ -76,7 +76,7 @@ ok(missedOf({ codexCode: r(true, "yes", 2), codexSecurity: r(true, "no", 0) }) =
 
 // whether the cost is lower, and the printout
 ok(lowerOf([1, 1.2, 0.9], [5, 5.5, 4.8]).startsWith("lower, by ") && lowerOf([5, 5.1], [5, 5.2]) === "not lower within noise"
-  && lowerOf([1], [5, 6]) === "too few to tell" && lowerOf([], []) === "not priced (give --prices)",
+  && lowerOf([1], [5, 6]) === "too few to tell" && lowerOf([], []).startsWith("not priced"),
   "a cost is lower where the cheaper's mean is below the dearer's by more than twice the standard error");
 const row = (n, kind, group, v) => ({ number: n, kind, group, missed: v, rounds: 1, bugs: 0, dollars: group.startsWith("Sonnet") ? 1 + n % 3 / 10 : 5 + n % 3 / 10 });
 const measures = [["missed", "blocking findings missed"], ["rounds", "rounds"], ["bugs", "bugs"], ["dollars", "dollars"]];
