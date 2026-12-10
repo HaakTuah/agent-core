@@ -1,6 +1,6 @@
 ---
 name: core-tools-antigravity
-description: "Read by a session of the tool `antigravity`, and by whoever hands it a task or a review. Taken from its documentation's pages on rules (antigravity.google, read on 15 November 2026), skills (read on 30 November 2026), and hooks and condensing (read on 5 December 2026), and nothing else, until it passes the staged cases (`tasks/tools.md`)."
+description: "Read by a session of the tool `antigravity`, and by whoever hands it a task or a review."
 ---
 # The core's `tools/antigravity.md`
 

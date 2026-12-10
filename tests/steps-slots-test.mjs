@@ -63,9 +63,19 @@ const lockProject = dirs["an-npm-project"];
   write("docs/PROGRESS.md", "- #1 a line\n".repeat(1000));
   const progressAtKit = notDone(at, progress);
   write("docs/PROGRESS.md", kitProgress);
-  fs.rmSync(path.join(at, "PLAN.md"));
   ok(progressThere.length === 1 && progressThere[0].mend.includes("Trim `PLAN.md`") && !progressAtKit.length,
     "a *progress file* row that names a file of its own: the step reads that file and its mend names it, and the kit's path is not read", `${report(progressThere)}\n${report(progressAtKit)}`);
+  // (#2265, point 3: a file past a mark of its own, below "each", is reported with the trim and that mark; within it, done)
+  const sizesAt = path.join(at, "checks/sizes.json"), sizes = fs.readFileSync(sizesAt, "utf8"), marks = JSON.parse(sizes);
+  fs.writeFileSync(sizesAt, JSON.stringify({ ...marks, read: { ...marks.read, "PLAN.md": 4000 } }));
+  write("PLAN.md", "- #1 a line\n".repeat(1000));
+  const pastOwn = notDone(at, progress);
+  write("PLAN.md", "- #1 a line\n".repeat(300));
+  const withinOwn = notDone(at, progress);
+  fs.writeFileSync(sizesAt, sizes);
+  fs.rmSync(path.join(at, "PLAN.md"));
+  ok(pastOwn.length === 1 && pastOwn[0].mend.includes("Trim `PLAN.md` (12000 bytes, past its mark of 4000)") && pastOwn[0].mend.includes("never up") && !withinOwn.length,
+    "a progress file past a mark of its own is reported with the trim and that mark, and one within it reads done", `${report(pastOwn)}\n${report(withinOwn)}`);
   fs.writeFileSync(manifest, was);
   ok(!notDone(at).length, "and the project as it was reads every step done again", report(notDone(at)));
 }

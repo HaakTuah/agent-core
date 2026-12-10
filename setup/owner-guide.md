@@ -80,5 +80,5 @@ a setting.
 
 A fault, an idea or a question about the core itself is an issue on this repository, and so is a rule that did not fit
 your project, so that the core may learn from it (`README.md`, "Reporting to the core"). A weakness is never an issue,
-which anyone can read: it goes to this repository's Security tab, "Report a vulnerability" (`floor/topics/weaknesses.md`,
-"Reporting a weakness").
+which anyone can read: tell any session of yours, which has it fixed with nothing more asked of you
+(`floor/topics/weaknesses.md`, "Reporting a weakness"), or use this repository's Security tab, "Report a vulnerability".

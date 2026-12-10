@@ -28,6 +28,9 @@
 // passes an effort on a helper's call from 2.1.292 on. Run by a PreToolUse hook in .claude/settings.json with the
 // matcher "Agent|Task", from the copy merged into main (README.md, "How a project takes the core", point 5); its
 // command is COMMAND below, which the test runs whole. Node's own modules.
+// Its guard (floor topic 9, "A guard says whether it is the last line of defence"; #2251). Last line: yes. Done: a
+// helper's call that asks for the effort max, refused every time but a fork's and one past HOOK_BYTES, or names no
+// model or no effort where its type takes them, refused once.
 //
 //   node core/scripts/helper-call.mjs --command     prints the hook's command as .claude/settings.json holds it (JSON)
 //   echo '{"session_id":"s1","tool_name":"Agent","tool_input":{"prompt":"p","model":"sonnet","effort":"medium"}}' | node core/scripts/helper-call.mjs

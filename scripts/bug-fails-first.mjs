@@ -3,7 +3,8 @@
 // adds or changes, as the *shape check*'s config at its base names them (weakened.mjs's testFiles, a deleted one not
 // counted), are run on its base, the commit it started from as weakened.mjs's baseOf reads it (where HEAD left
 // origin/main; in a checkout of a pull request's merge, the merge's first parent), and at least one must fail there.
-// Save one bug: where the pull request changes nothing but test files and its description holds the line "No test:",
+// Save one bug: where the pull request changes nothing but test files, and the *shape check*'s baseline only where it adds
+// the entries their `not run:` lines need (#2403), and its description holds the line "No test:",
 // that bug is not run, and it says so: the code they test is the base's, so none could fail there for want of the
 // change, as with a bug in the tests themselves, whose run that line records (#2205). A test seen to pass on the code it was
 // written to mend may not test the bug at all. The same is asked where it closes
@@ -24,7 +25,9 @@
 //            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its
 //            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each, until one
 //            fails; a test stopped at its limit counts as no failure, and a test file that is a link in HEAD is named
-//            and not run. BUGS, the line --bugs wrote, names the issues in what it says.
+//            and not run. Where the base's manifest names in its row *test system* a system other than the one this
+//            runs on (tool-hooks.mjs, testsElsewhere), none is run: it says the tests run there alone and that the run
+//            the bug's builder records on the pull request shows its test fail on the base, and passes (tasks/tests.md, "Tests are asked only where they can run"). BUGS, the line --bugs wrote, names the issues in what it says.
 // How a test file runs is read, never guessed (core-changes/rules.md, "What can be read is never asked or declared"):
 // from the test script of the package.json at the base's root, as mutation-tools.mjs's testRunner reads it for the
 // *mutation tool*, as it stood before the pull request. Where it names no runner or node itself, each file ending .js,
@@ -41,9 +44,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { closes, entryFaults, entryOf, isFeature, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
 import { KIND, MOST, NO_TEST, said } from "./pr-bugs.mjs";
-import { baseOf, gitIn, plain, testFiles } from "./weakened.mjs";
+import { baseOf, configAt, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
 import { linkInstalled, run, takeAway } from "./mutate.mjs";
 import { withoutMark } from "./guards.mjs";
@@ -52,6 +56,11 @@ import { guard } from "./mend.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own } from "./own-mend.mjs";
+import { MANIFEST } from "./core-path.mjs";
+import { testsElsewhere } from "./tool-hooks.mjs";
+import { NOT_RUN } from "./tests-run.mjs";
+import { groupOf } from "./shape-baseline.mjs";
+import { isObject } from "./shape-config.mjs";
 guardProcess();
 
 // The seconds a test file may run on the base: past them it is stopped, and counts as no failure.
@@ -111,14 +120,46 @@ export function verdict(results, { base, bugs = "the bug it closes" }) {
   return { failed, mend: own`it closes ${bugs}, a bug labelled \`${KIND}\` or a feature whose "Done when" names a test written first as its proof, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to fail before the change (tasks/bugs.md, "A bug is made to happen before it is mended"; tasks/done-when.md, "An entry says how done will be judged"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the change; where a bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time; where a feature's proof is no test written first, its "Done when" line names the proof it has` };
 }
 
-// The count of the files the pull request in the checkout at `root` changes against `base`, where every one of them is a
-// test file the *shape check*'s config names (a deleted one too), else 0: none of the code they test changed, so none of
+// Whether the *shape check*'s baseline, its text at the base `was` and at HEAD `now`, only adds the entries that the
+// `not run:` lines of the test files `tests` need ("not run: <one of them> -> <what>", `true` under "listed" and a
+// reason under "grown"; tasks/tests.md, "A test that did not run is counted as not run"), at least one, all else in it
+// as it was (#2403).
+export function skipsAlone(was, now, tests) {
+  let b, h;
+  try { b = JSON.parse(was); h = JSON.parse(now); } catch { return false; }
+  if (!isObject(b) || !isObject(h)) return false;
+  if ([...new Set([...Object.keys(b), ...Object.keys(h)])].some(k => !Object.hasOwn(SKIP_PARTS, k) && !isDeepStrictEqual(b[k], h[k]))) return false;
+  // (each entry's test file as the shape check itself reads it, by groupOf; an id with no " -> " is no skip of a file)
+  const keyed = id => { const { kind, group } = groupOf(id); return `${kind}:` === NOT_RUN && id.includes(" -> ") && tests.includes(group); };
+  const counts = Object.entries(SKIP_PARTS).map(([part, fits]) => skipsAdded(b[part], h[part], keyed, fits));
+  return counts.every(n => n >= 0) && counts.some(n => n > 0);
+}
+
+// The parts of the baseline a test's `not run:` line adds to, each with the value its entry takes there.
+const SKIP_PARTS = { grown: v => typeof v === "string", listed: v => v === true };
+
+// Of one part of the baseline, its entries at the base `before` and at HEAD `after`: the count added, each `keyed` and
+// `fits`, every entry before kept as it was; else -1.
+function skipsAdded(before = {}, after = {}, keyed, fits) {
+  if (!isObject(before) || !isObject(after)) return -1;
+  if (Object.entries(before).some(([id, v]) => !Object.hasOwn(after, id) || !isDeepStrictEqual(after[id], v))) return -1;
+  const added = Object.entries(after).filter(([id]) => !Object.hasOwn(before, id));
+  return added.every(([id, v]) => keyed(id) && fits(v)) ? added.length : -1;
+}
+
+// The count of the test files the pull request in the checkout at `root` changes against `base`, as the *shape
+// check*'s config names them (a deleted one too), where it changes nothing else, save its baseline where that only adds
+// the entries their `not run:` lines need (skipsAlone; #2403); else 0: none of the code they test changed, so none of
 // them can fail on the base for want of the change (#2205).
 export function testsAlone(root, base) {
-  const all = gitIn(root)("diff", "--name-only", "-z", "--no-renames", base, "HEAD"), named = testFiles(root, base);
+  const git = gitIn(root), all = git("diff", "--name-only", "-z", "--no-renames", base, "HEAD"), named = testFiles(root, base);
   if (all === null || named === null) return 0;
-  const changed = all.split("\0").filter(Boolean);
-  return changed.length && changed.every(f => named.includes(f)) ? changed.length : 0;
+  const changed = all.split("\0").filter(Boolean), tests = changed.filter(f => named.includes(f)), rest = changed.filter(f => !named.includes(f));
+  if (!tests.length) return 0;
+  if (!rest.length) return tests.length;
+  const baseline = configAt(root, base)?.baseline, kept = testFiles(root, base, { kept: true });
+  if (rest.length !== 1 || !baseline || !kept || rest[0] !== path.posix.normalize(baseline)) return 0;
+  return skipsAlone(git("show", `${base}:${rest[0]}`), git("show", `HEAD:${rest[0]}`), kept) ? tests.length : 0;
 }
 
 // The count testsAlone gives, where the description `body` also holds the line "No test:", saying the run that makes
@@ -186,6 +227,9 @@ async function runEach(copy, wanted) {
 async function runAll(root) {
   const bugs = BUGS.test(String(process.env.BUGS ?? "")) ? `${process.env.BUGS}` : "the issue it closes";
   const base = baseOf(root);
+  // (where the base's manifest says the tests run on another system alone, none is run here, and it says where they run)
+  const elsewhere = base ? testsElsewhere(gitIn(root)("show", `${base}:${MANIFEST}`)) : null;
+  if (elsewhere) return console.log(`ok   no test file is run on its base here: the project's tests run on ${elsewhere} alone (its manifest's row *test system*), and no check runs them on the base, so a bug's test is seen to fail there by the run its builder records on the pull request (tasks/tests.md, "Tests are asked only where they can run")`);
   const files = base ? testFiles(root, base, { kept: true }) : null;
   if (files === null) return console.log("ok   the test files it changes could not be read against a base, so none is run there");
   if (!files.length) return console.log("ok   it adds or changes no test file, so none is run on its base (the description check asks the line \"No test:\" in its place)");
@@ -217,14 +261,15 @@ function asksOf(queue, at) {
 }
 
 // Of the bugs `bugs` the description `body` closes, those whose tests are run on the base, each said: none where the
-// pull request changes nothing but test files and `body` holds the line "No test:" (untestable; #2205).
+// pull request changes nothing but test files (and the baseline entries their `not run:` lines need) and `body` holds
+// the line "No test:" (untestable; #2205; #2403).
 function askedOf(root, bugs, body) {
   const alone = bugs.length ? untestable(root, body) : 0;
   if (!alone) {
     console.log(bugs.length ? `ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`: its new or changed tests are run on its base next` : `ok   it closes no issue labelled \`${KIND}\``);
     return bugs;
   }
-  console.log(`ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`, and changes nothing but its test files (${alone}), its description's line "${NO_TEST}" recording the run that makes the bug happen: the code they test is its base's, so no test can be seen to fail there, and none is run for it (tasks/bugs.md, "A bug is made to happen before it is mended"; #2205)`);
+  console.log(`ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`, and changes nothing but its test files (${alone}) and at most the baseline entries their \`not run:\` lines need, its description's line "${NO_TEST}" recording the run that makes the bug happen: the code they test is its base's, so no test can be seen to fail there, and none is run for it (tasks/bugs.md, "A bug is made to happen before it is mended"; #2205)`);
   return [];
 }
 

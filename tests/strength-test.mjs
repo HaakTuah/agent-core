@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { baselineOf, changedLines, filesArg, linesArg, source, toolOf, toTool } from "../scripts/strength.mjs";
+import { baselineOf, changedLines, filesArg, headerName, linesArg, source, toolOf, toTool } from "../scripts/strength.mjs";
 import { Refused } from "../scripts/strength-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -154,6 +154,31 @@ try {
   try { spaced = changedLines("HEAD", ["src/a b.js"]); } finally { process.chdir(here); }
   ok(spaced.has("src/a b.js") && !spaced.has("src/a b.js\t"), "a changed file whose name holds a space is read by its name", JSON.stringify([...spaced.keys()]));
   sh("rm", "-q", "-f", "--cached", "src/a b.js"); fs.rmSync(path.join(dir, "src/a b.js"));
+  // (a line added whose text starts with "++ " shows in the diff as "+++ ...", and is no header; a hunk after it still
+  // belongs to its own file; #2305)
+  write("src/m.js", "a1\na2\na3\na4\na5\na6\na7\n"); sh("add", "src/m.js"); sh("commit", "-qm", "m");
+  write("src/m.js", "++ /dev/null\na2\na3\na4\n++ b/src/other.js\na6\nchanged\n"); sh("add", "src/m.js");
+  process.chdir(dir);
+  let forged;
+  try { forged = changedLines("HEAD", ["src/m.js"]); } finally { process.chdir(here); }
+  ok(same([...forged.keys()], ["src/m.js"]) && same([...forged.get("src/m.js")], [1, 5, 7]), "a line added that starts with \"++ \" is read as a line, never as a file's header: the hunks after it keep their file", JSON.stringify([...forged].map(([f, s]) => [f, [...s]])));
+  sh("reset", "-q", "--hard", "HEAD~1");
+  // (a name git quotes in the header: a double quote, a backslash, a tab; #2285)
+  // (the files are made where the system allows such names; Windows forbids a quote, a backslash and a tab in one, so
+  // there the header's text, as git writes it, is read directly)
+  for (const [header, name] of [['"b/src/q\\"x.js"', 'src/q"x.js'], ['"b/src/b\\\\x.js"', "src/b\\x.js"], ['"b/src/t\\tx.js"', "src/t\tx.js"], ['"b/src/a b\\"x.js"\t', 'src/a b"x.js'], ['"b/src/\u{1F600}\\"y.js"', 'src/\u{1F600}"y.js']]) {
+    ok(headerName(header) === name, `a header as git writes it for ${JSON.stringify(name)} is read as that name`, headerName(header));
+  }
+  if (process.platform === "win32") console.log("not run: a changed file whose name git quotes, made on disk: Windows holds no file name with a double quote, a backslash or a tab");
+  for (const name of process.platform === "win32" ? [] : ['src/q"x.js', "src/b\\x.js", "src/t\tx.js", 'src/a b"x.js', 'src/\u{1F600}"y.js']) {
+    write(name, "export const s = 1;\n"); sh("add", name);
+    process.chdir(dir);
+    let got;
+    try { got = changedLines("HEAD", [name]); } finally { process.chdir(here); }
+    ok(got.has(name), `a changed file whose name git quotes (${JSON.stringify(name)}) is read by its real name`, JSON.stringify([...got.keys()]));
+    sh("rm", "-q", "-f", "--cached", name); fs.rmSync(path.join(dir, name));
+  }
+  ok(headerName('"b/s\\303\\251.js"') === "sé.js", "an octal escape is read as bytes of the name's UTF-8");
   // (a measured source is read whole within its bound, and one past it refuses the run rather than reading as empty,
   // which would hide the survivors on its lines the change left alone)
   {
@@ -161,6 +186,19 @@ try {
     let got;
     try { got = [source("src/a.js"), source("src/none.js"), (() => { try { source("src/a.js", 8); return "read"; } catch (e) { return e instanceof Refused && /\. Mend: \S/u.test(e.message) ? "refused" : String(e); } })()]; } finally { process.chdir(at); }
     ok(got[0]?.startsWith("export const a") && got[1] === null && got[2] === "refused", "a measured source is read within its bound, none where it is not there, and one past the bound refuses the run, with its mend", JSON.stringify(got));
+  }
+  // (a row naming the core's mutate.mjs, in a project whose code holds a file of a language it puts no fault into: the
+  // check passes once its baseline stands, that file left out by the tool and named; #2280)
+  {
+    const mutate = path.relative(dir, fileURLToPath(new URL("../scripts/mutate.mjs", import.meta.url))).split(path.sep).join("/");
+    write("core-manifest.md", MANIFEST(`\`node ${mutate} --report {report} {lines}\``));
+    write("src/c.go", "package c\n\nfunc Big(x int) bool { return x > 10 }\n"); sh("add", "-A"); sh("commit", "-q", "-m", "go");
+    const whole = run(["--whole"]);
+    sh("add", "-A"); sh("commit", "-q", "--allow-empty", "-m", "its baseline"); sh("branch", "go-base");
+    write("src/c.go", "package c\n\nfunc Big(x int) bool { return x >= 10 }\n"); sh("commit", "-qam", "go changed");
+    r = run([], { STRENGTH_BASE: "go-base" });
+    ok(whole.status === 0 && fs.existsSync(path.join(dir, "checks/strength-baseline.json")) && r.status === 0 && r.stdout.includes("left out, of languages this tool puts no fault into: src/c.go"),
+      "a row naming mutate.mjs, with a Go file among the code: the whole run writes the baseline, and once it stands a change to that file passes, the file named as left out", whole.stdout + whole.stderr + r.stdout + r.stderr);
   }
   r = run([], { STRENGTH_BASE: "no-such-branch" });
   ok(r.status === 1 && mended(r.stderr), "a base that is no commit here is refused, with its mend", r.stderr);

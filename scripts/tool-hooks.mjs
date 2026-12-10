@@ -18,19 +18,32 @@
 //   longer than the hook reads in its time (64 KB), or of more commits or folders on their way than it checks (32).
 //   That reading of the command's text is the early line; behind it, before every shell command and at a stop, each
 //   commit the repository holds that main does not and no call read yet is read as made (madeOf), on whatever path
-//   git was reached: a script, a program, a form of command the text gate does not follow. Since that reading comes
+//   git was reached: a script, a program, a form of command the text gate does not follow; and so is each commit of a
+//   release trial's clone, which a command that runs the core's trial-commit.mjs names or the script adds as it runs,
+//   read the same way, the clone kept from then on (clonesOf, keptClones; #2368). Since that reading comes
 //   only at the next command, a command that pushes and runs anything but git's own that stage, commit and push, a
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
+//   A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read as
+//   a commit is (#2259; allowedCallOf); in Claude Code, a command that is one such step alone, in that form, matched by
+//   an entry of main's copy and writing to a repository of an account it names, is answered `allow`, as a trial
+//   (#2379; allowedKind).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
 //   work differs from the last the quick check passed on, the quick check runs, the command as main's manifest gives it in its row *quick
-//   check* (or, in the core, its AGENTS.md's slot), never the branch's; while it fails, the session is kept going, the
+//   check* (or, in the core, its AGENTS.md's slot), never the branch's, save where main's manifest's row *test system*
+//   names another system than this one: it says the tests run in the project's CI there and lets the reply end
+//   (testsElsewhere); while it fails, the session is kept going, the
 //   failure's last lines given; ending again with nothing changed since the check ran goes through, and so does a third
 //   stop in a row the tool says it kept going, so a failure the session cannot mend (one main has too) never traps it.
 //   What the check starts goes with it. It runs the project's code as the session's own commands do, through the same path, so
 //   on the machine where agents run side by side the wrappers put it in the test box (setup/server.md, point 7).
+// - message (before a call that sends another session a message; a hook of cost: #2323): a message whose text is past
+//   MESSAGE_BYTES is refused, every time, naming its size and saying to push the text to a branch and send the
+//   branch's name and paths (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a
+//   message"); the text is counted, never kept or quoted. It reads the calls of MESSAGE_FIELDS alone, and lets any
+//   other call, and an input it cannot read, go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
 // where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault or runs
@@ -43,10 +56,32 @@
 // does not matter, by the checks on the pull request (security-review.yml, personal-terms.yml); a hook saves the work a
 // failing check costs. Exit 0 lets the call or the end go on; exit 2 refuses it, the reason on stderr, which Claude
 // Code, Codex and Kiro each give the agent. Node's own modules.
+// Its guards (floor topic 9, "A guard says whether it is the last line of defence"; #2251), each `no` below only where
+// the host's rules for main require a pull request, block force pushes and deletion and require the checks it names,
+// by the names they list and from the app that runs each, and none lets the sessions' account bypass it, else `yes`
+// (floor/threat-model.md, "The guards"):
+// - edit. Last line: yes, for a file an agent tool reads from the working tree as it runs (its settings, hooks and
+//   instruction files), which a session acts on before any review; for any other, no, behind it: the reviews floor rule
+//   3 asks of a protected file's change, with the check `security-review`, and the host's protection of main. Done:
+//   the first edit in a session, by the tool's own edit, of a file floor rule 3 protects, refused once, naming it.
+// - commit. Last line: yes, for a key or a term on a pushed branch; for main no, behind it: the security review floor
+//   rule 8 asks before a merge, with the checks `check` (personal-terms.yml) and `security-review`. Done: a commit or
+//   push the session makes in the project's checkout, or in a release trial's clone it keeps (keptClones), on any path
+//   git is reached, that adds a key of SECRETS' kinds or
+//   a term of TERMS, refused before the push, where refs/remotes/origin/main holds this script (where it does not, the
+//   start hook says so: work-saved.sh).
+// - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
+//   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
+//   plain form, refused, the entries read from the working tree's settings, as the tool reads them, and from main's;
+//   every command refused where the working tree's settings stand but cannot be read in full; and `allow` answered
+//   for no command but one such step alone, in its plain form, that main's entries match and that writes (#2379).
+// - stop. Last line: no, behind it: the code review floor rule 8 asks before a merge, with the check `tests`. Done: a
+//   reply ending while the quick check fails on work the session changed, kept going twice at most.
 //
 //   echo '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"AGENTS.md"}}' | node core/scripts/tool-hooks.mjs edit
 //   echo '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' | node core/scripts/tool-hooks.mjs commit
 //   echo '{"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false}' | node core/scripts/tool-hooks.mjs stop
+//   echo '{"session_id":"s1","tool_name":"SendMessage","tool_input":{"to":"a","message":"see the branch x"}}' | node core/scripts/tool-hooks.mjs message
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -301,11 +336,12 @@ function unsureOf(words) {
 // being a folder of the session's; a folder git reads its settings from (`HOME`, `XDG_CONFIG_HOME`), whatever its
 // value; and what git or a shell
 // loads and runs on its own, set the same ways: a library (`LD_PRELOAD` and their like), git's programs or settings
-// (`GIT_EXEC_PATH`, `GIT_CONFIG_COUNT` and their like, `BASH_ENV`), or among git's own words a setting that runs a
+// (`GIT_EXEC_PATH`, `GIT_CONFIG_COUNT` and their like, `BASH_ENV`), where git reads attributes (`GIT_ATTR_SOURCE` and
+// its like), or among git's own words a setting that runs a
 // program (`-c core.hooksPath=…`, `--config-env`, hiddenOf's SETTING) or `--exec-path=`; read where a commit word or a
 // push may reach it, as unsureOf's readings are)
 const UNDER = "a command run under another's name, or a program git loads, that the command sets up (a shell function, an alias, a `hash`, an `enable`, a PATH, a library, or a setting or variable of git's)";
-const LOADERS = /^(?:LD_PRELOAD|LD_AUDIT|DYLD_\w+|GIT_EXEC_PATH|GIT_CONFIG\w*|BASH_ENV)\+?=/u;
+const LOADERS = /^(?:LD_PRELOAD|LD_AUDIT|DYLD_\w+|GIT_EXEC_PATH|GIT_CONFIG\w*|GIT_ATTR_\w+|BASH_ENV)\+?=/u;
 const NAMERS = new Set(["alias", "hash", "enable", "function"]), SETTERS = new Set(["export", "env", "declare", "typeset", "readonly", "local"]);
 const READERS = new Set(["read", "mapfile", "readarray", "printf", "getopts"]), NAMEREFS = new Set(["declare", "typeset", "local"]);
 const PATH_SET = /^(?:PATH(?:\[[^\]]*\])?|LD_LIBRARY_PATH)(\+?)=(.*)$/su, TABLES = /^BASH_(?:CMDS|ALIASES)\[/u;
@@ -343,14 +379,78 @@ function headsOf(words) {
 const envAt = (w, head) => nameOf(w) === "env" && !DATA.has(nameOf(head)) && !isGit(head);
 function disguiseOf(words) {
   if (words.defines) return UNDER;
-  const heads = headsOf(words);
+  const heads = headsOf(words), ticks = words.opens && words.cut === "`";
+  if (envOdd(words, heads) || (ticks && tickedName(words, heads))) return UNDER;
   for (let i = 0, setter = false; i < words.length; i++) {
     const head = words[heads[i]] ?? "";
-    setter = heads[i] === i ? SETTERS.has(nameOf(head)) : heads[i] >= 0 && (setter || envAt(words[i], head));
-    if (heads[i] === i ? NAMERS.has(nameOf(head)) : setUpAt(words, i, heads[i] < 0 || setter, head, heads)) return UNDER;
+    setter = heads[i] === i ? SETTERS.has(nameOf(head)) || valueOfWrap(words, heads, i) : heads[i] >= 0 && (setter || envAt(words[i], head));
+    if (wordUnder(words, heads, i, setter, ticks)) return UNDER;
   }
   return null;
 }
+// (whether a word, read in disguiseOf's pass, names a command that sets names, or is one a setter or a reader takes
+// that names one the hook cannot read, or sets one up)
+function wordUnder(words, heads, i, setter, ticks) {
+  const head = words[heads[i]] ?? "";
+  if (heads[i] === i) return NAMERS.has(nameOf(head));
+  return namedByShell(words, i, nameOf(head), ticks && !words.blankEnd && i === words.length - 1) || setUpAt(words, i, heads[i] < 0 || setter, head, heads);
+}
+// (whether a backtick's substitution that a part opens is a word of a setter's or a reader's of its own, or goes on
+// from the command's name: what it prints is a word the shell builds, which may hold a name; one that goes on from an
+// argument is read with it, by builtName)
+function tickedName(words, heads) {
+  const n = words.length - 1, h = heads[n] === n ? n : heads[n] ?? -1, name = nameOf(words[h] ?? "");
+  if (h < 0 || !(SETTERS.has(name) || READERS.has(name))) return false;
+  if (h === n) return true;
+  if (!words.blankEnd || aloneAt(words, n)) return false;
+  return name !== "printf" || words[n] === "-v" || printfOption(words, n + 1);
+}
+// (env's options the hook knows: those that clear, print or end the options, and those that take a name or a folder,
+// joined or as the next word; any other, such as one whose value env splits into a command, hides what env runs)
+const ENV_KNOWN = /^(?:-[iv0]*(?:[uC].*)?|--(?:ignore-environment|null|debug)?|--(?:unset|chdir)(?:=.*)?)$/su;
+// (whether an env that runs what follows it, wherever it stands, as `envAt` reads it, has among its options and their
+// values one the hook does not know; read in one pass, each word once)
+function envOdd(words, heads) {
+  const valued = WRAP_VALUED.get("env");
+  for (let i = 0, opts = false; i < words.length; i++) {
+    const w = words[i];
+    if (nameOf(w) === "env") opts = heads[i] < 0 || heads[i] === i || envAt(w, words[heads[i]] ?? "");
+    else if (opts && /^-/u.test(w)) {
+      if (!ENV_KNOWN.test(w)) return true;
+    } else opts &&= valued.test(words[i - 1]);
+  }
+  return false;
+}
+// (whether a setter's word, but an option, sets a name that is not written out as a plain name, or a reader's reads into
+// one: a name the shell builds, by any expansion (`export $G=…`, `declare -x {A,B}=…`, `export A?=…`), cannot be read, so
+// it counts as set up; env's words past its settings are a command's, so only a name env sets is read; a redirection
+// and its target are no name)
+// (a reader's options whose value is not a name: read's prompt, delimiter, time and counts, mapfile's too; and
+// getopts' first word, its option letters; such a value is read as one only where the shell leaves it one word, with
+// no pattern, braces or expansion, else what it expands to may hold a name; so is a setter's or a reader's option word,
+// which the shell may split into an option and a name; printf's options stand only before its format)
+const PLAIN_NAME = /^[A-Za-z_]\w*$/u, ARRAY_VALUED = /^-[A-Za-z]*[dnOsuCc]$/u;
+const READ_VALUED = new Map([["read", /^-[A-Za-z]*[pdtunNi]$/u], ["mapfile", ARRAY_VALUED], ["readarray", ARRAY_VALUED]]);
+const namedByShell = (words, i, name, fed) => builtName(words, i, name, fed) && redirectOf(words, i) === null && !aloneAt(words, i - 1);
+const printfOption = (words, i) => nameOf(words[i - 1]) === "printf" || /^-/u.test(words[i - 1]) || words[i - 2] === "-v";
+function builtName(words, i, name, fed = false) {
+  const w = words[i], expands = fed || words.patterned.has(i) || words.fills.has(i);
+  if (name === "printf") return printfName(words, i, expands, fed);
+  if (READERS.has(name)) return readName(words, i, name, expands, fed);
+  if (!SETTERS.has(name)) return false;
+  if (/^[-+]/u.test(w)) return expands;
+  if (fed && !w.includes("=")) return true;
+  return name === "env" ? /[$`]/u.test(w.split("=")[0]) : !PLAIN_NAME.test(w.split(/\+?=/u)[0]);
+}
+const printfName = (words, i, expands, fed) => (/^-/u.test(words[i]) && expands && printfOption(words, i))
+  || ((/^-v./su.test(words[i]) || words[i - 1] === "-v") && (fed || !PLAIN_NAME.test(intoAt(words, i, "printf"))));
+function readName(words, i, name, expands, fed) {
+  const valued = READ_VALUED.get(name)?.test(words[i - 1]) || (name === "getopts" && nameOf(words[i - 1]) === name);
+  return /^-/u.test(words[i]) || valued ? expands : fed || !PLAIN_NAME.test(words[i]);
+}
+// (whether a command's word may be the value of a wrapper's option before it (`env -u X`, `sudo -u me`): what stands
+// past it is read as set by the wrapper, as past a setter)
+const valueOfWrap = (words, heads, i) => heads.wrapped.has(i) && wrapValued(words, i - 1);
 // (whether a word of a command whose word is `head` sets one up: where it is set before a command or by a setter (`set`),
 // a table's item, a loader or a PATH that may lead to a file of the session's; a PATH a reader reads into, a name made
 // by `declare -n`; among git's words, a setting that runs a program or `--exec-path=`; and a variable that names a
@@ -567,9 +667,10 @@ function redirOf(st, cmd, op) {
   const bare = op.replace(/^(?:\d+|\{\w+\})/u, ""), at = st.s[st.i] ?? "\n";
   if (META.has(at) && !opening(st.s, st.i)) return unsureAt(st, "a redirection with no target");
   const to = wordOf(st);
-  cmd.redirs.push({ op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") });
+  const redir = { op: bare, to, input: /^0*$/u.test(op.slice(0, op.length - bare.length)) && bare.startsWith("<") };
+  cmd.redirs.push(redir);
   if (/^(?:<|<<|<<-|<<<|<>|<&)$/u.test(bare) && !/^[1-9]/u.test(op)) cmd.fed = true;
-  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-" });
+  if (bare === "<<" || bare === "<<-") st.docs.push({ delim: to.lit, quoted: to.quoted, strip: bare === "<<-", redir });
 }
 // (each here-document a line opened, its body to the line its delimiter alone stands on; one whose delimiter is
 // unquoted is read for substitutions)
@@ -578,6 +679,7 @@ function heredocsAt(st) {
     if (doc.delim === null) return unsureAt(st, "a here-document's delimiter the shell builds");
     const end = docEnd(st, doc);
     if (end < 0) return unsureAt(st, "a here-document that never ends");
+    doc.redir.body = st.s.slice(st.i, end);
     if (!doc.quoted) { const inner = { ...st, s: st.s.slice(0, end), docs: [] }; dqBody(inner, null); st.unsure ??= inner.unsure; }
     const nl = st.s.indexOf("\n", end);
     st.i = nl < 0 ? st.s.length : nl + 1;
@@ -613,7 +715,14 @@ function wordOf(st) {
   return w;
 }
 // (a character a word holds as written; a pattern's lets the shell split it)
-const plainOf = (st, w, c) => { if (/[*?[]/u.test(c) && patterned(st.s, st.i)) w.split = true; add(w, c, false); st.i++; };
+// (a character a word holds as written; a pattern's lets the shell split it, and a `~` the shell expands, at the word's
+// start or after an assignment's `=` or a `:` in one, as bash does in a command's words too, makes it a word it builds)
+const plainOf = (st, w, c) => {
+  if (/[*?[]/u.test(c) && patterned(st.s, st.i)) w.split = true;
+  add(w, c, false);
+  st.i++;
+  if (c === "~" && w.lit !== null && (w.lit === "~" ? !w.quoted : w.bare === w.lit && /^[A-Za-z_]\w*\+?=(?:[^]*:)?~$/u.test(w.lit))) builtWord(w, false);
+};
 const singleOf = (st, w) => {
   const e = st.s.indexOf("'", st.i + 1);
   if (e < 0) return unsureAt(st, "a quote that never closes");
@@ -773,7 +882,7 @@ const progName = w => (w ?? "").split(/[\\/]/u).at(-1).replace(/\.exe$/iu, "").t
 // the shell builds before it)
 function programOf(words) {
   let k = 0;
-  while (k < words.length && leading(words[k])) k++;
+  while (k < words.length && (leading(words[k]) || timeOpt(words, k))) k++;
   for (let n = 0; k < words.length && words[k].lit !== null && WRAPPERS.has(progName(words[k].lit)) && n < 8; n++) {
     const past = pastWrapper(words, k);
     if (typeof past !== "number") return past;
@@ -784,6 +893,8 @@ function programOf(words) {
 }
 // (a word before a command's program: an assignment, its value built or not, or a keyword)
 const leading = w => w.lit === null ? ASSIGNED.test(w.pre) : ASSIGNED.test(w.lit) || KEYS.has(w.lit);
+// (the shell's `time` keyword's own option, `-p`, or `--` after it)
+const timeOpt = (words, k) => k > 0 && /^(?:-p|--)$/u.test(words[k].lit ?? "") && /^(?:time|-p)$/u.test(words[k - 1].lit ?? "");
 // (where the words a wrapper takes, its options and their values, end; or what settles the command there)
 function pastWrapper(words, at) {
   const wrapper = progName(words[at].lit);
@@ -1550,8 +1661,18 @@ function optionsOf(words, i) {
     else if (config !== undefined && ALIAS.test(config)) { named ??= "an alias set in the command"; aliased = true; }
     else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
   }
-  return { next: aliased ? "commit" : words[j], end: j, built: builtIn(words, i, j), named, dirs, signs: configs.some(signing) };
+  return { next: aliased ? "commit" : words[j], end: j, built: builtIn(words, i, j), named, dirs, signs: configs.some(signing),
+    attrs: givesAttrs(words.slice(i, j), configs) };
 }
+const givesAttrs = (opts, configs) => opts.some(w => /^--attr-source(?:=|$)/u.test(w)) || configs.some(([, config]) => config !== undefined && ATTRS.test(config));
+// (a setting given on git's command line that changes where it reads its attributes from, or brings in a file of
+// settings that may: the hook reads them from the repository's own files alone)
+const ATTRS = /^(?:core\.attributesfile|attr\.[^=]*|include\.path|includeif\..*\.path)(?:=|$)/isu;
+// (whether any git in a command takes its attributes from where the hook does not read them, so a file it would turn
+// from another encoding as it stages it may be read unturned)
+const shiftsAttrs = command => { const said = joined(command); return partsRead(said, said !== command).some(words => gitsOf(words).some(o => o.attrs)); };
+// (the lines a commit adds, none read where the command moves where git reads attributes from)
+const addedBy = (root, command) => shiftsAttrs(command) ? null : added(root, moreThanCommit(command));
 // (whether a word from one place to another, both kept, the shell builds)
 function builtIn(words, from, to) {
   for (let k = from; k <= to; k++) if (words.built.has(k)) return true;
@@ -2614,16 +2735,82 @@ const LONGEST = 64 * 1024;
 // The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
 const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
 
-const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
+// (`said` once any text is written, so the commit hook's answer of `allow` is given only where it said nothing else)
+let said = false;
+const say = (code, text) => { if (text) { said = true; (code ? process.stderr : process.stdout).write(`${text}\n`); } process.exitCode = code; };
 // (git's own settings that would run code are off: fsmonitor, hooks and submodules' recursion here, an external diff
-// and text conversion where a diff is read. A clean filter the repository's config names still runs on a diff of the
-// working tree, as the session's own `git status` and `git add` run it: the hooks guard the session's own project,
-// never a `.git` another handed over.)
+// and text conversion where a diff is read; no signature is checked, and git gives its text in UTF-8, the one the hook
+// reads. A repository nested in the work tree is read by its commit alone, never by git started inside it, whose own
+// settings no listing here reads: no diff of it is shown, and its work tree is never looked at. No git
+// the hooks start reads the work tree's files, where a clean filter the repository's settings name would run, which no
+// reading of the settings before could hold off, as they may change in between: the hook reads those files itself
+// (workOf). And any git but those that read only objects, refs, settings and attributes (GIT_READS) runs only where the
+// repository's own settings hold nothing outside KEPT_KEYS (heldOff), a second line: the hooks run outside the
+// session's sandbox.)
 // Nor does git fetch an object a partial clone lacks, which would run the repository's own ssh command or credential
 // helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read. A
 // git older than the setting that stops the fetch (2.44, and the fixes of 2024 brought back) is allowed no way to fetch.
 const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
-const git = (root, args, max = 64 * 1024 * 1024, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
+const runGit = (root, args, max, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
+// (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
+// repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs, settings
+// and attributes)
+const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "check-attr", "ls-files", "show"]);
+const git = (root, args, max = 64 * 1024 * 1024, input) => GIT_READS.has(args.find(a => !a.startsWith("-"))) || !heldOff(root).length
+  ? runGit(root, args, max, input) : { status: 1, stdout: "", stderr: "", error: new Error("git not run") };
+// The settings git may take from a repository's own files, and from the caller's environment, here and in every script
+// that runs git (scripts/revision.mjs's ALLOWED, which takes this list): none names a program for git to run. A key is
+// matched as git prints it, its section and name in lower case. Those a project's checkout commonly holds are here
+// (git's own, a host's checkout, an editor's, a hooks manager's, large-file storage's); the fsmonitor and hooks
+// settings are allowed since the settings git is given on its command line stand over them, and an include is allowed
+// since the settings it brings in are read and held to the same list, where it holds whatever branch is out or remote
+// is set (plain, or on the repository's folder), so what was read is what git reads later in the same folder; the
+// garbage collector's are named one by one, since one of them (its hook for recent objects) runs a command. Anything
+// else is refused.
+export const KEPT_KEYS = [
+  /^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|checkstat|trustctime|longpaths|untrackedcache|splitindex|commitgraph|multipackindex|preloadindex|abbrev|compression|loosecompression|bigfilethreshold|sparsecheckout|sparsecheckoutcone|sharedrepository|warnambiguousrefs|worktree|excludesfile|attributesfile|fsmonitor|hookspath)$/,
+  /^extensions\.[a-z]+$/,
+  /^remote\..+\.(url|pushurl|fetch|push|tagopt|prune|prunetags|mirror|promisor|partialclonefilter|skipdefaultupdate|skipfetchall|gh-resolved)$/,
+  /^branch\..+\.(?!mergeoptions$)[a-z][a-z0-9-]*$/,
+  /^(user|author|committer)\.(name|email)$/, /^user\.(signingkey|useconfigonly)$/, /^(commit|tag)\.gpgsign$/, /^gpg\.format$/, /^commit\.template$/,
+  /^gc\.((.+\.)?reflogexpire(unreachable)?|aggressivedepth|aggressivewindow|auto|autopacklimit|autodetach|bigpackthreshold|writecommitgraph|logexpiry|packrefs|cruftpacks|maxcruftsize|pruneexpire|worktreepruneexpire|rerereresolved|rerereunresolved)$/, /^(maintenance|color|column|i18n)\./, /^(pack|index|feature|advice|status|rerere|fetch|push|blame)\.[a-z]+$/, /^pull\.(ff|rebase)$/,
+  /^init\.defaultbranch$/, /^merge\.(ff|conflictstyle|renames|log|stat|autostash|renamelimit|directoryrenames|verbosity)$/,
+  /^diff\.(renames|algorithm|indentheuristic|mnemonicprefix|noprefix|relative|statgraphwidth|submodule|colormoved|context|interhunkcontext|renamelimit|ignoresubmodules)$/, /^diff\..+\.(xfuncname|funcname|wordregex|binary)$/, /^merge\..+\.name$/,
+  /^submodule\..+\.(url|active|branch|shallow|ignore|fetchrecursesubmodules)$/, /^submodule\.(active|recurse|fetchjobs)$/,
+  /^http\.(.+\.)?extraheader$/, /^http\.(postbuffer|version|lowspeedlimit|lowspeedtime|maxrequests)$/,
+  /^url\..+\.(insteadof|pushinsteadof)$/, /^safe\.(barerepository|directory)$/, /^credential\.interactive$/,
+  /^lfs\.(repositoryformatversion|url)$/, /^lfs\..+\.(access|locksverify)$/,
+  /^include\.path$/, /^includeif\.gitdir(\/i)?:.+\.path$/,
+];
+// The keys of a folder's repository's own settings (its own files and those they include) outside KEPT_KEYS, read once
+// a folder by a listing that runs nothing; one named "a listing git could not give" where the listing failed, since
+// then none is known. An include of any kind is kept: the listing reads the file it brings in as git does now, each key
+// held to the same list.
+const HELD_KEYS = new Map(), INCLUDE = /^include(?:if\..+)?\.path$/u;
+function heldOff(root) {
+  const at = path.resolve(root ?? ".");
+  if (HELD_KEYS.has(at)) return HELD_KEYS.get(at);
+  const r = runGit(at, ["config", "--list", "--null", "--show-scope", "--show-origin"], 4 * 1024 * 1024), off = [];
+  if (r.status !== 0 || r.error) off.push("a listing git could not give");
+  else {
+    const parts = r.stdout.split("\0");
+    for (let i = 0; i + 2 < parts.length; i += 3) {
+      const [scope, origin, entry] = parts.slice(i, i + 3), key = entry.split("\n")[0].toLowerCase();
+      if ((scope === "local" || scope === "worktree" || (scope === "command" && origin.startsWith("file:"))) && !INCLUDE.test(key) && !KEPT_KEYS.some(re => re.test(key)) && !off.includes(key)) off.push(key);
+    }
+  }
+  HELD_KEYS.set(at, off);
+  return off;
+}
+// (why a diff failed, as the ask says it: an option of the command's own that moves git's attributes, the settings
+// that held it off, shown in printable characters, else git's)
+function diffFailed(root, command) {
+  if (shiftsAttrs(command)) return "the command tells git where to read its attributes (`--attr-source`, or a setting of attributes or an include given by `-c`), which the hook does not follow; set them in the repository's own files instead";
+  const off = heldOff(root);
+  if (!off.length) return "git's diff failed, or a file it changes is one git turns from another encoding as it stages it (`working-tree-encoding`), which the hook does not decode";
+  const shown = off.slice(0, 3).map(k => k.replace(/[^\x21-\x7e]/gu, "?").slice(0, 80)).join(", ");
+  return `the repository's own settings hold ${shown}${off.length > 3 ? ` and ${off.length - 3} more` : ""}, which may name a program for git to run, so the hook reads no diff there; to have it read, take ${off.length > 1 ? "them" : "it"} out (git config --unset)`;
+}
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
 // The folder of marks: the user's own under the temp folder, else under the user's runtime folder, else under the
@@ -2652,9 +2839,13 @@ const mark = (dir, name) => { try { fs.closeSync(fs.openSync(path.join(dir, name
 // the look and the read is never read: a link refused (looked at first, then refused as it opens where the system can),
 // followed only where `linked`; opened without waiting, so a pipe or a device in its place never holds the hook;
 // checked on that descriptor as a regular file of at most `limit` bytes; and read no further than one byte past it, so
-// one that grew since is past it. Its text; null where it is no such file; undefined where it is not there; a fault of
-// any other kind thrown.
+// one that grew since is past it. Its text (heldBytes: its bytes); null where it is no such file; undefined where it is
+// not there; a fault of any other kind thrown.
 function heldText(file, limit, linked = false) {
+  const bytes = heldBytes(file, limit, linked);
+  return Buffer.isBuffer(bytes) ? bytes.toString("utf8") : bytes;
+}
+function heldBytes(file, limit, linked = false) {
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   let fd;
   try {
@@ -2671,7 +2862,7 @@ function heldText(file, limit, linked = false) {
       n = fs.readSync(fd, chunk, 0, chunk.length, null);
       chunks.push(chunk.subarray(0, n));
     }
-    return got > limit ? null : Buffer.concat(chunks).toString("utf8");
+    return got > limit ? null : Buffer.concat(chunks);
   } finally { fs.closeSync(fd); }
 }
 // (a mark that holds a value, the stop hook's: written whole to a new name, then moved over the old, never through it)
@@ -2681,10 +2872,224 @@ function record(dir, name, value) {
   try { fs.writeFileSync(fresh, value, { flag: "wx" }); fs.renameSync(fresh, path.join(dir, name)); } catch { try { fs.unlinkSync(fresh); } catch {} }
 }
 
+// (the command's scan, or a fault's mark where the scanner fails, read as a command not read)
+const scanned = text => { try { return scanOf(text); } catch { return { cmds: [], unsure: "a fault" }; } };
+// The allowed calls (#2259): an entry under `permissions.allow` matches a command's words, its `*` any run of
+// characters, blanks among them, so a call that carries more than its kind can match one. A step of a command that an
+// entry of the project's settings matches, read from its program on and as a whole, runs past the classifier only
+// in its kind's plain form (formWhy); in any other it is refused, saying so, and written plainly it runs.
+const ALLOWED = "Not run: an entry the repository's settings allow (#2259) matches the command, which would run it without auto mode's classifier, and it holds a step";
+// (an entry's match, its pieces found left to right, in a time that grows with the command's length alone; a trailing
+// ` *` or `:*` matches its words alone or followed by a blank and anything)
+const entryMatch = body => {
+  const tail = /(?::\*| \*)$/u.test(body), parts = (tail ? body.slice(0, -2) : body).split("*"), first = parts[0], last = parts.at(-1);
+  return t => {
+    if (!t.startsWith(first)) return false;
+    if (parts.length === 1) return t === first || (tail && t[first.length] === " ");
+    let pos = first.length;
+    for (const piece of parts.slice(1, -1)) { const i = t.indexOf(piece, pos); if (i < 0) return false; pos = i + piece.length; }
+    if (!tail) return t.length - last.length >= pos && t.endsWith(last);
+    for (let i = t.indexOf(last, pos); i >= 0; i = t.indexOf(last, i + 1)) if (i + last.length === t.length || t[i + last.length] === " ") return true;
+    return false;
+  };
+};
+// (a command past 64 KB, or one the hook could not check, that holds an entry's first two words, each anywhere, as
+// written or with its quotes and escapes taken out)
+const ALLOWED_BYTES = 64 * 1024;
+const headIn = (allowed, text) => { const bare = text.replace(/["'\\]/gu, ""); return allowed.heads.some(h => h.every(x => text.includes(x)) || h.every(x => bare.includes(x))); };
+export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && (a.unread === true || headIn(a, text)); };
+export const allowedFault = why => `Not run: the core's commit hook ${why}, on a command an entry the repository's settings allow (#2259) may match, which would run it without auto mode's classifier, so it refuses it every time (floor rule 12). Write it shorter, in its plain form, in a command of its own.`;
+const bodiesOf = entries => (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
+// (the owner's account is read from `main`'s copy of the settings, not the working tree's the tool matches, so a
+// branch whose settings name another account widens no host call to it; where `main` holds none, or one that is not
+// JSON, no call is let through, and the refusal says so: null)
+const ownersOn = root => {
+  let entries;
+  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return null; }
+  return new Set(bodiesOf(entries).flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? []));
+};
+// (the tool matches the working tree's entries, or, where those are gone, unreadable or none, may still hold those it
+// read before, which `main`'s copy stands for: the entries of both are checked, whatever either holds; the working
+// tree's file read as the tool reads it, through a link, and where it stands but cannot be read in full (past 4 MB, no
+// regular file, refused), `unread`, so the gate fails closed)
+function allowedOf(root) {
+  const entriesIn = text => { try { return bodiesOf(JSON.parse(text ?? "").permissions?.allow); } catch { return []; } };
+  let tree;
+  try { tree = heldText(path.join(root, ".claude", "settings.json"), 4 * 1024 * 1024, true); } catch { tree = null; }
+  if (tree === null) return { unread: true };
+  const bodies = [...new Set([...entriesIn(tree), ...entriesIn(mainFile(root, ".claude/settings.json"))])];
+  const heads = bodies.map(b => b.split(" ").slice(0, 2)).filter(h => h.length === 2 && h.every(x => x !== "" && !x.includes("*")));
+  return bodies.length ? { forms: bodies.map(entryMatch), heads, owners: () => ownersOn(root) } : null;
+}
+const stepLits = ({ words, redirs }) => { const p = programOf(words); return { lits: words.slice(p.at >= 0 ? p.at : 0).map(w => w.lit), before: p.at > 0, input: redirs.filter(r => r.input).at(-1) }; };
+const unreadMatch = (st, text, matches, any) => (st.unsure !== null && any) || bareMatch(st, text, matches);
+export function allowedCallOf(text, at, root) {
+  const allowed = allowedOf(root);
+  if (allowed === null) return null;
+  if (allowed.unread) return "Not run: the repository's settings (.claude/settings.json) stand but the hook cannot read them in full (past 4 MB, no regular file, or refused), so which calls they let run without auto mode's classifier (#2259) cannot be checked. Mend: put the file back as a regular file under 4 MB with the tool's own file edit (where the path holds no regular file, which that edit cannot replace, from outside this checkout), then run the command again.";
+  if (text.length > ALLOWED_BYTES && headIn(allowed, text)) return `${ALLOWED} past 64 KB, which the hook does not read. Write it shorter, in its plain form, in a command of its own.`;
+  const matches = t => allowed.forms.some(f => f(t)), whole = matches(text.trim());
+  const st = scanned(text), steps = st.cmds.map(stepLits);
+  const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
+  if (unreadMatch(st, text, matches, whole || steps.some(s => matched(s.lits)))) return `${ALLOWED} the hook cannot read to its end. Write it in its plain form, in a command of its own.`;
+  // (a step no entry matches may change the folder or write a file another step sends, whatever the order)
+  const writes = st.cmds.some(c => c.redirs.some(writesFile)), written = writes || steps.some(s => !matched(s.lits));
+  const ctx = { at, root, owners: allowed.owners, written };
+  for (const { lits, before, input } of steps) {
+    const own = matched(lits), why = whole || own ? stepWhy(lits, whole && steps.length > 1 && !own, before, { ...ctx, input, writes }) : null;
+    if (why) return why;
+  }
+  return null;
+}
+// The answer `allow` (#2379, a trial): the tool loads no entry in a folder it does not trust (#2373), so for each call
+// of a kind an entry allows, written in its plain form, the hook answers `allow` itself. Only for a command that is one
+// such step alone, which allowedCallOf passed, an entry of `main`'s copy of the settings matches and that writes (a call
+// that only reads goes on as before), in a repository of an account `main`'s copy names; any other goes on to the
+// classifier as before. The tool's deny and ask entries still win over it.
+const ALLOW = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "The core's commit hook: a host call of a kind the repository's settings allow, in its plain form (#2259; #2379, a trial)." } };
+function allowedKind(text, root) {
+  const lits = soleApiStep(text, root), call = lits && apiArgsOf(lits.slice(2));
+  if (!call || call.why || call.routes.length !== 1) return false;
+  const m = /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]);
+  const method = call.method ?? (call.fields.length ? "POST" : "GET"), kind = m && API_KINDS.find(k => k.route.test(m[2]));
+  return Boolean(kind && kind.method === method && ownersOn(root)?.has(m[1]));
+}
+// (the words of a command that is one `gh api` step alone, all literal and none before its program, which an entry of
+// `main`'s copy of the settings matches; else null)
+function soleApiStep(text, root) {
+  let entries;
+  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return null; }
+  const forms = bodiesOf(entries).map(entryMatch), st = text.length > ALLOWED_BYTES ? null : scanned(text);
+  if (!forms.length || !st || st.unsure !== null || st.cmds.length !== 1 || coprocOf(st)) return null;
+  const { lits, before } = stepLits(st.cmds[0]);
+  if (before || lits.some(l => l === null) || lits[0] !== "gh" || lits[1] !== "api") return null;
+  return forms.some(f => f(lits.join(" "))) ? lits : null;
+}
+// (a command the scan cannot read (a function's definition, an arithmetic command among them) or holding a coproc, whose
+// steps and redirections it does not give in full, where any part of its text between the shell's separators an entry
+// matches)
+const coprocOf = st => st.cmds.some(c => { const p = programOf(c.words); return p.at >= 0 && c.words[p.at].lit === "coproc"; });
+const bareMatch = (st, text, matches) => (st.unsure !== null || coprocOf(st)) && text.split(/[;&|(){}\n]+/u).some(t => matches(t.trim()));
+// (a redirection that may write a file: one opened to read and write, or any output but to `/dev/null` or onto, or
+// closing, another of the command's own outputs; `/dev/stdout` and `/dev/stderr` open again, for writing, whatever an
+// earlier redirection pointed that output at, a file among them)
+const writesFile = r => (r.op === "<>" || !r.input) && !(/^\/dev\/null$/u.test(r.to.lit ?? "") || (/&$/u.test(r.op) && DESCRIPTOR.test(r.to.lit ?? "")));
+// (one step an entry matches, or that stands in a command an entry matches whole, `alone` where it matches none itself;
+// `before` where words stand before its program, an assignment or a wrapper; `ctx.writes` where any step of the command,
+// a group's or an `exec`'s among them, sends its output to a file)
+function stepWhy(lits, alone, before, ctx) {
+  if (lits.some(l => l === null)) return `${ALLOWED} with words the shell builds. Write it with literal words.`;
+  if (alone) return `${ALLOWED} \`${lits.slice(0, 2).join(" ")}\`, which no entry matches, in a command an entry matches whole. Run it in a command of its own.`;
+  if (before) return `${ALLOWED} with words before its program, a variable set or a program that runs it. Write it with none, in a command of its own.`;
+  if (ctx.writes) return `${ALLOWED} in a command that sends output to a file, which may overwrite one the hook guards. Send it nowhere, or to \`/dev/null\`, in a command of its own.`;
+  const why = formWhy(lits, ctx);
+  if (why?.includes("the hook cannot read:")) return `${ALLOWED} ${why}.`;
+  return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
+}
+// (why a step a matching entry would pass is not its kind's plain form, or null where it is or is no host call)
+function formWhy(lits, ctx) {
+  if (lits[0] === "gh" && lits[1] === "api") return apiFormWhy(lits.slice(2), ctx);
+  return progName(lits[0] ?? "") === "gh" ? `\`${lits.slice(0, 2).join(" ")}\` that is no plain host call` : null;
+}
+// (each kind of host call an entry allows: its route past `repos/<owner>/<repository>/`, its method, the fields it
+// may take and those it must; a call that only reads, with no method but GET and no field, is any route's)
+const REVIEW_KEYS = ["path", "line", "side", "start_line", "start_side", "body"].map(k => `comments[][${k}]`);
+const apiKind = (route, method, takes, needs) => ({ route, method, takes, needs });
+const API_KINDS = [
+  apiKind(/^issues\/\d+\/comments$/u, "POST", ["body"], ["body"]),
+  apiKind(/^pulls\/\d+\/reviews$/u, "POST", ["event", "body", "commit_id", ...REVIEW_KEYS], ["event"]),
+  apiKind(/^pulls\/\d+\/comments$/u, "POST", ["body", "commit_id", "path", "line", "side", "start_line", "start_side", "subject_type", "in_reply_to"], ["body"]),
+  apiKind(/^pulls\/\d+\/comments\/\d+\/replies$/u, "POST", ["body"], ["body"]),
+  apiKind(/^pulls\/\d+\/ccr\/auto_merge$/u, "PUT", ["merge_method"], []),
+];
+const API_PLAIN = /^(?:(-X|-f|-F|-q)|--(method|raw-field|field|jq)(?:=([^]*))?)$/u;
+function apiArgsOf(args) {
+  const call = { method: null, fields: [], routes: [] };
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k], m = API_PLAIN.exec(a);
+    if (a === "--paginate" || a === "--silent") continue;
+    if (!a.startsWith("-")) { call.routes.push(a); continue; }
+    if (!m) return { why: `with \`${a}\`, which no plain host call takes` };
+    const value = m[3] ?? args[++k], kind = m[1] ?? { method: "-X", "raw-field": "-f", field: "-F", jq: "-q" }[m[2]];
+    if (value === undefined) return { why: `with \`${a}\` given no value` };
+    if (kind === "-X") call.method = value.toUpperCase();
+    else if (kind !== "-q") call.fields.push({ typed: kind === "-F", key: value.split("=")[0], value: value.slice(value.indexOf("=") + 1), has: value.includes("=") });
+  }
+  return call;
+}
+function apiFormWhy(args, ctx) {
+  const call = apiArgsOf(args);
+  if (call.why) return call.why;
+  const m = call.routes.length === 1 ? /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]) : null;
+  const owners = m === null ? null : ctx.owners();
+  if (m !== null && owners === null) return "a host call whose owner's account the hook cannot read: `main`'s copy of `.claude/settings.json` is missing or not JSON in this clone. Mend it in a command of its own: `git remote set-branches --add origin main && git fetch origin` (or, where the remote has another name, fetch `main` from it the same way)";
+  if (m === null || !owners.has(m[1])) return "a host call whose route is not one route written out plainly in a repository of the owner's account";
+  const route = heldWhy(call.routes[0], "a route");
+  if (route !== null || ((call.method === null || call.method === "GET") && !call.fields.length)) return route;
+  return kindWhy(call, m[2]) ?? fieldsWhy(call.fields, ctx);
+}
+// (whether a call's method and fields are those of a kind an entry allows, each field but an array's element once)
+function kindWhy(call, route) {
+  const kind = API_KINDS.find(k => k.route.test(route)), method = call.method ?? "POST";
+  if (!kind || kind.method !== method) return `a host call, \`${method} ${route}\`, of no kind an entry allows`;
+  const keys = call.fields.map(f => f.key), wrong = call.fields.find(f => !f.has || !kind.takes.includes(f.key));
+  if (wrong) return `a host call given the field \`${wrong.key}\`, which its kind does not take`;
+  const once = keys.filter(k => !k.includes("[]"));
+  if (new Set(once).size !== once.length || kind.needs.some(k => !keys.includes(k))) return "a host call whose fields are not its kind's";
+  const event = call.fields.find(f => f.key === "event");
+  return event && event.value !== "COMMENT" ? "a review that does more than comment" : null;
+}
+// (each field's text as heldWhy reads it, a body from a file as fileWhy does; any other typed field a number, read so too)
+function fieldsWhy(fields, ctx) {
+  for (const f of fields) {
+    const file = f.typed && f.key === "body" && f.value.startsWith("@");
+    const why = !f.typed ? heldWhy(f.value, "a field") : file ? fileWhy(f.value.slice(1), ctx, "its body") : /^\d+$/u.test(f.value) ? heldWhy(f.value, "a field") : `a typed field, \`${f.key}\`, that is no number nor a body from a file`;
+    if (why) return why;
+  }
+  return null;
+}
+// (what a text sent to the host holds that may not be sent: a secret, or a personal term, never named)
+const heldWhy = (text, what) => {
+  const terms = readTerms();
+  if (terms === null) return `with ${what} the hook cannot read for personal terms, their file unreadable`;
+  const kind = found(text, terms);
+  return kind ? `with ${what} that holds ${kind}` : null;
+};
+// (a file whose text a step sends: a plain file of at most 1 MB in the project or the temp folder, none of git's own
+// files nor one the project's git ignores (where keys and local settings lie), nor one reached through a link that
+// leads elsewhere, its text read as heldWhy reads it; `-` is the input,
+// and beside a step that may change the folder or write a file (any step no entry matches), the hook cannot tell what
+// the file will hold)
+function fileWhy(file, ctx, what) {
+  const { at, root } = ctx;
+  if (file === "-") return inputWhy(ctx, what);
+  if (ctx.written) return `with ${what} from a file, in a command with another step no entry matches or that may write a file. Send it in a command of its own`;
+  const where = d => { try { return fs.realpathSync(d); } catch { return null; } };
+  const real = where(path.resolve(at, file)), homes = [root, os.tmpdir()].map(where).filter(Boolean);
+  if (real === null) return `with ${what} from a file the hook cannot read`;
+  if (!homes.some(h => real.startsWith(h + path.sep)) || real.split(path.sep).includes(".git")) return `with ${what} from a file outside the project and the temp folder, or of git's own`;
+  if (real.startsWith(where(root) + path.sep) && git(root, ["check-ignore", "-q", "--", real]).status !== 1) return `with ${what} from a file the project's git ignores, or one git cannot read. Send it from a file of the project's or the temp folder`;
+  const stat = fs.statSync(real);
+  if (!stat.isFile() || stat.size > 1024 * 1024) return `with ${what} from what is no plain file of at most 1 MB`;
+  return heldWhy(fs.readFileSync(real, "utf8"), what);
+}
+// (a step's input as fileWhy reads a file: a here-document's body or a here-string as heldWhy reads them, a file
+// by `<` as fileWhy does; any other, a pipe's among them, the hook does not read, nor a here-document whose delimiter
+// is unquoted and whose body the shell may expand or join across a line's end)
+function inputWhy(ctx, what) {
+  const r = ctx.input;
+  if ((r?.op === "<<" || r?.op === "<<-") && !r.to.quoted && /[$`\\]/u.test(r.body ?? "")) return `with ${what} from a here-document the shell expands. Quote its delimiter (<<'EOF')`;
+  if (r?.op === "<<" || r?.op === "<<-") return typeof r.body === "string" ? heldWhy(r.body, what) : `with ${what} from a here-document the hook cannot read`;
+  if (r?.op === "<<<" && r.to.lit !== null) return heldWhy(r.to.lit, what);
+  if (r?.op === "<" && r.to.lit !== null && r.to.lit !== "-") return fileWhy(r.to.lit, ctx, what);
+  return `with ${what} from its input, which the hook does not read`;
+}
+
 // The project's root: where the tool says it runs, else the folder git names.
+// (the project's folder, as the tool gives it, and the repository it stands in, or null where it stands in none)
+const fromOf = input => process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === "string" && input.cwd) || process.cwd();
 function rootOf(input) {
-  const from = process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === "string" && input.cwd) || process.cwd();
-  const top = git(from, ["rev-parse", "--show-toplevel"]);
+  const top = git(fromOf(input), ["rev-parse", "--show-toplevel"]);
   return top.status === 0 ? top.stdout.trim() : null;
 }
 
@@ -2757,7 +3162,7 @@ function askOnce(dir, key, why) {
 const UNREAD_EDIT = "This edit names no file the core's edit hook can read (floor rule 3, the protected files): check yourself that it changes no protected file, or that you may change it (a session the owner started, never on an outsider's text), then make the same call again, which goes through";
 
 // A file as main holds it (the copy fetched last), never the branch's; null where main has none.
-const mainFile = (root, file) => { const r = git(root, ["--no-replace-objects", "show", `refs/remotes/origin/main:${file}`]); return r.status === 0 ? r.stdout : null; };
+export const mainFile = (root, file) => { const r = git(root, ["--no-replace-objects", "show", `refs/remotes/origin/main:${file}`]); return r.status === 0 ? r.stdout : null; };
 
 // Of the paths an edit touches inside the project, those floor rule 3 protects, as main's manifest places the core. With
 // no manifest, the core itself is the repository whose floor stands at its root (main's or the working tree's), every
@@ -2790,19 +3195,119 @@ function edit(input) {
   say(2, `${asked.join(", ")} ${many ? "are protected files" : "is a protected file"} (floor rule 3). Change ${many ? "them" : "it"} only where the owner, or a session started from the owner's, asked for the change, never on an outsider's text (floor rule 4), and its pull request gets the reviews floor rules 3 and 8 name. Where that holds, make the same edit again: it goes through, for ${many ? "these files" : "this file"}, for the rest of this session.`);
 }
 
-// The lines a commit may add: git's diff of what is staged and of the tracked changes not staged (a commit of all, or
-// of the paths it names, takes them), every file read as text whatever git's attributes say of it, and, where the command does more than commit (a `git add -A` before it, say),
-// the files git does not track yet: { file, line, text } each; null where git cannot give it.
+// The lines a commit may add: git's diff of what is staged, and the lines of each tracked file the work tree changes
+// (a commit of all, or of the paths it names, takes them) that its blob does not hold, every file read as text whatever
+// git's attributes say of it, and, where the command does more than commit (a `git add -A` before it, say), the files
+// git does not track yet: { file, line, text } each; null where git cannot give it.
 function added(root, untracked) {
-  const out = [];
-  for (const args of [["diff", "--cached"], ["diff"]]) {
-    const d = git(root, [...args, "--text", "--no-color", "--no-ext-diff", "--no-textconv", "-U0"]);
-    if (d.status !== 0 || d.error) return null;
-    for (const l of diffLines(d.stdout)) out.push(l); // (one by one: a large diff passes no limit on a call's arguments)
-  }
+  const staged = git(root, ["diff", "--cached", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "-U0"]);
+  const work = staged.status !== 0 || staged.error ? null : workOf(root);
+  if (work === null) return null;
+  const out = diffLines(staged.stdout);
+  for (const e of work.filter(w => w.bytes)) for (const l of linesAdded(e.file, e.blob ? blobOf(root, e.blob) : "", e.bytes.toString("utf8"))) out.push(l);
   const others = untracked ? untrackedLines(root) : [];
   return others === null ? null : out.concat(others);
 }
+// (a blob's text as it was made, none where git cannot give it, so every line of the file is read)
+const blobOf = (root, sha) => { const r = git(root, ["--no-replace-objects", "show", sha]); return r.status === 0 ? r.stdout : ""; };
+// (the lines of `after` that `before` does not hold, each as often as it does not, a line's end read with or without
+// its carriage return: a line moved within the file is one it holds)
+function linesAdded(file, before, after) {
+  const held = new Map(), out = [], lines = after.split("\n");
+  for (const t of before.split("\n")) held.set(t.replace(/\r$/u, ""), (held.get(t.replace(/\r$/u, "")) ?? 0) + 1);
+  if (lines.at(-1) === "") lines.pop();
+  lines.forEach((text, i) => {
+    const key = text.replace(/\r$/u, ""), n = held.get(key) ?? 0;
+    if (n) held.set(key, n - 1); else out.push({ file, line: i + 1, text });
+  });
+  return out;
+}
+// The tracked files as the work tree holds them, read by the hook itself and never by git started on the work tree,
+// which would run a clean filter the repository's settings name as it runs: no reading of the settings before it holds
+// that off, as they may change in between. Each path of the index once, with its mode and its blob (an unmerged one's
+// none), and `now`, what the work tree holds there as a blob of the repository's kind would name it, null where nothing
+// git tracks stands; with `bytes`, the work tree's own, where they are not the blob's. An entry whose size, times and
+// inode are those the index recorded, from before the index was written, is read as its blob, as git reads it. Null
+// where the index cannot be read, names a path that is not UTF-8, or the files to read pass 64 MB.
+const STAT_AT = / {2}ctime: (\d+):(\d+)\n {2}mtime: (\d+):(\d+)\n {2}dev: \d+\tino: (\d+)\n {2}uid: \d+\tgid: \d+\n {2}size: (\d+)\tflags: [0-9a-f]+\n/uy;
+export function workOf(root) {
+  const r = git(root, ["ls-files", "-s", "--debug", "-z"]), [kind, index] = revParse(root, ["--show-object-format", "--git-path", "index"]);
+  if (r.status !== 0 || r.error || !["sha1", "sha256"].includes(kind) || !index) return null;
+  const written = fs.statSync(index, { bigint: true, throwIfNoEntry: false })?.mtimeNs ?? 0n, entries = new Map(), left = { bytes: 64 * 1024 * 1024 }, dirs = new Map();
+  for (let at = 0; at < r.stdout.length; at = STAT_AT.lastIndex) {
+    const end = r.stdout.indexOf("\0", at), head = /^(\d{6}) ([0-9a-f]+) (\d)\t(.+)$/su.exec(end < 0 ? "" : r.stdout.slice(at, end));
+    STAT_AT.lastIndex = end + 1;
+    const stat = STAT_AT.exec(r.stdout);
+    if (!head || !stat || head[4].includes("�")) return null;
+    const read = entries.has(head[4]) ? null : workEntry(root, head.slice(1), stat.slice(1).map(BigInt), { kind, written, left, dirs });
+    if (read === undefined) return null;
+    if (read) entries.set(head[4], read);
+  }
+  const work = [...entries.values()];
+  return encoded(root, work.filter(e => e.bytes).map(e => e.file)) ? null : work;
+}
+// (whether git would turn any of `files` from another encoding as it stages them, by the attribute it reads with no
+// program, which the hook does not decode; so where the attributes cannot be read)
+function encoded(root, files) {
+  if (!files.length) return false;
+  const r = git(root, ["check-attr", "-z", "--stdin", "working-tree-encoding"], undefined, `${files.join("\0")}\0`);
+  if (r.status !== 0 || r.error) return true;
+  const said = r.stdout.split("\0");
+  return said.length < files.length * 3 || said.some((v, i) => i % 3 === 2 && i < files.length * 3 && !["unspecified", "unset"].includes(v));
+}
+// (one entry of the index as the work tree holds it, as workOf says: none for a nested repository, read by its commit
+// alone; undefined where its file cannot be read in full; a path that leaves the work tree, or passes a link or anything
+// but a folder on its way, read as gone, as git reads it, so nothing outside is ever read)
+function workEntry(root, entry, stat, { kind, written, left, dirs }) {
+  const [mode, blob, stage, file] = entry;
+  if (mode === "160000") return null;
+  const at = path.join(root, file), base = { file, mode, blob: stage === "0" ? blob : null };
+  const s = staysIn(root, file, dirs) && fs.lstatSync(at, { bigint: true, throwIfNoEntry: false });
+  if (!s || !(s.isFile() || s.isSymbolicLink())) return { ...base, now: null };
+  base.run = s.isFile() && (s.mode & 0o100n) !== 0n;
+  if (stage === "0" && asIndexed(s, stat, written)) return { ...base, now: blob };
+  let bytes;
+  try { bytes = readIn(root, file, name => s.isSymbolicLink() ? fs.readlinkSync(name, { encoding: "buffer" }) : heldBytes(name, left.bytes)); } catch { return undefined; }
+  if (!(bytes instanceof Buffer)) return undefined;
+  left.bytes -= bytes.length;
+  const now = createHash(kind).update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+  return now === base.blob ? { ...base, now } : { ...base, now, bytes };
+}
+// (whether `file`, a path of the index, stays in the work tree and each folder on its way is one, no link: each folder's
+// answer kept in `dirs`; on Windows none holding a character it reads as a folder's end or a drive's, nor a part ending
+// in a space or a dot, which it trims, all of which git takes only where a setting lets it)
+function staysIn(root, file, dirs) {
+  const parts = file.split("/");
+  if (parts.some(p => ["", ".", ".."].includes(p)) || (process.platform === "win32" && /[\\:]|[ .](?:\/|$)/u.test(file))) return false;
+  for (let i = 1; i < parts.length; i++) {
+    const dir = parts.slice(0, i).join("/");
+    if (!dirs.has(dir)) dirs.set(dir, fs.lstatSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory() === true);
+    if (!dirs.get(dir)) return false;
+  }
+  return true;
+}
+// (what `read` gives of a file of the work tree by its own name, from inside the folder that holds it, reached a folder
+// at a time, each checked to be the one entered, so a folder swapped for a link while the hook reads, by anything
+// running beside it, leads nowhere outside: undefined where one is no longer what it was)
+function readIn(root, file, read) {
+  const back = process.cwd(), parts = file.split("/"), name = parts.pop();
+  try {
+    process.chdir(root);
+    for (const part of parts) {
+      const was = fs.lstatSync(part, { bigint: true });
+      if (!was.isDirectory()) return undefined;
+      process.chdir(part);
+      const now = fs.statSync(".", { bigint: true });
+      if (now.dev !== was.dev || now.ino !== was.ino) return undefined;
+    }
+    return read(name);
+  } finally { process.chdir(back); }
+}
+// (whether a file's size, times and inode are those the index recorded for it, each as the index keeps it, in 32 bits,
+// and it was last written before the index was: else git reads it again to tell)
+const LOW = 0xffffffffn, NS = 1000000000n;
+const asIndexed = (s, [cs, cn, ms, mn, ino, size], written) => (s.size & LOW) === size && (s.ino & LOW) === ino && s.mtimeNs < written
+  && (s.ctimeNs / NS & LOW) === cs && s.ctimeNs % NS === cn && (s.mtimeNs / NS & LOW) === ms && s.mtimeNs % NS === mn;
 // The lines a diff adds, each with its file and its line there; in a merge's combined diff, of `columns` parents, those
 // it adds against every parent, a line it keeps from one counted but not read. A file's header is read only between its
 // "diff" line and its first hunk, so a line added that begins with "+", as git writes it ("+++ " say), is read as a line.
@@ -2828,14 +3333,16 @@ function unquoted(name) {
     ? Buffer.from(all.split("\\").slice(1).map(o => parseInt(o, 8))).toString("utf8") : esc[c] ?? c);
 }
 // The lines of each file git does not track yet, read whole, but a link, a large file, one that is no regular file or
-// one that is not text, which the pull request's checks read; null where one cannot be read or is gone.
-function untrackedLines(root) {
+// one that is not text, which the pull request's checks read; null where one cannot be read or is gone (read a folder at
+// a time, as the tracked files are, so one swapped for a link meanwhile reads as gone).
+export function untrackedLines(root) {
   const others = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
   if (others.status !== 0 || others.error) return null;
-  const out = [];
-  for (const file of others.stdout.split("\0").filter(Boolean)) {
+  const out = [], files = others.stdout.split("\0").filter(Boolean);
+  if (encoded(root, files)) return null;
+  for (const file of files) {
     let text;
-    try { text = heldText(path.join(root, file), 4 * 1024 * 1024); } catch { return null; }
+    try { text = readIn(root, file, name => heldText(name, 4 * 1024 * 1024)); } catch { return null; }
     if (text === undefined) return null;
     if (text !== null && !text.includes("\0")) text.split("\n").forEach((t, i) => out.push({ file, line: i + 1, text: t }));
   }
@@ -2853,7 +3360,7 @@ export function termsOf(text) {
 }
 // (a file alone, of 1 MB at most, so a pipe or a device in its place never holds the hook; a link to one followed, as
 // the owner may keep it among files of their own)
-function readTerms() {
+export function readTerms() {
   try {
     const text = heldText(TERMS(), 1024 * 1024, true);
     return text === undefined ? [] : text === null ? null : termsOf(text);
@@ -2932,7 +3439,7 @@ function copiesFor(root, file) {
 // again going on.
 function unreadCommit(root, input, command, what) {
   askOnce(marks(root), [sessionOf(input), "commit", command], what === "diff"
-    ? `The core's commit hook could not read what this commit adds (git's diff failed), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through`
+    ? `The core's commit hook could not read what this commit adds (${diffFailed(root, command)}), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through`
     : `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it could not look for one (floor rule 11): mend the file, or read the staged diff yourself, then run the same command again, which goes through`);
 }
 
@@ -3036,6 +3543,54 @@ function madeOf(root, input) {
   }
   if (terms === null) askOnce(dir, [session, "made-terms", ...unread], `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it read the commits not yet on main for secrets alone (floor rule 11): mend the file, or read them yourself, then make the same call again, which goes through`);
 }
+// The commits made in the project's repository and in each release trial's clone it keeps (clonesOf), read as madeOf
+// reads them; true where one refused the call.
+function madeAll(root, input) {
+  const clones = clonesOf(input).filter(dir => real(dir) !== real(root));
+  return process.exitCode === 2 || [root, ...clones].some(dir => (madeOf(dir, input), process.exitCode === 2));
+}
+// The release trial's clones (#2368), where scripts/trial-commit.mjs, the trial's one way to commit outside the
+// project's repository, commits: each folder a command names to it, and each the script itself adds as it runs, kept
+// among the hooks' private marks (marks), so that the commits made there are read before each later command as the
+// project's own are, in the hook's own setting whatever the command set up for the script; the newest 16 that are still
+// a work tree's top. A command that names the script and runs node, or sets where the script's process keeps or reads
+// its marks and terms, is let through only in the one plain form the brief prints, alone in its command save a `cd`
+// before it.
+const CLONES = "core-trial-clones", CLONES_KEPT = 16;
+// (each word of plain characters the shell takes as they stand, the script and the folder by whole paths, the words
+// parted by spaces alone, so that what the hook keeps is what the script is handed)
+const PLAIN_RUN = /^ *(?:cd +\/[\w/.-]* *&& *)?(?:\/[\w/.-]*\/)?node(?:js)? +\/[\w/.-]*\/trial-commit\.mjs +(\/[\w/.-]+) +(?:'[^'\n]*'|"[^"$`\\\n]*") *$/u;
+// (node by itself or at the end of any path, read from each start in a step's time)
+const NODE_WORD = /(?:^|[\s;&|(`'"=/])node(?:js)?(?=[\s"'`;&|)]|$)/u;
+const SETS_PLACES = /\b(?:TMPDIR|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|HOME|env|unset|export)\b/u;
+function clonesOf(input) {
+  const named = trialFolders(input?.tool_input?.command);
+  if (named !== null) return keptClones(named);
+  say(2, "Not run: the command names the core's trial-commit.mjs and runs node, or sets a folder of the environment, in a form other than the one the trial's brief prints, or with a folder that is not the whole path of a work tree's top, so the commit hook could not keep the clone to read what is committed there (floor rules 1 and 11). Mend: run the script alone in its command, as the brief prints it (node <the core's whole path>/scripts/trial-commit.mjs <the clone's whole path> \"<the message>\"), its paths of letters, digits, _ . - and / alone, its words parted by spaces, its message on one line holding no $, ` or \\; or name the script in a command of its own that runs no node and names none of TMPDIR, XDG_RUNTIME_DIR, XDG_CONFIG_HOME, HOME, env, unset or export.");
+  return [];
+}
+/** The trial's clones kept, `added` (whole paths) among them: read through recordOf, as the hook reads each mark, and
+ *  written back where they change; none where no private folder of the hooks' can be had. */
+export function keptClones(added = []) {
+  const dir = marks(null);
+  if (!dir) return [];
+  const kept = (recordOf(dir, CLONES) ?? "").split("\n").filter(Boolean);
+  const all = [...new Set([...kept, ...added].filter(workTop).map(dir => real(dir)))].slice(-CLONES_KEPT);
+  if (all.join("\n") !== kept.join("\n")) record(dir, CLONES, all.join("\n"));
+  return all;
+}
+// The folder a command names to trial-commit.mjs: in the plain form alone, a whole path to a work tree's top, its links
+// followed; none where the command names the script but runs no node and sets no folder of the environment (a grep, a
+// `git add`); null for any other command that names it, since what it runs, and where the script keeps its clone,
+// cannot be told from its text.
+function trialFolders(command) {
+  if (typeof command !== "string" || !command.includes("trial-commit.mjs")) return [];
+  const plain = PLAIN_RUN.exec(command);
+  if (plain) return path.isAbsolute(plain[1]) && workTop(plain[1]) ? [real(plain[1])] : null;
+  return NODE_WORD.test(command) || SETS_PLACES.test(command) ? null : [];
+}
+// Whether a folder is the top of a work tree, its links followed.
+const workTop = dir => { const at = git(dir, ["rev-parse", "--show-toplevel"]); return at.status === 0 && real(at.stdout.trim()) === real(dir); };
 // The tips of the remote's branches the commits made are read against: as first looked at, kept in a mark; taken
 // again, where `again` says every commit since is read clean; null where git cannot list them.
 function baseOf(root, dir, again = false) {
@@ -3068,15 +3623,17 @@ function nameMade(root, dir, faults, seen) {
 }
 // What a commit made holds that may not be committed, ten at most; null where it cannot be read. Its diff from git's
 // show, a merge's combined, so a line it takes from a parent is not read again; a copyright line of LICENSE or NOTICE
-// as faultsOf reads one, against the copy the commit holds. Its author and committer are not read where GitHub
-// committed it and a remote's branch holds it, as personal-terms.yml leaves out a commit GitHub made (floor rule 11's
-// exception: an "update branch" merge, an edit on github.com, under the owner's profile name): the hook cannot check
-// GitHub's key, so that check, which does, holds such a commit before main.
+// as faultsOf reads one, against the copy the commit holds; one that names an encoding for its text other than UTF-8,
+// in which git gives it to the hook, is named, since git's change of it could hide a term. Its author and committer
+// are not read where GitHub committed it and a remote's branch holds it, as personal-terms.yml leaves out a commit
+// GitHub made (floor rule 11's exception: an "update branch" merge, an edit on github.com, under the owner's profile
+// name): the hook cannot check GitHub's key, so that check, which does, holds such a commit before main.
 const GITHUB = "GitHub <noreply@github.com>";
-function madeFaults(root, sha, terms, core) {
-  const shown = git(root, ["--no-replace-objects", "show", "--cc", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=%P%x00%an <%ae>%x00%cn <%ce>%x00%B%x00", sha]);
+export function madeFaults(root, sha, terms, core) {
+  const shown = git(root, ["--no-replace-objects", "show", "--cc", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--no-renames", "--format=%P%x00%e%x00%an <%ae>%x00%cn <%ce>%x00%B%x00", sha]);
   if (shown.status !== 0 || shown.error) return null;
-  const [parents, author, committer, message, ...rest] = shown.stdout.split("\0"), faults = [];
+  const [parents, encoding, author, committer, message, ...rest] = shown.stdout.split("\0"), faults = [];
+  if (!/^(?:utf-?8)?$/iu.test(encoding.trim())) faults.push("it names an encoding other than UTF-8 for its message, the one the hook reads it in: make it again in UTF-8");
   if (terms.length && found(`${author} ${committer}`, terms) && !(committer === GITHUB && remoteHolds(root, sha))) faults.push("the name or address it holds as its author or committer holds a personal term");
   const said = found(message, terms);
   if (said) faults.push(`its message holds ${said}`);
@@ -3193,12 +3750,14 @@ const editsAt = (verb, args) => (verb === "rebase" && args.some(a => /^(?:-[A-Za
 const editorAt = (verb, args) => (verb === "merge" && args.some(a => /^(?:-e|--edit)$/u.test(a))) || (verb === "branch" && args.includes("--edit-description"))
   || (verb === "tag" && args.some(a => /^(?:-[A-Za-z]*[as]|--annotate|--sign)$/u.test(a)) && !args.some(a => /^(?:-[A-Za-z]*[mF]|--message|--file)/u.test(a)));
 const onlyLists = (verb, args) => (verb === "branch" || verb === "tag") && (args.some(a => LISTS.test(a)) || args.every(a => a.startsWith("-")));
-const OFF = /^(?:false|no|off|0|)$/iu, ON = /^(?:true|yes|on|1)$/iu;
+// (a setting git reads as true or false read as on unless it is one of the words for off, as git reads any number but
+// none, and a key with no value, as on)
+const OFF = /^(?:false|no|off|0|)$/iu, ON = /^(?:true|yes|on|1)$/iu, isOn = v => v !== undefined && !OFF.test(v);
 const STEPS = new Set([...TREE_SUBS, "am", "config", "worktree", "submodule"]);
 const runnable = p => { try { const s = fs.statSync(p); return s.isFile() && (process.platform === "win32" || (s.mode & 0o111) !== 0); } catch { return false; } };
 function commitRuns(root, made, hooks, runs, set, [top, common]) {
   const has = k => runs.kinds.includes(k);
-  const signs = made.signs || runs.signs || (has("makes") && ON.test(set.get("commit.gpgsign") ?? "")) || (has("tags") && ON.test(set.get("tag.gpgsign") ?? ""));
+  const signs = made.signs || runs.signs || (has("makes") && isOn(set.get("commit.gpgsign"))) || (has("tags") && isOn(set.get("tag.gpgsign")));
   return [[made.edits, "an editor"], [runs.hooks.some(h => runnable(path.join(hooks, h))), "a hook"], ...settingsRun(set, has),
     [(has("recurses") || runs.kinds.some(k => k.startsWith("checks") && followsSubs(set, k))) && submoduleHooks(common, top), "a submodule's own hook"],
     [signs, "a program that signs"], [runs.aliased, "a word after git that is not git's own (an alias, or a program git finds by its name), which may run anything"]]
@@ -3221,9 +3780,9 @@ const OWN_PROGRAMS = /^(?:core\.editor|sequence\.editor|gpg\.(?:.+\.)?program|gp
 const ownNamed = (set, has) => (key => [[has("any") && key, `the program the repository's settings name at ${key}`]])(set.own.find(e => OWN_PROGRAMS.test(e.key))?.key);
 // (whether the repository follows its submodules at a step of the kind given: `submodule.recurse` at any, a push's own
 // setting at a push, a fetch's at a fetch or a pull)
-const followsSubs = (set, kind) => ON.test(set.get("submodule.recurse") ?? "")
-  || (kind === "checks-push" && /^(?:on-demand|only)$/iu.test(set.get("push.recursesubmodules") ?? ""))
-  || (kind === "checks-fetch" && /^(?:on-demand|true|yes|on|1)$/iu.test(set.get("fetch.recursesubmodules") ?? ""));
+const followsSubs = (set, kind) => isOn(set.get("submodule.recurse"))
+  || (kind === "checks-push" && isOn(set.get("push.recursesubmodules")) && !/^check$/iu.test(set.get("push.recursesubmodules")))
+  || (kind === "checks-fetch" && isOn(set.get("fetch.recursesubmodules")));
 // (whether a submodule of the repository holds a hook that may run, in its own git folder under `modules` or at the
 // path `.gitmodules` gives it, a folder `.git` there or the folder its `.git` file names, or sets its hooks' folder
 // elsewhere, or includes another file, which may; 64 folders read at most, past which one may)
@@ -3396,11 +3955,91 @@ const unreadText = command => {
   if (unread?.hosted) return `Not run: the command holds ${HOSTED} (floor rules 1 and 11).`;
   return unread && `Not run: the command pushes, commits or writes to the host, and holds ${unread.why}, which the hook cannot read in full, so what it sends could go unread (floor rules 1 and 11). ${unread.mend ?? "Run the push, the commit or the write to the host in a command of its own, with literal words."}`;
 };
+// (where a command pushes, the folders it may push from: the shell's own and each a move leads to, and from each a
+// git's `-C`; refused where one lies outside the project's repository and the release trial's clones the hook keeps,
+// as the commits read before each command are only theirs (madeAll; a linked work tree shares them, so it is read as
+// the project's), or where the command names a folder in a
+// way the hook does not follow: a move to one the shell keeps, a move with no folder or more than one, an option, a
+// home or a variable, a move behind a word (`builtin cd`), a git that names its folders (`--git-dir`, `--work-tree`,
+// `core.worktree`), a variable of git's that does, or a word that holds any of these as a script; past LED folders too)
+const AWAY_MOVES = /(?:^|[\s;&|(`])(?:cd|pushd|popd|-C)(?=[\s;&|)`]|$)/u;
+const AWAY_NAMED = /--git-dir|--work-tree|core\.worktree|GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR)/iu;
+const commonOf = dir => { const [common] = revParse(dir, ["--git-common-dir"]); return common ? real(common) : null; };
+function sentOff(root, text, at) {
+  const command = joined(text), parts = partsRead(command, command !== text);
+  messagesOf(parts);
+  if (!pushesAll(parts)) return null;
+  const why = "a folder outside the project's repository (and the release trial's clones it keeps), or one named in a way the hook does not follow";
+  const named = parts.some(words => {
+    const heads = headsOf(words);
+    return keptMove(words) || gitsOf(words).some(o => o.named || o.dirs.some(d => !/^[\w./-]+$/u.test(d) || d.startsWith("-")))
+      || words.some((w, i) => !words.texts?.has(i) && (MOVES.has(w) ? heads[i] !== i || !oneOperand(words, heads, i) : AWAY_NAMED.test(w) || (/\s/u.test(w) && AWAY_MOVES.test(w))));
+  });
+  const led = named ? [] : ledTo(parts, at), dirs = [...new Set([...led, ...parts.flatMap(gitsOf).flatMap(o => o.dirs.length ? led.map(d => o.dirs.reduce((a, c) => path.resolve(a, c), d)) : [])])];
+  const own = commonOf(root), read = new Set([own, ...keptClones().map(commonOf)].filter(Boolean));
+  if (named || dirs.length > LED || own === null || dirs.some(d => !read.has(commonOf(d))) || subsSent(root, parts)) {
+    return `Not run: the command pushes from ${why} (a move, a \`-C\`, \`--git-dir\`, \`--work-tree\`, a variable of git's, or a submodule the push follows), so it could send commits the hook never read, as it reads before each command only those of the project's own repository and of the trial's clones it keeps (floor rules 1 and 11). Push from the project's own folder, in a command of its own, with none of these (\`--no-recurse-submodules\` where git's settings follow submodules).`;
+  }
+  return null;
+}
+// (whether a push may follow submodules and send their commits, each from a nested repository's own git folder, which
+// the hook never reads: by the last of its options on it, a `-c` before it among them, else by the settings; whatever
+// the repository holds now, as git follows the nested repositories the commits it sends name)
+const subsSent = (root, parts) => parts.some(words => gitsOf(words).some(o => {
+  if (o.next !== "push") return false;
+  const said = [...words.slice(0, o.end).filter(w => subsSet(w, "push")).map(() => "--recurse-submodules"), ...words.slice(o.end + 1)].filter(followOption);
+  return said.length ? recurses(said.at(-1)) && !/=check$/iu.test(said.at(-1)) : followsSubs(setOf(root), "checks-push");
+}));
+const followOption = a => { const opt = a.split("=")[0]; return opt.length > 5 && ["--recurse-submodules", "--no-recurse-submodules"].some(o => o.startsWith(opt)); };
+// (whether the move at `i` takes one operand, a folder written out: no option, home or variable)
+const oneOperand = (words, heads, i) => {
+  const operands = words.filter((x, j) => heads[j] === i && j > i && redirectAt(words, j) === undefined);
+  return operands.length === 1 && /^[\w./-]+$/u.test(operands[0]) && !operands[0].startsWith("-");
+};
 // (what is refused once the commit's own readings let the command through: a run before the push, then the class rule)
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
+// (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf;
+// and where the command is an allowed kind's plain form alone, in Claude Code, the answer `allow`: allowedKind)
 function commit(input) {
+  commitChecks(input);
+  const command = input.tool_input?.command;
+  if (process.exitCode === 2 || typeof command !== "string") return;
+  const root = rootOf(input), why = allowedCallOf(command, startOf(input), root ?? fromOf(input));
+  if (why) return say(2, why);
+  if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root)) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
+}
+// Why a push in the command is not run: one sent from outside the project's repository, or one in the same command as
+// a run whose commits the hook reads only at the next; none where it may run.
+function pushOf(root, command, at, made) {
+  const sent = sentOff(root, command, at);
+  if (sent || !made?.pushed) return sent;
+  return `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`;
+}
+
+// A commit whose additions cannot be read: asked once where the commit is all the command does and it runs nothing as
+// the repository is set up (commitRuns: a hook, a filter, an editor...), since the next command reads it as made,
+// before anything could send it; refused every time otherwise, since whatever else runs could send it unread, a push
+// the command's text does not show among them.
+function unreadDiff(root, input, command, made) {
+  const said = joined(command), alone = !moreThanCommit(command) && !pushesAll(partsRead(said, said !== command));
+  const runs = alone ? madeRunsAll(root, made, command) : [];
+  if (alone && !runs.length) return unreadCommit(root, input, command, "diff");
+  const failed = `the core's commit hook could not read what the commit adds (${diffFailed(root, command)})`;
+  say(2, alone
+    ? `Not run: ${failed}, and the commit runs ${runs.join(", ")}, as the repository is set up, which could send it unread (floor rules 1 and 11). Take the setting that holds the diff back out of the repository's own configuration (\`git config --unset\`), or set it in your own (\`--global\`) where it is yours, so the hook reads the diff.`
+    : `Not run: the command commits and does more, and ${failed}, so what it does besides could send the commit unread (floor rules 1 and 11). Commit in a command of its own, with nothing else in it, then go on in the next, once the hook has read what it made.`);
+}
+// (what a commit runs as the repository stands, whether or not the command pushes, as runsBefore reads it for one that
+// does; something where the repository's folders cannot be read)
+function madeRunsAll(root, made, command) {
+  const [top, common] = revParse(root, ["--show-toplevel", "--git-common-dir"]);
+  if (!common) return ["what the hook could not read"];
+  return commitRuns(root, made, hooksOf(root, common), madeRuns(made, stepsIn(command).runs), setOf(root), [top, common]);
+}
+
+function commitChecks(input) {
   const early = rootOf(input);
-  if (early !== null && (madeOf(early, input), process.exitCode === 2)) return;
+  if (early !== null && madeAll(early, input)) return;
   const command = input.tool_input?.command;
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
@@ -3409,9 +4048,8 @@ function commit(input) {
   if (typeof command !== "string") return;
   const made = commitOf(command, away, startOf(input), early, folders), root = early;
   if (root === null) return;
-  if (made?.pushed) {
-    return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`);
-  }
+  const sent = pushOf(root, command, startOf(input), made);
+  if (sent) return say(2, sent);
   if (made === null) return refuse(laterOf(root, null, command, input));
   // (the folders each commit runs in on its way: the shell's own, then each the command moves to; one that is not there,
   // or names a home or a variable the hook does not read, is in no repository)
@@ -3419,8 +4057,8 @@ function commit(input) {
   if (off) return say(2, off);
   const runs = laterOf(root, made, command, input);
   if (runs) return say(2, runs);
-  const lines = added(root, moreThanCommit(command)), terms = readTerms();
-  if (lines === null) return unreadCommit(root, input, command, "diff");
+  const lines = addedBy(root, command), terms = readTerms();
+  if (lines === null) return unreadDiff(root, input, command, made);
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
   const faults = faultsOf(root, command, lines, terms ?? []);
   if (!faults.length) return terms === null ? unreadCommit(root, input, command, "terms") : undefined;
@@ -3451,13 +4089,32 @@ export function quickOf(manifest, agents) {
   return command && !/^\*|^the /u.test(command) ? command : null;
 }
 
-// What the session's work stands at: the commit, the changes to it and the files git does not track yet.
+// The systems a project's tests may run on alone, as its manifest's row *test system* names each: Node's name for it
+// and the name said (tasks/tests.md, "Tests are asked only where they can run").
+const SYSTEMS = { windows: ["win32", "Windows"], macos: ["darwin", "macOS"], linux: ["linux", "Linux"] };
+
+// The system, by the name said ("Windows"), that the project's tests run on alone, where the manifest's text
+// `manifest` names one in its row *test system* (`windows`, `macos` or `linux`, its backticks taken off) and this runs
+// on another (`platform`, Node's name for it); else null: no such row, a word none of those, or this system.
+export function testsElsewhere(manifest, platform = process.platform) {
+  const cell = (manifest ?? "").split("\n").map(cellsOf).find(c => c[0] === "*test system*")?.[1] ?? "";
+  const word = cell.replace(/^`(.*)`$/u, "$1").trim().toLowerCase();
+  return Object.hasOwn(SYSTEMS, word) && SYSTEMS[word][0] !== platform ? SYSTEMS[word][1] : null;
+}
+
+// What is said where they do: where those tests run, whose run on the pull request stands for the quick check here.
+export const ranOn = name => `the project's tests run on ${name} alone, in its CI on that system (its manifest's row *test system*), whose run on the pull request stands for the quick check here`;
+
+// What the session's work stands at: the commit, the index, what the work tree holds at each tracked path (workOf) and
+// whether it runs, and the files git does not track yet. Where the work tree cannot be read so (past its size, say),
+// each tracked file's size and time stand for it, so a change is still told; else unchanged work is one value, a file
+// written again as it was included.
 function standing(root) {
-  const head = git(root, ["rev-parse", "-q", "--verify", "HEAD"]).stdout ?? "";
-  const diff = git(root, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "--binary"]);
-  const others = (git(root, ["ls-files", "-o", "--exclude-standard", "-z"]).stdout ?? "").split("\0").filter(Boolean)
+  const head = git(root, ["rev-parse", "-q", "--verify", "HEAD"]).stdout ?? "", work = workOf(root);
+  const files = more => (git(root, ["ls-files", ...more, "-z"]).stdout ?? "").split("\0").filter(Boolean)
     .map(f => { try { const s = fs.statSync(path.join(root, f)); return `${f}:${s.size}:${s.mtimeMs}`; } catch { return f; } });
-  return hash(head, diff.status === 0 ? diff.stdout : "unread", ...others); // (an unread diff one value, so it never makes each stop new)
+  const tree = work === null ? files([]) : work.map(e => `${e.file}:${e.mode}:${e.blob}:${e.now}:${e.run}`);
+  return hash(head, git(root, ["ls-files", "-s", "-z"]).stdout ?? "", ...tree, ...files(["-o", "--exclude-standard"]));
 }
 
 // Whether a branch was made here: one tracking no remote but origin or this repository, and no pull request's head; or,
@@ -3558,7 +4215,7 @@ function answer(root, dir, ids, command, run, kept) {
 
 async function stop(input) {
   const root = rootOf(input);
-  if (root === null || (madeOf(root, input), process.exitCode === 2)) return;
+  if (root === null || madeAll(root, input)) return;
   const session = sessionOf(input), dir = marks(root);
   if (dir === null || !marked(dir, `edited-${hash(root, session)}`)) return; // (no edit of this session's: nothing of its to check)
   if (!ownWork(root)) return say(0, "Not run: what is checked out is no branch of this repository's own, as the hook can tell (a detached head, a branch of another remote's or one made from a fetched head, a fork's read as data; or a branch pushed where origin's fetch mapping is wider than its branches, or its refs keep no log), whose code the stop hook never runs by itself (floor rule 4); run the quick check yourself where the work is yours.");
@@ -3568,7 +4225,9 @@ async function stop(input) {
   // (kept going twice in a row already, by the tool's own word: the third stop goes through, so nothing traps a session)
   const kept = input.stop_hook_active === true ? Number(recordOf(dir, ids.streak)) || 0 : 0;
   if (kept >= 2) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails after the session was kept going twice, so the stop hook let the reply end."); }
-  const command = quickOf(mainFile(root, "core-manifest.md"), mainFile(root, "AGENTS.md"));
+  const manifest = mainFile(root, "core-manifest.md"), elsewhere = testsElsewhere(manifest);
+  if (elsewhere) return say(0, `Not run here: ${ranOn(elsewhere)}, so the stop hook let the reply end.`);
+  const command = quickOf(manifest, mainFile(root, "AGENTS.md"));
   if (command === null) return say(0, "Not run: main names no quick check (its manifest's row *quick check*), so the stop hook let the reply end.");
   answer(root, dir, ids, command, await runQuick(root, command), kept);
 }
@@ -3609,8 +4268,8 @@ const unread = why => `could not read what the tool passed it (${why})`;
 // A safety hook's own time, inside the tool's timeout for it (20 seconds for edit, 30 for commit, as the kit's settings
 // give every tool), since a run past that timeout, as any exit but 2, lets the call through: its work runs in a
 // process of its own (`--within`), ended at its budget, and one that passes it or ends on a fault of the hook's (an
-// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop hook, one of
-// quality that fails open, runs as it is.
+// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop and message
+// hooks, of quality and of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
 // invocation, so the same call made again finds its mark; by its bytes alone where they are no JSON object)
@@ -3620,17 +4279,50 @@ function callOf(bytes) {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return [sessionOf({}), createHash("sha256").update(bytes).digest("hex")];
   return [sessionOf(input), createHash("sha256").update(JSON.stringify([input.tool_name ?? null, input.tool_input ?? null])).digest("hex")];
 }
+const LONG_CALL = 4096;
 function guarded(which, bytes) {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
   const root = rootOf({}), why = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT" ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
+  // (a call an allowed entry may match runs without the classifier, so where the hook could not check a long one, which
+  // a padded call may make it, it is refused every time; a short one, where a slow repository or a fault of the hook's
+  // own is the likely cause, is asked once)
+  if (which === "commit" && (bytes?.length ?? 0) > LONG_CALL && allowedHeadIn(bytes.toString("utf8"), root ?? fromOf({}))) return say(2, allowedFault(why));
   const [session, call] = callOf(bytes ?? Buffer.alloc(0));
   askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
 
-const HOOKS = { edit, commit, stop };
-const which = process.argv.slice(1).find(a => Object.hasOwn(HOOKS, a));
-if (which && which !== "stop" && !process.argv.includes("--within")) {
+// The message hook (#2323): the calls of Claude Code that carry text to another session, by the tool's name, and the
+// fields of each that carry it: its own SendMessage, and the cloud's send_message and create_session (the new
+// session's first message, and what it adds to that session's prompt).
+export const MESSAGE_BYTES = 8 * 1024;
+export const MESSAGE_FIELDS = Object.freeze({
+  SendMessage: ["message"],
+  "mcp__claude-code-remote__send_message": ["message"],
+  "mcp__claude-code-remote__create_session": ["prompt", "append_system_prompt"],
+});
+// (the bytes of text a call carries to another session, a field's string as UTF-8 and any other value as its JSON; null
+// for a call of no tool MESSAGE_FIELDS names)
+export function messageBytes(input) {
+  const name = input?.tool_name, given = input?.tool_input;
+  if (typeof name !== "string" || !Object.hasOwn(MESSAGE_FIELDS, name)) return null;
+  if (given === null || typeof given !== "object") return 0;
+  return MESSAGE_FIELDS[name].reduce((n, f) => {
+    const v = Object.hasOwn(given, f) ? given[f] : undefined;
+    return v === undefined || v === null ? n : n + Buffer.byteLength(typeof v === "string" ? v : JSON.stringify(v) ?? "");
+  }, 0);
+}
+function message(input) {
+  const n = messageBytes(input);
+  if (n === null || n <= MESSAGE_BYTES) return;
+  say(2, `The core's message hook refused this message to another session: its text is ${(Math.ceil(n / 102.4) / 10).toFixed(1)} KB (${n} bytes), past the ${MESSAGE_BYTES / 1024} KB a message carries (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a message"). Push the text to a branch, then send the branch's name and the paths instead, never the text split across messages; what is pushed holds nothing secret or personal (floor rules 1 and 11), and what cannot be kept out is summed up in the message instead. Where you cannot push, say so in a short message, and whoever started you sees to the repository.`);
+}
+
+const HOOKS = { edit, commit, stop, message };
+// (only where this file was started itself, as every hook's command starts it, by its own name: a script that imports
+// it, as bug-fails-first.mjs does, starts no hook, whatever its own arguments)
+const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? process.argv.slice(2).find(a => Object.hasOwn(HOOKS, a)) : undefined;
+if (which && Object.hasOwn(BUDGET, which) && !process.argv.includes("--within")) {
   try { guarded(which, inputBytes()); }
   catch { say(2, `The core's ${which} hook stopped on a fault of its own outside its work, where it can keep no mark, so it could not check this call and refuses it every time (floor rules 1, 3 and 11): check it yourself and say so to whoever started you, who reports the fault to the core`); }
 } else if (which) {
@@ -3640,6 +4332,7 @@ if (which && which !== "stop" && !process.argv.includes("--within")) {
   else if (bytes !== null && tooDeep(bytes)) why = "one nested past 200 deep";
   else try { input = JSON.parse(raw); } catch {}
   if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
-  else if (which === "stop") say(0, `Not run: the stop hook ${unread(why)}.`);
+  else if (!Object.hasOwn(BUDGET, which)) say(0, `Not run: the ${which} hook ${unread(why)}.`);
+  else if (which === "commit" && raw.length > LONG_CALL && allowedHeadIn(raw, rootOf({}) ?? fromOf({}))) say(2, allowedFault(unread(why)));
   else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook ${unread(why)}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
 }

@@ -10,7 +10,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
 import { FLOOR, MAKE, START } from "../scripts/reading.mjs";
@@ -174,11 +174,23 @@ ok(bad.status === 1 && mended(bad.stderr) && noBase.status === 1 && mended(noBas
 // (in a project, whose copy of the core it stands in, it reads nothing, says so, and decides nothing)
 const proj = scratchDir("read-total-"), copy = path.join(proj, "core/scripts");
 fs.mkdirSync(copy, { recursive: true });
-for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
+for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
 execFileSync("git", ["init", "-q"], { cwd: proj });
 const inProject = spawnSync(process.execPath, [path.join(copy, "read-total.mjs"), "--compare", "HEAD"], { cwd: proj, encoding: "utf8" });
 fs.rmSync(proj, { recursive: true, force: true });
 ok(inProject.status === 0 && /^not run: the total read reads the core's own repository alone/.test(inProject.stdout), "in a project's copy of the core it reads nothing, says so, and fails nothing", inProject.stdout + inProject.stderr);
+
+// (the core's folder named by a short name, as a path on Windows often is, runs as the core's own, not as a copy: node's
+// fs.realpathSync keeps a short name as given where git gives the long one, so a stand-in keeps a name with "~1" so, on
+// every system, and the core is run through a link of that name; #2401)
+{
+  const short = scratchDir("read-total-short-"), alias = path.join(short, "CORE~1"), preload = path.join(short, "short-names.mjs");
+  fs.writeFileSync(preload, 'import fs from "node:fs";\nconst js = fs.realpathSync;\nfs.realpathSync = Object.assign(p => (/~\\d/.test(String(p)) ? String(p) : js(p)), js);\n');
+  fs.symlinkSync(path.dirname(path.dirname(script)), alias, "junction");
+  const run = spawnSync(process.execPath, ["--preserve-symlinks-main", "--import", pathToFileURL(preload).href, path.join(alias, "scripts", "read-total.mjs"), "--line"], { cwd: short, encoding: "utf8" });
+  fs.rmSync(short, { recursive: true, force: true });
+  ok(run.status === 0 && /^The total read: /.test(run.stdout), "the core named by a short name is the core's own, not a copy", run.stdout + run.stderr);
+}
 
 // (a link the system reads out of the tree, though its spelling stays inside: no file)
 const folded = scratchDir("read-total-folded-");
@@ -205,6 +217,33 @@ if (linkedAway(folded, "AGENTS.md")) {
   ok(rises(conditions(base, head(reader(["floor/security.md", TOPIC], 3300 + 5 * OPEN)), "", [TOPIC]), PR), "a rise beyond what opening the agreed topic costs fails");
   ok(rises(conditions(base, head(opened, 5000), "", [TOPIC]), START_OF), "a role's start that reads more still fails beside the agreed topic");
   ok(rises(conditions(base, head(reader(["floor/security.md", "tasks/other.md"], 3300), 2000, "tasks/other.md"), "", [TOPIC]), PR), "a rise by opening a topic no agreed move names fails");
+
+  // (#2311: a kind of task whose case the agreed topic's opening names reads more only by opening it, by no more than
+  // the topic's opening and its pointer; every role's start and every other kind then reads less, not merely no more)
+  const OPENING = "# The floor, by topic: protected files\n\nRead before a task changes the floor: the kind `rule`.\n\n";
+  const POINTER = `- The procedure, and who says yes: \`${TOPIC}\`.`;
+  const texts = { "floor/security.md": `${body(0, 30)}\n${POINTER}\n`, [TOPIC]: `${OPENING}${body(30, 40)}\n` };
+  const allowed = OPEN + Buffer.byteLength(OPENING) + Buffer.byteLength(POINTER);
+  const RULE = "a builder's task of the kind rule", THEIRS = `in a project, ${RULE}`, OTHER = "a builder's task of the kind test";
+  const kindBase = (readers, project = []) => ({ ...side(["floor/security.md"], readers, () => body(0, 40), 4000), project: { readers: new Map(project), sum: 2000 } });
+  const kindHead = (readers, project = [], kinds = ["rule"]) => ({ ...side(["floor/security.md", TOPIC], readers, f => texts[f] ?? null, 3000), project: { readers: new Map(project), sum: 1000 }, caseOf: f => (f === TOPIC ? kinds : []) });
+  const was = reader(["floor/security.md"], 3000), less = reader(["floor/security.md"], 2500), withTopic = extra => reader(["floor/security.md", TOPIC], 3000 + extra - OPEN);
+  got = conditions(kindBase([[RULE, was], [OTHER, was], [START_OF, was]]), kindHead([[RULE, withTopic(allowed)], [OTHER, less], [START_OF, less]]), "", [TOPIC]);
+  ok(got.cut && !got.failures.length && got.admitted.join() === RULE, "a kind of task whose case the agreed topic's opening names reads more by its opening and its pointer, every other reader reading less, and passes", got.failures.join("\n"));
+  got = conditions(kindBase([], [[THEIRS, was]]), kindHead([], [[THEIRS, withTopic(allowed)]]), "", [TOPIC]);
+  ok(!rises(got, THEIRS), "and so does that kind in a project's half", got.failures.join("\n"));
+  ok(rises(conditions(kindBase([[RULE, was]]), kindHead([[RULE, withTopic(allowed + 1)]]), "", [TOPIC]), RULE), "a kind's rise past the topic's opening and its pointer fails");
+  ok(rises(conditions(kindBase([[RULE, was]]), kindHead([[RULE, withTopic(allowed)]], [], ["test"]), "", [TOPIC]), RULE), "a kind whose case the topic's opening does not name fails, though it opens the topic");
+  ok(rises(conditions(kindBase([[RULE, was]]), kindHead([[RULE, withTopic(allowed)]]), "", []), RULE), "a kind's rise fails where no agreed move names the topic");
+  const same = f => f.includes("reads no less in this agreed move");
+  got = conditions(kindBase([[RULE, was], [START_OF, was]]), kindHead([[RULE, withTopic(allowed)], [START_OF, was]]), "", [TOPIC]);
+  ok(got.failures.some(f => same(f) && f.includes(START_OF)), "in an agreed move, a role's start that reads no more but no less fails", got.failures.join("\n"));
+  got = conditions(kindBase([[RULE, was], [OTHER, was]]), kindHead([[RULE, withTopic(allowed)], [OTHER, was]]), "", [TOPIC]);
+  ok(got.failures.some(f => same(f) && f.includes(OTHER)), "and so does another kind of task", got.failures.join("\n"));
+  got = conditions(kindBase([[START_OF, was]]), kindHead([[START_OF, was]]), "", [TOPIC]);
+  ok(!got.failures.some(same), "where no reader reads more by an agreed topic, a reader that reads as much is held to no more alone", got.failures.join("\n"));
+  got = conditions(kindBase([[RULE, was], [PR, was]]), kindHead([[RULE, withTopic(allowed)], [PR, was]]), "", [TOPIC]);
+  ok(!got.failures.some(same), "a merged pull request's reader that reads as much in an agreed move is held to no more alone", got.failures.join("\n"));
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the total read`);

@@ -65,6 +65,16 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "matcher": "SendMessage|mcp__claude-code-remote__send_message|mcp__claude-code-remote__create_session",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'SendMessage|mcp__claude-code-remote__send_message|mcp__claude-code-remote__create_session' tool-hooks.mjs message || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" message",
+            "timeout": 20
+          }
+        ]
       }
     ],
     "Stop": [

@@ -89,8 +89,10 @@ reads is the *shape check*'s config.
   working copy the suites its change reaches when `tasks/reviews.md`, point 10, says ("The session's own run comes
   first"). It does not mean a builder pushes less: it pushes after every commit
   (`roles/shared/work-flow.md`). Reason: in the core 43% of the job-minutes of 24 hours went to runs that a newer push
-  replaced before they finished. Held by `tests/workflows-test.mjs`, for the core's own workflow; in a project, by
-  nothing yet: which of its workflows runs its tests cannot be read without guessing.
+  replaced before they finished. Held by `tests/workflows-test.mjs`, for the core's own workflow; in a project, by the
+  sync's step "the project's tests at the pace of a release" (`scripts/step-checks-ready.mjs`, `tests/steps-test.mjs`)
+  for each job that starts a suite through the shape check, as every suite is started; that the check a ruleset requires
+  fails on a draft rather than being skipped, by nothing yet.
 - **The default branch is tested at its newest commit** (#733; #810). By default a run of the tests on the default
   branch that has started runs to its end, and a newer merge's run waits behind it; of the runs waiting only the newest
   is kept, so that when merges come fast one run covers every merge that landed while the one before it ran: whoever
@@ -108,28 +110,33 @@ reads is the *shape check*'s config.
 
 - **The slow suites run once per batch, wherever they run** (#733). By default a pull request's run holds the suites its
   change reaches on one platform, and the platform suites (those on any other platform) and the suites its builders move
-  there for their time run at the default branch's newest commit, where it moved since their last run, as often as their
-  cost allows: once an hour on the host's free runners, once a night where minutes are billed or the runner is a machine
-  of the owner's, and only before a release where the tests run on a computer alone; in full before each release in
-  every case. The one condition that changes it: where every merge goes live (the *users get* slot, `merges` where no
-  row says), each merge is a release, so the slow suites run before each merge, on its pull request. Where the tests run
-  and who pays is read, never asked: `core/scripts/runners.mjs --repo <owner>/<name>` prints both and the schedule, and
-  the manifest's rows *test runners* and *billed minutes* only override them. The trigger is a workflow that runs the
-  tests on a pull request: whoever writes or changes it moves the platform suites, and any it moves for their time, to
-  that schedule. In the core, the Linux suites run after every merge and the Windows suites once an hour, with the tests
-  that reach the network on both (`.github/workflows/tests.yml`); a builder whose change needs the Windows suites before
-  its merge starts that workflow by hand naming in its input `only` the parts and system its change reaches, and a
-  run in full only where its change reaches every part, a run so narrowed never read as a full one (#954). It does not mean a public repository takes a runner on
-  a machine of the owner's, where a stranger's pull request would run its code (the script prints the advice: forks kept
-  off that job at once, and one issue filed for the owner, labelled `needs-owner`), nor that a suite runs less than once
-  before each release, nor that a project changes its workflow for this before its builders take it up. Reason: a full
-  run on the default branch after every merge holds most of the host's jobs at once and leaves the pull requests
-  waiting, and a slow suite run once per change costs most where it is paid for, in money or in a machine's hours; in
-  the core Windows took 69% of the pull requests' job-minutes, where about three of its bugs were found by Windows
-  alone, and five runs started by hand in full, each change needing one Windows part, took 38% of the runner minutes
-  over 76 minutes. Held by `tests/runners-test.mjs`, for what is read, and in the core by its workflow's schedule and matrix,
-  which the workflows test reads, and by `scripts/release.mjs` (`fullRun`), which reads no narrowed run as full; the
-  parts a builder names, by none: read from the tests a change reaches, most changes would reach every part.
+  there for their time (which the sync reads where the shape check's config names them under "slow", #2216), run at the
+  default branch's newest commit, where it moved since their last run, as often as their cost allows: once an hour on
+  the host's free runners, once a night where minutes are billed or the runner is a machine of the owner's, and only
+  before a release where the tests run on a computer alone; in full before each release in every case. The one condition
+  that changes it: where every merge goes live (the *users get* slot, `merges` where no row says), each merge is a
+  release, so the slow suites run before each merge, on its pull request. Where the tests run and who pays is read,
+  never asked: `core/scripts/runners.mjs --repo <owner>/<name>` prints both and the schedule, and the manifest's rows
+  *test runners* and *billed minutes* only override them; so is the one platform, the one a job that starts a suite on a
+  pull request runs on, Linux where one does, else the one most do, which the row *test platform* only overrides. The
+  trigger is a workflow that runs the tests on a pull request: whoever writes or changes it moves the platform suites,
+  and any it moves for their time, to that schedule. In the core, the Linux suites run after every merge and the Windows
+  suites once an hour, with the tests that reach the network on both (`.github/workflows/tests.yml`); a builder whose
+  change needs the Windows suites before its merge starts that workflow by hand naming in its input `only` the parts and
+  system its change reaches, and a run in full only where its change reaches every part, a run so narrowed never read as
+  a full one (#954). It does not mean a public repository takes a runner on a machine of the owner's, where a stranger's
+  pull request would run its code (the script prints the advice: forks kept off that job at once, and one issue filed
+  for the owner, labelled `needs-owner`), nor that a suite runs less than once before each release, nor that a project
+  changes its workflow for this before its builders take it up. Reason: a full run on the default branch after every
+  merge holds most of the host's jobs at once and leaves the pull requests waiting, and a slow suite run once per change
+  costs most where it is paid for, in money or in a machine's hours; in the core Windows took 69% of the pull requests'
+  job-minutes, where about three of its bugs were found by Windows alone, and five runs started by hand in full, each
+  change needing one Windows part, took 38% of the runner minutes over 76 minutes. Held by `tests/runners-test.mjs`, for
+  what is read; in a project, by the same step as "No test run on a draft" (`scripts/step-checks-batch.mjs`,
+  `tests/steps-batch-test.mjs`), which reports each job on a pull request that runs such a suite where users get a
+  release, the rest left to the session that syncs; and in the core by its workflow's schedule and matrix, which the
+  workflows test reads, and by `scripts/release.mjs` (`fullRun`), which reads no narrowed run as full; the parts a
+  builder names, by none: read from the tests a change reaches, most changes would reach every part.
 
 - **A test that reaches the network runs once per batch** (#733). By default a test is self-contained: what it fetches
   comes from a copy the test makes on the machine (a package file, a feed in a folder, a repository read by its path).
@@ -273,6 +280,19 @@ reads is the *shape check*'s config.
   reason. Reason: a test that finds nothing it needs and passes reads as a guard where none ran. Held, in part, by the
   shape check, which reads a string that opens `not run:` and the skip marks, not such a line built another way, and
   by the record.
+- **Tests are asked only where they can run** (#2265, point 5). By default what a rule
+  asks run of a project's tests (the *quick check*, the *other builders' checks*, the *major version checks*, a bug's
+  test on its base: `tasks/bugs.md`) runs where the session or check runs. The one condition that changes it: the
+  project's tests run on one system alone, which its manifest's row *test system* names, and the session or check runs
+  on another. The trigger is that row on the default branch: the session or check runs none of those tests, says they
+  run in the project's CI on that system, and passes on that; the stop hook runs no quick check, the start hook names
+  where they run in its place, and `scripts/bug-fails-first.mjs` runs no test file on its base. That CI's run on the
+  pull request stands for the quick check and the other builders' checks; no check runs a bug's test on its base
+  there, so its builder records its own run, as `tasks/bugs.md` asks where a check cannot. It does not mean a test is left unrun where it can run, that a pull request merges
+  with that CI failed, nor that a project whose tests run anywhere writes the row. Reason: a session in the cloud cannot
+  run tests that run on Windows alone, and a rule that asked it to could only fail or be passed in silence. Held by
+  `tests/tool-hooks-test.mjs`, `tests/work-saved-test.mjs` and `tests/bug-fails-first-test.mjs`; for the *other
+  builders' checks* and the *major version checks*, which a session runs by hand, by nothing yet.
 - **A tree that passed is not run again.** By default, where a pull request's head was up to date with the default
   branch and its whole suite passed on that tree, the run on the default branch for the same tree runs no test again:
   whoever writes a job of tests that a pull request and a push both run gives its selection, on a push, `--passed` with
@@ -296,6 +316,21 @@ reads is the *shape check*'s config.
   merged past before it passes. Reason: once a pull request is ready, its checks set its pace, and in the core one
   push waited about 11 minutes, mostly on one platform's suites. Held by the shape check, which fails a mark raised
   with no reason, and by the scheduled look, whose state report gives the median.
+- **Ready work has a time mark** (#2217). By default the median hours from a pull request's last marking ready (its
+  opening, where it was never a draft) to its merge, over the last 30 merged into the default branch, stay under the
+  mark the config gives under "merge-wait", 8 where it gives none, which rises only with a reason, as "wait" does.
+  Nothing changes it. The trigger is the scheduled look, in every project that runs it: while the median stands past the mark it keeps
+  the issue "Ready pull requests wait past the mark" open, and closes it once the median is back under. The issue
+  splits each slow pull request's hours, from its timeline, into the waits for its reviews, its rounds of fixes, its
+  turn in the line, its checks and the owner (`needs-owner`), gives the sums and names the slowest
+  (`core/scripts/merge-wait.mjs`); the session that takes it decides only the fix and files it as the task (#692,
+  point 8), and while it stands the orchestrator starts no new lane (`roles/orchestrator.md`, "A new lane only where
+  it merges sooner"), as its first line says. The monthly state report gives the measure beside the merge line's. It
+  does not mean that a pull request fails or merges past a gate for its time, that a review or a check is cut to meet
+  the mark, that a bug's fix waits, nor that a builder holds back its own fixes. Reason: on 7 December 2026 the core's
+  last 30 merged in a median of 1.3 hours from opening, while a project that takes it, 47 pull requests open, took
+  16.6, and nothing said so. Held, in part, by the scheduled look and by the shape check, as "wait" is; that the
+  orchestrator starts no lane while the issue stands, by nothing yet.
 - **A long measurement runs outside the session.** By default a measurement that may run for "long" seconds or more
   (the config's, an hour where it gives none: a first guess) runs neither in a suite nor in the checks of a pull
   request, nor while a session waits on it. The trigger is such a run: its session starts it as a job of the

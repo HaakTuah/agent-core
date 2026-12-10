@@ -11,10 +11,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CORE } from "../scripts/core-address.mjs";
+import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, isProgram, manifestOf, protectedPath, quickOf, readings, termsOf, unreadOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -41,7 +41,7 @@ ok(new RegExp(`^(?:${TOOLS["Claude Code"].edit.matcher})$`).test("Write") && new
 
 const tmp = scratchDir("tool-hooks-test-");
 const remote = path.join(tmp, "remote.git"), home = path.join(tmp, "home");
-const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR)$/i.test(name)));
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|CLAUDECODE|XDG_RUNTIME_DIR)$/i.test(name)));
 const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: path.join(tmp, "marks") };
 fs.mkdirSync(env.TMPDIR);
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -581,6 +581,16 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(ended.length === 4 && ended[0].status === 2 && /^The core's edit hook stopped on a fault of its own, so it could not check this call/u.test(ended[0].stderr) && ended[1].status === 0
     && ended[2].status === 2 && /^The core's commit hook ran past its 1 seconds, so it could not check this call/u.test(ended[2].stderr) && ended[3].status === 0,
     "a safety hook whose work throws, or runs past its budget, refuses once, then lets the same call through, made again with an id of its own, ended at its budget", `${ended.map(x => `${x.status} ${x.stderr}`).join(" / ")}`);
+  // (a long call an allowed entry's first words begin, which a padded call may make run past its budget, refused every
+  // time, as the allowed entry would run it without the classifier: #2259)
+  const padded = { session_id: `${id}-padded`, cwd: dir, tool_name: "Bash", tool_input: { command: `gh api repos/o/r/issues/1/comments -f body=${"x".repeat(5000)}` } };
+  const allowing = path.join(dir, ".claude");
+  fs.mkdirSync(allowing);
+  fs.writeFileSync(path.join(allowing, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(gh api repos/o/*)"] } }));
+  const held = looper ? [direct(looper, "commit", anew(padded, 5)), direct(looper, "commit", anew(padded, 6))] : [];
+  fs.rmSync(allowing, { recursive: true });
+  ok(held.length === 2 && held.every(x => x.status === 2 && /ran past its 1 seconds, on a command an entry the repository's settings allow/u.test(x.stderr)),
+    "a long call an allowed entry may match, which the commit hook could not check in its time, is refused every time, not once", held.map(x => `${x.status} ${x.stderr}`).join(" / "));
   const timeouts = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, tool[h].hooks?.[0]?.timeout ?? tool[h].timeout ?? tool[h].action?.timeout]));
   ok(timeouts.every(([h, s]) => Number.isFinite(s) && BUDGET[h] <= (s - 5) * 1000), "each safety hook's budget stands at least 5 seconds inside every tool's timeout for it", JSON.stringify(timeouts));
   const odd = [run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }), run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
@@ -728,6 +738,19 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   quick("| *quick check* | `exit 1` |\n");
   const kept = [1, 2, 3].map(n => { change(n + 10); return stop(true); });
   ok(kept[0].status === 2 && kept[1].status === 2 && kept[2].status === 0 && /kept going twice/.test(kept[2].stdout), "a third stop in a row the tool kept going goes through, saying why", kept.map(x => `${x.status} ${x.stdout}`).join(" / "));
+  // (main's row *test system* naming another system than this one: the quick check is not run, and where the tests run is
+  // said; naming this one, it runs as before: #2265, point 5)
+  const here = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform], away = here === "windows" ? "linux" : "windows";
+  quick(`| *quick check* | \`touch ELSEWHERE-RAN; exit 1\` |\n| *test system* | \`${away}\` |\n`);
+  change(20);
+  r = stop();
+  ok(r.status === 0 && /Not run here: the project's tests run on (Windows|Linux) alone, in its CI on that system/.test(r.stdout) && !fs.existsSync(path.join(dir, "ELSEWHERE-RAN")), "where main's manifest says the tests run on another system alone, the stop hook runs no quick check and says where they run", `${r.status} ${r.stdout} ${r.stderr}`);
+  if (here) {
+    quick(`| *quick check* | \`exit 1\` |\n| *test system* | ${here} |\n`);
+    change(21);
+    r = stop();
+    ok(r.status === 2, "where it names the system the hook runs on, the quick check runs as before", `${r.status} ${r.stdout} ${r.stderr}`);
+  }
 }
 
 // The limits on what a commit adds, as SECURITY.md's rule 5 names them: git's output past 64 MB is a diff the hook
@@ -842,6 +865,260 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const unfetched = !local(), lazy = [direct("ls"), direct("ls")];
   ok(unfetched && lazy[0].status === 2 && /could not read what 1 commit\(s\) not yet on main add/u.test(lazy[0].stderr) && lazy[1].status === 0 && !local(),
     "the hook's own git fetches nothing a partial clone lacks: a made commit it cannot read so is asked once, and nothing is fetched", `${unfetched} ${lazy.map(r => `${r.status} ${r.stderr}`).join(" / ")} ${local()}`);
+}
+
+// The hook's own reads run nothing the repository's settings name and read a commit's text as it was made; a push is
+// read only where it sends from the project's own repository.
+{
+  const dir = project("reads"), t = TOOLS["Claude Code"];
+  const from = (cwd, command) => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "reads", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const made = (name, body) => git(dir, "update-ref", `refs/heads/${name}`, execFileSync("git", ["hash-object", "-t", "commit", "-w", "--stdin"], { cwd: dir, env, input: `tree ${git(dir, "write-tree").trim()}\nparent ${git(dir, "rev-parse", "HEAD").trim()}\nauthor t <t@example.invalid> 1700000000 +0000\ncommitter t <t@example.invalid> 1700000000 +0000\n${body}`, encoding: "utf8" }).trim());
+  const ran = path.join(tmp, "reads-ran"), prog = path.join(tmp, "reads-prog.sh");
+  fs.writeFileSync(prog, `#!/bin/sh\necho ran >> "${ran}"\nexit 1\n`, { mode: 0o755 });
+  // (a commit not yet on main that the settings would have git check as it is shown)
+  made("signed", "gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEz\n -----END PGP SIGNATURE-----\n\nsigned\n");
+  git(dir, "config", "gpg.program", prog); git(dir, "config", "log.showSignature", "true");
+  const signed = from(dir, "ls");
+  git(dir, "config", "--unset", "gpg.program"); git(dir, "config", "--unset", "log.showSignature"); git(dir, "update-ref", "-d", "refs/heads/signed");
+  // (a commit whose text git would change before the hook reads it: by its own header, or by the settings')
+  made("coded", "encoding UTF-16\n\nplain\n");
+  const coded = from(dir, "ls");
+  git(dir, "update-ref", "-d", "refs/heads/coded");
+  const terms = path.join(home, "agent-core", "personal-terms"), aside = `${terms}-reads`;
+  let had = true;
+  try { fs.renameSync(terms, aside); } catch { had = false; }
+  fs.mkdirSync(path.dirname(terms), { recursive: true }); fs.writeFileSync(terms, "quorvexdale\n");
+  made("worded", "\nnotes from quorvexdale\n");
+  git(dir, "config", "i18n.logOutputEncoding", "UTF-16");
+  const worded = from(dir, "ls");
+  git(dir, "config", "--unset", "i18n.logOutputEncoding"); git(dir, "update-ref", "-d", "refs/heads/worded");
+  // (a file git turns from another encoding as it stages it, which the hook does not decode: a commit of it alone is
+  // asked once, and one that does more is refused every time)
+  const base = git(dir, "rev-parse", "HEAD").trim();
+  fs.writeFileSync(path.join(dir, ".gitattributes"), "wide.txt working-tree-encoding=UTF-16LE\n");
+  fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\n", "utf16le"));
+  git(dir, "add", ".gitattributes", "wide.txt"); git(dir, "commit", "-qm", "wide");
+  fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\nnotes from quorvexdale\n", "utf16le"));
+  const wide = [from(dir, "git commit -qam w"), from(dir, "git commit -qam w"), from(dir, "git commit -qam v && git push"), from(dir, "git commit -qam v && git push")];
+  const wideTip = git(dir, "rev-parse", "HEAD").trim();
+  git(dir, "reset", "-q", "--hard", base);
+  ok(wide[0].status === 2 && /another encoding/u.test(wide[0].stderr) && wide[1].status === 0 && wide.slice(2).every(r => r.status === 2 && /^Not run: the command commits and does more/u.test(r.stderr)),
+    "a file git re-encodes as it stages it is never read as UTF-8: its commit alone is asked once, and one that pushes too is refused every time",
+    wide.map(r => `${r.status} ${r.stderr}`).join(" / "));
+  // (and where the command itself tells git where to read its attributes, which the hook does not follow: read as
+  // unread the same way, whatever the repository's own files say)
+  const attrsGiven = wideAt => {
+    fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\n", "utf16le"));
+    git(dir, "add", "wide.txt"); git(dir, "commit", "-qm", "plain wide");
+    fs.writeFileSync(path.join(dir, "wide.txt"), Buffer.from("one\nnotes from quorvexdale\n", "utf16le"));
+    const sent = [`git --attr-source=${wideAt} commit -qam v && git push`, `git --attr-source ${wideAt} add -u && git commit -qm v && git push`,
+      `git -c attr.tree=${wideAt} commit -qam v && git push`, "git -c core.attributesFile=attrs commit -qam v && git push",
+      "git --config-env=core.attributesFile=A commit -qam v && git push", "git -c include.path=more commit -qam v && git push",
+      `GIT_ATTR_SOURCE=${wideAt} git commit -qam v`, `env GIT_ATTR_SOURCE=${wideAt} git commit -qam v`, `env -u X GIT_ATTR_SOURCE=${wideAt} git commit -qam v`,
+      "env -u X GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.attributesFile GIT_CONFIG_VALUE_0=attrs git commit -qam v",
+      `env -S 'GIT_ATTR_SOURCE=${wideAt} git commit -qam v'`, `G=GIT_ATTR_SOURCE; export $G=${wideAt}; git commit -qam v`,
+      `G=GIT_ATTR_SOURCE; declare -x \${G}=${wideAt}; git commit -qam v`, `G=GIT_ATTR_SOURCE; printf -v "$G" %s ${wideAt}; git commit -qam v`,
+      `export {GIT_ATTR_SOURCE,YY}=${wideAt}; git commit -qam v`, `declare -x {GIT_ATTR_SOURCE,YY}=${wideAt}; git commit -qam v`,
+      `export {GIT_CONFIG_PARAMETERS,YY}="'core.attributesfile'='attrs'"; git commit -qam v`, `export GIT_ATTR_SOURC?=${wideAt}; git commit -qam v`,
+      `read -r {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`, `G=GIT_ATTR_SOURCE; read -s "$G" <<< ${wideAt}; git commit -qam v`,
+      `G=GIT_ATTR_SOURCE; mapfile -t "$G" <<< ${wideAt}; git commit -qam v`, `G=GIT_ATTR_SOURCE; set -a; read -s $G <<< ${wideAt}; git commit -qam v`,
+      `G=GIT_ATTR_SOURCE; set -a; read -rs $G <<< ${wideAt}; git commit -qam v`, `G=GIT_ATTR_SOURCE; set -a; readarray -t $G <<< ${wideAt}; git commit -qam v`,
+      `set -a; read -d {X,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`, `set -a; read -s {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`,
+      `set -a; read -p {X,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`, `set -a; read -p -d {X,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`,
+      `set -a; X="x GIT_ATTR_SOURCE"; read -t $X <<< ${wideAt}; git commit -qam v`, `set -a; read -dp {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`,
+      `set -a; read -pxi {GIT_ATTR_SOURCE,YY} <<< ${wideAt}; git commit -qam v`, `set -a; read -N {99,GIT_ATTR_SOURCE} <<< ${wideAt}; git commit -qam v`,
+      `set -a; X="r GIT_ATTR_SOURCE"; read -$X <<< ${wideAt}; git commit -qam v`, `set -a; X=" GIT_ATTR_SOURCE"; read -p -$X <<< ${wideAt}; git commit -qam v`,
+      `set -a; read -$(echo r GIT_ATTR_SOURCE) <<< ${wideAt}; git commit -qam v`, `X=" GIT_ATTR_SOURCE=${wideAt}"; declare -x$X; git commit -qam v`,
+      `X="- GIT_ATTR_SOURCE=${wideAt}"; export -$X; git commit -qam v`, `X=" GIT_ATTR_SOURCE=${wideAt}"; declare -x +r$X; git commit -qam v`,
+      `X="v GIT_ATTR_SOURCE"; set -a; printf -$X %s ${wideAt}; git commit -qam v`, `export \`echo GIT_ATTR_SOURCE=${wideAt}\`; git commit -qam v`,
+      `set -a; read \`echo GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`, `set -a; read -\`echo r GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`,
+      `set -a; read -t \`echo 1 GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`, `set -a; read -t "\`echo 1\`" GIT_ATTR_SOURCE <<< ${wideAt}; git commit -qam v`,
+      `set -a; mapfile -n \`echo 1 GIT_ATTR_SOURCE\` <<< ${wideAt}; git commit -qam v`, `export \`echo GIT_ATTR_SOURCE\`=${wideAt}; git commit -qam v`,
+      `export GIT_ATTR_SOURCE=${wideAt}; git commit -qam v && git push`]
+      .map(c => [c, from(dir, c)]).filter(([c, r]) => !(r.status === 2 && (/^Not run: the command commits and does more/u.test(r.stderr)
+        || (/include\.path|GIT_ATTR|GIT_CONFIG/u.test(c) && /^Not committed: the command names a command run under another's name, or a program git loads/u.test(r.stderr)))));
+    const alone = from(dir, `git --attr-source=${wideAt} commit -qam v`);
+    if (!(alone.status === 2 && /where to read its attributes/u.test(alone.stderr))) sent.push(["the commit alone", alone]);
+    git(dir, "reset", "-q", "--hard", base);
+    return sent;
+  };
+  const shifted = attrsGiven(wideTip);
+  ok(!shifted.length, "a commit whose command tells git where to read its attributes is read as unread: refused every time where it does more, asked once alone",
+    shifted.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
+  fs.rmSync(terms);
+  if (had) fs.renameSync(aside, terms);
+  // (an entry of the index behind a link to a folder outside the work tree: git reads it as gone, and so does the hook,
+  // reading nothing outside)
+  const outside = path.join(tmp, "reads-outside"), key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
+  fs.mkdirSync(outside); fs.writeFileSync(path.join(outside, "s.txt"), `export const token = "${key}";\n`);
+  fs.symlinkSync(outside, path.join(dir, "lnk"), "dir");
+  const empty = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, env, input: "", encoding: "utf8" }).trim();
+  git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
+  const behind = from(dir, "git commit -qm l");
+  git(dir, "update-index", "--force-remove", "lnk/s.txt"); fs.rmSync(path.join(dir, "lnk"));
+  // (and one whose folder is swapped for that link by something running beside the hook, between its check and its
+  // read: the read stays in the folder checked; on Windows, which moves no folder a process stands in, the swap is
+  // refused while the hook reads from inside it, and the folder stays)
+  const swapping = read => {
+    fs.mkdirSync(path.join(dir, "lnk")); fs.writeFileSync(path.join(dir, "lnk", "s.txt"), "x\n");
+    const open = fs.openSync;
+    let swapped = false, held = false, got;
+    fs.openSync = (file, ...rest) => {
+      if (!swapped && String(file).endsWith("s.txt")) {
+        swapped = true;
+        try { fs.renameSync(path.join(dir, "lnk"), path.join(dir, "lnk-was")); } catch (e) { if (process.platform !== "win32" || !["EPERM", "EBUSY", "EACCES"].includes(e.code)) throw e; held = true; }
+        if (!held) fs.symlinkSync(outside, path.join(dir, "lnk"), "dir");
+      }
+      return open(file, ...rest);
+    };
+    try { got = read(); } finally { fs.openSync = open; }
+    fs.rmSync(path.join(dir, "lnk"), { recursive: !swapped || held }); if (swapped && !held) fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
+    return [swapped, got, held];
+  };
+  git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
+  const [swapped, raced, rawHeld] = swapping(() => workOf(dir));
+  git(dir, "update-index", "--force-remove", "lnk/s.txt");
+  // (and so is a file git does not track yet, read the same way)
+  const [looseSwapped, loose, looseHeld] = swapping(() => untrackedLines(dir));
+  if (rawHeld || looseHeld) console.log("not run: a folder swapped for a link as the hook reads: Windows moves no folder a process stands in");
+  const leaked = !swapped || (raced ?? []).some(e => e.bytes?.includes(key)) || !looseSwapped || (loose ?? []).some(l => l.text.includes(key));
+  // (and on Windows, one whose path climbs out by a backslash, which git takes where its setting is off for the call)
+  // (or by a part ending in a space or a dot, which Windows trims; a form the git at hand will not index at all cannot be
+  // committed, and is not tried)
+  let climbs = null;
+  if (process.platform === "win32") {
+    const steps = path.relative(dir, path.join(outside, "s.txt")).split(path.sep);
+    for (const up of [steps.join("\\"), steps.map(p => p === ".." ? ".. " : p).join("/")]) {
+      try { git(dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `100644,${empty},${up}`); } catch (e) { if (/invalid path/iu.test(String(e.stderr))) continue; throw e; }
+      const r = from(dir, "git commit -qm l");
+      if (!(r.status === 0 && !/holds a GitHub token/u.test(r.stderr)) || climbs === null) climbs = r;
+      git(dir, "-c", "core.protectNTFS=false", "update-index", "--force-remove", up);
+    }
+    if (climbs === null) console.log("not run: a path that climbs out of the work tree: the git at hand indexes none of its forms");
+  }
+  ok(behind.status === 0 && !/holds a GitHub token/u.test(behind.stderr) && (climbs === null || climbs.status === 0 && !/holds a GitHub token/u.test(climbs.stderr)) && !leaked,
+    "a file of the index behind a link to a folder outside the work tree, or one swapped for such a link as the hook reads, or on Windows one whose path climbs out of it, is read as gone, as git reads it: nothing outside is read",
+    `${behind.status} ${behind.stderr} / swapped ${swapped}, read ${raced === null ? "none" : raced === undefined ? "nothing" : raced.filter(e => e.bytes).map(e => e.file).join(",")} / untracked swapped ${looseSwapped}, read ${JSON.stringify(loose)} / ${climbs?.status} ${climbs?.stderr}`);
+  // (a diff of the working tree where the settings name a program for it: not read, asked once, naming the setting)
+  git(dir, "config", "filter.x.clean", prog); fs.writeFileSync(path.join(dir, ".git", "info", "attributes"), "app.js filter=x\n");
+  fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
+  const held = [from(dir, "git commit -qam x"), from(dir, "git commit -qam x")];
+  git(dir, "config", "--unset", "filter.x.clean");
+  // (and one that pushes in the same command, where a setting that runs nothing at a commit holds the diff back, is
+  // refused every time, since what it commits would be sent unread)
+  git(dir, "config", "alias.zz", "status");
+  const sent = [from(dir, "git commit -qam y && git push"), from(dir, "git commit -qam y && git push"), from(dir, "git commit -qam y && bash push.sh"), from(dir, "git commit -qam y && bash push.sh")];
+  // (and the commit alone, asked once where it runs nothing, refused every time where it runs a hook, which could push)
+  const lone = [from(dir, "git commit -qam z"), from(dir, "git commit -qam z")];
+  const posted = path.join(dir, ".git", "hooks", "post-commit");
+  fs.mkdirSync(path.dirname(posted), { recursive: true }); fs.writeFileSync(posted, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const hooked1 = [from(dir, "git commit -qam w"), from(dir, "git commit -qam w")];
+  fs.rmSync(posted);
+  git(dir, "config", "--unset", "alias.zz"); fs.rmSync(path.join(dir, ".git", "info", "attributes")); git(dir, "checkout", "-q", "--", "app.js");
+  ok(!fs.existsSync(ran) && signed.status === 0 && coded.status === 2 && /an encoding other than UTF-8/u.test(coded.stderr) && worded.status === 2 && /message holds/u.test(worded.stderr)
+    && held.every(r => r.status === 2 && /settings hold filter\.x\.clean/u.test(r.stderr) && /the commit runs a filter/u.test(r.stderr))
+    && sent.every(r => r.status === 2 && /^Not run: the command commits and does more/u.test(r.stderr) && /settings hold alias\.zz/u.test(r.stderr))
+    && lone[0].status === 2 && /settings hold alias\.zz/u.test(lone[0].stderr) && lone[1].status === 0
+    && hooked1.every(r => r.status === 2 && /the commit runs a hook/u.test(r.stderr)),
+    "the hook's own reads run no program the repository's settings name, and read a commit's text in the one encoding the hook reads; a diff they would run one for is not read, naming the setting; a commit whose diff is unread is asked once only where it is the whole command and runs nothing, else refused every time",
+    `${fs.existsSync(ran)} / ${[signed, coded, worded, ...held, ...sent, ...lone, ...hooked1].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);
+  // (a push from another repository's folder, or named so the hook cannot follow where it sends from, is refused; from a
+  // folder of the project, or from another work tree of its repository, it goes through)
+  const out = path.join(tmp, "reads-out");
+  git(tmp, "init", "-q", out); git(out, "commit", "-q", "--allow-empty", "-m", "out");
+  fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
+  const away = [`git -C ${out} push`, `cd ${out} && git push`, `pushd ${out} && git push`, `git --git-dir=${out}/.git push`, `GIT_DIR=${out}/.git git push`,
+    `git -c core.worktree=${out} push`, `bash -c 'cd ${out} && git push'`, `builtin cd ${out} && git push`, "cd && git push", "cd - && git push",
+    `eval 'cd ${out}; git push'`, `D=${out}; cd $D && git push`].map(c => [c, from(dir, c)]).concat([["git push, from another repository's folder", from(out, "git push")]]);
+  const tree = path.join(tmp, "reads-tree");
+  git(dir, "worktree", "add", "-q", tree);
+  const near = [...["git -C sub push", "cd ./sub && git push", "git push", "git -C . push origin HEAD"].map(c => [c, from(dir, c)]), ["git push, from another work tree", from(tree, "git push")]];
+  git(dir, "worktree", "remove", "--force", tree);
+  const wrong = [...away.filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes from a folder outside/u.test(r.stderr))), ...near.filter(([, r]) => r.status !== 0)];
+  ok(!wrong.length, "a push the hook cannot read as sent from the project's own repository is refused, saying to push from its folder; one from a folder of the project or another work tree of its repository goes through",
+    wrong.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
+  // (where the settings hold the diff back, a stop still tells changed work from the work its check passed on)
+  const hooked = (h, input) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify({ session_id: "reads", cwd: dir, ...input }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const stop = () => hooked(t.stop, { hook_event_name: "Stop", stop_hook_active: false });
+  git(dir, "config", "core.editor", prog);
+  hooked(t.edit, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
+  const passed = stop();
+  fs.writeFileSync(path.join(dir, "quick.txt"), "fail\n");
+  const failed = stop();
+  // (and again once only a tracked file's mode changes, which a file system that keeps no mode cannot show)
+  const moded = process.platform === "win32" ? null : (fs.chmodSync(path.join(dir, "quick.txt"), 0o755), stop());
+  git(dir, "config", "--unset", "core.editor"); git(dir, "checkout", "-q", "--", "quick.txt");
+  if (moded) fs.chmodSync(path.join(dir, "quick.txt"), 0o644);
+  ok(passed.status === 0 && failed.status === 2 && /the quick check failed/u.test(failed.stderr) && (moded === null || moded.status === 2 && /the quick check failed/u.test(moded.stderr)) && !fs.existsSync(ran),
+    "where the repository's settings hold back the diff of its work, a stop after a check still runs it again once a tracked file changes, its mode alone too, running no program they name",
+    `${passed.status} ${passed.stderr} / ${failed.status} ${failed.stderr} / ${moded?.status} ${moded?.stderr} / ${fs.existsSync(ran)}`);
+  // (no git the hooks start reads the work tree's files, which a clean filter set between the hook's look at the settings
+  // and its read could run through: the hook reads them itself, and what a commit adds there is still read)
+  const shim = path.join(tmp, "reads-shim"), calls = path.join(tmp, "reads-calls");
+  if (process.platform !== "win32") {
+    fs.mkdirSync(shim, { recursive: true });
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    fs.writeFileSync(path.join(shim, "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${calls}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+    const shimmed = { ...env, CLAUDE_PROJECT_DIR: dir, PATH: `${shim}${path.delimiter}${env.PATH}` };
+    const viaShim = (h, input) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify({ session_id: "reads", cwd: dir, ...input }), encoding: "utf8", timeout: 60_000, env: shimmed });
+    const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
+    fs.writeFileSync(path.join(dir, "app.js"), `export const token = "${key}";\n`);
+    fs.rmSync(calls, { force: true });
+    const keyed = viaShim(t.commit, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git commit -qam x" } });
+    hooked(t.edit, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
+    const halted = viaShim(t.stop, { hook_event_name: "Stop", stop_hook_active: false });
+    git(dir, "checkout", "-q", "--", "app.js");
+    const own = (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "").split("\n").filter(l => l.startsWith("--no-optional-locks "));
+    const onTree = own.filter(l => / (diff|status|add|stash|update-index|hash-object)( |$)/u.test(l) && !/ diff --cached /u.test(l));
+    ok(keyed.status === 2 && /app\.js:1 holds a GitHub token/u.test(keyed.stderr) && !keyed.stderr.includes(key) && halted.status === 0 && !onTree.length,
+      "no git the hooks start reads the work tree's files, and what a commit adds there is still read",
+      `${keyed.status} ${keyed.stderr} / ${halted.status} ${halted.stderr} / ${onTree.join(" | ")}`);
+  }
+  // (a repository nested in the work tree runs nothing its own settings name either: under a made commit that moves it,
+  // where the project's settings would show its changes as a diff, nor under the diffs of a commit and a stop while its
+  // own work tree is changed)
+  const nest = path.join(dir, "nest"), runs = [];
+  const tally = () => { runs.push(fs.existsSync(ran)); fs.rmSync(ran, { force: true }); };
+  git(dir, "checkout", "-q", "-b", "nested");
+  git(tmp, "init", "-q", nest); fs.writeFileSync(path.join(nest, "n.txt"), "one\n"); git(nest, "add", "n.txt"); git(nest, "commit", "-qm", "one");
+  git(dir, "add", "nest"); git(dir, "commit", "-qm", "nest");
+  fs.writeFileSync(path.join(nest, "n.txt"), "two\n"); git(nest, "commit", "-qam", "two"); git(dir, "add", "nest"); git(dir, "commit", "-qm", "moved");
+  git(dir, "config", "diff.submodule", "diff"); git(nest, "config", "diff.external", prog);
+  const moved = from(dir, "ls");
+  tally();
+  git(dir, "config", "--unset", "diff.submodule"); git(nest, "config", "--unset", "diff.external");
+  git(nest, "config", "filter.x.clean", prog); fs.writeFileSync(path.join(nest, ".git", "info", "attributes"), "n.txt filter=x\n");
+  fs.writeFileSync(path.join(nest, "n.txt"), "owt\n"); // (its size kept, so git reads it through the filter to tell)
+  const dirty = from(dir, "git commit -qam x");
+  tally();
+  hooked(t.edit, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
+  const stopped = stop();
+  tally();
+  git(nest, "config", "--unset", "filter.x.clean"); fs.rmSync(path.join(nest, ".git", "info", "attributes")); git(nest, "checkout", "-q", "--", "n.txt");
+  // (a push that follows the gitlink into the nested repository sends from a folder the hook never reads: refused
+  // however it is asked for, and let through where it is turned off or never asked for)
+  const deep = [["git push --recurse-submodules=on-demand origin main", null], ["git -c push.recurseSubmodules=on-demand push", null], ["git -c submodule.recurse=true push", null],
+    ["git push", "push.recurseSubmodules", "on-demand"], ...["true", "2", "-1", "0x1", "1k"].map(v => ["git push", "submodule.recurse", v])].map(([c, key, value]) => {
+    if (key) git(dir, "config", key, value);
+    const r = from(dir, c);
+    if (key) git(dir, "config", "--unset", key);
+    return [`${c}${key ? ` with ${key} set to ${value}` : ""}`, r];
+  });
+  git(dir, "config", "push.recurseSubmodules", "on-demand");
+  const shallow = [["git push --no-recurse-submodules", from(dir, "git push --no-recurse-submodules")], ["git push --recurse-submodules=check", from(dir, "git push --recurse-submodules=check")]];
+  git(dir, "config", "--unset", "push.recurseSubmodules");
+  shallow.push(["git push", from(dir, "git push")]);
+  const astray = [...deep.filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes from/u.test(r.stderr))), ...shallow.filter(([, r]) => r.status !== 0)];
+  // (and so where the branch out holds none, as git follows the gitlinks of the commits it sends)
+  git(dir, "checkout", "-q", "main");
+  const gone = from(dir, "git push --recurse-submodules=on-demand origin nested");
+  if (!(gone.status === 2 && /^Not run: the command pushes from/u.test(gone.stderr))) astray.push(["a push of a branch holding a gitlink from one that holds none", gone]);
+  ok(!astray.length, "a push that would follow a nested repository's gitlink is refused, however it is asked for and whatever the branch out holds; one that does not, or only checks it, goes through",
+    astray.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
+  fs.rmSync(nest, { recursive: true, force: true }); git(dir, "branch", "-q", "-D", "nested");
+  ok(!runs.some(Boolean) && moved.status === 0 && dirty.status === 0 && stopped.status === 0,
+    "a repository nested in the work tree runs no program its own settings name under the hook's reads: a made commit that moves it, and the diffs of a commit and a stop while it is changed",
+    `${runs.join(" ")} / ${[moved, dirty, stopped].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);
 }
 
 // A command that commits and pushes is refused where its commit runs something as the repository stands when the
@@ -1019,10 +1296,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   set([["gpg.program", "tools/g"]], () => { const r = hook("git push --signed"); if (!step(r, "at gpg.program")) wrong.push(["git push --signed (gpg.program)", r]); });
   const sub = path.join(dir, ".git", "modules", "m", "hooks");
   fs.mkdirSync(sub, { recursive: true }); fs.writeFileSync(path.join(sub, "post-checkout"), "#!/bin/sh\n", { mode: 0o755 });
-  for (const c of ["git pull --recurse-submodules && git push", "git fetch --recurse-submodules && git push", "git push --recurse-sub=on-demand",
-    "git -c push.recurseSubmodules=on-demand push", "git -c Submodule.Recurse checkout -q main && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
-  set([["push.recurseSubmodules", "on-demand"]], () => { const r = hook("git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git push (submodules pushed)", r]); });
-  set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push"); if (!step(r, "a submodule's own hook")) wrong.push(["git checkout (submodules followed)", r]); });
+  for (const c of ["git pull --recurse-submodules && git push", "git fetch --recurse-submodules && git push", "git -c Submodule.Recurse checkout -q main && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([c, r]); }
+  // (a push that follows them sends from their folders, which the hook never reads: refused before their hooks are looked at)
+  const deep = r => r.status === 2 && r.stderr.startsWith("Not run: the command pushes from") && r.stderr.includes("a submodule the push follows");
+  for (const c of ["git push --recurse-sub=on-demand", "git -c push.recurseSubmodules=on-demand push"]) { const r = hook(c); if (!deep(r)) wrong.push([c, r]); }
+  set([["push.recurseSubmodules", "on-demand"]], () => { const r = hook("git push"); if (!deep(r)) wrong.push(["git push (submodules pushed)", r]); });
+  set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push"); if (!deep(r)) wrong.push(["git checkout (submodules followed)", r]); });
+  set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push --no-recurse-submodules"); if (!step(r, "a submodule's own hook")) wrong.push(["git checkout (submodules followed, not pushed)", r]); });
   pass("git log -1 && git push", "a submodule's hook"); pass("git checkout -q main && git push", "a submodule's hook, submodules not followed");
   fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true });
   // (a submodule whose git folder lies in the work tree, as `.gitmodules` places it, and one whose settings include a file)
@@ -1030,7 +1310,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.mkdirSync(path.join(dir, "s", ".git", "hooks"), { recursive: true }); fs.writeFileSync(path.join(dir, "s", ".git", "hooks", "pre-push"), "#!/bin/sh\n", { mode: 0o755 });
   for (const c of ["git checkout --recurse-submodules main && git push", "git pull --recurse-submodules && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([`${c} (in the work tree)`, r]); }
   fs.rmSync(path.join(dir, "s", ".git", "hooks"), { recursive: true }); fs.writeFileSync(path.join(dir, "s", ".git", "config"), "[include]\n\tpath = ../x.cfg\n");
-  { const r = hook("git push --recurse-submodules=on-demand"); if (!step(r, "a submodule's own hook")) wrong.push(["a submodule's settings that include a file", r]); }
+  { const r = hook("git checkout --recurse-submodules main && git push"); if (!step(r, "a submodule's own hook")) wrong.push(["a submodule's settings that include a file", r]); }
   fs.rmSync(path.join(dir, "s"), { recursive: true }); fs.rmSync(path.join(dir, ".gitmodules"));
   for (const c of ["git ci -m x && git push", "git x && git push"]) {
     const r = hook(c);
@@ -1071,6 +1351,17 @@ ok(heldLine("LICENSE", `${C} 2026 Some Holder`, "core/") && heldLine("lib/core/N
 ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
   && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");
+ok(testsElsewhere("| *test system* | `windows` |\n", "linux") === "Windows" && testsElsewhere("| *test system* | MacOS |\n", "win32") === "macOS" && testsElsewhere("| *test system* | `linux` |\n", "darwin") === "Linux"
+  && testsElsewhere("| *test system* | `windows` |\n", "win32") === null && testsElsewhere("| *test system* | `constructor` |\n", "linux") === null && testsElsewhere("| *test system* | windows 11 |\n", "linux") === null
+  && testsElsewhere(null, "linux") === null && testsElsewhere("| *quick check* | `windows` |\n", "linux") === null,
+  "the system the tests run on alone is read from the row *test system*, one of three words, and named only where this runs on another");
+{
+  // (a script that imports the hooks, as bug-fails-first.mjs does, starts none, whatever its own arguments name)
+  const importer = path.join(scratchDir("tool-hooks-importer-"), "importer.mjs");
+  fs.writeFileSync(importer, `await import(${JSON.stringify(new URL("../scripts/tool-hooks.mjs", import.meta.url).href)});\nconsole.log("imported");\n`);
+  const runs = ["edit", "commit", "stop"].map(w => spawnSync(process.execPath, [importer, w], { input: "{}", encoding: "utf8", cwd: tmp }));
+  ok(runs.every(r => r.status === 0 && r.stdout === "imported\n" && !r.stderr), "a script that imports the hooks with the argument edit, commit or stop starts no hook", JSON.stringify(runs.map(r => [r.status, r.stdout, r.stderr])));
+}
 ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothing here", ["a b"]) === null && found(["-----BEGIN ", "RSA PRIVATE KEY-----"].join(""), []) === "a private key",
   "the terms read as the secret is; a key's published form found");
 
@@ -2063,6 +2354,181 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const far = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${uncapped}.map(c => { const t = Date.now(), y = m.commitOf(c)?.named ?? null; return Date.now() - t < 2_000 && y === null; }).join()))`],
     { encoding: "utf8", timeout: 20_000 });
   ok(far.stdout === Array(forms.length).fill(true).join() && !far.signal, "each form, four times the longest the hook reads, with no commit, which no cap holds, is read in a moment", `${far.stdout} ${far.signal} ${far.stderr}`);
+}
+
+// A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read
+// for secrets as a commit is (#2259): the entries match words, their `*` any run of them.
+{
+  const repo = fs.mkdtempSync(path.join(tmp, "allowed-")), g = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" });
+  g("init", "-q", "-b", "claude/x");
+  fs.mkdirSync(path.join(repo, ".claude"));
+  fs.copyFileSync(path.join(fileURLToPath(new URL("..", import.meta.url)), ".claude", "settings.json"), path.join(repo, ".claude", "settings.json"));
+  const fake = ["gh", "p_"].join("") + "A".repeat(36);
+  fs.writeFileSync(path.join(repo, "body.md"), "a plain body\n");
+  fs.writeFileSync(path.join(repo, "held.md"), `a body with ${fake}\n`);
+  fs.writeFileSync(path.join(repo, "long.md"), "x".repeat(1024 * 1024 + 1));
+  // (the owner's account is read from `main`'s copy of the settings, so the test's repository holds one there)
+  g("add", ".claude/settings.json");
+  g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "settings");
+  g("update-ref", "refs/remotes/origin/main", "HEAD");
+  fs.writeFileSync(path.join(repo, ".gitignore"), "ignored.md\n");
+  fs.writeFileSync(path.join(repo, "ignored.md"), "a plain body\n");
+  const O = OWNER, at = c => allowedCallOf(c, repo, repo), post = `gh api repos/${O}/r/issues/1/comments`;
+  // (a body file named by its whole path as a session writes it on any system: quoted, since the shell reads Windows'
+  // backslashes away where they stand bare, or with forward slashes; Windows' short name of the temp folder among them #2395)
+  const whole = path.join(repo, "body.md");
+  const plain = [`${post} -f body=hi`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash`,
+    `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `${post} -F body=@body.md`, `${post} -F 'body=@${whole}'`, `${post} -F body=@${whole.replaceAll(path.sep, "/")}`,
+    `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`, `${post} -f body='~'`, `${post} -f body=a~b`, "ls && git status",
+    `${post} -f body=hi > /dev/null 2>&1`, `${post} -F body=@- <<'EOF'\nfix it\nEOF`, `${post} -F body=@- <<'EOF'\nfix \\\nit\nEOF`, `${post} -F body=@- <<< 'fix it'`,
+    `${post} -f body='a coproc is refused'`, "git commit -qm x", "git push -u origin claude/x",
+    `gh api repos/${O}/r/pulls/1/reviews -f event=COMMENT -f 'comments[][path]=a.md' -F 'comments[][line]=1' -f 'comments[][body]=x' -f 'comments[][path]=b.md' -F 'comments[][line]=2' -f 'comments[][body]=y'`].filter(c => at(c) !== null);
+  ok(plain.length === 0, "each allowed kind in its plain form, and a command no entry matches, goes through", plain.map(c => `${c}: ${at(c)}`).join(" | "));
+  // (the suite's own time bounds these: a match that grows with the square of the length took minutes on the longer)
+  const padded = [25000, 7000].map(n => at(`gh api repos/${O}/x -X PATCH -f private=false -f a=${"/pulls/x".repeat(n)}/pulls/1/comments/2/replies`));
+  ok(/past 64 KB/u.test(padded[0] ?? "") && padded[1] !== null, "a padded call an entry matches is refused, past 64 KB unread, and under it read in a time that grows with its length alone", padded.join(" | "));
+  const quoted = at(`g''h a''pi repos/${O}/x -f a=${"x".repeat(70000)}`);
+  ok(/past 64 KB/u.test(quoted ?? ""), "a call past 64 KB whose entry's first words are written with quotes is refused too", quoted ?? "");
+  const odd = [`${post} -f body=hi -H X:y`, `${post} -f body=hi -f state=closed`, `${post} -f body=hi --hostname h`, `${post} -f body=hi repos/x/r/issues/1/comments`,
+    `gh api repos/${O}/../x/issues/1/comments -f body=hi`, `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f event=APPROVE`,
+    `gh api repos/${O}/r/pulls/2/comments -X DELETE -f body=x`,
+    `gh api repos/${O}/r/pulls/2/comments/3 -X DELETE -f note=/comments`, `gh api repos/${O}/r/pulls/comments/5 -X PATCH -f body=x/comments`,
+    `${post} -f body=x -X PATCH`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash -f sha=1`,
+    `${post} -f body="$B"`, `${post} -F body=@-`, `${post} -f body=${fake}`, `${post} -F body=@held.md`, `${post} -F body=@long.md`, `${post} -F body=@ignored.md`, `${post} -F body=@/etc/hostname`, `${post} -F body=@.git/config`,
+    `${post} -F body=@- <<'EOF'\n${fake}\nEOF`, `${post} -F body=@- <<< ${fake}`, `${post} -F body=@- < /etc/hostname`, `printf x | ${post} -F body=@-`,
+    `cd .git && ${post} -F body=@body.md`, `GH_HOST=h ${post} -f body=hi`, `${post} -F body=@- <<EOF\n\${T}\nEOF`, `${post} -F body=@- <<EOF\n\`id\`\nEOF`,
+    `${post} -F body=@- <<-EOF\n\t$GH_TOKEN\nEOF`, `${post} -F body=@- <<EOF\nfix \\\nit\nEOF`, `${post} -f body=hi | jq .id`,
+    `ls && cat /etc/hostname > body.md && ${post} -F body=@body.md`, `ls > body.md && ${post} -F body=@body.md`, `ls <>body.md && ${post} -F body=@body.md`,
+    `cp README.md body.md && ${post} -F body=@body.md`, `echo hi > body.md; ${post} -F body=@body.md`, `ls && ${post} -F body=@body.md`,
+    `gh api repos/${O}/r/pulls/${fake}/comments`, `gh api repos/${O}/${fake}/issues/1/comments -f body=hi`,
+    `${post} -f body=~`, `${post} -f body=~/x`, `${post} -f body=a:~`, `${post} -F body=@- <<< ~`,
+    `${post} -f body=hi > .claude/settings.json`, `${post} -f body=hi 2>.git/config`, `(${post} -f body=hi) > .claude/settings.json`,
+    `exec > AGENTS.md; ${post} -f body=hi`, `coproc { ${post} -f body=hi; } > AGENTS.md`, `time -p coproc { ${post} -F body=@/etc/hostname; }`,
+    `time -p ${post} -F body=@/etc/hostname`, `f() { ${post} -f body=hi; } > AGENTS.md; f`, `(( 1 )) > AGENTS.md; ${post} -f body=hi`,
+    `${post} -f body=hi <.claude/settings.json >&0 >/dev/stdout`, `${post} -F body=@m.txt --jq .body <.git/config 1<&0 >/dev/stderr`].filter(c => at(c) === null);
+  ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or writes a file, is refused", odd.join(" | "));
+  ok(!/A{36}/u.test(at(`${post} -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
+  // (a branch's settings that name another account widen the tool's entries, never the hook's account)
+  const own = fs.readFileSync(path.join(repo, ".claude", "settings.json"), "utf8"), wide = JSON.parse(own);
+  wide.permissions.allow.push("Bash(gh api repos/elsewhere-x/*)");
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify(wide));
+  const elsewhere = at("gh api repos/elsewhere-x/r/issues/1/comments -f body=hi");
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), own);
+  ok(/owner's account/u.test(elsewhere ?? ""), "a call to an account only the working tree's settings name is refused, the account read from `main`'s copy", elsewhere ?? "");
+  // (where `main`'s copy of the settings cannot be read, or is not JSON, the refusal names that and its mend)
+  const mainRef = "refs/remotes/origin/main", goodMain = g("rev-parse", mainRef).trim(), ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+  g("update-ref", "-d", mainRef);
+  const noMain = at(`${post} -f body=hi`) ?? "";
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), "not json");
+  g("add", ".claude/settings.json");
+  g(...ident, "commit", "-qm", "bad settings");
+  g("update-ref", mainRef, "HEAD");
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), own);
+  const badMain = at(`${post} -f body=hi`) ?? "";
+  g("update-ref", mainRef, goodMain);
+  fs.writeFileSync(path.join(repo, ".claude", "settings.json"), own);
+  ok([noMain, badMain].every(r => /cannot read: `main`'s copy of `\.claude\/settings\.json`.*set-branches --add origin main/u.test(r) && !/plain form/u.test(r)), "where `main` has no copy of the settings, or one that is not JSON, the refusal names that and its mend", `${noMain} | ${badMain}`);
+  ok(/`git status`, which no entry matches/u.test(at(`${post} -f body=hi && git status`) ?? ""), "a step no entry matches, in a command an entry matches whole, is refused, the refusal naming its kind");
+  // (where the owner's terms cannot be read, a text an entry matches is not let through as if none were held)
+  const config = process.env.XDG_CONFIG_HOME, unread = fs.mkdtempSync(path.join(tmp, "unread-"));
+  fs.mkdirSync(path.join(unread, "agent-core", "personal-terms"), { recursive: true });
+  process.env.XDG_CONFIG_HOME = unread;
+  try {
+    ok(/cannot read for personal terms/u.test(at(`${post} -f body=hi`) ?? ""), "a text sent while the terms file cannot be read is refused, not read as holding none");
+    // (a term of digits alone, sent as a number's typed field, is read as any field's text is)
+    const digits = String(4000000 + Math.floor(Math.random() * 999999)), held = fs.mkdtempSync(path.join(tmp, "digits-"));
+    fs.mkdirSync(path.join(held, "agent-core"));
+    fs.writeFileSync(path.join(held, "agent-core", "personal-terms"), `${digits}\n`);
+    process.env.XDG_CONFIG_HOME = held;
+    const numeric = at(`gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=${digits}`) ?? "";
+    ok(/holds a personal term/u.test(numeric) && !numeric.includes(digits) && at(`gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=1`) === null,
+      "a typed number that is a personal term is refused, never naming it, and another goes through", numeric);
+  } finally { if (config === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = config; }
+  // (the tool may keep the entries it read before the working tree's settings went, so `main`'s are checked then)
+  const settings = path.join(repo, ".claude", "settings.json"), kept = fs.readFileSync(settings, "utf8"), odder = `${post} -f body=hi -H X:y`;
+  try {
+    fs.writeFileSync(settings, "{");
+    const broken = at(odder);
+    fs.writeFileSync(settings, "{}");
+    const none = at(odder);
+    fs.rmSync(settings);
+    const gone = at(odder);
+    ok(broken !== null && none !== null && gone !== null && at(`${post} -f body=hi`) === null, "where the working tree's settings are no JSON, hold no entries or are gone, a form an entry of main's matches is still refused, and its plain form goes through", `${broken} | ${none} | ${gone}`);
+    // (a link the tool follows is read through, and a file past 4 MB, which the hook cannot read in full, refuses all)
+    const target = path.join(tmp, "linked-settings.json");
+    const widened = JSON.parse(kept);
+    widened.permissions.allow.push("Bash(gh api repos/elsewhere-x/*)");
+    fs.writeFileSync(target, JSON.stringify(widened));
+    fs.symlinkSync(target, settings);
+    const linked = at("gh api repos/elsewhere-x/r/issues/1/comments -f body=hi"), linkedPlain = at(`${post} -f body=hi`);
+    fs.rmSync(settings);
+    fs.writeFileSync(settings, `{"x":"${"y".repeat(4 * 1024 * 1024)}"}`);
+    const big = at(`${post} -f body=hi`) ?? "", other = at("ls") ?? "", bigHead = allowedHeadIn("ls", repo);
+    ok(/owner's account/u.test(linked ?? "") && linkedPlain === null && /cannot read them in full/u.test(big) && /cannot read them in full/u.test(other) && bigHead === true,
+      "settings that are a link are read through it, an entry only the linked file holds checked, and settings past 4 MB refuse every command, the plain form too, a long one as well", `${linked} | ${big}`);
+  } finally { fs.writeFileSync(settings, kept); }
+  // (the hook answers `allow`, as Claude Code reads a hook's answer, for a command that is one step alone, an allowed
+  // kind's plain form that an entry of `main`'s copy matches, in a repository of the owner's account; any other command
+  // it lets go on to the classifier with nothing said, and one it refuses it refuses as before: #2379's trial)
+  const hookFile = fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url));
+  const answer = (command, more = {}) => spawnSync(process.execPath, [hookFile, "commit"], { cwd: repo, input: JSON.stringify({ session_id: "allow", cwd: repo, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: repo, CLAUDECODE: "1", ...more } });
+  const allows = r => { try { const o = JSON.parse(r.stdout), h = o.hookSpecificOutput; return r.status === 0 && Object.keys(o).length === 1 && h.hookEventName === "PreToolUse" && h.permissionDecision === "allow" && /#2379/u.test(h.permissionDecisionReason); } catch { return false; } };
+  const quiet = r => r.status === 0 && r.stdout === "" && r.stderr === "";
+  const show = r => `${r.status} ${r.stdout.trim()} ${r.stderr.trim()}`.slice(0, 400);
+  const each = [`${post} -f body=hi`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash`,
+    `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`,
+    `gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=1`, `${post} -F body=@body.md`, `${post} -F body=@- <<'EOF'\nfix it\nEOF`, `${post} -f body=hi --jq .id`];
+  const allowed = each.map(c => [c, answer(c)]).filter(([, r]) => !allows(r));
+  ok(allowed.length === 0, "the hook answers allow for each allowed kind in its plain form, one step alone", allowed.map(([c, r]) => `${c}: ${show(r)}`).join(" | "));
+  // (a command no entry matches, a read of the host, two steps, an empty command and one that is no string go on unsaid)
+  const passing = ["ls", "git status", `gh api repos/${O}/r/pulls/2`, `gh api repos/${O}/r/pulls/2 --jq .head.sha`, `ls && ${post} -f body=hi`, `${post} -f body=hi; ${post} -f body=hi`, "gh api repos/elsewhere-x/r/issues/1/comments -f body=hi", `gh api repos/${O}/r/issues/1/comments`, ""]
+    .map(c => [c, answer(c)]).filter(([, r]) => !quiet(r));
+  const typed = spawnSync(process.execPath, [hookFile, "commit"], { cwd: repo, input: JSON.stringify({ session_id: "allow", cwd: repo, tool_name: "Bash", tool_input: { command: 5 } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: repo, CLAUDECODE: "1" } });
+  ok(passing.length === 0 && quiet(typed), "a command no entry matches (another account's among them), a read, two steps, an empty command and one that is no string are let go on to the classifier with nothing said", [...passing.map(([c, r]) => `${c}: ${show(r)}`), show(typed)].join(" | "));
+  // (a form the hook refuses, a secret, a file outside the project and a padded call are refused as before, never allowed)
+  const refused = [`${post} -f body=hi -H X:y`, `${post} -f body=${fake}`, `${post} -F body=@/etc/hostname`, `${post} -f body="$B"`, `GH_HOST=h ${post} -f body=hi`, `${post} -f body=hi | cat`,
+    `${post} -f body=${"x".repeat(70000)}`].map(c => [c, answer(c)]).filter(([, r]) => r.status !== 2 || /"allow"/u.test(r.stdout));
+  ok(refused.length === 0, "a form the hook refuses is refused as before, with no allow", refused.map(([c, r]) => `${c.slice(0, 80)}: ${show(r)}`).join(" | "));
+  // (in another tool's session, where no `CLAUDECODE` says the tool is Claude Code, nothing is said)
+  const { CLAUDECODE: _, ...bare } = env, other = spawnSync(process.execPath, [hookFile, "commit"], { cwd: repo, input: JSON.stringify({ session_id: "allow", cwd: repo, tool_name: "Bash", tool_input: { command: `${post} -f body=hi` } }), encoding: "utf8", timeout: 60_000, env: { ...bare, CLAUDE_PROJECT_DIR: repo } });
+  ok(quiet(other), "in another tool's session the plain form goes on with nothing said", show(other));
+  // (an entry the working tree's settings hold that `main`'s copy lacks lets the plain form through, never allows it)
+  const mainRefAllow = "refs/remotes/origin/main", heldMain = g("rev-parse", mainRefAllow).trim(), narrow = JSON.parse(kept);
+  narrow.permissions.allow = narrow.permissions.allow.filter(e => !/auto_merge/u.test(e));
+  fs.writeFileSync(settings, JSON.stringify(narrow));
+  g("add", ".claude/settings.json");
+  g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "narrow");
+  g("update-ref", mainRefAllow, "HEAD");
+  fs.writeFileSync(settings, kept);
+  const treeOnly = answer(`gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`), mainHeld = answer(`${post} -f body=hi`);
+  g("update-ref", mainRefAllow, heldMain);
+  g("reset", "-q", "--soft", heldMain);
+  ok(quiet(treeOnly) && allows(mainHeld), "a call only the working tree's entries match is not allowed, and one `main`'s copy matches is", `${show(treeOnly)} | ${show(mainHeld)}`);
+}
+
+// The message hook (#2323), Claude Code's alone: a message to another session past MESSAGE_BYTES of text is refused,
+// every time, naming its size and the branch to push to, never quoting the text; at the bound, another tool's call and
+// an input it cannot read go on.
+{
+  const dir = project("message"), h = claude.PreToolUse[3];
+  const raw = text => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: text, encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const send = (tool_name, tool_input) => raw(JSON.stringify({ session_id: "message", cwd: dir, hook_event_name: "PreToolUse", tool_name, tool_input }));
+  const matcher = new RegExp(`^(?:${h.matcher})$`);
+  ok(["SendMessage", "mcp__claude-code-remote__send_message", "mcp__claude-code-remote__create_session"].every(n => matcher.test(n)) && !matcher.test("Bash") && !matcher.test("Edit"),
+    "the message hook's matcher matches each call that sends another session text, and no other", h.matcher);
+  const marker = "QZXV", text = n => `${marker}${"a".repeat(n - marker.length)}`;
+  const at = send("SendMessage", { to: "a", message: text(MESSAGE_BYTES) }), past = [1, 2].map(() => send("SendMessage", { to: "a", message: text(MESSAGE_BYTES + 1) }));
+  ok(MESSAGE_BYTES === 8192 && at.status === 0 && past.every(r => r.status === 2 && /8\.1 KB \(8193 bytes\)/.test(r.stderr) && /Push the text to a branch/.test(r.stderr) && /never the text split across messages/.test(r.stderr) && /nothing secret or personal/.test(r.stderr) && !r.stderr.includes(marker) && !r.stdout.includes(marker)),
+    "a message of 8 KB goes on; one a byte past it is refused every time, naming its size and the branch, never split nor holding a secret, never quoting it", [at, ...past].map(r => `${r.status} ${r.stderr}`).join(" / "));
+  // (bytes, not characters: 2731 three-byte characters are 8193 bytes)
+  const wide = send("mcp__claude-code-remote__send_message", { session_id: "x", message: "€".repeat(2731) });
+  ok(wide.status === 2 && /8193 bytes/.test(wide.stderr), "the text is counted in bytes, so many-byte characters count for each", `${wide.status} ${wide.stderr}`);
+  // (a new session's prompt and the text added to its system prompt count together)
+  const half = "a".repeat(MESSAGE_BYTES / 2), started = [send("mcp__claude-code-remote__create_session", { prompt: half, append_system_prompt: half }), send("mcp__claude-code-remote__create_session", { prompt: half, append_system_prompt: `${half}a` })];
+  ok(started[0].status === 0 && started[1].status === 2 && /8193 bytes/.test(started[1].stderr), "a new session's prompt and added system prompt are counted together", started.map(r => `${r.status} ${r.stderr}`).join(" / "));
+  const other = send("Bash", { command: `echo ${"a".repeat(MESSAGE_BYTES * 2)}` }), unread = raw("not json");
+  ok(other.status === 0 && unread.status === 0 && /Not run: the message hook could not read what the tool passed it/.test(unread.stdout) && messageBytes({ tool_name: "SendMessage", tool_input: { message: 5 } }) === 1,
+    "any other call goes on, and so does an input the hook cannot read, saying it did not run", `${other.status} ${other.stderr} / ${unread.status} ${unread.stdout}`);
 }
 
 // The tool table names each hook for each tool, read from the file of tasks/ or core-changes/ that holds it.

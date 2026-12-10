@@ -148,8 +148,10 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      "Blocking findings: N." or "No blocking finding.", and "Other findings: M." or "No other finding.", and its score
      ("Every reviewer" in `roles/shared/review-guidelines.md`) on a third: "Score: S of 10.", S a whole number from 1 to
      10 (#710). Whoever posts it, session or reviewer, writes all three, the score as the next rule says. The review line
-     is the comment's very first line and its opener (`core/scripts/labels.json`); any other line follows it. The one
-     condition that changes it: a note that no review is needed ("Security review: none needed") declares nothing. It
+     is the comment's very first line and its opener (`core/scripts/labels.json`); any other line follows it. It is a
+     new comment holding the review's text, never a file's path (`gh api -F body=@<file>` reads the file; `-f` sends
+     the path), and is read as first posted: an edit counts for nothing, so a review is mended by posting it anew. The
+     one condition that changes it: a note that no review is needed ("Security review: none needed") declares nothing. It
      does not mean that the lines change what blocks or what a builder mends (point 5; #315), that they stand in for the
      findings written out, that Codex's own reviews, read by their badges, are asked anything, nor that a comment
      covering two kinds is read as both. Reason: run on 10 to 15 November 2026, the count of what the reviews find read
@@ -157,7 +159,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      #315 is decided; the score was written in as many forms, and no count read it. Held by the `code-review` status,
      which waits while the newest posted review of a kind declares no line, its score asked from 20 November
      (`core/scripts/review-marks.mjs`; #551); `core/scripts/review-record.mjs` counts one without its line as "not
-     read"; that the review line opens the comment, by `core/scripts/review-writers.mjs` and `review-comments.mjs`.
+     read"; that the review line opens the comment and is read as first posted, by `core/scripts/review-writers.mjs`
+     and `review-comments.mjs`.
    - **A routine pull request's reviews leave the score out, on trial** (#2043, point 2). By default a posted review
      declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
      routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves
@@ -193,7 +196,7 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      security finding is dealt with but as floor rule 9 says. Reason: a round for what holds no merge is a review of
      every check again. Held as the next rule says.
    - **Cleared reviews end the edits** (#2043, point 2). By default a builder edits its pull request while a review or a
-     required check holds it. The trigger is auto-merge turned on, when `roles/shared/work-flow.md`, point 1, says:
+     required check holds it. The trigger is auto-merge turned on, when point 12 says:
      after it the builder pushes nothing more but a nit's fix point 3 lets go unreviewed, an update from `main` or the
      mend of a check that fails after. The one condition that changes it: a blocking finding made on the head after
      that, fixed and reviewed as any. It does not mean a required security review, or a correctness blocker a test or
@@ -208,7 +211,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      that changes it: after the third round, a new finding in code an earlier round read, unchanged since (`git diff
      --quiet <the commit it named> HEAD -- <the file>`); the builder files it in a follow-up issue for the pull
      request, unfixed, and it holds no merge. It does not mean a security finding, or one a failing test shows, stops
-     blocking. Reason: 47 of 371 pull requests took six rounds or more, one 67. Held, in part, by `scripts/stalled.mjs`, as the next
+     blocking, save a way around a guard whose line says `no`, a security finding still, which holds no merge in any
+     round and is reported as floor topic 9 says (#2251). Reason: 47 of 371 pull requests took six rounds or more, one 67. Held, in part, by `scripts/stalled.mjs`, as the next
      rule says; which finding is new, by no check.
    - **A pull request's rounds are read while it is reviewed** (#1182). By default a pull request's rounds are counted
      only at the reviews of the core and at the pruning (`scripts/review-rounds.mjs`: "nothing fails or waits for it").
@@ -318,3 +322,17 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
     block work on its errors. Held by `tests/model-check-test.mjs`, which fails a check whose test set lacks either
     kind, whose measure is of an earlier check, model, question or test set, or that its rule's entry in
     `core/scripts/holders/` names while it advises or leaves out once it may fail.
+
+12. **Review in the background.**
+    - When the work is done, read the task's spec again: build what changed, or queue it if large.
+    - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
+    - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge (a sync or
+      pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
+      the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
+      12 says. A check that then fails on `main` is yours while you run (`tasks/tests.md`).
+    - A push after that turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
+    - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
+      and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
+    - **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so
+      what is missing can be counted; where the cost script prints nothing, "No cost line: the script printed none." It
+      does not mean a thing left out is wrong. Reason: nothing else tells one left out by a rule from one forgotten.

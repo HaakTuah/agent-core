@@ -1,0 +1,184 @@
+// Tests of the sync (sync.mjs) and of the proof that a sync PR is pure (pure-sync.mjs), the other half of
+// pure-sync-test.mjs's, on the same scratch core and project (pure-sync-fixture.mjs): the pin moved backwards, the sync
+// script's own refusals (a commit given otherwise than as a full SHA, one off the core's main), its run again at the same
+// pin, a file as the kit of an earlier pin wrote it, the following of the core's releases (a project that follows them
+// takes a commit that is no release only through review), a release's trial reading and a sync pull request synced again
+// to a newer commit. Split from it so that a Windows part takes half of the sync's time, as one whole ran 29.5 of its 30
+// minutes (#2396). On Linux and on Windows. Git, tar, bash and Node's own modules.
+//
+//   node tests/pure-sync-later-test.mjs
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { CORE, OWNER } from "../scripts/core-address.mjs";
+import { ownFiles } from "../scripts/own-files.mjs";
+import { moveCalls } from "../scripts/sync.mjs";
+import { A, B, KEPT, LEGIT, SHA, SIDE, Z, Z_LINE, base, calls, clone, commit, env, first, git, manifest, node, origin, p, pure, read, s, terms, theCore, tmp, write, ok, finish } from "./pure-sync-fixture.mjs";
+
+// the pin moved backwards, as the sync script itself would move it given an older commit
+git(p, "checkout", "-q", "-B", "back", base);
+const back = node(p, "core/scripts/sync.mjs", Z);
+git(p, "add", "-A");
+git(p, "commit", "-q", "-m", "back");
+const backwards = pure();
+ok(back.status === 0 && backwards.status === 1 && backwards.out.includes("the pin goes back"), "the pin moved backwards: not a pure sync", `${back.out}\n${backwards.out}`);
+
+// ---- the sync script's own refusals, and the releases ----
+git(p, "checkout", "-q", "-B", "more", base);
+const short = node(p, "core/scripts/sync.mjs", "main");
+ok(short.status === 1 && short.out.includes("full SHA") && git(p, "status", "--porcelain") === "", "a commit given otherwise than as a full SHA is refused, and nothing is written", short.out);
+const off = node(p, "core/scripts/sync.mjs", SIDE);
+ok(off.status === 1 && off.out.includes("not a commit of the core's main") && git(p, "status", "--porcelain") === "", "so is one off the core's main", off.out);
+const same = node(p, "core/scripts/sync.mjs", A);
+ok(same.status === 0 && same.out.includes("already at") && git(p, "status", "--porcelain") === "", "at the pin already, there is nothing to sync", same.out);
+// (#1246, point 1: a copy an older sync script moved got the copy and the pins alone; the run at the same pin gives the
+// rest, what the sync asks since the pin before, read from the project's own history, and every report)
+ok(/could not be read from the history of core-manifest\.md[\s\S]*For the sync PR's description[\s\S]*Steps not done/.test(same.out) && /The settings only the owner gives|setting only the owner gives/.test(same.out),
+  "  and does all else a sync does, saying where no pin before it stands in the manifest's history, and listing every setting only the owner gives", same.out);
+for (const [how, at] of [["committed", LEGIT], ["left in the working tree by an older script", base]]) {
+  git(p, "checkout", "-q", "-B", "again", at);
+  if (at === base) { git(p, "checkout", "-q", LEGIT, "--", "core"); write(p, "core-manifest.md", manifest(OWNER, B)); }
+  const rerun = node(p, "core/scripts/sync.mjs", B);
+  ok(rerun.status === 0 && rerun.out.includes("already at") && rerun.out.includes("a note for the test") && /For the sync PR's description[\s\S]*Steps not done[\s\S]*Beside a fresh start[\s\S]*\nattached: /.test(rerun.out),
+    `  a sync at the same pin, ${how}, prints what the sync asks since the pin before, read from the manifest's history, and every report`, rerun.out);
+  git(p, "reset", "-q", "--hard");
+  git(p, "clean", "-qfd");
+  git(p, "stash", "clear");
+}
+// (#1246, point 5: a file of the core's an earlier kit wrote, at a pin no release holds and no sync wrote again, is
+// known by the kit of each pin the manifest's history names)
+git(p, "checkout", "-q", "-B", "earlier", LEGIT);
+const BUG = ".github/ISSUE_TEMPLATE/bug_report.md", bugB = read(p, BUG);
+write(p, BUG, `${bugB}${Z_LINE}`);
+git(p, "commit", "-qam", "as Z's kit wrote it");
+const unknown = node(p, "core/scripts/sync.mjs", B);
+for (const pin of [Z, B]) { write(p, "core-manifest.md", manifest(OWNER, pin)); git(p, "commit", "-qam", `the manifest at ${SHA(pin)}`); }
+const known = node(p, "core/scripts/sync.mjs", B);
+ok(unknown.out.includes(`${BUG} is not the core's`) && read(p, BUG) === bugB && !known.out.includes(`${BUG} is not the core's`),
+  "a file as the kit of a pin the manifest's history names wrote it, and no release's, is the core's, written again as the kit writes it", `${unknown.out}\n${known.out}`);
+// (and the proof knows it by the same kits, read from the history of the project's main: a main whose manifest named Z
+// before A, the file as Z's kit wrote it, synced to B, is a pure sync)
+git(p, "reset", "-q", "--hard");
+git(p, "checkout", "-q", "-B", "earlier-main", base);
+write(p, BUG, `${bugB}${Z_LINE}`);
+// (and its CLAUDE.md holds Z's part and, outside it, an import Z's kit wrote whose path B's copy holds: the sync keeps
+// it, and so does the proof, which reads a path in the copy from the core at the pin, not from the project; point 4)
+write(p, "CLAUDE.md", read(p, "CLAUDE.md").replace("@core/tools/claude.md\n", `@core/tools/claude.md\n${KEPT}`).replace("<!-- The core's part:", `${KEPT}\n<!-- The core's part:`));
+for (const pin of [Z, A]) { write(p, "core-manifest.md", manifest(OWNER, pin)); git(p, "commit", "-qam", `the manifest at ${SHA(pin)}, the file as Z's kit wrote it`); }
+git(p, "push", "-q", "-f", "origin", "HEAD:main");
+const fromZ = node(p, "core/scripts/sync.mjs", B);
+git(p, "stash", "clear"); git(p, "add", "-A"); git(p, "commit", "-qm", "sync, the file as Z's kit wrote it");
+const provedZ = pure();
+ok(fromZ.status === 0 && read(p, BUG) === bugB && provedZ.status === 0 && provedZ.out.includes("a pure sync"),
+  "  and the proof renders it by the same kits, read from the history of the project's main, so the sync is pure", `${fromZ.out}\n---\n${provedZ.out}`);
+ok(read(p, "CLAUDE.md").startsWith(`# Claude's part\n`) && read(p, "CLAUDE.md").split(KEPT).length === 2 && read(p, "CLAUDE.md").includes(`${KEPT}\n<!-- The core's part:`) && provedZ.status === 0,
+  "  and an earlier kit's import outside the core's part, its path in the copy, is kept by the sync and by the proof (#1246, point 4)", read(p, "CLAUDE.md"));
+git(p, "reset", "-q", "--hard");
+git(p, "checkout", "-q", "more");
+write(p, "core-manifest.md", manifest("someone-else"));
+git(p, "commit", "-q", "-am", "another owner");
+const other = git(p, "rev-parse", "HEAD");
+git(p, "push", "-q", "-f", "origin", "HEAD:main"); // (the project of another owner is now main's own)
+const none = node(p, "core/scripts/sync.mjs");
+ok(none.status === 0 && none.out.includes("no release yet") && git(p, "status", "--porcelain") === "", "a project of another owner follows the releases: where the core has cut none, it takes nothing", none.out);
+git(theCore, "tag", "release-1", A);
+const atOne = node(p, "core/scripts/sync.mjs");
+ok(atOne.status === 0 && atOne.out.includes("release-1") && git(p, "status", "--porcelain") === "", "where the newest release is the project's own pin, it takes nothing", atOne.out);
+git(theCore, "tag", "release-2", B);
+const atTwo = node(p, "core/scripts/sync.mjs");
+ok(atTwo.status === 0 && atTwo.out.includes(`${SHA(A)} -> ${SHA(B)} (release-2)`) && read(p, "core-manifest.md") === manifest("someone-else", B), "and once a newer release is cut, it takes that release", atTwo.out);
+git(p, "add", "-A"); git(p, "commit", "-q", "-m", "to release-2"); // (with what the sync added: a new entry is a file)
+const released = pure();
+ok(released.status === 0 && released.out.includes("a pure sync"), "  a sync to a release, in a project that follows the releases, is pure", released.out);
+// (it takes a commit of main that is no release only through review: the sync is made, and is no pure sync; core archive 201)
+write(theCore, "c.md", "only in C\n");
+const C = commit("C");
+git(p, "checkout", "-q", "-B", "unreleased", other);
+const toC = node(p, "core/scripts/sync.mjs", C);
+git(p, "add", "-A"); git(p, "commit", "-q", "-m", "to C");
+const unreleased = pure();
+ok(toC.status === 0 && read(p, "core-manifest.md") === manifest("someone-else", C) && unreleased.status === 1 && unreleased.out.includes(`${C} is no release of the core: the sync is reviewed like any PR`) && unreleased.out.includes(`node core/scripts/sync.mjs ${B}\` (release-2, the newest)`) && unreleased.out.includes(`ask the trial's reading instead, \`--trial ${C}\``),
+  "a sync to a commit no release, where the releases are followed, is no pure sync: it is reviewed, or made again at the newest release, and in a trial asks the trial's reading", `${toC.out}\n${unreleased.out}`);
+// (a release's trial asks the same proof against the commit it tries, as a reading: it reads that commit as the release
+// it is to be, prints no head to merge and never exits 0, so nothing that waits on the proof takes it for one; #1261)
+const answer = out => { const m = /^trial answer: (.*)$/mu.exec(out); try { return m && JSON.parse(m[1]); } catch { return null; } };
+const triedC = pure("--trial", C);
+ok(triedC.status === 1 && triedC.out.includes(`a pure sync against the commit tried, ${C}: a trial's reading, which proves no merge`) && !triedC.out.includes("sha=") && !triedC.out.includes("NOT PURE")
+  && JSON.stringify(answer(triedC.out)) === JSON.stringify({ commit: C, pure: true, from: "release-1", main: "origin" }),
+  "  a trial's reading against the commit tried finds the same sync pure, names the release main's copy stood at and the main it read, the origin's, and gives no head to merge", triedC.out);
+const triedB = pure("--trial", B);
+ok(triedB.status === 1 && triedB.out.includes(`moves the copy to ${C}, not to the commit tried, ${B}`) && answer(triedB.out)?.pure === false && answer(triedB.out)?.commit === B,
+  "  a trial's reading against another commit than the sync's is not pure", triedB.out);
+// (a trial's clone with no origin, its main a branch of its own, reads that main, where the merge's gate, which takes
+// main from the origin alone, says it is not proved and its mend; #1361, point 15)
+const lone = path.join(tmp, "lone");
+git(tmp, "init", "-q", "-b", "lone", lone);
+git(lone, "fetch", "-q", origin, "main:main");
+git(lone, "fetch", "-q", p, "unreleased:unreleased");
+git(lone, "checkout", "-q", "unreleased");
+const inLone = (...args) => { const r = spawnSync(process.execPath, [path.join(theCore, "scripts", "pure-sync.mjs"), ...args], { cwd: lone, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const loneTried = inLone("--trial", C), loneGate = inLone();
+ok(loneTried.status === 1 && answer(loneTried.out)?.commit === C && answer(loneTried.out)?.from === "release-1" && answer(loneTried.out)?.main === "clone" && /^read against the clone's own branch main, as the clone has no origin/mu.test(loneTried.out) && !loneTried.out.includes("NOT PURE") && !loneTried.out.includes("sha="),
+  "  a trial's clone with no origin gives its reading, read against the clone's own main, which it names", loneTried.out);
+ok(loneGate.status === 1 && loneGate.out.includes("NOT PURE whether this head comes from a branch of the repository could not be read: the clone's origin names no repository on github.com, so nothing was run. Mend: ") && loneGate.out.includes("in a clone whose origin is the repository's address there") && !loneGate.out.includes("sha="),
+  "  and the merge's gate there says it is not proved, with its mend, never a head to merge", loneGate.out);
+git(lone, "branch", "-q", "-D", "main");
+const mainless = inLone("--trial", C);
+ok(mainless.status === 1 && mainless.out.includes("NOT PURE the project's main (the clone's own branch main, as the clone has no origin) shares no commit") && answer(mainless.out)?.pure === false && answer(mainless.out)?.from === "unknown" && answer(mainless.out)?.main === "clone",
+  "  and where that clone holds no main, its reading is not pure, with its mend", mainless.out);
+const triedName = pure("--trial", "main"), triedMore = pure("--trial", C, "--merge");
+ok([triedName, triedMore].every(r => r.status === 2 && !/^a pure sync/mu.test(r.out) && !r.out.includes("sha=") && answer(r.out) === null),
+  "  and one that names no full SHA, or more than it, is refused before anything is read", `${triedName.out}\n${triedMore.out}`);
+// (and a manifest that does not say what it follows, two rows of it, is read as following nothing: no sync to a commit
+// that is no release is pure there either)
+git(p, "checkout", "-q", "-B", "unclear", other);
+write(p, "core-manifest.md", `${manifest("someone-else")}| *follows* | \`main\` |\n| *follows* | \`releases\` |\n`);
+git(p, "commit", "-q", "-am", "two rows");
+git(p, "push", "-q", "-f", "origin", "HEAD:main");
+const toCAgain = node(p, "core/scripts/sync.mjs", C);
+git(p, "add", "-A"); git(p, "commit", "-q", "-m", "to C");
+const unclear = pure();
+ok(unclear.status === 1 && unclear.out.includes(`does not say what it follows, and ${C} is no release of the core`), "a sync to a commit that is no release, in a project whose manifest does not say what it follows, is no pure sync either", `${toCAgain.out}\n${unclear.out}`);
+
+// (a release tag on a commit off the core's main comes in with the tags, so that commit is there to read: a pin at it is
+// still no commit of main)
+git(p, "push", "-q", "-f", "origin", `${base}:main`);
+git(p, "checkout", "-q", "-B", "side", LEGIT);
+git(theCore, "tag", "release-3", SIDE);
+write(p, "core-manifest.md", manifest(OWNER, SIDE));
+write(p, ".github/workflows/core.yml", calls.replace(`personal-terms.yml@${B}`, `personal-terms.yml@${SIDE}`));
+git(p, "commit", "-q", "-am", "to the side");
+const tagged = pure();
+ok(tagged.status === 1 && tagged.out.includes(`${SIDE} is not a commit of the core's main`), "a pin at a commit off the core's main that a release tag names is no commit of main all the same", tagged.out);
+
+// ---- a sync pull request synced again, to a newer commit (#1361, point 24) ----
+// (each call's pin read from the project's main: one an earlier run on the branch moved goes to the newer commit where its
+// workflow changed since main's pin, and back to main's where it did not, as a sync from main straight to it writes, so
+// the proof finds every changed line at the new pin; a project with no main reads the branch's own pins, as before)
+{
+  const core = path.join(tmp, "calls-core"), proj = path.join(tmp, "calls-project"), flows = ["w", "o", "u"];
+  git(tmp, "init", "-q", "-b", "main", core);
+  const step = texts => { flows.forEach((f, i) => write(core, `.github/workflows/${f}.yml`, texts[i])); git(core, "add", "-A"); git(core, "commit", "-q", "-m", "c"); return git(core, "rev-parse", "HEAD"); };
+  const W = step(["on: push # W\n", "on: push\n", "on: push\n"]), X = step(["on: push # X\n", "on: push # X\n", "on: push\n"]), Y = step(["on: push # X\n", "on: push\n", "on: push\n"]);
+  const callFile = pins => `jobs:\n${flows.map(f => `  ${f}:\n    uses: ${CORE}/.github/workflows/${f}.yml@${pins[f]}\n`).join("")}`;
+  git(tmp, "init", "-q", "-b", "main", proj);
+  write(proj, ".github/workflows/core.yml", callFile({ w: W, o: W, u: W }));
+  git(proj, "add", "-A"); git(proj, "commit", "-q", "-m", "main");
+  git(proj, "checkout", "-q", "-b", "sync");
+  write(proj, ".github/workflows/core.yml", callFile({ w: X, o: X, u: W })); // (the sync to X, the commit first tried)
+  git(proj, "commit", "-q", "-am", "to X");
+  const here = process.cwd();
+  process.chdir(proj);
+  let again, alone;
+  try {
+    again = moveCalls(Y, path.join(core, ".git"), ownFiles(proj));
+    var onY = read(proj, ".github/workflows/core.yml");
+    write(proj, ".github/workflows/core.yml", callFile({ w: X, o: X, u: W }));
+    alone = moveCalls(Y, path.join(core, ".git"), ownFiles(proj), () => new Map());
+    var aloneY = read(proj, ".github/workflows/core.yml");
+  } finally { process.chdir(here); }
+  ok(onY === callFile({ w: Y, o: W, u: W }) && again.moved.length === 2 && again.moved.some(m => m.includes(`o.yml ${SHA(X)} -> ${SHA(W)}, as main holds it`)),
+    "a sync pull request synced again to a newer commit moves a call whose workflow changed since main's pin to it, though the branch's pin holds the same workflow, and puts one back at main's pin where its workflow did not change since main's (#1361, point 24)", `${onY}\n${again.moved.join("\n")}`);
+  ok(aloneY === callFile({ w: X, o: Y, u: W }) && alone.moved.length === 1, "  with no main to read, each call's own pin is read, as before", `${aloneY}\n${alone.moved.join("\n")}`);
+}
+
+finish("the sync's own refusals, its following of the releases and the proof's reading of calls");

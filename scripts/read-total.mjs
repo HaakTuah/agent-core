@@ -5,8 +5,9 @@
 // that a cut that helps a kind no recent pull request was of still counts. Beside it, a project's half: the same roles'
 // starts and kinds as a project's copy reads them, `core-changes/` left out and every file of it that they name counted,
 // and no merged pull request, the core's history being no project's (#1778). With --compare, on a cut or a join (CUT,
-// cuts below) it fails unless the two halves' sum goes down, no reader of either reads more (save a merged pull request's
-// that reads more only by opening a topic of a floor move the owner agreed to, .github/read-total.json; #2141), and none loses a file that
+// cuts below) it fails unless the two halves' sum goes down, no reader of either reads more (save a merged pull request's,
+// or a kind of task's whose case its opening names, that reads more only by opening a topic of a floor move the owner
+// agreed to, .github/read-total.json, every role's start and every other kind then reading less; #2141, #2311), and none loses a file that
 // still stands, save one a line `Never needed:` of the description (PR_BODY) names and says why; a split by place
 // (cuts below) is held to the sum and the last alone (core-changes/rules.md, "A file is taken or left whole"); a move
 // between two files that both stand is not seen, and stays with the reviews. --candidates lists the files several kinds open, most read first, for the core's audit.
@@ -175,7 +176,7 @@ export function total(t, given, like = null, steps = LIMITS.steps) {
   const sumOf = m => [...m.values()].reduce((s, c) => s + c.cost, 0);
   project.sum = sumOf(project.readers);
   const named = new Set([ENTRY, FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(all.roles), ...Object.keys(all.modules)].filter(f => t.size(f) !== null));
-  return { sum: sumOf(readers), readers, project, named, read: t.read, roles, kinds };
+  return { sum: sumOf(readers), readers, project, named, read: t.read, roles, kinds, caseOf: f => all.modules[f]?.kinds ?? [] };
 }
 
 const kb = n => `${(n / 1024).toFixed(1)} KB`;
@@ -245,13 +246,31 @@ export function agreedTopics(text) {
   } catch { return []; }
 }
 const AGREED = agreedTopics(ownText(path.join(ROOT, ".github/read-total.json"), { root: ROOT }));
-// A merged pull request's reader reads more only by opening an agreed topic that is new on the head, by no more than that
-// opening costs: the case the agreed design names, no rise of another kind.
+const bytesOf = s => counted(Buffer.from(s));
+const MERGED = / of [0-9a-f]{7}$/u, KIND = /^(?:in a project, )?a builder's task of the kind (.+)$/u;
+// A topic's opening: its title and the paragraph after it, with the blank lines that end each.
+const openingOf = text => textOf(text).split(/(\n[^\S\n]*\n\s*)/u).slice(0, 4).join("");
+// A text's blocks, each paragraph and list item whole and its spacing set aside, so that a pointer wrapped anew is one.
+const blocksOf = text => textOf(text).split(/\n[^\S\n]*\n|\n(?=[^\S\n]*(?:[-*+]|\d+\.)\s)/u).map(s => s.trim()).filter(Boolean);
+const flat = s => s.replace(/\s+/gu, " ");
+// The pointer to a topic: the blocks of a reader's other files on the head that name the topic and the base's same file
+// did not hold.
+function pointerTo(topic, files, base, head) {
+  return files.reduce((sum, f) => {
+    const was = new Set(blocksOf(base.read(f)).map(flat));
+    return sum + blocksOf(head.read(f)).filter(p => p.includes(topic) && !was.has(flat(p))).reduce((s, p) => s + bytesOf(p), 0);
+  }, 0);
+}
+// A reader reads more only by opening agreed topics that are new on the head (#2141, #2311). A merged pull request's
+// reader, by no more than each opening costs, whole; a kind of task whose case each topic's opening names, by no more
+// than each topic's opening and its pointer: the cases the agreed designs name, no rise of another kind.
 function agreedRise(name, b, h, base, head, agreed) {
-  if (!/ of [0-9a-f]{7}$/u.test(name)) return false;
   const extra = h.files.filter(f => !b.files.includes(f));
-  return extra.length > 0 && extra.every(f => agreed.includes(f) && !base.named.has(f) && head.named.has(f))
-    && h.cost - b.cost <= extra.reduce((s, f) => s + counted(Buffer.from(head.read(f) ?? "")) + OPEN, 0);
+  if (!extra.length || !extra.every(f => agreed.includes(f) && !base.named.has(f) && head.named.has(f))) return false;
+  if (MERGED.test(name)) return h.cost - b.cost <= extra.reduce((s, f) => s + bytesOf(head.read(f) ?? "") + OPEN, 0);
+  const kind = KIND.exec(name)?.[1], rest = h.files.filter(f => !extra.includes(f));
+  return kind !== undefined && extra.every(f => (head.caseOf?.(f) ?? []).includes(kind))
+    && h.cost - b.cost <= extra.reduce((s, f) => s + OPEN + bytesOf(openingOf(head.read(f))) + pointerTo(f, rest, base, head), 0);
 }
 const list = names => names.map(shown).join(", ");
 // (what a cut or a join does, as its failure says it)
@@ -262,14 +281,22 @@ export function conditions(base, head, body = "", agreed = AGREED) {
   const never = neverNeeded(body), failures = [], how = howOf(added, gone);
   if (both(head) >= both(base)) failures.push(ownMend`this pull request ${how}, a cut or a join, and the total read does not go down, the core's half and a project's together: ${kb(both(base))} before, ${kb(both(head))} after. Mend: cut or join the files along a seam where some reader reads less (tasks/cleaning.md, "A cut or a join lowers the total read"), or leave the text where it stood`);
   const none = { files: [], bytes: 0, opens: 0, cost: 0 }, split = !gone.length && byPlace.length === added.length;
-  for (const [name, b] of [...base.readers, ...base.project.readers]) {
-    const h = head.readers.get(name) ?? head.project.readers.get(name) ?? none;
-    if (h.cost > b.cost && !split && !agreedRise(name, b, h, base, head, agreed)) failures.push(ownMend`${shown(name)} reads more after this cut or join: ${kb(b.bytes)} in ${b.opens} files before, ${kb(h.bytes)} in ${h.opens} after. Mend: move what it reads back where it read it, or cut along another seam, so that no reader reads more`);
+  const pairs = [...base.readers, ...base.project.readers].map(([name, b]) => [name, b, head.readers.get(name) ?? head.project.readers.get(name) ?? none]);
+  const admitted = new Set();
+  for (const [name, b, h] of pairs) {
+    if (h.cost > b.cost && !split) {
+      if (agreedRise(name, b, h, base, head, agreed)) admitted.add(name);
+      else failures.push(ownMend`${shown(name)} reads more after this cut or join: ${kb(b.bytes)} in ${b.opens} files before, ${kb(h.bytes)} in ${h.opens} after. Mend: move what it reads back where it read it, or cut along another seam, so that no reader reads more`);
+    }
     const lost = b.files.filter(f => head.named.has(f) && !h.files.includes(f) && !never.has(f));
     if (lost.length) failures.push(ownMend`${shown(name)} no longer reads ${list(lost)}, which it read before and which still stands. Mend: have the reading script call it for that reader again, or, where that reader never needed it, add to the description a line \`Never needed:\` naming it in backticks and saying why, then push`);
   }
-  return { cut: true, split, failures };
+  return { cut: true, split, failures: [...failures, ...noLess(pairs, admitted)], admitted: [...admitted] };
 }
+// In an agreed move, one where a reader reads more by an agreed topic, every role's start and every other kind of task
+// reads less, not merely no more (#2311).
+const noLess = (pairs, admitted) => (admitted.size ? pairs : []).filter(([name, b, h]) => !MERGED.test(name) && !admitted.has(name) && h.cost === b.cost)
+  .map(([name, b]) => ownMend`${shown(name)} reads no less in this agreed move, which lets ${admitted.size} readers read more by an agreed topic: ${kb(b.bytes)} in ${b.opens} files before and after. Mend: cut along a seam where every role's start and every other kind of task reads less, or leave the text where it stood`);
 
 // The files several kinds of task open, each with the kinds and the bytes all the readers read of it, most first: the
 // candidates the core's audit's reader is shown, where a part of a file may be all that most of its readers need.
@@ -282,8 +309,10 @@ export function candidates(t, given = []) {
 }
 
 // Whether this file stands in the core's own repository (its root git's top), not in a project's copy.
+// (each folder in the one form the system gives, its links followed and, on Windows, a short name such as RUNNER~1 made
+// long, so that git's top and the core's folder are compared alike; #2401, as #2394)
 function own() {
-  try { return fs.realpathSync(git(["rev-parse", "--show-toplevel"]).trim()) === fs.realpathSync(ROOT); } catch { return false; }
+  try { return fs.realpathSync.native(git(["rev-parse", "--show-toplevel"]).trim()) === fs.realpathSync.native(ROOT); } catch { return false; }
 }
 
 if (guard(import.meta.url)) {
@@ -314,13 +343,15 @@ if (guard(import.meta.url)) {
     const first = total(tree(rev), given), after = total(tree(), given, first), before = total(tree(rev), given, after);
     console.log(`the total read, each role's start, each kind of task and ${given.length} merged pull requests each read by its builder and its reviewer: ${kb(before.sum)} on the base, ${kb(after.sum)} here`);
     console.log(`a project's half, each role's start and each kind of task as a project's copy reads them: ${kb(before.project.sum)} on the base, ${kb(after.project.sum)} here; the two together ${kb(both(before))} on the base, ${kb(both(after))} here`);
-    const { cut, split, failures } = conditions(before, after, process.env.PR_BODY);
+    const { cut, split, failures, admitted } = conditions(before, after, process.env.PR_BODY);
     if (!cut) { console.log("ok   no file the reading script names is added with text the base held, or taken out with its text standing in another: no cut or join to hold to the three conditions"); process.exit(0); }
     for (const f of failures) console.error(safe(`FAIL: ${f}`));
     if (failures.length) process.exit(1);
     console.log(split
       ? "ok   a split by place: the two halves' sum goes down, and no reader loses a file it read"
-      : "ok   a cut or a join: the two halves' sum goes down, no reader reads more, and none loses a file it read");
+      : admitted.length
+        ? safe(`ok   an agreed move: the two halves' sum goes down, ${admitted.length} readers read more each only by opening the agreed topic (of the kinds of task, ${[...new Set(admitted.map(n => KIND.exec(n)?.[1]).filter(Boolean))].join(", ") || "none"}; the rest, merged pull requests'), every role's start and every other kind of task reads less, and none loses a file it read`)
+        : "ok   a cut or a join: the two halves' sum goes down, no reader reads more, and none loses a file it read");
     process.exit(0);
   }
   const now = total(tree(), given);

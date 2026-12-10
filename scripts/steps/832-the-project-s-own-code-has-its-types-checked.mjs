@@ -14,6 +14,7 @@ import { copyAt } from "../workflow-calls.mjs";
 import { CODE, DEFAULT } from "../types.mjs";
 import { gitExec } from "../git-entry.mjs";
 import { SAFE } from "../revision.mjs";
+import { guardedStep } from "../packages.mjs";
 
 export const BASELINE = "checks/types-baseline.json";
 // A language's step: its code's endings, its config, its baseline, the "language" its config names (none for
@@ -44,7 +45,8 @@ export function pathsOf(p, code = CODE) {
 }
 
 export const configFor = (p, l = TYPESCRIPT) => ({ ...(l.language ? { language: l.language } : {}), tool: `${copyAt(p)}.packages/types`, baseline: l.baseline, paths: pathsOf(p, l.code) });
-const mend = (p, l) => `write \`${l.config}\` as ${JSON.stringify({ ...configFor(p, l), tool: "core/.packages/types" })} (the paths those of the project's own code, never its copy's), then run \`node core/scripts/install.mjs types && node core/scripts/types.mjs ${l.config} --write\`, which writes the first baseline, what stands today, and commit both in a pull request of its own; \`node core/scripts/steps.mjs --write\` does it all. Until then the type check says it did not run, and passes`;
+const INSTALL = guardedStep("core/scripts/install.mjs", "types");
+const mend = (p, l) => `write \`${l.config}\` as ${JSON.stringify({ ...configFor(p, l), tool: "core/.packages/types" })} (the paths those of the project's own code, never its copy's), then run ${INSTALL} and then \`node core/scripts/types.mjs ${l.config} --write\`, which writes the first baseline, what stands today, and commit both in a pull request of its own; \`node core/scripts/steps.mjs --write\` does it all. Until then the type check says it did not run, and passes`;
 const said = r => shown(`${r.err}\n${r.out}`.split(/\r?\n/u).find(l => /^FAIL|did not run/u.test(l)) ?? `it ended with status ${r.status}`);
 
 /** A language's step: its check and its writer (#1110). */
@@ -56,7 +58,7 @@ export function typesStep(l) {
     let baseline;
     try { baseline = JSON.parse(text)?.baseline; } catch { /* (said below) */ }
     if (typeof baseline !== "string") return `\`${l.config}\` names no baseline: take it back as the project's \`main\` holds it, and where \`main\` holds none, ${mend(p, l)}.`;
-    return p.read(baseline) === null ? `The type check's baseline \`${shown(baseline)}\` is not there: run \`node core/scripts/install.mjs types && node core/scripts/types.mjs ${l.config} --write\`, and commit it in a pull request of its own.` : null;
+    return p.read(baseline) === null ? `The type check's baseline \`${shown(baseline)}\` is not there: run ${INSTALL} and then \`node core/scripts/types.mjs ${l.config} --write\`, and commit it in a pull request of its own.` : null;
   };
   // The first baseline, written by the copy's type check, its checkers installed first where they are not.
   const baselineWritten = (root, copy) => {

@@ -1,5 +1,5 @@
 {
-  "rule": "floor/security.md: The owner's yes in the PR",
+  "rule": "floor/topics/protected-files.md: The owner's yes in the PR",
   "holder": ["check: scripts/pr-description.mjs, in part", "check: scripts/path-only.mjs, in part", "check: scripts/meaning-kept.mjs, in part"],
   "behind": [232, "#886.1", "#886.2"],
   "number": "check fires; outcome: fast"

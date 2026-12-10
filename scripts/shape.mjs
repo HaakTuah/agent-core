@@ -40,7 +40,8 @@
 //
 // The config's other keys: "code" and "tests", git pathspecs of what is read (tests for their imports alone);
 // "aliases", each prefix an import may start with to the path it stands for; "suites", each suite's time mark in
-// seconds, a number or one for each of Node's names for a platform ({ "linux": 60, "win32": 240 }); and those of what
+// seconds, a number or one for each of Node's names for a platform ({ "linux": 60, "win32": 240 }); "slow", the names
+// of those its builders moved off its pull requests for their time, which the sync's step reads (#2216); and those of what
 // the tests cost (tasks/tests.md; #275, #321): "changes", the marks of a change the project adds, each plain text
 // found anywhere in a comment line (the reader "changes"); "screens", what a test imports that opens a screen, a window or a
 // device (a package or module by the name it is imported under, or the start of one), so that each test file that
@@ -52,8 +53,11 @@
 // "not run:", needs no key ("not run: <test> -> <what>", found by the reader "skips"; tasks/tests.md); "select", for select.mjs and select-reach.mjs beside this file: "proof", pathspecs of the
 // tests never selected out, "whole", those of the tests that reach every file (one that copies or runs the whole
 // project), and "none", those of the files no test reads; "wait", the time mark in seconds on the checks of one push
-// (wait.mjs), which rises only as a suite's does; and "long", the seconds from which a measurement runs as a job of
-// its own, outside the session (an hour where none is given).
+// (wait.mjs), which rises only as a suite's does; "merge-wait", the mark in hours on the median from a pull request's
+// last marking ready to its merge (merge-wait.mjs; 8 where none is given), which rises only with a reason under
+// "grown"; "bug-age", the mark in days past which the scheduled look counts an open bug (bug-age.mjs; 7 where none is
+// given), which rises only so too; and "long", the seconds from which a measurement runs as a job of its own, outside the session (an hour
+// where none is given).
 //
 //   node core/scripts/shape.mjs [<config>]            the check; with no config named, the one the manifest's *shape
 //                                                     check* names (in the core, its AGENTS.md's), else
@@ -99,7 +103,7 @@ const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md
 export { KIT, MARKS, DOMAINS, OUTWARD, LONG, plainPath, parseConfig } from "./shape-config.mjs";
 export { groupOf, fileOf, readerOf, unclaimed, parseBaseline } from "./shape-baseline.mjs";
 export { survey } from "./shape-survey.mjs";
-export { codeListed, standing, standingAt, notLinked, where, scanMend, rowToken, offBy } from "./shape-files.mjs";
+export { codeListed, outsideCopy, standing, standingAt, notLinked, where, scanMend, rowToken, offBy } from "./shape-files.mjs";
 export { verdict } from "./shape-verdict.mjs";
 
 // ---- the commands ----
@@ -293,7 +297,7 @@ function main(argv) {
   // is no reason to refuse, so a project with no file a reader on the parser reads writes its own with the parser's
   // packages not installed)
   const skipped = unreachedReaders().filter(r => [...found.readers.values()].includes(r));
-  if (command && skipped.length) refuse(`the core's packages are not installed, so ${skipped.map(r => READERS[r]).join(", ")} cannot be read and a baseline written now would leave out what stands there`, `run \`${installStep("all")}\` until it installs them, then run this again`);
+  if (command && skipped.length) refuse(`the core's packages are not installed, so ${skipped.map(r => READERS[r]).join(", ")} cannot be read and a baseline written now would leave out what stands there`, `run ${installStep("all")} until it installs them, then run this again`);
   if (!command) return check(config, at, self, found, base, named);
   if (command === write && !fs.existsSync(config.baseline)) refuse(`there is no baseline at ${config.baseline}`, `write the project's first with node ${self} ${at} --first, and commit it`);
   return command(config, at, self, new Map([...found.entries].map(([id, e]) => [id, numbersOf(e.n)])), base, found, named);
