@@ -13,9 +13,9 @@ reads a file of its own first gets a small entry file that pulls in each file th
 starter kit writes them (`CLAUDE.md`, and where the project uses the tool `.kiro/steering/core.md` and
 `.agents/rules/core.md`: "A tool's own parts follow its use"), and a tool that reads
 `AGENTS.md` alone, as Codex does, needs none. Where a pull request adds a file to `AGENTS.md`'s `@` lines, its builder
-adds it to each entry file in that pull request. Kiro's, `#[[file:<path>]]`, pulls in a whole file; one with a line
-range pulls in part, and counts for nothing where a file is read whole. It does not mean a project keeps an entry file for a tool it never
-uses. Reason: the `@` lines are Claude Code's import, so another
+adds it to each entry file in that pull request. Kiro's include, `#[[file:<path>]]`, pulls in a whole file; one with
+a line range pulls in part, and counts for nothing where a file is read whole. It does not mean a project keeps an
+entry file for a tool it never uses. Reason: the `@` lines are Claude Code's import, so another
 tool opened the files they name only by discipline. Held by `scripts/entry-files.mjs`, which fails an entry file that
 pulls in less than `AGENTS.md` names.
 
