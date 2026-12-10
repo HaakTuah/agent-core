@@ -2,32 +2,34 @@
 // state report (state-report.mjs, beside this file, says when one is due), and in a month whose session runs on a newer
 // generation of model than the last pruning's, the session that takes the report runs each staged case (staged.mjs)
 // set from the core with the rules the case holds taken out, records the counts the rules' numbers read for the span
-// since the last pruning, and adds the list this prints. The list names each rule of the floor, the modules and the
-// core's own, its AGENTS.md and core-changes/ (#1202), that:
-//   - names a number (an entry of scripts/holders/, its "number", in outcomes.mjs's form NUMBER) that did not move since the last pruning;
-//   - stands in for an outcome (its number not one of the outcome's direct measures) and moved at two prunings in a row
-//     while those measures did not, each by the count outcomes.mjs's MEASURES give (DIRECT: a median left out; fast,
-//     readable and usable have none);
-//   - is held by a check that fired nowhere in the span: no step of a workflow that runs it failed on a pull request,
-//     read from GitHub's record of each failed run's jobs and their steps, and from the workflows' steps as the core's
-//     own reader of YAML gives them (parse-yaml.mjs, beside this file); a check no step names is not judged so;
-//   - is held by a staged case that passed without it.
-// After them, each check (a workflow's step) watched for what it costs (check-cost.mjs, beside this file; #692, point 10).
+// since the last pruning, and adds the list this prints. The list answers, of each rule of the floor, the modules and
+// the core's own, its AGENTS.md and core-changes/ (#1202), the three questions of pruning-questions.mjs (beside this
+// file; #2407), each from a record: whether it changes what happens (a staged case that failed without it, read by
+// --set and --read; a step of a workflow that runs its check and failed on a pull request, read from GitHub's record of
+// each failed run's jobs and their steps, and from the workflows' steps as the core's own reader of YAML gives them,
+// parse-yaml.mjs; a correction whose line "Rule:" names it), whether it reaches the session when its case comes up (read
+// at a start, its file picked by reading.mjs, its check run by a hook of .claude/settings.json or failing on a pull
+// request), and what it costs where it lives (its bytes read in the span, its checks' run time, the bugs against its
+// check, the review rounds its findings caused). It lists each rule that moves or goes, with the question that decided
+// it and its numbers: one that changes nothing, read at a role's start (an AGENTS.md rule is, here; one of core-changes/
+// is not), at step 1, to move to a file read on need; one read on need at step 2, to go where nothing changed since it
+// moved. Then each read at a start that may be made cheaper, the most read first, and the count of those that stay.
+// One that guards against rare and severe harm, of the floor or with a number marked "; rare harm", is judged by its
+// staged case alone; one whose record cannot answer is not judged, and said so. After them, each check (a workflow's
+// step) watched for what it costs (check-cost.mjs, beside this file; #692, point 10).
 // Ahead of those, the rules holders.mjs (beside this file) counts as having no holder, worst first, a rule read at a
 // role's start before one read on need, each with its proposal from UNHELD (#545): "check" or "case" (a check or a
 // staged case could hold it, "by" the issue queued to build it), "move" (to a module read on need), "goes", or
 // "describes", and beside a case, a move or a removal the form of the rule a check could hold, or why none exists
 // (form(), #887); one with none, or a rule that guards against rare and severe harm proposed anything but a holder, is said so, and a
 // proposal whose rule now has a holder or no longer stands is named to be taken out.
-// Each listed with its step of the pruning: a rule read at a role's start (an AGENTS.md rule is, here; one of core-changes/ is not) is at step 1, to
-// move to a module read on need; one read on need is at step 2, to go where nothing changed since it moved. A rule
-// fewer than EARLY merged pull requests came under since it joined (read from git: the first commit that wrote its lead
-// in bold, and the merges on the first-parent line since; a shallow clone that cannot hold that span fails the list, with its
-// mend, #1422) is "too early" and not judged; one that guards against rare
-// and severe harm, of the floor or with a number marked "; rare harm", is never listed for its check alone. Beside the list, under "in use", the citations of each rule in the span
-// (cited.mjs, beside this file), which say a rule is applied and never that it helps. It removes nothing: the owner
-// decides which go. The record is RECORD, written by --read and --record into the pruning in progress (open()), which
-// --record ends, and committed in a pull request of its own.
+// A rule fewer than EARLY merged pull requests came under since it joined (read from git: the first commit that wrote
+// its lead in bold, and the merges on the first-parent line since; a shallow clone that cannot hold that span fails the
+// list, with its mend, #1422) is "too early" and not judged. Beside the list, under "in use", the citations of each rule
+// in the span (cited.mjs, beside this file), which say a rule is applied and never that it helps. It removes nothing:
+// the session that takes the pruning moves and removes from it in one pull request, listing each, and the owner gets
+// that list once it merges. The record is RECORD, written by --read and --record into the pruning in progress (open()),
+// which --record ends, and committed in a pull request of its own.
 // The core's own repository alone. Git, gh and Node's own modules.
 // The parts stand beside this file (#888), each read alone by whoever changes it, and are exported from here: the list in
 // pruning-list.mjs (pure functions over the rules, numbers, steps and record), what is read from git, the workflows, the
@@ -55,6 +57,7 @@ import { readOwn } from "./own-read.mjs";
 import { git, holdersAt, joinedCounter, joinedIn, stepsAt, counts } from "./pruning-read.mjs";
 import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
 import { EVERY, RECORD, due, effect, open, ordered, readRecord, writeRecord } from "./pruning-record.mjs";
+import { calledOf, checkFiles, hooksOf } from "./pruning-questions.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -131,7 +134,8 @@ async function recordCmd(get) {
   const h = await holdersAt(ROOT), steps = await stepsRead();
   if (!steps) return;
   const stepsOfRule = key => checksOf(key, h.holders ?? {}).flatMap(by => stepsOf(by, steps));
-  try { c = await counts({ repo, from, to, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all: rules(ROOT, { agents: true }), numbers: h.numbers ?? {}, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
+  const all = rules(ROOT, { agents: true }), files = checkFiles(all.flatMap(r => checksOf(r.key, h.holders ?? {})));
+  try { c = await counts({ repo, from, to, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all, files, numbers: h.numbers ?? {}, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
   catch (e) { return fail(own`GitHub did not answer for ${repo}: ${String(e.message).split("\n")[0]}. Mend: run it where gh answers for the owner's account, or try again once GitHub does`); }
   Object.assign(open(record, get("--model")), { from, ...c, recorded: true });
   writeRecord(record);
@@ -152,7 +156,10 @@ async function main(argv) {
   const { counts: heldCounts, holders } = await import("./holders.mjs");
   const steps = await stepsRead();
   if (!steps) return;
-  const counter = joinedCounter(), lines = list({ all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), joined: counter.joined, none: heldCounts(holders()).none, ...readUnheld() });
+  // (what picks each rule file for a task, and the scripts Claude Code's hooks run at the action)
+  const { whenOf } = await import("./reading.mjs"), read = f => { try { return readOwn(path.join(ROOT, f), { root: ROOT }); } catch { return ""; } };
+  const called = Object.fromEntries([...new Set(all.map(r => r.file))].map(f => [f, calledOf(whenOf(read(f)))]));
+  const counter = joinedCounter(), lines = list({ all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), called, hooks: hooksOf(read(".claude/settings.json")), joined: counter.joined, none: heldCounts(holders()).none, ...readUnheld() });
   // (a count refused for a shallow clone is no "too early" and no unread rule: the list is not printed, and the failure says why)
   if (counter.gap()) return fail(`the list could not be made: ${counter.gap()}`);
   console.log(lines.join("\n"));

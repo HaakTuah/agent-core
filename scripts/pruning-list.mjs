@@ -1,8 +1,8 @@
 // The list a pruning prints (split from pruning.mjs, #888; core-changes/holders.md, "Rules are pruned by their numbers"; #303): pure
 // functions over the rules, their numbers, the checks' steps and the record, which read nothing from the host, and the
 // proposals folder UNHELD. pruning.mjs, beside this file, says what the list holds and exports these.
-import { NUMBER } from "./outcomes.mjs";
-import { DIRECT, UNHELD, ordered } from "./pruning-record.mjs";
+import { UNHELD, ordered } from "./pruning-record.mjs";
+import { changes, reaches, costs, step, costSaid, checkFiles } from "./pruning-questions.mjs";
 import { ROOT } from "./rules.mjs";
 import { entryFile, readEntries } from "./holder-form.mjs";
 import { costLines } from "./check-cost.mjs";
@@ -32,57 +32,21 @@ export const stepsOf = (by, steps) => Object.entries(steps).flatMap(([w, list]) 
 // The checks a rule's holders name (the "holder" of an entry of scripts/holders/), each a script or workflow, or GitHub's setting.
 export const checksOf = (key, named) => [named[key] ?? []].flat().map(h => /^check: (.+?)(?:, in part)?$/u.exec(String(h))?.[1]).filter(Boolean);
 
-// A rule's number as a pruning `x` counted it, or null.
-const numberAt = (x, key) => (typeof x?.numbers?.[key] === "number" ? x.numbers[key] : null);
-
-// The sign that the number `n` of the rule `key` did not move between the last two prunings of `p`, or null.
-function stood(key, n, p) {
-  const now = p.at(-1), was = p.at(-2), v = numberAt(now, key);
-  return n && v !== null && v === numberAt(was, key) ? `its number did not move (${v}, as at ${was.at})` : null;
-}
-
-// The sign that the number `n` of the rule `key`, a stand-in, moved at each of the last two prunings of `p` while the
-// direct measures of the outcome it stands for did not; null where they moved, or where the outcome has none. A number
-// that is a direct measure's own count (`correction: misread` for "asked") stands in for nothing.
-function standIn(key, n, p) {
-  const [, what, outcome] = (n && NUMBER.exec(n)) || [], direct = DIRECT.filter(m => m.outcome === outcome);
-  if (!direct.length || direct.some(m => what === `correction: ${m.key}`) || p.length < 3) return null;
-  const last = p.slice(-3), v = last.map(x => numberAt(x, key)), o = last.map(x => direct.map(m => x.direct?.[m.key]));
-  if (v.includes(null) || o.flat().some(x => typeof x !== "number") || v[0] === v[1] || v[1] === v[2] || `${o[0]}` !== `${o[1]}` || `${o[1]}` !== `${o[2]}`) return null;
-  return `its number moved at two prunings while its outcome, ${outcome}, did not (${direct.map((m, i) => `${m.key}: ${o[2][i]}`).join(", ")})`;
-}
-
 // Whether the rule `r`, with its number `n`, guards against rare and severe harm: one of the floor, or one whose number
 // says so.
 export const rare = (r, n) => r.file.startsWith("floor/") || / ?; rare harm$/u.test(String(n ?? ""));
 
-// The sign that no step that runs a check of the rule `r` (`checks`) failed on a pull request in the newest pruning's
-// span; null where one did, or where a check is run by no step known.
-function silent(checks, steps, now) {
-  const runs = checks.map(by => stepsOf(by, steps));
-  if (!now?.fired || !runs.length || runs.some(x => !x.length) || runs.flat().some(x => now.fired[x])) return null;
-  return `its check never fired from ${now.from ?? "the start"} to ${now.at} (${[...new Set(runs.flat())].join("; ")})`;
-}
-
-// The signs that a rule may go, from the prunings `p` (oldest first, the newest last), its number `n` (or undefined),
-// its checks (scripts or workflows), the workflows' steps, and the staged cases that hold it.
-// A rule that guards against rare and severe harm is judged by its staged case alone (point 8): no count of its own,
-// which a quiet span leaves standing, lists it.
-function signsOf(r, { p, n, checks, steps, cases }) {
-  const now = p.at(-1), passed = cases.filter(c => now.without?.[c.name]?.verdict === "pass").map(c => `its staged case ${c.name} passed without it`);
-  return [...(rare(r, n) ? [] : [stood(r.key, n, p), standIn(r.key, n, p), silent(checks, steps, now)]), ...passed].filter(Boolean);
-}
-
-// The list's closing lines: what was too early or could not be read, the citations "in use", and who decides.
-function closing({ all, numbers, now, early, unread }) {
+// The list's closing lines: what was too early or could not be judged, the citations "in use", and who decides.
+function closing({ all, numbers, now, early, unjudged, unread }) {
   const cited = Object.entries(now.cited ?? {}).filter(([, k]) => k > 0).sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
   const most = cited.length ? `; the most cited: ${cited.slice(0, 5).map(([k, x]) => `${k} (${x})`).join(", ")}` : "";
   return [
     ...(early.length ? [`- Too early, not judged (merged pull requests since it joined, under ${EARLY}): ${early.join("; ")}.`] : []),
     ...(unread.length ? [`- Not judged, since when it joined could not be read from git: ${unread.join("; ")}.`] : []),
+    ...(unjudged.length ? [`- Not judged, its record cannot answer whether it changes what happens: ${unjudged.join("; ")}.`] : []),
     `- In use: ${cited.length} of ${all.length} rules cited in the span${most}. A citation says a rule is applied, never that it helps.`,
     `- No number named: ${all.filter(r => !numbers[r.key]).length} rules; each names one when it is next added or widened.`,
-    "- The owner decides which go, a few at a time, the numbers read again before more go; a rule that goes is kept in the archive with its reason and its last number. No session removes one by its own choice.",
+    "- The session that takes the pruning decides from these answers and opens one pull request with the moves and removals, a few at a time, the numbers read again before more go, listing each with the question that decided it and its numbers; the owner gets that full list once it merges, and a rule the owner questions comes back at once, its issue marked `correction`. Only a rule of the floor, and a change to the review guidelines that alters what protects the owner, wait for the owner's yes (floor rule 3). No session moves or removes a rule by taste.",
   ];
 }
 
@@ -139,7 +103,7 @@ export function unheldLines({ all, none, starts, toolStarts = new Set(), proposa
     return `- ${r.key}: no holder, ${where}. Its proposal: ${x.mark}${x.by ? ` (${flat(x.by)})` : x.mark === "check" || x.mark === "case" ? ", no issue filed yet: the session files one where its upkeep pays, which joins the queue as any check for a rule that stands does" : ""}, ${flat(x.why) || "with no reason given"}.${form(x)}${warn}`;
   };
   return [
-    `- No holder: ${keys.length} rule${keys.length === 1 ? "" : "s"} (\`scripts/holders.mjs\`), worst first, each with its proposal (\`${UNHELD}/\`). Each check is filed as an issue, which joins the queue without a further word; the moves and removals are the owner's, a few at a time.`,
+    `- No holder: ${keys.length} rule${keys.length === 1 ? "" : "s"} (\`scripts/holders.mjs\`), worst first, each with its proposal (\`${UNHELD}/\`). Each check is filed as an issue, which joins the queue without a further word; a move or a removal follows the three questions below, a few at a time.`,
     ...(wrong ? [`- ${wrong}; the rules of the files it names may read below as having no proposal until each is mended, and the other files are read.`] : []),
     ...[...keys.filter(first), ...keys.filter(r => !first(r))].map(say),
     ...(rest.length ? [`- Proposed for a rule that now has a holder or no longer stands, to take out of \`${UNHELD}/\`: ${rest.map(flat).join("; ")}.`] : []),
@@ -148,29 +112,42 @@ export function unheldLines({ all, none, starts, toolStarts = new Set(), proposa
 
 // The list's lines. `all`: the rules (rules.mjs's); `named`: the entries' "holder"; `numbers`: their "number";
 // `record`; `cases`: the staged cases ({ name, holds }); `steps`: the workflows' steps, { path: [{ name, run }] };
-// `starts`: the keys of the rules a role reads at its start; `joined(r)`: how many merged pull requests came under the rule since it joined, or null;
-// `none`: the keys of the rules with no holder (holders.mjs), and `proposals`, UNHELD's, which lead the list, those of
-// `toolStarts` sorted with a role's start.
-export function list({ all, named, numbers, record, cases, steps, starts, toolStarts = new Set(), joined, none = [], proposals = {}, wrong = null }) {
+// `starts`: the keys of the rules a role reads at its start, and `toolStarts` those a tool's part holds; `called`: for
+// each rule file reading.mjs picks for a task, what picks it; `hooks`: the scripts a hook runs at the action;
+// `joined(r)`: how many merged pull requests came under the rule since it joined, or null, asked only of a rule that
+// would move or go; `none`: the keys of the rules with no holder (holders.mjs), and `proposals`, UNHELD's, which lead
+// the list, those of `toolStarts` sorted with a role's start. Each rule is answered the three questions
+// (pruning-questions.mjs); a rule that moves or goes is listed first, then one that may be made cheaper, costliest
+// first, then the count of those that stay.
+export function list({ all, named, numbers, record, cases, steps, starts, toolStarts = new Set(), called = {}, hooks = new Set(), joined, none = [], proposals = {}, wrong = null }) {
   const p = ordered(record), now = p.at(-1), first = unheldLines({ all, none, starts, toolStarts, proposals, numbers, wrong });
-  if (!now) return [...first, "- No pruning is recorded yet: no other sign to list (`node scripts/pruning.mjs --due`)."];
-  const listed = [], early = [], unread = [];
+  if (!now) return [...first, "- No pruning is recorded yet: nothing to answer (`node scripts/pruning.mjs --due`)."];
+  const goes = [], cheaper = [], early = [], unread = [], unjudged = [];
+  let stays = 0;
   for (const r of all) {
-    const n = numbers[r.key], signs = signsOf(r, { p, n, checks: checksOf(r.key, named), steps, cases: cases.filter(c => c.holds.includes(r.key)) });
-    const came = signs.length ? joined(r) : undefined;
-    if (came === undefined) continue;
-    if (came === null) unread.push(r.key);
-    else if (came < EARLY) early.push(`${r.key} (${came})`);
-    else {
-      const step = starts.has(r.key) ? "1, read at a role's start: it moves first to a module read on need" : "2, read on need: it may go, one moved there only where nothing changed after its move";
-      listed.push(`- ${r.key}: ${signs.join("; ")}. Its step of the pruning: ${step}. Its number: ${n ?? "none named"}; cited ${now.cited?.[r.key] ?? 0} times.`);
-    }
+    const n = numbers[r.key], checks = checksOf(r.key, named), runs = checks.map(by => stepsOf(by, steps)), held = cases.filter(c => c.holds.includes(r.key));
+    const where = starts.has(r.key) ? "start" : toolStarts.has(r.key) ? "tool" : "need";
+    const a = {
+      changes: changes({ key: r.key, checks, runs, cases: held, harm: rare(r, n), now }),
+      reaches: reaches({ checks, where, called: called[r.file] ?? null, picks: now.picked ? now.picked[r.file] ?? 0 : null, hooks }),
+      cost: costs({ key: r.key, file: r.file, text: r.text, where, steps: runs.flat(), files: checkFiles(checks), now }),
+    };
+    const s = step(r, a);
+    if (s.step === "stays") { stays++; continue; }
+    if (s.step === "unjudged") { unjudged.push(`${r.key} (${a.changes.why.join("; ")})`); continue; }
+    const came = joined(r);
+    if (came === null) { unread.push(r.key); continue; }
+    if (came < EARLY) { early.push(`${r.key} (${came})`); continue; }
+    const line = `- ${r.key}: ${s.what} Decided by: ${s.question}. Changes what happens: ${a.changes.answer}, ${a.changes.why.join("; ")}. Reaches the session: ${a.reaches.answer}, ${a.reaches.why.join("; ")}. Costs where it lives: ${costSaid(a.cost)}. Its number: ${n ?? "none named"}; cited ${now.cited?.[r.key] ?? 0} times.`;
+    (s.step === "cheaper" ? cheaper : goes).push({ line, read: a.cost.read ?? -1 });
   }
   return [
     ...first,
-    `- Read: the pruning of ${now.at}, against ${p.at(-2)?.at ?? "none before it"}; ${Object.keys(now.without ?? {}).length} staged cases run with their rules taken out; counts from ${now.from ?? "the start"} (\`scripts/pruning.mjs\`).`,
-    ...(listed.length ? listed : ["- Nothing listed: no rule shows a sign that it may go."]),
+    `- Read: the pruning of ${now.at}, against ${p.at(-2)?.at ?? "none before it"}; ${Object.keys(now.without ?? {}).length} staged cases run with their rules taken out; counts from ${now.from ?? "the start"}, over ${now.merged ?? "an uncounted number of"} merged pull requests (\`scripts/pruning.mjs\`).`,
+    ...(goes.length ? goes.map(x => x.line) : ["- Nothing moves or goes: every rule judged changes what happens and reaches the session."]),
+    ...cheaper.sort((a, b) => b.read - a.read).map(x => x.line),
+    `- Stays: ${stays} rule${stays === 1 ? "" : "s"} read on need that change what happens and reach the session, however rarely they fire.`,
     ...costLines(p),
-    ...closing({ all, numbers, now, early, unread }),
+    ...closing({ all, numbers, now, early, unjudged, unread }),
   ];
 }

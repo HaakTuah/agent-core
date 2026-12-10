@@ -1,6 +1,6 @@
 // What a pruning reads from the host (split from pruning.mjs, #888; core-changes/holders.md, "Rules are pruned by their numbers";
-// #303): git, the workflows' steps, the entries of scripts/holders/, and through gh the findings, outcomes, failed steps
-// and citations of the span since the last pruning. pruning.mjs, beside this file, says what each is for and exports the names it exported before the split.
+// #303): git, the workflows' steps, the entries of scripts/holders/, and through gh the findings, outcomes, failed steps,
+// citations, picks, bugs and corrections of the span since the last pruning. pruning.mjs, beside this file, says what each is for and exports the names it exported before the split.
 import fs from "node:fs";
 import path from "node:path";
 import { KINDS, NUMBER } from "./outcomes.mjs";
@@ -56,16 +56,36 @@ export async function stepsAt(root = ROOT) {
 export const holdersAt = async root => (await import("./holders.mjs")).named(root).json;
 
 // Each rule's findings from `from` on: `findings`, a Map ruleOf-key -> the merged pull requests whose reviews name it on
-// a line "Rule:" (review-record.mjs); and `inline`, the inline comments read for it.
+// a line "Rule:" (review-record.mjs); `inline`, the inline comments read for it; and `merged`, those pull requests.
 async function findingsOf({ repo, from, to, owner, gh }) {
   const { pagesOf } = await import("./labels.mjs"), { mergedIn } = await import("./cited.mjs"), { rulesNamed } = await import("./review-record.mjs");
   const numberOf = url => Number(/\/(\d+)$/u.exec(String(url ?? ""))?.[1]), route = r => `repos/${repo}/${r}?since=${from}&sort=created&direction=asc`;
-  const issueComments = pagesOf(route("issues/comments"), gh), inline = pagesOf(route("pulls/comments"), gh), out = new Map();
-  for (const m of mergedIn(repo, from, to, gh)) {
+  const issueComments = pagesOf(route("issues/comments"), gh), inline = pagesOf(route("pulls/comments"), gh), out = new Map(), merged = mergedIn(repo, from, to, gh);
+  for (const m of merged) {
     const named = rulesNamed(issueComments.filter(c => numberOf(c.issue_url) === m.number), inline.filter(c => numberOf(c.pull_request_url) === m.number), owner);
     for (const rule of named) out.set(rule, (out.get(rule) ?? 0) + 1);
   }
-  return { findings: out, inline };
+  return { findings: out, inline, merged };
+}
+
+// What the three questions of pruning-questions.mjs read beyond the numbers (#2407), from the merged pull requests
+// `merged`, the bugs `bugs` and the issues labelled `correction`: `merged`, their count; `picked`, by file, how many
+// named it on their line "Read for it:" (reading.mjs's listed, a copy's `core/` read past); `bugs`, by path of `files`
+// (the rules' checks and their tests), how many bugs of the span name it in their title or text; `rounds`, by rule key,
+// the merged pull requests whose review findings named it (findingsOf's), each a round of review at least; and
+// `prevented`, by rule key, the corrections of the span from the owner's account whose text names it on a line "Rule:".
+export async function questionsOf({ repo, from, to, owner, gh, all, files, merged, bugs, findings }) {
+  const { listed } = await import("./reading.mjs"), { pagesOf } = await import("./labels.mjs"), { ruleOf, rulesIn } = await import("./review-record.mjs");
+  const picked = {};
+  for (const m of merged) for (const f of new Set((listed(m.body) ?? []).map(f => f.replace(/^core\//u, "")))) picked[f] = (picked[f] ?? 0) + 1;
+  const inSpan = x => x.created_at >= from && x.created_at < to, filed = bugs.filter(b => inSpan(b) && !b.pull_request);
+  const bugsBy = Object.fromEntries(files.map(f => [f, filed.filter(b => `${b.title ?? ""}\n${b.body ?? ""}`.includes(f)).length]));
+  const keyOf = new Map(all.map(r => [ruleOf(r.key), r.key])), byKey = m => Object.fromEntries([...m].map(([k, n]) => [keyOf.get(k), n]).filter(([k]) => k));
+  const named = new Map();
+  for (const c of pagesOf(`repos/${repo}/issues?labels=correction&state=all&since=${from}`, gh).filter(i => inSpan(i) && !i.pull_request && String(i.user?.login ?? "").toLowerCase() === owner.toLowerCase())) {
+    for (const k of new Set(rulesIn(c.body ?? ""))) named.set(k, (named.get(k) ?? 0) + 1);
+  }
+  return { merged: merged.length, picked, bugs: bugsBy, rounds: byKey(findings), prevented: byKey(named) };
 }
 
 // The outcomes' direct measures and the corrections of each kind, from `from` to `to`, as outcomes-read.mjs reads
@@ -132,11 +152,12 @@ async function citedOf({ repo, from, to, gh, all }) {
 }
 
 // The counts of `repo` from `from` to `to` (ISO times), through `gh` (labels.mjs's ghApi form): { numbers, direct,
-// corrections, fired, cited, checks }, `checks` each check's cost (check-cost.mjs's costs, from the workflows' `steps`), each rule's number as `numbers` (an entry's) names it: its findings, its check's
+// corrections, fired, cited, checks, merged, picked, bugs, rounds, prevented }, the last five questionsOf's, `bugs` by
+// each path of `files`; `checks` each check's cost (check-cost.mjs's costs, from the workflows' `steps`), each rule's number as `numbers` (an entry's) names it: its findings, its check's
 // fires (of the steps `stepsOfRule(key)` gives), or the corrections of a kind; the failed steps only of `known`.
-export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfRule, known, steps = {} }) {
+export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfRule, known, steps = {}, files = [] }) {
   const span = { repo, from, to, owner, gh }, { ruleOf } = await import("./review-record.mjs"), cost = await import("./check-cost.mjs"), { pagesOf } = await import("./labels.mjs");
-  const { findings, inline } = await findingsOf(span), { direct, corrections } = await outcomesOf(span), { fired, ran } = runsRead({ ...span, known }), cited = await citedOf({ ...span, all });
+  const { findings, inline, merged } = await findingsOf(span), { direct, corrections } = await outcomesOf(span), { fired, ran } = runsRead({ ...span, known }), cited = await citedOf({ ...span, all });
   const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${from}`, gh);
   const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known }), weak: cost.weakOf(inline, { from, to, steps, known }) });
   const of = {
@@ -147,5 +168,5 @@ export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfR
     const what = NUMBER.exec(n)[1];
     return [key, of[what] ? of[what](key) : corrections?.[what.slice("correction: ".length)] ?? null];
   }));
-  return { numbers: nums, direct, corrections, fired, cited, checks };
+  return { numbers: nums, direct, corrections, fired, cited, checks, ...await questionsOf({ ...span, all, files, merged, bugs, findings }) };
 }

@@ -81,9 +81,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   check reads").
 - **The number each rule names, and the pruning:** each rule names the count it is meant to lower and the outcome it
   stands for (`scripts/holders/`, the entry's "number"); every second month, and with a newer generation of model,
-  `scripts/pruning.mjs` lists the rules whose number did not move, whose check never fired or whose staged case passed
-  without them, for the owner to decide which go; its record is `reports/pruning.json` (`core-changes/holders.md`, "Rules are pruned
-  by their numbers").
+  `scripts/pruning.mjs` answers of each rule whether it changes what happens, whether it reaches the session when its
+  case comes up and what it costs where it lives, and lists those that move, go or may be made cheaper; the session
+  that takes the pruning moves and removes them in one pull request, the owner sent its full list once it merges; its
+  record is `reports/pruning.json` (`core-changes/holders.md`, "Rules are pruned by their numbers").
 
 ## How a project takes the core
 
