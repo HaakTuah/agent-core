@@ -2,8 +2,8 @@
 // Which updates from main of a pull request are the merges git makes (#323)? The review statuses
 // (scripts/security-review.mjs and scripts/code-review-wait.mjs) let a review of an earlier commit stand for the head
 // where only updates from main follow it, merges whose second parent is no commit of the pull request's; read by their
-// parents alone, such a merge could carry a change of its own that no review saw. This proves, of each merge that walk
-// passes (standsFrom), that git's own merge of its two parents (`git merge-tree --write-tree`, git 2.38 and later, the
+// parents alone, such a merge could carry a change of its own that no review saw. This proves, of each update from main
+// among the pull request's commits (#2420; the statuses' walks choose which they pass), that git's own merge of its two parents (`git merge-tree --write-tree`, git 2.38 and later, the
 // strategy GitHub's "Update branch" uses too) makes it without a conflict and writes the merge's own tree. A merge it
 // cannot prove so (a conflict resolved by hand, a change of its own, parents other than GitHub says, an object
 // missing, a git too old) is left out, and the statuses stop there: a review of that merge or of a later commit is
@@ -19,6 +19,7 @@
 // Usage (in that clone):  node scripts/clean-merges.mjs <the pull request, as GitHub's API gives it> <its commits, the same>
 //                           <the default branch's newest commit, as a whole SHA>
 import path from "node:path";
+import { listCutShort } from "./review-stands.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
@@ -54,7 +55,7 @@ export function proved(pull, commits, cwd, onto) {
   const head = pull?.head?.sha;
   if (typeof head !== "string" || !SHA.test(head) || typeof onto !== "string" || !SHA.test(onto)) return [];
   const list = flat(commits);
-  if (!Number.isInteger(pull.commits) || pull.commits < 0 || list.length < pull.commits) return [];
+  if (listCutShort(pull, list)) return [];
   const own = new Set(list.map((commit) => commit.sha));
   return list.filter((commit) => {
     const parents = commit.parents;

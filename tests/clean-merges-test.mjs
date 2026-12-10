@@ -76,7 +76,9 @@ const TWICE = merge(r, Y3);
 ok(proved(pullOf(TWICE, [X, CLEAN, TWICE]), listed(r, X, CLEAN, TWICE), r, tip()).join() === [TWICE, CLEAN].join(), "two in a row, each as git makes it: both proved, from the head");
 git(r, "checkout", "-q", "-B", "over", DIRTY);
 const OVER = merge(r, Y3);
-ok(proved(pullOf(OVER, [X, DIRTY, OVER]), listed(r, X, DIRTY, OVER), r, tip()).join() === OVER, "one as git makes it over one that is not: the walk stops at the one that is not");
+ok(proved(pullOf(OVER, [X, DIRTY, OVER]), listed(r, X, DIRTY, OVER), r, tip()).join() === OVER, "one as git makes it over one that is not: the one that is not is left out");
+ok(proved({ ...pullOf(CLEAN, [X, CLEAN]), commits: 3 }, listed(r, X, CLEAN), r, tip()).length === 0 && proved({ ...pullOf(CLEAN, [X, CLEAN]), commits: "2" }, listed(r, X, CLEAN), r, tip()).length === 0,
+  "a list the host cut short, or a count that is no whole number, proves none");
 // a commit of the pull request's own above the merge (#2420): the merge is proved though the head is no merge, and a
 // merge under one that is not git's is still left to the walk, which stops at the one that is not
 git(r, "checkout", "-q", "-B", "above", CLEAN);
