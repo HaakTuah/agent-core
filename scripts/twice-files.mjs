@@ -1,5 +1,5 @@
 // The files and the pointers of what a project holds twice (twice.mjs, beside this file, which reads the rest, gives
-// the project `p` it reads and makes the corrections; tasks/cleaning.md, "The reading asks what a project holds
+// the project `p` it reads and makes the corrections; tasks/core-reading.md, "The reading asks what a project holds
 // twice"; #1087): the files outside the copy equal byte for byte to one of the core's, and which of them may go, and the
 // pointers in the project's own text. It reads and writes nothing itself but what git's object ids ask, and git's hash of
 // each file it compares. Node's own
@@ -85,7 +85,7 @@ function equalTo(p, byId, f, id) {
   return found;
 }
 // The floor's text (security.md, its topics, the threat model) and the files the project's own AGENTS.md calls safety
-// rules, in backticks on a line that says so: never taken out by a script (tasks/cleaning.md).
+// rules, in backticks on a line that says so: never taken out by a script (tasks/core-reading.md).
 const FLOOR = /^(?:floor\/|SECURITY\.md$)/u;
 export const safetyOf = own => new Set((ownText(own, "AGENTS.md") ?? "").split("\n").filter(l => /safety/iu.test(l)).flatMap(l => [...l.matchAll(/`([^`\s]+)`/gu)].map(m => m[1].replace(/^\.\//u, ""))));
 

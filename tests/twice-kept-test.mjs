@@ -1,4 +1,4 @@
-// Tests what --fix of what a project holds twice keeps (scripts/twice.mjs, scripts/twice-files.mjs; tasks/cleaning.md,
+// Tests what --fix of what a project holds twice keeps (scripts/twice.mjs, scripts/twice-files.mjs; tasks/core-reading.md,
 // "The reading asks what a project holds twice"; #1087): a file that is no Markdown, one a tool may look for where it
 // stands, one in a dot folder; a file another file of the repository names in any form (its file name without the
 // extension, in any case, percent-encoded or as character references, in code, through a link, in bytes not UTF-8, in
