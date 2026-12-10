@@ -184,7 +184,7 @@ try {
   // ---- the fault handed to a test's vm contexts (#1361, point 26) ----
   const made = handed({ a: 1 }, "4"), kept = { __stryker__: { activeMutant: "9" } };
   ok(made.__stryker__.activeMutant === "4" && same(Object.keys(made), ["a"]) && handed(undefined, "4").__stryker__.activeMutant === "4" && handed({}, undefined).__stryker__ === undefined
-    && handed(kept, "4").__stryker__.activeMutant === "9" && handed(vm.createContext({}), "4").__stryker__ === undefined && argsOf([], "t.mjs")[0] === "--import" && same(argsOf(["v.mjs", "run"], "t.mjs"), ["v.mjs", "run", "t.mjs"]),
+    && handed(kept, "4").__stryker__.activeMutant === "9" && handed(vm.createContext({}), "4").__stryker__ === undefined && argsOf([], "t.mjs")[0] === "--import" && same(argsOf(["v.mjs", "run"], "t.mjs"), ["v.mjs", "run", "./t.mjs"]),
   "a new context's object is given the fault switched on, unseen by its keys; none where none is on, nor one that is a context or holds its own; a test node runs is given the preload, one vitest runs is not");
   const refusing = new Proxy({}, { defineProperty: () => false }), frozen = Object.freeze({ a: 1 }), sealed = Object.seal({ a: 1 });
   ok([frozen, sealed, Object.preventExtensions({}), refusing].every(o => handed(o, "4") === o && !Object.hasOwn(o, "__stryker__")),
@@ -195,6 +195,10 @@ try {
   const inVm = "import vm from 'node:vm';\nconst read = 'typeof __stryker__ === \"object\" ? __stryker__.activeMutant : \"none\"';\nconsole.log([vm.runInContext(read, vm.createContext({})), vm.runInNewContext(read), new vm.Script(read).runInNewContext({})].join());\n";
   fs.writeFileSync(path.join(scratch, "in-vm.mjs"), inVm);
   const vmRun = active => spawnSync(process.execPath, argsOf([], path.join(scratch, "in-vm.mjs")), { encoding: "utf8", env: { ...process.env, __STRYKER_ACTIVE_MUTANT__: active } }).stdout.trim();
+  // (a test named as an option is told to node as a file, so that node, and vitest after it, read it as one: #2440)
+  fs.writeFileSync(path.join(scratch, "-dashed.mjs"), "console.log('ran');\n");
+  const dashedRun = spawnSync(process.execPath, argsOf([], "-dashed.mjs"), { cwd: scratch, encoding: "utf8" });
+  ok(dashedRun.status === 0 && dashedRun.stdout.trim() === "ran" && argsOf(["v.mjs", "run"], "--x.mjs").at(-1) === "./--x.mjs" && argsOf([], "/abs/t.mjs").at(-1) === "/abs/t.mjs", "a test whose name opens with the mark of an option is run by node as that file, an absolute path as it stands", dashedRun.stderr);
   ok(vmRun("12") === "12,12,12" && vmRun("") === "none,none,none", "with the preload, code a test runs in a vm context reads the fault switched on, by each way a context is made, and none where none is", `${vmRun("12")} / ${vmRun("")}`);
 
   // ---- a run with Stryker itself, in a scratch repository ----
