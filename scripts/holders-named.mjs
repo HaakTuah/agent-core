@@ -1,8 +1,8 @@
 // What holds a rule a pull request adds or changes (core-changes/holders.md, "A rule added or changed names what holds
 // it"; #2471): each rule of the floor, the modules, the core's AGENTS.md or core-changes/ that the change adds or whose
-// own text it changes (rules.mjs's changedRules) names one of three, or fails: a check or staged case that holds it, in
-// its entry of scripts/holders/ (holder-form.mjs's checkHeld, so a check counts as pr-form.mjs's "Reading only:" counts
-// it); the issue that asks for one, its proposal in reports/unheld/ marked "check" or "case" with that issue as "by"
+// own text it changes (rules.mjs's changedRules) names one of three, or fails: a check that holds it, in its entry of
+// scripts/holders/, or a staged case that names it among the rules it holds (holder-form.mjs's checkHeld, so a check
+// counts as pr-form.mjs's "Reading only:" counts it); the issue that asks for one, its proposal in reports/unheld/ marked "check" or "case" with that issue as "by"
 // (pruning-list.mjs's readUnheld); or why no check can read its breach, as "noCheck" in its entry, two words at least.
 // Whether the reason is true, whether the issue is open, and whether a check named holds the rule as worded, stay with
 // the design check: this reads only that one is named. Run by holders.mjs, beside this file, with --base.
