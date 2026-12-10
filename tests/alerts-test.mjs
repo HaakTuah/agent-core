@@ -5,7 +5,7 @@
 //
 //   node tests/alerts-test.mjs
 import { fileURLToPath } from "node:url";
-import { DAY, LABELS, bodyOf, reading, tasksOf, titleOf } from "../scripts/alerts.mjs";
+import { DAY, LABELS, alertsNamedIn, bodyOf, reading, tasksOf, titleOf } from "../scripts/alerts.mjs";
 import { quick } from "../scripts/hostile.mjs";
 
 let failed = 0, count = 0;
@@ -24,7 +24,8 @@ function stand({ alerts = [], pulls = [], issues = [], refuse = null }) {
     const route = a.find(x => x.startsWith("repos/"));
     if (route.includes("/dependabot/alerts")) { if (refuse) throw new Error(`gh: ${refuse}`); return alerts.map(x => JSON.stringify(x)).join("\n"); }
     if (route.includes("/pulls")) return JSON.stringify(route.includes("page=1&") || route.endsWith("page=1") ? pulls : []);
-    if (route.includes("/issues")) return JSON.stringify(route.endsWith("page=1") ? issues : []);
+    // (an issues route that asks for a label gets only the issues that hold it, as GitHub answers)
+    if (route.includes("/issues")) { const want = /[?&]labels=([^&]+)/.exec(route)?.[1]; return JSON.stringify(route.endsWith("page=1") ? issues.filter(i => !want || (i.labels ?? []).some(l => l.name === want)) : []); }
     throw new Error(`no stand-in for ${route}`);
   };
   return { gh, made, labels };
@@ -76,6 +77,25 @@ ok(tasksOf([alert(13, "made-up-thing")], [pull("Bump the npm group across 1 dire
   ok(run(mine).filed.length === 0, "nor one whose issue this sign-in opened");
   const theirs = stand({ alerts: [alert(19, "made-up-part")], issues: [{ title: titleOf(alert(19, "made-up-part")), state: "closed", user: { login: "an-outsider" } }] });
   ok(run(theirs).filed.length === 1 && theirs.made.length === 1, "an issue another account filed under the same title does not stop it being filed");
+}
+// ---- an issue that names several alerts in its title (#2418): by a list or a range, under any label ----
+{
+  const named = (title, over = {}) => ({ title, state: "open", user: { login: "stand-in" }, labels: [{ name: "needs-owner" }], ...over });
+  const made = (issues, numbers) => { const s = stand({ alerts: numbers.map(n => alert(n, `made-up-p${n}`)), issues }); run(s); return s.made.map(t => Number(/alert (\d+)\)$/.exec(t)[1])); };
+  const two = named('Dismiss Dependabot alerts 24, 25, 27 and 28-37 (made-up bundled packages) as "Risk is tolerable"');
+  const all = [23, 24, 25, 26, 27, 28, 30, 37, 38];
+  ok(JSON.stringify(made([two], all)) === JSON.stringify([23, 26, 38]), "alerts named in a list and a range count as filed, whatever the issue's label; their neighbours do not", JSON.stringify(made([two], all)));
+  ok(made([named("Dependabot alert 28 to 37 are mended")], [27, 28, 33, 37, 38]).join() === "27,38", "a range written with \"to\" counts, its ends included");
+  ok(made([named("Dependabot alerts 5 – 7")], [4, 5, 6, 7, 8]).join() === "4,8", "so does one with a long dash");
+  ok(made([named("Dependabot alerts 1, 2, and 4 & 6")], [1, 2, 3, 4, 5, 6]).join() === "3,5", "a list joined by commas, \"and\" and \"&\" counts each number");
+  ok(made([named("Dependabot alert #12 (a note)")], [11, 12, 13]).join() === "11,13", "one number counts, a hash before it too");
+  ok(made([named("Dependabot alerts 9-3")], [3, 5, 9]).join() === "3,5,9", "a range read backwards names nothing");
+  ok(made([named("Mend 24 alerts in 28-37 later")], [24, 30]).join() === "24,30", "numbers not after \"Dependabot alert(s)\" name no alert");
+  ok(made([named("Dependabot alerts 24-37", { user: { login: "an-outsider" } })], [24, 30]).join() === "24,30", "an issue another account filed names none, in a range as in a title");
+  ok(made([named("Dependabot alerts 24-37", { pull_request: {} })], [24, 30]).join() === "24,30", "nor does a pull request's title");
+  ok(made([named("Dependabot alerts 1-9999999999999")], [5, 10000000]).join() === "5,10000000", "a number past 7 digits makes no range, so none is read whole or expanded");
+  ok([undefined, null, 7, ["Dependabot alert 5"], { toString: () => "Dependabot alert 5" }].every(t => alertsNamedIn(t).length === 0), "a title that is missing or no string names no alert");
+  ok(quick(() => alertsNamedIn(`Dependabot alerts ${"1, ".repeat(5000)}x`).length < 200 && alertsNamedIn(`Dependabot alerts ${"1 ".repeat(5000)}`).length >= 0), "a title of GitHub's longest, a long list or run of numbers, is read within 5 s");
 }
 {
   const s = stand({ alerts: [alert(15, "made-up-piece")] });
