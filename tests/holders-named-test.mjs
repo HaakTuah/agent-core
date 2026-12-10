@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { entryFile, holders } from "../scripts/holders.mjs";
 import { unnamed, unnamedAt } from "../scripts/holders-named.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
+import { baseOf } from "../scripts/holder-form.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { installed } from "../scripts/packages.mjs";
@@ -74,6 +75,11 @@ const self = unnamedAt(root, "HEAD", holders());
 ok(self.length === 0, "the core's own rules against its own head name nothing new", self.join("\n"));
 const none = unnamedAt(root, undefined, holders());
 ok(none.length === 1 && /^the base "" is no commit/u.test(none[0]) && mended(`FAIL ${none[0]}`), "with no base given, it fails, saying its mend", none.join("\n"));
+
+// ---- the base, as the command line gives it ----
+const forms = [[["node", "h", "--base", "X"], "X"], [["node", "h", "--base=X"], "X"], [["node", "h", "--list", "--base=X", "--own"], "X"], [["node", "h", "--base"], ""], [["node", "h", "--base="], ""], [["node", "h"], null], [["node", "h", "--basex"], null]];
+const misread = forms.filter(([argv, want]) => baseOf(argv) !== want);
+ok(misread.length === 0, "--base <commit> and --base=<commit> give the commit, either form with none gives \"\" (which then fails), and no --base gives none", JSON.stringify(misread));
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);

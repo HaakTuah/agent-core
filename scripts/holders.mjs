@@ -40,7 +40,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inStep, items, KEY, LAST_NUMBERED } from "./archive.mjs";
-import { FILE, HOOKS, counts, entryFile, hook, holderOf, noCheckWrong, own, readEntries } from "./holder-form.mjs";
+import { FILE, HOOKS, baseOf, counts, entryFile, hook, holderOf, noCheckWrong, own, readEntries } from "./holder-form.mjs";
 import { OWN, ownHolders, ownMain, ownReport, writeOwn } from "./holders-own.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { didNotRun, installed } from "./packages.mjs";
@@ -216,8 +216,8 @@ if (guard(import.meta.url) && process.argv.includes("--own")) {
   ownMain();
 } else if (guard(import.meta.url)) {
   unchecked();
-  const h = holders(), at = process.argv.findIndex(a => /^--base(?:=|$)/u.test(a)), arg = process.argv[at];
-  if (at > 0) h.wrong.push(...(await import("./holders-named.mjs")).unnamedAt(ROOT, arg.includes("=") ? arg.slice(7) : process.argv[at + 1], h));
+  const h = holders(), base = baseOf(process.argv);
+  if (base !== null) h.wrong.push(...(await import("./holders-named.mjs")).unnamedAt(ROOT, base, h));
   const lines = report().map(l => l.slice(2));
   console.log((process.argv.includes("--list") ? lines : lines.slice(0, 1)).map(asText).join("\n"));
   for (const w of h.wrong) console.error(asText(`FAIL ${w}`));
