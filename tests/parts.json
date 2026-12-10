@@ -182,6 +182,7 @@
     "tests/hostile-pr-changes-manifest-differences-test.mjs": "hostile",
     "tests/hostile-pr-changes-read-total-test.mjs": "hostile",
     "tests/hostile-pr-changes-reading-test.mjs": "hostile",
+    "tests/hostile-pr-changes-shape-test.mjs": "hostile",
     "tests/hostile-issues-test.mjs": "hostile",
     "tests/hostile-github-test.mjs": "hostile",
     "tests/hostile-configs-copies-test.mjs": "hostile",
