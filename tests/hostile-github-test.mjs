@@ -316,7 +316,7 @@ ok([undefined, null, "", "OPEN", "opened", "open; closed", 42, ["open"], { state
     const f = facts({ repo: "o/n", gh: host({ rules: [], plan: { plan: { name: plan } } }, row({ private: true, owner: { type: "Organization", login: "o" } })) });
     ok(f.queueRead === null && clean(f) && f.said.every(l => l.length < 600), `merge-line: a plan answered as ${JSON.stringify(plan)?.slice(0, 40)} reads no queue and prints no line of its own`);
   }
-  for (const branch of [undefined, null, 7, ["main"], { a: 1 }, "", "main\n::error::y", "x".repeat(256), "a\u0000b"]) {
+  for (const branch of [undefined, null, 7, ["main"], { a: 1 }, "", "main\n::error::y", "main\u2028::error::y", "main\u0085y", "x".repeat(256), "a\u0000b"]) {
     asked.length = 0;
     let said = null;
     try { facts({ repo: "o/n", gh: host({ rules: [], commit: { sha: "c".repeat(40) }, runs: { total_count: 0, workflow_runs: [] } }, row({ default_branch: branch })) }); } catch (e) { said = e.message; }
@@ -366,12 +366,15 @@ ok([undefined, null, "", "OPEN", "opened", "open; closed", 42, ["open"], { state
   const answers = [undefined, null, "not json", "x".repeat(1 << 20), 7, {}, { workflow_runs: {} }, { workflow_runs: "x" }, { workflow_runs: [null, 7, "x", []] },
     { workflow_runs: [frontRun, null, { ...other, pull_requests: "x" }, { ...other, id: 3, pull_requests: [null, 7, { base: null }] }, { ...other, id: "4" }, { ...other, id: 5, event: ["pull_request"] }] },
     { workflow_runs: [frontRun, { ...other, id: 6, name: "x\n::error::y".repeat(500), head_branch: "z\n".repeat(500) }] }];
+  // the exact cancellations each answer allows: only the last holds a run of another pull request into the default branch
   for (const queued of answers) {
     posted.length = 0;
     let out = null, thrown = null;
     try { out = cancel({ repo: "o/n", keep: [1], gh: gh(queued) }); } catch (e) { thrown = e; }
-    ok((thrown ? thrown.message.length < 400 && !/[\n\r]/u.test(thrown.message) : out.every(l => !/[\n\r]/u.test(l) && l.length < 600)) && posted.every(r => r === "repos/o/n/actions/runs/6/cancel" || r === "repos/o/n/actions/runs/3/cancel" || r === "repos/o/n/actions/runs/2/cancel"),
-      `merge-line: queued runs answered as ${JSON.stringify(queued)?.slice(0, 60)} are refused in a line or read rightly, and cancel none but a run of a pull request into the default branch`);
+    const unparsed = typeof queued === "string", want = queued === answers.at(-1) ? ["repos/o/n/actions/runs/6/cancel"] : [];
+    ok(unparsed ? thrown !== null && thrown.message.length < 400 && !/[\n\r]/u.test(thrown.message) && posted.length === 0
+      : thrown === null && out.every(l => !/[\n\r]/u.test(l) && l.length < 600) && JSON.stringify(posted) === JSON.stringify(want),
+      `merge-line: queued runs answered as ${JSON.stringify(queued)?.slice(0, 60)} ${unparsed ? "are refused in a line, cancelling none" : `are read without a throw, and cancel ${want.length ? "only the run of another pull request into the default branch" : "none"}`}`);
   }
   for (const pull of [null, "not json", 7, {}, [], { state: ["open"] }, { state: "closed" }, { state: "OPEN" }]) {
     posted.length = 0;

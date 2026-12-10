@@ -112,7 +112,7 @@ function withoutCuts(repo, list, gh) {
 // "releases", the row *users get*), branch, said }, `said` how each was read.
 export function facts({ repo, manifest = null, gh = ghApi }) {
   const r = json(gh(`repos/${repo}`)), branch = r?.default_branch;
-  if (typeof branch !== "string" || !/^[^\u0000-\u001f\u007f]{1,255}$/u.test(branch)) refuse(`the default branch of ${repo} was not read as a name`, "run it where gh answers for the repository, or say in the report that it was not read");
+  if (typeof branch !== "string" || branch.length < 1 || branch.length > 255 || oneLine(branch) !== branch) refuse(`the default branch of ${repo} was not read as a name`, "run it where gh answers for the repository, or say in the report that it was not read");
   const up = upToDateOf(repo, branch, gh), q = queueOf(r, up.queued, gh);
   const queueOver = override(manifest, "merge queue", ["on", "offered", "none"]);
   const billedOver = override(manifest, "billed minutes", ["yes", "no"]);
