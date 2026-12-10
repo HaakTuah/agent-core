@@ -79,6 +79,18 @@ r = run(FILES, { prepare: dir => {
   ok(execFileSync("git", ["ls-files", "-z"], { cwd: dir, maxBuffer: 1 << 28 }).length > (1 << 20), "the scratch project's tracked paths list past 1 MB");
 } });
 ok(r.code === 0 && /^ok /m.test(r.out) && !/ENOBUFS/.test(r.out), "a project whose tracked paths list past 1 MB passes, the listing read whole", r.out);
+// (the folder index of paths 2,000 folders deep, 200 files, took 7.6 s and 1.3 GB, its prefixes joined anew per path: #1205;
+// a folder shared by all the files is cut once, so the run finishes far within the bound)
+{
+  const t0 = Date.now();
+  r = run(FILES, { prepare: dir => {
+    const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, input: "", encoding: "utf8" }).trim();
+    const deep = Array.from({ length: 2000 }, () => "d").join("/");
+    const entries = Array.from({ length: 200 }, (_, i) => `100644 ${blob} 0\t${deep}/f${i}.txt\n`).join("");
+    execFileSync("git", ["update-index", "--add", "--index-info"], { cwd: dir, input: entries });
+  } });
+  ok(r.code === 0 && /^ok /m.test(r.out) && Date.now() - t0 < 6000, "200 files in a folder 2,000 deep pass in a few seconds", `${Date.now() - t0} ms\n${r.out}`);
+}
 // (where git cannot list at all, the check fails saying what is wrong, with its mend, never a stack trace)
 r = run(FILES, { prepare: dir => fs.writeFileSync(path.join(dir, ".git/index"), "not an index") });
 ok(r.code === 1 && mended(r.out) && /git could not list the tracked paths/.test(r.out) && !/at .*\.mjs:\d+/.test(r.out), "where git cannot list the tracked paths, the check fails saying so, with its mend", r.out);
