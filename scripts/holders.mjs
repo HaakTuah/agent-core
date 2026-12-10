@@ -216,8 +216,8 @@ if (guard(import.meta.url) && process.argv.includes("--own")) {
   ownMain();
 } else if (guard(import.meta.url)) {
   unchecked();
-  const h = holders(), at = process.argv.indexOf("--base");
-  if (at > 0) h.wrong.push(...(await import("./holders-named.mjs")).unnamedAt(ROOT, process.argv[at + 1], h));
+  const h = holders(), at = process.argv.findIndex(a => /^--base(?:=|$)/u.test(a)), arg = process.argv[at];
+  if (at > 0) h.wrong.push(...(await import("./holders-named.mjs")).unnamedAt(ROOT, arg.includes("=") ? arg.slice(7) : process.argv[at + 1], h));
   const lines = report().map(l => l.slice(2));
   console.log((process.argv.includes("--list") ? lines : lines.slice(0, 1)).map(asText).join("\n"));
   for (const w of h.wrong) console.error(asText(`FAIL ${w}`));
