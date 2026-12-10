@@ -90,6 +90,20 @@ const segmented = text => {
 // script written without blanks a clause has a letter next to it, so a boundary, not the want of a letter beside it, is
 // what makes it whole.
 const bound = (text, at) => at === text.length || segmented(text).containing(at)?.index === at;
+// Where the segmenter joins a word to a "_" (emphasis: _a quote_), or to a "." or ":" with no blank after it (said:a
+// quote), a boundary all the same: an "_" with no letter, digit or "_" on its far side, or a "." or ":" between the piece
+// and a word. x86_64 stays joined. `at` is the piece's start or end.
+const ALNUM = /[\p{L}\p{N}]/u, WORDISH = /[\p{L}\p{N}_]/u;
+const markStart = (text, at) => {
+  const m = text[at - 1];
+  if (m === "_") return !WORDISH.test(text[at - 2] ?? " ");
+  return (m === "." || m === ":") && ALNUM.test(text[at - 2] ?? " ");
+};
+const markEnd = (text, at) => {
+  const m = text[at];
+  if (m === "_") return !WORDISH.test(text[at + 1] ?? " ");
+  return (m === "." || m === ":") && ALNUM.test(text[at + 1] ?? " ");
+};
 // Whether a word runs on across an edge through an apostrophe or hyphen that joins it (owner's, well-known), where the
 // segmenter may set a boundary: a joiner just outside the piece with a letter, digit or mark past it, or a joiner at the
 // piece's edge with one just outside. Read by code points.
@@ -105,7 +119,7 @@ const runsOn = (text, piece, at, end) => {
 const wholeAt = (text, piece, from) => {
   for (let at = text.indexOf(piece, from); at !== -1; at = text.indexOf(piece, at + 1)) {
     const end = at + piece.length;
-    if (!runsOn(text, piece, at, end) && bound(text, at) && bound(text, end)) return end;
+    if (!runsOn(text, piece, at, end) && (bound(text, at) || markStart(text, at)) && (bound(text, end) || markEnd(text, end))) return end;
   }
   return -1;
 };
