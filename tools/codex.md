@@ -6,10 +6,10 @@ Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
 - *Side by side:* `codex exec "$(cat <the brief's file>)"` starts a fresh session, which takes the review's brief, read
   from a file so that no outsider's text in it is run by the shell; whoever briefed it posts what it answers.
 - *Through a plug-in:* in Claude Code, a brief to the subagent `codex:codex-rescue`, below, that says to change nothing
-  and to review the branch against the default branch, naming the commit it read by its whole SHA and each file it
-  read in a code span, given from a plain clone (`tasks/reviews.md`, "A review that read nothing is not one that found
-  nothing", measured on its command line 0.167.0). Its answer, posted on the PR, is its code review of Claude's work,
-  or, focused as `tasks/reviews.md`, point 3, says, its security review.
+  and to review the branch against the default branch, showing what it read and given from a plain clone, as
+  `tasks/reviews.md`, "A review that read nothing is not one that found nothing", asks (measured on its command line
+  0.167.0). Its answer, posted on the PR, is its code review of Claude's work, or, focused as `tasks/reviews.md`,
+  point 3, says, its security review.
 - *On the host:* its app on GitHub, below, whose code review is asked by a comment and takes no brief, and whose
   security review runs by itself.
 
