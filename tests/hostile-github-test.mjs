@@ -5,7 +5,8 @@
 // takes nothing of it as a pass or a value: core-moved.mjs (with a stand-in git and gh), releases.mjs and release.mjs
 // (in a scratch repository), wait.mjs, stalled.mjs, core-cost.mjs, clean-merges.mjs, look.mjs's checksOf and
 // tools-offer.mjs's openFrom (an issue's state), and owner-settings.mjs's statesOf, readHost and shown (a repository's
-// settings, its default branch's rules and its secrets' names).
+// settings, its default branch's rules and its secrets' names), and merge-line.mjs's facts (a branch's rules and protection, an
+// organisation's plan, the default branch's name, newest commit and runs) and its cancelling's reading of queued runs and pull requests.
 // workflow-run.mjs reads no answer of GitHub's (its contexts are the caller's). Test data is made up. Run by the core's
 // tests workflow (.github/workflows/tests.yml). Git and Node's own modules.
 //
@@ -30,6 +31,8 @@ import { openFrom } from "../scripts/tools-offer.mjs";
 import { SETTINGS, checklist, readHost, shown, statesOf } from "../scripts/owner-settings.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
+import { cancel, facts, follows } from "../scripts/merge-line.mjs";
+import { visible } from "../scripts/guards.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -278,6 +281,115 @@ ok([undefined, null, "", "OPEN", "opened", "open; closed", 42, ["open"], { state
     ok(asked.length === 4 && !asked.some(r => r.includes("PERSONAL_TERMS")), `owner-settings: a count of secrets of ${JSON.stringify(total_count)} asks nothing more`);
   }
   fs.rmSync(bare, { recursive: true, force: true });
+}
+
+// ---- merge-line.mjs: a branch's rules and protection, an organisation's plan, a branch's newest commit and its runs ----
+{
+  const row = (extra = {}) => ({ default_branch: "main", private: false, owner: { type: "User", login: "o" }, ...extra });
+  const asked = [];
+  const host = (answers, repoRow = row()) => route => {
+    asked.push(route);
+    const key = route === "repos/o/n" ? "repo" : route.includes("/rules/branches/") ? "rules" : route.includes("/protection/") ? "classic" : route.startsWith("orgs/") ? "plan"
+      : route.includes("/commits/") ? "commit" : route.includes("/jobs") ? "jobs" : route.includes("/actions/runs") ? "runs" : "other";
+    const a = key === "repo" ? repoRow : answers[key];
+    if (a === undefined || a instanceof Error) throw a ?? new Error("HTTP 404");
+    return typeof a === "string" ? a : JSON.stringify(a);
+  };
+  const clean = f => f.said.every(l => typeof l === "string" && !/[\n\r]|undefined|\[object/u.test(l)) && follows(f).split("\n").length === 1;
+  const bad = [undefined, null, "", "not json", "x".repeat(1 << 20), 7, true, {}, [null, 7, "x", [], { type: 7 }, { type: ["merge_queue"] }, { type: "required_status_checks", parameters: "strict" },
+    { type: "required_status_checks", parameters: { strict_required_status_checks_policy: "true" } }, { type: "required_status_checks", parameters: { strict_required_status_checks_policy: 1 } },
+    { type: "required_status_checks", parameters: { strict_required_status_checks_policy: [true] } }]];
+  for (const rules of bad) {
+    const f = facts({ repo: "o/n", gh: host({ rules, classic: new Error("HTTP 403") }) });
+    ok(f.upToDate !== true && f.queueRead !== "on" && clean(f), `merge-line: rules answered as ${JSON.stringify(rules)?.slice(0, 60)} ask no up-to-date branch and turn no queue on`);
+  }
+  const t0 = Date.now(), many = Array.from({ length: 50000 }, (_, k) => ({ type: `t${k}`, parameters: { strict_required_status_checks_policy: false } }));
+  ok(facts({ repo: "o/n", gh: host({ rules: many, classic: new Error("Branch not protected") }) }).upToDate === false && Date.now() - t0 < 5000, "merge-line: fifty thousand rules are read in seconds, none asking an up-to-date branch");
+  for (const classic of [undefined, null, "", "not json", "x".repeat(1 << 20), 7, [], {}, { strict: "true" }, { strict: 1 }, { strict: [true] }]) {
+    const f = facts({ repo: "o/n", gh: host({ rules: [], classic }) });
+    ok(f.upToDate !== true && clean(f), `merge-line: a protection answered as ${JSON.stringify(classic)?.slice(0, 60)} asks no up-to-date branch`);
+  }
+  for (const msg of ["gh: Not Found\n::error::", "HTTP 404", ""]) {
+    const f = facts({ repo: "o/n", gh: host({ rules: [], classic: new Error(msg) }) });
+    ok(f.upToDate === null && clean(f), `merge-line: a refusal of ${JSON.stringify(msg.slice(0, 40))} is not read as no protection`);
+  }
+  for (const plan of [undefined, null, 7, ["enterprise"], { name: "enterprise" }, "x".repeat(5000), "enterprise\n::error::y", "Enterprise Cloud", ""]) {
+    const f = facts({ repo: "o/n", gh: host({ rules: [], plan: { plan: { name: plan } } }, row({ private: true, owner: { type: "Organization", login: "o" } })) });
+    ok(f.queueRead === null && clean(f) && f.said.every(l => l.length < 600), `merge-line: a plan answered as ${JSON.stringify(plan)?.slice(0, 40)} reads no queue and prints no line of its own`);
+  }
+  for (const branch of [undefined, null, 7, ["main"], { a: 1 }, "", "main\n::error::y", "main\u2028::error::y", "main\u0085y", "x".repeat(256), "a\u0000b"]) {
+    asked.length = 0;
+    let said = null;
+    try { facts({ repo: "o/n", gh: host({ rules: [], commit: { sha: "c".repeat(40) }, runs: { total_count: 0, workflow_runs: [] } }, row({ default_branch: branch })) }); } catch (e) { said = e.message; }
+    ok(typeof said === "string" && said.length < 400 && !/[\n\r]/u.test(said) && asked.length === 1, `merge-line: a default branch answered as ${visible(JSON.stringify(branch) ?? "nothing").slice(0, 30)} is refused, and nothing more is asked`);
+  }
+  for (const branch of ["../../x?y#z", "x".repeat(255)]) {
+    asked.length = 0;
+    const f = facts({ repo: "o/n", gh: host({ rules: [], classic: new Error("HTTP 403") }, row({ default_branch: branch })) });
+    ok(asked.filter(r => r !== "repos/o/n").every(r => !/\.\.\/|[\n#]/u.test(r.split("?")[0].replace(/^repos\/o\/n\//u, ""))) && clean(f),
+      `merge-line: a default branch named ${JSON.stringify(branch).slice(0, 30)} is asked as one part of a route`);
+  }
+  const sha = "c".repeat(40), pass = { total_count: 1, workflow_runs: [{ name: "t", status: "completed", conclusion: "success", path: ".github/workflows/t.yml" }] };
+  for (const commit of [undefined, null, "not json", {}, { sha: 7 }, { sha: "c".repeat(39) }, { sha: "C".repeat(40) }, { sha: `${sha}\n` }, { sha: [sha] }, { sha: "x".repeat(1 << 20) }]) {
+    const f = facts({ repo: "o/n", gh: host({ rules: [], commit, runs: pass }) });
+    ok(f.newest.state === null && f.newest.sha === null && clean(f), `merge-line: a commit answered as ${JSON.stringify(commit)?.slice(0, 40)} leaves its checks not read`);
+  }
+  const bigRuns = n => ({ total_count: n, workflow_runs: Array.from({ length: Math.min(n, 50000) }, (_, k) => ({ name: `c${k}`, status: "completed", conclusion: "success", path: `.github/workflows/c${k}.yml` })) });
+  for (const runs of [undefined, null, "not json", "x".repeat(1 << 20), 7, [], {}, { total_count: 1 }, { total_count: 1, workflow_runs: "x" }, { total_count: 1, workflow_runs: [null] },
+    { total_count: 1, workflow_runs: [{ status: "completed", conclusion: ["success"] }] }, { total_count: "1", workflow_runs: pass.workflow_runs }, { total_count: 5, workflow_runs: pass.workflow_runs },
+    bigRuns(50001), { total_count: 1, workflow_runs: [{ ...pass.workflow_runs[0], conclusion: "success\n::error::y" }] }]) {
+    const f = facts({ repo: "o/n", gh: host({ rules: [], commit: { sha }, runs }) });
+    ok(f.newest.state !== "passed" && clean(f), `merge-line: runs answered as ${JSON.stringify(runs)?.slice(0, 50)} pass no commit`);
+  }
+  const t1 = Date.now();
+  ok(facts({ repo: "o/n", gh: host({ rules: [], commit: { sha }, runs: bigRuns(50000) }) }).newest.state === "passed" && Date.now() - t1 < 5000, "merge-line: fifty thousand runs all passed are read in seconds, and rightly as passed");
+  const hostile = { total_count: 1, workflow_runs: [{ name: "x\n::error::y".repeat(500), status: "completed", conclusion: "failure", path: "x".repeat(5000) }] };
+  const f = facts({ repo: "o/n", gh: host({ rules: [], commit: { sha }, runs: hostile }) });
+  ok(f.newest.state === "failed" && clean(f) && f.said.every(l => l.length < 1500), "merge-line: a failed run named with line breaks and markup, at length, is printed as one short line");
+}
+
+// ---- merge-line.mjs: the runs and pull requests its cancelling reads ----
+{
+  const posted = [];
+  const front = { state: "open", head: { sha: "a".repeat(40) } };
+  const gh = (queued, pull = front, next = front) => (...a) => {
+    const route = a.at(-1);
+    if (a[0] === "-X") { posted.push(route); return ""; }
+    if (route === "repos/o/n") return JSON.stringify({ default_branch: "main", private: false, owner: { type: "User", login: "o" } });
+    if (route.startsWith("repos/o/n/rules/")) return JSON.stringify([{ type: "required_status_checks", parameters: { strict_required_status_checks_policy: true } }]);
+    if (route.includes("/protection/")) throw new Error("gh: Branch not protected (HTTP 404)");
+    if (/pulls\/\d+$/u.test(route)) { const got = route.endsWith("/2") ? next : pull; return typeof got === "string" ? got : JSON.stringify(got); }
+    if (route.includes("actions/runs?status=queued")) return typeof queued === "string" ? queued : JSON.stringify(queued);
+    throw new Error(`no such route: ${route}`);
+  };
+  const frontRun = { id: 1, event: "pull_request", head_sha: "a".repeat(40), head_branch: "a", name: "t", pull_requests: [{ number: 1, base: { ref: "main" } }] };
+  const other = { id: 2, event: "pull_request", head_sha: "z".repeat(40), head_branch: "z", name: "t", pull_requests: [{ number: 9, base: { ref: "main" } }] };
+  const answers = [undefined, null, "not json", "x".repeat(1 << 20), 7, {}, { workflow_runs: {} }, { workflow_runs: "x" }, { workflow_runs: [null, 7, "x", []] },
+    { workflow_runs: [frontRun, null, { ...other, pull_requests: "x" }, { ...other, id: 3, pull_requests: [null, 7, { base: null }] }, { ...other, id: "4" }, { ...other, id: 5, event: ["pull_request"] }] },
+    { workflow_runs: [frontRun, { ...other, id: 6, name: "x\n::error::y".repeat(500), head_branch: "z\n".repeat(500) }] }];
+  // the exact cancellations each answer allows: only the last holds a run of another pull request into the default branch
+  for (const queued of answers) {
+    posted.length = 0;
+    let out = null, thrown = null;
+    try { out = cancel({ repo: "o/n", keep: [1], gh: gh(queued) }); } catch (e) { thrown = e; }
+    const unparsed = typeof queued === "string", want = queued === answers.at(-1) ? ["repos/o/n/actions/runs/6/cancel"] : [];
+    ok(unparsed ? thrown !== null && thrown.message.length < 400 && !/[\n\r]/u.test(thrown.message) && posted.length === 0
+      : thrown === null && out.every(l => !/[\n\r]/u.test(l) && l.length < 600) && JSON.stringify(posted) === JSON.stringify(want),
+      `merge-line: queued runs answered as ${JSON.stringify(queued)?.slice(0, 60)} ${unparsed ? "are refused in a line, cancelling none" : `are read without a throw, and cancel ${want.length ? "only the run of another pull request into the default branch" : "none"}`}`);
+  }
+  // the next pull request in line answered as nothing: no throw, and the run of another pull request is still the only one cancelled
+  for (const next of [null, "null", 7, [], {}, { head: null }]) {
+    posted.length = 0;
+    let out = null, thrown = null;
+    try { out = cancel({ repo: "o/n", keep: [1, 2], gh: gh({ workflow_runs: [frontRun, { ...other, id: 6 }] }, front, next) }); } catch (e) { thrown = e; }
+    ok(thrown === null && JSON.stringify(posted) === JSON.stringify(["repos/o/n/actions/runs/6/cancel"]), `merge-line: a next pull request answered as ${JSON.stringify(next)} is no head, and the run of another pull request is still the only one cancelled`);
+  }
+  for (const pull of [null, "not json", 7, {}, [], { state: ["open"] }, { state: "closed" }, { state: "OPEN" }]) {
+    posted.length = 0;
+    let thrown = null;
+    try { cancel({ repo: "o/n", keep: [1], gh: gh({ workflow_runs: [frontRun, other] }, pull) }); } catch (e) { thrown = e; }
+    ok(thrown !== null && posted.length === 0, `merge-line: a front's pull request answered as ${JSON.stringify(pull)?.slice(0, 40)} is refused and cancels nothing`);
+  }
 }
 
 process.exit(failed ? 1 : 0);

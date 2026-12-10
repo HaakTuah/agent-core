@@ -10,10 +10,11 @@ the agents side by side or a plain terminal, is a way, no tool, with no column b
 project's `AGENTS.md` in plain sentences, its `@` lines naming the files a builder reads at the start of every task. A
 tool that
 reads a file of its own first gets a small entry file that pulls in each file those lines name, with its own part: the
-starter kit writes them (`CLAUDE.md`, `.kiro/steering/core.md`, `.agents/rules/core.md`), and a tool that reads
+starter kit writes them (`CLAUDE.md`, and where the project uses the tool `.kiro/steering/core.md` and
+`.agents/rules/core.md`: "A tool's own parts follow its use"), and a tool that reads
 `AGENTS.md` alone, as Codex does, needs none. Where a pull request adds a file to `AGENTS.md`'s `@` lines, its builder
 adds it to each entry file in that pull request. It does not mean a project keeps an entry file for a tool it never
-uses (it declares the one it deletes under "Differences"). Reason: the `@` lines are Claude Code's import, so another
+uses. Reason: the `@` lines are Claude Code's import, so another
 tool opened the files they name only by discipline. Held by `scripts/entry-files.mjs`, which fails an entry file that
 pulls in less than `AGENTS.md` names.
 
@@ -32,7 +33,7 @@ is read; that a session then opens what is printed, by nothing yet.
 **Each tool loads what a task needs** (#1116, points 1 and 3). By default the starter kit and the one process write,
 for each module of the copy read on need, a skill in each tool's own form (`scripts/kit-skills.mjs`): `.claude/skills/`
 for Claude Code, `.agents/skills/` in the shared skill format for Codex, Copilot and Antigravity, `.kiro/skills/` for
-Kiro; each is named `core-` and the module's path, its description the first sentence of the module's opening, its
+Kiro where the project uses it; each is named `core-` and the module's path, its description the first sentence of the module's opening, its
 asides and the kinds and paths the reading script gives left out, its body a pointer to the module. The tool offers the description ahead of the work and opens the module once a task matches it;
 the entry files above carry only what is read at the start, so no module is offered both by an entry file and as a
 skill. Whatever else the core carries to a tool (#679 to #682) goes the same way: in that tool's own form, written from
@@ -42,6 +43,20 @@ at the start, or one the project leaves out, gets a skill. Reason: a session of 
 only by running the reading script, and one its tool loads when a task matches keeps the briefing as short as #692 asks.
 Held by `tests/kit-skills-test.mjs`, the upgrade test, the one process's check and, in the core,
 `scripts/own-skills.mjs`.
+
+**A tool's own parts follow its use** (#2370). By default the starter kit and the one process write what one tool alone
+reads, Kiro's entry file, hook and skills under `.kiro/` and Antigravity's entry file under `.agents/rules/`, only into
+a project that uses that tool: one that holds a file of its own in the tool's folders, none the kit writes, or whose
+manifest names the tool in a row of its "Tools" table (`scripts/manifest-reads.mjs`, `toolSigns`). In any other project
+the process takes out each such part that stands as a kit wrote it, a `core-…` skill whatever it holds, leaves and names
+one the project changed, and prints what it read of each tool. The one condition that changes it: a part the manifest
+names under "Differences" stands as the project holds it. The trigger, for a project that takes a tool up later, is that
+row or a file of its own in the tool's folder: its next sync, or `core/scripts/converge.mjs --write`, writes the parts.
+It does not mean that Claude Code's and Codex's parts or the shared `.agents/skills/` follow use, that the manifest's
+list "Modules:" says a tool is used, nor that the copies check fails for the sentence the two entry files shared, its
+baseline still counting the places they held. Reason: a trial's sync put 34 files in `.kiro/` and one in
+`.agents/rules/` of a project that ran Claude and Codex alone, each a protected file to review and keep in sync. Held by
+`tests/converge-test.mjs`, `tests/kit-skills-test.mjs`, `tests/pure-sync-test.mjs` and `tests/copies-parts-test.mjs`.
 
 **Hooks save time; checks are the guarantee.** By default no rule is held by a hook alone: what a
 tool's hook holds is also held where the tool does not matter, by a check on the pull request, a staged case or the
@@ -201,6 +216,7 @@ open, only where it is run with `--open` and gh answers.
 | The point a session condenses at, and its hand-off given again after each condense (#2147) | carried: `setup/template/claude-settings.json.tmpl`, its `autoCompactWindow` and its hook after a condense, running `scripts/work-saved.sh`; *Condenses at:* in `tools/claude-sessions.md` | carried: `tools/codex.md`, its *Condenses at:*; the starter kit sets neither yet: #2172 | carried: `tools/kiro.md`, its *Condenses at:*; the starter kit sets neither yet: #2172 | cannot: its pages "Compact command (/compact)" and "Hooks" (antigravity.google), read 5 December 2026 | cannot: its pages "Managing context for GitHub Copilot" and "GitHub Copilot hooks reference" (docs.github.com), read 5 December 2026 |
 | The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | not yet: #681 | not yet: #682 |
 | The hook before a message to another session, refusing one over 8 KB (#2323) | carried: the kit's PreToolUse entry for `SendMessage` and the cloud's calls that send a session text | not yet: #679 | not yet: #680 | not yet: #681 | not yet: #682 |
+| The hook before a builder sets a one-shot check-in, refusing one beside a subscription to its pull request's events, and one under 20 minutes out (#2324) | carried: the kit's PreToolUse entry for the cloud's `send_later` and `create_trigger` and for `CronCreate`, running `scripts/tool-hooks.mjs` with `checkin` | not yet | not yet | not yet | not yet |
 | Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
 | The hooks that keep a builder on auto-merge until it reports its merge, and ask once before it edits a cleared pull request | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` at a stop and before a shell command | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
 | The map of the tiers to its models | carried: `tools/claude.md` | not yet | not yet | not yet | not yet |

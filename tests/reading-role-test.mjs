@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { importedBy, FLOOR, FLOOR_WHEN, HERE, THERE, calledByPaths, coreAt, kindsOf, leftOut, library, ownOf, ownPaths, reading, taken, asked, whenOf } from "../scripts/reading.mjs";
+import { bareModules, importedBy, FLOOR, FLOOR_WHEN, HERE, THERE, calledByPaths, coreAt, kindsOf, leftOut, library, ownOf, ownPaths, reading, taken, asked, whenOf } from "../scripts/reading.mjs";
 import { eq, file, lib, own, run } from "../scripts/reading-scratch.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
 
@@ -61,6 +61,10 @@ const bareList = "Floor: whole. Modules: how-to-work, inbox, claude.\nNot taken:
 ok(eq([...leftOut(bareList)], ["game-design.md"]) && eq([...leftOut(bareList.replace("how-to-work, inbox, claude", "`how-to-work`, `inbox`, `claude`"))], ["game-design.md"])
   && eq([...leftOut(bareList.replace("claude.", "claude, game-design."))], []) && eq([...leftOut(bareList.replace("how-to-work, inbox, claude", "some of the modules"))], []),
   "a bare list leaves out what \"Not taken:\" names, as one in backticks does; a list naming the module takes it, and words that are no list leave none out");
+// a bare "Modules:" line is told as modulesOf reads it, in a manifest with CRLF line ends or the list on the next line too (#2370)
+ok(bareModules(bareList) && bareModules(bareList.replaceAll("\n", "\r\n")) && bareModules("Floor: whole. Modules:\nhow-to-work, inbox.\n")
+  && !bareModules(bareList.replace("how-to-work, inbox, claude", "`how-to-work`, `inbox`, `claude`")) && !bareModules("Modules: all.\r\n") && !bareModules("Floor: whole.\n") && !bareModules(null),
+  "a \"Modules:\" line is bare where it is neither \"all\" nor names a module in backticks, its line ends or a break before the list aside; a manifest with no such line has none");
 ok(eq(files(reading(taken(lib, leftOut(listOf)), { role: "builder", kinds: ["polish"] })), ["tasks/screens.md"]) && eq(calledByPaths(taken(lib, leftOut(listOf)), ["a/site.css"], own).map(c => c.file), ["tasks/screens.md"]) && eq(reading(taken(lib, leftOut(listOf)), { role: "builder" }).start, reading(lib, { role: "builder" }).start),
   "so a kind or a path calls only the modules the project takes, and the start is the same");
 // (a project's own place, THERE, read in a project alone as HERE is in the core alone; a file there goes with the module

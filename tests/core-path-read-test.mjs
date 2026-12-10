@@ -74,7 +74,7 @@ if (process.platform !== "win32") {
   const top = scratchDir("core-path-own-"), away = scratchDir("core-path-away-");
   try {
     fs.writeFileSync(path.join(top, "a.md"), "inside\n"); fs.writeFileSync(path.join(away, "b.md"), "outside\n"); fs.mkdirSync(path.join(top, "dir"));
-    for (const [to, f] of [["a.md", "in.md"], [path.join(away, "b.md"), "out.md"], ["dir", "folder.md"], ["/dev/zero", "zero.md"], ["gone.md", "gone-link.md"]]) fs.symlinkSync(to, path.join(top, f));
+    for (const [to, f] of [["a.md", "in.md"], [path.join(away, "b.md"), "out.md"], ["dir", "folder.md"], ["/dev/null", "zero.md"], ["gone.md", "gone-link.md"]]) fs.symlinkSync(to, path.join(top, f));
     const own = f => ownText(path.join(top, f), { root: top });
     ok(own("a.md") === "inside\n" && own("in.md") === "inside\n" && ["out.md", "folder.md", "zero.md", "gone-link.md", "none.md"].every(f => own(f) === null),
       "a file of the project's own is read, a link inside it as the file it leads to; a link out of it, to a folder, to a device or nowhere, reads as none");

@@ -40,7 +40,7 @@ import { HEAD, commentLines } from "./code-shape.mjs";
 import { asIdentifiers, leaves, preprocessor } from "./csharp-text.mjs";
 import { inParser } from "./parser.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
-import { own } from "./own-mend.mjs";
+import { own, ownParts } from "./own-mend.mjs";
 
 /** The file `src` read: { functions: [{ name, line, lines, depth, branches }] in the order their bodies open, null
  *  where they cannot be told; usings: [{ target, static, alias }]; namespaces; types; toks: [{ t, v, line }] }; null
@@ -49,8 +49,8 @@ export function csharpTree(src) {
   if (src.length > LARGEST.csharp) return null;
   try { return inParser(import.meta.url, "read", src); } catch (e) {
     if (e?.kind === "read") return null;
-    // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: #719)
-    if (e?.kind === "load") throw new Error(`The parser or C#'s grammar could not be loaded: ${/ Mend: /u.test(e.message) ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in PowerShell, \`if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs parser }\`; in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run the check again`}`);
+    // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: #719; told by the record, never by a marker in the words: #2449)
+    if (e?.kind === "load") throw new Error(`The parser or C#'s grammar could not be loaded: ${ownParts(e.message).mend !== null ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in PowerShell, \`if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs parser }\`; in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run the check again`}`);
     throw e;
   }
 }

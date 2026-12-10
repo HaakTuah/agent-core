@@ -14,7 +14,12 @@
 // - started by an orchestrator: the session's first message, its brief, names an orchestrator; a session whose brief
 //   does not is one no orchestrator started, with no one to report to, and nothing is refused in it.
 // A tool's name is read by its last part after `__`, so the same tool under another server's name counts. A helper's
-// lines in the record (`isSidechain`) are not the builder's and are skipped.
+// lines in the record (`isSidechain`) are not the builder's and are skipped. The check-in hook reads the same record for
+// the same rule (scripts/tool-hooks.mjs, recordSays()), each file run alone from `main`'s copy and so importing nothing
+// of the other. They differ in these things at least, named there with their reason: which entries a call or its
+// failure is taken from, what is asked of the brief, how a pull request's number is matched and how deep the first
+// entry may be nested. What else changes how one reads a brief or a subscription is changed in
+// both.
 // It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot
 // read (no input, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end
 // too, and a command go on; a line that is no JSON, longer than LINE or nested past DEEPEST is skipped, and a shell
@@ -70,10 +75,11 @@ const tooDeep = value => {
 
 export const WHY = `This session's record shows its pull request put on auto-merge and no check-in set since: ` +
   `the session that started you hears of the merge only at its next wake (the core's roles/builder.md, ` +
-  `"A builder reports its merge when it happens"). Mend: subscribe to the pull request's activity where you can, ` +
-  `else set a check-in about 10 minutes out (send_later) and set it again at each check-in until the pull request ` +
-  `merges or closes, never on the owner's computer (floor rule 8), where you stop as now; where it has merged, report ` +
-  `the merge to that session now. Asked once: your next stop goes through.`;
+  `"A builder reports its merge when it happens"). Mend: subscribe to the pull request's activity where you can, and ` +
+  `set no check-in beside it; with no subscription, set one check-in at least 20 minutes out (send_later) and set it ` +
+  `again at each check-in until the pull request merges or closes, never on the owner's computer (floor rule 8), ` +
+  `where you stop as now; where it has merged, report the merge to that session now. Asked once: your next stop goes ` +
+  `through.`;
 
 // Why a commit or push is refused once; its first sentence, which the record's refused result holds, is how the same
 // command made again is known.

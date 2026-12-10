@@ -318,6 +318,10 @@ export function leftOut(manifest, known = namesAt(CORE_HOME)) {
   const { taken, notTaken } = modulesOf(manifest ?? "", known);
   return new Set(taken instanceof Set && taken.size ? [...notTaken.keys()].filter(n => !taken.has(n)) : []);
 }
+// Whether a manifest's "Modules:" line, as modulesOf reads it, is bare: neither "all" nor naming a module in backticks.
+// The core's process has read such a line otherwise at one pin than at another (before #2264, as naming no module), so
+// what it leaves out is not the same at every pin (pure-sync.mjs, `provedGone`; #2370).
+export const bareModules = manifest => (({ line }) => line !== "" && !/^all\b/iu.test(line) && !line.includes("`"))(modulesOf(manifest ?? ""));
 // The core's roles and units without the modules a project leaves out; a topic of the floor is never left out. In a
 // project (`prefix`, the path of its copy), the core's own rules (HERE) are left out too, and in the core a project's
 // (THERE).

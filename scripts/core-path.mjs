@@ -193,7 +193,7 @@ export function projectAt(from) {
 
 /** The commands of Claude Code's hooks (.claude/settings.json) for a core at another path than core/, as the starter
  *  kit writes them for core/ (setup/template/claude-settings.json.tmpl): { start, compact, helper, stop, report, report-commit, tool-edit,
- *  tool-commit, tool-stop, tool-message }. Each reads its script
+ *  tool-commit, tool-stop, tool-message, tool-checkin }. Each reads its script
  *  from main's own tree, never the working tree's (floor rule 3); where a submodule carries the core, from the library's
  *  commit main pins, read in the superproject's own module repository (`git rev-parse --git-path modules/<library>`),
  *  never in the library's folder, which a branch can commit as it likes (#930). The start first stops a session whose floor cannot be read at the path (tasks/repositories.md, "A
@@ -217,7 +217,7 @@ export function hookCommands(core) {
     "report-commit": `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f" commit'`,
     // (tool-hooks.mjs, past the command line Windows takes, written to a folder of the hook's own and run from there:
     // hook-source.mjs, RUN)
-    ...Object.fromEntries(["edit", "commit", "stop", "message"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || exit 0; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; node "$d/tool-hooks.mjs" ${w}'`])),
+    ...Object.fromEntries(["edit", "commit", "stop", "message", "checkin"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || exit 0; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; node "$d/tool-hooks.mjs" ${w}'`])),
   };
 }
 
@@ -240,7 +240,7 @@ export function hooksAt(text, core) {
   // (the hooks of tool-hooks.mjs: before an edit, a commit and a message to another session (#2323), each in an entry of
   // its own after the helper's, and at a stop after the merge-report one; an older kit's settings hold none, and keep
   // their own)
-  for (const [hook, command] of [[settings.hooks?.PreToolUse?.[1]?.hooks?.[0], commands["tool-edit"]], [settings.hooks?.PreToolUse?.[2]?.hooks?.[0], commands["tool-commit"]], [settings.hooks?.PreToolUse?.[3]?.hooks?.[0], commands["tool-message"]], [settings.hooks?.Stop?.[0]?.hooks?.[2], commands["tool-stop"]]])
+  for (const [hook, command] of [[settings.hooks?.PreToolUse?.[1]?.hooks?.[0], commands["tool-edit"]], [settings.hooks?.PreToolUse?.[2]?.hooks?.[0], commands["tool-commit"]], [settings.hooks?.PreToolUse?.[3]?.hooks?.[0], commands["tool-message"]], [settings.hooks?.PreToolUse?.[4]?.hooks?.[0], commands["tool-checkin"]], [settings.hooks?.Stop?.[0]?.hooks?.[2], commands["tool-stop"]]])
     if (hook) hook.command = command;
   return `${JSON.stringify(settings, null, 2)}\n`;
 }

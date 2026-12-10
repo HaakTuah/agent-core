@@ -43,8 +43,8 @@ function upToDateOf(repo, branch, gh) {
   // (only the host's own "Branch not protected" is read as no protection: a 404 may also be a sign-in short of the right)
   catch (e) { classic = /Branch not protected/u.test(e.message) ? false : null; }
   const listed = Array.isArray(rules) ? rules : [];
-  const strict = listed.some(x => x.type === "required_status_checks" && x.parameters?.strict_required_status_checks_policy === true);
-  const queued = listed.some(x => x.type === "merge_queue");
+  const strict = listed.some(x => x?.type === "required_status_checks" && x.parameters?.strict_required_status_checks_policy === true);
+  const queued = listed.some(x => x?.type === "merge_queue");
   const byRules = strict || queued;
   const upToDate = byRules || classic === true ? true : Array.isArray(rules) && classic === false ? false : null;
   const said = upToDate === null ? "whether a branch must be up to date before it merges: not read (its rules or its protection did not answer), so the line is kept"
@@ -56,7 +56,7 @@ function upToDateOf(repo, branch, gh) {
 // "offered", or null where the plan did not answer or is one whose name it does not know (never guessed); and the plan.
 function planQueue(r, gh) {
   let plan;
-  try { plan = json(gh(`orgs/${encodeURIComponent(String(r.owner.login))}`))?.plan?.name; } catch { plan = undefined; }
+  try { plan = json(gh(`orgs/${encodeURIComponent(String(r.owner.login))}`))?.plan?.name; if (typeof plan !== "string") plan = undefined; } catch { plan = undefined; }
   return { queue: { free: "none", team: "none", enterprise: "offered" }[String(plan).toLowerCase()] ?? null, plan };
 }
 
@@ -78,7 +78,7 @@ function queueOf(r, queued, gh) {
 function newestOf(repo, branch, gh) {
   let sha = null, list = null;
   try { sha = json(gh(`repos/${repo}/commits/${encodeURIComponent(branch)}`))?.sha ?? null; } catch { /* (not read) */ }
-  if (!/^[0-9a-f]{40}$/u.test(String(sha))) return { sha: null, state: null, said: `the default branch's newest commit: not read, so whether its checks passed is not known` };
+  if (typeof sha !== "string" || !/^[0-9a-f]{40}$/u.test(sha)) return { sha: null, state: null, said: `the default branch's newest commit: not read, so whether its checks passed is not known` };
   try { list = json(gh(`repos/${repo}/actions/runs?head_sha=${sha}&branch=${encodeURIComponent(branch)}&event=push&per_page=100`)); } catch { /* (held says so) */ }
   // (no workflow is set aside in a project: its own release workflow, run on a push, is one of its checks; in the core
   // a run of its release workflow that failed in its cut alone is no check of the commit, so a cut refused never reads
@@ -111,7 +111,8 @@ function withoutCuts(repo, list, gh) {
 // where it could not be read), queue ("on", "offered", "none" or null), billed (true or false), users ("merges" or
 // "releases", the row *users get*), branch, said }, `said` how each was read.
 export function facts({ repo, manifest = null, gh = ghApi }) {
-  const r = json(gh(`repos/${repo}`)), branch = r.default_branch;
+  const r = json(gh(`repos/${repo}`)), branch = r?.default_branch;
+  if (typeof branch !== "string" || branch.length < 1 || branch.length > 255 || oneLine(branch) !== branch) refuse(`the default branch of ${repo} was not read as a name`, "run it where gh answers for the repository, or say in the report that it was not read");
   const up = upToDateOf(repo, branch, gh), q = queueOf(r, up.queued, gh);
   const queueOver = override(manifest, "merge queue", ["on", "offered", "none"]);
   const billedOver = override(manifest, "billed minutes", ["yes", "no"]);
@@ -146,19 +147,20 @@ export function follows(f) {
 
 // Whether a queued run is of the pull requests in `keep`: by the pull requests GitHub names on it, so that a run of
 // theirs started after their heads (`heads`) were read is still theirs, or by those heads.
-const theirs = (run, keep, heads) => (run.pull_requests ?? []).some(p => keep.includes(p?.number)) || heads.some(h => h.head?.sha === run.head_sha);
+const pullsOf = run => Array.isArray(run?.pull_requests) ? run.pull_requests : [];
+const theirs = (run, keep, heads) => pullsOf(run).some(p => keep.includes(p?.number)) || heads.some(h => h?.head?.sha === run.head_sha);
 
 // Whether a queued run may be cancelled: a run of a pull request into `branch`, the default branch, and none of the
 // front's or the next's, nor of the default branch itself. (A fork's run names no pull request, so none is cancelled.)
 const farFromTurn = (run, branch, keep, heads) => ["pull_request", "pull_request_target"].includes(run.event) && run.head_branch !== branch
-  && Number.isSafeInteger(run.id) && (run.pull_requests ?? []).some(p => p?.base?.ref === branch) && !theirs(run, keep, heads);
+  && Number.isSafeInteger(run.id) && pullsOf(run).some(p => p?.base?.ref === branch) && !theirs(run, keep, heads);
 
 // The runs queued now, page by page.
 function queuedRuns(repo, gh) {
   const queued = [];
   for (let page = 1; page <= 10; page++) {
-    const got = json(gh(`repos/${repo}/actions/runs?status=queued&per_page=100&page=${page}`))?.workflow_runs ?? [];
-    queued.push(...got);
+    const answered = json(gh(`repos/${repo}/actions/runs?status=queued&per_page=100&page=${page}`))?.workflow_runs, got = Array.isArray(answered) ? answered : [];
+    queued.push(...got.filter(run => run && typeof run === "object"));
     if (got.length < 100) break;
   }
   return queued;

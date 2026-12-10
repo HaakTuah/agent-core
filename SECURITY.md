@@ -47,7 +47,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      them, which read only regular files in real folders of the checkout's own, a pipe or device as no file and a link
      at any depth refused with its mend, and the first tries the changed paths on the path patterns within 16 million steps for each
      reading, a run of it or a pull request's description, each with a budget of its own, past which every pattern
-     left matches), and the rule
+     left matches), the shape check (`scripts/shape.mjs`, its files as the branch holds them through
+     `scripts/shape-files.mjs`, a link or what lies under one as no file, and each file of code by its reader through
+     `scripts/shape-readers.mjs`: `scripts/code-shape.mjs`, `scripts/shape-csharp.mjs` and `scripts/shape-python.mjs`,
+     and on the parser `scripts/javascript-functions.mjs`, `scripts/csharp-tree.mjs` and `scripts/python-tree.mjs`,
+     none of it run), and the rule
      files the total read sums and reads for a cut or a join (`scripts/read-total.mjs`, which prints each name, as
      `scripts/reading.mjs` prints a changed path, with its control and bidirectional formatting characters written out
      as `\uXXXX`, and reads a link, what is no regular file of the checkout's own, and a name a rule
@@ -63,7 +67,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      and 200,000 of C#, past which the parser reads none of it (neither functions, imports nor tokens), 2 s for the
      parser on each and 250,000 nodes in the tree it gives, past which the parser reads none of it either
      (`scripts/tree-walk.mjs`), while of JavaScript and TypeScript it gives the parser nothing, reading their imports
-     without it; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
+     without it; and of each file of code the shape check reads, those limits of its readers, with 500,000 characters
+     of JavaScript or TypeScript, past which the parser tells none of its functions, and 64 MB of the file, past which it
+     fails with its mend, and none in count, since every file its config names is read; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
      one file of JavaScript, TypeScript or Python it leaves as it was, 4,000,000 characters, 1.5 s to link the files and follow
      the links from each test, a string a file that lists a folder holds past twice the longest path and 64 more read as naming none, and 3 s for the whole of it, the project's own files read too, past which the selection
      reads no more and runs the whole suite (`scripts/hurry.mjs`); and of the selection's rules file (the manifest, or `AGENTS.md`), 1,048,576 bytes of
@@ -72,7 +78,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      shape check's config it names, 1,048,576 bytes of a regular file reached through no link, past which, or where it is no
      such file, the whole suite runs; and of the files of a ready pull request of the repository's own branches and of the open one ahead of it on its line, as GitHub lists them, which the look's reader
      of two that change one file (`scripts/look-order.mjs`, which reads too the description of each open pull request of the repository's own branches, for the three issues it names at most, and the name of the branch each merges into, quoted and made plain too and never read, run or followed, and the default branch's, which it compares) takes as names alone, quoted and made plain and never read, run or followed, 256 MB of an
-     answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs` and `tests/hostile-pr-changes-reading-test.mjs`, for the
+     answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs`, `tests/hostile-pr-changes-reading-test.mjs` and `tests/hostile-pr-changes-shape-test.mjs`, for the
+     shape check's readers' own limits (a file past the largest, a tree past its nodes, a grammar past its time, a file that never closes)
+     `tests/code-shape-functions-test.mjs`, `tests/shape-readers-csharp-test.mjs` and `tests/shape-readers-python-test.mjs`, for the
      rules file and the config `tests/select-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
      `tests/look-order-test.mjs`.
    - a *progress file* as a pull request changes it, a fork's among them, the path a project's manifest gives it, and
@@ -381,11 +389,18 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      the script runs in, nothing printed but ids, links, counts, costs and minutes; limits: 1 MB of the file, which
      bounds the count of records, read as JSON nested no deeper than `scripts/guards.mjs` allows, in one pass with no
      call out; hostile tests: `tests/session-watch-test.mjs`.
-   - what an agent tool hands the core's hooks before an edit, before a shell command, before a message to another session and at a stop, which the tool
+   - what an agent tool hands the core's hooks before an edit, before a shell command, before a message to another session, before a check-in is set and at a stop, which the tool
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
-     `scripts/tool-hooks.mjs` (#1115, #1861, #2323), run from `main`'s copy alone, so past the shared reader below, as the
+     `scripts/tool-hooks.mjs` (#1115, #1861, #2323, #2324), run from `main`'s copy alone, so past the shared reader below, as the
      merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
-     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; the
+     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; of a call that sets a check-in
+     only its name and the moment it names (minutes, a time or a cron expression), and of the session's record, the
+     transcript at the path that input gives, with tool results and so outsiders' text in it, only the first message's
+     words, read for the role they give the session and an orchestrator's name alone, and, of the session's own
+     entries, each call that subscribes to a pull request's activity or ends that, with its pull request's number, and
+     of an answer's whether it failed, a line's JSON read no deeper than a message's blocks, a field of them of another
+     type than its own read as nothing, nothing in them run, followed, kept or quoted, and a record it cannot read let
+     through; the
      whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
      lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,
      with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE and the
@@ -415,7 +430,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      followed, else one it cannot read; 15 s of a safety hook's own work before an edit and 25 s before a command
      (`BUDGET`), each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
      its work ended, it refuses once; and of the quick check, `main`'s command, 240 s and 16 MB of its output
-     (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; hostile tests: `tests/tool-hooks-test.mjs`.
+     (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; of the record the check-in hook
+     reads, 64 MB (`RECORD_BYTES`), past which it is not read, 4,194,304 characters of a line (`RECORD_LINE`), past
+     which the line is skipped, and 5 s of reading it, asked before each line parsed (`RECORD_TIME`), past which the
+     call goes on unread; of its first message's words, as many characters as a line at most, past which they give no
+     role, read for the role in time that grows no faster than their length, a word or a gap after "Role:" or "you
+     are", a line's lead before "Role:", and another role's word past its stem, each read for 40 characters
+     (`ROLE_RUN`), past which it gives none; hostile tests: `tests/tool-hooks-test.mjs`.
    - what Claude Code hands the helper hook before a helper starts (`scripts/helper-call.mjs`; `tools/claude.md`, "Pass
      both model and effort"), run as the hooks above are: only the call's tool name, its type, model, effort and
      prompt and the session's id are taken, as text, the prompt and the id only hashed to name a mark, with the names

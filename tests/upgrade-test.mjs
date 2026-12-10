@@ -20,7 +20,7 @@
 // one completed review; to the private project it answers as a private repository does, its own routes only as each job's
 // token is granted, a checkout that keeps no token reaching no origin, and a called job asking no more than its caller
 // grants (#2265, point 8). The sync's pull request is pure, as pure-sync.mjs reads it from the release it moves to, in
-// both projects. Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
+// both projects, save one that takes out a part of a tool's own, which it reads as not pure for those parts alone (#2370). Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
 // two files that import each other, a module its manifest's list does not name, a copy in its prose): none fails, a
 // pull request that adds a function past a mark does, saying its mend, and the copy stands in its
 // baseline. After the sync, a pull request that adds a copy fails, and the mend as the failure words it passes; every
@@ -54,12 +54,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { fill, oneJob, readyOnly } from "../scripts/kit-files.mjs";
+import { TOOL_PARTS } from "../scripts/kit-tool-parts.mjs";
 import { ghStandIn, hostSays, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { where } from "../scripts/shape.mjs";
 import { STAGES, hidden as hiddenByStage } from "../scripts/steps-stage.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
-import { FORMS } from "../scripts/kit-skills.mjs";
+import { FORMS, toolPart, toolSkill } from "../scripts/kit-skills.mjs";
 import { configs } from "../scripts/check-configs.mjs";
 import { copyAt } from "../scripts/workflow-calls.mjs";
 import { importsOf, projectFilesByContent, readProject } from "../scripts/nuget.mjs";
@@ -324,6 +325,16 @@ function project(name, from, { owner, kit, isPrivate, windows, files, as }) {
 // that gives the head's pull request, opened from a branch of the project's own repository (scripts/own-head.mjs), and
 // its address on GitHub taken nowhere by the stand-in's rewrite, which is left out, and on Windows its preload kept.
 let host = null;
+// (a sync that takes out a part of a tool's own is never proved pure, and is read so for exactly those parts: a skill of
+// a tool's form only where the head keeps the skill in a form for every tool, so the kit still writes its module: #2370)
+function readPure(dir, from, head, pure) {
+  const kept = new Set(git(dir, "ls-tree", "-r", "--name-only", head).split("\n"));
+  const shared = f => { const form = FORMS.find(o => o.tool && f.startsWith(`${o.folder}/`)), name = f.slice(form.folder.length + 1).split("/")[0]; return FORMS.some(o => !o.tool && kept.has(o.to(name))); };
+  const parts = git(dir, "diff", "--name-only", "--no-renames", "--diff-filter=D", `${from}...${head}`).split("\n").filter(f => f && toolPart(f) && (!toolSkill(f) || shared(f))).sort();
+  if (!parts.length) return pure.status === 0 && pure.out.includes(`sha=${head}`);
+  const named = [...pure.out.matchAll(/NOT PURE (\S+): deleted, a part of a tool's own /gu)].map(m => m[1]).sort();
+  return pure.status === 1 && (pure.out.match(/NOT PURE /gu) ?? []).length === parts.length && named.join() === parts.join();
+}
 function provePure(p) {
   host ??= ghStandIn(env, fs.mkdtempSync(path.join(tmp, "gh-")), path.join(tmp, "no-origin.git"));
   const PATHKEY = Object.keys(host.env).find(k => k.toUpperCase() === "PATH"), ours = { full_name: p.repo, id: 4000 + 2 };
@@ -619,10 +630,13 @@ function upgrade(p, from, ownChanges, expect) {
   const unlike = unlikeNew(p);
   ok(!unlike.length, `${p.name}: and each whole file of the core's and the core's part of each rule file then stands as the starter kit writes them in a new repository of its kind`, unlike.join("\n"));
   // (each tool's file for a module read on need is among those whole files; that the kit writes some in each tool's
-  // folder at all is asked here; #1116, "What holds it")
+  // folder at all is asked here, #1116, "What holds it"; and none in the folder of a tool the project does not use,
+  // Kiro's, #2370)
   const skillsIn = folder => { try { return fs.readdirSync(path.join(p.newDir, folder)).filter(n => SKILLS.test(`${folder}/${n}/SKILL.md`) && fs.existsSync(path.join(p.newDir, folder, n, "SKILL.md"))); } catch { return []; } };
-  const noSkills = FORMS.map(f => f.folder).filter(folder => !skillsIn(folder).length);
-  ok(!noSkills.length, `${p.name}:   among them each tool's skills, in Claude Code's, the shared and Kiro's folders`, noSkills.join(", "));
+  const noSkills = FORMS.filter(f => Boolean(f.tool) === Boolean(skillsIn(f.folder).length)).map(f => f.folder);
+  ok(!noSkills.length, `${p.name}:   among them each tool's skills, in Claude Code's and the shared folders, and none in Kiro's, a tool it does not use`, noSkills.join(", "));
+  const parts = TOOL_PARTS.map(part => part.to).filter(to => fs.existsSync(path.join(p.dir, to)));
+  ok(!parts.length, `${p.name}:   and the sync leaves the project no part of one tool's own, which an earlier kit wrote it, where it uses no such tool`, parts.join(", "));
   git(p.dir, "add", "-A");
   git(p.dir, "commit", "-q", "-m", `Sync the core to ${carrying}`);
   git(p.dir, "push", "-q", "origin", "sync");
@@ -662,7 +676,7 @@ function upgrade(p, from, ownChanges, expect) {
     fs.rmSync(runner, { recursive: true, force: true });
   }
   const pure = provePure(p);
-  ok(pure.status === 0 && pure.out.includes(`sha=${syncHead}`), `${p.name}: the sync is pure, as pure-sync.mjs reads it from the release it moves to, whatever modes git here records`, pure.out);
+  ok(readPure(p.dir, main0, syncHead, pure), `${p.name}: the sync is pure, as pure-sync.mjs reads it from the release it moves to, whatever modes git here records, save the parts of a tool's own it takes out`, pure.out);
 
   // merged, as its merger merges it, and pushed to main
   git(p.dir, "checkout", "-q", "main");
@@ -1177,6 +1191,15 @@ function toolHooks(p) {
   const marks = path.join(tmp, "hook-marks");
   fs.mkdirSync(marks, { recursive: true });
   fs.appendFileSync(path.join(p.dir, "core-manifest.md"), "\n| *quick check* | `grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }` |\n");
+  // (Kiro's hook file is a part of that tool's own, which the sync took out of a project that uses no Kiro: for the
+  // while the project takes the tool up, by a file of its own in Kiro's folder, and the one process writes it the parts;
+  // #2370)
+  fs.mkdirSync(path.join(p.dir, ".kiro/steering"), { recursive: true });
+  fs.writeFileSync(path.join(p.dir, ".kiro/steering/own.md"), "# The project's own steering\n");
+  const taken = node(p.dir, "core/scripts/converge.mjs", "--write");
+  ok(taken.status === 0 && TOOL_PARTS.filter(part => part.tool === "kiro.md").every(part => fs.existsSync(path.join(p.dir, part.to))),
+    `${p.name}: a project that takes Kiro up after the sync, by a file of its own in Kiro's folder, is written Kiro's parts by the one process`, taken.out);
+  git(p.dir, "add", "-A");
   git(p.dir, "commit", "-q", "-am", "a quick check, for the stop hook's case");
   git(p.dir, "push", "-q", "origin", "main");
   HOOK_FILES.forEach(([tool, file, editTool, shell, editOf], n) => {
@@ -1596,7 +1619,7 @@ function preRelease(name, { windows }) {
   git(dir, "push", "-q", "-f", "origin", "sync");
   const syncHead = git(dir, "rev-parse", "HEAD");
   pure = provePure(p);
-  ok(wroteToRelease && s.status === 0 && pure.status === 0 && pure.out.includes(`sha=${syncHead}`), `${name}: with the release's full SHA its own old sync script makes a pure sync to ${carrying}`, `${s.out}\n${pure.out}`);
+  ok(wroteToRelease && s.status === 0 && readPure(dir, main0, syncHead, pure), `${name}: with the release's full SHA its own old sync script makes a pure sync to ${carrying}, save the parts of a tool's own it takes out`, `${s.out}\n${pure.out}`);
   const onSync = checks(p, "pull_request", syncHead, { baseSha: main0, title: `Sync the core to ${carrying}`, ownToo: true });
   ok(!failures(onSync) && onSync.some(([w, r]) => w.startsWith("checks.yml/") && r.ran), `${name}: every check passes on the sync's pull request, its own workflow's scripts from the new copy too (${started(onSync).length} jobs)`, failures(onSync));
   // its own suite skips core/** and the manifest, but the sync moves its callers' pins too: with that filter alone the

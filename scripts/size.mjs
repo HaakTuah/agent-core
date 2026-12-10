@@ -75,7 +75,7 @@ export const CAPS = {
 // lines the issues of #390 and seven owner-agreed designs bring (846 bytes net, for at most 280 of room). A raise of it is read by the reviews, as any
 // mark's is (roles/shared/review-guidelines.md, "A mark on what every session reads"); a pull request that grows the
 // queue past it, or lowers it below the queue, fails, and the default branch past it is a task (#750, point 6).
-export const QUEUE = { file: "QUEUE.md", mark: 6 * 1024 };
+export const QUEUE = { file: "QUEUE.md", mark: 7 * 1024 };
 // The core's own AGENTS.md, counted in every role's start here, and its share of every role's cap: each role's start is
 // held to its line in CAPS and this mark together, so that the file every session reads takes room once, in every start
 // alike (#1202). Its first mark, the whole KB next above the file once most of its rules moved to core-changes/, stands

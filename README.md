@@ -185,7 +185,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
 3. **Pointer lines:** its `AGENTS.md` names the manifest and every file a builder reads at the start of every task, each
    on a line of its own, and the reading script for any other role and for the modules a task calls for
    (`core/scripts/reading.mjs`; Claude Code imports the lines through `CLAUDE.md`, Kiro and Antigravity through the entry files the starter
-   kit writes, each held to that list by `core/scripts/entry-files.mjs`; any other tool reads them because `AGENTS.md`
+   kit writes where the project uses them (#2370), each held to that list by `core/scripts/entry-files.mjs`; any other tool reads them because `AGENTS.md`
    says to: `core/tasks/tools.md`),
    and keeps a "Review guidelines" section pointing to `core/roles/shared/review-guidelines.md` and its own.
 4. **Its own security files:** its `SECURITY.md` says the floor holds whole and adds, under the same numbers, what only
@@ -204,7 +204,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      `merge-report.mjs` as a second Stop hook (it refuses once the end of a builder's turn where its record shows its
      pull request on auto-merge and no check-in set since: `roles/builder.md`, "A builder reports its merge when it
      happens"), and before a shell command, for `tasks/reviews.md`, point 5, "Cleared reviews end the edits". And `tool-hooks.mjs` in Claude Code's, Codex's and Kiro's hook files, before an edit,
-     before a commit and at a stop (`tasks/tools.md`, #1115), the personal terms read from the owner's own file outside
+     before a commit and at a stop (`tasks/tools.md`, #1115), and in Claude Code's also before a message to another
+     session (#2323) and before a builder sets a check-in (#2324), the personal terms read from the owner's own file outside
      every repository (`~/.config/agent-core/personal-terms`, one a line, as the secret `PERSONAL_TERMS` holds them).
    - **The copies and licence checks:** `copies.mjs` and `licences.mjs` as its copies and licence checks with configs
      of its own (the *copies check*; the licence check's with its audit of what no lockfile holds, which
