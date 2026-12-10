@@ -5,7 +5,7 @@
   draft of the sync in the owner's own projects that `trial-draft.mjs` reads and `trial-draft-record.mjs` records (#1334), and the
   trial's brief, which `trial-brief.mjs` prints (#1413, point 1), with the commit in its clone that `trial-commit.mjs`
   makes and reads as the commit hook reads one, the hook keeping the clone to read again before each later command (#2368), and whether a trial is due, which `release-due.mjs`
-  counts for the scheduled look (#1413, point 4), a line counted where a merge or an account that can write closed it, and, where GitHub lets the workflow tag no commit whose workflows are not `main`'s, which commit the tag stands on (the newest after the one tried that has `main`'s workflows, ships the same and whose checks passed) or whether a renewed trial is due, which `release-way.mjs` reads and the workflow's first job decides (#2413, #2416). *Runs:* the
+  counts for the scheduled look (#1413, point 4), a line counted where a merge or an account that can write closed it, and, where GitHub lets the workflow tag no commit whose workflows are not `main`'s, whether the tag stands on `main`'s newest commit or a renewed trial is due, which `release-way.mjs` reads (#2413). *Runs:* the
   runners, started by hand, and daily. *Else:* release-please, semantic-release and changesets, dropped on
   fact: they write versions and notes from commit messages, which the core does not ask. *Bugs:* 0. **Keep:** small and
   stable.

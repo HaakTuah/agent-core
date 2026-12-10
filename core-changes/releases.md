@@ -26,14 +26,13 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   merging while a trial runs. The one condition that changes it: the commit named cannot carry the tag as it stands.
   Where it is not of `main`, or does not follow the newest release, the workflow cuts nothing and says the mend, a trial
   on a newer commit. Where its workflows differ from those of `main`'s newest commit, GitHub lets the workflow's token
-  create no ref on it, through git or its refs API (#2413); then the tag stands on the newest commit after it, up to
-  `main`'s newest, that has `main`'s newest commit's workflows, ships what the commit tried ships and whose push's
-  checks all passed, decided in the workflow's first job, before any Windows job, and held to at the cut. What ships is
-  every file of a project's copy of the core: all but the folders the core keeps (reports, words, tests), its issue
-  forms and its own files (`QUEUE.md`, its own workflows), as `scripts/release-way.mjs` reads it. Where no commit fits,
-  the workflow says so before the cut and cuts nothing, and a renewed trial on `main`'s newest commit is due
-  (`scripts/release-due.mjs`), which the orchestrator gives a lane as it gives any trial, its record's merge starting
-  the cut again. The trigger is the
+  create no tag on it, through git or its refs API (#2413); then, where nothing that ships to a project changed since
+  (only what a project's copy leaves out, the core's reports, words and tests, or what no project reads of it, the
+  core's issue forms and its own files, `QUEUE.md` and its own workflows: `scripts/release-way.mjs`), the tag stands on
+  `main`'s newest commit, every check its push started passed, which ships the same as the commit tried; where
+  something that ships changed too, the workflow says so before the cut and cuts nothing, and a renewed trial on
+  `main`'s newest commit is due (`scripts/release-due.mjs`), which the orchestrator gives a lane as it gives any
+  trial, its record's merge starting the cut again. The trigger is the
   trial's record merging on `main`, the daily run where a cut was held, or the owner's start by hand. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
   commit tried, that anything that ships goes out untried, that a step goes to the owner, or that a release is cut on a
