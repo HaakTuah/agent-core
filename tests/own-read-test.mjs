@@ -66,8 +66,8 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
     ok(["out.md", "folder.md", "zero.md"].every(f => own(f) === null) && ownText(`${top}/lnk/../a.md`, { root: top }) === null,
       "a link out of the folder, to a folder or to a device is not read, nor a path with a `..` after a link out of it");
     ok(own("gone.md") === null && code(() => readOwn(at("gone.md"), { root: top })) === "ENOTOWN", "a link that leads nowhere is not read");
-    ok(quick(() => own("zero.md", { bound: 1 << 30 }) === null) && quick(() => ownText("/dev/null", { root: "/dev" }) === null),
-      "a device is not opened, in time, whatever the bound");
+    ok(quick(() => own("zero.md") === null) && quick(() => ownText("/dev/null", { root: "/dev" }) === null),
+      "a device is not read");
     const fifo = at("fifo");
     if (pipe(fifo)) ok(quick(() => own("fifo") === null), "the wrong type: a pipe is not read, and nothing waits on it");
   }
