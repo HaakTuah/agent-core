@@ -29,7 +29,7 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   const readFrom = new Set();
   const kept = (at, text) => { if (text !== null) readFrom.add(at); return text; };
   // (what git ignores of the Markdown files of agents and commands, asked together; any other path, one at a time)
-  const ignored = rev ? null : ignoredReader(root);
+  const ignored = ignoredReader(root, rev);
   const read = rev ? f => kept(alias(f), commit.read(f))
     : f => {
       if (viaLink(f)) return null;
@@ -73,9 +73,10 @@ function commitRead(root, rev, alias) {
   prefetch(root, rev, agentMarkdown(root, rev));
   return commitReader(root, rev, alias);
 }
-// Whether git ignores a file of the working tree: what ignoredTogether() answered for the Markdown files of agents and
-// commands, else asked of git alone.
-function ignoredReader(root) {
+// Whether git ignores a file of the working tree (none at a commit, which has no such file): what ignoredTogether()
+// answered for the Markdown files of agents and commands, else asked of git alone.
+function ignoredReader(root, rev) {
+  if (rev) return null;
   const known = ignoredTogether(root, agentMarkdown(root, "HEAD"));
   return f => (known.has(f) ? known.get(f) : ignoredAt(root, f));
 }
