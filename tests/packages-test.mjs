@@ -207,14 +207,14 @@ if (failed) { console.log(`FAIL ${failed} of the lock file's checks above failed
   const theirs = f => /(?:^|\/)node_modules(?:\/|$)/u.test(f) || /^\.packages\/pypi(?:\/|$)/u.test(f) || f.startsWith("third-party/");
   ok(!tracked.some(theirs), "no file of another publisher's is tracked in the core, nor a link in its install's place: its packages are installed, never carried", tracked.filter(theirs).slice(0, 5).join(", "));
   const ignore = fs.readFileSync(path.join(root, ".gitignore"), "utf8");
-  ok(/^\/\.packages\/node_modules$/mu.test(ignore) && /^\/\.packages\/parser\/node_modules$/mu.test(ignore) && /^\/\.packages\/pypi$/mu.test(ignore) && ["/.packages/", "/.packages/.npmrc", "/.packages/package.json", "/.packages/package-lock.json", "/.packages/requirements.txt", "/.packages/parser/", "/.packages/parser/.npmrc", "/.packages/parser/package.json", "/.packages/parser/package-lock.json"].every(f => ignore.split("\n").includes(`!${f}`)), "the core's .gitignore, which travels to the copy's root, keeps the install out of git, a link in its place too, and the copy's package list, lock file and .npmrc in it");
+  ok(/^\/\.packages\/node_modules$/mu.test(ignore) && /^\/\.packages\/parser\/node_modules$/mu.test(ignore) && /^\/\.packages\/types\/node_modules$/mu.test(ignore) && /^\/\.packages\/pypi$/mu.test(ignore) && ["/.packages/", "/.packages/.npmrc", "/.packages/package.json", "/.packages/package-lock.json", "/.packages/requirements.txt", "/.packages/parser/", "/.packages/parser/.npmrc", "/.packages/parser/package.json", "/.packages/parser/package-lock.json", "/.packages/types/", "/.packages/types/.npmrc", "/.packages/types/package.json", "/.packages/types/package-lock.json"].every(f => ignore.split("\n").includes(`!${f}`)), "the core's .gitignore, which travels to the copy's root, keeps the install out of git, a link in its place too, and the copy's package list, lock file and .npmrc in it");
   // (which npm reads each setting that keeps an install to the registry and a week's wait, as npm's own docs of each
   // version list it, and the install's command names each one: #704)
   const { npmIgnores, npmReadsAll } = await import(pathToFileURL(path.join(root, "scripts/npm-reads.mjs")).href);
   ok(npmIgnores("10.9.9").length === 5 && npmIgnores("11.9.0").join() === "allow-remote,allow-file,allow-directory,min-release-age" && npmIgnores("11.13.0").join() === "allow-remote,allow-file,allow-directory"
     && npmIgnores("11.14.1").join() === "allow-remote" && npmIgnores("11.15.0").length === 0 && npmIgnores("12.0.0").length === 0 && npmIgnores("").length === 5 && npmIgnores("11.13.9", ["allow-git"]).length === 0 && npmIgnores("11.14.0-pre.0").length === 3 && npmIgnores("11.15.1-pre.0").length === 0 && npmIgnores("eleven").length === 5 && npmReadsAll() === "11.15.0" && npmReadsAll(["allow-git"]) === "11.9.0",
   "version 10 of npm reads none of the settings, its version 11 reads allow-git from 11.9.0, min-release-age from 11.10.0, allow-remote from 11.15.0 (11.14 lists it, but refuses the registry's own packages under it: #1262) and the others from 11.14.0, and an npm whose version cannot be read is taken to read none");
-  // (the version the signature check's mend puts in place, which checks-test.mjs holds to the one its refusal names, is
+  // (the version the signature check's mend puts in place, which checks-signatures-test.mjs holds to the one its refusal names, is
   // the one npm's single entry in the licence audit names)
   const audited = json(".github/licences-audit.json").entries.filter(e => /^npm$/u.test(e.name)), [, named] = /--ignore-scripts npm@([^`\s]+)`/u.exec(fs.readFileSync(path.join(root, "scripts/checks.mjs"), "utf8")) ?? [];
   ok(audited.length === 1 && !!named && audited[0].version === named, "the licence audit names, for the package manager, one entry, at the version the signature check's mend puts in place (#1262)", `${audited.map(e => e.version)} ${named}`);
@@ -241,7 +241,7 @@ try {
   // no such pattern takes in, and install on their own all the same)
   fs.writeFileSync(path.join(project, "package.json"), JSON.stringify({ name: "project", private: true, workspaces: ["*", "**"] }));
   fs.cpSync(path.join(root, "scripts"), path.join(copy, "scripts"), { recursive: true });
-  for (const f of [".packages/package.json", ".packages/package-lock.json", ".packages/requirements.txt", ".gitignore", ".packages/.npmrc", ".packages/parser/package.json", ".packages/parser/package-lock.json", ".packages/parser/.npmrc"]) fs.cpSync(path.join(root, f), path.join(copy, f));
+  for (const f of [".packages/package.json", ".packages/package-lock.json", ".packages/requirements.txt", ".gitignore", ".packages/.npmrc", ".packages/parser/package.json", ".packages/parser/package-lock.json", ".packages/parser/.npmrc", ".packages/types/package.json", ".packages/types/package-lock.json", ".packages/types/.npmrc"]) fs.cpSync(path.join(root, f), path.join(copy, f));
   // (the parser's install holding one package of its own lock, so that what installs it, and what does not, is seen: #719)
   // (node-addon-api, which the parser's own lock names and holds no dependency: a job that installed the parser has it in npm's cache, and
   // this test, with the network cut off, installs it from a copy of that cache: scratch-core.mjs, npmWithCache, #772)
@@ -292,7 +292,7 @@ try {
     fs.rmSync(mends, { force: true });
     const r = spawnSync(process.execPath, [path.join(copy, "scripts/printer.mjs"), process.execPath, "--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts", f)).href)}); console.log(JSON.stringify(${callOf(f)}));`], { cwd: project, encoding: "utf8", timeout: 60000, env: { ...env, CORE_PRINTER_MARK: "", GITHUB_ACTIONS: "", CORE_MENDS: mends } });
     const out = `${r.stdout}${r.stderr}`, taken = fs.existsSync(mends) ? fs.readFileSync(mends, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];
-    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand \(`"if \[ -f core\/scripts\/install\.mjs \]; then node core\/scripts\/install\.mjs; fi"`\), act on the mend it gives, /u.test(taken[0].mend) && /could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out) && askedOf() === "all\n",
+    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand, "`if \[ -f core\/scripts\/install\.mjs \]; then node core\/scripts\/install\.mjs; fi` \(in PowerShell, `if \(Test-Path core\/scripts\/install\.mjs\) \{ node core\/scripts\/install\.mjs \}`\)", act on the mend it gives, /u.test(taken[0].mend) && /could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out) && askedOf() === "all\n",
       `${f} under the printer, with nothing installed beside the copy and its installer failing, gives one field, its own mend, and no mark reaches the log`, `${r.status} ${out}${JSON.stringify(taken)}`);
   }
   // (the steps, with nothing installed beside the copy: the copy's installer run once, and where it installs nothing, one
@@ -317,7 +317,7 @@ try {
     fs.rmSync(mends, { force: true });
     const r = spawnSync(process.execPath, [path.join(copy, "scripts/printer.mjs"), process.execPath, path.join(copy, "scripts/code-scan.mjs")], { cwd: project, encoding: "utf8", timeout: 60000, env: { ...env, CORE_PRINTER_MARK: "", GITHUB_ACTIONS: "", CORE_MENDS: mends } });
     const out = `${r.stdout}${r.stderr}`, taken = fs.existsSync(mends) ? fs.readFileSync(mends, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];
-    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand \(`".* pypi; fi"`\), act on the mend it gives, /u.test(taken[0].mend) && /could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out),
+    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand, "`.* pypi; fi` \(in PowerShell, `.* pypi \}`\)", act on the mend it gives, /u.test(taken[0].mend) && /could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out),
       "the code scan under the printer, with no engine installed and the copy's installer failing, gives one field, its own mend, and no mark reaches the log", `${r.status} ${out}${JSON.stringify(taken)}`);
   }
   // (and where the copy holds no installer: that, with its own mend, never the installer's step)
@@ -453,7 +453,7 @@ try {
   execFileSync("git", ["init", "-q"], { cwd: project });
   execFileSync("git", ["add", "-A"], { cwd: project });
   const tracked = execFileSync("git", ["ls-files"], { cwd: project, encoding: "utf8" }).split("\n");
-  ok(["core/.packages/.npmrc", "core/.packages/package.json", "core/.packages/package-lock.json", "core/.packages/parser/.npmrc", "core/.packages/parser/package.json", "core/.packages/parser/package-lock.json"].every(f => tracked.includes(f)) && !tracked.some(f => /^core\/\.packages\/(?:parser\/)?node_modules\//u.test(f)), "a project whose .gitignore leaves out .npmrc and lock files, and dot folders, tracks the copy's all the same", tracked.filter(f => f.startsWith("core/") && !f.startsWith("core/scripts/")).join(", "));
+  ok(["core/.packages/.npmrc", "core/.packages/package.json", "core/.packages/package-lock.json", "core/.packages/parser/.npmrc", "core/.packages/parser/package.json", "core/.packages/parser/package-lock.json", "core/.packages/types/.npmrc", "core/.packages/types/package.json", "core/.packages/types/package-lock.json"].every(f => tracked.includes(f)) && !tracked.some(f => /^core\/\.packages\/(?:parser\/|types\/)?node_modules\//u.test(f)), "a project whose .gitignore leaves out .npmrc and lock files, and dot folders, tracks the copy's all the same", tracked.filter(f => f.startsWith("core/") && !f.startsWith("core/scripts/")).join(", "));
   fs.rmSync(path.join(project, ".git"), { recursive: true, force: true });
   fs.rmSync(fails);
   const r = spawnSync(process.execPath, [path.join(copy, "scripts/install.mjs")], { cwd: project, encoding: "utf8", timeout: 300000, env });
@@ -539,7 +539,7 @@ try {
     execFileSync("git", ["init", "-q"], { cwd: cs });
     execFileSync("git", ["add", "-A"], { cwd: cs });
     const r = spawnSync(process.execPath, ["core/scripts/shape.mjs", "shape.json"], { cwd: cs, encoding: "utf8", timeout: 120000, env: { ...env, SHAPE_BASE: "" } }), out = `${r.stdout}${r.stderr}`;
-    ok(r.status === 0 && /^::warning::The shape check did not read C#, by the parser \(the reader csharp-tree\): the package web-tree-sitter could not be installed in \S+: npm could not be started\. "Mend": install npm beside Node, then run this again, so what .*Mend: run the copy's installer by hand \(`if \[ -f \S+ \]; then node \S+ parser; fi`\), act on the mend it gives/mu.test(out),
+    ok(r.status === 0 && /^::warning::The shape check did not read C#, by the parser \(the reader csharp-tree\): the package web-tree-sitter could not be installed in \S+: npm could not be started\. "Mend": install npm beside Node, then run this again, so what .*Mend: run the copy's installer by hand, `if \[ -f \S+ \]; then node \S+ parser; fi` \(in PowerShell, `if \(Test-Path \S+\) \{ node \S+ parser \}`\), act on the mend it gives/mu.test(out),
       "and the shape check there reads nothing of C#, failing nothing, and its warning says why, with its mend", out);
   }
   // (and where the copy's installer installs, a script that loads a package of the parser's installs it itself, before it

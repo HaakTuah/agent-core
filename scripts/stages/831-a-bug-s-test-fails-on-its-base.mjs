@@ -1,7 +1,7 @@
 // The stage of scripts/steps/831-a-bug-s-test-fails-on-its-base.mjs: how a project that missed that step holds it, and its mend as the step words it.
 // scripts/steps-stage.mjs loads it, in the order of the names.
 import fs from "node:fs";
-import { at, mutationReasonTold, write, BUG_FILE, BUG_WORKFLOW, READY_DONE } from "../stage-helpers.mjs";
+import { at, mutationReasonTold, typesHeld, write, BUG_FILE, BUG_WORKFLOW, READY_DONE } from "../stage-helpers.mjs";
 import shapeStep from "../steps/370-how-code-is-put-together.mjs";
 
 const FILE = ".github/workflows/bugs-staged.yml", TEST = "test/staged.test.mjs";
@@ -27,6 +27,7 @@ export default {
     write(dir, TEST, "export {};\n");
     fs.rmSync(at(dir, BUG_FILE), { force: true });
     mutationReasonTold(dir);
+    typesHeld(dir);
   },
   // (the mutation row stays as the stage wrote it, which no step reads as undone)
   after: dir => { for (const f of [FILE, BUG_FILE, TEST]) fs.rmSync(at(dir, f), { force: true }); },

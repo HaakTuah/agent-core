@@ -49,14 +49,18 @@ const BAD = {
   "a selection's unknown key": config({ select: { always: ["test/a.test.js"] } }),
   "a selection's list that is no list": config({ select: { proof: "test/a.test.js" } }),
   "a wait that is no number": config({ wait: "ten minutes" }),
+  "a wait from ready to merge of no hours": config({ "merge-wait": 0 }),
+  "a wait from ready to merge that is no number": config({ "merge-wait": "a day" }),
+  "a bug age of no days": config({ "bug-age": 0 }),
+  "a bug age that is no number": config({ "bug-age": "a week" }),
   "a long run of no seconds": config({ long: 0 }),
 };
 for (const [what, text] of Object.entries(BAD)) ok(mended(refused(text)), `a config is refused, with its mend: ${what}`, refused(text));
 const full = parseConfig(config({ ...two({ domain: "rules", entrance: "src/rules/index.js" }, { domain: "display", uses: ["rules"], wraps: ["pixi.js"] }), tests: ["src/**/*.test.js"], aliases: { "@/": "src/" }, platform: ["electron"], marks: { lines: 40 }, suites: { unit: 60, all: { linux: 90, win32: 300 } } }));
 ok(same(full.marks, { ...MARKS, lines: 40 }) && full.wrapped.get("pixi.js") === "view" && full.tests.length === 1 && full.suites.all.win32 === 300, "a whole config is read, a mark left out being the core's own");
-const costs = parseConfig(config({ screens: ["playwright"], select: { proof: ["test/replay.test.js"] }, wait: 600 }));
-ok(same(costs.screens, ["playwright"]) && same(costs.select, { proof: ["test/replay.test.js"], whole: [], none: [] }) && costs.wait === 600 && costs.long === LONG && full.wait === undefined && same(full.screens, []),
-  "what the tests cost is read: the screens, the selection's lists, each left out an empty one, the wait's mark, and a long run's seconds, an hour where none is given");
+const costs = parseConfig(config({ screens: ["playwright"], select: { proof: ["test/replay.test.js"] }, wait: 600, "merge-wait": 12, "bug-age": 14 }));
+ok(same(costs.screens, ["playwright"]) && same(costs.select, { proof: ["test/replay.test.js"], whole: [], none: [] }) && costs.wait === 600 && costs.long === LONG && full.wait === undefined && same(full.screens, []) && costs.mergeWait === 12 && full.mergeWait === 8 && costs.bugAge === 14 && full.bugAge === 7,
+  "what the tests cost is read: the screens, the selection's lists, each left out an empty one, the wait's mark, a long run's seconds, an hour where none is given, and the wait from ready to merge, 8 hours where none is given");
 ok(where("| *shape check* | `core/scripts/shape.mjs` with `checks/own/shape.json` |") === "checks/own/shape.json" && where("| *copies check* | `checks/copies.json` |") === "checks/shape.json" && where(null) === "checks/shape.json",
   "the config is where the manifest's row names it, else where the starter kit writes it");
 

@@ -9,3 +9,4 @@ The index, and how an item is written: `archive/instructions.md`.
      "A later round" in `roles/shared/review-guidelines.md`.
      The owner asked for an audit of every review the rules ask for, to find what could be removed so the work
      costs less and goes faster, and agreed to the points as the issue sets them out.
+     Changed by: #2251.

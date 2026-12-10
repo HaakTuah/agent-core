@@ -1,8 +1,32 @@
 {
+  "autoCompactWindow": 270000,
   "permissions": {
+    "allow": [
+      "Bash(gh api -X PUT repos/{{owner}}/*/pulls/*/ccr/auto_merge)",
+      "Bash(gh api -X PUT repos/{{owner}}/*/pulls/*/ccr/auto_merge -f merge_method=*)",
+      "Bash(gh api repos/{{owner}}/*/issues/*/comments -f body=*)",
+      "Bash(gh api repos/{{owner}}/*/issues/*/comments -F body=@*)",
+      "Bash(gh api repos/{{owner}}/*/pulls/*/reviews -f event=COMMENT *)",
+      "Bash(gh api repos/{{owner}}/*/pulls/*/comments *)",
+      "Bash(gh api repos/{{owner}}/*/pulls/*/comments/*/replies *)"
+    ],
     "deny": [
       "Edit(//**/.git/**)",
-      "Edit(//**/.git)"
+      "Edit(//**/.git)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *+main)",
+      "Bash(git push *+main *)",
+      "Bash(git push *refs/heads/main)",
+      "Bash(git push *refs/heads/main *)",
+      "Bash(git push * --all*)",
+      "Bash(git push * --mirror*)",
+      "Bash(git push *agents-stop*)",
+      "Bash(gh *agents-stop*)",
+      "Bash(gh api *DELETE*heads/main*)",
+      "Bash(gh api *heads/main*DELETE*)"
     ]
   },
   "hooks": {
@@ -14,6 +38,16 @@
             "type": "command",
             "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/work-saved.sh 2>/dev/null) || { echo \"Not run: the work-saved hook runs only its copy merged into main, and refs/remotes/origin/main has none. Fetch main (git fetch origin main), and it runs from the next reply on.\"; exit 0; }; bash -c \"$f\" work-saved start'",
             "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/work-saved.sh 2>/dev/null) || exit 0; bash -c \"$f\" work-saved compact'",
+            "timeout": 10
           }
         ]
       }
@@ -34,7 +68,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" edit'",
+            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; node \"$d/tool-hooks.mjs\" edit'",
             "timeout": 20
           }
         ]
@@ -44,8 +78,23 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" commit'",
+            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; node \"$d/tool-hooks.mjs\" commit'",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/merge-report.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" commit'",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "SendMessage|mcp__claude-code-remote__send_message|mcp__claude-code-remote__create_session",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; node \"$d/tool-hooks.mjs\" message'",
+            "timeout": 20
           }
         ]
       }
@@ -65,7 +114,7 @@
           },
           {
             "type": "command",
-            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" stop'",
+            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; node \"$d/tool-hooks.mjs\" stop'",
             "timeout": 300
           }
         ]

@@ -1,7 +1,8 @@
 {
   "rule": "roles/adviser.md: It keeps its cache warm while the owner is likely to return",
   "behind": [
-    "#1106"
+    "#1106",
+    "#2322"
   ],
   "number": "correction: does not work; outcome: fast"
 }

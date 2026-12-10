@@ -112,7 +112,7 @@ const wholeAt = (text, piece, from) => {
 // Whether a quoted line stands word for word in one of `texts` (each already readable()): its pieces between "[…]"
 // marks in that one text, in their order, each as whole words after the one before, one of them holding WORDS words.
 export function found(line, texts) {
-  const pieces = String(line).split(/\s*\[(?:…|\.\.\.)\]\s*/u).map(flat).filter(Boolean);
+  const pieces = String(line).split(/\[(?:…|\.\.\.)\]/u).map(flat).filter(Boolean);
   if (!pieces.some(p => words(p) >= WORDS)) return false;
   return texts.some(t => { let from = 0; return pieces.every(p => (from = wholeAt(t, p, from)) !== -1); });
 }

@@ -86,7 +86,12 @@ export function installFault(at, folder) {
  *  Unprepared, npm not started, where installFault finds one. */
 export function installIn(at, home, from = process.env) {
   const env = { ...runEnv(home, from), ...Object.fromEntries(REACH.filter(name => from[name] !== undefined).map(name => [name, from[name]])) };
-  for (const folder of PACKAGES.filter(f => fs.lstatSync(path.join(at, f, "package-lock.json"), { throwIfNoEntry: false }))) {
+  // (a package folder the commit holds as a link stands as a plain file where git makes no links, as git for Windows by
+  // default, with no lock file under it to be seen: refused as the link is, never taken for no packages to install; #2041)
+  const stat = f => { try { return fs.lstatSync(path.join(at, f), { throwIfNoEntry: false }); } catch { return undefined; } };
+  const notFolder = PACKAGES.find(f => stat(f)?.isFile());
+  if (notFolder) throw new Unprepared(own`the packages of a commit of the rebuild were not installed: ${notFolder} is a file, no folder, in its worktree (a link, which git writes as a file where it makes none). Mend: leave that replay out of the trial, or read the commit by hand where its code may run; its rebuild changed what the install reads`);
+  for (const folder of PACKAGES.filter(f => stat(path.join(f, "package-lock.json")))) {
     const fault = installFault(at, folder);
     if (fault) throw new Unprepared(own`the packages of a commit of the rebuild were not installed: ${fault}. Mend: leave that replay out of the trial, or read the commit by hand where its code may run; its rebuild changed what the install reads`);
     // (its arguments written out, so the licence scan reads what it runs; through the shell on Windows, as npm is npm.cmd;

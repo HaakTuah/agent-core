@@ -224,6 +224,9 @@ const run = (env = {}) => {
 };
 try {
   git("init", "-q"); git("config", "user.email", "x@example.invalid"); git("config", "user.name", "x"); git("config", "commit.gpgsign", "false");
+  // (links on: where they are off, as Git for Windows often sets them, git keeps a file once committed as a link a link
+  // whatever stands there later, so a base the cases below write as a regular file would hold a link of its text, #2041)
+  git("config", "core.symlinks", "true");
   write("AGENTS.md", AGENTS); write(".kiro/steering/core.md", "#[[file:core-manifest.md]]\n"); git("add", "-A"); git("commit", "-qm", "base");
   let r = run();
   ok(r.status === 0 && r.out.includes("note") && r.out.includes("#[[file:core/floor/security.md]]"), "run in a project with no base, as on a push to main, a steering file that lacks one is noted and fails nothing");

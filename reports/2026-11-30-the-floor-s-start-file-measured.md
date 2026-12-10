@@ -164,3 +164,13 @@ leak or loss can leave it untold, or tell it with the data in an issue, and no c
 | Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | `8ad6bb1d72` | 111 | A leak or loss of users' data is told to the owner at on… | yes | none | stays |
+
+## Added with #2048 (4 December 2026)
+
+Floor rule 3's two security reviews (#2048), merged after this record, are now "the revision's reviewer's and the
+second's". That rewords `2451206218` into a block of its own, put to the same test and read the same way. Only a
+change to what runs with power can break it, as before, and the same status holds it in part.
+
+| Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `c1aba12a5c` | 229 | A change to what runs with power (tasks/reviews.md, poin… | no: only changing what runs with power | security-review.mjs (review-two.mjs), in part (advisory in a project until its owner requires it) | candidate: a topic of the protected files' procedure |

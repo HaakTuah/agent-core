@@ -4,8 +4,10 @@ Read when a project is set up to take the core. What a project needs before its 
 `setup/template/` as templates: `scripts/init.mjs`, run from a clone of the core in the new project's root, writes
 them there (what each becomes, filled in: `scripts/kit-files.mjs`), fills in the owner's account, the project's name and the commit of the core, and makes the first copy
 under `core/`. Its header gives its options, and it ends by listing what is left for the project and for the owner, then the copy's
-one verdict, `attached: yes` or what stands in the way (`scripts/attached.mjs`; #1113): in an empty repository it is yes,
-the kit recording the reading against the core, since nothing of the project's own stands to be read.
+one verdict, `attached: yes` or what stands in the way (`scripts/attached.mjs`; #1113). The reading of
+the project against the core stands in its way in no repository: in an empty one the kit records it, since nothing of
+the project's own stands to be read; in one that holds anything it is due, listed apart as the project's agents'
+first task, in the way of nothing (the reading: `tasks/cleaning.md`).
 It needs git 2.31 or later, and stops on an older one before it writes.
 What each file is for: `README.md`, "How a project takes the core".
 
@@ -14,6 +16,11 @@ git clone <this repository's address> <the clone>             # the core's main;
 cd <the project> && git init                                     # where it is no repository yet
 node <the clone>/scripts/init.mjs --owner <the owner's GitHub login>
 ```
+
+A project that starts from an outline adds `--outline`: the kit then lays out its *purpose page*, `docs/purpose.md`,
+empty under its headings, for the planning session to write (`tasks/planning.md`, "From an outline to a queue, one
+procedure"); no later sync lays it out.
+The other options: the script's header.
 
 It never overwrites: of a file it writes that the project already has, it takes the core's part alone, as every sync
 does (`scripts/converge.mjs`), and names each it leaves as the project's; a project that already holds the core is
@@ -35,6 +42,7 @@ becomes which file, and when: the list `FILES` in `scripts/kit-files.mjs`.
 In a template, `{{owner}}` is the owner's GitHub login, `{{project}}` the project's name, `{{core}}` the core's
 address, `{{pin}}` the commit of the core the project starts from, `{{modules}}` the modules it takes, `{{declined}}`
 the line naming the module a project that is no game leaves out, `{{games}}` a game's own rows of the manifest, one for
-each slot `tasks/game-design.md` uses (`GAME_ROWS` in `scripts/kit-files.mjs`), `{{npm}}` the folder of its npm packages
-and `{{nuget}}` the folder of its .NET solution. A line that holds `FILL IN:` is the project's own to write; the script
-lists them when it is done.
+each slot `tasks/game-design.md` uses (`GAME_ROWS` in `scripts/kit-files.mjs`), `{{npm}}` the folder of its npm
+packages, `{{nuget}}` the folder of its .NET solution and `{{parts}}` the *purpose page*'s headings, as
+`scripts/outline.mjs` reads them, for a project that starts from an outline (`--outline`). A line that holds `FILL IN:`
+is the project's own to write; the script lists them when it is done.

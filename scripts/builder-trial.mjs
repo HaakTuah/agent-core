@@ -55,12 +55,16 @@ export const effortOf = body => { const said = [...(lines(body).find(l => l.trim
 // The group a pull request (with its model and effort) stands in, of GROUPS' `mode`, or null where it stands in none.
 export const groupOf = (p, mode) => mode === "effort" ? (p.model === "Sonnet" && p.effort ? `Sonnet at ${p.effort}` : null) : p.model;
 
+// What stands between the first "(" from `at` and the ")" after it, or null where none closes.
+const within = (s, at = 0) => { const i = s.indexOf("(", at), j = i < 0 ? -1 : s.indexOf(")", i); return j < 0 ? null : s.slice(i + 1, j); };
+
 // Who built a pull request, from its description: the first line's builder, else the cost line's, else null.
 export function builderOf(body) {
   const first = lines(body).find(l => l.trim()) ?? "";
   const cost = lines(body).find(l => l.startsWith("Session so far: "));
-  const families = cost && (/This pull request: [\d,]+ answers \(([^)]*)\)/u.exec(cost) ?? /\(([^)]*)\)/u.exec(cost));
-  return oneOf(first) ?? (cost ? oneOf(families?.[1] ?? "") : null);
+  const head = cost && /This pull request: [\d,]+ answers \(/u.exec(cost);
+  const families = cost && ((head ? within(cost, head.index + head[0].length - 1) : null) ?? within(cost));
+  return oneOf(first) ?? (cost ? oneOf(families ?? "") : null);
 }
 
 // The kind of a pull request's work, from its description, the issues labelled `bug` (a Set of their numbers) and the

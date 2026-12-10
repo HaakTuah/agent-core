@@ -117,6 +117,26 @@ ok(r.status === 0 && /ok {3}the parts \(draft: false\)/u.test(r.out) && !/checks
 r = run(manifested, description("Built so.\n"), "--base", "main");
 ok(r.status === 1 && /FAIL the description has no heading "What the owner can try"/u.test(r.out), "  and fails a description that lacks a part, as the host would", r.out);
 
+// the step the host runs on a pull request into main alone (github.base_ref == 'main': hidden.mjs's emptiness step) runs
+// for the base --base names when it is main and is skipped for any other branch, as the host skips it (#2136)
+const based = repo("based");
+write(based, ".github/workflows/own-description.yml", `name: own-description
+jobs:
+  own-description:
+    steps:
+      - name: The hidden place is empty
+        if: \${{ github.base_ref == 'main' }}
+        run: echo "ran the step for main"
+`);
+write(based, ".github/workflows/size.yml", "name: size\njobs:\n  size:\n    steps:\n      - run: echo size\n");
+write(based, "base.md", "the base\n");
+git(based, "add", "-A"); git(based, "commit", "-q", "-m", "base");
+git(based, "branch", "trial/692-B");
+git(based, "checkout", "-q", "-b", "change"); write(based, "head.md", "the change\n"); git(based, "add", "-A"); git(based, "commit", "-q", "-m", "change");
+const ranFor = base => /ran the step for main/u.test(run(based, description("x\n"), "--base", base).out);
+ok(ranFor("main") && !ranFor("trial/692-B"),
+  "a step for a pull request into main runs for a base that is main and is skipped for a base that is a trial branch");
+
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
 if (standIn) ok(!fs.existsSync(asked), "no case asked gh outside the stand-ins it set up", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");
 done("the checks before ready run on the core's form");

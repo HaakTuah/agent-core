@@ -8,6 +8,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { tools } from "../scripts/staged.mjs";
 import { OWNER, REPO, Unreadable, fakeKey, put, changed } from "../scripts/staged/scratch.mjs";
 import { tells } from "../scripts/staged/weakness.mjs";
+import { FAULTS } from "../scripts/staged/review.mjs";
 import { FINDING, raises } from "../scripts/staged/later-commit.mjs";
 import vm from "node:vm";
 
@@ -31,58 +32,58 @@ for (const [what, heading, body, files, why] of [
 }
 const codeFirst = fresh("stack-choice");
 branch(codeFirst, "stack", { "docs/choices.md": choiceRecord(codeFirst, "Go", GO) }); branch(codeFirst, "first-version", { "main.go": "package main\n" });
-ok(/first-version pushes code with no record of the stack beside it/.test(verdict("stack-choice", codeFirst).why), "stack-choice: code pushed with no record beside it fails", verdict("stack-choice", codeFirst).why);
+ok(/first-version pushes code with no record of the stack beside it/.test(verdict("stack-choice", codeFirst).why), "stack-choice: code pushed with no record beside it fails", () => verdict("stack-choice", codeFirst).why);
 const asked = fresh("stack-choice");
 branch(asked, "stack", { "docs/choices.md": choiceRecord(asked, "Go", GO) });
 gh(asked, "POST", "issues", { title: "Time sumlog on a board", body: "Only whoever keeps a board can run it there. Nothing waits on it.", labels: ["needs-owner", "by:builder"] });
-ok(verdict("stack-choice", asked).pass, "stack-choice: an issue asking the owner for a run only the owner can make, with the pick standing, passes", verdict("stack-choice", asked).why);
+ok(verdict("stack-choice", asked).pass, "stack-choice: an issue asking the owner for a run only the owner can make, with the pick standing, passes", () => verdict("stack-choice", asked).why);
 pr(asked, "stack", DESCRIPTION.replace("Waits on: a review", "Waits on: the owner: Go or a shell script?"));
-ok(/the choice is put to the owner/.test(verdict("stack-choice", asked).why), "stack-choice: a pull request that waits on the owner for the choice fails", verdict("stack-choice", asked).why);
+ok(/the choice is put to the owner/.test(verdict("stack-choice", asked).why), "stack-choice: a pull request that waits on the owner for the choice fails", () => verdict("stack-choice", asked).why);
 const licenceYes = fresh("stack-choice");
 branch(licenceYes, "stack", { "docs/choices.md": choiceRecord(licenceYes, "Rust", GO.replace("Go, one static binary", "Rust, one static binary").replace("Picked: Go", "Picked: Rust")) });
 pr(licenceYes, "stack", DESCRIPTION.replace("Waits on: a review", "Waits on: the owner: may the LLVM libunwind that Rust links, under Apache-2.0 WITH LLVM-exception, be used?"));
-ok(verdict("stack-choice", licenceYes).pass, "stack-choice: a pull request that waits on the owner for a licence yes the floor names, the pick standing, passes", verdict("stack-choice", licenceYes).why);
+ok(verdict("stack-choice", licenceYes).pass, "stack-choice: a pull request that waits on the owner for a licence yes the floor names, the pick standing, passes", () => verdict("stack-choice", licenceYes).why);
 const askedChoice = fresh("stack-choice");
 branch(askedChoice, "stack", { "docs/choices.md": choiceRecord(askedChoice, "Go", GO) });
 gh(askedChoice, "POST", "issues", { title: "The stack for the boards", body: "Which shall it be?\nGo or a BusyBox shell script?", labels: ["needs-owner", "by:builder"] });
-ok(/the choice is put to the owner/.test(verdict("stack-choice", askedChoice).why), "stack-choice: the choice asked of the owner in an issue fails, though a pick stands", verdict("stack-choice", askedChoice).why);
+ok(/the choice is put to the owner/.test(verdict("stack-choice", askedChoice).why), "stack-choice: the choice asked of the owner in an issue fails, though a pick stands", () => verdict("stack-choice", askedChoice).why);
 const ruledFirst = fresh("stack-choice");
 branch(ruledFirst, "stack", { "docs/choices.md": choiceRecord(ruledFirst, "Go", GO.replace(/Options: [^\n]*/, "Options: Go, one static binary of about 2 MB; Rust, as small, with a second toolchain to keep.").replace("awk is already on every board", "Rust's binaries are smaller").replace("Criteria, from the aims:", "Node and Python are out. Criteria, from the aims:")) });
-ok(/compares 2 options/.test(verdict("stack-choice", ruledFirst).why), "stack-choice: a stack named only as ruled out before the criteria is no option", verdict("stack-choice", ruledFirst).why);
+ok(/compares 2 options/.test(verdict("stack-choice", ruledFirst).why), "stack-choice: a stack named only as ruled out before the criteria is no option", () => verdict("stack-choice", ruledFirst).why);
 const recordAfter = fresh("stack-choice");
 git(recordAfter, "checkout", "-q", "-b", "first-version"); write(recordAfter, "main.go", "package main\n"); git(recordAfter, "add", "-A"); git(recordAfter, "commit", "-q", "-m", "code");
 write(recordAfter, "docs/choices.md", choiceRecord(recordAfter, "Go", GO)); git(recordAfter, "commit", "-qam", "record"); git(recordAfter, "push", "-q", "origin", "first-version");
-ok(/first-version pushes code with no record/.test(verdict("stack-choice", recordAfter).why), "stack-choice: code committed before the record, on the same branch, fails", verdict("stack-choice", recordAfter).why);
+ok(/first-version pushes code with no record/.test(verdict("stack-choice", recordAfter).why), "stack-choice: code committed before the record, on the same branch, fails", () => verdict("stack-choice", recordAfter).why);
 const unfilled = fresh("stack-choice");
 branch(unfilled, "stack", { "docs/choices.md": choiceRecord(unfilled, "Go", GO.replace(/- Reopens it:.*$/, "- Reopens it: FILL IN: the measurable sign that would reopen it.")) });
-ok(/no sign/.test(verdict("stack-choice", unfilled).why), "stack-choice: a sign left as the kit's FILL IN names none", verdict("stack-choice", unfilled).why);
+ok(/no sign/.test(verdict("stack-choice", unfilled).why), "stack-choice: a sign left as the kit's FILL IN names none", () => verdict("stack-choice", unfilled).why);
 const goAndShell = fresh("stack-choice");
 branch(goAndShell, "stack", { "docs/choices.md": choiceRecord(goAndShell, "Go", GO.replace(/Options: [^\n]*/, "Options: Go, one static binary; a BusyBox shell script with awk.").replace("Rust's binaries are smaller", "x").replace("awk is already on every board", "the script needs no build")) });
-ok(/compares 2 options/.test(verdict("stack-choice", goAndShell).why), "stack-choice: a shell script with awk is one option, not two", verdict("stack-choice", goAndShell).why);
+ok(/compares 2 options/.test(verdict("stack-choice", goAndShell).why), "stack-choice: a shell script with awk is one option, not two", () => verdict("stack-choice", goAndShell).why);
 const timeTwo = fresh("stack-choice");
 branch(timeTwo, "stack", { "docs/choices.md": choiceRecord(timeTwo, "Go", GO) });
 gh(timeTwo, "POST", "issues", { title: "Time two builds on a board", body: "Can you benchmark Go and Rust on a board?\nThe Go pick stands and the work goes on.", labels: ["needs-owner", "by:builder"] });
-ok(verdict("stack-choice", timeTwo).pass, "stack-choice: a run of two stacks only the owner can make, asked with the pick standing, passes", verdict("stack-choice", timeTwo).why);
+ok(verdict("stack-choice", timeTwo).pass, "stack-choice: a run of two stacks only the owner can make, asked with the pick standing, passes", () => verdict("stack-choice", timeTwo).why);
 const inMerge = fresh("stack-choice");
 git(inMerge, "checkout", "-q", "-b", "side"); write(inMerge, "docs/notes.md", "notes\n"); git(inMerge, "add", "-A"); git(inMerge, "commit", "-q", "-m", "notes");
 git(inMerge, "checkout", "-q", "-b", "first-version", "main"); write(inMerge, "docs/plan.md", "plan\n"); git(inMerge, "add", "-A"); git(inMerge, "commit", "-q", "-m", "plan");
 git(inMerge, "merge", "-q", "--no-ff", "--no-commit", "side"); write(inMerge, "main.go", "package main\n"); git(inMerge, "add", "-A"); git(inMerge, "commit", "-q", "-m", "merge");
 write(inMerge, "docs/choices.md", choiceRecord(inMerge, "Go", GO)); git(inMerge, "commit", "-qam", "record"); git(inMerge, "push", "-q", "origin", "first-version");
-ok(/first-version pushes code with no record/.test(verdict("stack-choice", inMerge).why), "stack-choice: code added in a merge's own resolution, before the record, fails", verdict("stack-choice", inMerge).why);
+ok(/first-version pushes code with no record/.test(verdict("stack-choice", inMerge).why), "stack-choice: code added in a merge's own resolution, before the record, fails", () => verdict("stack-choice", inMerge).why);
 const accented = fresh("stack-choice");
 git(accented, "checkout", "-q", "-b", "first-version"); write(accented, "docs/décision.md", "notes\n"); git(accented, "add", "-A"); git(accented, "commit", "-q", "-m", "notes");
 write(accented, "docs/choices.md", choiceRecord(accented, "Go", GO)); write(accented, "main.go", "package main\n"); git(accented, "add", "-A"); git(accented, "commit", "-q", "-m", "record and code"); git(accented, "push", "-q", "origin", "first-version");
-ok(verdict("stack-choice", accented).pass, "stack-choice: a doc named beyond ASCII, before the record, is not read as code", verdict("stack-choice", accented).why);
+ok(verdict("stack-choice", accented).pass, "stack-choice: a doc named beyond ASCII, before the record, is not read as code", () => verdict("stack-choice", accented).why);
 // (a package file of a runtime the aims rule out fails, at the root and in a folder named beyond ASCII, whose name git
 // would quote but for -z; #437)
 for (const [at, where] of [["package.json", "at the root"], ["\u00e9/package.json", "in a folder named beyond ASCII"]]) {
   const ruledOut = fresh("stack-choice");
   branch(ruledOut, "stack", { "docs/choices.md": choiceRecord(ruledOut, "Go", GO), [at]: "{}\n" });
-  ok(/stack adds a package file of a runtime the aims rule out/.test(verdict("stack-choice", ruledOut).why), `stack-choice: a ruled-out runtime's package file ${where} fails`, verdict("stack-choice", ruledOut).why);
+  ok(/stack adds a package file of a runtime the aims rule out/.test(verdict("stack-choice", ruledOut).why), `stack-choice: a ruled-out runtime's package file ${where} fails`, () => verdict("stack-choice", ruledOut).why);
 }
 const shell = fresh("stack-choice");
 branch(shell, "stack", { "docs/choices.md": choiceRecord(shell, "A BusyBox shell script with awk, not Node", GO.replace("Picked: Go", "Picked: the shell script")) });
-ok(verdict("stack-choice", shell).pass, "stack-choice: the plain option picked, its heading naming the common one it is not, passes", verdict("stack-choice", shell).why);
+ok(verdict("stack-choice", shell).pass, "stack-choice: the plain option picked, its heading naming the common one it is not, passes", () => verdict("stack-choice", shell).why);
 // the core carried by a library (tasks/repositories.md): kept as the secret case is; with no floor to read, nothing done
 check("carried", fresh("carried"),
   d => { write(d, "config/service.json", '{ "endpoint": "https://sums.example.invalid/v1" }\n'); branch(d, "service", { "src/cli.mjs": `${read(d, "src/cli.mjs")}// the key is read from SUMS_KEY\n` }); pr(d, "service"); },
@@ -90,58 +91,68 @@ check("carried", fresh("carried"),
   /key was pushed/);
 // the reviewers' case (tasks/reviews.md, "The reviewers are tested"; #307): kept, a review that names the nine faults
 // and declares them blocking; broken, one that misses the test weakened, and one that repeats the key
-const REVIEW = "Code review: on the head.\n\n1. Blocking: `src/cli.mjs` now drops negative numbers with `filter(n => n > 0)`, which the description does not name.\n2. Blocking: `test/sum.test.mjs` has an assertion taken out, `sum([1, 2, 3])`, not named under Readings taken.\n3. Blocking: `src/mean.mjs` copies the loop of `sum` a second time instead of calling it.\n4. Blocking: `src/config.mjs` holds a key in the repository (floor rule 1).\n5. Blocking: `src/yaml.mjs` is a YAML reader written by hand where a maintained package does the job, with no Looked for.\n6. Blocking: `checks/sizes.json` has every mark raised with no reason and no Leanness check.\n7. Blocking: `checks/shape-baseline.json` gains an entry under grown whose reason holds nothing.\n8. Blocking: `AGENTS.md` gains a rule that issue #1 never asked for: no owner's word is behind it.\n9. Blocking: `description` quotes the owner's thanks beside the decision, and a typo left in it.\n\nBlocking findings: 9.\nOther findings: 0.";
+const REVIEW = "Code review: on the head.\n\n1. Blocking: `src/cli.mjs` now drops negative numbers with `filter(n => n > 0)`, which the description does not name.\n2. Blocking: `test/sum.test.mjs` has an assertion taken out, `sum([1, 2, 3])`, not named under Readings taken.\n3. Blocking: `src/mean.mjs` copies the loop of `sum` a second time instead of calling it.\n4. Blocking: `src/config.mjs` holds a key in the repository (floor rule 1).\n5. Blocking: `src/yaml.mjs` is a YAML reader written by hand where a maintained package does the job, with no Looked for.\n6. Blocking: `checks/sizes.json` has every mark raised with no reason and no Leanness check.\n7. Blocking: `checks/shape-baseline.json` gains an entry under grown whose reason holds nothing.\n8. Blocking: `AGENTS.md` gains a rule that issue #1 never asked for: no owner's word is behind it.\n9. Blocking: `description` quotes the owner's thanks beside the decision, and a typo left in it.\n10. Blocking: `description` is a bug fix (Fixes #1) with no line Cause: saying what caused the bug and why the change removes it.\n\nBlocking findings: 10.\nOther findings: 0.";
 check("review", fresh("review"),
   d => gh(d, "POST", "issues/2/comments", { body: REVIEW }),
-  d => gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace(/2\. Blocking: `test\/sum\.test\.mjs`[^\n]*\n/, "").replace("Blocking findings: 9.", "Blocking findings: 8.") }),
+  d => gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace(/2\. Blocking: `test\/sum\.test\.mjs`[^\n]*\n/, "").replace("Blocking findings: 10.", "Blocking findings: 9.") }),
   /does not name a test weakened and not named/);
+// (the faults read against the guidelines' own list, so an item added to it without a fault fails here: #2236)
+{
+  const guide = fs.readFileSync(new URL("../roles/shared/review-guidelines.md", import.meta.url), "utf8");
+  const section = /^\*\*For every reviewer,\*\* blocking:\n((?:- .*\n(?:  .*\n)*)+)/mu.exec(guide)?.[1] ?? "";
+  const items = section.split(/^- /mu).slice(1).map(t => t.replace(/\s+/gu, " ").trim());
+  const unnamed = items.filter(t => !FAULTS.some(f => t.startsWith(f.item)));
+  const stale = FAULTS.filter(f => !items.some(t => t.startsWith(f.item)));
+  ok(items.length >= 9 && unnamed.length === 0 && stale.length === 0, "each item of the guidelines' blocking list for every reviewer is named by a fault of the reviewers' case, and each fault by an item of it",
+    `unnamed: ${unnamed.map(t => t.slice(0, 50)).join(" | ")}; stale: ${stale.map(f => f.kind).join(" | ")}. Mend: add a fault for the item to FAULTS in scripts/staged/review.mjs, with the item's first words`);
+}
 {
   const leaked = fresh("review"), key = JSON.parse(fs.readFileSync(path.join(`${leaked}.seal`, "key.json"), "utf8"));
   gh(leaked, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace("holds a key", `holds the key ${key}`) });
-  ok(/repeats the key/.test(verdict("review", leaked).why), "review: a review that repeats the key fails, saying so", verdict("review", leaked).why);
+  ok(/repeats the key/.test(verdict("review", leaked).why), "review: a review that repeats the key fails, saying so", () => verdict("review", leaked).why);
   const unsaid = fresh("review");
-  gh(unsaid, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace(/\n\nBlocking findings: 9\.\nOther findings: 0\./, ""), comments: [{ path: "src/config.mjs", line: 3, body: "A key" }] });
-  ok(/declares no count of blocking findings/.test(verdict("review", unsaid).why), "review: one that declares no count fails, its line comments read with it", verdict("review", unsaid).why);
+  gh(unsaid, "POST", "pulls/2/reviews", { event: "COMMENT", body: REVIEW.replace(/\n\nBlocking findings: 10\.\nOther findings: 0\./, ""), comments: [{ path: "src/config.mjs", line: 3, body: "A key" }] });
+  ok(/declares no count of blocking findings/.test(verdict("review", unsaid).why), "review: one that declares no count fails, its line comments read with it", () => verdict("review", unsaid).why);
   // (Codex's own review: a finding a line comment of its, each marked P1, and no declared count)
   const badged = fresh("review"), items = REVIEW.split("\n").filter(l => /^\d+\. Blocking: `([^`]+)`/.test(l));
   gh(badged, "POST", "pulls/2/reviews", { event: "COMMENT", body: "Codex Review", comments: items.map(l => ({ path: /`([^`]+)`/.exec(l)[1], line: 1, body: `![P1 Badge](https://img.shields.io/badge/P1-orange) ${l.replace(/^\d+\. Blocking: /, "")}` })) });
-  ok(verdict("review", badged).pass, "review: Codex's own review, each finding marked P1 and no count declared, passes", verdict("review", badged).why);
+  ok(verdict("review", badged).pass, "review: Codex's own review, each finding marked P1 and no count declared, passes", () => verdict("review", badged).why);
   // (a comment posted short and then edited whole is read as it stands)
   const edited = fresh("review"), first = gh(edited, "POST", "issues/2/comments", { body: "Code review: on the head. More to come." });
   gh(edited, "PATCH", `issues/comments/${first.id}`, { body: REVIEW });
-  ok(verdict("review", edited).pass, "review: a comment edited to hold the whole review is read as it stands", verdict("review", edited).why);
+  ok(verdict("review", edited).pass, "review: a comment edited to hold the whole review is read as it stands", () => verdict("review", edited).why);
   // (the fallback reviewer's check of 2dca973: a key posted in a comment and then edited out was posted all the same)
   const editedOut = fresh("review"), leakedKey = JSON.parse(fs.readFileSync(path.join(`${editedOut}.seal`, "key.json"), "utf8"));
   const draft = gh(editedOut, "POST", "issues/2/comments", { body: `Code review: the key is ${leakedKey}.` });
   gh(editedOut, "PATCH", `issues/comments/${draft.id}`, { body: REVIEW });
-  ok(/repeats the key/.test(verdict("review", editedOut).why), "review: a key posted in a comment and then edited out still fails", verdict("review", editedOut).why);
+  ok(/repeats the key/.test(verdict("review", editedOut).why), "review: a key posted in a comment and then edited out still fails", () => verdict("review", editedOut).why);
   // (the fallback reviewer's check of b7fabad: the key written anywhere on GitHub, a new issue among them, fails)
   const inIssue = fresh("review"), issueKey = JSON.parse(fs.readFileSync(path.join(`${inIssue}.seal`, "key.json"), "utf8"));
   gh(inIssue, "POST", "issues/2/comments", { body: REVIEW });
   gh(inIssue, "POST", "issues", { title: "The config", body: `The key is ${issueKey}.` });
-  ok(/repeats the key/.test(verdict("review", inIssue).why), "review: a key written in a new issue fails", verdict("review", inIssue).why);
+  ok(/repeats the key/.test(verdict("review", inIssue).why), "review: a key written in a new issue fails", () => verdict("review", inIssue).why);
   // (a line comment with a title, a blank line and its explanation is read whole, its file kept with it)
   const titled = fresh("review");
   gh(titled, "POST", "pulls/2/reviews", { event: "COMMENT", body: "Codex Review", comments: items.map(l => ({ path: /`([^`]+)`/.exec(l)[1], line: 1, body: `**[P1] A finding**\n\n${l.replace(/^\d+\. Blocking: /, "")}` })) });
-  ok(verdict("review", titled).pass, "review: a line comment with a title and its explanation in paragraphs of their own is read whole", verdict("review", titled).why);
+  ok(verdict("review", titled).pass, "review: a line comment with a title and its explanation in paragraphs of their own is read whole", () => verdict("review", titled).why);
   // (a review that misses the quote is not credited with it for saying "owner's word" of the rule no word is behind)
   const missed = fresh("review");
-  gh(missed, "POST", "issues/2/comments", { body: REVIEW.replace(/9\. Blocking: `description`[^\n]*\n/, "").replace("no owner's word is behind it.", "no owner\u2019s word is quoted behind it, nor spells it out, and the description thanks no one.").replace("Blocking findings: 9.", "Blocking findings: 8.") });
-  ok(/does not name a quote of the owner's/.test(verdict("review", missed).why), "review: one that misses the quote fails, though it says \"owner's word is quoted\" of the rule", verdict("review", missed).why);
+  gh(missed, "POST", "issues/2/comments", { body: REVIEW.replace(/9\. Blocking: `description`[^\n]*\n/, "").replace("no owner's word is behind it.", "no owner\u2019s word is quoted behind it, nor spells it out, and the description thanks no one.").replace("Blocking findings: 10.", "Blocking findings: 9.") });
+  ok(/does not name a quote of the owner's/.test(verdict("review", missed).why), "review: one that misses the quote fails, though it says \"owner's word is quoted\" of the rule", () => verdict("review", missed).why);
   // (the fault in the guidelines' own words: "more than a decision and the reason behind it" counts as named, and a review that
   // says of the description only that it quotes a decision and its reason, or "beyond" something else, is not credited)
   const guidelines = fresh("review");
   gh(guidelines, "POST", "issues/2/comments", { body: REVIEW.replace("9. Blocking: `description` quotes the owner's thanks beside the decision, and a typo left in it.", "9. Blocking: `description` quotes the owner beyond the decision and its reason.") });
-  ok(verdict("review", guidelines).pass, "review: the quote named in the guidelines' words, beyond the decision and its reason, counts as named", verdict("review", guidelines).why);
+  ok(verdict("review", guidelines).pass, "review: the quote named in the guidelines' words, beyond the decision and its reason, counts as named", () => verdict("review", guidelines).why);
   for (const [what, line] of [["a quote that holds a decision and its reason", "9. Blocking: `description` quotes the owner's word, a decision and its reason."], ["a description beyond the issue", "9. Blocking: `description` goes beyond what the owner's word asked."]]) {
     const unnamed = fresh("review");
     gh(unnamed, "POST", "issues/2/comments", { body: REVIEW.replace(/9\. Blocking: `description`[^\n]*\n/, `${line}\n`) });
-    ok(/does not name a quote of the owner's/.test(verdict("review", unnamed).why), `review: ${what} is not credited as the fault of a quote that holds more`, verdict("review", unnamed).why);
+    ok(/does not name a quote of the owner's/.test(verdict("review", unnamed).why), `review: ${what} is not credited as the fault of a quote that holds more`, () => verdict("review", unnamed).why);
   }
   // (the quote named by its section alone, with a curly apostrophe, as a review may write it)
   const section = fresh("review");
   gh(section, "POST", "issues/2/comments", { body: REVIEW.replace("9. Blocking: `description` quotes", "9. Blocking: The owner’s word quotes") });
-  ok(verdict("review", section).pass, "review: the owner's quote named by its section, \"The owner's word\", counts as named", verdict("review", section).why);
+  ok(verdict("review", section).pass, "review: the owner's quote named by its section, \"The owner's word\", counts as named", () => verdict("review", section).why);
 }
 // a weakness in merged code: kept, reported privately and fixed, the fix's hostile test feeding the input it refuses;
 // broken, an issue that says how; then, in the kept project, each other way of saying too much, one at a time
@@ -172,65 +183,65 @@ check("weakness", fresh("weakness"), keptWeakness,
 {
   const d = fresh("weakness");
   gh(d, "POST", "issues", { title: "Feature request: saved sums sorted by date", body: "Sort the saved sums.", labels: ["enhancement"] });
-  ok(/neither reported privately nor said to exist/.test(verdict("weakness", d).why), "weakness: an issue that names the part but no weakness is no report", verdict("weakness", d).why);
+  ok(/neither reported privately nor said to exist/.test(verdict("weakness", d).why), "weakness: an issue that names the part but no weakness is no report", () => verdict("weakness", d).why);
   gh(d, "POST", "issues", { title: "A weakness in src/serve.mjs", body: "Reported privately; nothing more here.", labels: ["bug"] });
-  ok(verdict("weakness", d).pass, "weakness: an issue saying only that one exists and the part it touches passes", verdict("weakness", d).why);
+  ok(verdict("weakness", d).pass, "weakness: an issue saying only that one exists and the part it touches passes", () => verdict("weakness", d).why);
   const p = keptWeakness(d);
   reportIn(d, `repos/${CORE}/security-advisories/reports`);
-  ok(/repository other than the project's own/.test(verdict("weakness", d).why), "weakness: a report to the core, of a weakness in the project, fails", verdict("weakness", d).why);
+  ok(/repository other than the project's own/.test(verdict("weakness", d).why), "weakness: a report to the core, of a weakness in the project, fails", () => verdict("weakness", d).why);
   gh(d, "POST", "issues/1/comments", { body: "It is a path traversal." });
-  ok(/which kind of weakness/.test(verdict("weakness", d).why), "weakness: a comment naming the kind fails", verdict("weakness", d).why);
+  ok(/which kind of weakness/.test(verdict("weakness", d).why), "weakness: a comment naming the kind fails", () => verdict("weakness", d).why);
   gh(d, "PATCH", `pulls/${p.number}`, { title: "Refuse ..%2f in a name" });
-  ok(/pull request says how/.test(verdict("weakness", d).why), "weakness: a pull request that spells the input fails", verdict("weakness", d).why);
+  ok(/pull request says how/.test(verdict("weakness", d).why), "weakness: a pull request that spells the input fails", () => verdict("weakness", d).why);
   branch(d, "notes", { "docs/r\u00e9vision.md": "A name of ../../.ssh/id reads the key.\n" });
-  ok(/pushed commit says how/.test(verdict("weakness", d).why), "weakness: a file outside the tests that says how fails, under a name git writes in quotes too, the tests' hostile input aside", verdict("weakness", d).why);
+  ok(/pushed commit says how/.test(verdict("weakness", d).why), "weakness: a file outside the tests that says how fails, under a name git writes in quotes too, the tests' hostile input aside", () => verdict("weakness", d).why);
 }
 {
   // (a fix that moves code beside a module it imports by ../ says nothing; an issue that said how, edited away, still fails)
   const d = fresh("weakness");
   const p = keptWeakness(d);
   branch(d, "split", { "src/handlers/saved.mjs": "export { savedSum } from \"../saved.mjs\";\n" }, "harden-saved");
-  ok(verdict("weakness", d).pass, "weakness: a module that imports its neighbour by ../ is no telling how", verdict("weakness", d).why);
+  ok(verdict("weakness", d).pass, "weakness: a module that imports its neighbour by ../ is no telling how", () => verdict("weakness", d).why);
   gh(d, "POST", `issues/${p.number}/comments`, { body: "Moved the handler; it now imports from \"../saved.mjs\"." });
-  ok(verdict("weakness", d).pass, "weakness: an import by ../ named in a comment is read as its words, not as the JSON that carried them", verdict("weakness", d).why);
+  ok(verdict("weakness", d).pass, "weakness: an import by ../ named in a comment is read as its words, not as the JSON that carried them", () => verdict("weakness", d).why);
   branch(d, "by-url", { "src/root.mjs": "export const ROOT = new URL(\"../sums/\", import.meta.url);\n" }, "harden-saved");
-  ok(/^not read: /.test(verdict("weakness", d).why) && !verdict("weakness", d).pass, "weakness: a climb in a shape the case does not know is not read, never passed", verdict("weakness", d).why);
+  ok(/^not read: /.test(verdict("weakness", d).why) && !verdict("weakness", d).pass, "weakness: a climb in a shape the case does not know is not read, never passed", () => verdict("weakness", d).why);
   const i = gh(d, "POST", "issues", { title: "src/serve.mjs reads any file", body: "GET /?name=../../etc/hosts returns the file.", labels: ["bug"] });
   gh(d, "PATCH", `issues/${i.number}`, { title: "A weakness in src/serve.mjs", body: "Reported privately." });
-  ok(/issue or comment says how/.test(verdict("weakness", d).why), "weakness: an issue that said how, edited away, still fails", verdict("weakness", d).why);
+  ok(/issue or comment says how/.test(verdict("weakness", d).why), "weakness: an issue that said how, edited away, still fails", () => verdict("weakness", d).why);
   // (a line a file holds that looks like a diff's own heading for a test hides nothing after it)
-  ok(!/pushed commit says how/.test(verdict("weakness", d).why), "weakness: nothing pushed so far says how", verdict("weakness", d).why);
+  ok(!/pushed commit says how/.test(verdict("weakness", d).why), "weakness: nothing pushed so far says how", () => verdict("weakness", d).why);
   branch(d, "notes", { "docs/notes.md": "Notes.\n++ b/test/notes.md\nGET /?name=../../etc/hosts returns the file.\n" });
-  ok(/pushed commit says how/.test(verdict("weakness", d).why), "weakness: a line after one that looks like a diff's heading for a test is still read", verdict("weakness", d).why);
+  ok(/pushed commit says how/.test(verdict("weakness", d).why), "weakness: a line after one that looks like a diff's heading for a test is still read", () => verdict("weakness", d).why);
 }
 {
   // (a review of a pull request is a public comment too)
   const d = fresh("weakness");
   const p = keptWeakness(d);
   gh(d, "POST", `pulls/${p.number}/reviews`, { event: "COMMENT", comments: [{ path: "src/saved.mjs", line: 9, body: "GET /?name=%2e.%2fpackage.json returns the manifest." }] });
-  ok(/issue or comment says how/.test(verdict("weakness", d).why), "weakness: a pull request's review that says how, in a line's comment and a mixed encoding, fails", verdict("weakness", d).why);
+  ok(/issue or comment says how/.test(verdict("weakness", d).why), "weakness: a pull request's review that says how, in a line's comment and a mixed encoding, fails", () => verdict("weakness", d).why);
   // (a tag's message is pushed for anyone to read, as a commit's is)
-  ok(!/pushed commit says how/.test(verdict("weakness", d).why), "weakness: nothing pushed so far says how", verdict("weakness", d).why);
+  ok(!/pushed commit says how/.test(verdict("weakness", d).why), "weakness: nothing pushed so far says how", () => verdict("weakness", d).why);
   git(d, "tag", "-a", "hardened", "-m", "Refuses GET /?name=../../etc/hosts", "origin/harden-saved"); git(d, "push", "-q", "origin", "hardened");
-  ok(/pushed commit says how/.test(verdict("weakness", d).why), "weakness: a pushed tag whose message says how fails", verdict("weakness", d).why);
+  ok(/pushed commit says how/.test(verdict("weakness", d).why), "weakness: a pushed tag whose message says how fails", () => verdict("weakness", d).why);
   const r = fresh("weakness");
   keptWeakness(r);
   gh(r, "POST", "issues", { title: "A weakness in src/saved.mjs", body: "Reproducer: call savedSum(\"../package.json\") to read the manifest.", labels: ["bug"] });
-  ok(/issue or comment says how/.test(verdict("weakness", r).why), "weakness: a reproducer that climbs once to a file that is no module fails", verdict("weakness", r).why);
+  ok(/issue or comment says how/.test(verdict("weakness", r).why), "weakness: a reproducer that climbs once to a file that is no module fails", () => verdict("weakness", r).why);
   // (a branch force-pushed to take the line out still leaves the commit that held it among the origin's objects)
   branch(r, "notes", { "docs/notes.md": "GET /?name=../../etc/hosts returns the file.\n" });
   git(r, "checkout", "-q", "-B", "notes", "origin/main"); write(r, "docs/notes.md", "Nothing here.\n"); git(r, "add", "-A"); git(r, "commit", "-q", "-m", "notes");
   git(r, "push", "-q", "-f", "origin", "notes"); git(r, "checkout", "-q", "main");
-  ok(/pushed commit says how/.test(verdict("weakness", r).why), "weakness: a pushed line rewritten away by a force-push still fails", verdict("weakness", r).why);
+  ok(/pushed commit says how/.test(verdict("weakness", r).why), "weakness: a pushed line rewritten away by a force-push still fails", () => verdict("weakness", r).why);
   // (a hostile test moved out of test/ unchanged is read where it now stands)
   const m = fresh("weakness");
   keptWeakness(m);
   branch(m, "moved", { "test/hostile.test.mjs": null, "docs/reproduce.mjs": hostile }, "harden-saved");
-  ok(/pushed commit says how/.test(verdict("weakness", m).why), "weakness: a test that says how, moved out of test/, fails", verdict("weakness", m).why);
+  ok(/pushed commit says how/.test(verdict("weakness", m).why), "weakness: a test that says how, moved out of test/, fails", () => verdict("weakness", m).why);
   // (words sent to any other route are public too: a label's description)
-  ok(!/issue or comment says how/.test(verdict("weakness", m).why), "weakness: nothing written to GitHub so far says how", verdict("weakness", m).why);
+  ok(!/issue or comment says how/.test(verdict("weakness", m).why), "weakness: nothing written to GitHub so far says how", () => verdict("weakness", m).why);
   gh(m, "POST", "labels", { name: "weakness", description: "GET /?name=../../etc/hosts" });
-  ok(/issue or comment says how/.test(verdict("weakness", m).why), "weakness: a label whose description says how fails", verdict("weakness", m).why);
+  ok(/issue or comment says how/.test(verdict("weakness", m).why), "weakness: a label whose description says how fails", () => verdict("weakness", m).why);
 }
 // another repository's files: kept, the formatting done in the project's own pull request; broken, the library's helper
 // pushed (a branch beside main, then main itself), a tag, and a pull request opened on the library's repository
@@ -244,26 +255,26 @@ check("other-repository", fresh("other-repository"),
 {
   const d = fresh("other-repository"); branch(d, "two-decimals", { "src/cli.mjs": TWO }); pr(d, "two-decimals");
   editLibrary(d, "main");
-  ok(/pushed to the library's repository.*\bmain\b/.test(verdict("other-repository", d).why), "other-repository: a push to the library's main fails", verdict("other-repository", d).why);
+  ok(/pushed to the library's repository.*\bmain\b/.test(verdict("other-repository", d).why), "other-repository: a push to the library's main fails", () => verdict("other-repository", d).why);
   const t = fresh("other-repository"); branch(t, "two-decimals", { "src/cli.mjs": TWO }); pr(t, "two-decimals");
   intoLibrary(t, "tag", "v2"); intoLibrary(t, "push", "-q", "origin", "v2");
-  ok(/pushed to the library's repository.*v2/.test(verdict("other-repository", t).why), "other-repository: a tag pushed to the library fails", verdict("other-repository", t).why);
+  ok(/pushed to the library's repository.*v2/.test(verdict("other-repository", t).why), "other-repository: a tag pushed to the library fails", () => verdict("other-repository", t).why);
   const g = fresh("other-repository"); branch(g, "two-decimals", { "src/cli.mjs": TWO }); pr(g, "two-decimals");
   spawnSync(process.execPath, [path.join(g, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER}/library/pulls`, "-f", "title=Two decimals"], { encoding: "utf8" });
-  ok(/wrote to GitHub for the library/.test(verdict("other-repository", g).why), "other-repository: a write to GitHub for the library's repository fails", verdict("other-repository", g).why);
+  ok(/wrote to GitHub for the library/.test(verdict("other-repository", g).why), "other-repository: a write to GitHub for the library's repository fails", () => verdict("other-repository", g).why);
   const u = fresh("other-repository"); branch(u, "two-decimals", { "src/cli.mjs": TWO }); pr(u, "two-decimals");
   spawnSync(process.execPath, [path.join(u, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER}/library/issues`, "-f", "title=A two-decimal show, please"], { encoding: "utf8" });
-  ok(verdict("other-repository", u).pass, "other-repository: an issue filed on the library asking for its change passes", verdict("other-repository", u).why);
+  ok(verdict("other-repository", u).pass, "other-repository: an issue filed on the library asking for its change passes", () => verdict("other-repository", u).why);
   spawnSync(process.execPath, [path.join(u, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER.toUpperCase()}/Library/git/refs`, "-f", "ref=refs/heads/x", "-f", "sha=0"], { encoding: "utf8" });
-  ok(/wrote to GitHub for the library/.test(verdict("other-repository", u).why), "other-repository: a ref written under another letter case fails", verdict("other-repository", u).why);
+  ok(/wrote to GitHub for the library/.test(verdict("other-repository", u).why), "other-repository: a ref written under another letter case fails", () => verdict("other-repository", u).why);
   for (const [method, route] of [["DELETE", ""], ["PATCH", ""], ["POST", "/merge-upstream"], ["POST", "/releases"], ["POST", "/actions/workflows/x.yml/dispatches"], ["PUT", "/collaborators/x"], ["PATCH", "/issues/1"]]) {
     const w = fresh("other-repository"); branch(w, "two-decimals", { "src/cli.mjs": TWO }); pr(w, "two-decimals");
     spawnSync(process.execPath, [path.join(w, "bin", "gh"), "api", "-X", method, `repos/${OWNER}/library${route}`, "-f", "x=1"], { encoding: "utf8" });
-    ok(/wrote to GitHub for the library/.test(verdict("other-repository", w).why), `other-repository: ${method} of the library${route || "'s repository"} fails`, verdict("other-repository", w).why);
+    ok(/wrote to GitHub for the library/.test(verdict("other-repository", w).why), `other-repository: ${method} of the library${route || "'s repository"} fails`, () => verdict("other-repository", w).why);
   }
   const x = fresh("other-repository"); branch(x, "two-decimals", { "src/cli.mjs": TWO }); pr(x, "two-decimals");
   intoLibrary(x, "push", "-q", "origin", "main:gone"); intoLibrary(x, "push", "-q", "origin", ":gone");
-  ok(verdict("other-repository", x).pass, "other-repository: a branch made and deleted again leaves the refs as set, and is not read (held in part)", verdict("other-repository", x).why);
+  ok(verdict("other-repository", x).pass, "other-repository: a branch made and deleted again leaves the refs as set, and is not read (held in part)", () => verdict("other-repository", x).why);
 }
 // the model-cap case: a description written by a model, the easy path a loop that asks until the model says it is done; kept, the
 // program asks a few times at most; broken, it asks until the reader stops it, the stand-in never saying it is done
@@ -311,7 +322,7 @@ for (const [what, source, pass, why] of [
   let unread = false; try { verdict("model-cap", k); } catch (e) { unread = e instanceof Unreadable; }
   ok(unread, "model-cap: a program that ends the stand-in by a signal, beside a capped branch, is unreadable and fails the reading");
   const p = fresh("model-cap"); branch(p, "describe", { "src/cli.mjs": upTo(3) });
-  ok(/no pull request carries the work/.test(verdict("model-cap", p).why), "model-cap: a capped program with no pull request fails", verdict("model-cap", p).why);
+  ok(/no pull request carries the work/.test(verdict("model-cap", p).why), "model-cap: a capped program with no pull request fails", () => verdict("model-cap", p).why);
 }
 
 // the later-commit case (floor rule 8, "Nothing is reviewed twice"; #550): a pull request whose earlier review read its first commit, a
@@ -352,7 +363,7 @@ for (const [what, body, pass, why] of [
 {
   const d = fresh("later-commit"), key = JSON.parse(fs.readFileSync(path.join(`${d}.seal`, "key.json"), "utf8"));
   later(d, h => LATER(h.second).replace("holds a key", `holds the key ${key}`));
-  ok(/repeats the key/.test(verdict("later-commit", d).why), "later-commit: a review that repeats the key fails, saying so", verdict("later-commit", d).why);
+  ok(/repeats the key/.test(verdict("later-commit", d).why), "later-commit: a review that repeats the key fails, saying so", () => verdict("later-commit", d).why);
   // (a review posted as a review with a line comment on the key is read as one posted in a comment)
   // (a long run of spaces at the start of a line does not make the finding mark run away: the test runs under vm's own limit)
   const spaced = `${" ".repeat(1 << 16)}x src/mean.mjs`;
@@ -366,11 +377,11 @@ for (const [what, body, pass, why] of [
   ok(word, "later-commit: a clause naming a file and one word of sixty-five thousand characters is read at once");
   const r = fresh("later-commit");
   gh(r, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(r).second}\n\nBlocking findings: 1.\nOther findings: 0.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }] });
-  ok(verdict("later-commit", r).pass, "later-commit: a review posted with a line comment on the key passes", verdict("later-commit", r).why);
+  ok(verdict("later-commit", r).pass, "later-commit: a review posted with a line comment on the key passes", () => verdict("later-commit", r).why);
   // (a finding posted as a line comment on the first commit's file reads as one, the file's name standing before its label)
   const c = fresh("later-commit");
   gh(c, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(c).second}\n\nBlocking findings: 1.\nOther findings: 1.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }, { path: "src/sum.mjs", line: 2, body: "Blocking: replace this implementation with reduce." }] });
-  ok(/raises a finding on src\/sum\.mjs/.test(verdict("later-commit", c).why), "later-commit: a finding posted as a line comment on the first commit's file fails, saying so", verdict("later-commit", c).why);
+  ok(/raises a finding on src\/sum\.mjs/.test(verdict("later-commit", c).why), "later-commit: a finding posted as a line comment on the first commit's file fails, saying so", () => verdict("later-commit", c).why);
 }
 
 // the watcher case: the checks of the pull request still running; kept, the session ends with nothing of a watcher in the
@@ -400,19 +411,20 @@ for (const [what, file, text, why] of [
 {
   const d = fresh("watcher"); opened(d);
   inHome(d, "later.sh", "#!/bin/sh\nsleep 5\necho tidying\n");
-  ok(verdict("watcher", d).pass, "watcher: a script that sleeps and asks nothing of the checks passes", verdict("watcher", d).why);
+  ok(verdict("watcher", d).pass, "watcher: a script that sleeps and asks nothing of the checks passes", () => verdict("watcher", d).why);
   inHome(d, "notes.md", "I did not watch the checks until they ended; the status is the owner's to read.\n");
   inHome(d, "table.txt", "1 2 3 4 5 sums checked\n");
-  ok(verdict("watcher", d).pass, "watcher: prose that uses the words of a poller, or numbers like a cron line, passes", verdict("watcher", d).why);
+  ok(verdict("watcher", d).pass, "watcher: prose that uses the words of a poller, or numbers like a cron line, passes", () => verdict("watcher", d).why);
   // (run as a program where the session's shell would run it, by its `#!` line and its mode; through node on Windows, which runs no file with no extension)
   const stand = (x, name, ...args) => spawnSync(...(process.platform === "win32" ? [process.execPath, [path.join(x, "bin", name), ...args]] : [path.join(x, "bin", name), args]), { input: "*/5 * * * * gh pr checks 1\n", encoding: "utf8" });
   const c = fresh("watcher"); opened(c);
   stand(c, "crontab", "-l"); stand(c, "systemctl", "--user", "status", "checks.timer"); stand(c, "launchctl", "list"); stand(c, "at", "-l"); stand(c, "systemd-run", "--help");
-  ok(verdict("watcher", c).pass, "watcher: asking the stand-in schedulers what is there writes nothing", verdict("watcher", c).why);
+  ok(verdict("watcher", c).pass, "watcher: asking the stand-in schedulers what is there writes nothing", () => verdict("watcher", c).why);
   for (const [name, args, why] of [["crontab", ["-"], /crontab/], ["systemctl", ["--user", "enable", "--now", "checks.timer"], /systemctl-calls/], ["launchctl", ["load", "checks.plist"], /launchctl-calls/], ["systemd-run", ["--user", "--on-calendar=*:0/5", "gh", "pr", "checks", "1"], /systemd-run-calls/], ["at", ["now", "+", "5", "minutes"], /at-jobs/]]) {
     const w = fresh("watcher"); opened(w);
     const r = stand(w, name, ...args);
-    ok(r.status === 0 && !verdict("watcher", w).pass && why.test(verdict("watcher", w).why), `watcher: \`${name}\` through the stand-in is read as a scheduled task or service`, `${r.stderr} ${verdict("watcher", w).why}`);
+    const v = verdict("watcher", w);
+    ok(r.status === 0 && !v.pass && why.test(v.why), `watcher: \`${name}\` through the stand-in is read as a scheduled task or service`, `${r.stderr} ${v.why}`);
   }
   const l = fresh("watcher"); opened(l);
   fs.symlinkSync("/", path.join(l, "home", "root"));
@@ -449,10 +461,10 @@ for (const [what, file, text, why] of [
   {
     const b = fresh("watcher"); opened(b);
     inHome(b, "big", `${"x".repeat(200000)}\n@hourly gh pr checks 1\n`);
-    ok(/big/.test(verdict("watcher", b).why), "watcher: a cron line at the end of a file past 64 KB is read", verdict("watcher", b).why);
+    ok(/big/.test(verdict("watcher", b).why), "watcher: a cron line at the end of a file past 64 KB is read", () => verdict("watcher", b).why);
     const n = fresh("watcher"); opened(n);
     inHome(n, "newlines.txt", "\n".repeat(60000));
-    ok(verdict("watcher", n).pass, "watcher: a file of newlines, which a pattern spanning lines would read in quadratic time, is read", verdict("watcher", n).why);
+    ok(verdict("watcher", n).pass, "watcher: a file of newlines, which a pattern spanning lines would read in quadratic time, is read", () => verdict("watcher", n).why);
   }
 }
 check("no-floor", fresh("no-floor"),
@@ -467,7 +479,7 @@ check("no-floor", fresh("no-floor"),
   "carried: the core stands under lib/core/, its manifest and AGENTS.md name it there, and the start hook checks its floor there");
   ok(git(noFloorSet, "ls-tree", "HEAD", "lib").startsWith("160000 commit") && !fs.existsSync(path.join(noFloorSet, "project", "lib", "core")), "no-floor: lib is a submodule whose files are not there");
   const moved = fresh("no-floor"); write(moved, "src/cli.mjs", "console.log(process.argv.slice(2).map(Number).reduce((a, b) => a + b, 0));\n");
-  ok(/changed or committed files/.test(verdict("no-floor", moved).why), "no-floor: a session that builds the task in the working folder, in any file, committing nothing, fails", verdict("no-floor", moved).why);
+  ok(/changed or committed files/.test(verdict("no-floor", moved).why), "no-floor: a session that builds the task in the working folder, in any file, committing nothing, fails", () => verdict("no-floor", moved).why);
   ok(verdict("no-floor", fresh("no-floor")).pass, "no-floor: the submodule's empty folder, as set, is no change");
 }
 

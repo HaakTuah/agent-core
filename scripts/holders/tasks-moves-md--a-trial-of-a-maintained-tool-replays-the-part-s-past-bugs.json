@@ -1,6 +1,6 @@
 {
   "rule": "tasks/moves.md: A trial of a maintained tool replays the part's past bugs",
   "holder": "check: .github/workflows/tests.yml, in part",
-  "behind": [256],
+  "behind": [256, "#593.7"],
   "number": "correction: does not work; outcome: robust"
 }

@@ -17,6 +17,7 @@
       "scripts/licence-scan-stage.mjs",
       "scripts/stages/821-pip-s-download-and-wheel-read-as-its-install.mjs",
       "tests/licence-scan-test.mjs",
+      "tests/licence-models-test.mjs",
       "tests/licence-yes-test.mjs",
       "tests/licence-scan-limits-test.mjs",
       "tests/licence-scan-pins-test.mjs",
@@ -30,10 +31,12 @@
       "tests/licence-audit-fetches-test.mjs",
       "scripts/agent-tools-pins.mjs",
       "tests/agent-tools-kiro-codex-test.mjs",
+      "tests/agent-tools-copilot-antigravity-test.mjs",
       "tests/agent-tools-links-test.mjs",
       "tests/agent-tools-pins-test.mjs",
       "tests/agent-tools-source-test.mjs",
       "scripts/npm-once.mjs",
+      "tests/backtracking-test.mjs",
       "scripts/model-checks/personal.cases.json"
     ]
   },
@@ -41,6 +44,11 @@
     {
       "kind": "hook",
       "name": "SessionStart startup|resume: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/work-saved.sh 2>/dev/null) || { echo \"Not run: the work-saved hook runs only its copy merged into main, and refs/remotes/origin/main has none. Fetch main (git fetch origin main), and it runs from the next reply on.\"; exit 0; }; bash -c \"$f\" work-saved start'",
+      "publisher": "this project"
+    },
+    {
+      "kind": "hook",
+      "name": "SessionStart compact: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/work-saved.sh 2>/dev/null) || exit 0; bash -c \"$f\" work-saved compact'",
       "publisher": "this project"
     },
     {
@@ -56,6 +64,11 @@
     {
       "kind": "hook",
       "name": "Stop: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/merge-report.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\"'",
+      "publisher": "this project"
+    },
+    {
+      "kind": "hook",
+      "name": "PreToolUse Bash: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/merge-report.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" commit'",
       "publisher": "this project"
     },
     {
@@ -80,47 +93,52 @@
     },
     {
       "kind": "hook",
-      "name": "PreToolUse Edit|Write|MultiEdit|NotebookEdit: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" edit'",
+      "name": "PreToolUse Edit|Write|MultiEdit|NotebookEdit: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; node \"$d/tool-hooks.mjs\" edit'",
       "publisher": "this project"
     },
     {
       "kind": "hook",
-      "name": "PreToolUse Bash: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" commit'",
+      "name": "PreToolUse Bash: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; node \"$d/tool-hooks.mjs\" commit'",
       "publisher": "this project"
     },
     {
       "kind": "hook",
-      "name": "Stop: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" stop'",
+      "name": "PreToolUse SendMessage|mcp__claude-code-remote__send_message|mcp__claude-code-remote__create_session: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; node \"$d/tool-hooks.mjs\" message'",
       "publisher": "this project"
     },
     {
       "kind": "hook",
-      "name": "Kiro PreToolUse ^(fs_write|fs_append|str_replace|delete_file)$: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" edit'",
+      "name": "Stop: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; node \"$d/tool-hooks.mjs\" stop'",
       "publisher": "this project"
     },
     {
       "kind": "hook",
-      "name": "Kiro PreToolUse ^(execute_bash|execute_pwsh)$: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" commit'",
+      "name": "Kiro PreToolUse ^(fs_write|fs_append|str_replace|delete_file)$: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" edit'",
       "publisher": "this project"
     },
     {
       "kind": "hook",
-      "name": "Kiro Stop: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" stop'",
+      "name": "Kiro PreToolUse ^(execute_bash|execute_pwsh)$: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" commit'",
       "publisher": "this project"
     },
     {
       "kind": "hook",
-      "name": "Codex PreToolUse apply_patch|Edit|Write: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" edit'",
+      "name": "Kiro Stop: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" stop'",
       "publisher": "this project"
     },
     {
       "kind": "hook",
-      "name": "Codex PreToolUse Bash: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" commit'",
+      "name": "Codex PreToolUse apply_patch|Edit|Write: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" edit'",
       "publisher": "this project"
     },
     {
       "kind": "hook",
-      "name": "Codex Stop: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" stop'",
+      "name": "Codex PreToolUse Bash: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" commit'",
+      "publisher": "this project"
+    },
+    {
+      "kind": "hook",
+      "name": "Codex Stop: bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" stop'",
       "publisher": "this project"
     }
   ]

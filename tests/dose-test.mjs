@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { auditDue, auditIsDue, auditOf, BATCH, cleaningDue, DAYS, DEBT, fileOf, MOVED, named, reading, STANDARD, stateOf, TITLES, worstFirst } from "../scripts/dose.mjs";
+import { auditDue, auditIsDue, auditOf, BATCH, cleaningDue, DAYS, DEBT, fileOf, MOVED, named, reading, rulesOf, STANDARD, stateOf, TITLES, worstFirst } from "../scripts/dose.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { shallowCopy } from "../scripts/scratch-shallow.mjs";
@@ -113,7 +113,7 @@ ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]
 
 // the core's own: its AGENTS.md names its config, and its state is read from it
 const core = fileURLToPath(new URL("..", import.meta.url));
-const own = reading(fs.readFileSync(path.join(core, "AGENTS.md"), "utf8"), core);
+const own = reading(rulesOf(null, core).rules, core);
 ok(own !== null && own.at === ".github/shape.json" && own.read > 0, "the core's own dose is read from the config its AGENTS.md names", own && own.at);
 
 console.log(`${count - failed} of ${count} passed`);

@@ -81,9 +81,15 @@ ok(copies(dir, "| *copies check* | `core/scripts/copies.mjs` with `checks/copies
   "the copies baseline is read where the manifest names its config, and is none where it names none or nothing stands there");
 fs.rmSync(dir, { recursive: true, force: true });
 
-
-console.log(`\n${count - failed} of ${count} passed`);
-if (failed) process.exit(1);
+// (the wait from ready to merge stands under the merge line where the look read it, and is left out where it did not)
+const wait = "- the wait from ready to merge: not read (no merged pull request could be read).";
+const waited = body({ core: true, month: "2026-12", measures: null, previous: null, overdue: [], scripts: "scripts", ready: wait });
+const at = waited.indexOf("**The merge line**");
+ok(at > 0 && waited.indexOf(wait) > at && !/the wait from ready to merge/.test(core), "the wait from ready to merge follows the merge line where read, and is left out where not");
+// (the open bugs stand in a section of their own after what is overdue where the look read them, and are left out where it did not)
+const bugs = "- the open bugs: none, against the mark of 7 days (`bug-age.mjs`).";
+const counted = body({ core: true, month: "2026-12", measures: null, previous: null, overdue: [], scripts: "scripts", bugs });
+ok(counted.indexOf(`**The open bugs**\n${bugs}`) > counted.indexOf("**What is overdue**") && !/\*\*The open bugs\*\*/.test(core), "the open bugs follow what is overdue where read, and are left out where not");
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);

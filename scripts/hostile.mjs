@@ -42,7 +42,8 @@ export const BIG = 50000;
 /** A shape check's config that stands, which the tests of its readers change one key of. */
 export const SHAPE = { baseline: "checks/shape-baseline.json", code: ["src/"] };
 /** Whether a failure's text shows an uncaught fault: a stack, or the name of a fault of the code's own. */
-export const raw = out => /\n\s+at |TypeError|ReferenceError|RangeError/u.test(out);
+// (a stack's line: a run of spaces, a line end among them before the last, then "at "; each run read once)
+export const raw = out => /TypeError|ReferenceError|RangeError/u.test(out) || [...String(out).matchAll(/(?<!\s)(\s+)(?=at )/gu)].some(m => m[1].slice(0, -1).includes("\n"));
 /** What a reader that throws says, as a check prints it: "FAIL: " and its words; "" where it took the input. */
 export const thrown = fn => { try { fn(); return ""; } catch (e) { return e instanceof TypeError || e instanceof RangeError ? `raw ${e.stack}` : `FAIL: ${e.message}`; } };
 /** `[what fn answers, the milliseconds it took]`. */

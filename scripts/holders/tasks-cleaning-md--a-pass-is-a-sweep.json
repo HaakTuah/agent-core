@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/cleaning.md: A pass is a sweep",
+  "behind": ["#593.10"],
+  "number": "correction: rule missing; outcome: robust"
+}

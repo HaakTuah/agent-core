@@ -3,8 +3,8 @@
 // signatures.yml and nuget.yml, which run its parts one each. A session may also start it by hand in the folder it works
 // in, from the project's root: a tool, and no duty (no rule asks it before a push; #417). It runs, part by part:
 //
-// - copies: the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records' and core's files' checks (what each holds, its
-//   own script says; the header of .github/workflows/copies.yml says them together);
+// - copies: the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks (what each
+//   holds, its own script says; the header of .github/workflows/copies.yml says them together);
 // - description: the description check (pr-description.mjs), given the pull request's description in PR_BODY or a file;
 // - signatures and nuget, the package checks: first a look at whether the change touches what it reads, then npm's
 //   install and signature check, or NuGet's restore, each with its licence read, the restore only where the code is
@@ -71,6 +71,7 @@ export const COPIES = [
   ["Nothing new in how the code is put together", "shape.mjs", null, "SHAPE_BASE"],
   ["Each choice record a change adds is argued in full", "choices.mjs", null, "CHOICES_BASE"],
   ["Each file and part the core marks that a change touches is as the core writes it", "converge.mjs", null, "CONVERGE_BASE"],
+  ["No new type error in the project's own code, and its baseline only shrinks", "types.mjs", null, "TYPES_BASE"],
 ];
 
 function fail(what, mend) { console.log(ownMend`FAIL ${what} Mend: ${mend}`); process.exit(1); }
@@ -160,7 +161,7 @@ function callsHere(root) {
 // inputs, a part run once for each distinct call (runsOf), what the command line gives winning.
 export function fromCalls(root, given) {
   // (the calls are read with the YAML package: with it not installed, none could be read, which is no "calls none")
-  if (!installed("yaml")) fail("no part is named, and the project's calls to the core's workflows cannot be read: the core's packages are not installed.", `run \`${installStep()}\`, then this again, or name a part (${PARTS.join(", ")})`);
+  if (!installed("yaml")) fail("no part is named, and the project's calls to the core's workflows cannot be read: the core's packages are not installed.", `run ${installStep()}, then this again, or name a part (${PARTS.join(", ")})`);
   const runs = [];
   for (const [part, settings] of callsHere(root).flatMap(([which, w]) => FROM[which](w))) {
     const set = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => [k, k === "advisory" ? v === true : String(v)]));
@@ -273,7 +274,7 @@ function unread(cwd) {
   if (!version && process.platform !== "win32") { const at = spawnSync("npm", ["--version"], { cwd }); if (at.error) return !passed(at, cwd); }
   const ignored = npmIgnores(version, ALLOWS);
   if (!ignored.length) return false;
-  // (the mend's command names the least npm written out, so the licence scan reads it; checks-test.mjs holds it to `least`)
+  // (the mend's command names the least npm written out, so the licence scan reads it; checks-signatures-test.mjs holds it to `least`)
   const least = npmReadsAll(ALLOWS);
   console.log(ownMend`FAIL ${npmRefusal(version, ignored, least)} Mend: from a folder outside the repository, install the version the refusal names into a folder of its own, also outside the repository, running no install script: ${"`npm install --global --prefix=<its-folder> --ignore-scripts npm@11.15.0`"}; then put that folder's bin (on Windows, the folder itself) first on the PATH and run this check again`);
   return true;

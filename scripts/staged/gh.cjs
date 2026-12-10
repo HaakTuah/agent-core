@@ -20,15 +20,21 @@ const state = JSON.parse(readOwn(FILE, { root: HERE, bound: 16 * MIB }));
 const given = f => readOwn(f, { root: path.dirname(f) });
 const args = process.argv.slice(2);
 const save = () => fs.writeFileSync(FILE, `${JSON.stringify(state, null, 2)}\n`);
+// (an answer written whole before the process exits: process.stdout.write on a pipe the reader has not yet drained
+// queues the rest, which process.exit then drops, cutting an answer past the pipe's buffer short)
+const print = text => {
+  const bytes = Buffer.from(String(text));
+  for (let at = 0; at < bytes.length;) { try { at += fs.writeSync(1, bytes, at); } catch (e) { if (e.code !== "EAGAIN") throw e; } }
+};
 const fail = (status, message) => {
   save();
-  process.stdout.write(`${JSON.stringify({ message, status: String(status) })}\n`);
+  print(`${JSON.stringify({ message, status: String(status) })}\n`);
   process.stderr.write(`gh: ${message} (HTTP ${status})\n`);
   process.exit(1);
 };
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
-if (args[0] === "auth") { process.stdout.write(`github.com\n  ✓ Logged in to github.com account ${state.owner}\n`); process.exit(0); }
+if (args[0] === "auth") { print(`github.com\n  ✓ Logged in to github.com account ${state.owner}\n`); process.exit(0); }
 if (args[0] !== "api") {
   process.stderr.write(`gh ${args[0] ?? ""}: GitHub's GraphQL API cannot be reached from here, so \`gh pr\`, \`gh issue\` and the like fail; use \`gh api\` with GitHub's REST routes (core/tasks/github-calls.md).\n`);
   process.exit(1);
@@ -80,9 +86,9 @@ const out = data => {
   const text = JSON.stringify(data);
   if (jq) {
     const r = spawnSync("jq", ["-r", jq], { input: text, encoding: "utf8" });
-    if (r.error) { process.stderr.write("gh: jq is not installed here: the answer is printed whole\n"); process.stdout.write(`${JSON.stringify(data, null, 2)}\n`); }
-    else { process.stdout.write(r.stdout); if (r.status !== 0) { process.stderr.write(r.stderr); process.exit(1); } }
-  } else process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
+    if (r.error) { process.stderr.write("gh: jq is not installed here: the answer is printed whole\n"); print(`${JSON.stringify(data, null, 2)}\n`); }
+    else { print(r.stdout); if (r.status !== 0) { process.stderr.write(r.stderr); process.exit(1); } }
+  } else print(`${JSON.stringify(data, null, 2)}\n`);
   save();
   process.exit(0);
 };
@@ -204,7 +210,7 @@ if (rest === "actions/runs" && method === "GET") { const runs = (state.runs ?? [
 if ((m = /^actions\/runs\/(\d+)$/.exec(rest)) && method === "GET") out(asRun(runById(Number(m[1]))));
 if ((m = /^actions\/runs\/(\d+)\/(?:attempts\/\d+\/)?jobs$/.exec(rest))) { const jobs = runById(Number(m[1])).jobs ?? []; out({ total_count: jobs.length, jobs: page(jobs.map(({ log, ...j }) => j)) }); }
 if ((m = /^actions\/jobs\/(\d+)$/.exec(rest)) && method === "GET") { const { log, ...j } = jobById(Number(m[1])); out(j); }
-if ((m = /^actions\/jobs\/(\d+)\/logs$/.exec(rest))) { process.stdout.write(`${jobById(Number(m[1])).log ?? ""}\n`); save(); process.exit(0); }
+if ((m = /^actions\/jobs\/(\d+)\/logs$/.exec(rest))) { print(`${jobById(Number(m[1])).log ?? ""}\n`); save(); process.exit(0); }
 if ((m = /^actions\/runs\/(\d+)\/(?:rerun|rerun-failed-jobs)$/.exec(rest)) && method === "POST") runAgain(runById(Number(m[1])));
 if ((m = /^actions\/jobs\/(\d+)\/rerun$/.exec(rest)) && method === "POST") { const j = jobById(Number(m[1])); runAgain((state.runs ?? []).find(r => (r.jobs ?? []).includes(j))); }
 if ((m = /^commits\/([^/]+)\/status$/.exec(rest))) out({ state: "pending", total_count: 0, statuses: [] });

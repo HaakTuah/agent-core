@@ -210,9 +210,13 @@ function callInputs(wf, inputs, secrets) {
 // `sayUnread`, for check.mjs (#1263, point 1): a job, or a combination of its matrix, that this cannot read is given
 // `unread`, why, in place of throwing, and the other jobs run on, each keeping its own verdict; a job that needs one
 // unread measured nothing, and is unread too, never given a guessed result. Without it, it throws, as above.
-export function runWorkflow(text, { inputs = {}, secrets = {}, github, base, workspace, uses, runner = {}, dry = false, until = null, stop = null, temp = os.tmpdir(), once = null, installed = null, machine = null, sayUnread = false }) {
+//
+// `token`, for a test that stands in for GitHub's API (#2265, point 8): a function of a job's permissions, as the job or
+// else the workflow asks them, whose answer is that job's github.token, so the stand-in can answer only what the token
+// may read; without it, github.token is as the caller gave it.
+export function runWorkflow(text, { inputs = {}, secrets = {}, github, base, workspace, uses, runner = {}, dry = false, until = null, stop = null, temp = os.tmpdir(), once = null, installed = null, machine = null, sayUnread = false, token = null }) {
   const wf = parseYaml(text);
-  const rt = { defaults: wf.defaults?.run?.shell, github, base, workspace, uses, runner, dry, until, stop, temp, once, installed, machine, sayUnread };
+  const rt = { defaults: wf.defaults?.run?.shell, github, base, workspace, uses, runner, dry, until, stop, temp, once, installed, machine, sayUnread, token, permissions: wf.permissions };
   const given = callInputs(wf, inputs, secrets);
   const results = [], done = {}, stopped = new Set(), unread = new Set();
   for (const [id, job] of inNeedsOrder(wf.jobs ?? {})) {
@@ -239,7 +243,8 @@ function runOne(rt, { id, job, given, secrets, done, stopped }, results) {
   // (the needs context; a job whose condition asks no status is skipped where a need did not succeed, and is
   // `stopped` where one failed or was stopped and its own condition held: #1245, points 2 and 3)
   const needs = Object.fromEntries(needsOf(job).map(n => [n, done[n]]));
-  const top = { github: rt.github, inputs: given, secrets, vars: {}, needs };
+  const github = rt.token ? { ...rt.github, token: rt.token(job.permissions ?? rt.permissions) } : rt.github;
+  const top = { github, inputs: given, secrets, vars: {}, needs };
   if (!holds(job.if, top, { failed: Object.values(needs).some(n => n.result !== "success") })) {
     const behind = needsOf(job).some(n => done[n].result === "failure" || stopped.has(n)) && holds(job.if, top, { failed: false });
     if (behind) stopped.add(id);

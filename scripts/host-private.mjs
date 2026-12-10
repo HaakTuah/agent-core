@@ -85,11 +85,11 @@ function gitDirOf(at) {
 }
 // (as git reads them: a .git file is "gitdir: " and the rest of the file, and a commondir the whole file, each with only
 // its last line ends dropped, never a space or a tab; a .git file in another form names nothing)
-const gitFile = text => text.startsWith("gitdir: ") ? text.slice(8).replace(/[\r\n]+$/, "") : "";
+const gitFile = text => text.startsWith("gitdir: ") ? text.slice(8).replace(/(?<![\r\n])[\r\n]+$/, "") : "";
 const folder = at => { try { return fs.statSync(unfolded(at)).isDirectory(); } catch { return false; } };
 // (a commondir that stands and is refused, a link out of the git folder, a device or one past the bound, which git would
 // still follow, is null, so the clone is not read; one that is not there is "")
-const commonOf = dir => { try { return readOwn(under(dir, "commondir"), { root: dir }).replace(/[\r\n]+$/, ""); } catch (e) { return e.code === "ENOENT" ? "" : null; } };
+const commonOf = dir => { try { return readOwn(under(dir, "commondir"), { root: dir }).replace(/(?<![\r\n])[\r\n]+$/, ""); } catch (e) { return e.code === "ENOENT" ? "" : null; } };
 // (what git opens in a git folder, or its common folder, to find the clone and read its config)
 const GIT_READS = ["HEAD", "commondir", "config", "config.worktree", "objects", "refs", "packed-refs"];
 // The origin that names the repository: where a clone was made from a folder (check.mjs's scratch clone, a clone of

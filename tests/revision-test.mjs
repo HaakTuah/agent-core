@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { REVISION, SAFE, TRANSPORTS, allowed, elsewhere, gitEnv, guardedEnv, parameters, refusedSettings, stopped } from "../scripts/revision.mjs";
+import { ALLOWED, REVISION, SAFE, TRANSPORTS, allowed, elsewhere, gitEnv, guardedEnv, parameters, refusedSettings, stopped } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;

@@ -2,7 +2,8 @@
 // scripts/rule.mjs gives a rule's text with its items, each bracket that holds only citations and the sentence naming
 // what holds it taken out, a bracket that says something kept, its slots filled from the manifest, else the core's
 // default, the manifest's names beside it and each rule its running text names given whole after it; that a check that
-// fired gives each rule it holds and what the session it stopped does (fired; #692, point 12); and that, over every
+// fired gives each rule it holds and what the session it stopped does (fired; #692, point 12); that a rule in the hidden
+// place is given whole under its old key (#692, point 13's plan, step 4); and that, over every
 // rule of the core, it leaves no holder, no bracket of citations alone, no slot it could fill and no rule named and not given. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/rule-test.mjs
@@ -118,6 +119,16 @@ ok(!open.length, "no rule of the core is given with a slot left in italics that 
 ok(ctx.values.get("progress file")?.startsWith("`QUEUE.md`") && ctx.values.get("owner's account") === `\`${CORE.split("/")[0]}\``,
   "the core fills its slots from its own AGENTS.md");
 ok(titlesOf(ctx.all, [fs.readFileSync(path.join(root, "roles/shared/inbox.md"), "utf8")]).has("bugs don't wait"), "a rule's lead is a title a quote may cite");
+
+// ---- the hidden place (#692, point 13's plan, step 4): a rule a trial's setup moved there is given whole under its old
+// key, and the slots of AGENTS.md's part there are filled ----
+{
+  const at = scratchDir("rule-hidden-"), put = (f, t) => { fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true }); fs.writeFileSync(path.join(at, f), t); };
+  put("AGENTS.md", "@floor/security.md\n"); put("hidden/AGENTS.md", "The slots here: the *progress file*: `Q.md`.\n");
+  put("tasks/x.md", "# X\n\nRead when needed.\n"); put("hidden/tasks/x.md", "**A hidden rule.** It names the *progress file* (#12).\n");
+  const hid = context(at, at), r = find(hid.all, "tasks/x.md: A hidden rule");
+  ok(!r.wrong && whole(r, hid) === "**A hidden rule.** It names the progress file (`Q.md`).", "a rule in the hidden place is found by its old key and given whole, its slots filled from AGENTS.md's hidden part", r.wrong ?? whole(r, hid));
+}
 
 // ---- run as a project's session runs it, from its root ----
 const dir = scratchDir("rule-");
