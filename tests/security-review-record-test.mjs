@@ -38,7 +38,7 @@ ok(same(outsiders.map((c) => c.id), [1, 52]), "a posted review is kept only from
 const fork = keep(record({ pull: { ...record().pull, head: { sha: HEAD, repo: { full_name: "a-stranger/agent-core" } } } }), standIns()).pull;
 ok(fork.head.repo.full_name === "someone-1/agent-core" && fork.base.repo.full_name === CORE, "a fork's owner in the head's name is a stand-in, the core's own name kept");
 ok(lines === `Security review: none needed\nchecked head ${HEAD}\n  nothing changed in .github/`, "a posted review keeps its opening line, though it names no commit, and comment-only.mjs's lines only where they open a line");
-ok(kept.comments[1].body === `Security review: ${HEAD}\nBlocking findings: 0.` && kept.comments[2].body === `Security review: ${SEEN}\nchecked head ${HEAD}\ncomments and steps' names alone in .github/`, "of a posted review, its first line and the lines that name a commit or what comment-only.mjs printed");
+ok(kept.comments[1].body === `Security review: ${HEAD}\nBlocking findings: 0.` && kept.comments[2].body === `Security review: ${SEEN}\nchecked head ${HEAD}\ncomments and steps' names alone in .github/`, "of a posted review, its first line, its blocking-count line and the lines that name a commit or what comment-only.mjs printed");
 // a posted review from the day its lines are asked (review-marks.mjs's MARKS_SINCE), whose blocking count the status
 // reads (#1969: the cut dropped that line, and seven recordings were refused)
 const asked = (body) => record({ pull: { ...record().pull, merged_at: "2026-11-25T12:00:00Z", created_at: "2026-11-25T08:00:00Z" },
