@@ -26,13 +26,12 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   merging while a trial runs. The one condition that changes it: the commit named cannot carry the tag as it stands.
   Where it is not of `main`, or does not follow the newest release, the workflow cuts nothing and says the mend, a trial
   on a newer commit. Where its workflows differ from those of `main`'s newest commit, GitHub lets the workflow's token
-  create no tag on it, through git or its refs API (#2413); then, where nothing that ships to a project changed since
-  (only what a project's copy leaves out, the core's reports, words and tests, or what no project reads of it, the
-  core's issue forms and its own files, `QUEUE.md` and its own workflows: `scripts/release-way.mjs`), the tag stands on
-  `main`'s newest commit, every check its push started passed, which ships the same as the commit tried; where
-  something that ships changed too, the workflow says so before the cut and cuts nothing, and a renewed trial on
-  `main`'s newest commit is due (`scripts/release-due.mjs`), which the orchestrator gives a lane as it gives any
-  trial, its record's merge starting the cut again. The trigger is the
+  create no tag on it, through git or its API (#2413); then, where nothing that ships to a project changed since (only
+  the core's own workflows, its records or its tests: `scripts/release-way.mjs`), the tag stands on `main`'s newest
+  commit, every check its push started passed, which ships the same as the commit tried; where something that ships
+  changed too, the workflow says so before the cut and cuts nothing, and a renewed trial on `main`'s newest commit is
+  due (`scripts/release-due.mjs`), which the orchestrator gives a lane as it gives any trial, its record's merge
+  starting the cut again. The trigger is the
   trial's record merging on `main`, the daily run where a cut was held, or the owner's start by hand. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
   commit tried, that anything that ships goes out untried, that a step goes to the owner, or that a release is cut on a
@@ -194,6 +193,6 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   among the numbers: each stands as its script printed it, one that got worse as plainly as one that got better, and
   a script that failed with its failure; nor that a project writes one. Reason: no public project for agent-built
   development shows numbers for its effect, and the core had them and kept them inside. Held by `node
-  scripts/evidence.mjs --check`, which `tests/evidence-test.mjs` runs on the page as it stands, failing a line outside
-  a script's output that is not the page's fixed text; that the session writes it each month, by the state report's
-  step.
+  scripts/evidence.mjs --check`, which `tests/evidence-test.mjs` runs on the page as it stands, failing it where its
+  form is not the one `--write` writes; it compares no number; that the session writes it each month, by the state
+  report's step.
