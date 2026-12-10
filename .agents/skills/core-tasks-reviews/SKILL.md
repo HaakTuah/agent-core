@@ -1,6 +1,6 @@
 ---
 name: core-tasks-reviews
-description: "Read when a PR is reviewed, by its builder before it is marked ready, and by whoever adds or changes a check that asks a model, for point 11."
+description: "Read when a PR is reviewed, by its builder before it is marked ready, and by whoever adds or changes a check that asks a model."
 ---
 # The core's `tasks/reviews.md`
 

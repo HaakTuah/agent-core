@@ -1,7 +1,7 @@
 # The reviews' record and the reviewers' tests
 
-Read where the state report's or the staged cases' step leads here, and by whoever changes the reviewers' case: the
-path `scripts/staged/review.mjs`. How a pull request is reviewed: `tasks/reviews.md`.
+Read where the state report's or staged cases' step leads, and when the reviewers' case changes: the path
+`scripts/staged/review.mjs`. How a pull request is reviewed: `tasks/reviews.md`.
 
 - **A finding seen twice becomes a check** (#254). By default a kind of finding stays a point a
   review holds a change to, and needs nothing more. Once the findings of a second pull request name the same rule
