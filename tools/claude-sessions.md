@@ -42,12 +42,18 @@ it is archived, and by an adviser there asked to read a page for a session whose
   (code.claude.com, the pages "Hooks reference", "Hooks", "Model configuration" and "Environment variables"), read on
   5 December 2026.
 - *Reads a page for another session:* by the helper of the type `web-fetch`, built into Claude Code, which the adviser
-  starts with the Agent tool, its prompt the address and the questions alone (`tasks/ways.md`, "A host the network
-  refuses is read by the adviser"; #2306). It calls WebFetch on that address and sends back its answer, and starts
-  without the session's `CLAUDE.md` files; the list of helper types a session is given names it with WebFetch as its
-  one tool. Where that list names no `web-fetch`, or gives it any other tool, the session can start no such helper,
-  save one of a type whose definition's `tools` names WebFetch alone: a helper of any other type inherits the
-  session's tools, and WebFetch called by the adviser itself may bring back a page's text. Its model is its
-  definition's, Haiku, which the call names, with low effort (`tools/claude.md`, "Pass both model and effort"). Its
-  documentation (code.claude.com, the pages "Tools reference", under "WebFetch tool behavior", and "Create custom
-  subagents"), read on 10 December 2026; the list, in a cloud session that day.
+  starts with the Agent tool, its prompt the address, the questions and the rule's limits alone (`tasks/ways.md`, "A
+  host the network refuses is read by the adviser"; #2306). It calls WebFetch and sends back its answer; the list of
+  helper types a session is given names it with WebFetch as its one tool. It starts without the session's `CLAUDE.md`
+  files; one asked in a cloud session held no state of a repository either, only the working and scratch folders'
+  paths, the day and the platform. Left to its own instructions it may fetch a redirect's target and some of what the
+  address links to, quotes within a cap and reads a long text in part, so the limits stand in the prompt, and the
+  adviser holds each answer to them. The adviser sends the helper no second message, opens no file a read leaves in
+  its session, such a read going to the owner, and passes on that an answer says it read in part. Where that list
+  names no `web-fetch`, or gives it any other tool, the session can start no such helper: one of a type a project
+  defines starts with the session's instruction files and its repository's state, one whose definition names no
+  `tools` inherits the session's, no other built-in type holds WebFetch alone, and WebFetch called by the adviser
+  itself may bring back a text another account wrote. Its model is its definition's, Haiku, which the call names, with
+  low effort (`tools/claude.md`, "Pass both model and effort"). Its documentation (code.claude.com, the pages "Tools
+  reference", under "WebFetch tool behavior", and "Create custom subagents"), read on 10 December 2026; the list, and
+  what a helper said it holds, in a cloud session that day.
