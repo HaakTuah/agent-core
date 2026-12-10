@@ -27,8 +27,8 @@ Read at the start of every task too: by Claude, `tools/claude.md` (`CLAUDE.md` i
 other tool, `tools/other-builders.md` and its tool's part, a file of `tools/` (`tasks/tools.md`, "Each tool's part"),
 which its entry file pulls in.
 
-Read on need, as its opening line says: the files of `floor/topics/` and `core-changes/`,
-`floor/threat-model.md`, `tasks/roles.md`, `tasks/helpers.md`, `tasks/reviews.md`, `roles/shared/review-guidelines.md`,
+Read on need, as its opening line says: the files of `floor/topics/` and `core-changes/`, `floor/threat-model.md`,
+`tasks/roles.md`, `tasks/helpers.md`, `tasks/reviews.md`, `tasks/review-record.md`, `roles/shared/review-guidelines.md`,
 `tasks/tools.md`, `tasks/ways.md`, `tools/claude-sessions.md`, `tools/claude-auto-mode.md`, `tools/codex.md`, `tools/copilot.md`, `tools/kiro.md`,
 `tools/antigravity.md`, `tasks/github-calls.md`, `tasks/hosts.md`, `tasks/repositories.md`, `roles/shared/teams.md`,
 `roles/orchestrator.md`, `roles/auditor.md`, `tasks/updates.md`, `tasks/choices.md`, `tasks/moves.md`, `tasks/code-shape.md`, `tasks/tests.md`,
@@ -37,8 +37,8 @@ Read on need, as its opening line says: the files of `floor/topics/` and `core-c
 Not taken, each for its reason:
 
 - `tasks/game-design.md`: the core is no game; it has no players or rules of play, all that module governs.
-- `tasks/screens.md`: the core has no screen; no one uses it through one, so none of its points, its critique or its
-  checks has anything to act on here, and `scripts/screens.mjs` is held by its test alone.
+- `tasks/screens.md`: the core has no screen, so none of its points, its critique or its checks has anything to act on
+  here, and `scripts/screens.mjs` is held by its test alone.
 - `tasks/users-data.md`: the core's users are projects, not people.
 
 The slots here: the *progress file*: `QUEUE.md` ("The queue"); the *milestone*: a batch and its release ("One batch,

@@ -43,3 +43,16 @@ holds 66 blocks; 65 are measured in the earlier records and the one below. The r
 | Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | `22e493a32b` | 361 | - read first, since the checks carry the rules (#692, po… | `weakened.mjs`, in part: it lists a test's lines taken out and asks a name on `Tests changed:`, never whether the reason holds; a check weakened, none | a check weakened | stays |
+
+## Measured again the same day, for #1156
+
+Two blocks change only their pointer to the rules on findings named twice, from `tasks/reviews.md`, point 8, to
+`tasks/review-record.md`, where #1156's split moved those rules word for word: "A finding names its rule"
+(`d7c8156673` in the record of 30 November) and "A reviewer does four jobs" (`931d1d59ae` in the record of 1 December).
+Their words and what holds them are the same, so each row is the earlier one's under its new key. **Both counts:** the
+file holds 66 blocks; 64 are measured in the earlier records and the two below. The rows above stand as written.
+
+| Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `5aa238855a` | 402 | - **A finding names its rule** (#254): every reviewer en… | none (held by no check) | no check can read | stays |
+| `5597c09c52` | 979 | - **A reviewer does four jobs** (#1120). By default ever… | none (`review-record.mjs` counts findings by their line `Job:`, failing nothing) | whether the change does what its issue asks; any new way in; no check can read | stays |
