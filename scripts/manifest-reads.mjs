@@ -118,10 +118,28 @@ const holds = (n, f) => TOOL_FOLDERS[n].some(t => {
 });
 export function factsOf({ manifest, files = [], gameSlots = [], writers = null }) {
   const slots = new Set(rows(section(String(manifest ?? "").split(/\r?\n/u), "## Slots")).flatMap(([first]) => italics(first)));
-  const core = readCore(manifest), copyAt = core.wrong ? "core/" : core.path.endsWith("/") ? core.path : `${core.path}/`; // (the core's own copy holds tools' files, no project's)
+  const core = readCore(manifest), ofOwn = ownFiles(manifest, files);
   return { game: gameSlots.some(s => slots.has(plain(s))), oneRepository: core.wrong ? null : core.form === "copied" && core.path === "core/", screen: files.some(f => SCREEN_FILE.test(f)),
-    tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => files.some(f => !f.startsWith(copyAt) && !kitWrites(f) && holds(n, f)))), writers };
+    tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => ofOwn[n])), writers };
 }
+// Each tool's first file of its own: in its folders, neither in the core's copy, which holds tools' files and no
+// project's, nor one the kit writes; undefined where it holds none.
+function ownFiles(manifest, files) {
+  const core = readCore(manifest), copyAt = core.wrong ? "core/" : core.path.endsWith("/") ? core.path : `${core.path}/`;
+  return Object.fromEntries(Object.keys(TOOL_FOLDERS).map(n => [n, files.find(f => !f.startsWith(copyAt) && !kitWrites(f) && holds(n, f))]));
+}
+// What says a project uses each tool TOOL_FOLDERS names (#2370), { [module]: { file, row } }: the first file of its own
+// in the tool's folder, as `factsOf` reads it, and the first row of the manifest's "Tools" table that names it, by its
+// module's name as a whole word in any case, a hyphen after it allowed ("Kiro", "kiro-cli"), which says so where no
+// file does yet; each undefined where none does. The list "Modules:", which a new project's manifest fills with every
+// tool's, says nothing. converge.mjs prints it where it takes a tool's parts out or leaves them.
+export function toolSigns({ manifest = "", files = [] }) {
+  const said = rows(section(String(manifest ?? "").split(/\r?\n/u), "## Tools")).map(r => r.join(" | ")), ofOwn = ownFiles(manifest, files);
+  return Object.fromEntries(Object.keys(TOOL_FOLDERS).map(n => [n, { file: ofOwn[n], row: said.find(r => new RegExp(`(?<![\\w-])${n.replace(/\.md$/u, "")}(?!\\w)`, "iu").test(r)) }]));
+}
+// The tools a project uses, of those TOOL_FOLDERS names: each `toolSigns` gives a sign of. The kit writes a tool's own
+// parts only where this names it (kit-files.mjs, `uses`).
+export const toolsUsed = facts => new Set(Object.entries(toolSigns(facts)).filter(([, s]) => s.file || s.row).map(([n]) => n));
 // One module's place from the facts: { take, why } where a fact decides it, { take: true, choice: true } where none does.
 export function placeOf(name, facts) {
   if (name === "game-design.md") return facts.game ? { take: true, why: "a game's row in the manifest" } : { take: false, why: "the project is no game: its manifest holds no game's row" };
@@ -133,7 +151,7 @@ export function placeOf(name, facts) {
 }
 // The modules split from one a project already places, each with the one it came from (#913): a list that takes that
 // one takes it, and one that leaves that one out leaves it out, so a split asks the owner nothing.
-export const SPLIT_FROM = { "moves.md": "choices.md" };
+export const SPLIT_FROM = { "moves.md": "choices.md", "test-strength.md": "code-shape.md" };
 // Each module of `names` (`only`: of those alone) the manifest's list neither takes nor names on its line "Not taken:",
 // with its place: [{ name, take, why, choice }], in the order of the names; [] where the line says "all"; null where
 // it cannot be read. `known`: the core's modules, by which a bare list is read (modulesOf).

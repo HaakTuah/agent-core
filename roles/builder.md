@@ -29,6 +29,11 @@ the rule; to the adviser, through the orchestrator where one started it, each ho
 it needs (`tasks/ways.md`), getting the answers.
 
 **A builder reports its merge when it happens,** where an orchestrator started it, as its brief asks
-(`roles/orchestrator.md`, "Hands over, gets back"), never by a wait on the owner's computer (floor rule 8); one no
-orchestrator started stops as now. Reason: the lines behind
-it wait for the word. Held by Claude's Stop hook, `scripts/merge-report.mjs`; elsewhere, by nothing yet.
+(`roles/orchestrator.md`, "Hands over, gets back"); one no orchestrator started stops as now. By default one subscribed
+to its pull request's events is woken by them and sets no check-in (#2324). The one condition that changes it: where it
+has no subscription, it sets one check-in, at least 20 minutes out, set again until the pull request merges or closes.
+It does not mean the merge goes unreported, nor that an orchestrator's or an adviser's wake changes, nor a wait on the
+owner's computer (floor rule 8). Reason: the lines behind it wait for the word, and each wake reads the session's
+whole context again. Held, in part, by Claude's hooks: at a stop, `scripts/merge-report.mjs`; before a one-shot
+check-in is set, `scripts/tool-hooks.mjs`, which refuses a builder's under 20 minutes out, and any while it holds a
+subscription; elsewhere, by nothing yet.

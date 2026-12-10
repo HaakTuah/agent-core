@@ -21,18 +21,18 @@ script says what to read"):
 @roles/shared/work-flow.md
 
 The last is read so that whoever builds here finishes the pull request. Its sync of a copy of
-the core in "Sessions" has nothing to act on here, since this repository holds none.
+the core in "Sessions" has nothing to act on here, which holds none.
 
 Read at the start of every task too: by Claude, `tools/claude.md` (`CLAUDE.md` imports it); by a session of any
 other tool, `tools/other-builders.md` and its tool's part, a file of `tools/` (`tasks/tools.md`, "Each tool's part"),
 which its entry file pulls in.
 
-Read when a task calls for it, each saying when in its opening line: the files of `floor/topics/` and `core-changes/`,
+Read on need, as its opening line says: the files of `floor/topics/` and `core-changes/`,
 `floor/threat-model.md`, `tasks/roles.md`, `tasks/helpers.md`, `tasks/reviews.md`, `roles/shared/review-guidelines.md`,
 `tasks/tools.md`, `tasks/ways.md`, `tools/claude-sessions.md`, `tools/claude-auto-mode.md`, `tools/codex.md`, `tools/copilot.md`, `tools/kiro.md`,
 `tools/antigravity.md`, `tasks/github-calls.md`, `tasks/hosts.md`, `tasks/repositories.md`, `roles/shared/teams.md`,
 `roles/orchestrator.md`, `roles/auditor.md`, `tasks/updates.md`, `tasks/choices.md`, `tasks/moves.md`, `tasks/code-shape.md`, `tasks/tests.md`,
-`tasks/cleaning.md`, `tasks/bugs.md`, `tasks/done-when.md`, `tasks/keeps-working.md`, `tasks/planning.md` and `roles/shared/records.md`.
+`tasks/test-strength.md`, `tasks/cleaning.md`, `tasks/bugs.md`, `tasks/done-when.md`, `tasks/keeps-working.md`, `tasks/planning.md` and `roles/shared/records.md`.
 
 Not taken, each for its reason:
 
@@ -112,19 +112,22 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   review (#1339). Held by nothing yet.
 - **A bug fix and a rework of tests are built on Sonnet** (#767). By default, where "The builders" of
   `roles/orchestrator.md` picks Claude for a line that fixes a bug or reworks tests, the orchestrator starts its builder
-  on Sonnet, at high for a bug fix and at medium for a rework of tests, as Claude's part (`tools/claude.md`) gives it;
-  a line that writes or changes a rule, touches security or reads a format another publisher defines stays on Opus at
-  high. Nothing changes it. It does not mean the order of "The builders" changes; nor that a Sonnet builder decides what
-  needs judgement (`tools/claude.md`, "Who to call"); nor that it reaches another tool's part. Reason: on 19 November
-  2026 all eleven of the core's builders ran on Opus at high, three bug fixes among them, and the earlier rework of the
-  tests (#715) on Opus too, where the tier table gives routine work to the middle tier, Sonnet in Claude's map; two
-  trials, each changing one thing, then read the findings, rounds of review and bugs that reached `main` by
-  `scripts/builder-trial.mjs`: Sonnet against Opus for bug fixes, "no worse within noise" on 20 November 2026 (#1023),
-  and Sonnet at medium against Sonnet at high on 10 December 2026, "no worse within noise" for reworks of tests and,
-  for bug fixes, worse by 2.21 findings and 0.57 rounds a pull request, as #767's note of that day gives in numbers.
-  Held, in part, by `scripts/builder-trial.mjs`, which counts each kind by its builder from what
-  `scripts/review-record.mjs` reads and from the session-cost lines; which model and effort the orchestrator starts, by
-  nothing yet.
+  on Sonnet, at high for a bug fix and at medium for a rework of tests, as Claude's part (`tools/claude.md`) gives it; a
+  line that writes or changes a rule, touches security or reads a format another publisher defines stays on Opus at
+  high. The one condition that changes it: while #2463's arms run, from 10 December 2026, the orchestrator starts in
+  turn such a builder on Haiku at high or as above, and that of a line changing only scripts, checks or records, no rule
+  text and nothing in automated workflows or settings, on Sonnet or Opus at high; a pull request changing no rule text
+  and nothing that runs with power gets its revision's reviewer on Sonnet at high where its number is odd, else Opus at
+  high. A builder's first line names its model and effort, a review a line `Reviewer: <model> at <effort>.` under its
+  first, and the revision's last review ends with its session's cost line (`scripts/session-cost.mjs`, a helper's with
+  `--helper`). Each arm's kinds are read, and it ends, as `scripts/cheaper-trial.mjs` prints, its result built in its
+  own pull request. It does not mean the order of "The builders" changes; nor that a Haiku or Sonnet builder decides
+  what needs judgement (`tools/claude.md`, "Who to call"); nor that a design check, or a review of a rule or of what
+  runs with power, leaves Opus at high; nor that it reaches another tool's part. Reason: Sonnet proved no worse within
+  noise for these (#767), and no one had measured where the cheaper models' threshold lies, nor what the reviews cost
+  (#2463). Held, in part, by `scripts/builder-trial.mjs` and `scripts/cheaper-trial.mjs`, which count each kind by its
+  builder or reviewer from what `scripts/review-record.mjs` reads and from the cost lines; which model and effort the
+  orchestrator starts, by nothing yet.
 - **The orchestrator reads the hook's trial** (#2379). By default, at its first wake seven days or ten merges after
   #2383's, and at each such wake till it settles, it reads the calls of #2259's kinds Claude Code sessions made since,
   and each refusal of one, noted on #2379 by whoever meets it. A refusal of such a call in its plain form fails it, and

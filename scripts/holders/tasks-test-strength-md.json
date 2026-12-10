@@ -1,0 +1,4 @@
+{
+  "rule": "tasks/test-strength.md",
+  "behind": [226]
+}

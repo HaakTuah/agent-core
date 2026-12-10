@@ -14,7 +14,7 @@ import { numberMend } from "../scripts/pr-number.mjs";
 import { reasonsMend } from "../scripts/pr-reasons.mjs";
 import { heldAt, waitsMend, waitsOn } from "../scripts/pr-waits.mjs";
 import * as facade from "../scripts/pr-description.mjs";
-import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -56,8 +56,8 @@ ok(["An-Owner/the-core#1872", "a-b/c.d#3, then the owner's word"].every(w => wai
   "an item of another repository, <owner>/<repo>#<n>, is an item; one with no owner, a nought, a name led by a dot, a space or a deeper path is in none");
 ok(costMend("x\nSession so far: 1,204 answers (opus); tokens in 3, cache written 4, cache read 5, out 6.\n") === null && costMend(`x\r\n  ${NO_COST}\r\n`) === null,
   "the cost line, or the mark that the script printed none, on a line of its own, is enough");
-ok([costMend("x"), costMend(`see ${NO_COST}`), costMend("No cost line."), costMend(null)].every(m => /Mend: run `node core\/scripts\/session-cost\.mjs`/.test(m ?? "") && m.includes(NO_COST)),
-  "a description with neither, or the mark inside a line, is to mend, the mend naming the script and the mark");
+ok([costMend("x"), costMend(`see ${NO_COST}`), costMend("No cost line."), costMend(null)].every(m => /Mend: run `node scripts\/session-cost\.mjs`/.test(m ?? "") && m.includes(NO_COST)),
+  "a description with neither, or the mark inside a line, is to mend, the mend naming the script (from the core's own folder) and the mark");
 ok(numberMend("## What holds it\n\nNone\n") === null && numberMend("x") === null
   && numberMend("## What holds it\n- \"A rule\": held by its check.\n  Number: correction: misread; outcome: asked.\n## Readings taken\nNumber: x") === null,
   "the number is asked only where \"What holds it\" stands and holds more than None, and one line in its form is enough");
@@ -162,5 +162,5 @@ ok(Date.now() - slow < 2000, "a long description of signs and spaces is read in 
 const run = body => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/pr-description.mjs", import.meta.url))], { env: { ...process.env, PR_BODY: body, PR_CREATED: "" }, encoding: "utf8" });
 const none = run("The change, and nothing else.");
 ok(none.status === 1 && /has no heading "Readings taken"\. Mend: add "## Readings taken"/.test(none.stdout) && mended(none.stdout) && run(whole).status === 0, "run, a description without its headings fails, each failure saying its mend, and one with them passes");
-ok(mended(`FAIL ${waitsMend("x")}`, { from: projectOf() }) && mended(`FAIL ${waitsMend("Waits on: soon")}`, { from: projectOf() }) && mended(`FAIL ${costMend("x")}`, { from: projectOf({ own: true }) }) && mended(`FAIL ${numberMend("## What holds it\n- a rule")}`, { from: projectOf() }) && mended(`FAIL ${reasonsMend("x", ["- a"])}`, { from: projectOf() }), "so do the lines' own failures, as the script prints them");
+ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon")}`) && mended(`FAIL ${costMend("x")}`) && mended(`FAIL ${numberMend("## What holds it\n- a rule")}`) && mended(`FAIL ${reasonsMend("x", ["- a"], "")}`), "so do the lines' own failures, as the script prints them");
 process.exit(failed ? 1 : 0);

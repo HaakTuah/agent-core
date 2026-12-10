@@ -1,5 +1,5 @@
 {
   "rule": "AGENTS.md: A bug fix and a rework of tests are built on Sonnet",
-  "behind": ["#767", "#767.4"],
+  "behind": ["#767", "#767.4", "#2463"],
   "number": "findings; outcome: robust"
 }

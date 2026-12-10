@@ -41,7 +41,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   tool is asked (`claude.md`, `codex.md`, `copilot.md`, `kiro.md`, `antigravity.md`, and `other-builders.md` for every
   tool but Claude); `tasks/` what a task calls for (`roles.md`, `helpers.md`, `reviews.md`, `tools.md`, `ways.md`,
   `github-calls.md`, `hosts.md`, `repositories.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
-  `cleaning.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
+  `test-strength.md`, `cleaning.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
   `done-when.md`; for what is released, saved, done with an error or made faster, `keeps-working.md`; for what a
   product does with its users' data, `users-data.md`; for a project people use through a screen, `screens.md`; and,
   for games only, `game-design.md`). A manifest takes or leaves out a module by its file's name, which stands once
@@ -184,7 +184,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
 3. **Pointer lines:** its `AGENTS.md` names the manifest and every file a builder reads at the start of every task, each
    on a line of its own, and the reading script for any other role and for the modules a task calls for
    (`core/scripts/reading.mjs`; Claude Code imports the lines through `CLAUDE.md`, Kiro and Antigravity through the entry files the starter
-   kit writes, each held to that list by `core/scripts/entry-files.mjs`; any other tool reads them because `AGENTS.md`
+   kit writes where the project uses them (#2370), each held to that list by `core/scripts/entry-files.mjs`; any other tool reads them because `AGENTS.md`
    says to: `core/tasks/tools.md`),
    and keeps a "Review guidelines" section pointing to `core/roles/shared/review-guidelines.md` and its own.
 4. **Its own security files:** its `SECURITY.md` says the floor holds whole and adds, under the same numbers, what only
@@ -203,7 +203,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      `merge-report.mjs` as a second Stop hook (it refuses once the end of a builder's turn where its record shows its
      pull request on auto-merge and no check-in set since: `roles/builder.md`, "A builder reports its merge when it
      happens"), and before a shell command, for `tasks/reviews.md`, point 5, "Cleared reviews end the edits". And `tool-hooks.mjs` in Claude Code's, Codex's and Kiro's hook files, before an edit,
-     before a commit and at a stop (`tasks/tools.md`, #1115), the personal terms read from the owner's own file outside
+     before a commit and at a stop (`tasks/tools.md`, #1115), and in Claude Code's also before a message to another
+     session (#2323) and before a builder sets a check-in (#2324), the personal terms read from the owner's own file outside
      every repository (`~/.config/agent-core/personal-terms`, one a line, as the secret `PERSONAL_TERMS` holds them).
    - **The copies and licence checks:** `copies.mjs` and `licences.mjs` as its copies and licence checks with configs
      of its own (the *copies check*; the licence check's with its audit of what no lockfile holds, which
@@ -389,7 +390,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      repository owner's, a person's the host lets write, read from its rights, or one the project names in its call, the
      input `reviewers`), the second alone where Codex
      marks a finding of its review open, posted after it, and, while Codex's review runs, one posted after it began,
-     never a note posted before it; a review of an earlier commit than the head stands only
+     never a note posted before it, and, in Codex's place, only one posted after the pull request was last marked ready,
+     as its issue events show, save a check of a fix of a finding of Codex's (#2497); a review of an earlier commit than
+     the head stands only
      where updates from `main` alone follow it, each the merge git makes of its parents (the check running
      `clean-merges.mjs` on the head's commits, #323), or, where it declared no blocking finding, light commits of the
      pull request's own, each touching nothing that runs with power (`power.mjs`, run in the head's clone; #1134), and
@@ -407,8 +410,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      project's owner turns that off (the input `advisory`) and requires the status in the project's ruleset, as the
      core's own waits, to be required once its ruleset names it (#320): until then the status always passes and says
      what the check would have done. Where every review is posted (none starts by itself, as through a plug-in), the
-     *owner's account*'s counts with nothing to set, and the status proves that a review was posted for the head, not
-     who made it, since builder and reviewer may post under one login. Dependabot's own pull request passes it (floor
+     *owner's account*'s counts with nothing to set, and the status proves that a review was posted for the head after
+     its ready mark, not who made it, since builder and reviewer may post under one login. Dependabot's own pull request passes it (floor
      rule 17), brought up to date by the host's merge of `main` too (`tasks/updates.md`), save while the `code-review` status below waits (#1339); one that needs no security review and gets
      none by itself (floor rule 8) says so in such a comment.
      Beside it, in the same job, the status `code-review` waits while Codex's code review runs on the head commit, until
@@ -488,7 +491,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    sync. And each is filed with the core as an idea ("Reporting to the core"): a rule a project had to differ from may
    not be general enough. Before it proposes one, a session reads the reasons behind the rule, which
    `core/scripts/reasons.mjs` prints in one step, and says which of them does not hold for the project, the pull request
-   on its line "Reasons read:" (`tasks/updates.md`, its rule on a question or difference; #756).
+   on its line "Reasons read:" (`setup/rules/updates.md`, its rule on a question or difference; #756).
 8. **A project in several repositories** takes the core once (`tasks/repositories.md`): a repository's manifest names
    where its copy stands (`core/` as a rule, and so a project in one repository changes in nothing), and a repository
    that depends on a library of the project's that holds a copy takes the core with it, at the path the library brings
@@ -556,7 +559,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *size marks* | the reading-size check's marks, its config for `scripts/reading-size.mjs` | choice: left out, `checks/sizes.json` |
 | *shape check* | the check of how the code is put together, and its config for `scripts/shape.mjs`, in backticks: the project's names for its systems, its marks and its suites' time marks (`tasks/code-shape.md`), and what the tests cost: the suites moved off a pull request for their time ("slow"), the tests never selected out ("select.proof"), those that reach every file and the files no test reads, what a test imports that opens a screen, the time mark on a push's checks ("wait"), the hours mark on the median wait from ready to merge ("merge-wait", 8 where none is given), the days mark past which an open bug is counted ("bug-age", 7 where none is given) and the seconds from which a measurement runs outside the session ("long", an hour where none is given) (`tasks/tests.md`) ; or `none` with the owner's reason, which turns the check off, then the config's path where it is not the starter kit's (`tasks/code-shape.md`, "Only the owner turns the shape check off") | choice: left out, `checks/shape.json`, which the starter kit writes |
 | *dose* | `in debt`, `paying down` or `in standard`, in backticks, where the project's owner names the state its codebase is cleaned and audited by (`tasks/cleaning.md`) | read: the state the shape check's baseline shows (`scripts/dose.mjs`) |
-| *mutation tool* | the command, in backticks, that runs the project's mutation tool, a tool of development only, the project's own or one of the core's list, on the lines given in `{lines}` (`./<file>:<first>-<last>`, each file told from `./`, which a tool that matches names as text takes off, joined by commas, so a file of the code whose name holds a comma is refused) and writes its report to `{report}` in the form `scripts/strength-report.mjs` sets out for any tool (`tasks/code-shape.md`; `scripts/strength.mjs` runs it, with no shell); or `none`, in backticks, with its reason, where the core's list (`scripts/mutation-tools.json`) gives no tool for the project's code and tests or the owner turns the measure off | read: by `scripts/mutation-tools.mjs`, which the starter kit runs and its `--write` after it: the core's list's tool for the languages of the project's code by their endings, whether it has tests and what the project's package list runs them with; a command of the project's own tool, or a `none` with a reason of the owner's own, overrides it |
+| *mutation tool* | the command, in backticks, that runs the project's mutation tool, a tool of development only, the project's own or one of the core's list, on the lines given in `{lines}` (`./<file>:<first>-<last>`, each file told from `./`, which a tool that matches names as text takes off, joined by commas, so a file of the code whose name holds a comma is refused) and writes its report to `{report}` in the form `scripts/strength-report.mjs` sets out for any tool (`tasks/test-strength.md`; `scripts/strength.mjs` runs it, with no shell); or `none`, in backticks, with its reason, where the core's list (`scripts/mutation-tools.json`) gives no tool for the project's code and tests or the owner turns the measure off | read: by `scripts/mutation-tools.mjs`, which the starter kit runs and its `--write` after it: the core's list's tool for the languages of the project's code by their endings, whether it has tests and what the project's package list runs them with; a command of the project's own tool, or a `none` with a reason of the owner's own, overrides it |
 | *private records* | the private repository of the *owner's account*, as `<owner>/<repository>` in backticks, where the details of a weakness the host's private report could not take stand as issues any session of the owner's can write and pick up (floor rule 9, "A private record any session can write") | choice: left out, none: a weakness is fixed at once with no record but the messages that pass it on |
 | *audits* | the folder that holds the reports of the audits of how its code is put together, each named by its day (`tasks/cleaning.md`) | choice: left out, `docs/audits/` |
 | *large file* | how large a file is before it is never read whole | choice: left out, past about 50 KB |

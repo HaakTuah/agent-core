@@ -169,7 +169,7 @@ ok(usual.helper === kit.PreToolUse[0].hooks[0].command && usual.stop === kit.Sto
   const linkedIn = projectWith(copied()), linkedOut = projectWith(copied()), big = projectWith(`${copied()}${"x".repeat(1 << 20)}\n`);
   fs.writeFileSync(path.join(linkedIn, "manifest.md"), copied()); relinked(linkedIn, "manifest.md");
   relinked(linkedOut, path.join(tmp, "outside-manifest.md"));
-  const device = process.platform === "win32" ? null : relinked(projectWith(copied()), "/dev/zero");
+  const device = process.platform === "win32" ? null : relinked(projectWith(copied()), "/dev/null");
   const none = projectWith(copied()); fs.rmSync(path.join(none, "core-manifest.md")); git(none, "add", "-A"); git(none, "commit", "-q", "-m", "no manifest");
   // (one step, the same in core.yml and each workflow a project calls)
   const stepOf = text => /^ {6}- name: The manifest is a file of the checkout's own, where one stands\n(?: {8}.*\n|\n)*?(?= {6}- )/mu.exec(text)?.[0] ?? null;

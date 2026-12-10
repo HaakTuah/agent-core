@@ -40,7 +40,8 @@ comes from", and `core-changes/parts.md`, "Nothing duplicates the host".
   config, issue form, hooks' settings, tool entry file and skill of a module read on need (#1116) the kit writes, whole,
   where it is not there, carries the core's mark or is what a kit writes for the project; and its part of `AGENTS.md`
   and `CLAUDE.md`, between its marks. A workflow of the core's whose check the one job of the `core.yml` it ends with
-  runs, it takes out (#1083, point 1), and a skill of the core's whose module the kit no longer writes.
+  runs, it takes out (#1083, point 1), a skill of the core's whose module the kit no longer writes, and a part of one
+  tool's own where the project uses no such tool (`tasks/tools.md`, "A tool's own parts follow its use"; #2370).
   Each value of the project's that lands in a file it writes is held to its form first (floor topic 5), and where one is
   not, it writes nothing and says the mend. The one condition that changes it: a file the project holds that is not
   the core's, or one the manifest's "Differences" names: the process writes nothing of it and names it as a

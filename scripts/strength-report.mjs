@@ -1,4 +1,4 @@
-// What a mutation tool's report holds (scripts/strength.mjs, the strength check; tasks/code-shape.md, "How strong the
+// What a mutation tool's report holds (scripts/strength.mjs, the strength check; tasks/test-strength.md, "How strong the
 // tests are"; #253, #920): the faults of a report, each with its id in the baseline, and the counts of a run. The
 // verdict on them is strength-verdict.mjs; where the tool is run is strength.mjs. Node's own modules and the core's.
 //

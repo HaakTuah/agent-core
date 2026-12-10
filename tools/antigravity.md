@@ -16,7 +16,8 @@ With none of these, a project asks in its editor, a new conversation given the r
 - **What it reads:** `AGENTS.md`, GEMINI.md and the rules under .agents/rules (or the older .agent/rules), in the
   folder it works in and each folder above it up to the repository's root, never one below. In a rule,
   `@[<name>](<path from the rule's folder>)` pulls a file in, and `trigger: always_on` loads the rule on every turn.
-  The starter kit writes `.agents/rules/core.md` for it, one such line for each file named on an `@` line of
+  Where the project uses it (`tasks/tools.md`, "A tool's own parts follow its use"), the starter kit
+  writes `.agents/rules/core.md` for it, one such line for each file named on an `@` line of
   `AGENTS.md`, with this part and the part for a session of another tool.
 - **Skills:** `.agents/skills` where it works and in every folder above that, the root the last, and its older .agent/skills
   (its page on skills, antigravity.google, read on 30 November 2026 and 1 December 2026), the shared folder of

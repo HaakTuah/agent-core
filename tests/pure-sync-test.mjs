@@ -11,7 +11,9 @@
 // it means, so a check of pure-sync.mjs's gone fails the suite. Where the change lies under core/, the core's own
 // core.yml job, run as GitHub runs it (workflow-run.mjs), fails it too; a file's executable bit the core marks, lost, is
 // no difference to either, and one it does not mark is refused by the proof alone (copy-tree.mjs), which the sync run
-// again at the same pin, where git records no bit, mends by recording the core's. The pin moved backwards, the sync
+// again at the same pin, where git records no bit, mends by recording the core's. A tool's own parts that an earlier kit
+// wrote where the project uses no such tool: the deletion of one is never pure, the process's own among them, and a sync
+// that keeps them is, to a pin from before the kit wrote them by use too (#2370). The pin moved backwards, the sync
 // script's own refusals and its following of the core's releases are pure-sync-later-test.mjs's, which builds the same
 // project (pure-sync-fixture.mjs), the two being a Windows part's time between them (#2396). On Linux and on Windows.
 // Git, tar, bash and Node's own modules.
@@ -21,7 +23,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { PARTS_BY_USE } from "../scripts/converge.mjs";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
+import { FORMS } from "../scripts/kit-skills.mjs";
 import { checkoutStandIn, hostSays } from "../scripts/scratch-core.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 import { A, B, GH_ORIGIN, LEGIT, PATHKEY, REPO_ID, SHA, SIDE, Z, aPull, attachedHere, base, calls, clone, commit, coreCheck, coreRepo, env, event, first, ghData, ghLog, git, manifest, node, opens, origin, ours, p, pure, read, reviewEnv, root, s, slash, terms, theCore, tmp, write, x, ok, finish } from "./pure-sync-fixture.mjs";
@@ -156,7 +160,7 @@ const tries = [
   ["a job added to a workflow", () => write(p, ".github/workflows/core.yml", calls.replace("jobs:\n", "jobs:\n  evil:\n    runs-on: ubuntu-latest\n    steps: [{run: \"echo evil\"}]\n")), "lines added or removed, not only a pin moved"],
   ["a job removed from a workflow", () => write(p, ".github/workflows/core.yml", calls.replace(/  terms:\n[^]*$/u, "")), "lines added or removed, not only a pin moved"],
   ["a new workflow", () => write(p, ".github/workflows/new.yml", "on: push\n"), ".github/workflows/new.yml: lines added or removed"],
-  ["a workflow deleted", () => fs.rmSync(path.join(p, ".github/workflows/core.yml")), "core.yml: deleted, and not a workflow of the core's whose check the one job"],
+  ["a workflow deleted", () => fs.rmSync(path.join(p, ".github/workflows/core.yml")), "core.yml: deleted, and not a file the core's process at"],
   ["a file outside core/ edited", () => write(p, "README.md", "# A project, changed\n"), "README.md: not the core's copy, its pin, a workflow's pins or what the core's process writes"],
   ["a hook's settings added", () => write(p, ".claude/settings.json", "{}\n"), ".claude/settings.json: not the core's copy, its pin, a workflow's pins or what the core's process writes"],
   ["the core's part of a rule file written otherwise", () => write(p, "AGENTS.md", read(p, "AGENTS.md").replace("@core/roles/builder.md\n", "@core/roles/builder.md\n@evil.md\n")), "AGENTS.md: not the core's copy, its pin, a workflow's pins or what the core's process writes"],
@@ -323,7 +327,7 @@ drops("a private project's sync that writes core.yml's one job and takes out the
   ok(/^trial answer: \{"commit":"[0-9a-f]{40}","pure":true/mu.test(over) && !/from CORE_PRIVATE/.test(over) && /^trial answer: \{"commit":"[0-9a-f]{40}","pure":false/mu.test(asPublic),
     "  and a trial's reading of it, the host answering private while CORE_PRIVATE says false, takes the host's answer: pure, where read as public it is not", `${over}\n${asPublic}`);
 });
-drops("  the same deletions with core.yml left as main holds it", () => git(p, "checkout", "-q", publicMain, "--", ".github/workflows/core.yml"), false, /NOT PURE[^\n]*copies\.yml: deleted, and not a workflow of the core's whose check the one job/);
+drops("  the same deletions with core.yml left as main holds it", () => git(p, "checkout", "-q", publicMain, "--", ".github/workflows/core.yml"), false, /NOT PURE[^\n]*copies\.yml: deleted, and not a file the core's process at [0-9a-f]{40} takes out: a workflow of the core's whose check the one job/);
 drops("  a deletion of the licence check, which the one job does not run", () => fs.rmSync(path.join(p, ".github/workflows/licences.yml"), { force: true }), false, /NOT PURE[^\n]*licences\.yml: deleted/);
 // a file's executable bit: one the core marks, lost, is no difference to either (a copy made on Windows by a sync from
 // before #1093 records none); one the core does not mark is none to the core's check, which reads no bit, but the proof
@@ -355,5 +359,75 @@ git(p, "commit", "-q", "-m", "the bits recorded");
 const recorded = pure();
 ok(recorded.status === 0, "  and that sync is pure", recorded.out);
 git(p, "reset", "-q", "--hard", LEGIT);
+
+// a tool's own parts (#2370): main holds Kiro's as a kit from before it wrote them into every project, in one that uses
+// no Kiro; the sync that takes them out, as the process does, is not pure, whether the project uses the tool being a
+// reading the proof's scratch project can make otherwise than its checkout; nor the deletion of one the project
+// changed, which the process leaves, nor of one in a project that uses Kiro, whose sync that keeps them is pure, as is
+// one that takes out each form of a skill whose module that project leaves out, the kit writing it for no tool, save
+// where its "Modules:" list is bare
+const STEERING = ".kiro/steering/core.md", HOOK = ".kiro/hooks/work-saved.json", KIRO_SKILL = ".kiro/skills/core-tasks-reviews/SKILL.md";
+const NOT_TAKEN = f => new RegExp(`NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: deleted, a part of a tool's own [(]kit-tool-parts[.]mjs, or a skill under [.]kiro/skills/ the kit still writes for a project that uses its tool[)], whose deletion is never proved here`, "u");
+git(p, "checkout", "-q", "-B", "main-kiro", base);
+{
+  // (written by the kit of main's own copy for a project whose manifest names Kiro in its "Tools" table, the row then gone)
+  const plain = read(p, "core-manifest.md");
+  write(p, "core-manifest.md", `${plain}\n## Tools\n| Role | Preferred | When it is not at hand |\n| --- | --- | --- |\n| builder | Kiro | Claude |\n`);
+  converged(false);
+  write(p, "core-manifest.md", plain);
+}
+git(p, "add", "-A");
+git(p, "commit", "-q", "-m", "Kiro's parts, as a kit that wrote every tool's wrote them");
+const kiroMain = git(p, "rev-parse", "HEAD");
+ok([STEERING, HOOK, KIRO_SKILL].every(f => fs.existsSync(path.join(p, f))), "a project's main that holds Kiro's parts, as a kit from before #2370 wrote every project");
+// (the sync's files over main's, the workflows as main holds them, then the process, as `drops` above)
+const parts = (what, onMain, change, isPure, said, to = () => { git(p, "checkout", "-q", LEGIT, "--", "."); git(p, "checkout", "-q", kiroMain, "--", ".github/workflows/"); return converged(false); }) => {
+  git(p, "checkout", "-q", "-B", "main-parts", kiroMain);
+  onMain();
+  git(p, "add", "-A");
+  git(p, "commit", "-q", "--allow-empty", "-m", "main, as the case holds it");
+  git(p, "push", "-q", "-f", "origin", "HEAD:refs/heads/main");
+  git(p, "checkout", "-q", "-B", "sync-parts");
+  const taken = to();
+  change();
+  git(p, "add", "-A");
+  git(p, "commit", "-q", "-m", "the sync");
+  const r = pure();
+  ok(isPure ? r.status === 0 && said.test(taken) : r.status === 1 && said.test(r.out), `${what}: ${isPure ? "" : "not "}pure`, `${taken.slice(-700)}\n${r.out}`);
+  git(p, "push", "-q", "-f", "origin", `${base}:main`);
+  git(p, "checkout", "-q", "sync");
+  git(p, "reset", "-q", "--hard", LEGIT);
+  git(p, "clean", "-q", "-fd");
+};
+const MINE = ".kiro/steering/mine.md", mine = () => write(p, MINE, "# Mine\n\nThe project's own steering.\n");
+parts("a sync that takes out Kiro's parts, in a project that uses no Kiro", () => {}, () => {}, false, new RegExp([STEERING, HOOK, KIRO_SKILL].map(f => `(?=[\\s\\S]*${NOT_TAKEN(f).source})`).join(""), "su"));
+parts("  the deletion of one the project changed, which the process leaves", () => write(p, STEERING, `${read(p, STEERING)}\nA line of the project's own.\n`), () => fs.rmSync(path.join(p, STEERING)), false, NOT_TAKEN(STEERING));
+parts("  the deletion of one in a project that uses Kiro, by a file of its own in Kiro's folder", mine, () => fs.rmSync(path.join(p, HOOK)), false, NOT_TAKEN(HOOK));
+parts("  and that project's sync, which keeps them", mine, () => {}, true, /^(?![\s\S]*\.kiro\/)/u);
+parts("  the deletion there of a Kiro skill whose module the project takes", mine, () => fs.rmSync(path.join(p, KIRO_SKILL)), false, NOT_TAKEN(KIRO_SKILL));
+// (that project's manifest leaving out the module of KIRO_SKILL, on main and so at the head: the process takes out its
+// skill in each form, Kiro's among them, as it takes out any module's the project no longer takes)
+const leaves = () => write(p, "core-manifest.md", read(p, "core-manifest.md").replace("Modules: all.", "Modules: `tasks/bugs.md`.\nNot taken: `tasks/reviews.md` (a test leaves it out)."));
+const SKILL_FORMS = FORMS.map(form => form.to("core-tasks-reviews"));
+const leftWithout = () => { git(p, "checkout", "-q", LEGIT, "--", "."); git(p, "checkout", "-q", kiroMain, "--", ".github/workflows/"); leaves(); return converged(false); };
+parts("  and its sync that takes out each form of the skill of a module it leaves out", () => { mine(); leaves(); }, () => ok(SKILL_FORMS.every(f => !fs.existsSync(path.join(p, f))), "  (the process takes out each form of that skill)", SKILL_FORMS.join(" ")), true, /[\s\S]*/u, leftWithout);
+// (the same with the list written bare, which the core's process has read otherwise at one pin than at another: no form
+// of that skill's deletion is proved)
+const leavesBare = () => write(p, "core-manifest.md", read(p, "core-manifest.md").replace("Modules: `tasks/bugs.md`.", "Modules: bugs."));
+const BARE = f => `(?=[\\s\\S]*NOT PURE[^\\n]*${f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: a skill, where the manifest's "Modules:" line is a bare list)`;
+parts("  nor, that list written bare, the sync that takes out each form of that skill", () => { mine(); leaves(); leavesBare(); }, () => {}, false, new RegExp(SKILL_FORMS.map(BARE).join(""), "su"), () => { const taken = leftWithout(); leavesBare(); return taken; });
+// (that file tracked though the project's .gitignore matches it, which the sync keeps as main holds it: git lists it in
+// the project's checkout, so the process reads Kiro as used, and the proof reads the project so too)
+const ignoredMine = () => { mine(); fs.appendFileSync(path.join(p, ".gitignore"), `${MINE}\n`); git(p, "add", "-f", MINE); };
+const keptIgnore = () => { git(p, "checkout", "-q", LEGIT, "--", "."); git(p, "checkout", "-q", "main-parts", "--", ".github/workflows/", ".gitignore"); return converged(false); };
+parts("  nor where that file is one the project's .gitignore matches, tracked all the same", ignoredMine, () => fs.rmSync(path.join(p, HOOK)), false, NOT_TAKEN(HOOK), keptIgnore);
+// (a pin from before #2370, whose tree holds no entry of the sync notes for it: its kit wrote every tool's parts into
+// every project, so the proof renders it with every tool; a sync to it that keeps them is pure, one that takes them
+// out is not. The core's main gains that commit here, after every other case)
+for (const f of [PARTS_BY_USE, PARTS_BY_USE.replace("setup/sync-notes/", "scripts/steps/").replace(/\.md$/u, ".mjs"), PARTS_BY_USE.replace("setup/sync-notes/", "scripts/stages/").replace(/\.md$/u, ".mjs")]) fs.rmSync(path.join(theCore, f));
+const BEFORE = commit("as before #2370");
+const toBefore = () => { git(p, "checkout", "-q", LEGIT, "--", "."); const r = node(p, "core/scripts/sync.mjs", BEFORE); return `${r.status}\n${r.out}`; };
+parts("a sync to a pin from before #2370 that keeps Kiro's parts, as that pin's kit wrote them into every project", () => {}, () => git(p, "checkout", "-q", kiroMain, "--", ".kiro"), true, /^0\n/u, toBefore);
+parts("  and one to that pin that takes them out", () => {}, () => fs.rmSync(path.join(p, ".kiro"), { recursive: true, force: true }), false, NOT_TAKEN(STEERING), toBefore);
 
 finish("the sync and the proof that it is pure");

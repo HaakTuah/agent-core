@@ -10,6 +10,7 @@ import { READ_MOST } from "./own-files.mjs";
 import { FOLDERS, TOOL_FILES, linksIn, ruleFiles } from "./rule-files.mjs";
 import { Unread, copyAt } from "./workflow-calls.mjs";
 import { copiesConfig } from "./check-configs.mjs";
+import { NOTED } from "./copies-kit.mjs";
 import { shown } from "./step-checks.mjs";
 import { runCopy } from "./copy-runs.mjs";
 import { ownText } from "./own-read.mjs";
@@ -27,12 +28,33 @@ guardProcess();
 // this process, that reading's answer stands, so the two runs are made once for each state of the project (a sync reads
 // it once; a test, many times). A tracked file the checks do not read is in the state by its name and mode alone, so a change to
 // a workflow, a config of another check or a file of the project's code that neither check reads asks no new run.
-const listedBefore = new Map();
+const listedBefore = new Map(), ranBefore = new Map();
 
 export function toolFilesListed(p) {
   const { config, key } = toolFilesState(p);
-  if (!listedBefore.has(key)) listedBefore.set(key, toolFilesRead(p, config));
+  if (!listedBefore.has(key)) listedBefore.set(key, toolFilesRead(p, config, key));
   return listedBefore.get(key);
+}
+
+// 10 December 2026 (#2370): whether the copies check's baseline still lists a window that went with an entry file of
+// the starter kit's for one tool alone, which the one process took out: the check notes each and fails none
+// (copies-kit.mjs, NOTED), and its --write drops them. Read from the same run, once for each state of the project.
+export function partsWindows(p) {
+  const { config, key } = toolFilesState(p);
+  if (!NOTED.test(copiesRun(p, config, key).out)) return null;
+  return `In a pull request of its own, run \`node core/scripts/copies.mjs ${shown(config)} --write\`, which drops from the copies check's baseline each window that went with a tool's entry file the sync took out, and commit the baseline. Until then the check notes them, never fails.`;
+}
+
+// The copies check of the project's own copy, run with no base, once for each state of the project (`key`; with none,
+// run anew). A run that never reached its verdict read nothing: reported as not read, never as done.
+function copiesRun(p, config, key = null) {
+  if (key !== null && ranBefore.has(key)) return ranBefore.get(key);
+  if (!fs.existsSync(path.join(p.root, copyAt(p), "scripts", "copies.mjs"))) throw new Unread("no copy of copies.mjs to run");
+  const copies = runCopy(p.root, copyAt(p), "copies.mjs", [config], { COPIES_BASE: "" });
+  if (copies.refused) throw new Unread(copies.refused);
+  if (copies.error || !(/^ok {3}no new copies/m.test(copies.out) || /^FAIL: (a new copy|.* lists \d+ windows that are gone)/m.test(copies.err))) throw new Unread(`the copies check did not run to its verdict on ${shown(config)}`);
+  if (key !== null) ranBefore.set(key, copies);
+  return copies;
 }
 
 // The project's state as the two checks read it: its copies config and a digest of the state, the cache's key.
@@ -81,18 +103,12 @@ function filesRead(p, config, tracked, git) {
 }
 
 // (the copy's scripts run only where copy-runs.mjs lets them, each given ten minutes)
-export function toolFilesRead(p, config) {
+export function toolFilesRead(p, config, key = null) {
   // (each script looked for before either runs, so a copy that lacks one says so, never that the copy is not the core's)
   for (const script of ["copies.mjs", "pointers.mjs"]) if (!fs.existsSync(path.join(p.root, copyAt(p), "scripts", script))) throw new Unread(`no copy of ${script} to run`);
-  const run = (script, args, env) => {
-    const r = runCopy(p.root, copyAt(p), script, args, env);
-    if (r.refused) throw new Unread(r.refused);
-    return r;
-  };
-  // (a run that never reached its verdict read nothing: reported as not read, never as done)
-  const copies = run("copies.mjs", [config], { COPIES_BASE: "" });
-  if (copies.error || !(/^ok {3}no new copies/m.test(copies.out) || /^FAIL: (a new copy|.* lists \d+ windows that are gone)/m.test(copies.err))) throw new Unread(`the copies check did not run to its verdict on ${shown(config)}`);
-  const pointers = run("pointers.mjs", [], { POINTERS_BASE: "" });
+  const copies = copiesRun(p, config, key);
+  const pointers = runCopy(p.root, copyAt(p), "pointers.mjs", [], { POINTERS_BASE: "" });
+  if (pointers.refused) throw new Unread(pointers.refused);
   if (pointers.error || !(/^ok {3}\d+ pointers/m.test(pointers.out) || /^FAIL: a broken pointer: /m.test(pointers.err))) throw new Unread("the pointer check did not run to its verdict");
   const asks = [];
   if (/^note an old copy in an agent tool's file, not yet in the baseline: /m.test(copies.out)) asks.push(`run \`node core/scripts/copies.mjs ${shown(config)} --tools\`, which lists in the copies check's baseline each copy an agent tool's files held before the check read them, and commit the baseline`);

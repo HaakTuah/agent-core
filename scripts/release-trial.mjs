@@ -19,6 +19,9 @@ const RUN_FROM = "(run from)";
 
 // The record of the trial: counts alone, never a project's name, its jobs or its code.
 export const TRIAL = "reports/release-trial.json";
+// The branch of the core's repository a trial pushes at its start to the commit it tries, read by release-due.mjs's
+// trialRuns (#2445): moved only forward, by a later trial.
+export const TRIAL_BRANCH = "release-trial";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

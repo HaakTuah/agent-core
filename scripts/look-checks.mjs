@@ -19,11 +19,11 @@ guardProcess();
 // requests whose merge is read for it in one run, and the most pages of the week's review comments read for it.
 export const LATE_DAYS = 7, LATE_PULLS = 30, LATE_PAGES = 50;
 
-// The conclusions of a check run that count as failed on the default branch. A cancelled run is left out: a newer merge
-// cancels there only a run still waiting, which ran nothing (tasks/tests.md, "The default branch is tested at its newest
-// commit"), and a job that ran out of its time fails the core's gate, which is counted; one cancelled by hand is not
-// counted yet (#817).
-export const FAILED = ["failure", "timed_out", "startup_failure", "action_required"];
+// The conclusions of a check run that count as failed on the default branch's newest commit, as merge-line.mjs's `held`
+// reads them: any that is not a pass. A newer merge cancels only a run still waiting (tasks/tests.md, "The default
+// branch is tested at its newest commit"), which belongs to an older commit, so a run cancelled on the newest one was
+// cut short by hand or by its time: that commit is left untested, and the look asks for a run again (#817).
+export const FAILED = ["failure", "timed_out", "startup_failure", "action_required", "cancelled"];
 
 // The red issue's body, from the latest check runs of the default branch's newest commit (GitHub's "latest" filter, so
 // a job run again and passed counts as passed): each that failed, its name as data and its address where it is

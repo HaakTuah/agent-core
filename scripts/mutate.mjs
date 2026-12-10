@@ -1,4 +1,4 @@
-// A mutation tool the core wrote (tasks/code-shape.md, "How strong the tests are"; #253), one any project whose code
+// A mutation tool the core wrote (tasks/test-strength.md, "How strong the tests are"; #253), one any project whose code
 // is JavaScript run by Node, and whose tests are files run by `node <file>`, may name as its *mutation tool*; the core
 // names Stryker, run by stryker.mjs beside this file, which takes its helpers from here (#581; retiring it: #815). It puts faults into the code on purpose, one at a time: an equality or comparison
 // turned (=== to !==, < to <=), and or or swapped, true and false swapped, a ! dropped, + and - swapped; and for each
@@ -154,15 +154,21 @@ function jobsOf({ wanted, texts, tests, testTexts, config, every }) {
 const live = new Set();
 export const stopAll = () => { for (const stop of live) stop(); };
 
+// A test file as a word that is never an option to node, nor to the vitest it starts: a path from where it runs, so that
+// a name which opens with the mark of an option is no option (#2440). To node it is that file; vitest reads it as a
+// filter, which also matches any other test file whose path holds it (#2480). A path that is already absolute stands as it is.
+export const fileWord = file => (path.isAbsolute(file) ? file : `./${file}`);
+
 // One run of a test file in a working copy: "passed", "failed" or "timeout", and how long it took, in seconds. `test`
-// is the file node runs, or the words node is given (a runner's program, its words and the file: stryker.mjs, argsOf).
+// is the file node runs, told as `fileWord` tells it, or the words node is given (a runner's program, its words and the
+// file: stryker.mjs, argsOf, which tells the file the same way).
 // `started` is told the test's process id as it starts (off Windows, its group's too). Given `tail`, a count of
 // bytes, it keeps that much of the end of the run's errors, as `err` (test-first.mjs reads what node could not import),
 // and once the run ends stops what it left running and lets its errors go, so that nothing it started holds the caller.
 export function run(test, cwd, limit, env = process.env, started = () => {}, tail = 0) {
   return new Promise(done => {
     // (in a group of its own off Windows, so that a test past its time is stopped with what it started)
-    const start = Date.now(), group = process.platform !== "win32", child = spawn(process.execPath, [test].flat(), { cwd, env, stdio: tail ? ["ignore", "ignore", "pipe"] : "ignore", detached: group });
+    const start = Date.now(), group = process.platform !== "win32", child = spawn(process.execPath, typeof test === "string" ? [fileWord(test)] : test, { cwd, env, stdio: tail ? ["ignore", "ignore", "pipe"] : "ignore", detached: group });
     const stop = () => { try { if (group) process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); } catch { /* (it ended) */ } };
     let err = "", over = false;
     const end = result => {

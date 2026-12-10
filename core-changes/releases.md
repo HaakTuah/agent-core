@@ -33,7 +33,9 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   commit, every check its push started passed, which ships the same as the commit tried; where something that ships
   changed too, the workflow says so before the cut and cuts nothing, and a renewed trial on `main`'s newest commit is
   due (`scripts/release-due.mjs`), which the orchestrator gives a lane as it gives any trial, its record's merge
-  starting the cut again. The trigger is the
+  starting the cut again. Where the commit named failed a check of its own that `main`'s newest commit passed, its cut
+  can never stand, and a renewed trial on `main`'s newest commit is due the same way, save where that check, run again,
+  passes and the cut goes on (#2376, point 2). The trigger is the
   trial's record merging on `main`, the daily run where a cut was held, or the owner's start by hand. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
   commit tried, that anything that ships goes out untried, that a step goes to the owner, or that a release is cut on a
@@ -42,7 +44,22 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   Reason: while the cut had to be on `main`'s newest commit, merging stopped for the length of a trial, or the trial ran
   again on a newer commit; and release 9's tag, refused on a commit whose workflows `main` had changed since, was left to
   the owner (#2413). Held by `tests/release-test.mjs`, for the commit read, the refusals, the tag's commit and the step that reads it,
-  by `tests/release-due-test.mjs`, for the renewed trial, and by `tests/workflows-test.mjs`, for the runs read on it. **Each release is tried on a real project first** (#1084). By default, before its record
+  by `tests/release-due-test.mjs`, for the renewed trial, and by `tests/workflows-test.mjs`, for the runs read on it.
+  **Workflows hold still while a release's trial runs** (#2445). By default, from the commit a release's trial tries
+  until its cut, a pull request that changes a file of `.github/workflows` waits in the merge line, so the commit tried
+  keeps the workflows of `main`'s newest commit and the cut tags it the first way (`cutWay`, `scripts/release-way.mjs`);
+  the session that reads the hold turns auto-merge off on each such pull request (`tasks/github-calls.md`), whose own
+  builder's line `Waits on:` says why. The one condition that changes it: a fix of a workflow the trial itself needs still merges, its
+  description naming the trial's find it fixes, and its release then takes the renewed trial. The trigger is the merge
+  line (`scripts/merge-line.mjs`) saying so: from the trial's start, its builder first pushing the branch
+  `release-trial` of the core's repository to the commit it tries (`scripts/trial-brief.mjs`), while that branch or the
+  trial's record on `main` names a commit past the newest release, or where it cannot read either. It does not mean that any other pull request waits, nor a
+  weakness's fix (`hardening`), which is never held (`floor/topics/weaknesses.md`) and whose release takes the renewed
+  trial too, that a trial waits for a held one, or that a stored key or a tag by hand stands in for it. Reason: about one merge in six touched a workflow in
+  the two weeks counted, each sending the cut to a renewed trial; a key that can change workflows, held where a workflow
+  runs, is the threat model's highest prize, and a tag by hand puts back a step #2355 took from the owner. Held, in
+  part, by `tests/merge-line-test.mjs` and `tests/release-due-test.mjs`, for what the merge line says; that a held pull
+  request waits, by nothing yet. **Each release is tried on a real project first** (#1084). By default, before its record
   merges, the orchestrator has a builder at the strongest tier try the release on a copy of a project that takes the
   core and whose owner allows it, the owner's own as `scripts/state-report.mjs --projects` finds them, read-only,
   nothing written there: its checks run as on a pull request (`scripts/check.mjs --base <its main> --own --own-repository --verdicts <a

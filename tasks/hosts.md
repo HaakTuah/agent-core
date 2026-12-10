@@ -40,16 +40,20 @@ cut from such a commit, never on a merge alone; so a pull request merges once it
 its head, up to date or not, and the default branch is tested at its newest commit. The one condition that changes it:
 where a project still publishes on each merge (the *users get* slot, `merges` where no row says), a pull request is
 brought up to date with the default branch first, until its agents make its publishing wait on a green branch, a step of
-the release (`setup/sync-notes.md`). The trigger is a pull request whose reviews answered with no finding open: its
-builder reads the checks of the default branch's newest commit (`core/scripts/merge-line.mjs` prints them) and, where
-none failed, merges it or turns auto-merge on, as `tasks/reviews.md`, "Review in the background", says. Where one
+the release (`setup/sync-notes.md`). The trigger is a pull request whose reviews answered with no finding open, or, where
+the host holds the reviews, one about to be marked ready (the rule "Auto-merge goes on as a pull request is marked
+ready", `tasks/reviews.md`): its builder reads the checks of the default branch's newest commit (`core/scripts/merge-line.mjs`
+prints them) and, where none failed, merges it or turns auto-merge on, as `tasks/reviews.md`, "Review in the
+background", says. Where one
 failed, no pull request but its fix merges, save a test that reaches the network whose failure the network alone caused, run again once
 and filed (`tasks/tests.md`, "A test that reaches the network runs once per batch"), never a check that guards against
 harm (floor rule 14): the session that reads it so, a builder before its merge or the orchestrator on its wake, turns
 auto-merge off on every other open pull request (`tasks/github-calls.md`) and gives the fix the first lane, or takes it
 as a bug ("Bugs don't wait") where no open pull request says it fixes it. A release is cut, and a build published, only
 where every check on the default branch's newest commit passed, or, for the core's own release, on the commit of it its
-trial tried (`core-changes/releases.md` of the core, "A release is cut from the commit its trial tried"). Where the host
+trial tried (`core-changes/releases.md` of the core, "A release is cut from the commit its trial tried"), the merge line
+there also naming the pull requests that wait while its trial runs ("Workflows hold still while a release's trial
+runs"). Where the host
 still asks an up-to-date branch and the project no longer publishes on each merge, a setting only the owner changes,
 each pull request is brought up to date in its turn, as the merge line says, and the owner is advised to switch it off
 as a queue offered is, by one issue (the same script prints the advice); nothing waits on it ("Nothing locks a

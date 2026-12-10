@@ -3,7 +3,8 @@
 // each naming its hostile tests, as the sync's step "16 November 2026, hostile tests for every named input" reads it in a
 // project (scripts/steps.mjs), which the core, holding no copy and running no sync, would otherwise never
 // read. And that the list and the tests stand together: each file of hostile tests here (`tests/hostile-*-test.mjs`)
-// is named by an input and run by the tests workflow. Run by the core's tests workflow (.github/workflows/tests.yml).
+// is named by an input and run by the tests workflow; and that each reader that gives a pull request's files to the
+// parser is named by that input (#791). Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/own-inputs-test.mjs
 import fs from "node:fs";
@@ -38,5 +39,13 @@ for (const f of files) {
   ok(run, `${f} is run by the tests workflow on every pull request${run ? "" : `. Mend: run it in .github/workflows/tests.yml by the step of scripts/tests-run.mjs, as main's does, its part in ${MAP} one a job of a pull request's run carries`}`);
 }
 for (const f of named) ok(files.includes(f), `${f}, named in SECURITY.md, rule 5, is there${files.includes(f) ? "" : ". Mend: write it, or name the file that holds that input's hostile tests"}`);
+
+// The readers of a pull request's files that give their text to the parser (#791): each script that takes parseWithin
+// from tree-walk.mjs, and the shape check that runs them on a pull request, is named by the input of what a pull request
+// changes, as the selection is, so that a reader added later stands where its hostile tests are asked.
+const changes = rule5.split(/\n(?= {3}- )/u).find(item => /^ {3}- what a pull request changes\b/u.test(item)) ?? "";
+const onParser = fs.readdirSync(path.join(root, "scripts")).filter(f => f.endsWith(".mjs") && /\bparseWithin\b[^;]*from "\.\/tree-walk\.mjs"/u.test(read(`scripts/${f}`))).map(f => `scripts/${f}`);
+ok(onParser.length > 0, "the core's readers that give a file to the parser are found, each taking parseWithin from tree-walk.mjs");
+for (const f of ["scripts/select.mjs", "scripts/shape.mjs", ...onParser]) ok(changes.includes(`\`${f}\``), `${f}, a reader of a pull request's files, is named by the input of what a pull request changes in SECURITY.md, rule 5${changes.includes(`\`${f}\``) ? "" : ". Mend: name it there, with its limits, and its hostile tests after the words \"hostile tests:\""}`);
 
 process.exit(failed ? 1 : 0);

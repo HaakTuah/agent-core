@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { faults, report, testsOf } from "../scripts/mutate.mjs";
+import { faults, report, run as runTest, testsOf } from "../scripts/mutate.mjs";
 import { OWNER, linkedAway, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -38,6 +38,16 @@ ok(same(testsOf("src/game.ts", { "test/game.test.ts": "import { play } from '../
 // ---- the report ----
 const r = report({ "a.js": "x === 1;\n" }, [{ file: "a.js", text: "x === 1;\n", at: 2, length: 3, original: "===", replacement: "!==", mutatorName: "EqualityOperator", status: "Killed" }]);
 ok(r.schemaVersion === "1" && same(r.files["a.js"].mutants[0].location, { start: { line: 1, column: 3 }, end: { line: 1, column: 6 } }) && r.files["a.js"].source === "x === 1;\n", "the report is in the mutation-testing-elements schema, its places counted from 1 and its end past the fault");
+
+// ---- a test is run as the file it is named, whatever its name (#2440) ----
+{
+  const named = scratchDir("mutate-named-test-");
+  // (names node, or the runner after it, would read as one of its own words if told as they stand)
+  const names = ["plain-test.mjs", "-dash-test.mjs", "--check-test.mjs", "--import-test.mjs"];
+  for (const n of names) fs.writeFileSync(path.join(named, n), "process.exit(0);\n");
+  const results = await Promise.all(names.map(n => runTest(n, named, 20)));
+  ok(results.every(r => r.result === "passed"), "a test is run as the file it is named, with a plain name and with a name that opens with the mark of an option", results.map((r, i) => `${names[i]}: ${r.result}`).join("\n"));
+}
 
 // ---- a run, in a scratch repository ----
 const dir = scratchDir("mutate-test-");

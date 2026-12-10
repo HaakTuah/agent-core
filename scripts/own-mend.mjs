@@ -14,12 +14,17 @@
 // put into a template is the tag's own words; a value the check put after it is there quoted, so the field marks it
 // as data, never as the check's words, and a field that holds a marker of its own is none (mend.mjs, asField). A failure that holds no mend so marked has no mend a session acts on: it finds the failure by its words in
 // the check's script. Where no printer gave a mark (a test, a run by hand), nothing is marked and every line is
-// written as it stands. Node's own modules alone, so any script imports it with no cycle.
+// written as it stands. A mend names a script of the core's as a project's session runs it, `node core/scripts/x.mjs`,
+// and the tag writes it so where the folder the check runs in holds the copy; where that folder holds it as `scripts/x.mjs`
+// and no copy, as the core's own does, the mend, the check's words and the values put in it alike, is written `node
+// scripts/x.mjs`, the path from that folder (#1539; copied()). Node's own modules alone, so any script imports it with no cycle.
 //
 //   import { own } from "./own-mend.mjs";
 //   console.error(own`FAIL ${asShown(file)} is not listed. Mend: list it in .github/copies.json`);
 import { randomInt } from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // The mark the printer (printer.mjs) gives the program it runs, new each run: in a step's log only a line that opens
 // with it stands as one of the core's own workflow commands, and only a mend between two of it as a check's own. It is
@@ -64,8 +69,14 @@ export const quotedValue = value => JSON.stringify(String(value)).replace(/[^\x2
  *  its own. */
 export function own(strings, ...values) {
   let text = "", at = -1, field = "";
-  strings.forEach((part, i) => {
-    const word = part.lastIndexOf(WORD), value = i < values.length ? String(values[i]) : null;
+  // (the mend's words, from the last "Mend: " on, the check's own and the values put in among them, name a script as the
+  // folder the check runs in holds it: copied())
+  const last = strings.reduce((found, part, i) => (part.includes(WORD) ? i : found), -1);
+  strings.forEach((was, i) => {
+    const word = was.lastIndexOf(WORD), from = i === last ? word + WORD.length : 0;
+    const part = last >= 0 && i >= last ? was.slice(0, from) + copied(was.slice(from), text + was.slice(0, from)) : was;
+    const put = i < values.length ? String(values[i]) : null;
+    const value = put !== null && last >= 0 && i >= last ? copied(put, text + part) : put;
     if (word >= 0) { at = text.length + word + WORD.length; field = part.slice(word + WORD.length); } else field += part;
     text += part + (value === null ? "" : unbroken(value));
     if (value !== null) field += quotedValue(value);
@@ -82,6 +93,23 @@ export function own(strings, ...values) {
     entries.push(entry);
   }
   return text;
+}
+// (a script a mend names in the copy's form, `core/scripts/x.mjs`, as the folder the check runs in holds it: where that
+// folder holds the script as `scripts/x.mjs` and no copy's, as the core's own does, a path the mend names there, since the
+// copy's names no file; a project's folder, which holds the copy's, any other and one where the process's folder cannot be
+// read are left as written. Only a script the mend has run, by its whole path (`node`, `bash` or `sh` before it, or the
+// test for it before the run, `[ -f ` or `Test-Path `), never a file of a project the mend says to edit that lies at
+// that path in it; `before` is the text the words follow, of which its end is read)
+const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
+const COPIED = /(?<=[\s(`'"](?:node|bash|sh|\[\s+-f|Test-Path)\s+["'`]?)core\/scripts\/([\w.-]+\.(?:mjs|cjs|js|sh))(?![\w-])/gu;
+function copied(words, before = "") {
+  let folder;
+  try { folder = process.cwd(); } catch { return words; }
+  const there = (...names) => fs.existsSync(path.join(folder, ...names));
+  // (the folder's `scripts` is the core running here, not a project's own folder of that name beside a copy kept elsewhere)
+  const mine = file => { try { return fs.realpathSync(path.join(folder, "scripts", file)) === fs.realpathSync(path.join(SCRIPTS, file)); } catch { return false; } };
+  const context = ` ${before.slice(-16)}`;
+  return (context + words).replace(COPIED, (whole, file, at) => (at >= context.length && there("scripts", file) && !there("core", "scripts", file) && mine(file) ? `scripts/${file}` : whole)).slice(context.length);
 }
 // (an opener a line starts with, the mark before it or none; and the opener alone)
 const OPENED = new RegExp(`^(?:${MARK_FORM})?${OPENER_FORM}`, "u"), OPENER = new RegExp(`^${OPENER_FORM}`, "u");
