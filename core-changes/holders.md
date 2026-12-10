@@ -154,18 +154,21 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   (`scripts/pruning.mjs --set`, then `--read`), records the counts (`--record`) and adds as a note the list `node
   scripts/pruning.mjs` prints, the record in a pull request of its own. The list answers three questions of each rule of
   the floor, the modules, `AGENTS.md` and `core-changes/`, each from a record, never a guess: does it change what
-  happens (its staged case fails without it, its check fired on a pull request, or an issue marked `correction` names it
-  on a line `Rule:` as one that would have prevented it); does it reach the session when its case comes up (read at a
+  happens (its staged case fails without it, its check fired on a pull request in any span counted since the core's
+  start, or an issue marked `correction` names it on a line `Rule:` as one that would have prevented it, a record that
+  can say yes but never alone a no); does it reach the session when its case comes up (read at a
   start, picked for the task by `scripts/reading.mjs`, said by a hook at the action, or by a check's failure that names
   the mend), a rule that reaches no one at its moment changing nothing; and what it costs where it lives (the bytes read
   at a role's start, those read on need times how often its file was picked, its check's run time, the bugs filed
   against its check, script or test since the last pruning, and the review rounds its findings caused). A rule that
   changes what happens and reaches the session stays, however rarely it fires; one that does but costs much where it
   lives is made cheaper, moved from a start to a file read on need or its text made a check or a hook that says the
-  mend; and one that changes nothing goes in two steps: read at a start, it first moves to a file read on need; read on
+  mend, and one read on need whose check costs is listed with its numbers, its check weighed as "The checks are watched
+  for what they cost" says; and one that changes nothing goes in two steps: read at a start, it first moves to a file read on need; read on
   need, it goes where nothing changed after its move, kept in the archive with its reason and its last numbers, free
   to return. A rule fewer than twenty merged pull requests have come under since it joined is "too early" and not
-  judged, nor is one whose record cannot answer the first question; one that guards against rare and severe harm, the
+  judged, nor is one whose record cannot answer the first question, one held by no check or staged case among them;
+  one that guards against rare and severe harm, the
   floor's and any whose number says so, is judged by its staged case alone. Ahead of all these, the list leads with the
   rules `scripts/holders.mjs` counts as having no holder, worst first, a rule read at a role's or a tool's start before
   one read on need, each with its proposal in `reports/unheld/`, a file for each rule (#545): a check or staged case
@@ -177,8 +180,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   proposed a holder, never to go. The session decides from the list's answers and opens one pull request with the moves
   and removals, a few at a time, the numbers read again before more go, listing each with the question that decided it
   and its numbers; its design check reads each against the three questions, and the owner gets that full list once it
-  merges. Only a rule of the floor, and a change to the review guidelines that alters what protects the owner, wait for
-  the owner's yes, proposed in that pull request's description (floor rule 3). The one condition that changes it: a rule
+  merges. Only the move or removal of a rule of the floor or of the review guidelines waits for the owner's yes,
+  proposed in that pull request's description, as floor rule 3 asks it (`floor/topics/protected-files.md`). The one condition that changes it: a rule
   the owner questions comes back at once, by a revert or its return from the archive, and its issue is marked
   `correction` (`roles/shared/inbox.md`). It does not mean that a session removes or moves a rule by taste, only where
   the records answer the three questions, that a listed rule goes, or that a new rule waits for a holder. Reason: the

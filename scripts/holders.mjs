@@ -14,7 +14,7 @@
 // with ", in part" where it holds some of the rule and the rest has none.
 // A rule a trial's setup moved to the hidden place (hidden.mjs) keeps its key and its entry, as rules.mjs reads it.
 // A rule with no entry has no holder. Each staged case names the rules it holds in its own file. A rule with none is listed, in the core's monthly state report
-// (state-report.mjs), until it gains one or goes on the owner's word. A hook (HOOKS) holds no rule alone: one whose
+// (state-report.mjs), until it gains one or a pruning takes it out (pruning.mjs; #2407). A hook (HOOKS) holds no rule alone: one whose
 // only holders are hooks is listed with them (tasks/tools.md, "Hooks save time; checks are the guarantee"). It fails where an entry names a rule that no
 // longer stands, a check whose file is not there, or a holder in no form it reads; a rule with no holder fails nothing.
 // It reads too the archive's items behind each rule ("behind" in an entry; #252): it fails a key that is no rule nor
@@ -180,7 +180,7 @@ export function report(root = ROOT) {
   return [
     `- Of ${c.all} rules of the floor and the modules: ${c.check} held whole by a check, ${c.case} by a staged case, ${c.audit} by the audit, ${c.part} in part; ${c.describes} describe and bind no one; ${c.none.length} have no holder${c.hooked.length ? `, ${c.hooked.length} of them held by a hook alone, which a session of another tool never runs` : ""} (\`scripts/holders.mjs\`).`,
     coreShare(c, counts(h.own)),
-    ...(c.none.length ? [`- No holder, each until it gains one or goes on the owner's word: ${c.none.join("; ")}.`] : []),
+    ...(c.none.length ? [`- No holder, each until it gains one or a pruning takes it out: ${c.none.join("; ")}.`] : []),
   ];
 }
 

@@ -54,7 +54,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readOwn } from "./own-read.mjs";
-import { git, holdersAt, joinedCounter, joinedIn, stepsAt, counts } from "./pruning-read.mjs";
+import { git, holdersAt, joinedCounter, joinedIn, startOf, stepsAt, counts } from "./pruning-read.mjs";
 import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
 import { EVERY, RECORD, due, effect, open, ordered, readRecord, writeRecord } from "./pruning-record.mjs";
 import { calledOf, checkFiles, hooksOf } from "./pruning-questions.mjs";
@@ -159,7 +159,7 @@ async function main(argv) {
   // (what picks each rule file for a task, and the scripts Claude Code's hooks run at the action)
   const { whenOf } = await import("./reading.mjs"), read = f => { try { return readOwn(path.join(ROOT, f), { root: ROOT }); } catch { return ""; } };
   const called = Object.fromEntries([...new Set(all.map(r => r.file))].map(f => [f, calledOf(whenOf(read(f)))]));
-  const counter = joinedCounter(), lines = list({ all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), called, hooks: hooksOf(read(".claude/settings.json")), joined: counter.joined, none: heldCounts(holders()).none, ...readUnheld() });
+  const counter = joinedCounter(), lines = list({ all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, since: startOf(), toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), called, hooks: hooksOf(read(".claude/settings.json")), joined: counter.joined, none: heldCounts(holders()).none, ...readUnheld() });
   // (a count refused for a shallow clone is no "too early" and no unread rule: the list is not printed, and the failure says why)
   if (counter.gap()) return fail(`the list could not be made: ${counter.gap()}`);
   console.log(lines.join("\n"));

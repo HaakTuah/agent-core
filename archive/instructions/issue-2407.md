@@ -16,5 +16,6 @@ The index, and how an item is written: `archive/instructions.md`.
      and weighed neither where a rule lives nor what its check costs, and a summary in a few lines would not let the
      owner see, and question, each rule that goes. It stands behind "Rules are pruned by their numbers" in
      `core-changes/holders.md`, the clause on a check weighed as a rule is in "The checks are watched for what they cost"
-     there, and the list of `scripts/pruning.mjs`.
+     there, the clause that a rule with no holder stays until it gains one or a pruning takes it out in "Every rule says
+     what holds it" there, and the list of `scripts/pruning.mjs`.
      Changes: 249, 254.
