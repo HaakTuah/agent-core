@@ -1,9 +1,11 @@
 # Cuts a release of the core (core-changes/releases.md, "A release is cut on the owner's word"; README.md, "How a project takes the
 # core", point 1): the tag `release-N` on the commit of main its trial tried, as the trial's record on main's newest
 # commit names it, main moving on meanwhile (#1413, point 3), which the owner never pushes by hand; where that commit's
-# workflows are not main's newest's, so GitHub lets this token create no tag on it, the tag stands on main's newest
-# commit where nothing that ships changed since and every check its push started passed, and where something did, the
-# cut fails, saying a renewed trial on main's newest commit is due (scripts/release-way.mjs, #2413). It starts by itself
+# workflows are not main's newest's, so GitHub lets this token create no tag on it, the tag stands on the newest commit
+# between the two that has main's newest's workflows and ships what the commit tried ships, every check its push started
+# passed, and where there is none, the cut fails, saying a renewed trial on main's newest commit is due; which commit
+# the tag stands on is decided by the first job, before any Windows job starts, so a cut that cannot stand starts none
+# (scripts/release-way.mjs, #2413, #2416). It starts by itself
 # when the trial's record (reports/release-trial.json) changes on main, as its pull request merges, so a cut whose
 # criteria hold waits on no one (#2355); the owner can also start it by hand on main (its page under Actions has the
 # button), and turn it off there; a cut held once, its record past the newest release, is tried again by itself in
@@ -21,7 +23,8 @@
 # it, still names that commit (scripts/release.mjs, which also numbers the release and never moves a tag that exists); otherwise it fails and says which check holds it, with its mend. This repository only; no project calls it. The cut may write this repository's contents, which the tag needs,
 # and read its Actions runs; that token reaches the one step that cuts, as an auth header scoped to this repository that
 # git reads from its environment, and is never written into a command or a file. The first job's token, which reads only, asks whether the repository is
-# public and, for a release, reads the commit the trial tried; the upgrade test has none. It takes no input: a run's inputs are shown to anyone who can read the repository
+# public and, for a release, reads the commit the trial tried, the history from it to main's newest and the checks of the
+# commits its tag could stand on; the upgrade test has none. It takes no input: a run's inputs are shown to anyone who can read the repository
 # before any step could check them, so no word of anyone's is written here (floor rule 11), and no text
 # of anyone's reaches a step: of the record, a commit alone, held to a full SHA.
 name: release
@@ -48,16 +51,27 @@ concurrency:
 jobs:
   main:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
+    # (reads, and the runs of the commits the tag could stand on, which the way is decided from before any Windows job starts)
+    permissions:
+      contents: read
+      actions: read
     outputs:
       public: ${{ steps.visibility.outputs.public }}
       at: ${{ steps.at.outputs.at }}
+      tag: ${{ steps.at.outputs.tag }}
       cut: ${{ steps.at.outputs.cut }}
       commits: ${{ steps.at.outputs.commits }}
     steps:
       - name: Only on main
         run: |
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::a release is cut on main alone, and this run was started on another branch or a tag. Mend: start the release workflow again on main"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the way reads, and fetches the core's history itself
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version # the one exact Node, as the cut's
       # (read from GitHub, since a scheduled run's event may not say it: only "false" read makes the daily run go on,
       # so where nothing is read the Windows jobs start on a release alone, and in a private repository, where minutes
       # are billed, the daily run is this one job)
@@ -81,30 +95,65 @@ jobs:
           EVENT: ${{ github.event_name }}
           PUBLIC: ${{ steps.visibility.outputs.public }}
         run: |
-          at="$GITHUB_SHA" cut=true tested=()
+          at="$GITHUB_SHA" cut=true tested=() tag=""
           named=$(gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/reports/release-trial.json?ref=$GITHUB_SHA" | jq -r '.commit // empty' || true)
           if [ "$EVENT" = schedule ]; then
-            cut=false
+            cut=false held=false
             if [ "$PUBLIC" = true ]; then tested+=("$GITHUB_SHA"); fi
-            # (the newest release by its number; a cut is held where none stands on the commit named or after it, a
-            # release on main's newest commit standing for it where the workflows differ, #2413; a compare that fails
-            # cuts nothing)
-            if [[ "$named" =~ ^[0-9a-f]{40}$ ]] && refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/release-" --jq '.[].ref'); then
-              newest=$(printf '%s\n' "$refs" | sed -n 's#^refs/tags/release-\([0-9][0-9]*\)$#\1#p' | sort -n | tail -n 1)
-              if { [ -z "$newest" ] || { status=$(gh api "repos/$GITHUB_REPOSITORY/compare/release-$newest...$named" --jq .status) && [[ "$status" =~ ^(ahead|diverged)$ ]]; }; }; then
-                at="$named" cut=true tested+=("$named")
-                echo "the trial's record names a commit no release stands on or after yet: its cut is tried again"
+            # (the newest release by its number, as releasesIn reads the names; a cut is held where none stands on the
+            # commit named or after it, a release on a later commit that ships the same standing for it, #2413; where the
+            # tags or the comparison cannot be read it cuts nothing, and says so, so a held cut is never left untried
+            # in silence, #2416)
+            if [[ "$named" =~ ^[0-9a-f]{40}$ ]]; then
+              if refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/release-" --jq '.[].ref'); then
+                newest=$(printf '%s\n' "$refs" | sed -n 's#^refs/tags/release-\([1-9][0-9]\{0,8\}\)$#\1#p' | sort -n | tail -n 1)
+                if [ -z "$newest" ]; then
+                  held=true
+                elif status=$(gh api "repos/$GITHUB_REPOSITORY/compare/release-$newest...$named" --jq .status); then
+                  if [[ "$status" =~ ^(ahead|diverged)$ ]]; then held=true; fi
+                else
+                  echo "the comparison of release-$newest with the commit the trial's record names could not be read: no cut is tried again today"
+                fi
+              else
+                echo "the release tags could not be read: no cut is tried again today"
               fi
+            else
+              echo "the trial's record names no commit that was tried, or could not be read: no cut is tried again today"
+            fi
+            if [ "$held" = true ]; then
+              at="$named" cut=true
+              echo "the trial's record names a commit no release stands on or after yet: its cut is tried again"
             fi
           else
             at="$named"
             [[ "$at" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the trial's record on main's newest commit (reports/release-trial.json) names no commit that was tried, or could not be read. Mend: try the release on a real project and record it with node scripts/release.mjs --trial, in a pull request of its own, as core-changes/releases.md says (\"Each release is tried on a real project first\"); its merge starts the release workflow again"; exit 1; }
-            tested+=("$at")
+          fi
+          # (where a cut is to be tried, which commit its tag can stand on is decided here, before any Windows job starts, so
+          # a release that cannot be cut, a renewed trial due or the checks of the commit its tag would stand on holding it,
+          # starts none, on the daily run too; that run then tests main's newest alone and cuts nothing, #2416)
+          if [ "$cut" = true ]; then
+            out=$(mktemp)
+            if node scripts/printer.mjs node scripts/release.mjs --way --at "$at" --out "$out"; then
+              tag=$(cat "$out")
+              if [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then
+                tested+=("$at")
+              else
+                tag="" cut=false
+                echo "there is nothing to cut"
+              fi
+            elif [ "$EVENT" = schedule ]; then
+              cut=false
+              echo "::warning::the cut held is not tried again today: why is above. The upgrade test on Windows still runs on main's newest commit where minutes are free"
+            else
+              exit 1
+            fi
+            if [ "$cut" != true ]; then at="$GITHUB_SHA"; fi
           fi
           commits=""
           if [ ${#tested[@]} -gt 0 ]; then commits=$(printf '"%s"\n' "${tested[@]}" | sort -u | paste -sd, -); fi
-          echo "the commit: $at; the Windows test on: [$commits]"
+          echo "the commit: $at; its tag: ${tag:-none}; the Windows test on: [$commits]"
           echo "at=$at" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "cut=$cut" >> "$GITHUB_OUTPUT"
           echo "commits=[$commits]" >> "$GITHUB_OUTPUT"
 
@@ -173,17 +222,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           AT: ${{ needs.main.outputs.at }}
+          TAG: ${{ needs.main.outputs.tag }}
         run: |
           # (the runs the push of that commit started, and, apart, the tests' runs on it, of whose hourly or hand-started
           # ones none may be unfinished and the newest, by when it last started, decides, however many stand there)
           runs=$(mktemp) full=$(mktemp) heads=$(mktemp)
           gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f head_sha="$AT" -f branch=main -f event=push -F per_page=100 > "$runs"
-          # (main's newest commit and the runs its push started, where the tag stands where the workflows of the commit
-          # tried are not main's, GitHub letting this token create no tag on it, and nothing that ships changed since:
-          # scripts/release-way.mjs, #2413; a full SHA held whole)
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          [[ "$head" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::main's newest commit could not be read. Mend: start the release workflow again on main"; exit 1; }
-          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f head_sha="$head" -f branch=main -f event=push -F per_page=100 > "$heads"
+          # (the commit the tag stands on, which the first job decided before the Windows jobs started, a full SHA held
+          # whole, and the runs its push started, where it is not the commit tried, the workflows of that one not being
+          # main's newest's, GitHub letting this token create no tag on it: scripts/release-way.mjs, #2413, #2416)
+          [[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the commit the tag stands on was not decided, or could not be read. Mend: start the release workflow again on main"; exit 1; }
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f head_sha="$TAG" -f branch=main -f event=push -F per_page=100 > "$heads"
           # (the tests' runs, every page of them, gathered into one list: a page that cannot be read stops the step)
           gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs" -f head_sha="$AT" -f branch=main -F per_page=100 --jq '.workflow_runs[]' > "$full.pages"
           jq -s '{ workflow_runs: . }' "$full.pages" > "$full"
@@ -193,4 +242,4 @@ jobs:
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
           echo "::add-mask::$auth"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/$GITHUB_REPOSITORY/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
-          node scripts/printer.mjs node scripts/release.mjs --cut --at "$AT" --runs "$runs" --full "$full" --head "$head" --head-runs "$heads" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/printer.mjs node scripts/release.mjs --cut --at "$AT" --runs "$runs" --full "$full" --tag "$TAG" --tag-runs "$heads" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

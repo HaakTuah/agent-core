@@ -18,16 +18,22 @@
 // the sync in the owner's own projects that passed on main or ran on the draft alone (trial-draft.mjs; #1334). Git and Node's own modules only.
 //
 //   node scripts/release.mjs          what the next release would be, and what it carries
-//   node scripts/release.mjs --cut --at <sha> --runs <file> --full <file> --head <sha> --head-runs <file>
+//   node scripts/release.mjs --way --at <sha> --out <file>
+//                                     decides, before any job of the upgrade test on Windows starts, the commit the tag
+//                                     of the release the trial of <sha> stands for would stand on (chosen), and writes
+//                                     its full SHA to <file>, empty where there is nothing to release; fails, with its
+//                                     mend, where none can carry it: it asks gh for the checks of each commit it weighs
+//   node scripts/release.mjs --cut --at <sha> --runs <file> --full <file> --tag <sha> --tag-runs <file>
 //                                     cuts it: the tag is pushed to the core's repository, and nothing else is. Only
 //                                     where <sha> is a commit of main's past the newest release, the checks listed in --runs, GitHub's
 //                                     answer to repos/<core>/actions/runs?head_sha=<sha>&branch=main&event=push, have
 //                                     all passed, and the tests' hourly or hand-started runs in --full, its answer to
 //                                     repos/<core>/actions/workflows/tests.yml/runs?head_sha=<sha>&branch=main, are none
 //                                     unfinished, the newest passed (fullRun); the tag stands on <sha>, or, where its
-//                                     workflows are not those of main's newest commit, --head, on that commit where
-//                                     nothing that ships changed since and the checks in --head-runs, the same answer
-//                                     for it, have passed (tagged); without the five it cuts nothing
+//                                     workflows are not those of main's newest commit, on --tag, the commit --way
+//                                     chose, where it still has main's workflows and ships what <sha> ships, and the
+//                                     checks in --tag-runs, the same answer for it, have passed (tagged); without the
+//                                     five it cuts nothing
 //   node scripts/release.mjs --trial <sha> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...
 //                                     writes the trial's record for the commit <sha>: for each project tried, the file
 //                                     check.mjs --verdicts wrote before the update and the one after, each outside
@@ -43,6 +49,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { FOLDER, NOTICE } from "./sync-notes.mjs";
@@ -50,7 +57,7 @@ import { aCommit } from "./guards.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { NOTES, OWN, RELEASE, asksBetween, fetchCore, held, inBare, namedReleases, past, plainEnv, releasesIn } from "./releases.mjs";
 import { atRelease } from "./staged.mjs";
-import { cutWay, shipped } from "./release-way.mjs";
+import { cutWay, fits, shipped } from "./release-way.mjs";
 import { own } from "./own-mend.mjs";
 import { TRIAL, trial, trialAt } from "./release-trial.mjs";
 import { FULL, NARROWED } from "./tests-parts.mjs";
@@ -175,7 +182,7 @@ function whyNot(name, sha, tip, staged, trialed, runs, fullFile) {
   const list = readList(runs), full = readList(fullFile);
   const notFull = Array.isArray(full?.workflow_runs) ? fullRun(full, sha !== tip) : "the tests' runs on it could not be read";
   const reasons = [...held(list), ...notFull ? [notFull] : []];
-  return reasons.length ? `${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed. Once they have, the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions).\n${reasons.map(r => `  ${r}`).join("\n")}` : null;
+  return reasons.length ? checksHold(`${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed.`, reasons) : null;
 }
 
 // The owner's stop switch on the core's repository (#2355, point 2; roles/shared/work-flow.md): why the cut is held while
@@ -187,22 +194,51 @@ export function stopSwitch(dir, url = `https://github.com/${CORE}`) {
   return stands ? `the owner's stop switch, the branch ${STOP}, stands on the core's repository, so the release workflow cuts nothing. Once the owner deletes it, the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)` : null;
 }
 
-// The commit the tag of the release `name` stands on, { sha }, or why it is not cut, { failed }, with its mend: the
-// commit its trial tried, `sha`, where its workflows are main's; where they differ, GitHub letting the workflow's token
-// create no tag there (#2413), main's newest as the workflow read it, `head`, where nothing that ships to a project
-// changed since and every check the push of `head` started has passed (`headRuns`, GitHub's list as for --runs); else
-// none, a renewed trial on main's newest due first, as release-due.mjs counts it (release-way.mjs, beside this file).
-export function tagged({ name, sha, tip }, head, headRuns, dir) {
-  if (!aCommit(head) || !past(head, tip, dir) || !past(sha, head, dir)) return { failed: own`${name} is not cut: ${String(head).slice(0, 40)}, main's newest commit as the release workflow read it, is no commit of main's at or after ${sha.slice(0, 7)}, the commit its trial tried. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run` };
-  const way = cutWay(args => inBare(dir, args), sha, head);
+// A failure where checks hold the cut: `text` and the checks' `reasons`, one a line, then a mend true of every state a run
+// is in (#2416): one still going is waited for, one that failed or was cancelled is run again, and the cut is then tried
+// again by itself or by hand.
+const checksHold = (text, reasons) => own`${text}\n  ${reasons.join("; ")}\nMend: let each check that is still going finish, and run again one that failed or was cancelled (its page under Actions); the release workflow then tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)`;
+const unreadWay = (name, sha) => own`${name} is not cut: whether the workflows of ${sha.slice(0, 7)}, the commit its trial tried, are main's, and what ships to a project changed since, could not be read. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run`;
+const differs = (sha, tip) => `the workflows of ${sha.slice(0, 7)}, the commit its trial tried, differ from those of main's newest commit ${tip.slice(0, 7)}, so GitHub lets the release workflow's token create no tag on it`;
+
+// The commit the tag of the release `name` will stand on, decided before any Windows job starts (#2416): { sha, said? },
+// or why it is not cut, { failed }, with its mend. The commit its trial tried, `sha`, where its workflows are those of
+// main's newest, `tip`; where they differ, GitHub letting the workflow's token create no tag there (#2413), the newest
+// commit between the two that has main's workflows, ships what `sha` ships and whose push's checks passed (`runsOf`
+// gives GitHub's list of them, as for --runs); where some fit and the checks hold them all, those checks hold the cut;
+// where none fits, a renewed trial on main's newest is due first, as release-due.mjs counts it (release-way.mjs).
+export function chosen({ name, sha, tip }, dir, runsOf) {
+  const way = cutWay(args => inBare(dir, args), sha, tip);
   if (way.way === "tried") return { sha };
-  if (way.way === "unread") return { failed: own`${name} is not cut: whether the workflows of ${sha.slice(0, 7)}, the commit its trial tried, are main's, and what ships to a project changed since, could not be read. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run` };
-  const differ = `the workflows of ${sha.slice(0, 7)}, the commit its trial tried, differ from those of main's newest commit ${head.slice(0, 7)}, so GitHub lets the release workflow's token create no tag on it`;
-  if (way.way === "renew") return { failed: own`${name} is not cut: ${differ}, and what ships to a project changed since: ${way.files.join(", ")}. Mend: a renewed trial on main's newest commit, which the orchestrator gives a lane by itself as it gives any trial (node scripts/release-due.mjs counts it due); the merge of its record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried")` };
-  const reasons = held(readList(headRuns));
+  if (way.way === "unread") return { failed: unreadWay(name, sha) };
+  if (way.way === "renew") return { failed: own`${name} is not cut: ${differs(sha, tip)}, and no commit after it has main's workflows and ships what it ships, since what ships to a project changed: ${way.files.join(", ")}. Mend: a renewed trial on main's newest commit, which the orchestrator gives a lane by itself as it gives any trial (node scripts/release-due.mjs counts it due); the merge of its record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried")` };
+  const holds = way.shas.map(c => [c, held(runsOf(c))]);
+  const open = holds.find(([, reasons]) => !reasons.length);
+  if (open) return { sha: open[0], said: `${differs(sha, tip)}; ${open[0].slice(0, 7)} has main's workflows and ships what ${sha.slice(0, 7)} ships, so the tag stands on ${open[0]}, whose checks have passed.` };
+  const [c, reasons] = holds[0];
+  return { failed: checksHold(`${name} is not cut: ${differs(sha, tip)}, and the tag would stand on ${c.slice(0, 7)}, the newest commit with main's workflows that ships what it ships, but its checks have not all passed${holds.length > 1 ? ` (nor have those of the ${holds.length - 1} before it that fit)` : ""}.`, reasons) };
+}
+
+// The commit the tag of the release `name` stands on at the cut, { sha, said? }, or why it is not cut, { failed }: `tag`,
+// the commit the decision before the Windows jobs took (chosen), held to it again against main's newest as the cut reads
+// it, `tip`, for the time between: the commit tried where its workflows are still main's newest's, else a commit past
+// it that has main's workflows and ships what it ships, every check its push started passed (`tagRuns`, GitHub's list
+// as for --runs).
+export function tagged({ name, sha, tip }, tag, tagRuns, dir) {
+  if (!aCommit(tag) || !past(tag, tip, dir) || !past(sha, tag, dir)) return { failed: own`${name} is not cut: ${String(tag).slice(0, 40)}, the commit its tag was to stand on, is no commit of main's at or after ${sha.slice(0, 7)}, the commit its trial tried. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run` };
+  const read = args => inBare(dir, args);
+  const moved = own`${name} is not cut: ${tag.slice(0, 7)}, the commit its tag was to stand on, no longer has the workflows of main's newest commit ${tip.slice(0, 7)} or ships what ${sha.slice(0, 7)}, the commit its trial tried, ships: main has changed since it was chosen. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run`;
+  if (tag === sha) {
+    const way = cutWay(read, sha, tip);
+    return way.way === "tried" ? { sha } : { failed: way.way === "unread" ? unreadWay(name, sha) : moved };
+  }
+  const fit = fits(read, sha, tag, tip);
+  if (fit === null) return { failed: unreadWay(name, sha) };
+  if (!fit) return { failed: moved };
+  const reasons = held(readList(tagRuns));
   return reasons.length
-    ? { failed: `${name} is not cut: ${differ}, and the tag would stand on ${head.slice(0, 7)}, which ships the same, but the checks on it have not all passed. Once they have, the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions).\n${reasons.map(r => `  ${r}`).join("\n")}` }
-    : { sha: head, said: `${differ}; nothing that ships to a project changed since, so the tag stands on ${head}, which ships the same and whose checks have passed.` };
+    ? { failed: checksHold(`${name} is not cut: the tag would stand on ${tag.slice(0, 7)}, which has main's workflows and ships what ${sha.slice(0, 7)} ships, but the checks on it have not all passed.`, reasons) }
+    : { sha: tag, said: `${differs(sha, tip)}; ${tag.slice(0, 7)} has main's workflows and ships what ${sha.slice(0, 7)} ships, so the tag stands on ${tag}, whose checks have passed.` };
 }
 
 // What the cut does once `name` is read, from the stop switch's `hold` and the checks' `stop` (whyNot), each null where
@@ -233,35 +269,61 @@ export function told({ name, sha, tip, before, asks }, dir) {
   return { staged, trialed };
 }
 
+// GitHub's list of the runs the push of the commit `sha` started on main, as the release workflow's token reads it
+// (gh signed in by GH_TOKEN), or null where it cannot be read, which holds the cut (held).
+export function runsOn(sha) {
+  if (!aCommit(sha)) return null;
+  try { return JSON.parse(execFileSync("gh", ["api", "-X", "GET", `repos/${CORE}/actions/runs`, "-f", `head_sha=${sha}`, "-f", "branch=main", "-f", "event=push", "-F", "per_page=100"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60000, maxBuffer: 64 * MIB })); } catch { return null; }
+}
+
+// the way: decides, before any Windows job, the commit the tag stands on and writes it to the file `out`
+function decideWay(release, dir, out, fail) {
+  const on = chosen(release, dir, runsOn);
+  if (on.failed) return fail(on.failed);
+  if (on.said) console.log(on.said);
+  fs.writeFileSync(out, on.sha);
+  console.log(`${release.name}'s tag stands on ${on.sha}.`);
+}
+
+// the cut: held to what the trial and the checks say, then the tag goes straight to the core's repository
+function cutTag(release, dir, { runs, full, tag, tagRuns }, fail) {
+  const { name, sha } = release;
+  const { staged, trialed } = told(release, dir);
+  const hold = stopSwitch(dir);
+  const what = decide(name, hold, hold ? null : whyNot(name, sha, release.tip, staged, trialed, runs, full));
+  if (what.said) console.log(what.said);
+  if (what.failed) fail(what.failed);
+  if (!what.cut) return;
+  const on = tagged(release, tag, tagRuns, dir);
+  if (on.failed) return fail(on.failed);
+  if (on.said) console.log(on.said);
+  // (the commit goes straight to the new tag on the core's repository: a tag that exists is never moved)
+  inBare(dir, ["push", "--quiet", `https://github.com/${CORE}`, `${on.sha}:refs/tags/${name}`]);
+  console.log(`${name} is cut.`);
+  console.log(older(name, on.sha));
+}
+
 function main(argv) {
   const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
   if (!inTheCore()) return fail("run it in the core's own repository: a project cuts no release");
   if (argv[0] === "--trial") return trial(argv.slice(1), fail);
   const cut = argv.includes("--cut");
-  let at, runs, full, head, headRuns;
-  try { [at, runs, full, head, headRuns] = ["--at", "--runs", "--full", "--head", "--head-runs"].map(flag => after(flag, argv)); } catch (e) { return fail(e.message); }
+  const way = argv.includes("--way");
+  let at, runs, full, tag, tagRuns, out;
+  try { [at, runs, full, tag, tagRuns, out] = ["--at", "--runs", "--full", "--tag", "--tag-runs", "--out"].map(flag => after(flag, argv)); } catch (e) { return fail(e.message); }
   // (asked before anything is fetched: a cut is never tried without the commit it is for and the checks on it)
-  if (cut && [at, runs, full, head, headRuns].includes(null)) return fail("--cut needs --at <sha>, --runs <file>, --full <file>, --head <sha> and --head-runs <file>: the release workflow gives all five (.github/workflows/release.yml)");
+  if (cut && [at, runs, full, tag, tagRuns].includes(null)) return fail("--cut needs --at <sha>, --runs <file>, --full <file>, --tag <sha> and --tag-runs <file>: the release workflow gives all five (.github/workflows/release.yml)");
+  if (way && [at, out].includes(null)) return fail("--way needs --at <sha> and --out <file>: the release workflow gives both (.github/workflows/release.yml)");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "core-release-"));
   try {
     fetchCore(dir);
     const release = next(dir, at);
-    if (!release) { console.log(`the newest release, ${releasesIn(dir)[0].name}, already stands on the commit a release would stand on, or on a later one that ships the same: nothing to release`); return; }
-    const { name, sha } = release;
-    const { staged, trialed } = told(release, dir);
-    if (!cut) { console.log(older(name, sha)); console.log("Not cut: the release workflow cuts it by itself once the trial's record for it merges on main."); return; }
-    const hold = stopSwitch(dir);
-    const what = decide(name, hold, hold ? null : whyNot(name, sha, release.tip, staged, trialed, runs, full));
-    if (what.said) console.log(what.said);
-    if (what.failed) fail(what.failed);
-    if (!what.cut) return;
-    const on = tagged(release, head, headRuns, dir);
-    if (on.failed) return fail(on.failed);
-    if (on.said) console.log(on.said);
-    // (the commit goes straight to the new tag on the core's repository: a tag that exists is never moved)
-    inBare(dir, ["push", "--quiet", `https://github.com/${CORE}`, `${on.sha}:refs/tags/${name}`]);
-    console.log(`${name} is cut.`);
-    console.log(older(name, on.sha));
+    if (!release) { console.log(`the newest release, ${releasesIn(dir)[0].name}, already stands on the commit a release would stand on, or on a later one that ships the same: nothing to release`); if (way) fs.writeFileSync(out, ""); return; }
+    if (way) return decideWay(release, dir, out, fail);
+    if (cut) return cutTag(release, dir, { runs, full, tag, tagRuns }, fail);
+    told(release, dir);
+    console.log(older(release.name, release.sha));
+    console.log("Not cut: the release workflow cuts it by itself once the trial's record for it merges on main.");
   } catch (e) {
     fail(e.stderr?.toString().trim() || e.message);
   } finally {

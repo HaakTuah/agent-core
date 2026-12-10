@@ -42,9 +42,11 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   commit(".github/workflows/tests.yml", "on: push\n", "2026-11-13T11:10:00Z");
   const onHead = readGit(git);
   commit("scripts/y.mjs", "\n", "2026-11-13T11:20:00Z");
+  const later = readGit(git);
+  commit(".github/workflows/tests.yml", "on: pull_request\n", "2026-11-13T11:25:00Z");
   const renewed = readGit(git);
-  ok(onHead.trialed === tried && onHead.renew === null && renewed.trialed === null && renewed.renew?.tried === tried && renewed.renew.files.join() === "scripts/y.mjs",
-    "where the core's own workflows alone changed since the commit tried, the trial has run, its cut standing on main's newest; where what ships changed too, a renewed trial is due", JSON.stringify({ onHead, renewed }));
+  ok(onHead.trialed === tried && onHead.renew === null && later.trialed === tried && later.renew === null && renewed.trialed === null && renewed.renew?.tried === tried && renewed.renew.files.join() === "scripts/y.mjs",
+    "where the core's own workflows alone changed since the commit tried, or a later commit that ships more follows one that has main's workflows, the trial has run, its cut standing on that commit; where no commit after it has main's workflows and ships the same, a renewed trial is due", JSON.stringify({ onHead, later, renewed }));
   commit("reports/release-trial.json", JSON.stringify(trialRecord(tried, "2026-11-13", [[{ "a.yml/x": "passed" }, { "a.yml/x": "failed" }]], [{ pure: true, from: "release-2" }], [{ none: "another-owner" }])), "2026-11-13T11:30:00Z");
   ok(readGit(git).trialed === null, "a trial's record that stops the cut is no trial that has run: one is to be run again");
   commit("reports/release-trial.json", JSON.stringify({ commit: tried }), "2026-11-13T11:45:00Z");
