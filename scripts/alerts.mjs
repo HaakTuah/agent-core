@@ -37,13 +37,14 @@ const bare = text => plain(text).replace(/`/g, "'").trim();
 export const titleOf = a => `Update ${bare(a.package?.name)} (${bare(a.package?.ecosystem)}): it fixes a published advisory (Dependabot alert ${a.number})`;
 
 // The alerts an issue's title names, as [first, last] pairs: after "Dependabot alert" or "Dependabot alerts", one number or
-// several joined by ",", "&", "and" or "to", with "-" (or a longer dash) or "to" between the ends of a range ("alerts 24, 25
+// several joined by ",", "&" or "and", with "-" (or a longer dash) or "to" between the ends of a range ("alerts 24, 25
 // and 28-37"; "alert 28 to 37"). A range read backwards names nothing. A title is read to 300 characters, a number to 7
 // digits; nothing is expanded, so a range of any size costs one pair.
 const LISTED = /dependabot alerts?\s+#?\d{1,7}(?!\d)(?:\s*(?:,\s*and\b|,|&|\band\b|\bto\b|[-–—])\s*#?\d{1,7}(?!\d))*/gi;
 export const alertsNamedIn = title => {
   const spans = [];
-  for (const [list] of String(title ?? "").slice(0, 300).matchAll(LISTED)) {
+  if (typeof title !== "string") return spans;
+  for (const [list] of title.slice(0, 300).matchAll(LISTED)) {
     const t = list.slice(list.search(/\d/)).match(/\d+|\bto\b|[-–—]/gi);
     for (let i = 0; i < t.length; i++) {
       const range = i + 2 < t.length && /^(?:to|[-–—])$/i.test(t[i + 1]) && /^\d/.test(t[i + 2]);

@@ -24,7 +24,8 @@ function stand({ alerts = [], pulls = [], issues = [], refuse = null }) {
     const route = a.find(x => x.startsWith("repos/"));
     if (route.includes("/dependabot/alerts")) { if (refuse) throw new Error(`gh: ${refuse}`); return alerts.map(x => JSON.stringify(x)).join("\n"); }
     if (route.includes("/pulls")) return JSON.stringify(route.includes("page=1&") || route.endsWith("page=1") ? pulls : []);
-    if (route.includes("/issues")) return JSON.stringify(route.endsWith("page=1") ? issues : []);
+    // (an issues route that asks for a label gets only the issues that hold it, as GitHub answers)
+    if (route.includes("/issues")) { const want = /[?&]labels=([^&]+)/.exec(route)?.[1]; return JSON.stringify(route.endsWith("page=1") ? issues.filter(i => !want || (i.labels ?? []).some(l => l.name === want)) : []); }
     throw new Error(`no stand-in for ${route}`);
   };
   return { gh, made, labels };
@@ -93,6 +94,7 @@ ok(tasksOf([alert(13, "made-up-thing")], [pull("Bump the npm group across 1 dire
   ok(made([named("Dependabot alerts 24-37", { user: { login: "an-outsider" } })], [24, 30]).join() === "24,30", "an issue another account filed names none, in a range as in a title");
   ok(made([named("Dependabot alerts 24-37", { pull_request: {} })], [24, 30]).join() === "24,30", "nor does a pull request's title");
   ok(made([named("Dependabot alerts 1-9999999999999")], [5, 10000000]).join() === "5,10000000", "a number past 7 digits makes no range, so none is read whole or expanded");
+  ok([undefined, null, 7, ["Dependabot alert 5"], { toString: () => "Dependabot alert 5" }].every(t => alertsNamedIn(t).length === 0), "a title that is missing or no string names no alert");
   ok(quick(() => alertsNamedIn(`Dependabot alerts ${"1, ".repeat(5000)}x`).length < 200 && alertsNamedIn(`Dependabot alerts ${"1 ".repeat(5000)}`).length >= 0), "a title of GitHub's longest, a long list or run of numbers, is read within 5 s");
 }
 {
