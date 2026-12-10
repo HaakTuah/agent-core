@@ -65,7 +65,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   the report's list, and by the step `scripts/steps.mjs` reads for the first list; the answers, by the report's lists
   of the rules not yet answered and of those to file, in part.
 - **A rule reaches a session at the latest moment early enough** (#692, point 8). By default whoever builds the change
-  to what sessions read (#692's, on a branch until point 13's trial finds it ahead), and after it whoever writes,
+  to what sessions read (#692's: points 2 to 5 each in the release after it merges, point 7 and point 8's moves beyond those
+  of 8 December after the further trial), and after it whoever writes,
   changes or moves a rule, gives each rule one of three moments: a session's start, only for point 7's three kinds
   (what cannot be undone once done, what lies in what a session does, what a product is for); a task that touches its
   path or kind of work, where a rule learned from its check would have the work done twice (how code is put together,

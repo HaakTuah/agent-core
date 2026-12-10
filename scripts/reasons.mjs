@@ -4,7 +4,7 @@
 // file's text as a whole; each later item that changed one of them, by its mark "Changed by:" (archive.mjs, #756,
 // point 3), followed to the newest; the issues' addresses, to read with them; and the outcome its number stands for
 // ("numbers").
-// A session reads it before it questions a rule of the core or proposes a difference from one (tasks/updates.md, "A
+// A session reads it before it questions a rule of the core or proposes a difference from one (setup/rules/updates.md, "A
 // question or difference about a rule of the core starts from its reasons"). It reads the list as holders.mjs reads it
 // and the archive as archive.mjs does, both beside this file, so it runs the same from a project's copy, the paths it
 // prints under the copy. Reads only; Node's own modules.
