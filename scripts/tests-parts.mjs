@@ -53,7 +53,7 @@ export const fullLists = text => listsAt(text, /\|\| '(\[[^']*\])'\) \}\}\s*$/u)
 
 // The jobs of a pull request's run, likewise: each the list its job's matrix gives that event, whether alone (the suites,
 // whose least Node's twins a push alone runs; #2469, point 1) or with a push's.
-export const pullLists = text => listsAt(text, /fromJSON\(\(?github\.event_name == 'pull_request'(?: \|\| github\.event_name == 'push'\))? && '(\[[^']*\])'/u);
+export const pullLists = text => listsAt(text, /fromJSON\((?:github\.event_name == 'pull_request'|\(github\.event_name == 'pull_request' \|\| github\.event_name == 'push'\)) && '(\[[^']*\])'/u);
 
 // The words a job answers to: a suites job's parts; an upgrade job's name, as the workflow names it (staged on Windows
 // and in the Linux part of that name, upgrade otherwise).

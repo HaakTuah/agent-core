@@ -257,7 +257,7 @@ jobs:
           # pass on the merged head, whose tree this push holds, lets the suites select nothing; #457. The least Node's
           # jobs, which no pull request runs, run every suite: #2469, point 1)
           SELECT_PASSED: ${{ github.event_name == 'push' && github.run_attempt == 1 && matrix.node == '.node-version' && 'tests' || '' }}
-          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          GH_TOKEN: ${{ github.event_name == 'push' && github.run_attempt == 1 && matrix.node == '.node-version' && github.token || '' }}
         shell: bash
         run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN --first off ${SELECT_PASSED:+--passed "$SELECT_PASSED"} # (the base's runs in a step of their own, below)
       # (what the tests below need while the network is cut off, fetched while it is up by scripts/test-downloads.sh, a

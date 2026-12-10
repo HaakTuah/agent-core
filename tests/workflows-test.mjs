@@ -531,7 +531,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && suites[2].length === suites[0].length + suites[1].length && [".node-version", ".node-least"].every(n => suites[2].filter(x => x.node === n).length === suites[2].length / 2)
     && upgrades && only(upgrades[0], "ubuntu-latest") && only(upgrades[1], "windows-latest") && upgrades[2].length === upgrades[0].length + upgrades[1].length,
     "a pull request's run and a push's are on Linux alone, the hourly run on Windows but for the network's jobs, every job named whole, and a start by hand runs them all, on both Nodes (points 3, 4 and 6)", String(tests.jobs.suites.strategy.matrix.include).slice(0, 300));
-  // (#1446: on Linux, a pull request's run and a push's take each part once on each Node, the two longest of the steps'
+  // (#1446: on Linux, a push's run takes each part once on each Node, a pull request's on the pin alone (#2469, point 1), the two longest of the steps'
   // parts, steps and writes, in jobs apart, since together with the rest they ran past the job's limit, and writes, the
   // longest, in a job of its own, in a start by hand's run too, since with second and third it did too, #1903, and so
   // projects, since with sync, converge and hostile it stood near its limit, #1913, and rest, since with steps and fresh
