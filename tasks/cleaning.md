@@ -91,7 +91,7 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
     audit's task runs it on the whole codebase, outside the suite and on a machine where the project's tests may run
     (floor rule 18), with `core/scripts/strength.mjs --whole`, which writes the tests' strength baseline in the same
     pull request, one that changes no code or test; the reader reads its number beside the last one's
-    (`tasks/code-shape.md`, #253). That session runs `core/scripts/test-record.mjs` too, with a whole run's report
+    (`tasks/test-strength.md`, #253). That session runs `core/scripts/test-record.mjs` too, with a whole run's report
     that names every test that caught a fault (`mutate.mjs --every`; Stryker run by `stryker.mjs` names none), and
     puts its table in the report; the reader decides on each test it proposes (`tasks/tests.md`).
 
@@ -123,7 +123,7 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
   line is there, as the core's does of its own inventory; whether the challenge was made, no check can read, and
   `core/scripts/holders.mjs` counts it among the rules held in part.
 - **A pass is a sweep** (#593). By default a pass, a reading made once of each thing of a kind (the challenge above,
-  the first reading of a part for its whole input, `core/tasks/code-shape.md`, a reading of the open queue or of the
+  the first reading of a part for its whole input, `core/tasks/bugs.md`, a reading of the open queue or of the
   sweeps already built), is made by the session its task names, as that task says. Nothing changes it. The trigger is
   its record written: that session names there the source the pass covers (the open queued issues, the closed sweeps,
   an inventory's lines, a part's bugs) and the one command that counts it, or the check that holds the sweep, gives

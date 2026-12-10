@@ -16,7 +16,9 @@ import { CORE } from "./core-address.mjs";
 import { ownTakers } from "./state-report.mjs";
 import { started } from "./started.mjs";
 import { ghApi } from "./labels.mjs";
-import { fullRun, held, inFull } from "./release.mjs";
+import { held } from "./release.mjs";
+import { fullRun, inFull } from "./full-tests.mjs";
+import { TRIAL_BRANCH } from "./release-trial.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 // The place outside every repository that holds the clones, the verdicts and the readings, and the clone of the core at
@@ -58,6 +60,7 @@ export function brief(sha, own, other = [], named = []) {
     ...each([
       `A scratch folder outside every repository, \`${SCRATCH}\`, holds the clones of the owner's own projects, their verdicts and their readings; none of them goes into a repository. A project of another owner's has a scratch folder of its own, set up the same way, on its own machine (step 1), with its own clone of the core.`,
       `The core at the commit tried: \`git clone https://github.com/${CORE} ${AT} && git -C ${AT} checkout --detach ${sha}\`. \`${AT}\` below is that clone.`,
+      `The trial's mark, before any project is read: \`git -C ${AT} push origin ${sha}:refs/heads/${TRIAL_BRANCH}\`, the branch on the core's repository that names the commit a trial tries, so its merge line holds every pull request that changes a workflow until the cut (core-changes/releases.md of the core, "Workflows hold still while a release's trial runs"). Where the push is refused, the branch standing on a commit this one does not follow, tell the orchestrator and go on: never force it.`,
     ]),
     "1. **Read-only, and the blocks on the clone.**",
     ...each([

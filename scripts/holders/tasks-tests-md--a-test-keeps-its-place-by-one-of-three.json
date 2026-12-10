@@ -1,4 +1,5 @@
 {
   "rule": "tasks/tests.md: A test keeps its place by one of three",
-  "holder": "audit"
+  "holder": "audit",
+  "noCheck": "whether a test was taken out because a script proposed it, or judged by coverage alone, is the audit's reader's judgement, which no script can read from the diff"
 }

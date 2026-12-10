@@ -111,7 +111,7 @@ export const NUMBER_SINCE = "2026-11-17T00:00:00Z";
 // #1138, part 3), as the lines above are.
 export const ENTRIES_SINCE = "2026-11-26T00:00:00Z";
 // The day from which a description names, on weakened.mjs's line, each test file the pull request leaves with fewer
-// lines that assert, or in which it skips a case (tasks/code-shape.md, "A test taken out or weakened is said"; #307), as
+// lines that assert, or in which it skips a case (tasks/test-strength.md, "A test taken out or weakened is said"; #307), as
 // the lines above are.
 export const CHANGED_SINCE = "2026-11-18T00:00:00Z";
 

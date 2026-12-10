@@ -1,5 +1,6 @@
 {
   "rule": "tasks/cleaning.md: A pass is a sweep",
   "behind": ["#593.10"],
-  "number": "correction: rule missing; outcome: robust"
+  "number": "correction: rule missing; outcome: robust",
+  "noCheck": "a pass's record stands where its task puts it, in no fixed file or form a script could find, and whether each line it gives covers its thing of the source is read by a review against the two counts"
 }

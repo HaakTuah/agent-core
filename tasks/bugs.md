@@ -1,7 +1,7 @@
 # Mending a bug
 
-Read when a bug is mended (#308): the kind `bug`. A part whose bugs repeat: `tasks/code-shape.md`. A test that fails
-at random is a bug, mended or taken out: `tasks/tests.md`.
+Read when a bug is mended (#308, #593): the kind `bug`. A test that fails at random is a bug, mended or taken out:
+`tasks/tests.md`.
 
 A *bug's pull request* is one whose description closes an issue labelled `bug` ("Fixes #n"). The lines these rules ask
 stand there, each on its own line: `Cause:`, `Siblings:` and, where no test is written, `No test:`, with the heading
@@ -24,7 +24,7 @@ of them.
   there, save a bug's where it changes nothing but test files, and the baseline entries their `not run:` lines need (#2403), and its description holds the line `No test:` (a bug in
   the tests themselves; #2205), for tests node runs by themselves, of the issues the description closes as `#n` (not one named with its repository, a link or
   a commit's message), a `bug` label given after its last run read at the next; the neighbours, by the reviews and the strength of the tests on the lines changed
-  (`tasks/code-shape.md`).
+  (`tasks/test-strength.md`).
 - **A bug is mended at its cause** (#308, point 3). By default the builder says on the line `Cause:`, in a line or two,
   what caused the bug and why the change removes it. The one condition that changes it: a fix of one of five shapes
   mends the symptom (an error caught and dropped; trying again until it works; a special case for the reported input; a
@@ -49,6 +49,19 @@ of them.
   Nothing changes it. The trigger is a bug filed. It does not mean a report waits for steps its writer cannot find: it
   says so. Reason: a bug no one can make happen is mended on a guess. Held by nothing yet: a template asks, and no check
   reads whether steps replay.
+- **A part whose gaps repeat is read for its whole input** (#593). By default a bug is mended at its cause (#308). The
+  trigger is the third bug filed against one part that was a kind of input, of project or of platform the part did not
+  read, counted from the issues labelled `bug` that name the part's files: the builder that mends it lists every kind
+  the part's job covers, from the source that defines them (the project's kinds and its manifest's slots, the platforms
+  it builds and tests on, a format a standard or the host defines), and gives each a test, in that pull request or,
+  where that is large, as a task it files, the pull request holding the list. Where an authority says the whole set (a
+  build tool for what a build brings in, git for a rename, the host for a pull request's reviews), in the core, that
+  builder or whoever writes such a part anew has the part's test run the part and the authority on the same inputs, the
+  projects its upgrade test builds, and fail on any difference, and whether the part gives way to it is weighed as for a
+  maintained package (`tasks/code-shape.md`). Three is a first guess. It does not mean a bug waits for the list, that a part with three bugs is
+  replaced, that a kind no source names is guessed, nor a comparison where nothing defines the whole set or on another
+  owner's project. Reason: mended one case at a time, four of the core's parts took 22 bugs of the same kind by 17
+  November 2026, and kinds listed by hand are as complete as their writer's memory.
 
 Where a thing worked before and the cause will not show, halving the history (`git bisect`) finds the change that broke
 it before a third theory is tried: a note of method, not a rule.

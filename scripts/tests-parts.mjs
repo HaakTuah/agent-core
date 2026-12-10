@@ -4,7 +4,7 @@
 // full run, those of a named system where one is named that carry a named part where one is named; with no input the
 // workflow runs in full and this script is not run. The full run's jobs are read from the workflow itself, the last
 // list of each job's matrix, so they stand in one place. A run so narrowed is named NARROWED and its words, and is never
-// read as a full run (release.mjs, fullRun; the hourly run's skip in the workflow), which a start by hand is only where
+// read as a full run (full-tests.mjs, fullRun; the hourly run's skip in the workflow), which a start by hand is only where
 // it bears the workflow's own name, FULL. Node's own modules only.
 //
 //   node scripts/tests-parts.mjs "<words>" [--output <file>]
@@ -51,8 +51,9 @@ function listsAt(text, at) {
 // the matrix takes where no other event's list applies; null where either cannot be read.
 export const fullLists = text => listsAt(text, /\|\| '(\[[^']*\])'\) \}\}\s*$/u);
 
-// The jobs of a pull request's run and a push's, likewise: each the list its job's matrix gives those two events.
-export const pullLists = text => listsAt(text, /\(github\.event_name == 'pull_request' \|\| github\.event_name == 'push'\) && '(\[[^']*\])'/u);
+// The jobs of a pull request's run, likewise: each the list its job's matrix gives that event, whether alone (the suites,
+// whose least Node's twins a push alone runs; #2469, point 1) or with a push's.
+export const pullLists = text => listsAt(text, /fromJSON\((?:github\.event_name == 'pull_request'|\(github\.event_name == 'pull_request' \|\| github\.event_name == 'push'\)) && '(\[[^']*\])'/u);
 
 // The words a job answers to: a suites job's parts; an upgrade job's name, as the workflow names it (staged on Windows
 // and in the Linux part of that name, upgrade otherwise).
