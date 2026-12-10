@@ -55,6 +55,7 @@ import { requiredOf } from "./schemas.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { TOOL_FOLDERS, toolSigns } from "./manifest-reads.mjs";
 guardProcess();
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -222,6 +223,22 @@ function run(argv) {
   console.log(write.length ? `The core's files and parts ${writing ? "written" : "to write (--write writes them)"} (\`core/scripts/converge.mjs\`): ${write.map(w => w.to).join(", ")}.` : "The core's files and parts are as the core writes them (`core/scripts/converge.mjs`): nothing to write.");
   if (remove.length) console.log(`The core's files its kit no longer writes for this project, ${writing ? "taken out" : "to take out (--write takes them out)"}: ${remove.map(r => r.to).join(", ")}.`);
   if (left.length) console.log(`Left as the project's, each a difference the manifest's "Differences" declares on the owner's word or a task the project's agents take:\n${left.map(l => `- ${l.to} ${l.why}`).join("\n")}`);
+  const tools = toolsRead(p, [...remove, ...left]);
+  if (tools.length) console.log(`What the process read of each tool whose own parts the kit writes only where the project uses it (\`core/scripts/manifest-reads.mjs\`, \`toolSigns\`):\n${tools.join("\n")}`);
+}
+
+// What the process read of each tool the kit has own parts for (#2370), a line each, where the plan takes out or leaves
+// a file in one of those tools' folders: used, and by which sign, or not, and how the project says otherwise.
+function toolsRead(p, paths) {
+  const mods = [...EVERY_TOOL];
+  if (!paths.some(({ to }) => mods.some(n => TOOL_FOLDERS[n].some(t => t.endsWith("/") ? to.startsWith(t) : to === t)))) return [];
+  const signs = toolSigns({ manifest: p.manifest, files: p.files });
+  return mods.map(n => {
+    const { file, row } = signs[n], name = n.replace(/\.md$/u, "");
+    if (file) return `- ${name}: used, by a file of the project's own in its folder, \`${file}\``;
+    if (row) return `- ${name}: used, by a row of the manifest's "Tools" table that names it, "${row}"`;
+    return `- ${name}: not used: no file of the project's own in ${TOOL_FOLDERS[n].map(t => `\`${t}\``).join(", ")}, and no row of the manifest's "Tools" table names it; a row there naming ${name} says the project uses it, and the next run writes its parts again`;
+  });
 }
 
 // What the plan writes and takes out, done in the project at `root`.

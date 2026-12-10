@@ -25,6 +25,10 @@
 // be that commit, read as the release it is to be. A reading, no proof: it never exits 0 nor names a head to merge, and
 // ends with `trial answer: ` and JSON, for release-trial.mjs. The merge's gate gives no argument. Git and Node's own modules only, and gh for the head's pull requests and where no workflow's event says whose
 // account holds the repository (releases.mjs, hostAccount); it changes nothing.
+// Last line: yes: a head it proves pure merges with no review of its own (floor/topics/reviews.md), and nothing behind
+// it reads that diff again. Done: a sync's head proved pure only where each change in it is the new pin, a call moved
+// to it, or what the core's process at that pin writes for the project as its main holds it, read as the process reads
+// it in the project's checkout.
 import "./whole-output.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,7 +46,7 @@ import { privateOf } from "./host-private.mjs";
 import { headFrom } from "./own-head.mjs";
 import { project } from "./steps.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
-import { guardProcess } from "./revision.mjs";
+import { guardProcess, SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
@@ -131,10 +135,15 @@ function pinsOnly(f) {
   }
 }
 
-// The tree of the project's commit `sha` written out at `to`, the copy left out: each file's bytes as git holds them,
-// read blob by blob, never through `git archive`, which applies the tree's own attributes (an `export-ignore` would hide
-// a file of the project's from the proof, which would then read it as not there); a link as a link, a submodule left.
+// The tree of the project's commit `sha` written out at `to`, a repository of its own, the copy left out: each file's
+// bytes as git holds them, read blob by blob, never through `git archive`, which applies the tree's own attributes (an
+// `export-ignore` would hide a file of the project's from the proof, which would then read it as not there); a link as a
+// link, a submodule left. Each is then in that repository's index as the commit holds it, entry by entry, no filter run,
+// so git lists the project's files there as it lists them in the project's checkout, a tracked file its `.gitignore`
+// matches among them: written out alone, such a file read as ignored, and the proof read less of the project than its
+// process does (which tools it uses, #2370).
 function tracked(sha, to) {
+  const entries = [];
   for (const entry of raw(["ls-tree", "-r", "-z", "--full-tree", sha]).split("\0").filter(Boolean)) {
     const [, mode, type, id, f] = /^(\d{6}) (\w+) ([0-9a-f]+)\t(.*)$/su.exec(entry);
     if (type !== "blob" || f.startsWith(at)) continue;
@@ -143,7 +152,9 @@ function tracked(sha, to) {
     const bytes = gitExec(["cat-file", "blob", id], { maxBuffer: 1 << 28 });
     if (mode === "120000") symlinkSync(bytes.toString("utf8"), file);
     else writeFileSync(file, bytes);
+    entries.push(`${mode} ${id}\t${f}\0`);
   }
+  gitExec([...SAFE, "update-index", "-z", "--add", "--index-info"], { cwd: to, input: entries.join(""), stdio: ["pipe", "ignore", "pipe"] });
 }
 
 // Whether the project is private, as the host says it of the checkout's repository, from GitHub's event, gh or a read

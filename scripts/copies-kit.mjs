@@ -1,10 +1,10 @@
-// What the copies check (copies.mjs, beside this file) reads of the starter kit's own text for a window its baseline
-// lists and the project holds no more, or in fewer places (#2370): the entry files the kit writes for one tool alone
-// (kit-tool-parts.mjs, TOOL_PARTS), which the one process takes out of a project that uses no such tool (converge.mjs, `unused`). The two
+// What the copies check (copies.mjs, beside this file) reads of the starter kit's own text for a window that stood in a
+// file the project holds no more (#2370): the entry files the kit writes for one tool alone (kit-tool-parts.mjs,
+// TOOL_PARTS), which the one process takes out of a project that uses no such tool (converge.mjs, `unused`). The two
 // share a sentence, a copy that every baseline written while both stood lists (the sync note of 16 November 2026), so
 // the sync that takes one out would turn the check red over the core's own text, which nothing of the project's
-// changed (core-changes/projects.md, "Nothing locks a project"). The check loads this only where a listed window is
-// gone or in fewer places, so its usual run reads none of the kit. It reads only. Node's own modules only.
+// changed (core-changes/projects.md, "Nothing locks a project"). It reads the kit's templates only where one of
+// those files does not stand, so the check's usual run reads none of the kit. It reads only. Node's own modules only.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

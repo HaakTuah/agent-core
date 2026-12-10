@@ -400,6 +400,11 @@ parts("a sync that takes out Kiro's parts, in a project that uses no Kiro", () =
 parts("  the deletion of one the project changed, which the process leaves", () => write(p, STEERING, `${read(p, STEERING)}\nA line of the project's own.\n`), () => fs.rmSync(path.join(p, STEERING)), false, NOT_TAKEN(STEERING));
 parts("  the deletion of one in a project that uses Kiro, by a file of its own in Kiro's folder", mine, () => fs.rmSync(path.join(p, HOOK)), false, NOT_TAKEN(HOOK));
 parts("  and that project's sync, which keeps them", mine, () => {}, true, /^(?![\s\S]*\.kiro\/)/u);
+// (that file tracked though the project's .gitignore matches it, which the sync keeps as main holds it: git lists it in
+// the project's checkout, so the process reads Kiro as used, and the proof reads the project so too)
+const ignoredMine = () => { mine(); fs.appendFileSync(path.join(p, ".gitignore"), `${MINE}\n`); git(p, "add", "-f", MINE); };
+const keptIgnore = () => { git(p, "checkout", "-q", LEGIT, "--", "."); git(p, "checkout", "-q", "main-parts", "--", ".github/workflows/", ".gitignore"); return converged(false); };
+parts("  nor where that file is one the project's .gitignore matches, tracked all the same", ignoredMine, () => fs.rmSync(path.join(p, HOOK)), false, NOT_TAKEN(HOOK), keptIgnore);
 // (a pin from before #2370, whose tree holds no entry of the sync notes for it: its kit wrote every tool's parts into
 // every project, so the proof renders it with every tool; a sync to it that keeps them is pure, one that takes them
 // out is not. The core's main gains that commit here, after every other case)

@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONFIRM, factsOf, markGap, markGaps, modulesOf, moduleNames, notes, placed, placeOf, slotTable, toConfirm, toolsUsed, toPlace } from "../scripts/manifest-reads.mjs";
+import { CONFIRM, factsOf, markGap, markGaps, modulesOf, moduleNames, notes, placed, placeOf, slotTable, toConfirm, toolSigns, toolsUsed, toPlace } from "../scripts/manifest-reads.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { places, rewritten, writersGiven } from "../scripts/step-checks-modules.mjs";
@@ -88,8 +88,12 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
     "a project uses a tool where it holds a file of the tool's own; the kit's files and the manifest's list of modules say nothing");
   ok(used(kit("`a.md`", TOOLS("Kiro"))) === "kiro.md" && used(kit("`a.md`", TOOLS("KIRO, then Codex", "antigravity"))) === "kiro.md,antigravity.md" && used(kit("`a.md`", TOOLS("Claude"))) === "",
     "and where a row of its manifest's \"Tools\" table names the tool, in any case");
-  ok(used(kit("`a.md`", TOOLS("kirotool", "Antigravity-like", "a-kiro", "kiro_2"))) === "" && used(kit("`a.md`", "\n## Notes\n\n| Role | Preferred |\n| --- | --- |\n| builder | Kiro |\n")) === "" && used(`${kit("`a.md`")}\nKiro builds here.\n`) === "",
+  ok(used(kit("`a.md`", TOOLS("kiro-cli"))) === "kiro.md" && used(kit("`a.md`", TOOLS("Antigravity-like"))) === "antigravity.md", "and where its name is followed by a hyphen, as a tool's command is named");
+  ok(used(kit("`a.md`", TOOLS("kirotool", "a-kiro", "kiro_2"))) === "" && used(kit("`a.md`", "\n## Notes\n\n| Role | Preferred |\n| --- | --- |\n| builder | Kiro |\n")) === "" && used(`${kit("`a.md`")}\nKiro builds here.\n`) === "",
     "a longer word that holds the tool's name is not it, nor is a table under another heading or a line outside the table");
+  const signs = toolSigns({ manifest: kit("`a.md`", TOOLS("Kiro")), files: [".agents/rules/own.md", ".agents/rules/core.md"] });
+  ok(signs["kiro.md"].file === undefined && signs["kiro.md"].row === "builder | Kiro | Claude" && signs["antigravity.md"].file === ".agents/rules/own.md" && signs["antigravity.md"].row === undefined,
+    "each tool's signs are the first file of its own and the first row naming it, each undefined where none is");
   ok(placeOf("codex.md", kitOnly).choice === true && placeOf("teams.md", plain).choice === true && placeOf("teams.md", { ...plain, writers: 1 }).take === false && placeOf("teams.md", { ...plain, writers: 3 }).take === true && !placeOf("teams.md", { ...plain, writers: 3 }).choice, "teams.md is placed by who can write where that is read, else asked; a module no fact decides is asked as before");
   // (the count the sync session passes: --writers <n>, a whole number, else none, never guessed)
   ok(writersGiven(["--writers", "1"]) === 1 && writersGiven(["x", "--writers", "4"]) === 4 && writersGiven([]) === null && writersGiven(["--writers"]) === null && writersGiven(["--writers", "0"]) === null && writersGiven(["--writers", "two"]) === null, "the writers' count is read from --writers where it is a whole number, and is none otherwise");

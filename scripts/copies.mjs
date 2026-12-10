@@ -497,9 +497,26 @@ if (!WRITE) {
   for (const c of near.slice(0, 10)) console.log(`  ${logged(c.places.join(" and "))}${inTest(c) ? " (a test and a product file)" : ""}`);
   if (near.length > 10) console.log(`  and ${near.length - 10} more`);
 }
+// (a window that stood in an entry file of the starter kit's for one tool alone, which the one process takes out of a
+// project that uses no such tool: the core's text, as this copy's templates hold it. Its number counts the places that
+// file held, standing or not, so the sync that takes it out turns nothing red, and a copy that fills its place is new;
+// `went`, the places those taken out held, read from the templates, and none where the kit cannot be read, each such
+// window then failing as any other. A window in fewer than two places is in none here, so one of theirs counts as one
+// left. copies-kit.mjs, #2370)
+const went = new Map();
+let TAKEN_OUT = "";
+try {
+  const kit = await import("./copies-kit.mjs"), { texts, out } = kit.takenOut(ROOT, CORE);
+  TAKEN_OUT = kit.TAKEN_OUT;
+  if (out.size) for (const [h, list] of apartPlaces(indexWindows([...texts.keys()], proseUnits, WORDS, " ", 0, f => texts.get(f)).seen, WORDS)) {
+    const n = list.filter(p => out.has(p.file)).length;
+    if (n) went.set(h, n);
+  }
+} catch { /* (the kit unread: each such window fails as any other) */ }
+const heldWith = h => (places.get(h) ?? (went.has(h) ? 1 : 0)) + (went.get(h) ?? 0);
 // (--tools: every window of a copy in an agent tool's file listed, in as many places as it stands in now)
-if (TOOLS) for (const c of found.filter(inTools)) for (const h of c.windows) base.windows[h] = Math.max(base.windows[h] ?? 0, places.get(h));
-const over = h => !(h in base.windows) || places.get(h) > base.windows[h];
+if (TOOLS) for (const c of found.filter(inTools)) for (const h of c.windows) base.windows[h] = Math.max(base.windows[h] ?? 0, heldWith(h));
+const over = h => !(h in base.windows) || heldWith(h) > base.windows[h];
 // (a copy in an agent tool's file that the baseline does not list yet: noted where the base held it, or where there is
 // no base to read against; #405)
 const before = c => inTools(c) && (!process.env.COPIES_BASE || c.windows.filter(over).every(h => stood(h, places.get(h))));
@@ -508,25 +525,14 @@ const before = c => inTools(c) && (!process.env.COPIES_BASE || c.windows.filter(
 const kits = c => c.files.every(whole);
 const fresh = found.filter(c => c.windows.some(over) && !before(c) && !kits(c)), unlisted = found.filter(c => c.windows.some(over) && before(c) && !kits(c));
 for (const c of found.filter(c => c.windows.some(over) && kits(c))) console.log(`note ${logged(`a copy in the core's own files, as the starter kit writes them: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: the core's text, failing nothing`);
-// (a listed window gone, or in fewer places, with an entry file of the starter kit's for one tool alone, which the one
-// process takes out of a project that uses no such tool: the core's text, as this copy's templates hold it, noted and
-// failing nothing where the places it lost are no more than the entry files taken out held, and lowered or dropped by
-// --write as any other; where the kit cannot be read, it fails as any other. copies-kit.mjs, #2370)
-const fewer = WRITE ? [] : Object.keys(base.windows).filter(h => (places.get(h) ?? 0) < base.windows[h]), kitOut = new Set();
-if (fewer.length) try {
-  const kit = await import("./copies-kit.mjs"), { texts, out } = kit.takenOut(ROOT, CORE);
-  const held = apartPlaces(indexWindows([...texts.keys()], proseUnits, WORDS, " ", 0, f => texts.get(f)).seen, WORDS);
-  for (const h of fewer) {
-    const went = held.get(h)?.filter(p => out.has(p.file)).length ?? 0;
-    if (went && (!places.has(h) || places.get(h) + went >= base.windows[h])) kitOut.add(h);
-  }
-  if (kitOut.size) console.log(`note ${kitOut.size} ${kitOut.size === 1 ? "window" : "windows"} ${kit.TAKEN_OUT}, which a sync takes out of a project that uses no such tool: the core's text, failing nothing; ${SELF} ${logged(configPath)} --write lowers the baseline for ${kitOut.size === 1 ? "it" : "them"}`);
-} catch { /* (the kit unread: each such window fails below) */ }
-const shrunk = fewer.filter(h => !kitOut.has(h));
+// (a listed window gone with an entry file of that kind: noted, failing nothing, and dropped by --write as any gone)
+const kitOut = WRITE ? [] : Object.keys(base.windows).filter(h => went.has(h) && !places.has(h));
+if (kitOut.length) console.log(`note ${kitOut.length} ${kitOut.length === 1 ? "window" : "windows"} ${TAKEN_OUT}, which a sync takes out of a project that uses no such tool: the core's text, failing nothing; ${SELF} ${logged(configPath)} --write drops ${kitOut.length === 1 ? "it" : "them"}`);
+const shrunk = Object.keys(base.windows).filter(h => heldWith(h) < base.windows[h]);
 for (const c of unlisted) console.log(`note ${logged(`an old copy in an agent tool's file, not yet in the baseline: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: ${process.env.COPIES_BASE ? "the pull request's base held it" : "with no base to read against"}, so it fails nothing; list it with ${SELF} ${logged(configPath)} --tools, and commit ${logged(BASELINE)}`);
 for (const c of fresh) console.error(own`FAIL: ${logged(`a new ${inTest(c) ? TEST_KIND : "copy"}: ${c.places.join(' and ')} (it starts "${c.starts}")`)}. Mend: ${inTest(c) ? TEST_MEND : "keep it in the one place it belongs and point there from the others"}`);
 if (WRITE) {
-  base.windows = Object.fromEntries(Object.entries(base.windows).filter(([h]) => places.has(h)).map(([h, n]) => [h, Math.min(n, places.get(h))]));
+  base.windows = Object.fromEntries(Object.entries(base.windows).filter(([h]) => places.has(h)).map(([h, n]) => [h, Math.min(n, heldWith(h))]));
   // (the list of values lowered the same way, never added to: one that holds none yet is written by --first)
   if (listed) { const now = listNow(RUN); base.values = Object.fromEntries(Object.entries(listed).filter(([h]) => h in now).map(([h, n]) => [h, Math.min(n, now[h])])); }
   fs.writeFileSync(BASELINE, JSON.stringify(base, null, 2) + '\n');

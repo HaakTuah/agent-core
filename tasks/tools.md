@@ -44,20 +44,19 @@ only by running the reading script, and one its tool loads when a task matches k
 Held by `tests/kit-skills-test.mjs`, the upgrade test, the one process's check and, in the core,
 `scripts/own-skills.mjs`.
 
-**A tool's own parts follow its use** (#2370). By default the starter kit and the one process write
-what one tool alone reads, Kiro's entry file, hook and skills under `.kiro/` and Antigravity's entry file under
-`.agents/rules/`, only into a project that uses that tool: one that holds a file of its own in the tool's folders, none
-the kit writes, or whose manifest names the tool in a row of its "Tools" table (`scripts/manifest-reads.mjs`,
-`toolsUsed`). In any other project the process takes out each such part that stands as a kit wrote it, and leaves and
-names one the project changed. The one condition that changes it: a part the manifest names under "Differences" stands
-as the project holds it. The trigger, for a project that takes a tool up later, is that row or a file of its own in
-the tool's folder: its next sync, or `core/scripts/converge.mjs --write`, writes the parts. It does not mean that
-Claude Code's and Codex's parts or the shared `.agents/skills/` follow use, that the manifest's list "Modules:" says a
-tool is used, nor that the copies check fails for the sentence the two entry files shared: it notes each window its
-baseline lists that went with one, and the steps' writer drops them. Reason: a trial's sync put 34 files in `.kiro/`
-and one in `.agents/rules/` of a project that ran Claude and Codex alone, each a protected file to review and keep in
-sync. Held by `tests/converge-test.mjs`, `tests/kit-skills-test.mjs`, `tests/pure-sync-test.mjs` and
-`tests/copies-parts-test.mjs`.
+**A tool's own parts follow its use** (#2370). By default the starter kit and the one process write what one tool alone
+reads, Kiro's entry file, hook and skills under `.kiro/` and Antigravity's entry file under `.agents/rules/`, only into
+a project that uses that tool: one that holds a file of its own in the tool's folders, none the kit writes, or whose
+manifest names the tool in a row of its "Tools" table (`scripts/manifest-reads.mjs`, `toolSigns`). In any other project
+the process takes out each such part that stands as a kit wrote it, a `core-…` skill whatever it holds, leaves and names
+one the project changed, and prints what it read of each tool. The one condition that changes it: a part the manifest
+names under "Differences" stands as the project holds it. The trigger, for a project that takes a tool up later, is that
+row or a file of its own in the tool's folder: its next sync, or `core/scripts/converge.mjs --write`, writes the parts.
+It does not mean that Claude Code's and Codex's parts or the shared `.agents/skills/` follow use, that the manifest's
+list "Modules:" says a tool is used, nor that the copies check fails for the sentence the two entry files shared, its
+baseline still counting the places they held. Reason: a trial's sync put 34 files in `.kiro/` and one in
+`.agents/rules/` of a project that ran Claude and Codex alone, each a protected file to review and keep in sync. Held by
+`tests/converge-test.mjs`, `tests/kit-skills-test.mjs`, `tests/pure-sync-test.mjs` and `tests/copies-parts-test.mjs`.
 
 **Hooks save time; checks are the guarantee.** By default no rule is held by a hook alone: what a
 tool's hook holds is also held where the tool does not matter, by a check on the pull request, a staged case or the

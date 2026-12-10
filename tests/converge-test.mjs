@@ -8,7 +8,8 @@
 // private: from GitHub's event in a job, from gh, or GitHub's API with no sign-in, in a session: host-private-test.mjs),
 // never from the workflows that stand, and with no answer the process writes nothing and says the mend; a tool's own
 // parts are written only where the project uses the tool, by a file of its own or a row of its manifest's "Tools"
-// table, and taken out elsewhere where they stand as a kit wrote them (#2370); and the check fails a pull request that makes a file or
+// table, and taken out elsewhere where they stand as a kit wrote them, the process then printing what it read of each
+// tool (#2370); and the check fails a pull request that makes a file or
 // part the core marks other than the core writes it, with its mend, and passes one that changes only what is the
 // project's. Git and Node's own modules.
 //
@@ -195,7 +196,7 @@ try {
     write(t.dir, "core-manifest.md", manifest.replace(/^(Floor: whole\. Modules: `[^`]+`)/m, "$1, `kiro.md`, `antigravity.md`"));
     const listed = converge(t.dir, "--write");
     ok(listed.status === 0 && listed.out.includes("nothing to write") && !has(".kiro") && !has(".agents/rules"), "  nor one whose list of modules names the tools' modules, which says nothing of the tools it uses", listed.out);
-    rows("| builder | KIRO, then Claude | Claude |\n| reviewer | Antigravity-like | kirotool |\n");
+    rows("| builder | KIRO, then Claude | Claude |\n| reviewer | Antigravityplus | kirotool |\n");
     const taken = converge(t.dir, "--write");
     ok(taken.status === 0 && KIRO.every(f => has(f) && taken.out.includes(f)) && !has(RULE),
       "  one whose manifest names Kiro in a row of its \"Tools\" table, as a whole word in any case, gets Kiro's parts at the process's next run, and not Antigravity's", taken.out);
@@ -214,6 +215,8 @@ try {
       "  with --write each part that stands as a kit wrote it is taken out, Kiro's skills with them", gone.out);
     ok(has(KIRO[0]) && /Left as the project's[\s\S]*- \.kiro\/steering\/core\.md is a part of the tool `tools\/kiro\.md` is for[^\n]*"Tools" table[^\n]*left as it is/.test(gone.out) && has(".claude/skills/core-tasks-reviews/SKILL.md") && has(".agents/skills/core-tasks-reviews/SKILL.md"),
       "  a part the project changed is left and named, with how a project says it uses the tool; Claude's skills and the shared ones stay", gone.out);
+    ok(/What the process read of each tool[^\n]*\n- kiro: not used: no file of the project's own in `\.kiro\/`, and no row of the manifest's "Tools" table names it; a row there naming kiro says the project uses it[^\n]*\n- antigravity: not used/.test(gone.out) && !/What the process read/.test(`${taken.out}${settled.out}${own.out}`),
+      "  and where it takes a tool's parts out or leaves them, the process prints what it read of each tool and how a project says otherwise, and nowhere else", gone.out);
     write(t.dir, "core-manifest.md", manifest.replace(/^## Differences\r?\n+None\./m, `## Differences\n\n- "${KIRO[0]}": the project's own, on the owner's word.`));
     const declared = converge(t.dir, "--write");
     ok(declared.status === 0 && has(KIRO[0]) && !/Left as|taken out/.test(declared.out), "  and one the manifest's \"Differences\" names is the project's: left, and not named", declared.out);
@@ -221,7 +224,8 @@ try {
     write(t.dir, KIRO[0], "A line of the project's own.\n");
     rows("| builder | Antigravity | Claude |\n");
     const other = converge(t.dir, "--write");
-    ok(other.status === 0 && has(RULE) && has(KIRO[0]) && !has(KIRO[1]) && /Left as the project's[\s\S]*\.kiro\/steering\/core\.md/.test(other.out), "  a row that names Antigravity brings Antigravity's rule and nothing of Kiro's", other.out);
+    ok(other.status === 0 && has(RULE) && has(KIRO[0]) && !has(KIRO[1]) && /Left as the project's[\s\S]*\.kiro\/steering\/core\.md/.test(other.out) && other.out.includes('- antigravity: used, by a row of the manifest\'s "Tools" table that names it, "builder | Antigravity | Claude"'),
+      "  a row that names Antigravity brings Antigravity's rule and nothing of Kiro's, the reading naming that row", other.out);
   }
 
   // ---- the check, on a pull request ----

@@ -4,9 +4,9 @@
 // baseline listing the sentence the two entry files share: with the parts taken out the check notes each such window
 // and fails nothing, while the step reads not done and names the check's --write; a window of the project's own that is
 // gone fails as before, beside them; so does each such window where the kit's templates cannot be read, and where both
-// entry files stand and the project took the sentence out of one; one entry file taken out alone is noted too, and so
-// is a window the project holds a third copy of, in fewer places now; and
-// `steps.mjs --write` lowers the baseline, after which the check notes nothing and the step is done. Node's own
+// entry files stand and the project took the sentence out of one; one entry file taken out alone is noted too, a
+// window the project holds a third copy of passes with no note, its number still counting the place that went, and a
+// copy that fills that place later fails as new; and `steps.mjs --write` lowers the baseline, after which the check notes nothing and the step is done. Node's own
 // modules and git.
 //
 //   node tests/copies-parts-test.mjs
@@ -24,7 +24,8 @@ const { ok, done } = tally();
 const dir = kitIn(scratchDir("copies-parts-"))("an-npm-project", { packages: ".", tools: EVERY_TOOL });
 const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" });
 const commit = what => { git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", what); };
-const node = (...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8", env: { ...process.env, COPIES_BASE: "" } }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const nodeAt = base => (...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8", env: { ...process.env, COPIES_BASE: base } }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const node = nodeAt("");
 const check = () => node("core/scripts/copies.mjs", "checks/copies.json");
 const BASELINE = "checks/copies-baseline.json";
 const baseline = () => JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
@@ -39,7 +40,7 @@ let r = check();
 ok(entries.length === 2 && listed.length > 0 && r.status === 0 && !NOTED.test(r.out), "the kit's two entry files for one tool each share a sentence, which the first baseline lists, and the check passes with no note", `${listed.length}\n${r.out}`);
 ok(fs.existsSync(path.join(root, PARTS_BY_USE)), `the file whose absence in a pin's tree says that pin's kit wrote every tool's parts, ${PARTS_BY_USE}, stands`);
 
-// ---- a third copy of the sentence, in a file of the project's own: one entry file taken out leaves it in fewer places ----
+// ---- a third copy of the sentence, in a file of the project's own: its number still counts the entry file taken out ----
 const [kiro, other] = [".kiro/steering/core.md", ".agents/rules/core.md"].map(f => path.join(dir, f));
 const firstBase = fs.readFileSync(path.join(dir, BASELINE), "utf8"), otherText = fs.readFileSync(other, "utf8");
 fs.writeFileSync(path.join(dir, ".kiro/steering/own.md"), fs.readFileSync(kiro, "utf8"));
@@ -47,8 +48,8 @@ git("add", ".kiro/steering/own.md");
 const listedThree = node("core/scripts/copies.mjs", "checks/copies.json", "--tools").status === 0 && listed.every(h => baseline().windows[h] === 3);
 r = node("core/scripts/converge.mjs", "--write");
 const three = check();
-ok(listedThree && r.status === 0 && !fs.existsSync(other) && three.status === 0 && NOTED.test(three.out) && !GONE.test(three.out),
-  "where the project holds the sentence a third time, the windows the baseline lists in three places stand in two once one entry file is taken out, and the check notes them and passes", `${listedThree}\n${r.out}\n${three.out}`);
+ok(listedThree && r.status === 0 && !fs.existsSync(other) && three.status === 0 && !NOTED.test(three.out) && !GONE.test(three.out),
+  "where the project holds the sentence a third time, the windows the baseline lists in three places stand in two once one entry file is taken out, counted with the one that went, and the check passes with no note", `${listedThree}\n${r.out}\n${three.out}`);
 fs.writeFileSync(other, otherText);
 fs.writeFileSync(path.join(dir, BASELINE), firstBase);
 git("rm", "-q", "--cached", ".kiro/steering/own.md");
@@ -60,6 +61,14 @@ r = node("core/scripts/converge.mjs", "--write");
 const one = entries.filter(part => fs.existsSync(path.join(dir, part.to))).map(part => part.tool);
 const alone = check();
 ok(r.status === 0 && one.join() === "kiro.md" && alone.status === 0 && NOTED.test(alone.out), "with one entry file taken out, of the tool the project does not use, the check notes the windows that went with it and passes", `${r.out}\n${alone.out}`);
+commit("Antigravity's entry file taken out");
+const more = path.join(dir, ".kiro/steering/more.md");
+fs.writeFileSync(more, otherText);
+git("add", ".kiro/steering/more.md");
+const filled = nodeAt(git("rev-parse", "HEAD").trim())("core/scripts/copies.mjs", "checks/copies.json");
+ok(filled.status === 1 && /FAIL: a new copy: .*\.kiro\/steering\/more\.md/u.test(filled.out), "and a copy of the sentence that fills the place it held, before the baseline is written again, fails as new", filled.out);
+git("rm", "-q", "--cached", ".kiro/steering/more.md");
+fs.rmSync(more);
 fs.rmSync(path.join(dir, ".kiro/steering/own.md"));
 
 // ---- both taken out: noted, failing nothing; the step not done, naming the check's --write ----
