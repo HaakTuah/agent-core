@@ -1,4 +1,5 @@
 {
   "rule": "tasks/game-design.screen.md: A player's settings are remembered",
-  "holder": "check: scripts/screens.mjs, in part"
+  "holder": "check: scripts/screens.mjs, in part",
+  "behind": ["#484.6"]
 }

@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { bareModules, importedBy, FLOOR, FLOOR_WHEN, HERE, THERE, calledByPaths, coreAt, kindsOf, leftOut, library, moduleOf, ownOf, ownPaths, reading, taken, asked, whenOf } from "../scripts/reading.mjs";
+import { bareModules, importedBy, FLOOR, FLOOR_WHEN, HERE, THERE, calledByPaths, coreAt, kindsOf, knownOf, leftOut, library, moduleOf, ownOf, ownPaths, reading, taken, asked, whenOf } from "../scripts/reading.mjs";
 import { eq, file, lib, own, run } from "../scripts/reading-scratch.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
 
@@ -74,7 +74,8 @@ ok(eq(files(reading(taken(lib, leftOut(listOf)), { role: "builder", kinds: ["pol
   const polish = out => files(reading(taken(parted, out), { role: "builder", kinds: ["polish"] }));
   ok(moduleOf("games.extra.md") === "games.md" && moduleOf("games.md") === "games.md" && moduleOf("game-design.model-players.md") === "game-design.md"
     && eq(polish(leftOut(listOf)), ["tasks/screens.md"]) && eq(polish(leftOut("Modules: all.\nNot taken: `games.md` (x).")), ["tasks/screens.md", "tasks/games.md", "tasks/games.extra.md"])
-    && eq(polish(leftOut("Modules: `screens.md`, `games.md`.\nNot taken: `games.extra.md` (x).")), ["tasks/screens.md", "tasks/games.md"]),
+    && eq(polish(leftOut("Modules: `screens.md`, `games.md`.\nNot taken: `games.extra.md` (x).")), ["tasks/screens.md", "tasks/games.md"])
+    && knownOf(parted).includes("games.md") && !knownOf(parted).includes("games.extra.md"),
     "a module's part goes with its module, taken with \"all\" and left out where the module is; \"Not taken:\" naming it leaves out the part alone");
 }
 // (a project's own place, THERE, read in a project alone as HERE is in the core alone; a file there goes with the module

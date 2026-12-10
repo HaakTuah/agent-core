@@ -1,4 +1,5 @@
 {
   "rule": "tasks/game-design.screen.md: The display is judged over the busiest scene",
-  "holder": "check: scripts/screens.mjs, in part"
+  "holder": "check: scripts/screens.mjs, in part",
+  "behind": ["#484.6"]
 }

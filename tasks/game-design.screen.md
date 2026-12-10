@@ -18,7 +18,7 @@ Read when a task touches a game's screen, or polishes one: the kinds `screen` an
     holds for every input of a game, even where its outcome comes later: a press shows pressed, a move starts, an order
     shows given. The builder of a change to how an input is handled makes it so. It does not mean the outcome comes that
     soon, nor that a computer player answers at once: "The computer players never know who is a person"
-    (`tasks/game-design.md`) stands as it is. Reason: past a tenth of a second a player stops feeling the game answer
+    stands as it is. Reason: past a tenth of a second a player stops feeling the game answer
     its hand. Held by the timed run (`tasks/screens.md`, point 7), from an input to the first change on the screen: the
     check `timing`.
   - **An effect is sized to the event and returns to rest.** The trigger is a change that adds or changes an effect (a

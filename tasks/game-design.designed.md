@@ -1,8 +1,7 @@
 # Game design: a game the project designs
 
 Read when a task touches the rules of a game the project designs, its features or its computer players: the kind
-`game-rule`. Of a game whose rules are given, these points bind only what the project adds or may choose (the base they
-are read with, `tasks/game-design.md`, "A game whose rules are given is built as given").
+`game-rule`, with its base, `tasks/game-design.md`.
 
 - **Don't prohibit; give it its real cost,** so the player keeps its agency. An action a player
   could realistically take is never forbidden because it seems unwise; the game's own rules make it as costly, risky and

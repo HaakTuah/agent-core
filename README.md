@@ -46,7 +46,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   product does with its users' data, `users-data.md`; for a project people use through a screen, `screens.md`; and,
   for games only, `game-design.md`, with a part beside it for each kind of game). A manifest takes or leaves out a
   module by its file's name, which stands once across the three folders; a module's part, `<module>.<part>.md`, goes
-  with its module, and is left out alone where "Not taken:" names it. Until the second release after 16 November 2026 a file at each path the rules left
+  with its module, and is left out alone where "Modules:" is a list and "Not taken:" names it. Until the second release after 16 November 2026 a file at each path the rules left
   (`modules/`, `floor/topics.md`) points to where they stand.
 - **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
   every project and the core read, `setup/` what a project reads and the core does not, its rule files in
