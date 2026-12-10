@@ -1,5 +1,6 @@
 {
   "rule": "tasks/ways.md: A session the core starts runs under the project's settings",
   "mark": "check",
+  "by": "#2548",
   "why": "its own text says it is held in part by scripts/session-watch.mjs and its test, which name exactly, from the tool's records, each running session with no repository attached or that condenses above the project's point, but its entry in scripts/holders/ names no holder; naming \"check: scripts/session-watch.mjs, in part\" there, as scripts/stalled.mjs, run at each wake the same way, is named for \"A session's state is read where the way gives it\", holds it as worded; that the script is run at each wake, and that the branch is cut from main, stay unread"
 }
