@@ -141,9 +141,9 @@ for (const rf of RULES.filter(f => !AT && tracked.includes(f) && !ALONE.has(f) &
 }
 if (process.exitCode) process.exit(1);
 const files = new Set(tracked), dirs = new Set();
-// Each folder prefix is cut once from the path; a prefix already in the set has all its parents there too.
+// From a path's deepest folder upward, each folder is cut once and the walk stops at one already held: its parents are held too.
 for (const f of tracked) {
-  for (let i = f.indexOf('/'); i >= 0; i = f.indexOf('/', i + 1)) {
+  for (let i = f.lastIndexOf('/'); i > 0; i = f.lastIndexOf('/', i - 1)) {
     const d = f.slice(0, i + 1);
     if (dirs.has(d)) break;
     dirs.add(d);
