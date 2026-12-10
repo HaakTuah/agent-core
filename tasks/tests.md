@@ -2,7 +2,7 @@
 
 Read when a test or a suite is added, changed or taken out, when the jobs that run them or a pull request's checks
 change, when a measurement may run an hour or more, and by the audit's reader (#275, #321): the kinds `test`,
-`workflow` and `audit`. The tests' strength, and a test taken out: `tasks/test-strength.md`. What every check here
+`workflow` and `audit`. How strong the tests are, and a test taken out: `tasks/test-strength.md`. What every check here
 reads is the *shape check*'s config.
 - **Each test is measured.** By default every test file of a project has its numbers: how long it takes, when it last
   failed for a real reason, how often it failed for no reason (it failed, and passed, on the same commit in the same
@@ -62,7 +62,7 @@ reads is the *shape check*'s config.
   failed for a real reason; the project's proof keeps its place too. The record reads a test as guarding a rule where
   a rule file names its path, or its opening line names a rule file or an issue (`#n`). By default the audit's record proposes each
   other test for removal or for merging with its neighbour, and the audit's reader decides, never by coverage alone,
-  each in a small pull request that leaves the tests' strength (`tasks/test-strength.md`) no worse. The trigger is the
+  each in a small pull request that leaves the tests' strength no worse. The trigger is the
   record's table at an audit; a test whose faults no run has counted is never proposed. It does not mean that a test
   is taken out because a script proposed it, nor that a pull request's own work removes tests beyond what its task
   forces. Reason: a study of 5.5 million tests found every failure in about 63 thousand, and judging a test by
