@@ -16,7 +16,7 @@ export const p = [
   { at: "2026-09-01", numbers: { [still.key]: 3, [moved.key]: 3, [stand.key]: 2, [own.key]: 2, [young.key]: 1, [unknown.key]: 1, [agents.key]: 2 }, direct: { misread: 2, failed: 1, live: 3 } },
   { at: "2026-11-01", from: "2026-09-01T00:00:00Z", recorded: true, numbers: { [still.key]: 3, [moved.key]: 4, [stand.key]: 3, [own.key]: 3, [young.key]: 1, [unknown.key]: 1, [agents.key]: 2 }, direct: { misread: 2, failed: 4, live: 3 },
     fired: { ".github/workflows/tests.yml#A and B": 2, ".github/workflows/own.yml#D": 1 }, cited: { [still.key]: 4, [loud.key]: 1 }, without: { "c-case": { verdict: "pass" }, "d-case": { verdict: "fail" }, "e-case": { verdict: "fail" } },
-    merged: 40, picked: { "tasks/a.md": 2, "tasks/b.md": 5 }, bugs: { "scripts/c.mjs": [7], "tests/a-test.mjs": [8, 9] }, rounds: { [loud.key]: 3 }, prevented: { [own.key]: 1 },
+    merged: 40, picked: { "tasks/a.md": 2, "tasks/b.md": 5 }, bugs: { "scripts/c.mjs": [7], "scripts/a.mjs": [8, 9] }, rounds: { [loud.key]: 3 }, prevented: { [own.key]: 1 },
     checks: { ".github/workflows/own.yml#C": { seconds: 4 }, ".github/workflows/tests.yml#A and B": { seconds: 9 } } },
 ];
 export const cases = [{ name: "c-case", holds: [passed.key] }, { name: "d-case", holds: [still.key] }, { name: "e-case", holds: [unreached.key] }];
