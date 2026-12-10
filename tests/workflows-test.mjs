@@ -554,6 +554,11 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && passedStep?.env.SELECT_PASSED === "${{ github.event_name == 'push' && github.run_attempt == 1 && matrix.node == '.node-version' && 'tests' || '' }}",
     "a pull request's run holds the push's suites on the pin alone, the least Node's twins left to the push's run, which reads no pass of the merged head in them, and the upgrade test's and staged cases' jobs as a push does",
     JSON.stringify({ pull: suites?.pull.length, push: suites?.[0].length, passed: passedStep?.env.SELECT_PASSED }));
+  // (the selection's token, handed only where it asks GitHub whether the merged head passed: the same condition as
+  // SELECT_PASSED, so a pull request's run, a run again and a least Node's job hold none; #2508's second security review)
+  ok(passedStep?.env.GH_TOKEN === "${{ github.event_name == 'push' && github.run_attempt == 1 && matrix.node == '.node-version' && github.token || '' }}",
+    "the selection's step holds the job's token only where SELECT_PASSED is set, on a push's first run on the pin, and nowhere else",
+    String(passedStep?.env.GH_TOKEN).slice(0, 200));
   // (the tests that reach the network, in the part of that name: in no pull request's run nor a push's, and once an hour
   // and by hand on both systems and both Nodes; #733, point 9)
   const steps = tests.jobs.suites.steps.filter(s => /contains\(matrix\.parts, 'network'\)/.test(String(s.if))).map(s => s.run).sort();
