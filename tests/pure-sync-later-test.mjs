@@ -171,10 +171,13 @@ ok(tagged.status === 1 && tagged.out.includes(`${SIDE} is not a commit of the co
     return pure();
   };
   const theSkillAlone = run => run.status === 1 && run.out.split("\n").filter(l => l.includes("NOT PURE")).join("\n") === run.out.split("\n").find(l => l.startsWith(`  NOT PURE ${skill}: a skill, where the manifest's "Modules:" line is a bare list`));
-  for (const [onMain, what] of [[missing, "writes"], [otherwise, "changes"]]) {
+  for (const [onMain, what, proved] of [[missing, "writes", true], [otherwise, "changes", false]]) {
     const bare = synced("builder", onMain), ticked = synced("`builder`", onMain);
     ok(skill && theSkillAlone(bare), `a skill the sync ${what} is not proved where main's manifest names its modules bare`, `${skill}\n${bare.out}`);
-    ok(ticked.status === 0 && ticked.out.includes("a pure sync"), "  and is, the same sync, where the list names them in backticks", ticked.out);
+    // (a skill the project changed the process leaves as it is, so the sync that writes over it is not pure, for its own reason)
+    ok(proved ? ticked.status === 0 && ticked.out.includes("a pure sync")
+      : ticked.status === 1 && ticked.out.includes(`NOT PURE ${skill}: not the core's copy`) && !ticked.out.includes("bare list"),
+      proved ? "  and is, the same sync, where the list names them in backticks" : "  and, where the list names them in backticks, is read by the proof, not set aside", ticked.out);
   }
   git(p, "push", "-q", "-f", "origin", `${base}:main`);
 }
