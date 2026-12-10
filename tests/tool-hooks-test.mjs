@@ -1713,7 +1713,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   // $'…' quote, a program run after the `cat`, a `cat` read again inside a command, one that writes outside the project
   // or starts outside it, a message that holds a commit, or one beside a program that runs a script, is read as before)
   const read = (c, away = false) => { const r = commitOf(c, away); return r !== null && (r.named !== null || !!r.pushed || r.places.some(p => p.includes("/x"))); };
-  const passes = ["gh api repos/o/r/commits?per_page=5 --jq '.[] | {sha: .sha[0:7], m: .commit.message}'", "cat > notes.txt <<'EOF'\nrun \"git commit\" then {a,b}\nEOF",
+  const passes = ["gh api repos/o/r/commits?per_page=5 --jq '.[] | {sha: .sha[0:7], m: .commit.message}'", "cat > notes.txt <<'EOF'\nrun \"git commit\"; then {a,b}\nEOF",
     "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF", "echo 'cd /x; git commit -m y' >&2", "echo 'cd /x; git commit -m y' 2>&1"];
   const said = "Fix the gate (see #1).\n\nNext: push.";
   const message = [`git commit -F - <<'EOF' 2>&1 | tail -3\n${said}\nEOF`, `git commit -q -F - <<'EOF' && git log --oneline -1\n${said}\nEOF`,
