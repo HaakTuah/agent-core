@@ -152,7 +152,7 @@ function twiceLines(pulls, since, twice, known) {
   return [`Found twice, a rule that stands which the findings of two pull requests or more name${since ? `, one of them merged from ${since}` : ""}: ${stands.length}${stands.length ? "" : " (none)"}`,
     ...listed(stands),
     ...(not.length ? [`Named twice but no rule that stands${known ? "" : " (the rules could not be read)"}, so no issue is filed for it: ${not.length}`, ...listed(not)] : []),
-    `A finding names its rule on a line \"Rule: <file>: <bold lead>\" (the core's tasks/review-record.md, \"A finding seen twice becomes a check\"); one without it names none. Of the ${pulls.length} pull requests read, ${naming} have a finding that names one.`];
+    `A finding names its rule on a line "Rule: <file>: <bold lead>" (the core's tasks/review-record.md, "A finding seen twice becomes a check"); one without it names none. Of the ${pulls.length} pull requests read, ${naming} have a finding that names one.`];
 }
 
 // The part on the reviewers' four jobs (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): the
@@ -172,7 +172,7 @@ function jobLines(pulls, known) {
   const stands = [...rulesOf].filter(([, rules]) => rules.length).map(([number, rules]) => ({ number, rules }));
   const idea = known ? once(next.filter(n => !n.rules.length && n.from === "posted")) : [], not = known ? once(next.filter(n => !n.rules.length && n.from !== "posted")) : [];
   return [`By job, the findings whose line "Job:" names one: ${JOBS.map(j => `${j} ${all.filter(x => x.job === j).length}`).join(", ")}; ${all.length - none} of the ${read.reduce((s, p) => s + findingsOf(p.reviews), 0)} findings the reviews declare${none ? `, and ${many(none, "line")} "Job:" naming none of the four` : ""}${left ? ` (${many(left, "line")} "Job:" left out, of a review whose counts were not read or past its count)` : ""}. One with no such line is counted under no job, never guessed.`,
-    `Named a missing check on a rule that stands (tasks/review-record.md, \"A finding named a missing check is filed as one found twice\"): ${stands.length}${stands.length ? "" : " (none)"}`,
+    `Named a missing check on a rule that stands (tasks/review-record.md, "A finding named a missing check is filed as one found twice"): ${stands.length}${stands.length ? "" : " (none)"}`,
     ...stands.map(n => `- #${n.number}: ${n.rules.join("; ")}`),
     ...(idea.length ? [`Named a missing check but no rule that stands, by a posted review, so filed as an idea: ${idea.map(n => `#${n.number}`).join(", ")}`] : []),
     ...(not.length ? [`Named a missing check but no rule that stands, by Codex, so no issue is filed for it: ${not.map(n => `#${n.number}`).join(", ")}`] : []),
