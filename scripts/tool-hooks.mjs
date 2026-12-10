@@ -4060,16 +4060,19 @@ const shares = (mine, theirs) => theirs.some(t => mine.some(m => within(m, t) ||
 function pushInto(g, place) {
   if (g.operands.some(w => MAPS_REMOTE.test(w))) return "pushes onto a remote's ref";
   if (g.args.some(w => longOpt(w, "repo", "receive-pack", "exec"))) return "pushes to a repository, or through a program, an option names";
-  const to = g.args.filter((w, k) => !w.startsWith("-") && !(k > 0 && (g.args[k - 1] === "-o" || (longOpt(g.args[k - 1], "push-option") && !g.args[k - 1].includes("=")))))[0];
+  const to = pushTo(g);
   if (to !== undefined && AWAY.test(to)) return HERE.test(to) ? "pushes to an address of this machine, which may serve the project's own repository" : null;
-  for (const d of place.cwds) {
-    const at = g.dirs.reduce((a, c) => path.resolve(a, homeOf(c)), d), remotes = remotesAt(at), folder = u => reposAt(path.resolve(at, u.replace(/^file:\/\//iu, "")));
-    if (remotes === null) return "pushes from a folder the hook reads no repository in";
-    if (to !== undefined && !remotes.urls.has(to)) { if (folder(to).length > 0 && !shares(place.repos(), folder(to))) continue; return "pushes into a folder of this machine, which may be the project's own repository"; }
-    const local = [...(to === undefined ? remotes.urls.values() : [remotes.urls.get(to)])].flat().filter(u => !AWAY.test(u));
-    if (remotes.rewritten || local.some(u => u.includes("::") || shares(place.repos(), folder(u)))) return "pushes into the project's own repository, or through a helper its remote names";
-  }
-  return null;
+  return place.cwds.map(d => pushFrom(g.dirs.reduce((a, c) => path.resolve(a, homeOf(c)), d), to, place)).find(Boolean) ?? null;
+}
+// (the word a push names its repository by: the first that is no option, nor what `-o` is given)
+const pushTo = g => g.args.find((w, k) => !w.startsWith("-") && !(k > 0 && (g.args[k - 1] === "-o" || (longOpt(g.args[k - 1], "push-option") && !g.args[k - 1].includes("=")))));
+// (why a push to `to`, run in the folder `at`, may write the project's repository; null where it does not)
+function pushFrom(at, to, place) {
+  const remotes = remotesAt(at), folder = u => reposAt(path.resolve(at, u.replace(/^file:\/\//iu, ""))), apart = u => folder(u).length > 0 && !shares(place.repos(), folder(u));
+  if (remotes === null) return "pushes from a folder the hook reads no repository in";
+  if (to !== undefined && !remotes.urls.has(to)) return apart(to) ? null : "pushes into a folder of this machine, which may be the project's own repository";
+  const local = [...(to === undefined ? remotes.urls.values() : [remotes.urls.get(to)])].flat().filter(u => !AWAY.test(u));
+  return remotes.rewritten || local.some(u => u.includes("::") || shares(place.repos(), folder(u))) ? "pushes into the project's own repository, or through a helper its remote names" : null;
 }
 // (each step of git's that may move that ref: the refusal's reason where the git read (`sub`, its own `args` and
 // `operands`, the words `before` its command word, the folders its `-C` names) takes it, and whether the step is left
@@ -4127,7 +4130,7 @@ function ledAll(parts, starts) {
     for (const [i, w] of words.entries()) {
       if (heads[i] !== i || !["cd", "pushd"].includes(nameOf(w))) continue;
       const to = words.find((x, j) => heads[j] === i && j > i && !x.startsWith("-") && redirectAt(words, j) === undefined) ?? os.homedir();
-      for (const d of [...dirs]) { const at = path.resolve(d, homeOf(to)); if (!dirs.includes(at)) dirs.push(at); }
+      for (const at of dirs.map(d => path.resolve(d, homeOf(to)))) if (!dirs.includes(at)) dirs.push(at);
       if (dirs.length > LED_ALL) return null;
     }
   }
@@ -4171,15 +4174,17 @@ function holdsProject(w, place) {
 // they put things into it, or anywhere with `-t`; and a `cp` of whole folders given it beside a folder whose files, not
 // itself, it copies (one ending in `/`, `.` or `..`, of the project's own name, built by the shell, or any with `-T`))
 function takesProject(words, heads, head, place) {
-  const name = nameOf(words[head]), own = [...words.keys()].filter(k => heads[k] === head && k > head && !isText(words, k)), operands = own.filter(k => !words[k].startsWith("-"));
-  const held = operands.filter(k => holdsProject(words[k], place)), opts = own.filter(k => words[k].startsWith("-")).map(k => words[k]);
+  const name = nameOf(words[head]), own = [...words.keys()].filter(k => heads[k] === head && k > head && !isText(words, k));
+  const operands = own.filter(k => !words[k].startsWith("-")), opts = own.filter(k => words[k].startsWith("-")).map(k => words[k]), held = operands.filter(k => holdsProject(words[k], place));
   if (!held.length) return false;
-  if (name === "cp") {
-    const over = w => /(?:^|[\\/])\.{0,2}$/u.test(w) || place.names.has(path.basename(w));
-    return opts.some(w => letterOpt(w, "rRa") || longOpt(w, "recursive", "archive")) && (opts.some(w => letterOpt(w, "T") || longOpt(w, "no-target-directory")) || operands.some(k => !held.includes(k) && (over(words[k]) || words.built.has(k))) || held.length > 1);
-  }
-  if (name === "mv" || name === "ln") return opts.some(w => letterOpt(w, "t") || longOpt(w, "target-directory")) || held.some(k => k !== operands.at(-1)) || operands.length < 2;
+  if (name === "cp") return copiesOver(words, operands, held, opts, place);
+  if (name === "mv" || name === "ln") return operands.length < 2 || opts.some(w => letterOpt(w, "t") || longOpt(w, "target-directory")) || held.some(k => k !== operands.at(-1));
   return true;
+}
+function copiesOver(words, operands, held, opts, place) {
+  const over = w => /(?:^|[\\/])\.{0,2}$/u.test(w) || place.names.has(path.basename(w));
+  if (!opts.some(w => letterOpt(w, "rRa") || longOpt(w, "recursive", "archive"))) return false;
+  return held.length > 1 || opts.some(w => letterOpt(w, "T") || longOpt(w, "no-target-directory")) || operands.some(k => !held.includes(k) && (over(words[k]) || Boolean(words.built?.has(k))));
 }
 // (a part's words other than git's steps, read for a move of that ref: git's variables beside a fetch or a push, a word
 // naming git's folder or settings, or landing there, and a mover that takes the project's folder)
@@ -4192,17 +4197,24 @@ function partMoveOf(words, heads, place) {
 }
 const EVALS = new Set(["eval"]);
 const textsRun = (words, heads) => { const scripts = scriptsOf(words); return [...words.keys()].filter(k => scripts.has(k) || operandOf(words, heads, k, EVALS)); };
-// (the refusal's text where `text`, a command run from `cwd` in the project at `root`, may move that ref; null where
-// it does none of these. `outer`: what the command a text stands in already holds, the folders it may run from and
-// whether it fetches, pushes or moves.)
-export function mainMoveOf(text, root, cwd = root, outer = null) {
-  const said = joined(text), parts = partsRead(said, said !== text), top = root ? realOf(root) : null, names = new Set();
+// (what a command holds for the reading of its parts: the project's folder and the names of it and of each folder it
+// lies in, the folders the command may stand in, git's places, the project's repository, read once and only where
+// asked for, and whether the command, or the one its text stands in, names git's folders by a variable, fetches or
+// pushes, pushes, or moves)
+const NO_OUTER = { named: false, sends: false, pushes: false, moved: false, cwds: null, places: null, repos: null };
+function mainPlace(parts, top, cwds, was) {
+  const names = new Set(), subs = parts.flatMap(words => gitsOf(words).map(o => o.next)), any = test => parts.some(words => words.some(test));
   for (let p = top; p && path.dirname(p) !== p; p = path.dirname(p)) names.add(path.basename(p));
-  const subs = parts.flatMap(words => gitsOf(words).map(o => o.next)), cwds = ledAll(parts, outer?.cwds ?? [cwd ?? top]);
+  let held;
+  const repos = was.repos ?? (() => held ??= top ? reposAt(top) : []);
+  return { top, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))) };
+}
+// (the refusal's text where `text`, a command run from `cwd` in the project at `root`, may move that ref; null where
+// it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it.)
+export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER) {
+  const said = joined(text), parts = partsRead(said, said !== text), top = root ? realOf(root) : null, cwds = ledAll(parts, outer.cwds ?? [cwd ?? top]);
   if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");
-  let repos;
-  const place = { top, cwds, names, places: outer?.places ?? gitPlaces(top), repos: () => repos ??= outer?.repos() ?? (top ? reposAt(top) : []),
-    named: (outer?.named ?? false) || parts.some(words => words.some(w => ELSEWHERE.test(w))), sends: (outer?.sends ?? false) || subs.some(s => MAIN_SENDS.has(s)), pushes: (outer?.pushes ?? false) || subs.includes("push"), moved: (outer?.moved ?? false) || parts.some(words => words.some(w => MOVES.has(nameOf(w)))) };
+  const place = mainPlace(parts, top, cwds, outer);
   for (const words of parts) {
     const heads = headsOf(words), why = words.map((_, i) => gitMoveOf(words, heads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place);
     if (why) return mainRefusal(why);
