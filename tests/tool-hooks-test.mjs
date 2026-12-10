@@ -1410,8 +1410,10 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // through a link to the project)
     "git symbolic-ref refs/remotes/origin/main `echo refs/heads/x`", "git -C . symbolic-ref refs/remotes/origin/main $(echo refs/heads/x)", "git symbolic-ref refs/remotes/origin/{main,HEAD}",
     "git symbolic-ref refs/remotes/origin/main*", `git -C ${path.join(tmp, "main-ref-link")} remote set-url --push origin no-push://x`,
-    // (a word after git's own in its part, or its part joined to the next by a redirection's cut)
+    // (a word after git's own in its part, its part joined to the next by a redirection's cut, or cut where the shell
+    // may go on with the same word)
     "git symbolic-ref refs/remotes/origin/main then", "git symbolic-ref refs/remotes/origin/main {",
+    "git symbolic-ref refs/remotes/origin/ma@(in|x)", "git symbolic-ref refs/remotes/origin/ma(in|x)",
     "git symbolic-ref refs/remotes/origin/main &>/dev/null refs/heads/x", "git symbolic-ref refs/remotes/origin/main &>>/dev/null refs/heads/x",
     // (a word of the shell's grammar where the shell starts a command after it, as after a `}`, `fi` or `]]`)
     "if { true; } then git update-ref refs/remotes/origin/main HEAD; fi", "set -- a; for x do git update-ref refs/remotes/origin/main HEAD; done",
@@ -1421,7 +1423,7 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
     "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main",
-    "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main",
+    "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main", "git symbolic-ref refs/remotes/origin/HEAD | cat",
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,

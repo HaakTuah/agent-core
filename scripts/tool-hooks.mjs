@@ -4177,15 +4177,16 @@ function fetchOperands(g) {
 // (whether a `git symbolic-ref` reads a ref and writes none: one name, given no option but those of its reading form,
 // every word plain as written, none the shell expands, fills in or splits, no word after its own in its part, where
 // the hook's reader may have taken one of git's for the start of a command, and its part not joined to another by a
-// redirection's cut)
+// redirection's cut nor cut where the shell may go on with the same word, as at a `(` (PLAIN_ENDS))
+const PLAIN_ENDS = new Set([undefined, ";", "\n", "&", "|"]);
 const symbolicRead = g => g.sub === "symbolic-ref" && !g.hidden && g.said.filter(w => !w.startsWith("-")).length === 1
-  && g.args.every(w => /^[\w./@-]+$/u.test(w)) && g.said.every(w => !w.startsWith("-") || w === "-q" || (w.startsWith("--") && longOpt(w, "quiet", "short", "recurse", "no-quiet", "no-short", "no-recurse")));
+  && g.args.every(w => /^[\w./-]+$/u.test(w)) && g.said.every(w => !w.startsWith("-") || w === "-q" || (w.startsWith("--") && longOpt(w, "quiet", "short", "recurse", "no-quiet", "no-short", "no-recurse")));
 // (the git at `i` of a part, where it starts a command, read for GIT_MOVES)
 function gitMoveOf(words, heads, i, place) {
   if (!isGit(words[i]) || isText(words, i) || (heads[i] !== i && heads[i] >= 0)) return null;
   const o = optionsOf(words, i + 1), own = [...words.keys()].filter(k => k > o.end && heads[k] === heads[o.end] && !isText(words, k)), args = own.map(k => words[k]);
   const said = own.filter(k => redirectAt(words, k) === undefined).map(k => words[k]);
-  const hidden = Boolean(words.opens || words.after || words.then || words.before) || [...words.keys()].some(k => k > o.end && (heads[k] !== heads[o.end] || isText(words, k)));
+  const hidden = Boolean(words.opens || words.after || words.then || words.before) || !PLAIN_ENDS.has(words.cut) || [...words.keys()].some(k => k > o.end && (heads[k] !== heads[o.end] || isText(words, k)));
   const g = { sub: o.next, args, said, hidden, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
   return GIT_MOVES.map(why => why(g)).find(Boolean) ?? null;
 }
