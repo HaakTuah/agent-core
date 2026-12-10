@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { baselineOf, changedLines, headerName, linesArg, source, toolOf } from "../scripts/strength.mjs";
+import { baselineOf, changedLines, filesArg, headerName, linesArg, runTool, source, toolOf, toTool } from "../scripts/strength.mjs";
 import { Refused } from "../scripts/strength-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -28,7 +28,20 @@ ok(same(toolOf("| *mutation tool* | `mutator run --mutate {lines}` |"), { comman
 { const at = Date.now(), long = toolOf(`| *mutation tool* | \`none\`: r${" ".repeat(400000)}a${" ".repeat(1000)}|`);
   ok(long?.none?.length === 400002 && Date.now() - at < 2000, "a row of any length is read in one pass", `${Date.now() - at} ms`); }
 ok(baselineOf({ baseline: "checks/shape-baseline.json" }) === "checks/strength-baseline.json" && baselineOf({ baseline: ".github/shape-baseline.json" }) === ".github/strength-baseline.json", "the baseline stands beside the shape check's");
-ok(linesArg(new Map([["a.js", new Set([3, 1, 2, 7])], ["b.js", new Set([5])]])) === "a.js:1-3,a.js:7-7,b.js:5-5", "the lines are told as runs, <file>:<first>-<last>, joined by commas");
+ok(linesArg(new Map([["a.js", new Set([3, 1, 2, 7])], ["b.js", new Set([5])]])) === "./a.js:1-3,./a.js:7-7,./b.js:5-5", "the lines are told as runs, ./<file>:<first>-<last>, joined by commas");
+// (every file is told from "./", whatever its name, so no name a project holds reads as one of the tool's options)
+ok(linesArg(new Map([["lib/c.js", new Set([1])], ["d e.js", new Set([2])], ["a.js", new Set([4])]])).split(",").every(r => r.startsWith("./")) && toTool("a.js") === "./a.js" && filesArg(["a.js", "lib/c.js"]) === "./a.js,./lib/c.js",
+  "each file is told to the tool from ./, whatever its name, so none reads as one of its options, with its lines or whole");
+{ const said = told => { try { told(); return ""; } catch (e) { return e instanceof Refused ? e.message : ""; } };
+  const all = [() => toTool("b,a.js"), () => linesArg(new Map([["a.js", new Set([1])], ["b,a.js", new Set([2])]])), () => filesArg(["a.js", "b,a.js"])].map(said);
+  ok(all.every(s => mended(`FAIL: ${s}`) && s.includes("b,a.js")), "a file whose name holds a comma is refused, told whole or with its lines, since the tool would read it as two, and the refusal says the mend", all.join("\n")); }
+
+// (the row's command takes each placeholder's value as text alone: a name that holds a mark a replacement reads, or a
+// placeholder's own word, reaches the tool as it is)
+{ const echo = [process.execPath, "-e", "require('node:fs').writeFileSync(process.argv[2], process.argv[1])", "{lines}", "{report}"];
+  const names = ["a$&b.js", "a$$b.js", "a$`b.js", "a$'b.js", "a{report}b.js", "a{lines}b.js"];
+  const told = names.map(n => runTool(echo, linesArg(new Map([[n, new Set([1])]]))));
+  ok(same(told, names.map(n => `./${n}:1-1`)), "a name is told to the tool whole, whatever marks it holds: a replacement's own and a placeholder's word are text", told.join("\n")); }
 
 // ---- whole runs, in a scratch repository ----
 const dir = scratchDir("strength-test-");
@@ -51,6 +64,10 @@ try {
   sh("commit", "-qam", "a change");
   let r = run([], { STRENGTH_BASE: "main" });
   ok(r.status === 0 && r.stdout.includes("survived: src/a.js:2") && r.stdout.includes("Reported only") && !r.stdout.includes("src/a.js:1:"), "a pull request's run, with no baseline: the tool is told the changed line alone, its survivor shown, nothing failed", r.stdout + r.stderr);
+  write("src/b,a.js", "export const b = y => y === 2;\n"); sh("add", "--", "src/b,a.js");
+  r = run([], { STRENGTH_BASE: "main" });
+  ok(r.status === 0 && r.stdout.includes("Reported only") && r.stdout.includes("Mend: rename it") && r.stdout.includes("src/b,a.js") && !r.stdout.includes("survived"), "with no baseline, a changed file whose name holds a comma is said with its mend and fails nothing, and the tool is not run on what it would read", r.stdout + r.stderr);
+  sh("rm", "-qf", "--", "src/b,a.js");
   // (a baseline that is a link, here to a file outside the project, is neither read nor written; links need a right
   // of their own on Windows, so this case runs elsewhere)
   if (process.platform !== "win32") {
@@ -86,6 +103,10 @@ try {
   sh("commit", "-qam", "another");
   r = run([], { STRENGTH_BASE: "main" });
   ok(r.status === 1 && mended(r.stdout + r.stderr) && r.stderr.includes("src/a.js:3"), "once the baseline stands, a survivor on a changed line it does not list fails, with its mend", r.stdout + r.stderr);
+  write("src/b,a.js", "export const b = y => y === 2;\n"); sh("add", "--", "src/b,a.js");
+  r = run([], { STRENGTH_BASE: "main" });
+  ok(r.status === 1 && mended(r.stderr) && r.stderr.includes("src/b,a.js") && !r.stderr.includes("src/a.js:3"), "once the baseline stands, a changed file whose name holds a comma fails the run, with its mend, and the tool is not run", r.stdout + r.stderr);
+  sh("rm", "-qf", "--", "src/b,a.js");
   // (as a whole run on the branch would write it: a new stamp, and the survivor of the line the change adds)
   const listedNow = JSON.parse(fs.readFileSync(path.join(dir, "checks/strength-baseline.json"), "utf8"));
   write("checks/strength-baseline.json", `${JSON.stringify({ ...listedNow, whole: { day: "2026-12-01", commit: "elsewhere" }, listed: { ...listedNow.listed, "survivor: src/a.js: export const c = z => z === 3; [== -> !==]": { count: 1 } } }, null, 2)}\n`);

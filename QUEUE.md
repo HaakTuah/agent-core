@@ -24,7 +24,7 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #1118, #1113 to #1116, #1119 to #1121 | rule builder; one PR each | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
 | #812 | builder; on Sonnet; `tests.yml` timing | |
-| #767 | rule builder; point 5, then the second trial's result | the second trial's twenty, for point 4 |
+| #767 | rule builder; point 5 | |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
 | #308, #457 | rule builder; one PR each | |

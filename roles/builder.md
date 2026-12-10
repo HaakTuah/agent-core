@@ -25,7 +25,8 @@ merges, not the building").
 **Hands over, gets back:** to the orchestrator, word when its PR is ready, merges or is handed over, getting its line
 and brief; to a reviewer, the ready PR, getting findings, each blocking or not; to the stand-in, a point left open,
 getting the owner's likely answer, sure or unsure; to the design session, a rule the owner's words leave open, getting
-the rule.
+the rule; to the adviser, through the orchestrator where one started it, each host its network refused and any read
+it needs (`tasks/ways.md`), getting the answers.
 
 **A builder reports its merge when it happens,** where an orchestrator started it, as its brief asks
 (`roles/orchestrator.md`, "Hands over, gets back"); one no orchestrator started stops as now. By default one subscribed
