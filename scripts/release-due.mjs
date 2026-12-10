@@ -7,8 +7,8 @@
 // of its cut, since a release is cut from the commit its trial tried (#1413, point 3) and what merged after it is the
 // next batch's. A trial whose record on main names a commit past the newest release and holds no cut has run, and no
 // second one is due until that release is cut, save where GitHub lets the cut tag none on it, its workflows not main's
-// newest's, and something that ships changed since: then a renewed trial on main's newest commit is due whatever the
-// count (release-way.mjs, #2413); one whose record holds the cut is to be run again. The scheduled look keeps the issue TITLE while one is due (look.mjs, `dueIssue`), a task
+// newest's, and no commit since it has main's workflows and ships what it ships: then a renewed trial on main's newest
+// commit is due whatever the count (release-way.mjs, #2413, #2416); one whose record holds the cut is to be run again. The scheduled look keeps the issue TITLE while one is due (look.mjs, `dueIssue`), a task
 // the orchestrator gives a lane like any other. In the core alone: a project cuts no release. QUEUE.md's text and
 // GitHub's answers are untrusted (SECURITY.md, rule 5): each is checked against its form, a version of the file past
 // LARGEST bytes is refused unread, and only the repository's name, a date, an issue's number, a commit's whole SHA and a
@@ -87,7 +87,7 @@ function trialOf(git, head, sha) {
     if (SHA.test(commit ?? "") && commit !== sha) { git(["merge-base", "--is-ancestor", sha, commit]); if (trialAt(commit, git, head).held === null) trialed = commit; }
   } catch { /* (no record, none past the release) */ }
   if (!trialed) return { trialed, renew: null };
-  const way = cutWay(git, trialed, git(["rev-parse", "--verify", `${head}^{commit}`]));
+  const way = cutWay(git, trialed, git(["rev-parse", "--verify", `${head}^{commit}`]), 1);
   return way.way === "renew" ? { trialed: null, renew: { tried: trialed, files: way.files } } : { trialed, renew: null };
 }
 
