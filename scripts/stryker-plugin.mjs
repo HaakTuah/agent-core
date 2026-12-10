@@ -34,7 +34,8 @@ const kept = m => ({ id: String(m.id), mutatorName: m.mutatorName, replacement: 
 // The report's state as the run goes: `plan(mutantPlans)`, `tested(result)` and `ended(report)` each give the report
 // to write, and `plan` the file of each fault's id as well. `read` gives a file's text; `keep` says whether a fault of
 // a file, at a place, is one the run was told (all, where none is given).
-export function progress({ cwd = process.cwd(), read = f => readOwn(f, { root: cwd }), keep = () => true } = {}) {
+const ALL = /** @type {(file: string, at: object) => boolean} */ (() => true);
+export function progress({ cwd = process.cwd(), read = f => readOwn(f, { root: cwd }), keep = ALL } = {}) {
   const files = {}, byId = new Map();
   const report = () => ({ schemaVersion: "1", thresholds: { high: 80, low: 60 }, files });
   return {
