@@ -62,7 +62,7 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
   estimates it is compared with.
 - **A trial of a maintained tool replays the part's past bugs** (#593). By default a trial of a maintained tool in the
   place of a part of the project's own, in the core under #534 or in any project, shows the two, old against new, on the
-  same inputs. Where bugs were filed against the part it would replace, counted as `tasks/code-shape.md`, "A part whose
+  same inputs. Where bugs were filed against the part it would replace, counted as `tasks/bugs.md`, "A part whose
   gaps repeat is read for its whole input", counts them, from the issues labelled `bug` that name the part's files (or,
   where the project's issues run from files, the bug files that name them), whoever runs the trial also runs the tool
   on the case of each one's merged fix, taken from the test cases that fix added or changed on the default branch and

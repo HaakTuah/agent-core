@@ -1,4 +1,4 @@
-// How strong the tests are (tasks/code-shape.md, "How strong the tests are"; #253), for every project that takes the
+// How strong the tests are (tasks/test-strength.md, "How strong the tests are"; #253), for every project that takes the
 // core: whether the tests would fail if a fault were put into the code on purpose, measured on the lines a pull request
 // changes. The project's *mutation tool* (its manifest's row: a tool of the project's own or of the core's list; the
 // core's AGENTS.md names its own, Stryker run by stryker.mjs beside this file) puts the faults in and writes what it

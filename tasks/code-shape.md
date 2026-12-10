@@ -1,9 +1,10 @@
 # How code is put together
 
-Read when a system is designed, added or named, when code is ported or rewritten, when a pull
-request deletes a test or weakens one (#253), before a session writes more than about 50 lines for one job (#486),
-and when a bug is mended (#593): the kinds `system`, `port`, `test` and `bug`. How what already stands is brought
-to it: `tasks/cleaning.md`. What the tests cost, their time marks among it: `tasks/tests.md`.
+Read when a system is designed, added or named, when code is ported or rewritten, and before a session writes more
+than about 50 lines for one job (#486): the kinds `system` and `port`. How what already stands is brought to it:
+`tasks/cleaning.md`. What the tests cost, their time marks among it: `tasks/tests.md`; how strong they are, and a test
+taken out: `tasks/test-strength.md`. A part whose gaps repeat, and one written anew where an authority says the whole
+set: `tasks/bugs.md`.
 
 A **system** is a part of the code that someone can describe in a sentence: what it offers the others. A project names
 its systems, and the marks below, in the config of its *shape check* (`core/scripts/shape.mjs`), which runs on every
@@ -186,58 +187,12 @@ one declared entrance.
   that one with no rules of its own invents some. Reason: rules that never import the display are tested, ported and
   run by a machine without it. Held by the shape check once the rules and the display are named systems; until then
   by discipline alone.
-- **How strong the tests are is measured on the lines a pull request changes** (#253). By default the job that runs a
-  project's tests runs its *mutation tool* on those lines through `core/scripts/strength.mjs`, which shows on the pull
-  request how many of the faults put in on purpose a test caught, and fails nothing. The tool is any of development
-  only, under the floor's rules for dependencies and licences, that writes the report `core/scripts/strength-report.mjs`
-  sets out for any tool (#2265, point 6): the project's own, where the manifest's row names its command, which no
-  script writes over; else the core's list's for the language of the project's code (`core/scripts/mutation-tools.json`),
-  which the starter kit names in that row, and `core/scripts/mutation-tools.mjs --write` once the project's code or
-  tests change what the list gives, where the row holds no command or reason of the project's own (#1107). Where neither gives one, or there are no tests yet, the row says `none` with
-  that reason, and the strength check says it reads no report and measures nothing; else only the owner turns it off,
-  with `none` and a reason of the owner's. The one condition that changes it: once
-  the project's baseline stands, a fault that survives on a changed line and the baseline does not list fails, and the
-  session writes a test that catches it; only where the fault changes nothing the program does, it lists it with that
-  reason, as "Never worse" says of any entry. The baseline lists what survives a whole run, which is the audit's,
-  outside the suite and in a pull request that changes no code or test (`tasks/cleaning.md`): a debt worked down at
-  the dose. It does not mean that a pull request runs the whole codebase, that a score is the aim, or that the tests
-  that stand are rewritten on demand; a listed fault whose line the change rewrote stays listed, and any other fault on
-  a changed line is the change's own. Nor does it mean that a project is asked for one tool by name: no step or check
-  asks for Stryker. Reason: the projects lean on their suites as the proof that a
-  change kept behaviour, and nothing measured whether a test fails where the code is wrong. Held by the strength
-  check, which counts each kind of fault a file holds against what the baseline lists of it and fails a survivor past
-  it, an entry that joins with no reason, and one dropped while its fault survives, and by the reviews of that reason;
-  the row, by `tests/mutation-tools-test.mjs`; a project's own tool and what the check says where none is given, by
-  `tests/strength-test.mjs`; that only the owner writes a `none` of the project's own, by none.
-- **A test taken out or weakened is said.** By default a pull request keeps its tests and what they assert. The
-  trigger is a pull request that leaves a test file with fewer lines that assert, deletes it, or skips a case in it:
-  its builder names that file on the description's line `Tests changed:`, with why, and the reviewer rules on it,
-  checking that the reason holds (#307). It does not mean that a test which proves nothing must stay, nor that an
-  assertion only changed is named: it may be made stricter, and the check lists it for the reviewer, who rules on it.
-  Reason: a measure on changed lines cannot see a test weakened elsewhere, and a test made to pass is the cheapest way
-  to green. Held, in part, by the description check (`core/scripts/weakened.mjs` lists the lines, in the test files the
-  *shape check*'s config names), which fails a description that leaves such a file off the line; an assertion loosened
-  in place, or on a line of a call spread over several, no check tells without guessing, and the reviews read it
-  (`roles/shared/review-guidelines.md`).
 - **Near-copies are reported.** By default code that only looks like other code fails nothing. The trigger is a run
   of code that matches another once names and numbers are set aside: the copies check lists it on every run, and the
   audit's reader judges whether one function should serve both. It does not mean that such code is joined by rule:
   "One fact, one place" forbids a second copy of a fact, and code joined too early is harder to change than two plain
   pieces. Reason: exact copies were held, and copies that differ only in their names were up to 2.5% of a codebase
   that nothing saw. Held by the copies check's report.
-- **A part whose gaps repeat is read for its whole input** (#593). By default a bug is mended at its cause (#308). The
-  trigger is the third bug filed against one part that was a kind of input, of project or of platform the part did not
-  read, counted from the issues labelled `bug` that name the part's files: the builder that mends it lists every kind
-  the part's job covers, from the source that defines them (the project's kinds and its manifest's slots, the platforms
-  it builds and tests on, a format a standard or the host defines), and gives each a test, in that pull request or,
-  where that is large, as a task it files, the pull request holding the list. Where an authority says the whole set (a
-  build tool for what a build brings in, git for a rename, the host for a pull request's reviews), in the core, that
-  builder or whoever writes such a part anew has the part's test run the part and the authority on the same inputs, the
-  projects its upgrade test builds, and fail on any difference, and whether the part gives way to it is weighed as for a
-  maintained package. Three is a first guess. It does not mean a bug waits for the list, that a part with three bugs is
-  replaced, that a kind no source names is guessed, nor a comparison where nothing defines the whole set or on another
-  owner's project. Reason: mended one case at a time, four of the core's parts took 22 bugs of the same kind by 17
-  November 2026, and kinds listed by hand are as complete as their writer's memory.
 - **A comment says why the code is so, never what changed** (#458). By default a comment explains what a reader cannot
   see in the code: a reason, a limit, a pointer to where the reason is written; what changed, when and for which task is
   git's to hold, in the commit's message and the pull request's description. The trigger is a line of a comment that

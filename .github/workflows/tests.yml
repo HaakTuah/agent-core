@@ -51,7 +51,7 @@
 # every time.
 # After them, on Linux, in the job of the suite projects on the pin, the core's mutation tool, Stryker, installed
 # there from its own lock file in tests/mutation/, puts faults into the lines a pull request changes and runs the tests
-# that name each file against them (scripts/strength.mjs with scripts/stryker.mjs; tasks/code-shape.md, "How strong the
+# that name each file against them (scripts/strength.mjs with scripts/stryker.mjs; tasks/test-strength.md, "How strong the
 # tests are"), in a working copy of its own, with no secret.
 name: tests
 # (a start by hand that names parts, by that name; any other run by GitHub's own, which an empty name leaves)
