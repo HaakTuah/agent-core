@@ -16,6 +16,5 @@ Read in a project by the sessions that read `tasks/moves.md`, with it: the kinds
   is built. Reason: the owner wants every project that takes the core to learn what it would be built on now, and its
   owner told.
 
-
 Held by: the sync's step of "What the project would be built on today" (`core/scripts/steps.mjs`), which reads done
 where a record so headed names its issue on its line `The suggestion:`.
