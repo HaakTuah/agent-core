@@ -4398,35 +4398,47 @@ export function checkinOf(input, now = Date.now()) {
 // or an adviser's own brief names its role first, so its wakes are never read as a builder's check-ins; a builder's
 // brief that names its orchestrator before it says "builder" is read as none, and its call goes on.)
 export const builderOf = brief => typeof brief === "string" && /\borchestrator\b/iu.test(brief) && (/\b(?:builder|orchestrator|adviser)\b/iu.exec(brief)?.[0] ?? "").toLowerCase() === "builder";
+// (a line of the record as its entry: null where it is no JSON object, or a helper's, whose lines are not the session's)
+const entryOf = line => {
+  let e = null;
+  try { e = JSON.parse(line); } catch {}
+  return e !== null && typeof e === "object" && e.isSidechain !== true ? e : null;
+};
+// (the words of an entry that is a message someone wrote, no note of the tool's own: its text, "" where it has none)
+const saidIn = e => {
+  const content = e.type === "user" && !e.isMeta ? e.message?.content : null;
+  if (typeof content === "string") return content;
+  return Array.isArray(content) ? content.filter(b => b?.type === "text").map(b => String(b.text ?? "")).join("\n") : "";
+};
+// (what an entry's blocks say of a subscription, added to `calls` and `failed`: each call that takes one or ends one,
+// read by its name's end under any server's, as [its id, its pull request, whether it takes one], and the id of each
+// call its result says failed)
+function subscriptionsIn(e, calls, failed) {
+  const content = e.message?.content;
+  for (const b of Array.isArray(content) ? content : []) {
+    const call = b?.type === "tool_use" && typeof b.name === "string" ? /(?:^|__)(un)?subscribe_pr_activity$/u.exec(b.name.slice(-200)) : null;
+    if (call) calls.push([b.id, String(b.input?.pullNumber ?? ""), !call[1]]);
+    else if (b?.type === "tool_result" && b.is_error === true) failed.add(b.tool_use_id);
+  }
+}
 // What the record's text (JSON lines) says of its session: { brief, subscribed }, the brief its first message's words
 // (null where none) and `subscribed` whether a subscription to a pull request's activity stands at its end: a call of
-// subscribe_pr_activity, under any server's name, with no error, and no call of unsubscribe_pr_activity for that pull
-// request after it with none. A helper's lines are not the session's and are skipped, as a line that is no JSON is;
-// once the brief is read, only the lines that name either call or an error are parsed. Null once `clock` passes
-// RECORD_TIME.
+// subscribe_pr_activity with no error, and no call of unsubscribe_pr_activity for that pull request after it with
+// none. A line past RECORD_LINE is skipped, as one that is no entry is; once the brief is read, only the lines that
+// name either call or an error are parsed. Null once `clock` passes RECORD_TIME.
 export function recordSays(text, clock = Date.now) {
   const until = clock() + RECORD_TIME, calls = [], failed = new Set();
   let brief = null;
   for (let from = 0, to; from < text.length; from = to + 1) {
     to = text.indexOf("\n", from);
     if (to < 0) to = text.length;
-    if (to - from > RECORD_LINE) continue;
-    const line = text.slice(from, to);
-    if (brief !== null && !line.includes("subscribe_pr_activity") && !line.includes("is_error")) continue;
+    const line = to - from > RECORD_LINE ? "" : text.slice(from, to);
+    if (!line || (brief !== null && !line.includes("subscribe_pr_activity") && !line.includes("is_error"))) continue;
     if (clock() > until) return null;
-    let e = null;
-    try { e = JSON.parse(line); } catch {}
-    const content = e?.message?.content;
-    if (e === null || typeof e !== "object" || e.isSidechain === true) continue;
-    if (brief === null && e.type === "user" && !e.isMeta) {
-      const words = typeof content === "string" ? content : Array.isArray(content) ? content.filter(b => b?.type === "text").map(b => String(b.text ?? "")).join("\n") : "";
-      if (words.trim()) brief = words;
-    }
-    for (const b of Array.isArray(content) ? content : []) {
-      const call = b?.type === "tool_use" && typeof b.name === "string" ? /(?:^|__)(un)?subscribe_pr_activity$/u.exec(b.name.slice(-200)) : null;
-      if (call) calls.push([b.id, String(b.input?.pullNumber ?? ""), !call[1]]);
-      else if (b?.type === "tool_result" && b.is_error === true) failed.add(b.tool_use_id);
-    }
+    const e = entryOf(line);
+    if (e === null) continue;
+    if (brief === null && saidIn(e).trim()) brief = saidIn(e);
+    subscriptionsIn(e, calls, failed);
   }
   const standing = new Map();
   for (const [id, pull, on] of calls) if (!failed.has(id)) standing.set(pull, on);

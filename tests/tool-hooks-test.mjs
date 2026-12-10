@@ -2554,15 +2554,16 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const record = (...lines) => { const f = path.join(tmp, `record-${++records}.jsonl`); fs.writeFileSync(f, lines.map(l => `${l}\n`).join("")); return f; };
   const set = (transcript_path, tool_name, tool_input) => raw(JSON.stringify({ session_id: "checkin", transcript_path, cwd: dir, hook_event_name: "PreToolUse", tool_name, tool_input }));
   const show = rs => rs.map(r => `${r.status} ${r.stderr}${r.stdout}`).join(" / ");
-  // (a moment some minutes from now, as the cloud's tools take one and as CronCreate does, in the machine's own time)
-  const inMinutes = n => new Date(Date.now() + n * 60_000).toISOString();
-  const cronIn = n => { const t = new Date(Date.now() + n * 60_000); return `${t.getMinutes()} ${t.getHours()} ${t.getDate()} ${t.getMonth() + 1} *`; };
+  // (moments that need no clock here, the hook reading its own: one long past and one far off, as the cloud's tools take
+  // one, and as CronCreate does a task that fires within the minute and one on a day no month has; where 20 minutes
+  // falls is proven on checkinOf and cronOut below, each given its moment)
+  const PAST = "2000-01-01T00:00:00Z", FAR = "2999-01-01T00:00:00Z", MINUTELY = "* * * * *", NEVER = "0 0 31 2 *";
   const quiet = r => r.status === 0 && !r.stderr && !r.stdout, unquoted = r => !r.stderr.includes(marker) && !r.stdout.includes(marker);
 
   // (a subscription standing: no one-shot check-in, however far out and however its moment is given, every time)
   const subscribed = record(said(BUILDER), called("t1", ON, 7), answered("t1"));
-  const beside = [set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { at: inMinutes(90), message: "look" }), set(subscribed, SEND, { at: "soon", message: "look" }),
-    set(subscribed, TASK, { name: "look", run_once_at: inMinutes(90), prompt: "look" }), set(subscribed, CRON, { cron: cronIn(40), prompt: "look", recurring: false })];
+  const beside = [set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { at: FAR, message: "look" }), set(subscribed, SEND, { at: "soon", message: "look" }),
+    set(subscribed, TASK, { name: "look", run_once_at: FAR, prompt: "look" }), set(subscribed, CRON, { cron: NEVER, prompt: "look", recurring: false })];
   ok(beside.every(r => r.status === 2 && /refused this check-in/.test(r.stderr) && /sets no check-in beside them/.test(r.stderr) && /"A builder reports its merge when it happens"/.test(r.stderr) && /unsubscribe_pr_activity\), then set one check-in at least 20 minutes out/.test(r.stderr) && unquoted(r)),
     "a builder whose record shows a subscription standing sets no one-shot check-in, refused every time, naming the rule and the way on, never quoting the record or the call", show(beside));
   const recurs = [set(subscribed, CRON, { cron: "*/5 * * * *", prompt: "look" }), set(subscribed, CRON, { cron: "*/5 * * * *", prompt: "look", recurring: true }), set(subscribed, TASK, { name: "look", cron_expression: "*/5 * * * *", prompt: "look" }), set(subscribed, "Bash", { command: "true", delay_minutes: 1 })];
@@ -2570,9 +2571,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
 
   // (no subscription: one under CHECKIN_MINUTES out is refused, one at it or past it goes on)
   const alone = record(said(BUILDER));
-  const near = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { at: inMinutes(10), message: "look" }), set(alone, TASK, { name: "look", run_once_at: inMinutes(10), prompt: "look" }), set(alone, CRON, { cron: cronIn(10), prompt: "look", recurring: false })];
-  const far = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES, message: marker }), set(alone, SEND, { at: inMinutes(40), message: "look" }), set(alone, TASK, { name: "look", run_once_at: inMinutes(40), prompt: "look" }), set(alone, CRON, { cron: cronIn(40), prompt: "look", recurring: false }), set(alone, SEND, { at: "soon", message: "look" })];
-  ok(CHECKIN_MINUTES === 20 && near.every(r => r.status === 2 && /refused this check-in: it is set under 20 minutes out \((?:19|10|9)\)/.test(r.stderr) && /set again until the pull request merges or closes/.test(r.stderr) && /or subscribe to the pull request's activity where you can, and set none/.test(r.stderr) && unquoted(r)) && far.every(quiet),
+  const near = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { at: PAST, message: "look" }), set(alone, TASK, { name: "look", run_once_at: PAST, prompt: "look" }), set(alone, CRON, { cron: MINUTELY, prompt: "look", recurring: false })];
+  const far = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES, message: marker }), set(alone, SEND, { at: FAR, message: "look" }), set(alone, TASK, { name: "look", run_once_at: FAR, prompt: "look" }), set(alone, CRON, { cron: NEVER, prompt: "look", recurring: false }), set(alone, SEND, { at: "soon", message: "look" })];
+  ok(CHECKIN_MINUTES === 20 && near.every(r => r.status === 2 && /refused this check-in: it is set under 20 minutes out \((?:19|1|-\d+)\)/.test(r.stderr) && /set again until the pull request merges or closes/.test(r.stderr) && /or subscribe to the pull request's activity where you can, and set none/.test(r.stderr) && unquoted(r)) && far.every(quiet),
     "a builder with no subscription sets no check-in under 20 minutes out, refused every time, naming how far out it was set; one 20 minutes out or more, and one whose moment cannot be read, go on", show([...near, ...far]));
 
   // (which subscription stands: one whose call failed, one ended since, and a helper's are none; one whose ending failed,
