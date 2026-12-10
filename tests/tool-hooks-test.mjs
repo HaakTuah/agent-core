@@ -1413,7 +1413,7 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // (a word after git's own in its part, or its part joined to the next by a redirection's cut)
     "git symbolic-ref refs/remotes/origin/main then", "git symbolic-ref refs/remotes/origin/main {",
     "git symbolic-ref refs/remotes/origin/main &>/dev/null refs/heads/x", "git symbolic-ref refs/remotes/origin/main &>>/dev/null refs/heads/x",
-    // (a word of the shell's grammar that starts a command wherever it stands, as after a `}`, `fi` or `]]`)
+    // (a word of the shell's grammar where the shell starts a command after it, as after a `}`, `fi` or `]]`)
     "if { true; } then git update-ref refs/remotes/origin/main HEAD; fi", "set -- a; for x do git update-ref refs/remotes/origin/main HEAD; done",
     "if [[ 1 ]] then git symbolic-ref refs/remotes/origin/main refs/heads/x; fi", "time -p ! git update-ref refs/remotes/origin/main HEAD"];
   fs.symlinkSync(top, path.join(tmp, "main-ref-link"));
