@@ -4442,7 +4442,7 @@ function rolesBy(marks, brief) {
 // quotes a builder's is none. A guess at words, since no brief need say its role by name (tasks/helpers.md, "A brief
 // is written as a rule is"), and it leans to none: a message that gives no role so, or gives a builder's and
 // another's, is read as none and its call goes on, a builder's own such message among them ("Once you are reviewed",
-// "you are helped by no one" and "you are now the reviewer's last step" each give another role). One that gives a
+// "you are helped by no one" and "you are now reviewing the diff" each give another role). One that gives a
 // builder's role to a session that is none, or speaks of a builder right after its mark with no STOP word between and
 // gives no other role by a mark ("You are the builder whisperer"), or gives its own role by no mark ("Work as the
 // orchestrator") and quotes a builder's brief, or names an orchestrator where none started it, is read as a builder's
