@@ -91,6 +91,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = edit(".git/refs/x");
   const again = edit(".git/refs/x");
   ok(r.status === 2 && again.status === 2 && /refs\/remotes\/origin\/main/.test(again.stderr), `${tool}: an edit in git's own folder is refused every time, saying its mend`, `${again.status} ${again.stderr}`);
+  const settings = [path.relative(dir, path.join(home, "git", "config")), path.relative(dir, path.join(home, ".gitconfig")), "sub/.git/config"].map(p => edit(p).status), named = ["templates/gitconfig", "docs/git/config"].map(p => edit(p).status);
+  ok(settings.every(c => c === 2) && named.every(c => c === 0), `${tool}: an edit of git's settings, the user's or a folder's, is refused; a file that only ends as they do is not`, `${settings} ${named}`);
   // (a folder of marks others can write is not taken: the hook keeps its marks under the user's home instead)
   const shared = path.join(env.TMPDIR, `core-hooks-${process.getuid?.() ?? "user"}`);
   if (process.getuid) {
@@ -1354,7 +1356,10 @@ ok(heldLine("LICENSE", `${C} 2026 Some Holder`, "core/") && heldLine("lib/core/N
 ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
 {
   // (the ref every hook takes its script from: written by a fetch from origin alone)
-  const top = path.resolve("main-ref-project"), at = c => mainMoveOf(c, top);
+  // (in a project whose origin is on another machine, beside another repository; the user's folder of git's settings
+  // as this run's own home gives it)
+  const top = path.join(tmp, "main-ref-project"), other = path.join(tmp, "main-ref-other"), mine = "~/.config/git", at = c => mainMoveOf(c, top);
+  for (const d of [top, other]) { fs.mkdirSync(d); git(d, "init", "-q", "-b", "main"); git(d, "remote", "add", "origin", "https://example.com/o/r.git"); }
   const moves = ["git update-ref refs/remotes/origin/main HEAD", "git update-ref --stdin < x", "git -C . update-ref Refs/Remotes/origin/main HEAD", "git symbolic-ref refs/remotes/origin/main refs/heads/x",
     "git fetch https://example.com/x main:refs/remotes/origin/main", "git fetch origin +refs/heads/x:refs/remotes/origin/main", "git fetch --refmap=+refs/heads/x:refs/remotes/origin/main origin main",
     "git pull origin x:refs/remotes/origin/main", "git push . HEAD:refs/remotes/origin/main", "git branch -dr origin/main", "git branch -r -d origin/main", "git filter-branch -- --all", "git fast-import < s",
@@ -1362,11 +1367,37 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git -c url.a.insteadOf=b fetch origin main", "git -c http.proxy=http://127.0.0.1:9 fetch origin main", "GIT_CONFIG_GLOBAL=/tmp/g git fetch origin main", "https_proxy=http://127.0.0.1:9 git fetch origin main",
     "git remote set-url origin https://example.com/x", "git remote add other https://example.com/x", "git remote rename origin x",
     "echo 0000 > .git/refs/remotes/origin/main", "cp x .git/packed-refs", "rm .git/x.lock > .git/packed-refs", "cd .git && echo x > refs/remotes/origin/main", "echo x >> ~/.gitconfig", "printf x > ~/.config/git/config", "git --git-dir=.git status",
-    `mv ${top} /tmp/old`, "cd .. && mv main-ref-project old", "rm -rf .", "sh -c 'git update-ref refs/remotes/origin/main HEAD'", "eval 'git remote add x y'"];
+    `mv ${top} /tmp/old`, "cd .. && mv main-ref-project old", "rm -rf .", "sh -c 'git update-ref refs/remotes/origin/main HEAD'", "eval 'git remote add x y'",
+    // (a push into the project's own repository, where git fills a short name out to a remote's ref)
+    "git push . HEAD:origin/main", "git push . --delete origin/main", `git push ${top} HEAD:origin/main`, `git push file://${top} x`, `git -C ${other} push ${top} HEAD:origin/main`, "git push git://localhost/x HEAD:origin/main",
+    "git push --repo=. HEAD:origin/main", "git push --receive-pack=/tmp/p origin x", "git send-pack . HEAD:origin/main", "git daemon --enable=receive-pack", "git push ext::sh x", `git push ${other}-none x`, `git -C ${other}-none push`,
+    // (a long option by a start of its name)
+    "git branch --rem --del origin/main", "git fetch --refm=+refs/heads/x:refs/remotes/origin/main origin", "git update-ref --std < x", "git init --sep=/tmp/g",
+    // (settings and variables beside a push, an alias, the home folder)
+    "git -c remote.origin.pushurl=/tmp/e push origin HEAD:main", "git --config-env=http.proxy=P push", "GIT_CONFIG_GLOBAL=/tmp/g git push origin x", "GIT_SSH_COMMAND=x git push origin x", "HOME=/tmp/e git fetch origin main",
+    "git -c alias.x='update-ref refs/remotes/origin/main HEAD' x", "git config alias.x 'update-ref refs/remotes/origin/main HEAD'",
+    // (a fetch's mappings from its input, or through a program it names)
+    "git fetch --stdin origin", "git fetch --upload-pack=/tmp/p origin",
+    // (a setting taken out)
+    "git config --unset remote.origin.fetch", "git config --unset-all remote.origin.fetch", "git config --remove-section remote.origin", "git config --rename-section remote.origin remote.x", "git config unset remote.origin.url", "git config edit",
+    // (a setting or a step that leaves git unable to read the repository, so a hook its script)
+    "git config extensions.refstorage reftable", "git config core.repositoryformatversion 9", "git config --global --unset-all safe.directory", "git refs migrate --ref-format=reftable",
+    // (git's own folder moved or filled)
+    "git init --separate-git-dir /tmp/g", "git init --template=/tmp/t",
+    // (a path that lands in git's places from where a move led)
+    `cd ${mine} && echo x > config`, "cd ~/.config && rm -rf git", `pushd ${mine}; sed -i s/a/b/ config`, `sh -c 'cd ${mine} && echo x > config'`, `cd ${mine} && sh -c 'echo x > config'`, "CDPATH=/tmp cd x && echo y > config",
+    // (a folder's files copied over the project's; another repository named by a move, a setting of the user's, a push)
+    "cp -r /tmp/x/. .", "cp -rT /tmp/x .", `cd ${other} && git remote set-url origin /tmp/e`, `git -C ${other} config --global remote.origin.url /tmp/e`, `git -C ${other} remote add p ${top} && git -C ${other} push p x`,
+    `git -C ${other}-none remote set-url origin /tmp/e`];
   const keeps = ["git fetch origin main", "git fetch --no-progress --depth 50 origin refs/heads/main", "git pull --rebase origin main", "git fetch https://github.com/x/y main", "git config --get-all remote.origin.fetch",
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
-    "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main"];
+    "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main",
+    // (another repository's remotes and refs, as a release's trial blocks a clone's pushes; plain reads and copies)
+    `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`, `git -C ${other} update-ref refs/remotes/origin/main HEAD`,
+    "find . -path ./.git -prune -o -print", "du -sh .git", "tar --exclude=.git -cf /tmp/x.tar .", "rsync -a --exclude .git src/ /tmp/dst/", "tree -I .git", "cp /tmp/x .", "cp a.txt ..", "cp -r /tmp/x .", "mv /tmp/x .",
+    "git config remote.origin.url", "git config --get remote.origin.url", "git push", "git push origin HEAD:refs/heads/x", "git push origin --delete x", "git push -o ci.skip origin x", "git push https://github.com/o/r x", `git push ${other} x`, "git config core.autocrlf false",
+    "GIT_TRACE=1 git fetch origin", "git init /tmp/new", "cd /tmp && echo x > config"];
   const missed = moves.filter(c => !at(c)), stopped = keeps.filter(c => at(c));
   ok(!missed.length && !stopped.length && /git fetch origin main/u.test(at(moves[0])), "a command that may move the ref the hooks take their script from is refused, saying its mend; a fetch from origin, a push of a branch and reads of git's folder go through",
     `missed: ${missed.join(" | ")}; stopped: ${stopped.join(" | ")}`);
