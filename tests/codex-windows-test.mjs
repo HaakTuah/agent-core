@@ -12,7 +12,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { atCopy } from "../scripts/core-path.mjs";
+import { atCopy, UNREAD_START, UNREAD_STEP } from "../scripts/core-path.mjs";
 import { fetchedBy } from "../scripts/hook-source.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -186,12 +186,14 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   r = editOf("SECURITY.md", noBash);
   ok(r.status === 2 && /SECURITY\.md is a protected file/.test(r.stderr), `${shell}: while the hooks on Node still run`, both(r));
 
-  // (main's copy not fetched: the start says so, once, with its mend; every other hook lets its call through, silent)
+  // (main's copy not fetched: the start says so, once, with its mend; the hooks before an edit and a command refuse it,
+  // saying why, and the stops let the reply end, silent)
   git(dir, "update-ref", "-d", "refs/remotes/origin/main");
   r = run(start, {});
-  ok(r.status === 0 && /^Not run: the hooks of the core run only their copies merged into main, and refs\/remotes\/origin\/main has none.*Mend: fetch main/u.test(r.stdout), `${shell}: with main not fetched, the start says in a line that the hooks do not run, with its mend, and stops nothing`, both(r));
+  ok(r.status === 0 && r.stdout === `${UNREAD_START}\n`, `${shell}: with main not fetched, the start says in a line that the hooks do not run, with its mend, and stops nothing`, both(r));
   const rest = [edit, commit, savedStop, stop].map(h => run(h, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_input: patch(".github/x.yml"), stop_hook_active: false }));
-  ok(rest.every(x => x.status === 0 && !x.stdout && !x.stderr), `${shell}: and every other hook lets its call through, saying nothing again, the working tree's copy never run`, rest.map(both).join(" / "));
+  ok(rest.slice(0, 2).every(x => x.status === 2 && !x.stdout && x.stderr === `${UNREAD_STEP}\n`), `${shell}: and the hooks before an edit and a command refuse it, saying why on the error stream, the working tree's copy never run`, rest.map(both).join(" / "));
+  ok(rest.slice(2).every(x => x.status === 0 && !x.stdout && !x.stderr), `${shell}: while the stops let the reply end, saying nothing again`, rest.map(both).join(" / "));
 
   // (outside a repository, in Windows' own folder, as cmd.exe starts where a project is on a network path: the start says
   // so, once, with its mend; elsewhere a folder outside any repository stands for it)

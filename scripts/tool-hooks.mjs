@@ -67,7 +67,8 @@
 //   the first edit in a session, by the tool's own edit, of a file floor rule 3 protects, refused once, naming it; and
 //   every edit of a file in git's own folder or of git's settings, refused (mainMoveOf).
 // - commit. Last line: yes, for a key or a term on a pushed branch, and for the ref the hooks take their script from,
-//   which no review reads; for main no, behind it: the security review floor
+//   which no review reads, though for the commands it reads alone: a push or write it does not see (a program's or a
+//   script's, below) meets no guard before it lands; for main no, behind it: the security review floor
 //   rule 8 asks before a merge, with the checks `check` (personal-terms.yml) and `security-review`. Done: a commit or
 //   push the session makes in the project's checkout, or in a release trial's clone it keeps (keptClones), on any path
 //   git is reached, that adds a key of SECRETS' kinds or
@@ -3099,6 +3100,23 @@ function rootOf(input) {
   const top = git(fromOf(input), ["rev-parse", "--show-toplevel"]);
   return top.status === 0 ? top.stdout.trim() : null;
 }
+// Why a call is refused before the hook reads the disk or runs git for it (#2475): on Windows alone, where a path that
+// begins with two slashes or backslashes names a folder on another machine, which a read of the disk or a run of git
+// there reaches before any guard has judged the call, its folder, a file it edits or, before a command, a word of the
+// command that begins so, outside the project's own folder (farPath); a command's word read from its text alone, so one
+// that only looks like such a path is refused too. Null where none is.
+const FAR_WORD = /(?:^|[\s"'`=<>(){};&|]|-C)[\\/]{2}(?=[^\\/\s"'`])/u;
+export function farStart(input, kind, windows = process.platform === "win32") {
+  if (!windows) return null;
+  const project = process.env.CLAUDE_PROJECT_DIR || null, far = p => typeof p === "string" && farPath(p, project);
+  const what = kind === "edit" ? "edit" : "command";
+  const mend = "Name it by a drive's letter (a mapped drive serves), or, where it is no path, write it so that no word begins with two slashes or backslashes.";
+  if (far(input.cwd)) return `Not run: the ${what} starts in a folder on another machine (\`\\\\host\\share\`), which the hook does not follow. ${mend}`;
+  if (kind === "edit" && editedPaths(input).some(far)) return `Not run: the edit names a file by its path on another machine (\`\\\\host\\share\`), which the hook does not read. ${mend}`;
+  const command = input.tool_input?.command;
+  if (kind !== "edit" && typeof command === "string" && FAR_WORD.test(command)) return `Not run: the command names a path on another machine (\`\\\\host\\share\`), which the hook does not follow. ${mend}`;
+  return null;
+}
 
 // A path with its links followed (the file an edit through a link writes), a link to what does not exist yet too, as
 // far as the path exists, the rest as named (a link's target read from where its folder really lies); forty links
@@ -3186,6 +3204,8 @@ function guardedOf(root, ours) {
 const sessionOf = input => [input.session_id, input.transcript_path].map(v => (Number.isFinite(v) ? String(v) : v)).find(v => typeof v === "string" && v) ?? `day-${new Date().toISOString().slice(0, 10)}`;
 
 function edit(input) {
+  const far = farStart(input, "edit");
+  if (far) return say(2, far);
   const root = rootOf(input);
   if (root === null) return; // (no project: nothing of one to guard)
   const session = sessionOf(input), dir = marks(root);
@@ -4293,6 +4313,8 @@ const laterOf = (root, made, command, input) => runsBefore(root, made, command, 
 // (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf;
 // and where the command is an allowed kind's plain form alone, in Claude Code, the answer `allow`: allowedKind)
 function commit(input) {
+  const far = farStart(input, "commit");
+  if (far) return say(2, far);
   commitChecks(input);
   const command = input.tool_input?.command;
   if (process.exitCode === 2 || typeof command !== "string") return;

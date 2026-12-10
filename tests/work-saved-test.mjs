@@ -11,6 +11,7 @@ import { STDIN } from "../scripts/own-read.mjs";
 import { hookLine } from "../scripts/project-start.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { testsElsewhere } from "../scripts/tool-hooks.mjs";
+import { UNREAD_START } from "../scripts/core-path.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -387,7 +388,9 @@ ok(!/STOP|floor's own copy/.test(hook("start", project).stdout), "a project whos
 // ---- after a condense (#2147): the hand-off named, nothing read, whatever the project holds ----
 {
   const kitCompact = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../setup/template/claude-settings.json.tmpl", import.meta.url)), "utf8")).hooks.SessionStart.find(e => e.matcher === "compact")?.hooks[0].command;
-  ok(kitCompact === command("compact"), "the kit's hook after a condense runs main's copy in the compact mode", kitCompact);
+  ok(kitCompact === command("compact").replace("|| exit 0;", `|| { echo "${UNREAD_START}"; exit 0; };`), "the kit's hook after a condense runs main's copy in the compact mode, and says so where it cannot", kitCompact);
+  const unread = spawnSync("sh", ["-c", kitCompact], { input: "{}", encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: bare } });
+  ok(unread.status === 0 && unread.stdout === `${UNREAD_START}\n` && !unread.stderr, "where git cannot give main's copy, it says so in a line and stops nothing", `${unread.status} ${unread.stdout} ${unread.stderr}`);
   const said = "Condensed: before your next step, read your hand-off again (the core's roles/shared/work-flow.md, \"A session condenses and goes on\"): an orchestrator, the current text of its lease issue; a builder, the description of its pull request and the newest Next: line of its branch.\n";
   const compacted = hook("compact", project, JSON.stringify({ hook_event_name: "SessionStart", source: "compact" }));
   ok(compacted.status === 0 && compacted.stdout === said && !compacted.stderr, "after a condense it names where the hand-off stands, which Claude Code adds to the context", `${compacted.status} ${compacted.stdout} ${compacted.stderr}`);

@@ -191,6 +191,10 @@ export function projectAt(from) {
   return { root: above, prefix: within };
 }
 
+// What a hook says where git cannot give it its script: the start and the compact, and the hooks that refuse the step.
+export const UNREAD_START = "Not run: the hooks of the core run only their copies merged into main, and refs/remotes/origin/main has none, so each step they guard is refused. Mend: the owner fetches main (git fetch origin main) in the folder of the project, or starts a fresh session, and they run from the next step on.";
+export const UNREAD_STEP = "Not run: the hooks of the core run only their copies merged into main, and git could not give this one from refs/remotes/origin/main, so the step is refused. Mend: the owner fetches main (git fetch origin main) in the folder of the project, or mends what keeps git from reading it, or starts a fresh session.";
+
 /** The commands of Claude Code's hooks (.claude/settings.json) for a core at another path than core/, as the starter
  *  kit writes them for core/ (setup/template/claude-settings.json.tmpl): { start, compact, helper, stop, report, report-commit, tool-edit,
  *  tool-commit, tool-stop, tool-message }. Each reads its script
@@ -207,17 +211,20 @@ export function hookCommands(core) {
     return `${own} || { s=$(git -C ${dir} --no-replace-objects rev-parse refs/remotes/origin/main:${lib} 2>/dev/null) && m=$(git -C ${dir} rev-parse --git-path modules/${lib} 2>/dev/null) && git -C ${dir} --git-dir="$m" --no-replace-objects show "$s:${rest}scripts/${script}" 2>/dev/null; }`;
   };
   const stop = ownMend`echo "STOP: the floor cannot be read at ${core.path}floor/security.md, where core-manifest.md says the core stands. Do nothing else in this session until it is mended. Mend: bring the files of the core into the checkout (git submodule update --init, where a submodule carries them), or, where that cannot be done here, say so to the owner and stop."`;
+  // (where git cannot give a script: the start and the compact say so; the hooks that guard an edit, a command or a
+  // message refuse it, since a step let through unread is one no guard saw; the others let theirs through)
+  const unread = `{ echo "${UNREAD_START}"; exit 0; }`, refused = `{ echo "${UNREAD_STEP}" >&2; exit 2; }`;
   return {
-    start: `bash -c '[ -f ${dir}/${core.path}floor/security.md ] || { ${stop}; exit 0; }; f=$(${read("work-saved.sh")}) || { echo "Not run: the work-saved hook runs only its copy merged into main, and refs/remotes/origin/main has none. Fetch main (git fetch origin main), and it runs from the next reply on."; exit 0; }; bash -c "$f" work-saved start'`,
+    start: `bash -c '[ -f ${dir}/${core.path}floor/security.md ] || { ${stop}; exit 0; }; f=$(${read("work-saved.sh")}) || ${unread}; bash -c "$f" work-saved start'`,
     helper: `bash -c 'f=$(${read("helper-call.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
-    compact: `bash -c 'f=$(${read("work-saved.sh")}) || exit 0; bash -c "$f" work-saved compact'`,
+    compact: `bash -c 'f=$(${read("work-saved.sh")}) || ${unread}; bash -c "$f" work-saved compact'`,
     stop: `bash -c 'f=$(${read("work-saved.sh")}) || exit 0; bash -c "$f" work-saved stop'`,
     report: `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
     // (the same script before a shell command: merge-report.mjs, COMMIT_COMMAND)
     "report-commit": `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f" commit'`,
     // (tool-hooks.mjs, past the command line Windows takes, written to a folder of the hook's own and run from there:
     // hook-source.mjs, RUN)
-    ...Object.fromEntries(["edit", "commit", "stop", "message"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || exit 0; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; node "$d/tool-hooks.mjs" ${w}'`])),
+    ...Object.fromEntries(["edit", "commit", "stop", "message"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || ${w === "stop" ? "exit 0" : refused}; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; node "$d/tool-hooks.mjs" ${w}'`])),
   };
 }
 

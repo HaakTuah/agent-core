@@ -13,8 +13,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, farPath, found,allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
+import { floorCopyIn, readCore, UNREAD_STEP } from "../scripts/core-path.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, chainOf, commitOf, commits, copiesOf, editedPaths, endedBy, farPath, farStart, found,allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -1440,6 +1440,23 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   else ok(at("echo x > //localhost/none/f") && at("git push //localhost/none/r x") && at("git -C //localhost/none/r remote add p x") && !at("cat //localhost/none/f"), "a path on another machine is refused unread, outside a program that only reads it");
 }
 {
+  // (on Windows, before the hook reads the disk or runs git: a call whose folder, edited file or command's word is a path
+  // on another machine outside the project's folder is refused; elsewhere, and for one in the project's folder, none is)
+  const was = process.env.CLAUDE_PROJECT_DIR;
+  const own = ["", "", "host", "share", "project"].join(path.sep);
+  process.env.CLAUDE_PROJECT_DIR = own;
+  const shell = command => ({ cwd: "C:\\p", tool_input: { command } }), file = file_path => ({ cwd: "C:\\p", tool_input: { file_path } });
+  const refused = [farStart(shell("cd \\\\host\\share && git commit -m x"), "commit", true), farStart(shell("git -C //host/share status"), "commit", true),
+    farStart(shell("git -C//host/share status"), "commit", true), farStart(shell("git --git-dir=//host/share/.git log"), "commit", true), farStart(shell('ls "\\\\host\\x"'), "commit", true),
+    farStart({ cwd: "//host/other", tool_input: { command: "ls" } }, "commit", true), farStart(file("//host/other/x"), "edit", true), farStart({ cwd: "\\\\host\\other", tool_input: { file_path: "C:\\x" } }, "edit", true)];
+  const kept = [farStart(shell("git fetch https://example.com/o/r main"), "commit", true), farStart(shell("ls src//x"), "commit", true), farStart(file("C:\\p\\x"), "edit", true),
+    farStart(file(own + path.sep + "x"), "edit", true), farStart({ cwd: own, tool_input: { command: "ls" } }, "commit", true),
+    farStart({ tool_input: { command: "x", file_path: "//host/other/x" } }, "message", true), farStart(shell("git -C //host/share status"), "commit", false), farStart(file("//host/other/x"), "edit", false)];
+  if (was === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = was;
+  ok(refused.every(w => /^Not run: .*another machine.*Name it by a drive's letter/u.test(w ?? "")) && kept.every(w => w === null),
+    "on Windows, a call whose folder, edited file or command's word is a path on another machine outside the project's folder is refused before anything is read; elsewhere, and one in the project's folder, is not", JSON.stringify({ refused, kept }));
+}
+{
   // (the step let through for another repository, through the whole hook as a tool runs it: a `-C` folder the shell
   // fills in, by a variable, a quoted one or the home, is refused by the hook's reading of the words the shell builds,
   // which the reading of that ref leaves to it; one written out goes through)
@@ -1452,6 +1469,24 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   const written = run(`git -C ${other} remote set-url --push origin no-push://the-trial`);
   ok(filled.every(r => r.status === 2 && /^Not (?:run|committed): /u.test(r.stderr)) && written.status === 0 && !written.stderr,
     "through the whole hook, a `-C` folder the shell fills in is refused, for the push address a helper takes and for that ref, and one written out goes through", [...filled, written].map(r => `${r.status} ${r.stderr.slice(0, 200)}`).join(" / "));
+}
+// (where git cannot give main's copy of the hooks' script, each tool's hooks before an edit, a command and a message
+// refuse the call, saying why on the error stream, and its stop lets the reply end: a call let through unread is one no
+// guard saw)
+for (const [tool, t] of Object.entries(TOOLS)) {
+  const dir = project(`unread-${tool.replace(/ /g, "-").toLowerCase()}`);
+  git(dir, "update-ref", "-d", "refs/remotes/origin/main");
+  const run = (h, input) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify({ session_id: "unread", cwd: dir, ...input }), encoding: "utf8", env: { ...env, ...(tool === "Claude Code" ? { CLAUDE_PROJECT_DIR: dir } : {}) } });
+  const editOf = { tool_name: t.editTool, tool_input: t.editTool === "fs_write" ? { path: path.join(dir, "app.js") } : t.editTool === "apply_patch" ? { command: "*** Begin Patch\n*** Update File: app.js\n@@\n-x\n+y\n*** End Patch\n" } : { file_path: path.join(dir, "app.js") } };
+  const guarded = [[t.edit, editOf], [t.commit, { tool_name: t.shell, tool_input: { command: "ls" } }],
+    ...(tool === "Claude Code" ? [[claude.PreToolUse[3], { tool_name: "SendMessage", tool_input: { to: "x", message: "y" } }]] : [])];
+  const said = guarded.map(([h, input]) => run(h, { hook_event_name: "PreToolUse", ...input }));
+  ok(said.every(x => x.status === 2 && !x.stdout && x.stderr === `${UNREAD_STEP}\n`), `${tool}: where git cannot give main's copy of the hooks, each call they guard is refused, saying why`, said.map(x => `${x.status} ${x.stdout} ${x.stderr}`).join(" / "));
+  const stopped = run(t.stop, { hook_event_name: "Stop", stop_hook_active: false });
+  ok(stopped.status === 0 && !stopped.stderr, `${tool}: while its stop lets the reply end`, `${stopped.status} ${stopped.stderr}`);
+  git(dir, "fetch", "-q", "origin", "main");
+  const back = guarded.map(([h, input]) => run(h, { hook_event_name: "PreToolUse", ...input }));
+  ok(back.every(x => x.status === 0 && !x.stderr), `${tool}: and once main is fetched again, the same calls go through`, back.map(x => `${x.status} ${x.stderr}`).join(" / "));
 }
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
   && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");

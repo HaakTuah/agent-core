@@ -28,7 +28,7 @@
       "matcher": "^(fs_write|fs_append|str_replace|delete_file)$",
       "action": {
         "type": "command",
-        "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" edit'"
+        "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || { echo \"Not run: the hooks of the core run only their copies merged into main, and git could not give this one from refs/remotes/origin/main, so the step is refused. Mend: the owner fetches main (git fetch origin main) in the folder of the project, or mends what keeps git from reading it, or starts a fresh session.\" >&2; exit 2; }; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" edit'"
       },
       "timeout": 20
     },
@@ -39,7 +39,7 @@
       "matcher": "^(execute_bash|execute_pwsh)$",
       "action": {
         "type": "command",
-        "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" commit'"
+        "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || { echo \"Not run: the hooks of the core run only their copies merged into main, and git could not give this one from refs/remotes/origin/main, so the step is refused. Mend: the owner fetches main (git fetch origin main) in the folder of the project, or mends what keeps git from reading it, or starts a fresh session.\" >&2; exit 2; }; d=$(mktemp -d) || exit 1; trap \"rm -rf -- \\\"\\$d\\\"\" EXIT; printf %s \"$f\" > \"$d/tool-hooks.mjs\"; CLAUDE_PROJECT_DIR=\"$r\" node \"$d/tool-hooks.mjs\" commit'"
       },
       "timeout": 30
     },

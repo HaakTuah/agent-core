@@ -42,7 +42,9 @@ const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f
 // runs it, by node itself or, the work-saved hook, by the Git Bash beside git (`git --exec-path`), the folder taken away
 // when it ends; where node runs a script that starts bash (the quick check's stop), that Git Bash, if there is one, goes
 // first on its path. Where it cannot, it ends with nothing run, perhaps after a line it prints (the start's, too, where it
-// runs outside a repository in Windows' own folder, as cmd.exe does where a project is on a network path): words and "_" for each space,
+// runs outside a repository in Windows' own folder, as cmd.exe does where a project is on a network path), or, where
+// main's copy cannot be read before an edit or a command, refuses the call, its line on the error stream (REFUSED,
+// below): words and "_" for each space,
 // in a quote of JavaScript's own that none of its marks ends. It ends by handing node's exit code on, which PowerShell's
 // -Command would otherwise give as 1 (cmd hands those words to node, which reads none of them). Only the path fetched,
 // the file's name, the words after it and that line change. (Three of its "(" are written \x28, so that no check
@@ -58,10 +60,15 @@ const ON_PATH = esc("e=g(['--exec-path']);w=String(e.stdout).trim();b=p.join(w,'
 const nodeRun = (program, env = "Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r})") => esc("d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));try{f.writeFileSync\x28p.join(d,'") + "(?<run>[\\w-][\\w.-]*)"
   + esc(`'),s.stdout);x=c.spawnSync(${program},[p.join(d,'`) + "\\k<run>'\\)((?:,'[\\w.-]+')*)"
   + esc(`],{stdio:'inherit',env:${env}})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)\" ; exit $LASTEXITCODE`);
+// Where main's copy cannot be read: the hook ends, letting its call through, perhaps after a line it prints, or refuses
+// the call, saying why on its error stream (#2475); in bash, and in the Windows form, its words as SAID's are.
+const LINE = `"[^"'$\`\\\\]*"`;
+const UNREAD = `(?:exit 0|\\{ echo ${LINE}; exit 0; \\}|\\{ echo ${LINE} >&2; exit 2; \\})`;
+const REFUSED = "\\{console\\.error\\('[\\w.,:;/()-]*'\\.split\\('_'\\)\\.join\\(String\\.fromCharCode\\(32\\)\\)\\);process\\.exit\\(2\\)\\}";
 const KIT_FORMS = [
-  new RegExp(`^bash -c '(?:${FLOOR_TEST})?${kitFetch("\\$\\{CLAUDE_PROJECT_DIR:-\\.\\}", `(?:${PIN_FALLBACK})?`)} \\|\\| (?:exit 0|\\{ echo "[^"'$\`\\\\]*"; exit 0; \\}); ${RUN("")}'$`, "u"),
-  new RegExp(`^bash -c 'r=\\$\\(git rev-parse --show-toplevel 2>/dev/null\\) \\|\\| exit 0; (?:\\[ (?:! )?-f "\\$r/${KIT_PATH}" \\] \\|\\| exit 0; )+${kitFetch("\\$r")} \\|\\| exit 0; ${RUN('CLAUDE_PROJECT_DIR="\\$r" ')}'$`, "u"),
-  new RegExp(`^${NODE_HEAD}${esc("process.exit(0);")}${nodeRun("process.execPath")}$`, "u"),
+  new RegExp(`^bash -c '(?:${FLOOR_TEST})?${kitFetch("\\$\\{CLAUDE_PROJECT_DIR:-\\.\\}", `(?:${PIN_FALLBACK})?`)} \\|\\| ${UNREAD}; ${RUN("")}'$`, "u"),
+  new RegExp(`^bash -c 'r=\\$\\(git rev-parse --show-toplevel 2>/dev/null\\) \\|\\| exit 0; (?:\\[ (?:! )?-f "\\$r/${KIT_PATH}" \\] \\|\\| exit 0; )+${kitFetch("\\$r")} \\|\\| ${UNREAD}; ${RUN('CLAUDE_PROJECT_DIR="\\$r" ')}'$`, "u"),
+  new RegExp(`^${NODE_HEAD}(?:${esc("process.exit(0);")}|${REFUSED})${nodeRun("process.execPath")}$`, "u"),
   new RegExp(`^${NODE_HEAD}${esc("process.exit(0);")}${ON_PATH}${nodeRun("process.execPath", "v")}$`, "u"),
   new RegExp(`^${NODE_HEAD}${SAID}${GIT_BASH}${SAID}${nodeRun("h")}$`, "u"),
 ];
