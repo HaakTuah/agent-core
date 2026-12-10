@@ -263,5 +263,35 @@ export const hiding = (parse, src) => { const tree = parse("javascript", src); t
   ok(resplit.length === 0, "no script splits a message's words at a \"Mend: \" to pass the piece after it on as a mend (take it with ownParts of own-mend.mjs)", resplit.join("\n"));
 }
 
+// a mend names a script by its path from the folder the check runs in (#1539): the copy's form, `core/scripts/x.mjs`, where
+// the copy stands there, the core's own, `scripts/x.mjs`, where the check runs in the core, which holds no such path
+{
+  const here = process.cwd(), project = scratchDir("own-mend-project-"), root = path.join(SCRIPTS, "..");
+  fs.mkdirSync(path.join(project, "core"));
+  fs.symlinkSync(SCRIPTS, path.join(project, "core", "scripts"), "junction");
+  const says = (from, make) => { process.chdir(from); try { return make(); } finally { process.chdir(here); } };
+  const asked = () => own`FAIL: a. Mend: run \`node core/scripts/mend.mjs --write\`, then commit`;
+  const core = says(root, asked), copy = says(project, asked);
+  ok(core === "FAIL: a. Mend: run `node scripts/mend.mjs --write`, then commit" && ownMendOf(core) === "run `node scripts/mend.mjs --write`, then commit",
+    "in the core a mend names the script from the folder the check runs in, in the text and in the field alike", core);
+  ok(copy === "FAIL: a. Mend: run `node core/scripts/mend.mjs --write`, then commit" && ownMendOf(copy) === "run `node core/scripts/mend.mjs --write`, then commit",
+    "in a project, where the copy stands, a mend keeps the copy's form", copy);
+  // (the neighbours: a script that is no file of the core's stays as written, as does a longer path, a failure's own words
+  // before its mend, a value in the failure and a path that is not a script's; a mend a helper passes on as a value, and the
+  // guarded install's two paths, are written so whole)
+  const stays = says(root, () => own`FAIL: core/scripts/mend.mjs, ${"node core/scripts/mend.mjs"}. Mend: run node core/scripts/gone.mjs, or node vendor/core/scripts/mend.mjs, or read core/scripts/mend.mjs`);
+  ok(stays === "FAIL: core/scripts/mend.mjs, node core/scripts/mend.mjs. Mend: run node core/scripts/gone.mjs, or node vendor/core/scripts/mend.mjs, or read core/scripts/mend.mjs",
+    "in the core a script that is not there, a longer path, the failure's own words before its mend and a path no one runs stay as written", stays);
+  ok(says(root, () => own`FAIL: d. Mend: make "core/scripts/mend.mjs" a plain file in ${"lib"}, or run bash core/scripts/workflow-tools.sh`) === 'FAIL: d. Mend: make "core/scripts/mend.mjs" a plain file in lib, or run bash scripts/workflow-tools.sh'
+    && says(root, () => own`FAIL: e. Mend: run node ${"core/scripts/mend.mjs"} now`) === "FAIL: e. Mend: run node scripts/mend.mjs now",
+    "in the core a file of a project the mend says to edit stays as written, and a script a value holds, after the word that runs it, is named as the folder holds it");
+  const passed = says(root, () => own`FAIL: b. Mend: ${"run `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs all; fi`"}`);
+  ok(passed === "FAIL: b. Mend: run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs all; fi`" && ownMendOf(passed) === JSON.stringify("run `if [ -f scripts/install.mjs ]; then node scripts/install.mjs all; fi`"),
+    "in the core a mend passed on as a value, the guarded install's two paths among its words, names the folder the check runs in whole", passed);
+  const run = from => says(from, () => own`FAIL: c. Mend: run node ${"x"}core/scripts/mend.mjs`);
+  ok(run(root) === "FAIL: c. Mend: run node xcore/scripts/mend.mjs" && says(path.join(root, "tests"), asked) === copy,
+    "a path another word runs into, and a folder that holds neither form, are left as written");
+}
+
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;
