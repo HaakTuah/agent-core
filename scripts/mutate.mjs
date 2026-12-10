@@ -100,8 +100,11 @@ export function faults(src, wanted = () => true) {
 
 // The parts named on the command line, the arguments split at their commas, each <file>[:<first>-<last>]: { part, file,
 // first, last }, a part with no lines naming every line. This and stryker.mjs read them by it alone.
-export const partsOf = args => args.flatMap(a => a.split(",")).filter(Boolean).map(part => {
-  const m = /^(.+?)(?::(\d+)-(\d+))?$/u.exec(part);
+// A file told from "./", as strength.mjs tells it so that none reads as an option, is read as the file's own name: one
+// leading "./" is taken off each part.
+export const partsOf = args => args.flatMap(a => a.split(",")).filter(Boolean).map(told => {
+  const part = told.replace(/^\.\//u, "");
+  const m = /^(.+?)(?::(\d+)-(\d+))?$/su.exec(part); // (s: a name may hold a line break)
   return { part, file: m[1], first: Number(m[2] ?? 1), last: Number(m[3] ?? Infinity) };
 });
 

@@ -1,4 +1,5 @@
 {
   "rule": "roles/builder.md: Hands over, gets back",
-  "holder": "describes"
+  "holder": "describes",
+  "behind": ["#2278.1"]
 }

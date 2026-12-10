@@ -14,4 +14,5 @@ The index, and how an item is written: `archive/instructions.md`.
      reason: what is held in one session or account alone is lost to every other session, tool and project. It stands
      behind "It writes to the owner for three things" and the clause on a risk in "It asks; it does not assume" in
      `roles/adviser.md`, and the network's part, its default and its setting, of "A host the network refuses is read by
-     the adviser" in `tasks/ways.md`.
+     the adviser" in `tasks/ways.md`, "Nothing stays unique to one account or session" in `roles/shared/inbox.md`, and
+     the clause on another owner's project in "No one is asked before a read" in `roles/shared/how-to-work.md`.
