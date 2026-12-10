@@ -17,9 +17,7 @@ import { own as ownMend } from "./own-mend.mjs";
 // link, at a commit (where git lists nothing below one) or in the working tree: each link where a tool reads its files
 // is a problem of its own (linkProblems()), so what it leads to is never read, and the head and the base read alike.
 export function readProject(root, rev = null, linkedOnMain = () => false, alias = f => f, base = null) {
-  const commit = rev ? commitReader(root, rev, alias) : null;
-  // (at a commit, the Markdown files of agents and commands, which are most of what is read there, asked of git together)
-  if (rev) prefetch(root, rev, agentMarkdown(root, rev));
+  const commit = rev ? commitRead(root, rev, alias) : null;
   // (in the working tree, a path with a link anywhere on its way is read as holding nothing: a link of the file system's,
   // or one git's HEAD holds, which a checkout with core.symlinks off writes as a plain file of the link's text)
   const linkedAtHead = rev ? null : listing(root, "HEAD").linked;
@@ -31,8 +29,7 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   const readFrom = new Set();
   const kept = (at, text) => { if (text !== null) readFrom.add(at); return text; };
   // (what git ignores of the Markdown files of agents and commands, asked together; any other path, one at a time)
-  const ignoredKnown = rev ? new Map() : ignoredTogether(root, agentMarkdown(root, "HEAD"));
-  const ignored = f => (ignoredKnown.has(f) ? ignoredKnown.get(f) : ignoredAt(root, f));
+  const ignored = rev ? null : ignoredReader(root);
   const read = rev ? f => kept(alias(f), commit.read(f))
     : f => {
       if (viaLink(f)) return null;
@@ -69,6 +66,18 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   libraryUnread(root, commitRev, base).forEach(note => project.notRead.add(note));
   if (!rev && listing(root, "HEAD").failed) project.problems.push(ownMend`the commit HEAD cannot be listed by git (an error, or names past ${LISTING_MAX} bytes), so this check cannot read the tools' files there. Mend: run the check again; where it fails the same way, take out of this pull request what makes its tree too large to list`);
   return project;
+}
+// The reader of a commit's files, its Markdown files of agents and commands, which are most of what is read there, asked
+// of git together first.
+function commitRead(root, rev, alias) {
+  prefetch(root, rev, agentMarkdown(root, rev));
+  return commitReader(root, rev, alias);
+}
+// Whether git ignores a file of the working tree: what ignoredTogether() answered for the Markdown files of agents and
+// commands, else asked of git alone.
+function ignoredReader(root) {
+  const known = ignoredTogether(root, agentMarkdown(root, "HEAD"));
+  return f => (known.has(f) ? known.get(f) : ignoredAt(root, f));
 }
 // Whether git ignores each of `files` in the working tree, as a Map, in one process of `git check-ignore`, with the arguments
 // and the reading of its answer that git-objects.mjs's ignoredAt() uses for one path (#696: a process's answer for each of

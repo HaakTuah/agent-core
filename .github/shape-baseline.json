@@ -20,6 +20,8 @@
     "changes"
   ],
   "grown": {
+    "timed: tests/agent-tools-large-test.mjs -> Date.now": "#696: what it guards is how long the check takes on a very large tree (tens of thousands of files, thousands of links), a bound in seconds on the whole run as a pull request's job runs it; a fake clock would measure nothing.",
+    "process: tests/agent-tools-large-test.mjs -> node:child_process": "#696: what it guards is the check run as a program on a tree of tens of thousands of entries in a heap of 200 MB (node's own --max-old-space-size, a flag of the process), and its time and exit code, which only a process of its own gives; the trees are made by git's own fast-import.",
     "process: tests/trial-commit-test.mjs -> node:child_process": "#2368: what it guards is the trial's commit as a session runs it: the script's own command line and exit code, what it prints and never prints, git's variables in its environment left out, and the commit that lands in a scratch clone made by git with its own hooks, which only a run of the script and of git shows.",
     "process: tests/pure-sync-later-test.mjs -> node:child_process": "#2396: what it guards is the sync script and the proof of a pure sync as a project runs them (moved from tests/pure-sync-test.mjs, whose entry stands in the plain list): each case starts the script in a scratch project, which only a process of its own gives.",
     "process: tests/trial-brief-test.mjs -> node:child_process": "#2368: what it guards is each commit and push step the brief prints as a session runs it: the core's commit hook started as Claude Code starts it, its exit code on each step, and the step run by a shell in a scratch clone git made, which only a run of the hook, the shell and git shows.",
