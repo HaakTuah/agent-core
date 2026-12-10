@@ -282,7 +282,8 @@ ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.t
 // and on a branch alike; a commit the session makes there, on that commit or on an older one, keeps it from ending.
 {
   const fresh = path.join(tmp, "fresh");
-  // (the project is a clone of origin standing on main's pushed commit; a copy of it is that clone, with no fetch)
+  // (a copy of the project, with no fetch: its main stands on a commit origin holds, on its branch `task`, while
+  // origin's main stands older, which is the clone's state this case needs; the later commit made below is the stale range)
   fs.cpSync(project, fresh, { recursive: true });
   git(fresh, "checkout", "-q", "main");
   const stale = git(fresh, "rev-parse", "HEAD").trim();
