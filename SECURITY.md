@@ -427,7 +427,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      which the line is skipped, and 5 s of reading it, asked before each line parsed (`RECORD_TIME`), past which the
      call goes on unread; of its first message's words, as many characters as a line at most, past which they give no
      role, read for the role in time that grows no faster than their length, a word or a gap after "Role:" or "you
-     are" read for 40 characters (`ROLE_RUN`), past which it gives none; hostile tests: `tests/tool-hooks-test.mjs`.
+     are", a line's lead before "Role:", and another role's word past its stem, each read for 40 characters
+     (`ROLE_RUN`), past which it gives none; hostile tests: `tests/tool-hooks-test.mjs`.
    - what Claude Code hands the helper hook before a helper starts (`scripts/helper-call.mjs`; `tools/claude.md`, "Pass
      both model and effort"), run as the hooks above are: only the call's tool name, its type, model, effort and
      prompt and the session's id are taken, as text, the prompt and the id only hashed to name a mark, with the names

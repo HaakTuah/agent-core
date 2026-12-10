@@ -4393,50 +4393,65 @@ export function checkinOf(input, now = Date.now()) {
   const delay = typeof given.delay_minutes === "string" && /^\d{1,9}$/u.test(given.delay_minutes.trim()) ? Number(given.delay_minutes) : given.delay_minutes;
   return { minutes: Number.isFinite(delay) ? Math.floor(delay) : out(instantOf(given.at)) };
 }
-// (the role a mark of a first message gives its session as its own, as far as words say it. A mark is "Role:" where it
-// opens a line, with "you are" after it or not, or "you are" anywhere. The role is the word of a role of the core's
-// right after the mark, with nothing between them but an article and then two words at most, none of them a STOP
-// word: an article, "you", "to", "not", "no", "never", or a word that ties what follows to something else ("of", "on",
-// "from", "that"), so what a session does to a builder ("you are replacing the builder", "you are to start a
-// builder") gives none. A role's name with 's is another session's. The word is "builder" itself, or any word of
-// another role's, as long as any word may be: one that reviews, advises, audits, helps, stands in, orchestrates or
-// designs is no builder. Between those words a gap is white space, an asterisk or a backtick (BETWEEN); right after the
-// mark an underscore is one too (GAP), as in "__Role:__"; anywhere else an underscore joins a name, and a name
-// ("queue_builder", "a_builder") gives no role. Read in time that grows no faster than the message's length, by the
-// patterns' own shape: a word's characters (WORD) and a gap's share none, so no two repeats side by side can take the
-// same one, and each repeat is bounded, ROLE_RUN characters of a word or a gap, so a mark is read some 300 characters
-// on at most and a longer word or gap after it gives no role.)
+// (the role a mark of a first message gives its session as its own, as far as words say it. A mark is "Role:", read
+// from its colon, or "you are"; after it white space, an asterisk, an underscore or a backtick is a gap (GAP), as in
+// "__Role:__", and a "you are" may follow a "Role:". A builder's role is read by a narrow reach (OWN_ROLE): the word
+// "builder" right after the mark, with nothing between them but an article and then two words at most, none of them a
+// STOP word: an article, "as", or a word that ties what follows to something else (TIE: "you", "to", "not", "of",
+// "by", "when", "that"), so what a session does to a builder ("you are replacing the builder", "you are to start a
+// builder") gives none. Another role's word, as long as any word may be (one that reviews, advises, audits, helps,
+// stands in, orchestrates or designs is no builder), is read by that reach and, where it finds none, by a wider one
+// (OTHER_ROLE), since the guess leans to none: four words at most between, articles and "as" among them, none a TIE
+// word, with "to be" before them or not, so "you are now the orchestrator", "you are acting as orchestrator" and "you
+// are to be the adviser" give that role, and "you are started by the orchestrator" gives none. A role's name with 's
+// is another session's. Between those words a gap is white space, an asterisk or a backtick (BETWEEN); an underscore
+// there joins a name, and a name ("queue_builder", "a_builder") gives no role. Read in time that grows no faster than
+// the message's length, by the patterns' own shape: a word's characters (WORD) and a gap's share none, so no two
+// repeats side by side can take the same one, and each repeat is bounded, ROLE_RUN characters of a word, a gap or a
+// line's lead, and as many past its stem of another role's word, so a mark is read some 500 characters on at most and
+// a longer word or gap after it gives no role.)
 export const ROLE_RUN = 40;
 const GAP = String.raw`[\s*_\x60]`, BETWEEN = String.raw`[\s*\x60]`, WORD = String.raw`[a-z\d'’-]`, REST = String.raw`\w{0,${ROLE_RUN}}`;
-const STOP = "an?|the|you|your|to|not|no|never|of|for|from|on|at|in|as|with|by|over|about|into|after|before|under|per|than|like|and|or|if|that|is|are";
-const OWN_ROLE = new RegExp(String.raw`(?:(?:an?|the)${BETWEEN}{1,${ROLE_RUN}})?(?:(?!(?:${STOP})\b)${WORD}{1,${ROLE_RUN}}${BETWEEN}{1,${ROLE_RUN}}){0,2}?(builder|orchestrat${REST}|advis${REST}|review${REST}|stand[- ]in|audit${REST}|help${REST}|design${REST})\b(?!['’]s)`, "iuy");
-const YOU_ARE = String.raw`\byou(?:\s{1,${ROLE_RUN}}are|['’]re)\b${GAP}{0,${ROLE_RUN}}`;
-const ROLE_LINE = new RegExp(String.raw`^[ \t>#*_\x60-]{0,${ROLE_RUN}}role:${GAP}{0,${ROLE_RUN}}(?:${YOU_ARE})?`, "gimu"), ROLE_SAID = new RegExp(YOU_ARE, "giu");
+const TIE = "you|your|to|not|no|never|of|for|from|on|at|in|with|by|over|about|into|after|before|under|per|than|like|and|or|if|that|is|are|when|while|until|where|because|but|so|since|which|who";
+const OTHER = String.raw`orchestrat${REST}|advis${REST}|review${REST}|stand[- ]in|audit${REST}|help${REST}|design${REST}`;
+const wordsBut = (stop, most) => String.raw`(?:(?!(?:${stop})\b)${WORD}{1,${ROLE_RUN}}${BETWEEN}{1,${ROLE_RUN}}){0,${most}}?`, ITS_OWN = String.raw`\b(?!['’]s)`;
+const OWN_ROLE = new RegExp(String.raw`(?:(?:an?|the)${BETWEEN}{1,${ROLE_RUN}})?${wordsBut(`an?|the|as|${TIE}`, 2)}(builder|${OTHER})${ITS_OWN}`, "iuy");
+const OTHER_ROLE = new RegExp(String.raw`(?:to${BETWEEN}{1,${ROLE_RUN}}be${BETWEEN}{1,${ROLE_RUN}})?${wordsBut(TIE, 4)}(${OTHER})${ITS_OWN}`, "iuy");
+const YOU_ARE = String.raw`\byou(?:\s{1,${ROLE_RUN}}are|['’]re)\b`;
+const AFTER_MARK = new RegExp(String.raw`${GAP}{0,${ROLE_RUN}}(?:${YOU_ARE}${GAP}{0,${ROLE_RUN}})?`, "iuy");
+// (the marks: "Role:" where it opens a line, behind a lead of ROLE_RUN characters at most; "Role:" wherever it stands;
+// "you are". Each ends at its last character, so the next is looked for right after it and no line that opens
+// "Role:" goes unread behind an empty one.)
+const ROLE_LINE = new RegExp(String.raw`^[ \t>#*_\x60-]{0,${ROLE_RUN}}role:`, "gimu"), ROLE_NAMED = /(?<![a-z\d])role:/giu, ROLE_SAID = new RegExp(YOU_ARE, "giu");
 // (the role each mark of `marks` in `brief` gives, in the message's order: "" where it gives none)
 function rolesBy(marks, brief) {
   const roles = [];
   marks.lastIndex = 0;
   while (marks.exec(brief) !== null) {
-    OWN_ROLE.lastIndex = marks.lastIndex;
-    roles.push((OWN_ROLE.exec(brief)?.[1] ?? "").toLowerCase());
+    AFTER_MARK.lastIndex = marks.lastIndex;
+    AFTER_MARK.exec(brief);
+    OWN_ROLE.lastIndex = OTHER_ROLE.lastIndex = AFTER_MARK.lastIndex;
+    roles.push((OWN_ROLE.exec(brief)?.[1] ?? OTHER_ROLE.exec(brief)?.[1] ?? "").toLowerCase());
   }
   return roles;
 }
 // (whether a session is a builder an orchestrator started, by its first message, its brief: it names an orchestrator,
 // as merge-report.mjs reads one, and gives the session's own role as a builder, on the first line that opens "Role:",
-// that line alone deciding where the message holds one, else after a "you are"; and no mark of either kind anywhere
-// gives it another role, so a brief that opens "You are the orchestrator" and quotes a builder's is none. A guess at
-// words, since no brief need say its role by name (tasks/helpers.md, "A brief is written as a rule is"), and it leans
-// to none: a message that gives no role so, or gives a builder's and another's, is read as none and its call goes on,
-// a builder's own such message among them. One that gives a builder's role to a session that is none, or speaks of a
-// builder right after its mark with no STOP word between and gives no other role by a mark ("You are the builder
-// whisperer"), or names an orchestrator where none started it, is read as a builder's and refused every time, with
-// no way through but the refusal's last sentence. A message past RECORD_LINE characters, which no line the record's reader takes can hold,
-// is read as none.)
+// that line alone deciding where the message holds one, else after a "you are"; and no "Role:" wherever it stands, nor
+// "you are", gives it another role, so a brief that says "You are now the orchestrator" or "Your role: reviewer" and
+// quotes a builder's is none. A guess at words, since no brief need say its role by name (tasks/helpers.md, "A brief
+// is written as a rule is"), and it leans to none: a message that gives no role so, or gives a builder's and
+// another's, is read as none and its call goes on, a builder's own such message among them ("Once you are reviewed",
+// "you are helped by no one" and "you are now the reviewer's last step" each give another role). One that gives a
+// builder's role to a session that is none, or speaks of a builder right after its mark with no STOP word between and
+// gives no other role by a mark ("You are the builder whisperer"), or gives its own role by no mark ("Work as the
+// orchestrator") and quotes a builder's brief, or names an orchestrator where none started it, is read as a builder's
+// and refused every time, with no way through but the refusal's last sentence. A message past RECORD_LINE characters,
+// which no line the record's reader takes can hold, is read as none.)
 export function builderOf(brief) {
   if (typeof brief !== "string" || brief.length > RECORD_LINE || !/\borchestrator\b/iu.test(brief)) return false;
   const lines = rolesBy(ROLE_LINE, brief), said = rolesBy(ROLE_SAID, brief);
-  return (lines.length > 0 ? lines[0] === "builder" : said.includes("builder")) && [lines, said].every(roles => roles.every(r => r === "" || r === "builder"));
+  return (lines.length > 0 ? lines[0] === "builder" : said.includes("builder")) && [rolesBy(ROLE_NAMED, brief), said].every(roles => roles.every(r => r === "" || r === "builder"));
 }
 // (a line of the record as its entry: null where it is no JSON object, or a helper's, whose lines are not the session's)
 const entryOf = line => {
@@ -4472,10 +4487,12 @@ function subscriptionsIn(e, calls, failed) {
 // none. A line past RECORD_LINE is skipped, as one that is no entry is; once the brief is read, only the lines that
 // name either call or an error are parsed. Null once `clock` passes RECORD_TIME. The stop hook reads the same record
 // for the same rule (scripts/merge-report.mjs, read()), each file run alone from `main`'s copy and so importing
-// nothing of the other. They differ in two things, each leaning to its own hook's safe side, a call that goes on
-// here and a turn that ends there: this one takes a call or its failure only from the entry that can hold it, its id
-// a text, where that one takes them from any entry; and this one asks a builder's role of the brief besides an
-// orchestrator's name (builderOf). What else changes how one reads a brief or a subscription is changed in both.
+// nothing of the other. They differ in these things at least. Two lean each to its own hook's safe side, a call that
+// goes on here and a turn that ends there: this one takes a call or its failure only from the entry that can hold it,
+// its id a text, where that one takes them from any entry; and this one asks a builder's role of the brief besides an
+// orchestrator's name (builderOf). Two are left as they fell, one shared reader to end them (#2458): a pull request's
+// number, which that one compares as a number and this one as it is written ("07" no 7), and the first entry's depth,
+// past DEEPEST skipped there and read here. What else changes how one reads a brief or a subscription is changed in both.
 export function recordSays(text, clock = Date.now) {
   const until = clock() + RECORD_TIME, calls = [], failed = new Set();
   let brief = null;
@@ -4495,7 +4512,7 @@ export function recordSays(text, clock = Date.now) {
   return { brief, subscribed: [...standing.values()].includes(true) };
 }
 const CHECKIN_RULE = `(the core's roles/builder.md, "A builder reports its merge when it happens")`;
-const NO_BUILDER = `Where this session is no builder an orchestrator started (the hook guesses one from the session's first message: it names an orchestrator, and gives the session's own role as a builder, on its first line that opens "Role:" or after "you are", no such mark giving it another), say so to whoever started you, who reports it to the core.`;
+const NO_BUILDER = `Where this session is no builder an orchestrator started (the hook guesses one from the session's first message: it names an orchestrator, and gives the session's own role as a builder, on its first line that opens "Role:" or after "you are", and no "Role:" anywhere nor "you are" gives it another), say so to whoever started you, who reports it to the core.`;
 const NOT_AT_HOME = `never on the owner's computer (floor rule 8), where you stop as now`;
 function checkin(input) {
   const set = checkinOf(input);
