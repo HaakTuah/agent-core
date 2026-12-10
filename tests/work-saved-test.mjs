@@ -295,6 +295,12 @@ ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.t
   git(fresh, "update-ref", "refs/remotes/origin/main", stale);
   r = hook("stop", fresh);
   ok(r.status === 0, "a detached HEAD at a commit origin holds, its remote-tracking ref older: the reply ends", `${r.status} ${r.stderr}`);
+  // (an origin of thousands of branches, each at a commit this clone has: the tips are tested in one process, so the
+  // stop ends well inside Claude Code's 30 seconds for it, with the same answer)
+  fs.appendFileSync(path.join(remote, "packed-refs"), Array.from({ length: 4000 }, (_, i) => `${tip} refs/heads/many/${i}\n`).join(""));
+  const crowded = Date.now();
+  r = hook("stop", fresh);
+  ok(r.status === 0 && Date.now() - crowded < 10000, "an origin of 4000 branches holds the stop no longer than a few seconds, and the reply ends", `${r.status} ${Date.now() - crowded}ms ${r.stderr}`);
   git(fresh, "reset", "-q", "--hard", tip);
   git(fresh, "checkout", "-q", "main");
   git(fresh, "reset", "-q", "--hard", tip);
@@ -319,6 +325,36 @@ ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.t
   git(fresh, "commit", "-q", "-m", "made on main");
   r = hook("stop", fresh);
   ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr), "and one made on the branch", `${r.status} ${r.stderr}`);
+  // (a branch of origin's at a commit this clone lacks changes nothing: the count stands)
+  git(project, "checkout", "-q", "--detach", tip);
+  fs.writeFileSync(path.join(project, "lacking.txt"), "x\n");
+  git(project, "add", "-A");
+  git(project, "commit", "-q", "-m", "a commit the fresh clone lacks");
+  git(project, "push", "-q", "origin", "HEAD:refs/heads/lacking");
+  git(project, "checkout", "-q", "main");
+  r = hook("stop", fresh);
+  ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr), "a tip of origin's that this clone lacks changes nothing", `${r.status} ${r.stderr}`);
+  if (process.platform !== "win32") {
+    // (an origin that never answers, with a commit not pushed: the stop holds the reply as before, the start waits for
+    // one ask and says its report, and neither a second stop in a row nor the plugin's copy asks it anything)
+    const bin = path.join(tmp, "bin-fresh"), marker = path.join(tmp, "asked-by-hook");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\ntouch '${marker}'\nsleep 45\n`, { mode: 0o755 });
+    git(fresh, "remote", "set-url", "origin", "git@github.example:o/r.git");
+    const withSsh = { ...env, PATH: `${bin}${path.delimiter}${env.PATH}`, CLAUDE_PROJECT_DIR: fresh };
+    const run = (mode, input = "{}") => { const began = Date.now(); const out = spawnSync("sh", ["-c", command(mode)], { input, encoding: "utf8", env: withSsh }); return { ...out, took: Date.now() - began }; };
+    r = run("stop");
+    ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr) && r.took < 15000, "an origin that never answers, a commit not pushed: the count stands, the stop holds the reply, in seconds", `${r.status} ${r.took}ms ${r.stderr}`);
+    fs.rmSync(marker, { force: true });
+    r = run("stop", '{"stop_hook_active": true}');
+    ok(r.status === 0 && r.took < 5000 && !fs.existsSync(marker), "a second stop in a row asks origin nothing", `${r.status} ${r.took}ms`);
+    r = run("start");
+    ok(r.status === 0 && r.took < 15000 && /1 commit\(s\) on main not pushed/.test(r.stdout) && /could not be read/.test(r.stdout), "the start waits for one ask of an origin that never answers, and says both", `${r.status} ${r.took}ms ${r.stdout}`);
+    fs.rmSync(marker, { force: true });
+    r = spawnSync("bash", [fileURLToPath(new URL("../scripts/work-saved.sh", import.meta.url)), "stop", "--plugin"], { input: "{}", encoding: "utf8", cwd: fresh, env: withSsh });
+    ok(r.status === 2 && /1 commit\(s\) on main not pushed/.test(r.stderr) && !fs.existsSync(marker), "under --plugin the count stands as it was and origin is not asked", `${r.status} ${r.stderr}`);
+    git(fresh, "remote", "set-url", "origin", remote);
+  }
 }
 git(project, "checkout", "-q", "task");
 // The working tree's copy is never the one that runs: an edit there changes nothing until it is merged into main.

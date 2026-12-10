@@ -143,11 +143,11 @@ fi
 # Asks origin what its refs hold, as git ls-remote does, and prints the answer: for eight seconds at most; no prompt for
 # a sign-in or a host's key, and origin's settings that run commands (an ext:: address, an upload-pack of its own) set
 # aside; the user's own way to ssh (GIT_SSH_COMMAND, GIT_SSH, core.sshCommand) kept. Its status is git's, or 124 where
-# origin did not answer in time; a repository with no origin is not asked.
+# origin did not answer in time, or 125 where it was not asked (no origin, no file to ask through).
 ask_origin() {
   local asked asking waited=0 rc=124 quiet
-  g remote get-url origin > /dev/null 2>&1 || return 2
-  asked=$(mktemp 2>/dev/null) || return 2
+  g remote get-url origin > /dev/null 2>&1 || return 125
+  asked=$(mktemp 2>/dev/null) || return 125
   quiet=(GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never)
   [ -z "${GIT_SSH_COMMAND:-}${GIT_SSH:-}" ] && [ -z "$(g config --get core.sshCommand 2>/dev/null)" ] && quiet+=("GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=5")
   # (git itself in the background, its output in a file of its own and none on the hook's, so that stopping it leaves
@@ -162,38 +162,46 @@ ask_origin() {
   rm -f "$asked" 2> /dev/null
   return $rc
 }
-# The commits that git rev-list --count would count of its arguments, less those origin's own branches hold (#1201): a
-# clone's remote-tracking refs can stand behind origin (a fresh clone of the newest commit of main, its refs/remotes
-# older), and what origin holds is not work not yet on GitHub. Only where the count is above none, so a session that
-# has nothing to save asks nothing, and never under --plugin (origin's settings there are not run); a tip origin gives
-# that is not in this clone, or an origin that does not answer, changes nothing: the count stands as it was.
+# The commits that git rev-list --count would count of its arguments, less those origin's own branches hold (#1201),
+# left in n_unpushed: a clone's remote-tracking refs can stand behind origin (a fresh clone of the newest commit of
+# main, its refs/remotes older), and what origin holds is not work not yet on GitHub. Only where the count is above
+# none, so a session that has nothing to save asks nothing, and never under --plugin (origin's settings there are not
+# run); a tip origin gives that is not in this clone, or an origin that does not answer, changes nothing: the count
+# stands as it was. Origin is asked once, its answer kept in heads for the stop switch's read below, so that the start
+# waits for one ask and not two; the tips are tested in one process of git and given to it on its standard input,
+# however many branches origin lists, so that neither their number nor the command line's length bounds the time.
+heads_asked= heads= heads_rc=
 unpushed() {
-  local n out sha ref tips=()
-  n=$(g rev-list --count "$@" 2>/dev/null) || n=0
-  if [ "$n" -gt 0 ] && [ -z "$plugin" ] && out=$(ask_origin 'refs/heads/*'); then
-    while read -r sha ref; do
-      [[ $sha =~ ^[0-9a-f]{40}$ ]] && GIT_NO_LAZY_FETCH=1 g cat-file -e "$sha^{commit}" 2>/dev/null && tips+=("$sha")
-    done <<< "$out"
-    # (added to the arguments, which end after a --not: neither a second --not nor a ^ would hold, each turns it back)
-    [ ${#tips[@]} -gt 0 ] && n=$(g rev-list --count "$@" "${tips[@]}" 2>/dev/null || echo "$n")
-  fi
-  echo "$n"
+  local tips n
+  n_unpushed=$(g rev-list --count "$@" 2>/dev/null) || n_unpushed=0
+  { [ "$n_unpushed" -gt 0 ] && [ -z "$plugin" ]; } || return 0
+  [ -n "$heads_asked" ] || { heads_asked=1; heads=$(ask_origin 'refs/heads/*'); heads_rc=$?; }
+  [ "$heads_rc" = 0 ] || return 0
+  tips=$(printf '%s\n' "$heads" | LC_ALL=C sed -n -E 's/^([0-9a-f]{40}|[0-9a-f]{64})[[:space:]].*$/\1/p' | LC_ALL=C sort -u \
+    | GIT_NO_LAZY_FETCH=1 g cat-file --batch-check='%(objectname) %(objecttype)' 2>/dev/null | sed -n 's/^\([0-9a-f]*\) commit$/^\1/p')
+  [ -n "$tips" ] || return 0
+  # (as ^sha lines on its input: --stdin reads them whatever a --not before it has set)
+  n=$(printf '%s\n' "$tips" | g rev-list --count "$@" --stdin 2>/dev/null) && n_unpushed=$n
+  return 0
 }
+# A second stop in a row goes through (a push that cannot be made never traps a session), so it counts nothing and asks
+# nothing.
+if [ "$mode" = stop ] && printf '%s' "$input" | LC_ALL=C grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true'; then exit 0; fi
 issues=()
 dirty=$(g status --porcelain 2>/dev/null)
 [ -n "$dirty" ] && issues+=("$(printf '%s\n' "$dirty" | wc -l | tr -d ' ') file(s) not committed, such as $(printf '%s\n' "$dirty" | head -1 | cut -c4-)")
 branch=$(g symbolic-ref --short -q HEAD)
 if [ -n "$branch" ]; then
   if g rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
-    ahead=$(unpushed HEAD --not '@{u}')
+    unpushed HEAD --not '@{u}'; ahead=$n_unpushed
     [ "$ahead" -gt 0 ] && issues+=("$ahead commit(s) on $branch not pushed")
   else
-    alone=$(unpushed HEAD --not --remotes)
+    unpushed HEAD --not --remotes; alone=$n_unpushed
     [ "$alone" -gt 0 ] && issues+=("$branch holds $alone commit(s) on no remote branch: push it with -u")
   fi
 elif g rev-parse -q --verify HEAD >/dev/null 2>&1; then
   # (a detached HEAD: a commit made there is on no branch at all, and goes with the machine unless one holds it)
-  alone=$(unpushed HEAD --not --remotes)
+  unpushed HEAD --not --remotes; alone=$n_unpushed
   [ "$alone" -gt 0 ] && issues+=("a detached HEAD holds $alone commit(s) on no remote branch: put them on a branch (git switch -c <name>) and push it")
 fi
 stashes=$(g stash list 2>/dev/null | wc -l | tr -d ' ')
@@ -201,8 +209,6 @@ stashes=$(g stash list 2>/dev/null | wc -l | tr -d ' ')
 if [ ${#issues[@]} -gt 0 ]; then
   msg="Work not yet on GitHub in ${PWD##*/}: $(IFS=';'; printf '%s' "${issues[*]}" | sed 's/;/; /g')."
   if [ "$mode" = stop ]; then
-    # (the input matched in the C locale too, as it was read)
-    printf '%s' "$input" | LC_ALL=C grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
     echo "$msg Commit and push it to the task's branch before ending (\"Push after every commit\" in the core's roles/shared/work-flow.md), or say in your last message why it must stay." >&2
     exit 2
   fi
@@ -216,7 +222,8 @@ fi
 # commands set aside). Where origin does not answer, that is said, since a switch nobody read stops nothing; with no
 # origin there is no switch, and nothing is said.
 g remote get-url origin > /dev/null 2>&1 || exit 0
-asked=$(ask_origin refs/heads/agents-stop); rc=$?
+if [ -n "$heads_asked" ]; then asked=$heads rc=$heads_rc; else asked=$(ask_origin refs/heads/agents-stop); rc=$?; fi
+if [ "$rc" = 125 ]; then exit 0; fi # (not asked: no temporary file to ask through)
 if printf '%s\n' "$asked" | grep -q "$(printf '\t')refs/heads/agents-stop\$"; then
   echo "The owner's stop switch is set (the branch agents-stop on origin): start no task; commit and push what you have, write the hand-off note in its pull request (the core's tasks/tools.md, \"A change of tool loses nothing\"), and stop, saying so."
 elif [ "$rc" != 0 ]; then
