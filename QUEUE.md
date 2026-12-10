@@ -73,7 +73,7 @@ They read and change no rule.
 | --- | --- | --- |
 | #2469 | builder on Opus at high; two security reviews; point 4, then 1 and 2, then 3 | |
 | #1833 to #1836, #1946, #2348's rest, #2319's "say so once" | builder on Opus at high; two security reviews | on the hooks: #2475 |
-| #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256 points 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1815 to #1852: #2407; #1859: #2371; #2458: #2430; #2437: Codex's CLI |
+| #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256 points 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1815 to #1852: #2407; #1859: #2371; #2437: Codex's CLI |
 | #1911, #1912, #1954, #2047, #2053, #2077, #2097, #2163, #2172, #2183, #2295, #2399 | builder; #2399 last | #2163: a record that it holds in the cloud |
 | #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar points 4, 7, 9, 11, 12 and 16, #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282 items 1, 2, 8, 11 and 13, #2327, #2363 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411; #2211, #2212: #2254 |
 | #555, #556 | builder | #534's tools, #556 for its linter rules |
