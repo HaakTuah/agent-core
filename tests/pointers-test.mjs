@@ -57,7 +57,7 @@ if (process.platform !== "win32") {
     const relink = (to, f = "docs/developing.md") => dir => { fs.rmSync(path.join(dir, f), { force: true }); fs.symlinkSync(to, path.join(dir, f)); execFileSync("git", ["add", "-A"], { cwd: dir, stdio: "ignore" }); };
     r = run(FILES, { prepare: relink("AGENTS.md", "CLAUDE.md") });
     ok(r.code === 0 && /^ok /m.test(r.out), "a rule file that is a link inside the project is read as the file it leads to", r.out);
-    for (const [to, what] of [["/dev/zero", "a device"], ["gone.md", "nowhere"], [path.join(away, "words.md"), "a file outside the project"]]) {
+    for (const [to, what] of [["/dev/null", "a device"], ["gone.md", "nowhere"], [path.join(away, "words.md"), "a file outside the project"]]) {
       r = run(FILES, { prepare: relink(to) });
       ok(r.code === 1 && mended(r.out) && /the rule file docs\/developing\.md is no regular file of the project's own/.test(r.out) && !/words that stand outside/.test(r.out), `a rule file that is a link to ${what} fails, saying its mend, and is not read`, r.out);
     }
