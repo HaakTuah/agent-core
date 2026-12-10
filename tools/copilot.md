@@ -25,6 +25,10 @@ hooks reference", read on 18 November 2026, until it has passed the staged cases
   `copilot-swe-agent`), by which `scripts/tools-read.mjs` counts it as built by Copilot (`scripts/tool-bots.json`).
 - **Hooks:** repository hooks in `.github/hooks/*.json`, at a session's start and end among others; the starter kit
   writes none yet (#682).
+- *Reads a page for another session:* not yet: its reference of custom agents' configuration (the adviser's read, 10
+  December 2026) lists a definition's `tools` and one alias, `web`, for a fetch and a search both, which its cloud
+  agent does not take; what stays open is on #682, and an adviser of its sends such a read to the owner
+  (`tasks/ways.md`).
 - *Condenses at:* not stated for its cloud agent, which condenses (its command line at about 80% of the context
   window), and no setting for the point is named. Its hook before a condense only notifies, none runs after one, and
   its start hook runs once a job in the cloud, so none gives the hand-off again. Its pages "Managing context for GitHub
