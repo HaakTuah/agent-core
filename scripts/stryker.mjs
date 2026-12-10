@@ -232,6 +232,9 @@ export function strykers(named, code, endings = ENDINGS) {
   return { named: parts.length && !mine.length ? null : mine, code: code.filter(ours), left };
 }
 
+// Refuses the run with what the choice gives ({ what, mend }), where it gives one.
+const unless = no => { if (no) refuse(no.what, no.mend); };
+
 async function main(argv) {
   const t = argv.indexOf("--tests");
   if (t >= 0) return dispatch(parseBounded(readOwn(argv[t + 1], { root: path.dirname(argv[t + 1]), bound: 64 * MIB })), process.env[ACTIVE]);
@@ -245,8 +248,8 @@ async function main(argv) {
     console.log("stryker: no file of a language Stryker measures, so nothing was measured; the report is written");
     return 0;
   }
-  const wanted = wantedOf(named, code), parts = named.length ? partsOf(named) : null, odd = miscounted(parts, texts);
-  if (odd) refuse(odd.what, odd.mend);
+  const wanted = wantedOf(named, code), parts = named.length ? partsOf(named) : null;
+  unless(miscounted(parts, texts));
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")), copies = [];
   const stop = () => { stopStryker(); stopTests(path.join(scratch, "groups")); stopAll(); takeAway(copies, scratch); process.exit(130); };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
@@ -259,10 +262,8 @@ async function main(argv) {
     if (ran.ended && ran.code !== 0) refuse(`Stryker ended with ${ran.code}: ${ran.out.trim().split("\n").slice(-12).join("\n")}`, "run the tests that name the files as they stand, and Stryker by hand with the options above, and mend what it says");
     // (asked once Stryker has planned its faults, ended or stopped: by then it has read every file it reads)
     const missed = ran.ended || fs.existsSync(plan) ? untaken([...wanted.keys()], took) : null;
-    if (missed) {
-      fs.rmSync(out, { force: true });
-      refuse(missed.what, missed.mend);
-    }
+    if (missed) fs.rmSync(out, { force: true });
+    unless(missed);
     said(out, { asIs, ended: ran.ended, files: wanted.size });
   } finally { takeAway(copies, scratch); }
   return 0;
