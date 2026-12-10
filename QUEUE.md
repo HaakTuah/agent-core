@@ -26,7 +26,7 @@ Release 10's aim: #2474.
 | #2350 | rule builder; two security reviews | #2251 |
 | #2278, #2324, #2370, #2371, #2386, #2387, #2411, #2043's four rows | rule builder | |
 | #2463 | rule builder at high; then its arms in turn | |
-| #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
+| #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | |
 | #1758 | builder on Opus at high; its four steps in order; two security reviews for the install and the check | |
 | #692, points 1, 6 and 8 to 12 | rule builder; in order; point 8's moves past 8 December's wait for 13's trial | |
 | #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | #2458's 1: #2430 |
@@ -47,7 +47,7 @@ Release 10's aim: #2474.
 | #739 | rule builder; it changes the game module (`tasks/game-design.md`) | |
 | #786 | rule builder; it changes the floor (the threat model) | |
 | #831 | rule builder; a page for owners beside the floor, with the rule and check that keep it in step; the floor's wording unchanged | |
-| #907 | rule builder; each other tool's part under `tools/`, completing #492's point 14 | |
+| #907 | rule builder | |
 | #974 | rule builder; `roles/adviser.md` | |
 | #1046 | rule builder; #767's third kind, `AGENTS.md` | #2463 |
 | #1052 | rule builder; `AGENTS.md`, the workflow tries its own settings | after #1046 |
@@ -63,7 +63,7 @@ Release 10's aim: #2474.
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 | #2385, #2391, #2384's rule part | rule builder | |
 | #2227, #2241, #2252, #2253, #2293 | rule builder | |
-| #2342, #2376 points 1, 3 to 6, #1844, #2424 points 1 to 4, #2428 bar its last point, #2181, #2333 points 1 to 4, #2366 points 1 and 2, #1947, #2442, #2456, #2087 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1; #2456: #2386 |
+| #2342, #2376 points 1, 3 to 6, #1844, #2424 points 1 to 4, #2428 bar its last point, #2181, #2333 points 1 to 4, #2366, #1947, #2442, #2456, #2087, #1548's 12, #2282's 3 to 6, 10, 12, 14 and 15 | builder; meaning kept | #1548's 12: #2391, #2411; #2181's 5: #2172; #2333's 3: #2265's 1; #2456: #2386 |
 
 ## Beside any line
 
@@ -75,7 +75,7 @@ They read and change no rule.
 | #1833 to #1836, #1946, #2348's rest, #2319's "say so once" | builder on Opus at high; two security reviews | on the hooks: #2475 |
 | #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256 points 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1815 to #1852: #2407; #1859: #2371; #2458: #2430; #2437: Codex's CLI |
 | #1911, #1912, #1954, #2047, #2053, #2077, #2097, #2163, #2172, #2183, #2295, #2399 | builder; #2399 last | #2163: a record that it holds in the cloud |
-| #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar points 4, 7, 9, 11, 12 and 16, #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282 items 1, 2, 11 and 13, #2327, #2363 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411; #2211, #2212: #2254 |
+| #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar points 4, 7, 9, 11, 12 and 16, #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282 items 1, 2, 8, 11 and 13, #2327, #2363 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411; #2211, #2212: #2254 |
 | #555, #556 | builder | #534's tools, #556 for its linter rules |
 | #557 | builder | #556 |
 | #558 | builder | #557 |
