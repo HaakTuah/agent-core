@@ -98,3 +98,7 @@ export function counts({ rules: all, by }) {
   }
   return out;
 }
+
+// The entries whose "noCheck" names no rule as they stand (`isRule`: whether a key is one), each with its mend (#2471).
+export const noCheckWrong = (noChecks = {}, isRule) => Object.keys(noChecks).filter(key => !isRule(key))
+  .map(key => ownMend`${FILE}/${entryFile(key)} ("noCheck") names "${key}", which is no rule as they stand. Mend: write the key as the rule's file and bold lead now read, and rename the file to match, or take it out where the rule has gone`);

@@ -1,16 +1,15 @@
 // Tests holders-named.mjs (core-changes/holders.md, "A rule added or changed names what holds it"; #2471): of the rules
 // a change adds or whose own text it changes, each that names none of the three fails, saying its mend: a check or
 // staged case that holds it, the issue filed for one in its proposal in reports/unheld/, or why no check can read its
-// breach ("noCheck" in its entry). On rules read from a text, on a scratch git repository, and through holders.mjs
-// with --base on the core's own.
+// breach ("noCheck" in its entry). On rules read from a text, on a scratch git repository, and on the core's own.
 //
 //   node tests/holders-named-test.mjs
-import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { entryFile, holders } from "../scripts/holders.mjs";
 import { unnamed, unnamedAt } from "../scripts/holders-named.mjs";
+import { gitExec } from "../scripts/git-entry.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { installed } from "../scripts/packages.mjs";
@@ -47,7 +46,7 @@ ok(JSON.stringify(asked({}, { noChecks })) === JSON.stringify([k("Its own item")
 
 // ---- on a scratch git repository, its entries and proposals as files ----
 const env = { ...withoutGitVars(), GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
-const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (dir, ...args) => gitExec(args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const dir = project({ "tasks/x.md: 1. A rule of a paragraph": "check: scripts/a-check.mjs" });
 git(dir, "init", "-q", "-b", "main"); git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", "the base");
 fs.writeFileSync(path.join(dir, "tasks", "x.md"), changed);
@@ -70,11 +69,11 @@ const wrong = holders(dir, []).wrong;
 ok(wrong.length === 2 && wrong.some(w => w.includes("(\"noCheck\") names \"tasks/x.md: Gone\", which is no rule")) && wrong.some(w => /"noChecks", ".*" must be string\. Mend: /u.test(w)) && mended(wrong.map(w => `FAIL ${w}`).join("\n")),
   "a \"noCheck\" whose key is no rule, and one that is no string, each fail with its mend", wrong.join("\n"));
 
-// ---- the script as a check, on the core's own ----
-const self = spawnSync(process.execPath, [path.join(root, "scripts", "holders.mjs"), "--base", "HEAD"], { cwd: root, encoding: "utf8" });
-ok(self.status === 0 && !self.stderr, "with --base, the core's own rules against its own head name nothing new, and the check passes", self.stderr);
-const none = spawnSync(process.execPath, [path.join(root, "scripts", "holders.mjs"), "--base"], { cwd: root, encoding: "utf8" });
-ok(none.status === 1 && /FAIL the base "" is no commit/u.test(none.stderr) && mended(none.stderr), "with --base and no commit, the check fails, saying its mend", none.stderr);
+// ---- on the core's own ----
+const self = unnamedAt(root, "HEAD", holders());
+ok(self.length === 0, "the core's own rules against its own head name nothing new", self.join("\n"));
+const none = unnamedAt(root, undefined, holders());
+ok(none.length === 1 && /^the base "" is no commit/u.test(none[0]) && mended(`FAIL ${none[0]}`), "with no base given, it fails, saying its mend", none.join("\n"));
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);

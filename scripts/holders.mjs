@@ -8,8 +8,7 @@
 // its issue); "number": "<findings | check fires | correction: <kind>>; outcome: <asked | fast | readable | usable |
 // robust>", the count it is meant to lower and the outcome it stands for, which pruning.mjs reads; "moment": when the
 // rule reaches a session, one of MOMENTS (core-changes/holders.md, "A rule reaches a session at the latest moment early
-// enough"; #692, point 8); "noCheck": why no check can read the rule's breach, which keeps it a written rule
-// (core-changes/holders.md, "A rule added or changed names what holds it"; #2471)}, each but "rule" only where the rule has one. A holder is "check: <the script, test, workflow or hook that fails a pull request or a
+// enough"; #692, point 8); "noCheck": why no check can read its breach (#2471)}, each but "rule" only where the rule has one. A holder is "check: <the script, test, workflow or hook that fails a pull request or a
 // step where the rule is broken, or opens an issue by itself; or GitHub's setting that refuses it>", "audit" (the
 // scheduled audit reads it) or "describes" (it only points elsewhere or says what is protected, and binds no one), each
 // with ", in part" where it holds some of the rule and the rest has none.
@@ -32,18 +31,16 @@
 // In a project, --own reads the project's own rules the same way (#662); that reader is holders-own.mjs, beside this
 // file (#888), which this one hands --own to and whose names it exports; what both read a holder and the counts by is in
 // holder-form.mjs.
-// With --base, the rules a pull request adds or changes against that commit are read too: each that names nothing
-// that holds it fails (holders-named.mjs, beside this file; #2471).
 //
 //   node scripts/holders.mjs                     the counts, and each wrong entry with its mend
 //   node scripts/holders.mjs --list              the counts, and each rule with no holder
-//   node scripts/holders.mjs --base <commit>     the same, and each rule added or changed since that commit that names nothing that holds it
+//   node scripts/holders.mjs --base <commit>     and each rule added or changed since it that names no holder (holders-named.mjs)
 //   node core/scripts/holders.mjs --own          from a project's root: its own rules' counts, and each with no holder
 //   node core/scripts/holders.mjs --own --write  the same, after writing OWN: each rule it does not name added as "none"
 import fs from "node:fs";
 import path from "node:path";
 import { inStep, items, KEY, LAST_NUMBERED } from "./archive.mjs";
-import { FILE, HOOKS, counts, entryFile, hook, holderOf, own, readEntries } from "./holder-form.mjs";
+import { FILE, HOOKS, counts, entryFile, hook, holderOf, noCheckWrong, own, readEntries } from "./holder-form.mjs";
 import { OWN, ownHolders, ownMain, ownReport, writeOwn } from "./holders-own.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { didNotRun, installed } from "./packages.mjs";
@@ -160,7 +157,7 @@ function sharedFiles(all) {
 
 // Each rule of the floor and the modules with its holders ([{ kind, by, part }]), and what is wrong with the entries,
 // each a line with its mend; `own`, the core's own rules, those of its AGENTS.md and of HERE (#1202), the same way
-// ({ rules, by }), counted apart (#925); `noChecks`, each rule's "noCheck", keyed by the rule.
+// ({ rules, by }), counted apart (#925); `noChecks`, each rule's "noCheck".
 export function holders(root = ROOT, cases = CASES) {
   const every = rules(root, { agents: true }), all = every.filter(r => !ownFile(r.file)), mine = every.filter(r => ownFile(r.file));
   const read = named(root), wrong = read.wrong ? [read.wrong] : [...read.faults];
@@ -173,9 +170,8 @@ export function holders(root = ROOT, cases = CASES) {
     }
   }
   for (const c of cases) for (const key of c.holds) mapOf(key)?.push({ kind: "case", by: c.name, part: c.inPart.includes(key) });
-  for (const key of Object.keys(read.noChecks)) if (!mapOf(key)) wrong.push(ownMend`${FILE}/${entryFile(key)} ("noCheck") names "${key}", which is no rule as they stand. Mend: write the key as the rule's file and bold lead now read, and rename the file to match, or take it out where the rule has gone`);
   wrong.push(...sharedFiles(every));
-  if (!read.wrong) wrong.push(...behindWrong(root, read.behind), ...numbersWrong(root, read.numbers), ...stillNumbers(read.numbers, mapOf), ...momentsWrong(root, read.moments, mapOf));
+  if (!read.wrong) wrong.push(...behindWrong(root, read.behind), ...numbersWrong(root, read.numbers), ...stillNumbers(read.numbers, mapOf), ...momentsWrong(root, read.moments, mapOf), ...noCheckWrong(read.noChecks, mapOf));
   return { rules: all, by, wrong, own: { rules: mine, by: ownBy }, noChecks: read.noChecks };
 }
 
