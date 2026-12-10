@@ -44,11 +44,17 @@ it is archived, and by an adviser there asked to read a page for a session whose
 - *Reads a page for another session:* by the helper of the type `web-fetch`, built into Claude Code, which the adviser
   starts with the Agent tool, its prompt the address, the questions and the rule's limits alone (`tasks/ways.md`, "A
   host the network refuses is read by the adviser"; #2306). It calls WebFetch and sends back its answer; the list of
-  helper types a session is given names it with WebFetch as its one tool. It starts without the session's `CLAUDE.md`
-  files; one asked in a cloud session held no state of a repository either, only the working and scratch folders'
-  paths, the day and the platform. Left to its own instructions it may fetch a redirect's target and some of what the
-  address links to, quotes within a cap and reads a long text in part, so the limits stand in the prompt, and the
-  adviser holds each answer to them. The adviser sends the helper no second message, opens no file a read leaves in
+  helper types a session is given names it with WebFetch as its one tool. A type defined under that name (a
+  project's, the account's, a plug-in's or the start's own) is not the one meant, and the list does not tell the two
+  apart: before its first such read the adviser looks for a definition of that name where its session can read
+  definitions, and the read goes to the owner where one stands. The built-in one starts without the session's
+  `CLAUDE.md` files; those asked in cloud sessions held no branch, commit or changed file, and among what they held
+  were paths of the machine, the day, the platform, the repository's and the model's names and what names the session
+  that started them, which only the helper's own instructions and its one tool keep out of an address. Left to those
+  instructions it may fetch a redirect's target and some of what the address links to, quotes within a cap and reads a
+  long text in part, so the limits stand in the prompt, and the adviser holds each answer to what it can check, the
+  count of its words and what the answer shows. The adviser sends the helper no second message, opens no file a read
+  leaves in
   its session, such a read going to the owner, and passes on that an answer says it read in part. Where that list
   names no `web-fetch`, or gives it any other tool, the session can start no such helper: one of a type a project
   defines starts with the session's instruction files and its repository's state, one whose definition names no
