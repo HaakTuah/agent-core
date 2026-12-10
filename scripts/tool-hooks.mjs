@@ -44,6 +44,13 @@
 //   branch's name and paths (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a
 //   message"); the text is counted, never kept or quoted. It reads the calls of MESSAGE_FIELDS alone, and lets any
 //   other call, and an input it cannot read, go on.
+// - checkin (before a call that sets a check-in; a hook of cost: #2324): in the session of a builder an orchestrator
+//   started (builderOf: its first message's words), a one-shot check-in (CHECKIN_TOOLS: the cloud's send_later, its
+//   create_trigger given a moment to run once at, Claude Code's CronCreate told not to recur) is refused, every time,
+//   while the session's record shows a subscription to a pull request's activity standing, whose events wake it, and
+//   one under CHECKIN_MINUTES out where none stands (roles/builder.md, "A builder reports its merge when it happens").
+//   The record is read for those two things alone, nothing of it kept or quoted. Any other session's call, a task that
+//   recurs, a moment it cannot read where no subscription stands, and an input or a record it cannot read go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
 // where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault or runs
@@ -82,6 +89,7 @@
 //   echo '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' | node core/scripts/tool-hooks.mjs commit
 //   echo '{"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false}' | node core/scripts/tool-hooks.mjs stop
 //   echo '{"session_id":"s1","tool_name":"SendMessage","tool_input":{"to":"a","message":"see the branch x"}}' | node core/scripts/tool-hooks.mjs message
+//   echo '{"transcript_path":"<the record>","tool_name":"mcp__claude-code-remote__send_later","tool_input":{"delay_minutes":10,"message":"look at #7"}}' | node core/scripts/tool-hooks.mjs checkin
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -4268,8 +4276,8 @@ const unread = why => `could not read what the tool passed it (${why})`;
 // A safety hook's own time, inside the tool's timeout for it (20 seconds for edit, 30 for commit, as the kit's settings
 // give every tool), since a run past that timeout, as any exit but 2, lets the call through: its work runs in a
 // process of its own (`--within`), ended at its budget, and one that passes it or ends on a fault of the hook's (an
-// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop and message
-// hooks, of quality and of cost, which fail open, run as they are.
+// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop hook, of
+// quality, and the message and check-in hooks, of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
 // invocation, so the same call made again finds its mark; by its bytes alone where they are no JSON object)
@@ -4318,7 +4326,126 @@ function message(input) {
   say(2, `The core's message hook refused this message to another session: its text is ${(Math.ceil(n / 102.4) / 10).toFixed(1)} KB (${n} bytes), past the ${MESSAGE_BYTES / 1024} KB a message carries (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a message"). Push the text to a branch, then send the branch's name and the paths instead, never the text split across messages; what is pushed holds nothing secret or personal (floor rules 1 and 11), and what cannot be kept out is summed up in the message instead. Where you cannot push, say so in a short message, and whoever started you sees to the repository.`);
 }
 
-const HOOKS = { edit, commit, stop, message };
+// The check-in hook (#2324; roles/builder.md, "A builder reports its merge when it happens"), Claude Code's alone: the
+// calls that set a one-shot check-in, by the tool's name: the cloud's send_later (`delay_minutes`, or `at`), its
+// create_trigger where it gives `run_once_at`, the moment a scheduled task runs once at (the field as list_triggers
+// names it; one given none, as a task that recurs, is no one-shot), and Claude Code's own CronCreate where `recurring`
+// is false. A builder's check-in under CHECKIN_MINUTES out is refused, and any while its record shows a subscription
+// to a pull request's activity standing.
+export const CHECKIN_MINUTES = 20;
+export const CHECKIN_TOOLS = Object.freeze(["mcp__claude-code-remote__send_later", "mcp__claude-code-remote__create_trigger", "CronCreate"]);
+// The record (Claude Code's transcript, at the path the tool hands the hook) is read no further than RECORD_BYTES, a
+// line of it past RECORD_LINE characters skipped, and for RECORD_TIME ms at most; past any, the call goes on unread.
+export const RECORD_BYTES = 64 * 1024 * 1024, RECORD_LINE = 4 * 1024 * 1024, RECORD_TIME = 5000;
+// (the moment a time names, in ms, or null where it is in neither form the cloud's tools take: RFC 3339 with its
+// offset, or a local date and time with its IANA zone in brackets and no offset, the offset then the zone's own for
+// that date; its seconds dropped, as the scheduler drops them)
+export function instantOf(at) {
+  const m = typeof at === "string" && at.length <= 100 ? /^(\d{4})-(\d\d)-(\d\d)[Tt](\d\d):(\d\d)(?::\d\d(?:\.\d{1,9})?)?([Zz]|[+-]\d\d:\d\d)?(?:\[([\w+\-/]{1,60})\])?$/u.exec(at.trim()) : null;
+  if (!m || (!m[6] && !m[7])) return null;
+  const [, y, mo, d, h, mi, offset, zone] = m;
+  if (offset) { const t = Date.parse(`${y}-${mo}-${d}T${h}:${mi}:00${offset.toUpperCase()}`); return Number.isFinite(t) ? t : null; }
+  try {
+    const format = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
+    // (what the zone's clocks show at a moment, read as if it were UTC, so its distance from the moment is the offset)
+    const shown = t => { const p = Object.fromEntries(format.formatToParts(new Date(t)).map(x => [x.type, Number(x.value)])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); };
+    const wall = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi)), first = wall - (shown(wall) - wall), t = wall - (shown(first) - first);
+    return Number.isFinite(t) ? t : null;
+  } catch { return null; }
+}
+// (whether one field of a cron expression holds a value: a list of `*`, a number or a range, each perhaps with a step;
+// null where it is none of them, a name of a month or a day among them)
+function cronHolds(field, value, low, high) {
+  let holds = false;
+  for (const part of field.split(",")) {
+    const m = /^(?:\*|(\d{1,2})(?:-(\d{1,2}))?)(?:\/(\d{1,2}))?$/u.exec(part);
+    if (!m) return null;
+    const from = m[1] === undefined ? low : Number(m[1]), to = m[2] !== undefined ? Number(m[2]) : m[1] === undefined || m[3] !== undefined ? high : from, step = Number(m[3] ?? 1);
+    if (!step || from < low || to > high || from > to) return null;
+    if (value >= from && value <= to && (value - from) % step === 0) holds = true;
+  }
+  return holds;
+}
+// (the whole minutes from `now` to the next minute a five-field cron expression holds, read in the machine's own time
+// as CronCreate reads it: 1 to CHECKIN_MINUTES - 1, or CHECKIN_MINUTES where none of them holds it, which is all the
+// hook asks; null where it is no such expression. A day of the month and a day of the week both given, either holds.)
+export function cronOut(cron, now = Date.now()) {
+  const f = typeof cron === "string" && cron.length <= 200 ? cron.trim().split(/\s+/u) : [];
+  if (f.length !== 5) return null;
+  for (let k = 1; k <= CHECKIN_MINUTES; k++) {
+    const t = new Date((Math.floor(now / 60000) + k) * 60000), day = t.getDay();
+    const dom = cronHolds(f[2], t.getDate(), 1, 31), dow = [cronHolds(f[4], day, 0, 7), day === 0 ? cronHolds(f[4], 7, 0, 7) : false];
+    const rest = [cronHolds(f[0], t.getMinutes(), 0, 59), cronHolds(f[1], t.getHours(), 0, 23), cronHolds(f[3], t.getMonth() + 1, 1, 12)];
+    if ([dom, ...dow, ...rest].includes(null)) return null;
+    if (k < CHECKIN_MINUTES && rest.every(Boolean) && (f[2] !== "*" && f[4] !== "*" ? dom || dow.includes(true) : dom && dow.includes(true))) return k;
+  }
+  return CHECKIN_MINUTES;
+}
+// What check-in a call sets: { minutes }, the whole minutes from `now` to its moment, both cut to the minute, null
+// where the moment cannot be read; null itself for a call that sets no one-shot check-in (another tool's, a task that
+// recurs, an input of no fields).
+export function checkinOf(input, now = Date.now()) {
+  const name = input?.tool_name, given = input?.tool_input;
+  if (!CHECKIN_TOOLS.includes(name) || given === null || typeof given !== "object") return null;
+  const out = t => (t === null ? null : Math.floor(t / 60000) - Math.floor(now / 60000));
+  if (name === "CronCreate") return given.recurring === false ? { minutes: cronOut(given.cron, now) } : null;
+  if (name.endsWith("create_trigger")) return typeof given.run_once_at === "string" ? { minutes: out(instantOf(given.run_once_at)) } : null;
+  const delay = typeof given.delay_minutes === "string" && /^\d{1,9}$/u.test(given.delay_minutes.trim()) ? Number(given.delay_minutes) : given.delay_minutes;
+  return { minutes: Number.isFinite(delay) ? Math.floor(delay) : out(instantOf(given.at)) };
+}
+// (whether a session is a builder an orchestrator started, by its first message, its brief: it names an orchestrator,
+// as merge-report.mjs reads one, and of the three roles whose sessions set wakes, a builder first. An orchestrator's
+// or an adviser's own brief names its role first, so its wakes are never read as a builder's check-ins; a builder's
+// brief that names its orchestrator before it says "builder" is read as none, and its call goes on.)
+export const builderOf = brief => typeof brief === "string" && /\borchestrator\b/iu.test(brief) && (/\b(?:builder|orchestrator|adviser)\b/iu.exec(brief)?.[0] ?? "").toLowerCase() === "builder";
+// What the record's text (JSON lines) says of its session: { brief, subscribed }, the brief its first message's words
+// (null where none) and `subscribed` whether a subscription to a pull request's activity stands at its end: a call of
+// subscribe_pr_activity, under any server's name, with no error, and no call of unsubscribe_pr_activity for that pull
+// request after it with none. A helper's lines are not the session's and are skipped, as a line that is no JSON is;
+// once the brief is read, only the lines that name either call or an error are parsed. Null once `clock` passes
+// RECORD_TIME.
+export function recordSays(text, clock = Date.now) {
+  const until = clock() + RECORD_TIME, calls = [], failed = new Set();
+  let brief = null;
+  for (let from = 0, to; from < text.length; from = to + 1) {
+    to = text.indexOf("\n", from);
+    if (to < 0) to = text.length;
+    if (to - from > RECORD_LINE) continue;
+    const line = text.slice(from, to);
+    if (brief !== null && !line.includes("subscribe_pr_activity") && !line.includes("is_error")) continue;
+    if (clock() > until) return null;
+    let e = null;
+    try { e = JSON.parse(line); } catch {}
+    const content = e?.message?.content;
+    if (e === null || typeof e !== "object" || e.isSidechain === true) continue;
+    if (brief === null && e.type === "user" && !e.isMeta) {
+      const words = typeof content === "string" ? content : Array.isArray(content) ? content.filter(b => b?.type === "text").map(b => String(b.text ?? "")).join("\n") : "";
+      if (words.trim()) brief = words;
+    }
+    for (const b of Array.isArray(content) ? content : []) {
+      const call = b?.type === "tool_use" && typeof b.name === "string" ? /(?:^|__)(un)?subscribe_pr_activity$/u.exec(b.name.slice(-200)) : null;
+      if (call) calls.push([b.id, String(b.input?.pullNumber ?? ""), !call[1]]);
+      else if (b?.type === "tool_result" && b.is_error === true) failed.add(b.tool_use_id);
+    }
+  }
+  const standing = new Map();
+  for (const [id, pull, on] of calls) if (!failed.has(id)) standing.set(pull, on);
+  return { brief, subscribed: [...standing.values()].includes(true) };
+}
+const CHECKIN_RULE = `(the core's roles/builder.md, "A builder reports its merge when it happens")`;
+const NO_BUILDER = `Where this session is no builder an orchestrator started (the hook reads one from the session's first message: it names an orchestrator, and a builder before any orchestrator or adviser), say so to whoever started you, who reports it to the core.`;
+function checkin(input) {
+  const set = checkinOf(input);
+  if (set === null) return;
+  let says = null;
+  try { const text = typeof input.transcript_path === "string" ? heldText(input.transcript_path, RECORD_BYTES, true) : null; says = typeof text === "string" ? recordSays(text) : null; } catch {}
+  if (says === null) return say(0, "Not run: the check-in hook could not read the session's record.");
+  if (!builderOf(says.brief)) return;
+  if (says.subscribed) return say(2, `The core's check-in hook refused this check-in: this session's record shows a subscription to its pull request's activity standing, whose events wake it, and a builder woken by them sets no check-in beside them ${CHECKIN_RULE}: each wake reads the session's whole context again. End the turn once nothing else is yours to do: the pull request's next event wakes you, and the merge is reported then. Where the subscription brings you no events (the tool said another session holds them), end it (unsubscribe_pr_activity), then set one check-in at least ${CHECKIN_MINUTES} minutes out. ${NO_BUILDER}`);
+  if (set.minutes !== null && set.minutes < CHECKIN_MINUTES) say(2, `The core's check-in hook refused this check-in: it is set under ${CHECKIN_MINUTES} minutes out (${set.minutes}), and a builder with no subscription to its pull request's activity sets one check-in at least ${CHECKIN_MINUTES} minutes out, set again until the pull request merges or closes ${CHECKIN_RULE}: each wake reads the session's whole context again. Set it ${CHECKIN_MINUTES} minutes out or more; or subscribe to the pull request's activity where you can, and set none. ${NO_BUILDER}`);
+}
+
+const HOOKS = { edit, commit, stop, message, checkin };
 // (only where this file was started itself, as every hook's command starts it, by its own name: a script that imports
 // it, as bug-fails-first.mjs does, starts no hook, whatever its own arguments)
 const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? process.argv.slice(2).find(a => Object.hasOwn(HOOKS, a)) : undefined;

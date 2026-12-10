@@ -70,10 +70,11 @@ const tooDeep = value => {
 
 export const WHY = `This session's record shows its pull request put on auto-merge and no check-in set since: ` +
   `the session that started you hears of the merge only at its next wake (the core's roles/builder.md, ` +
-  `"A builder reports its merge when it happens"). Mend: subscribe to the pull request's activity where you can, ` +
-  `else set a check-in about 10 minutes out (send_later) and set it again at each check-in until the pull request ` +
-  `merges or closes, never on the owner's computer (floor rule 8), where you stop as now; where it has merged, report ` +
-  `the merge to that session now. Asked once: your next stop goes through.`;
+  `"A builder reports its merge when it happens"). Mend: subscribe to the pull request's activity where you can, and ` +
+  `set no check-in beside it; with no subscription, set one check-in at least 20 minutes out (send_later) and set it ` +
+  `again at each check-in until the pull request merges or closes, never on the owner's computer (floor rule 8), ` +
+  `where you stop as now; where it has merged, report the merge to that session now. Asked once: your next stop goes ` +
+  `through.`;
 
 // Why a commit or push is refused once; its first sentence, which the record's refused result holds, is how the same
 // command made again is known.

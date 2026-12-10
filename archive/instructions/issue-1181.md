@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      refuses a builder's turn's end once where its record shows auto-merge turned on and no check-in set since. No
      check-in is set on the owner's computer, where floor rule 8 allows no scheduled task of an agent's making, as the
      review of #1609 found.
+     Changed by: #2324.
