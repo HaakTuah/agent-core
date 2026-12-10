@@ -20,7 +20,7 @@ import { awaitReply } from "./await-reply.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { installed, installedFile, unreached } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
-import { own } from "./own-mend.mjs";
+import { WORD, own } from "./own-mend.mjs";
 guardProcess();
 
 // Each language read, by the name a reader asks for, and its grammar's package and file.
@@ -103,10 +103,11 @@ export function failureOf({ reply, timedOut }) {
 }
 
 /** The failure a reply that holds an error is: the words, and, where the thread's own record gave the check's mend (`mend`,
- *  own-mend.mjs, ownParts), written again with the tag so that this thread's record holds it, since only a record, never
- *  the words a failure shows, tells the check's mend from a value in them (mend.mjs, unreadWhy). */
+ *  own-mend.mjs, ownParts), written again with the tag as it writes a value (a line break in it as its escape) so that
+ *  this thread's record holds it, since only a record, never the words a failure shows, tells the check's mend from a
+ *  value in them (mend.mjs, unreadWhy). Words that do not end "Mend: " and the mend whole stay as the thread sent them. */
 export function failedWith({ error, mend, kind }) {
-  const said = typeof mend === "string" && error.endsWith(mend) ? error.slice(0, error.length - mend.length) : null;
+  const said = typeof mend === "string" && mend !== "" && error.endsWith(WORD + mend) ? error.slice(0, error.length - mend.length) : null;
   return new ParserFailed(said === null ? error : own([said, ""], mend), kind);
 }
 
