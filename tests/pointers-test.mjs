@@ -79,6 +79,10 @@ r = run(FILES, { prepare: dir => {
   ok(execFileSync("git", ["ls-files", "-z"], { cwd: dir, maxBuffer: 1 << 28 }).length > (1 << 20), "the scratch project's tracked paths list past 1 MB");
 } });
 ok(r.code === 0 && /^ok /m.test(r.out) && !/ENOBUFS/.test(r.out), "a project whose tracked paths list past 1 MB passes, the listing read whole", r.out);
+// (a folder below one that an earlier path already listed is a tracked folder too: the index stops its walk at a held folder, which must
+// never skip the deeper folders of a path whose top folder another path brought)
+r = run({ ...FILES, "AGENTS.md": `${FILES["AGENTS.md"]}\nSee [the deep folder](docs/sub/deep/).\n`, "docs/sub/deep/x.md": "# X\n" });
+ok(r.code === 0 && /^ok /m.test(r.out), "a link to a folder two below one that an earlier path listed leads to a tracked folder", r.out);
 // (the folder index of 200 paths 2,000 folders deep took 1.3 GB, its prefixes joined anew per path: #1205; the run is held to 256 MB,
 // which the old index ran out of, and a folder the files share is cut once; no clock is read)
 {
