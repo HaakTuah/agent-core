@@ -43,8 +43,10 @@ jobs:
   prove:
     # (wherever security-review.yml's job can run, so that its answer is there when that job reads it: in a private
     # repository only where the caller passes "private"; of a pull request's events only one that changes one file; of
-    # its comments any from Codex or from an account that can write, since which of them starts a review is said once,
-    # in that job's own condition, and a proof that job never reads costs a job of three minutes at most)
+    # its comments only those that job's own condition starts it for, Codex's summary and a review's comment from an
+    # account that can write, a "Code review:" or "Design check:" too, which start it only where the caller turns
+    # advisory off, an input this workflow has not; any other comment, a session's note above all, starts no job of
+    # either, so it takes no runner (#2469, point 4). The core's test holds the two conditions to the same comments)
     if: >-
       ${{ (!github.event.repository.private || inputs.private)
       && ((github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.changed_files == 1
@@ -54,8 +56,15 @@ jobs:
       && github.event.workflow_run.pull_requests[0].base.ref == github.event.repository.default_branch
       && github.actor != 'dependabot[bot]' && github.event.workflow_run.actor.login != 'dependabot[bot]')
       || (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.issue.state == 'open'
-      && (github.event.comment.user.login == 'chatgpt-codex-connector[bot]'
-      || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))) }}
+      && ((github.event.comment.user.login == 'chatgpt-codex-connector[bot]'
+      && startsWith(github.event.comment.body, '<!-- codex-pull-request-review-summary -->'))
+      || (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      && (startsWith(github.event.comment.body, 'Security review:')
+      || startsWith(github.event.comment.body, '**Security review:')
+      || startsWith(github.event.comment.body, 'Code review:')
+      || startsWith(github.event.comment.body, '**Code review:')
+      || startsWith(github.event.comment.body, 'Design check:')
+      || startsWith(github.event.comment.body, '**Design check:')))))) }}
     # (the job joins no group, since GitHub cancels a waiting job once a newer one of its group queues, which would lose
     # the run of the review it feeds; each proof feeds only its own run's review job, which honours it only for the head
     # it reads)
