@@ -14,7 +14,7 @@ import { readCore } from "./core-path.mjs";
 import { aRepository, logged } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { ownText } from "./own-read.mjs";
-import { MODULES, leftOut } from "./reading.mjs";
+import { MODULES, THERE, leftOut } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
@@ -257,7 +257,7 @@ export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", "
 // project takes.
 export function matters(file, manifest) {
   if (/^scripts\/[^/]+-test\.mjs$/.test(file) || file.startsWith("tests/") || file.startsWith(".github/ISSUE_TEMPLATE/") || OWN_FILES.includes(file)) return false;
-  const module = MODULES.includes(file.slice(0, Math.max(0, file.lastIndexOf("/")))) && file.endsWith(".md") ? file.slice(file.lastIndexOf("/") + 1) : undefined;
+  const module = [...MODULES, THERE].includes(file.slice(0, Math.max(0, file.lastIndexOf("/")))) && file.endsWith(".md") ? file.slice(file.lastIndexOf("/") + 1) : undefined;
   return !(module && leftOut(manifest).has(module));
 }
 

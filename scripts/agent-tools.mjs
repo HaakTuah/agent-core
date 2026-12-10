@@ -126,7 +126,7 @@ export function check(head, list, kit, file, installs = new Map()) {
   }
   return { problems, unlisted: list ? [] : unlisted, missing, unconfigured, pins, installed, ...sourcesOf(head, list, file, problems) };
 }
-// What the ways of running sessions install (tasks/ways.md, "What a way installs is listed"; #397), as `ways`
+// What the ways of running sessions install (core-changes/ways.md, "What a way installs is listed"; #397), as `ways`
 // (ways.mjs's answer) names it: { installs, fail, notes }, `installs` each key to its way's name, `fail` each line
 // "*Installs:*" in no form read, and `notes` that the module could not be read, which fails nothing.
 export function installedBy(ways = waysOf()) {

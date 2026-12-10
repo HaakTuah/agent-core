@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.designed.md: The order of resolution never decides",
+  "holder": "check: a game's own test, where it has one, which settles actions that fall at the same moment in each order from one seed and compares the outcomes, in part",
+  "behind": [105, "#484.6"]
+}

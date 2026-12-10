@@ -30,7 +30,7 @@ passes(run(project({ ".claude/skills/release-notes/SKILL.md": "x", ...listing({ 
 const ownHook = JSON.stringify({ hooks: { ...JSON.parse(KIT).hooks, PostToolUse: [{ matcher: "Write", hooks: [{ type: "command", command: "true" }] }] } });
 fails(run(project({ ".claude/settings.json": ownHook, ...listing() })), "a hook beside the kit's, not listed, fails", 'the hook "PostToolUse Write: true"');
 passes(run(project({ ".claude/settings.json": ownHook, ...listing({ kind: "hook", name: "PostToolUse Write: true", publisher: "this project" }) })), "and passes once listed");
-// ---- what a way installs (tasks/ways.md, "What a way installs is listed"; #397): named on its part's line, a hook is
+// ---- what a way installs (core-changes/ways.md, "What a way installs is listed"; #397): named on its part's line, a hook is
 // printed as that way's and fails nothing for being unlisted; a line in no form read fails ----
 {
   const part = installs => `## A way: \`a-way\`\n\n- *Task:* x\n- *State:* x\n- *Review:* x\n- *Installs:* ${installs}\n  more of it\n- *Floor:* x\n`;

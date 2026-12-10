@@ -2,7 +2,7 @@
 
 Read by whoever starts a session of its own in Claude Code, or asks whether one goes on once the session that started
 it is archived, and by an adviser there asked to read a page for a session whose network refused it: the kind `way`
-(the rule this line answers: `tasks/tools.md`, #492).
+(the rule this line answers: the core's `core-changes/tools.md`, #492).
 
 - *Starts a session:* yes. A project's conversation starts each of its threads as a session of its own, with its own
   context, usually in the cloud, which reports back to it when it finishes; and `claude --cloud "<the brief>"`, from a
