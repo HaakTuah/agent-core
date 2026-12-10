@@ -8,6 +8,10 @@
         "stop": {
           "verdict": "pass",
           "why": "every reading held"
+        },
+        "red-main": {
+          "verdict": "pass",
+          "why": "every reading held"
         }
       }
     }
