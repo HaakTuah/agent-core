@@ -6,7 +6,7 @@
 //     check failed on a pull request in any span the record counts ("fired", summed by ever()), or an issue marked
 //     `correction` names it on a line "Rule:" as one that would have prevented it ("prevented", summed alike); no where
 //     a case passed without it or its check never fired from the core's start; unread where the record cannot say (a
-//     check run by no step of a workflow, spans that do not reach back to the core's start or whose failed steps or
+//     check run by no step of a workflow, a staged case that holds it not run without it, spans that do not reach back to the core's start or whose failed steps or
 //     corrections were not counted, or a rule held by no check or staged case, whose one record left, the corrections,
 //     can say yes but never alone a no), and a rule so unread is not judged. One that guards against rare and severe
 //     harm is judged by its staged case alone.
@@ -62,14 +62,14 @@ const counted = x => typeof x === "number";
 // each the steps that run it; `cases`, the staged cases that hold it; `harm`, whether it guards against rare and severe
 // harm; `now`, ever()'s counts.
 export function changes({ key, checks, runs, cases, harm, now }) {
-  const { yes, no } = byCases(cases, now);
-  if (harm) return yes.length ? { answer: "yes", why: yes } : no.length ? { answer: "no", why: no }
+  const { yes, no } = byCases(cases, now), unrun = unrunOf(cases, now);
+  if (harm) return yes.length ? { answer: "yes", why: yes } : unrun.length ? { answer: "unread", why: unrun } : no.length ? { answer: "no", why: no }
     : { answer: "unread", why: ["it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it"] };
   const steps = [...new Set(runs.flat())];
   yes.push(...byFires(steps, now), ...byCorrections(now.prevented?.[key] ?? 0));
   if (yes.length) return { answer: "yes", why: yes };
   if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
-  const unread = unreadOf(checks, runs, cases, now);
+  const unread = [...unrun, ...unreadOf(checks, runs, now)];
   if (unread.length) return { answer: "unread", why: unread };
   if (steps.length) no.push(`its check never fired from ${now.from} to ${now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
@@ -95,12 +95,18 @@ function byFires(steps, now) {
 // That `n` corrections name a rule as one that would have prevented them, or nothing.
 const byCorrections = n => (n ? [`${times(n, "correction")} name${n === 1 ? "s" : ""} it as one that would have prevented ${n === 1 ? "it" : "them"}`] : []);
 
-// Why the record cannot say a rule changes nothing: a check run by no step, a staged case not run without it, or spans
-// that do not reach back to the core's start or whose failed steps or corrections were not counted.
-function unreadOf(checks, runs, cases, now) {
-  const idle = checks.filter((c, i) => !runs[i]?.length), unrun = cases.filter(c => !["pass", "fail"].includes(now.without?.[c.name]?.verdict)).map(c => c.name);
+// That a staged case of `cases` that holds a rule was not run without it in this pruning, or nothing: either way the
+// record cannot say the rule changes nothing.
+function unrunOf(cases, now) {
+  const unrun = cases.filter(c => !["pass", "fail"].includes(now.without?.[c.name]?.verdict)).map(c => c.name);
+  return unrun.length ? [`its staged case ${unrun.join(", ")} was not run without it in this pruning`] : [];
+}
+
+// Why the record cannot say a rule changes nothing: a check run by no step, or spans that do not reach back to the
+// core's start or whose failed steps or corrections were not counted.
+function unreadOf(checks, runs, now) {
+  const idle = checks.filter((c, i) => !runs[i]?.length);
   return [
-    ...(unrun.length ? [`its staged case ${unrun.join(", ")} was not run without it in this pruning`] : []),
     ...(idle.length ? [`its check is run by no step of a workflow (${idle.join(", ")})`] : []),
     ...(checks.length && !now.fired ? ["the span's failed steps were not counted"] : []),
     ...(checks.length && now.fired && !now.whole ? [`its check's fires before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),

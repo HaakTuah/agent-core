@@ -46,8 +46,9 @@ ok(changes({ ...base, checks: ["GitHub's ruleset"], runs: [[]] }).answer === "un
   && changes({ ...base, now: { at: "2026-11-01", fired: {} } }).answer === "unread",
   "a check no step runs, a span whose failed steps or corrections were not counted, leave the answer unread");
 const unrun = changes({ ...base, cases: [{ name: "c" }] }), half = changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#B"]], cases: [{ name: "b" }, { name: "c" }] });
-ok(unrun.answer === "unread" && unrun.why.includes("its staged case c was not run without it in this pruning") && half.answer === "unread" && half.why.some(w => w.startsWith("its staged case c was not run")),
-  "a staged case whose verdict without the rule was not read leaves the answer unread, never a no", `${JSON.stringify(unrun)} ${JSON.stringify(half)}`);
+ok(unrun.answer === "unread" && unrun.why.includes("its staged case c was not run without it in this pruning") && half.answer === "unread" && half.why.some(w => w.startsWith("its staged case c was not run"))
+  && changes({ ...base, harm: true, cases: [{ name: "b" }, { name: "c" }] }).answer === "unread",
+  "a staged case whose verdict without the rule was not read leaves the answer unread, never a no, for a rule that guards against rare harm too", `${JSON.stringify(unrun)} ${JSON.stringify(half)}`);
 ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], harm: true }).answer === "unread" && changes({ ...base, harm: true, cases: [{ name: "b" }] }).answer === "no"
   && changes({ ...base, harm: true, key: "k", cases: [{ name: "a" }] }).why.length === 1,
   "a rule that guards against rare harm is judged by its staged case alone: neither its check nor a correction counts for it");

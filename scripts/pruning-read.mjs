@@ -103,7 +103,7 @@ export async function questionsOf({ repo, from, to, owner, gh, all, files, merge
 const ownIn = ({ from, to, owner }) => x => x.created_at >= from && x.created_at < to && !x.pull_request && x.state_reason !== "not_planned"
   && String(x.user?.login ?? "").toLowerCase() === owner.toLowerCase();
 
-// For each path of `files`, how many of the bugs `filed` name it in their title or text.
+// For each path of `files`, the numbers of the bugs `filed` that name it in their title or text.
 const bugsNaming = (filed, files) => Object.fromEntries(files.map(f => [f, filed.filter(b => `${b.title ?? ""}\n${b.body ?? ""}`.includes(f)).map(b => b.number)]));
 
 // The outcomes' direct measures and the corrections of each kind, from `from` to `to`, as outcomes-read.mjs reads
