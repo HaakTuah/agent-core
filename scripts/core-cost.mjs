@@ -220,7 +220,7 @@ function pullOf(line, owner, repo) {
   return { number, sha, when, branch: bot ? "dependabot/" : "", ours: Boolean(repo) };
 }
 
-// The pull requests merged into the default branch from `since` (a day, or none), as { number, when, kind, lines },
+// The pull requests merged into the default branch from `since` (a day, or none), as { number, when, kind, lines, files (paths) },
 // and the repository ({ repo, merged }): read from the clone the process runs in, whose root is its directory. It
 // throws where the clone knows no default branch. Without a repository no branch counts as Dependabot's, which it says.
 export function mergedPulls(rules, since = null) {
@@ -247,7 +247,7 @@ export function mergedPulls(rules, since = null) {
         if (classify("", [file], rules) === "own" && /^\d+$/.test(add)) lines += Number(add) + Number(del);
       }
     }
-    merged.push({ number, sha, when, kind, lines });
+    merged.push({ number, sha, when, kind, lines, files });
   }
   return { repo, merged };
 }
