@@ -248,7 +248,8 @@ function provedOwned(dir) {
 // project uses no such tool, which the scratch project here, written blob by blob, can read otherwise than the checkout
 // does (a link into the copy, a submodule), so such a sync gets the reviews any other change does. A tool's skill the
 // kit writes for no tool, one of a module the project no longer takes among them, is proved as any other skill is, since
-// the modules are read from the manifest alone (kit-skills.mjs, `toolPart`; #2370).
+// the modules are read from the manifest alone, by the names of the pin's modules (fresh.mjs, `coreBeside`), as the
+// process at the pin reads them (kit-skills.mjs, `toolPart`; #2370).
 function provedGone(dir, write, remove, everyWrites) {
   if (!gone.length) return;
   try { inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]); } catch { for (const f of gone) fail.push(`${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`); return; }
