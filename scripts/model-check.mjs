@@ -1,4 +1,4 @@
-// The checks that ask a small model one narrow question (tasks/reviews.md, "A check that asks a small model is measured
+// The checks that ask a small model one narrow question (the core's core-changes/reviews.md, "A check that asks a small model is measured
 // before it binds"; #1119), each for a rule no script holds without guessing. A check is a file of model-checks/, beside
 // this one: the rule it holds, its question, its model and effort, its cap of tokens a run (floor rule 14, "A run with a
 // model has a cap"), the paths it does not read, and the mark of precision at which it may fail a pull request, with why;
