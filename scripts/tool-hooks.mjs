@@ -937,7 +937,7 @@ function gitOf(words, at) {
   for (let k = at + 1; k < words.length; k++) {
     const w = words[k];
     if (w.lit === null) return { unread: "git's command word, or an option before it, that the shell builds" };
-    if (/^-[cC]$|^--(?:git-dir|work-tree|namespace|super-prefix|config-env|exec-path)$/u.test(w.lit)) { k++; if (words[k]?.lit === null) return { unread: "an option of git's that the shell builds" }; continue; }
+    if (VALUED.has(w.lit)) { k++; if (words[k]?.lit === null) return { unread: "an option of git's that the shell builds" }; continue; }
     if (w.lit.startsWith("-")) continue;
     return { sub: w.lit, from: k };
   }
@@ -4154,7 +4154,7 @@ const GIT_MOVES = [
   g => g.sub === "init" && g.args.some(w => longOpt(w, "separate-git-dir", "template")) && "moves git's own folder, or fills it from a template (`git init`)",
 ];
 const isText = (words, k) => words.texts?.has(k) ?? false;
-const UNREAD_WORDS = "gives git a word the hook may not read as the shell does (one it takes for the start of another command, such as `then` or `{`, or a `(` that goes on from a word, as a pattern's or a process's substitution's `<(` does, or a substitution, `$(…)` or a backtick's, whose close it cannot place, as it places none in a command that holds anywhere, quoted or not, a `#`, the word `case`, a `<<` (a here-document's or a here-string's), a `$'…'`, `$\"…\"` or `$[…]`, a `${…}` it cannot read, or one substitution within another: give git its words in a command of its own, without these), so it may not see what git is given";
+const UNREAD_WORDS = "gives git a word the hook may not read as the shell does (one it takes for the start of another command, such as `then` or `{`, or a `(` that goes on from a word, as a pattern's or a process's substitution's `<(` does, or a substitution, `$(…)` or a backtick's, whose close it cannot place, as it places none in a command that holds anywhere, quoted or not, a `#`, `case`, even within a word, a `<<` (a here-document's or a here-string's), a `$'…'`, `$\"…\"` or `$[…]`, a `${…}` it cannot read, or a backtick's substitution and a `$(…)` one, the one within the other: give git its words in a command of its own, without these), so it may not see what git is given";
 // (an address git sends a push to only through a helper program: `x::y`, or a URL whose scheme git does not carry
 // itself, as `no-push://…`. Git ships a helper for some such schemes, so a push there need not fail: the guard rests
 // on refusing every push through such an address (pushFrom), whether or not a helper is installed)
@@ -4381,7 +4381,7 @@ function goneOn(parts, p, onward) {
   let text = parts[p].text, last = parts[p];
   while (last.opens && last.closedBy) [text, last] = [`${text}${last.cut === "`" ? "$" : ""}_${last.closedBy.text}`, last.closedBy];
   if ((onward.left -= text.length) < 0) return null;
-  return Object.assign(wordsOf(text), { cut: last.cut, opens: last.opens, unclosed: last.opens, then: last.then, before: parts[p].before, dups: parts[p].dups, text });
+  return Object.assign(wordsOf(text), { cut: last.cut, opens: last.opens, unclosed: last.opens, then: last.then, before: parts[p].before, dups: parts[p].dups, rough: parts[p].rough, text });
 }
 // (whether the reader could not cut a command as the shell does, and cut it at each sign (`rough`), where the command
 // holds anything by which the shell may hold one of those signs within a word: a quote, a backslash, or a `${…}` or
@@ -4397,28 +4397,29 @@ const roughHeld = (parts, said) => parts.some(words => words.rough) && HOLDS_SIG
 // at most once and in turn, the first refusal ending the reading, past TEXTS_MANY texts or twice the command's length
 // and TEXTS_ROOM refused, so the reading of texts within texts is bounded in all, in their count and their length.
 // A command the reader could not cut as the shell does, holding what may hold a sign it cut at, is refused (roughHeld).
-// Its parts are read on through their substitutions (goneOn) to four times the command's length and a few thousand
-// more in all, past it refused.)
+// Its parts are read on through their substitutions (goneOn), the texts they run too, to four times the command's
+// length and a few thousand more in all, past it refused.)
 const TEXTS_MANY = 32, TEXTS_ROOM = 4096;
 const UNJOINED = "gives `eval` or a shell's script words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, a redirection joined to a word, or a command the hook could not cut as the shell does, whose quotes may hold its signs otherwise)";
 const MANY_TEXTS = `holds more texts the shell runs (\`eval\`, \`sh -c\`), within one another or not, than the hook reads (more than ${TEXTS_MANY}, or more of their characters in all than twice the command's and ${TEXTS_ROOM} more)`;
 const textsBudget = text => ({ left: TEXTS_MANY, size: 2 * text.length + TEXTS_ROOM });
 const overBudget = (read, t) => --read.left < 0 || (read.size -= t.length) < 0;
-// (why the part at `p`, its words' heads `heads`, may move that ref: its git read on through its substitutions
-// (goneOn), then the part as written (partMoveOf); past the reading's bound in all, that; null where it does neither)
-function partMove(parts, p, heads, place, onward) {
-  const words = parts[p], gone = goneOn(parts, p, onward);
-  if (gone === null) return "holds more substitutions (`$(…)`, a backtick's), one after another or within one another, than the hook reads on through";
+// (the part at `p` read on through its substitutions (goneOn), as `words` with their `heads`, the texts it runs read
+// from those, and `why` it may move that ref: its git so read, then the part as written (partMoveOf); past the
+// reading's bound in all, that; null where it does neither)
+function partRead(parts, p, place, onward) {
+  const words = parts[p], heads = headsOf(words), gone = goneOn(parts, p, onward);
+  if (gone === null) return { why: "holds more substitutions (`$(…)`, a backtick's), one after another or within one another, than the hook reads on through" };
   const goneHeads = gone === words ? heads : headsOf(gone);
-  return gone.map((_, i) => gitMoveOf(gone, goneHeads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place);
+  return { words: gone, heads: goneHeads, why: gone.map((_, i) => gitMoveOf(gone, goneHeads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place) };
 }
 export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER, read = textsBudget(text)) {
   const said = joined(text), parts = partsRead(said, said !== text), top = root ? realOf(root) : null, cwds = ledAll(parts, outer.cwds ?? [cwd ?? top]);
   if (roughHeld(parts, said)) return mainRefusal(ROUGH_HELD);
   if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");
   const place = mainPlace(parts, top, cwds, outer, outer.written ?? (root ? path.resolve(root) : null)), onward = { left: 4 * said.length + 4096 };
-  for (const [p, words] of parts.entries()) {
-    const heads = headsOf(words), why = partMove(parts, p, heads, place, onward);
+  for (const p of parts.keys()) {
+    const { why, words, heads } = partRead(parts, p, place, onward);
     if (why) return mainRefusal(why);
     const texts = textsRun(words, heads, read.left);
     if (texts === null) return mainRefusal(UNJOINED);

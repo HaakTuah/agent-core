@@ -1411,10 +1411,16 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git fetch . $(true) x:refs/remotes/origin/main", "git -C $(pwd) update-ref refs/remotes/origin/main HEAD", "git update-ref $(true)$(true) refs/remotes/origin/main x",
     "git update-ref refs/$(echo)(remotes)/origin/main x", "git update-ref refs/`true`(remotes)/origin/main x", "git update-ref refs/$(echo)@(remotes)/origin/main x",
     "git branch <(true) -r -d origin/main",
+    // (and so in the text `eval` or a shell's script is given, read on past its substitutions as the shell reads it)
+    "eval git update-ref $(true) refs/remotes/origin/main HEAD", "eval git update-ref `true` refs/remotes/origin/main HEAD", "eval \"git update-ref\" $(true) refs/remotes/origin/main HEAD",
+    "eval \"git update-ref $(true) refs/remotes/origin/main HEAD\"", "sh -c \"git update-ref $(true) refs/remotes/origin/main HEAD\"", "bash -c \"git update-ref $(true) refs/remotes/origin/main HEAD\"",
+    "eval git branch $(true) -r -d origin/main", "eval git fetch . $(true) x:refs/remotes/origin/main", "eval git --shallow-file x update-ref $(true) refs/remotes/origin/main HEAD",
+    // (an option git takes a value of, its value read as that)
+    "git --shallow-file x update-ref refs/remotes/origin/main HEAD",
     // (a substitution whose close the reader is not sure of, the words after it unknown)
     "git update-ref $(case x in x) true;; esac) refs/remotes/origin/main x", "git branch $(case x in x) true;; esac) -r -d origin/main",
-    "git --shallow-file x update-ref refs/remotes/origin/main HEAD", "git --shallow-file commit update-ref $(case x in x) true;; esac) refs/remotes/origin/main HEAD",
-    "git -C $(case x in x) echo .;; esac) update-ref refs/remotes/origin/main x","git update-ref $(true) $(case x in x) true;; esac) refs/remotes/origin/main x",
+    "git --shallow-file commit update-ref $(case x in x) true;; esac) refs/remotes/origin/main HEAD",
+    "git -C $(case x in x) echo .;; esac) update-ref refs/remotes/origin/main x", "git update-ref $(true) $(case x in x) true;; esac) refs/remotes/origin/main x",
     "git update-ref \"$(case x in x) true;; esac)\" refs/remotes/origin/main x", "git update-ref $(cat <<'E'\n)\nE\n) refs/remotes/origin/main x",
     "git update-ref $(echo x # )\n) refs/remotes/origin/main x", "sh -c 'git update-ref $(case x in x) true;; esac) refs/remotes/origin/main x'",
     // (and there, an alias set to the word `commit` or naming another: git's own next word is read, never the alias)
@@ -1478,7 +1484,7 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git commit -m \"$(cat <<'EOF'\nthen do it\nEOF\n)\"", "git log $(git merge-base HEAD origin/main)..HEAD", "git diff `git rev-parse HEAD~1` -- x", "echo $(git rev-parse HEAD) done",
     "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main", "git symbolic-ref refs/remotes/origin/HEAD | cat",
     "eval 'git symbolic-ref refs/remotes/origin/main'", "eval git status --short", "git symbolic-ref refs/remotes/origin/HEAD@x",
-    "eval \"$(ssh-agent -s)\" > /dev/null", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
+    "eval \"$(ssh-agent -s)\" > /dev/null", "eval git log $(true) --oneline -3", "sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
@@ -1501,7 +1507,7 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   // (a git command, other than a commit, whose substitution's close the reader cannot place because of what the command
   // holds elsewhere, as a here-document or a comment: refused, saying what places none and to give git its words alone)
   const elsewhere = ["git tag -a v1 -m \"$(cat <<'EOF'\nx\nEOF\n)\"", "git log $(git merge-base HEAD origin/main)..HEAD # look"].map(at);
-  ok(elsewhere.every(why => /anywhere, quoted or not, a `#`, the word `case`, a `<<`.*one substitution within another: give git its words in a command of its own/u.test(why ?? "")), "a git command beside what leaves its substitutions' closes unplaced is refused, naming what and its mend", elsewhere.join(" | "));
+  ok(elsewhere.every(why => /anywhere, quoted or not, a `#`, `case`, even within a word, a `<<`.*a backtick's substitution and a `\$\(…\)` one, the one within the other: give git its words in a command of its own/u.test(why ?? "")), "a git command beside what leaves its substitutions' closes unplaced is refused, naming what and its mend", elsewhere.join(" | "));
   const many = [`${"eval ".repeat(2000)}git update-ref refs/remotes/origin/main HEAD`, `${"eval ! ".repeat(400)}true`, `${"eval x 2>&1 ".repeat(1400)}true`, `${"eval : then ".repeat(40)}git status`,
     `${"eval ".repeat(31)}: ${"x ".repeat(60000)}; git update-ref refs/remotes/origin/main HEAD`].map(at);
   ok(many.every(why => /more texts the shell runs/u.test(why ?? "")), "texts run within texts two thousand deep, hundreds side by side in one part, or a few each nearly as long as a long command, are refused for their count or their length in all, each read at most once, the reading ending at the first refusal", many.map(why => why?.slice(0, 120)).join(" | "));
@@ -2433,6 +2439,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "echo a | xargs env git push", "echo x | xargs -a \"$(x)\" git status && git push", "git push origin [m]ain", "git push origin {-n,main}",
     "printf x | sh < /dev/stdin && git commit -m x", "git commit -m x && sh 3< f", "gh api -H \"$(x)\" repos/o/r/issues -f title=x",
     "a=(x) b=(git) && $b push",
+    // (a push after git's options that take a value, each read as one)
+    "git --shallow-file x push origin $(echo x)", "git --attr-source x push origin $(echo x)",
     // (a wrapper's option that takes a value, or one that takes none, before a write; a write in a shell's program text)
     "exec -a x gh api -X PUT repos/o/r/contents/a -F content=@p", "command -p gh api -X PUT repos/o/r/contents/a -F content=@p",
     "taskset -c 0-1 gh api -X PUT repos/o/r/contents/a -F content=@p", "sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
