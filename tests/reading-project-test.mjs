@@ -25,7 +25,7 @@ ok(/is missing; it must list `floor\/topics\/workflows\.md` \(the path \.github\
 const { tmp, project, git, at } = scratchProject("reading-project-test-", { files: { "inbox/idea.md": "State: queued\nBy: owner\n\n**What it is**\nA choice.\n\n**What to read**\n`choice`, `core/tasks/helpers.md`, `constructor` and `whatever`.\n" } });
 let r;
 ok(coreAt(project) === "core/" && /^  core\/floor\/security\.md\n  core\/roles\/stand-in\.md\n  core\/roles\/shared\/inbox\.md\n/m.test(at("stand-in").out) && !/roles\/shared\/git\.md/.test(at("stand-in").out), "in a project the files are named under core/, and the stand-in reads its own and not the builder's", at("stand-in").out);
-ok(/core\/tasks\/screens\.md/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("--kinds").out), "a module the project's manifest leaves out is named for no kind", at("builder", "--kind", "polish").out);
+ok(/core\/kinds\/screens\.md/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("--kinds").out), "a module the project's manifest leaves out is named for no kind", at("builder", "--kind", "polish").out);
 r = at("builder", "--issue", "inbox/idea.md");
 ok(r.status === 0 && /  core\/tasks\/helpers\.md +the issue names it\n/.test(r.out) && /  core\/tasks\/choices\.md +the kind choice, which the issue names\n/.test(r.out) && /note the issue names "whatever" under "What to read", which is no kind or file of the core/.test(r.out) && !/^  .*constructor/m.test(r.out), "an item of the inbox's folder is read as the issue: the kinds and files it names, a word that is neither noted, and a name every object carries no file", r.out);
 r = at("builder", "--kind", "rule", "--kind", "trial", "--path", "scripts/release-due.mjs", "--path", "archive/x.md");
@@ -41,7 +41,7 @@ fs.mkdirSync(path.join(project, "src", "screens"), { recursive: true }); fs.mkdi
 fs.writeFileSync(path.join(project, "src", "screens", "home.js"), "x\n"); git("add", "-A"); git("commit", "-q", "-m", "a screen");
 fs.writeFileSync(path.join(project, ".github", "workflows", "ci.yml"), "on: push\n");
 r = at("builder", "--changed", "HEAD~1");
-ok(r.status === 0 && /  core\/floor\/topics\/workflows\.md +the path \.github\/workflows\/ci\.yml\n/.test(r.out) && /  core\/tasks\/screens\.md +the path src\/screens\/home\.js, of the kind screen by the project's reading config\n/.test(r.out) && !/no path of this project's own has a kind/.test(r.out),
+ok(r.status === 0 && /  core\/floor\/topics\/workflows\.md +the path \.github\/workflows\/ci\.yml\n/.test(r.out) && /  core\/kinds\/screens\.md +the path src\/screens\/home\.js, of the kind screen by the project's reading config\n/.test(r.out) && !/no path of this project's own has a kind/.test(r.out),
   "before the pull request is ready: what the paths changed since the base call for, a file not yet committed and the project's own paths too", r.out);
 ok(at("builder", "--changed", "HEAD~1", "--line").out.trim() === `${READ_LINE} \`core/kinds/screens.md\`, \`core/floor/topics/workflows.md\`` && at("builder", "--changed", "HEAD", "--path", "README.md", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "--line prints the line for the description", at("builder", "--changed", "HEAD~1", "--line").out);
 // (a file moved out of a folder counts by the name it left, and the copy's own files by none)

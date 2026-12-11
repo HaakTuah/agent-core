@@ -99,7 +99,7 @@ const at = f => path.join(p.dir, f), has = f => fs.existsSync(at(f));
 }
 ok(p.status === 0 && FORMS.every(f => has(`${f.folder}/core-tasks-reviews/SKILL.md`) && has(`${f.folder}/core-floor-topics-dependencies/SKILL.md`)), "the starter kit writes each tool's skills, Kiro's where the project uses Kiro", p.out.slice(-800));
 ok(has(".kiro/steering/core.md") && has(".kiro/hooks/work-saved.json") && !has(".agents/rules/core.md"), "  with Kiro's steering and hook, and nothing of Antigravity's own, which it does not use");
-ok(!FORMS.some(f => has(`${f.folder}/core-tasks-game-design/SKILL.md`) || has(`${f.folder}/core-roles-shared-how-to-work/SKILL.md`)), "  none for a module the project leaves out or reads at its start");
+ok(!FORMS.some(f => has(`${f.folder}/core-kinds-game-game-design/SKILL.md`) || has(`${f.folder}/core-roles-shared-how-to-work/SKILL.md`)), "  none for a module the project leaves out or reads at its start");
 const there = rendered(p.dir, "core/", leftOut(fs.readFileSync(at("core-manifest.md"), "utf8")));
 ok(there.size > 0 && [...there].every(([to, text]) => fs.readFileSync(at(to), "utf8") === text) && there.get(".claude/skills/core-tasks-reviews/SKILL.md").includes("Read `core/tasks/reviews.md` whole"),
   "  as rendered from the project's copy, each pointing to the module in the copy", there.size);

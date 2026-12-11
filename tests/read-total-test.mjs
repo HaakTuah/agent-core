@@ -64,16 +64,16 @@ ok(got.cut && got.failures.some(f => /the total read does not go down/.test(f)) 
 // (a cut that leaves a kind without a file it read, which still stands)
 const dropped = { ...core, "kinds/screens.md": text("# S\n\nRead when a screen changes: the kind `screen`.", "screens", 110), "tasks/new.md": text("# N\n\nRead for a polish task: the kind `polish`.", "screens", 10, 110) };
 got = conditions(...after(dropped));
-ok(got.failures.some(f => /the kind polish no longer reads tasks\/screens\.md.*Never needed:/.test(f)) && said(got.failures), "a kind that loses a file it read, which still stands, fails, saying the mend", got.failures.join("\n"));
+ok(got.failures.some(f => /the kind polish no longer reads kinds\/screens\.md.*Never needed:/.test(f)) && said(got.failures), "a kind that loses a file it read, which still stands, fails, saying the mend", got.failures.join("\n"));
 got = conditions(...after(dropped), "Readings taken\n\nNever needed: `kinds/screens.md`, since a polish task changes no screen's rules.\n");
 ok(!got.failures.some(f => /no longer reads/.test(f)), "a file the description says was never needed, on its line `Never needed:`, is no loss", got.failures.join("\n"));
 got = conditions(...after(dropped), "Never needed: `kinds/screens.md`\n");
-ok(got.failures.some(f => /the kind polish no longer reads tasks\/screens\.md/.test(f)), "a line `Never needed:` that names the file and says no why is no line", got.failures.join("\n"));
+ok(got.failures.some(f => /the kind polish no longer reads kinds\/screens\.md/.test(f)), "a line `Never needed:` that names the file and says no why is no line", got.failures.join("\n"));
 
 // (a cut that drops a kind's last module: the kind is still read, on both sides, and its loss is seen)
 const gone = { ...core, "kinds/screens.md": text("# S\n\nRead when a screen changes: the kind `screen`.", "screens", 110), "tasks/screen-more.md": text("# M\n\nRead when a screen changes: the kind `screen`.", "screens", 10, 110) };
 got = conditions(...after(gone));
-ok(got.cut && got.failures.some(f => /the kind polish no longer reads tasks\/screens\.md/.test(f)), "a kind whose last module no longer names it is read all the same, and loses what it read", got.failures.join("\n"));
+ok(got.cut && got.failures.some(f => /the kind polish no longer reads kinds\/screens\.md/.test(f)), "a kind whose last module no longer names it is read all the same, and loses what it read", got.failures.join("\n"));
 
 // (what is no cut or join: text that moves between files that both stand, a new file of new rules, a file of rules taken
 // out whose text stands nowhere, and a rename)
@@ -86,6 +86,14 @@ got = conditions(...after(without));
 ok(!got.cut, "a module taken out whose text stands nowhere is no join", got.failures.join("\n"));
 got = conditions(...after({ ...without, "tasks/screen.md": core["kinds/screens.md"] }));
 ok(!got.cut && !got.failures.length, "a module renamed, its text as it stood, is no cut or join", got.failures.join("\n"));
+// (two modules moved to other folders together, the one's text naming the other where it now stands in a quarter of
+// its rules: a rename each, its paths read as the files' names; #484, point 11)
+const naming = at => `# G\n\nRead when a game's rule changes: the kind \`game\`.\n\n${rules("games", 12)}\n${Array.from({ length: 4 }, (_, i) => `- A rule of games, number ${12 + i}, held to what \`${at}/screens.md\` says at some length.`).join("\n")}\n`;
+const movedBase = total(memory({ ...without, "tasks/screens.md": core["kinds/screens.md"], "tasks/games.md": naming("tasks") }), given);
+const movedCuts = cuts(movedBase, total(memory({ ...without, "kinds/screens.md": core["kinds/screens.md"], "kinds/game/games.md": naming("kinds") }), given, movedBase));
+ok(!movedCuts.added.length && !movedCuts.gone.length, "modules moved together, the one naming the other by its new folder, are renames and no cut or join", JSON.stringify(movedCuts));
+const reworded = cuts(movedBase, total(memory({ ...without, "kinds/screens.md": core["kinds/screens.md"], "kinds/game/games.md": naming("kinds").replace(/held to what/gu, "bound by what") }), given, movedBase));
+ok(reworded.added.includes("kinds/game/games.md"), "but one whose sentences change beyond their paths is still a cut", JSON.stringify(reworded));
 got = conditions(...after({ ...without, "tasks/screens-a.md": text("# A\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 60), "tasks/screens-b.md": text("# B\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 60, 60) }));
 ok(got.cut && got.failures.some(f => /does not go down/.test(f)), "a module cut in two that every reader opens both of is a cut, and fails", got.failures.join("\n"));
 

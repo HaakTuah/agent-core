@@ -43,7 +43,7 @@ const READERS = ["builder", "reviewer"];
 // A file added is a cut's part, or one taken out a join's, where at least this many of its sentences, and a quarter of
 // them, stand in the other side's named files; a sentence counts where it holds 40 characters or more, so that a
 // heading or a list's lead shared by chance is not taken for moved text. A pair of which nine in ten sentences stand in
-// the other, both ways, is a rename. Readings, not measures: the reviews read what the check does not see.
+// the other, both ways, each path in them read as its file's name, is a rename. Readings, not measures: the reviews read what the check does not see.
 export const CUT = { lines: 3, share: 0.25, long: 40, rename: 0.9 };
 
 const QUIET = { GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GCM_INTERACTIVE: "never" };
@@ -191,6 +191,8 @@ function standIn(mine, there) {
   return { hit, share: mine.size ? hit / mine.size : 0 };
 }
 const moved = s => s.hit >= CUT.lines && s.share >= CUT.share;
+// A text whose paths to a Markdown file are each cut to the file's name, its folders set aside.
+const byName = text => String(text ?? "").replace(/(?<![\w./-])(?:[\w.-]+\/)+(?=[\w.-]+\.md\b)/gu, "");
 
 // The files added and taken out that make a cut or a join: { added, gone, byPlace }, each [file], renames and new or
 // dropped text left out (CUT); `byPlace`, the files added whose folder is another place than the base's file that held
@@ -199,11 +201,14 @@ const moved = s => s.hit >= CUT.lines && s.share >= CUT.share;
 export function cuts(base, head) {
   const added = [...head.named].filter(f => !base.named.has(f)), gone = [...base.named].filter(f => !head.named.has(f));
   const of = new Map([...added.map(f => [`+${f}`, linesOf(head.read(f))]), ...gone.map(f => [`-${f}`, linesOf(base.read(f))])]);
-  const rename = (a, g) => of.get(`+${a}`).size && standIn(of.get(`+${a}`), of.get(`-${g}`)).share >= CUT.rename && standIn(of.get(`-${g}`), of.get(`+${a}`)).share >= CUT.rename;
+  // (a rename is told by sentences whose paths are read as their files' names alone, so that a file moved with others,
+  // its text naming them where they now stand, is still a rename: #484, point 11)
+  const bare = new Map([...added.map(f => [`+${f}`, linesOf(byName(head.read(f)))]), ...gone.map(f => [`-${f}`, linesOf(byName(base.read(f)))])]);
+  const rename = (a, g) => bare.get(`+${a}`).size && standIn(bare.get(`+${a}`), bare.get(`-${g}`)).share >= CUT.rename && standIn(bare.get(`-${g}`), bare.get(`+${a}`)).share >= CUT.rename;
   // (a pair is tried only where the two share a sentence, found through an index of the gone files' sentences)
   const holders = new Map();
-  for (const g of gone) for (const l of of.get(`-${g}`)) { if (!holders.has(l)) holders.set(l, []); holders.get(l).push(g); }
-  const sharing = a => [...new Set([...of.get(`+${a}`)].flatMap(l => holders.get(l) ?? []))];
+  for (const g of gone) for (const l of bare.get(`-${g}`)) { if (!holders.has(l)) holders.set(l, []); holders.get(l).push(g); }
+  const sharing = a => [...new Set([...bare.get(`+${a}`)].flatMap(l => holders.get(l) ?? []))];
   const renamed = new Set(added.flatMap(a => sharing(a).filter(g => rename(a, g)).flatMap(g => [a, g])));
   const baseAll = allOf([...base.named].map(f => base.read(f))), headAll = allOf([...head.named].map(f => head.read(f)));
   const cut = added.filter(a => !renamed.has(a) && moved(standIn(of.get(`+${a}`), baseAll)));
