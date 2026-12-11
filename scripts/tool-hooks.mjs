@@ -53,9 +53,10 @@
 //   recurs, a moment it cannot read where no subscription stands, and an input or a record it cannot read go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
-// where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault or runs
-// past its budget, inside the tool's timeout (BUDGET), since the tool lets a call through on any exit but 2, and where
-// the work around it ends on a fault, it refuses every time. A hook of quality fails open: where the fault is the
+// where no mark can be kept, it refuses every time, naming the mend, and where its reading of a command alone runs past
+// READ_BUDGET; so too where its own work ends on a fault or runs past its budget, inside the tool's timeout (BUDGET),
+// since the tool lets a call through on any exit but 2, and where the work around it ends on a fault, it refuses every
+// time. A hook of quality fails open: where the fault is the
 // core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
 // stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
 // user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
@@ -207,6 +208,21 @@ const innerOf = (ch, word, bare, seen) => /[<>]/u.test(ch) && (seen.odd || (bare
 // (where the shell's word ends, read at `ch`, an unquoted character of the word so far: at an inner sign (innerOf), or
 // at the unquoted `&` just before it (`amp`) that opens a `&>`; -1 where `ch` is no inner sign)
 const cutOf = (ch, word, bare, amp, seen) => (!innerOf(ch, word, bare, seen) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
+// The reading's own time: where reading a command's text, without what it asks of git or the disk, passes READ_BUDGET,
+// the hook refuses it every time (READ_PAST), since a call that runs past the hook's own budget is asked about once and
+// goes through when made again (guarded). Its steps are each word's characters and each part, the clock read every
+// 1024th; outside a reading (readWithin) there is no bound.
+export const READ_BUDGET = 8_000;
+export const READ_PAST = `Not run: reading the command took the hook longer than its ${READ_BUDGET / 1000} seconds, so a guarded step in it could go unread (floor rules 1, 3 and 11). Split it into shorter commands, or write a long text with the editor's own tools.`;
+class ReadPast extends Error {}
+let readBy = Infinity, readSteps = 0;
+const readStep = () => { if (readBy !== Infinity && (++readSteps & 1023) === 0 && Date.now() > readBy) throw new ReadPast(); };
+// (`read`'s value, or `past` where its reading passed `budget`; a reading within another keeps the nearer bound)
+export function readWithin(read, budget = READ_BUDGET) {
+  const outer = readBy;
+  readBy = Math.min(outer, Date.now() + budget);
+  try { return { value: read(), past: false }; } catch (e) { if (e instanceof ReadPast) return { value: null, past: true }; throw e; } finally { readBy = outer; }
+}
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
   let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, cut = -1, amp = -1, bare = Infinity;
@@ -227,6 +243,7 @@ function wordsOf(part) {
     seen.odd = false;
   };
   for (let k = 0; k < part.length; k++) {
+    readStep();
     const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2)), was = word.length;
     if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); bare = Math.min(bare, word.length); word += part[++k] ?? ""; }
     else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); fillAt(words, ch, quote); word += ch; } }
@@ -2509,6 +2526,7 @@ function partsOf(command, continued) {
   const pieces = piecesOf(command, continued), parts = [], opened = [];
   let after = false, closes = false, tick = null;
   for (let k = 0; k < pieces.length; k += 2) {
+    readStep();
     const sep = pieces[k + 1], words = Object.assign(wordsOf(pieces[k]), { after, closes, glued: gluedTo(after, pieces[k]), defines: false, cut: sep, text: pieces[k], blankEnd: /(?:^|\s)$/u.test(pieces[k]), rough: pieces.rough });
     const { said, ends, filled } = filledOf(words, /\S$/u.test(pieces[k]));
     words.opens = sep === "`" ? tick === null : sep === "(" && pieces[k].endsWith("$");
@@ -4507,6 +4525,7 @@ export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER, read = text
   if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");
   const place = mainPlace(parts, top, cwds, outer, outer.written ?? (root ? path.resolve(root) : null)), onward = { left: 4 * said.length + 4096 };
   for (const p of parts.keys()) {
+    readStep();
     const { why, words, heads } = partRead(parts, p, place, onward);
     if (why) return mainRefusal(why);
     const texts = textsRun(words, heads, read.left);
@@ -4544,7 +4563,8 @@ function commit(input) {
   commitChecks(input);
   const command = input.tool_input?.command;
   if (process.exitCode === 2 || typeof command !== "string") return;
-  const root = rootOf(input), why = (root === null ? null : mainMoveOf(command, root, startOf(input))) ?? allowedCallOf(command, startOf(input), root ?? fromOf(input));
+  const root = rootOf(input), moved = root === null ? { value: null, past: false } : readWithin(() => mainMoveOf(command, root, startOf(input)));
+  const why = moved.past ? READ_PAST : moved.value ?? allowedCallOf(command, startOf(input), root ?? fromOf(input));
   if (why) return say(2, why);
   if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root)) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
 }
@@ -4577,6 +4597,14 @@ function madeRunsAll(root, made, command) {
   return commitRuns(root, made, hooksOf(root, common), madeRuns(made, stepsIn(command).runs), setOf(root), [top, common]);
 }
 
+// (the commit a command `made`, read within the reading's budget (readWithin), and the `root` to check it in: past the
+// budget, refused, and no root, so nothing more is checked)
+function madeWithin(input, early, command) {
+  const { away, folders } = placeOf(input, early, command);
+  const reading = readWithin(() => commitOf(command, away, startOf(input), early, folders));
+  if (reading.past) say(2, READ_PAST);
+  return { made: reading.value, root: reading.past ? null : early };
+}
 function commitChecks(input) {
   const early = rootOf(input);
   if (early !== null && madeAll(early, input)) return;
@@ -4584,9 +4612,8 @@ function commitChecks(input) {
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
-  const { away, folders } = placeOf(input, early, command);
   if (typeof command !== "string") return;
-  const made = commitOf(command, away, startOf(input), early, folders), root = early;
+  const { made, root } = madeWithin(input, early, command);
   if (root === null) return;
   const sent = pushOf(root, command, startOf(input), made);
   if (sent) return say(2, sent);
