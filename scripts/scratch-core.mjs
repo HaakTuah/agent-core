@@ -89,11 +89,14 @@ export function scratchDir(prefix) {
   fs.writeFileSync(path.join(tmp, OWNER), owner());
   made.add(tmp);
   // (one listener for all of a process's folders: a test that makes one for each of its cases would pass Node's limit of ten)
-  if (made.size === 1 && process.env.RUNNER_ENVIRONMENT !== "github-hosted") process.on("exit", () => {
-    // (a program a test started may hold a file a moment longer, on Windows: tried again, and never the test's failure)
-    for (const dir of made) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* (left to the system's own cleaning) */ } }
-  });
+  if (made.size === 1 && process.env.RUNNER_ENVIRONMENT !== "github-hosted") process.on("exit", () => { for (const dir of made) removeScratch(dir); });
   return tmp;
+}
+
+/** `dir` removed, tried again for a second or so where a program a test started still holds a file in it, as on Windows;
+ *  one still held is left to the system's own cleaning, with one line on stderr, and is never the test's failure (#2584). */
+export function removeScratch(dir) {
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.error(`the scratch folder ${dir} was left to the system's own cleaning: ${e?.code ?? e}`); }
 }
 
 /** A link at `<dir>/<at>` that the system reads out of `dir`, through a folder link beside it, as the file "away" of a
