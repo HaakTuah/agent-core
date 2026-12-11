@@ -102,7 +102,12 @@ function formed(r) {
 
 // How the runs are taken, for a mend that asks a trial: as the trial's brief sets them out step by step (trial-brief.mjs,
 // beside this file; #1413, point 1), never written out again here.
-export const RUNS = "as the trial's brief, which `node scripts/trial-brief.mjs <the commit tried>` prints, sets them out step by step: in a read-only clone of each project, check.mjs --verdicts before the update and after it, the sync's reading by pure-sync.mjs --trial, and the draft's reading by trial-draft.mjs, each written to a file outside every repository";
+export const RUNS = "as the trial's brief, which `node scripts/trial-brief.mjs <the commit tried>` prints, sets them out step by step: in a read-only clone of each project, check.mjs --verdicts before the update and after it, the sync's reading by pure-sync.mjs --trial, and the draft's reading by trial-draft.mjs, with the measure of taking the core by adoption.mjs --at <the commit tried> from a clone of the core, each written to a file outside every repository";
+
+// The commands that record a trial, as a mend prints them: with the projects tried, and with none (#1113). The
+// placeholders stand for the commit and the files; trial-adoption-test.mjs reads each through the options --trial takes.
+export const RECORD = "node scripts/release.mjs --trial <the commit tried> --adoption <the measure> <before> <after> --sync <the reading> --draft <the draft's reading>";
+export const RECORD_ALONE = "node scripts/release.mjs --trial <the commit tried> --adoption <the measure>";
 
 // What the trial's record says of the release at `sha`, read through `git` (its arguments give its output) as the
 // commit `from` holds it (`sha` itself, or main's newest, where the record merged after the commit it names: #1413,
@@ -115,7 +120,7 @@ export const RUNS = "as the trial's brief, which `node scripts/trial-brief.mjs <
 export function trialAt(sha, git, from = sha) {
   let r = null;
   try { r = JSON.parse(git(["show", `${from}:${TRIAL}`])); } catch { /* (not there, or not read) */ }
-  const again = `try the release on a copy of a project that takes the core and whose owner allows it, before its record merges, as core-changes/releases.md says ("A release is cut on the owner's word"): ${RUNS}; record it with \`node scripts/release.mjs --trial <the commit tried> <before> <after> --sync <the reading> --draft <the draft's reading>\` (\`--trial <the commit>\` alone where no project allows one), in a pull request of its own, whose merge starts the release again`;
+  const again = `try the release on a copy of a project that takes the core and whose owner allows it, before its record merges, as core-changes/releases.md says ("A release is cut on the owner's word"): ${RUNS}; record it with \`${RECORD}\` (\`${RECORD_ALONE}\` where no project allows one), in a pull request of its own, whose merge starts the release again`;
   if (!formed(r)) return { said: `The trial on a real project has not run for ${sha.slice(0, 7)}: ${TRIAL} ${r === null ? "is not there or cannot be read" : "is in no form this script writes"}.`, held: ownMend`the trial on a real project has not run for ${sha.slice(0, 7)}. Mend: ${again}` };
   let more;
   try { git(["merge-base", "--is-ancestor", r.commit, sha]); more = git(["diff", "--no-renames", "--name-only", r.commit, sha]).split("\n").map(f => f.trim()).filter(f => f && f !== TRIAL); } catch { more = null; }
@@ -197,14 +202,20 @@ function reposIn(all) {
 // each pair one project's runs of check.mjs --verdicts, each `--sync` after it what pure-sync.mjs --trial printed of that
 // project's sync (#1261), and each `--draft` what trial-draft.mjs printed of its draft, or why none was opened (#1334);
 // with --adoption, what adoption.mjs --at <sha> printed (#1113). Its options are read apart, each a refusal or the files
-// it names.
-function trialArgs(sha, all) {
+// it names; trialOptions reads them with no call out, and trialArgs asks, where no project was tried, whether one of the
+// owner's could have been.
+export function trialOptions(sha, all) {
   const { rest: unmeasured, file: measured, why: measureWhy } = adoptionIn(all);
   const { named, given, why: repoWhy } = reposIn(unmeasured ?? []);
   const { rest: args, drafts, why: draftWhy } = draftsIn(given);
   const { files, syncs } = syncsIn(args ?? []);
-  const refused = measureWhy ?? draftWhy ?? repoWhy ?? argsRefused(sha, files, syncs, drafts, measured) ?? (files.length ? null : noneRefused(ownProjects(named)));
+  const refused = measureWhy ?? draftWhy ?? repoWhy ?? argsRefused(sha, files, syncs, drafts, measured);
   return { named, files, syncs, drafts, measured, refused };
+}
+
+function trialArgs(sha, all) {
+  const o = trialOptions(sha, all);
+  return { ...o, refused: o.refused ?? (o.files.length ? null : noneRefused(ownProjects(o.named))) };
 }
 
 export function trial([sha, ...all], fail) {

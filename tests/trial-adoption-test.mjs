@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ANSWER, answerOf } from "../scripts/adoption.mjs";
-import { trial, trialAt, trialRecord } from "../scripts/release-trial.mjs";
+import { RECORD, RECORD_ALONE, trial, trialAt, trialOptions, trialRecord } from "../scripts/release-trial.mjs";
 import { ADOPTION_SINCE, adoptionAnswerOf, adoptionFormed, adoptionIn, adoptionOf, adoptionSaid } from "../scripts/trial-adoption.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -60,6 +60,18 @@ const fail = why => { throw new Error(why); };
 const refusal = args => { try { trial(args, fail); return ""; } catch (e) { return e.message; } };
 ok(/takes one `--adoption/.test(refusal([TRIED, "--adoption", "f", "--adoption", "g"])) && /lies in the core's own repository/.test(refusal([TRIED, "--adoption", fileURLToPath(import.meta.url)])),
   "release.mjs --trial refuses --adoption twice, and a file of it kept in the core's own repository");
+// (each command the mend of a cut held for its trial prints, its commit and files filled in, is taken by the options
+// --trial reads, the measure among them)
+let made = 0;
+const printedMend = String(trialAt(TRIED, () => "").held ?? "");
+const commands = [...printedMend.matchAll(/`(node scripts\/release\.mjs --trial [^`]+)`/g)].map(m => m[1]);
+const options = c => trialOptions(TRIED, c.replace("<the commit tried>", TRIED).replace(/<[^>]+>/g, () => file(`given-${++made}.txt`, "")).split(" ").slice(4));
+const [withProjects, noProject] = commands.map(options);
+ok(JSON.stringify(commands) === JSON.stringify([RECORD, RECORD_ALONE])
+  && [withProjects, noProject].every(o => o.refused === null && typeof o.measured === "string")
+  && withProjects.files.length === 2 && withProjects.syncs.length === 1 && withProjects.drafts.length === 1 && noProject.files.length === 0,
+  "the mend of a cut held for its trial prints the commands that record one, with the projects tried and with none, and --trial takes each with its --adoption",
+  printedMend);
 
 // (the record: its numbers, their form from ADOPTION_SINCE on, and what it says)
 const day = ADOPTION_SINCE, earlier = "2026-12-11";
