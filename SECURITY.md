@@ -436,7 +436,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      placed against the files it includes; to tell whether the folder a command starts in is git's own program folder,
      the hook runs `git --exec-path` once, in the system's temporary folder with nothing from the command, and reads
      that folder's real path; what a safety
-     hook (edit, commit) cannot read, or where its own work throws, it refuses once, and the stop hook lets the reply
+     hook (edit, commit) cannot read, or where its own work throws, the edit hook refuses once and the commit hook every
+     time, save on a command that only reads or prints, refused once, and the stop hook lets the reply
      end; limits: 64 MB of the input
      (`HOOK_BYTES`, written again from the shared reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`),
      a test holding each in step, past either an input it cannot read; 64 KB of a command and 32 commits or folders on
@@ -451,7 +452,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      followed, else one it cannot read; 15 s of a safety hook's own work before an edit and 25 s before a command
      (`BUDGET`), counted from the start of the hook's command, the whole seconds the kit's form tells it spent before
      it with one more, each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
-     its work ended, it refuses once, and the commit hook, its budget gone before its work began, every time; and of the quick check, `main`'s command, 240 s and 16 MB of its output
+     its work ended, the edit hook refuses once and the commit hook every time; and of the quick check, `main`'s command, 240 s and 16 MB of its output
      (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; of the record the check-in hook
      reads, 64 MB (`RECORD_BYTES`), past which it is not read, 4,194,304 characters of a line (`RECORD_LINE`), past
      which the line is skipped, and 5 s of reading it, asked before each line parsed (`RECORD_TIME`), past which the

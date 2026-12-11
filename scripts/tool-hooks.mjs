@@ -4895,7 +4895,7 @@ export const BUDGET = { edit: 15_000, commit: 25_000 };
 // process's own time up to its work; a budget gone before its work starts is one its work runs past, said so: bash
 // takes SECONDS from its environment where one is set there, so a tool's environment that sets it is named)
 export const spentOf = seconds => /^\d+$/u.test(seconds ?? "") ? (Number(seconds) + 1) * 1000 : 0;
-const spentBefore = (which, spent) => `its command spent up to ${spent / 1000} seconds before it started, as its form tells it (HOOK_SECONDS: bash's SECONDS, which starts from one the tool's environment sets, or node's time up on Windows), of its ${BUDGET[which] / 1000}`;
+const spentBefore = (which, spent) => `its command spent up to ${spent / 1000} seconds before it started, as HOOK_SECONDS tells it (the kit form's count: bash's SECONDS, or from one the tool's environment sets, or node's time up on Windows; else a HOOK_SECONDS the tool's environment holds), of its ${BUDGET[which] / 1000}`;
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
 // invocation, so the same call made again finds its mark; by its bytes alone where they are no JSON object)
 function callOf(bytes) {
