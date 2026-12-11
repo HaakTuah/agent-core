@@ -4871,7 +4871,8 @@ const LONG_CALL = 4096;
 // on any other is refused every time, since what settles an ask is the session making the call again, never a person,
 // and git, eval, a shell or a program that runs one may stand in it, its name built where the hook cannot see it)
 const QUIET_HEADS = new Set(["cat", "echo", "false", "grep", "head", "ls", "pwd", "stat", "tail", "true", "wc"]);
-// (the time the git that finds the project's folder has, after the hook's work has ended on a fault or its budget:
+// (the time the gits that find the project's folder and its place for marks have together, after the hook's work has
+// ended on a fault or its budget:
 // what the tool's timeout leaves past the budget, 5 seconds, less the hook's start and its mark)
 const ROOT_TIME = 2_000;
 function quietCall(bytes) {

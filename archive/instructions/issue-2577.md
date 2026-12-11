@@ -7,5 +7,8 @@ The index, and how an item is written: `archive/instructions.md`.
        command runs past its time, or ends on a fault of the hook's own while the command runs more than programs that
        only read or print. The owner agreed to it on the condition that it adds little friction. The reason: what
        settles the hook's ask is the session making the same call again, never a person, so a check that could not
-       finish settles nothing, and a command that runs git, eval or a shell could pass unread. It stands behind "What
-       must hold every time has a hook in each tool that has hooks" in `tasks/tools.md`.
+       finish settles nothing, and a command that runs git, eval or a shell could pass unread. Later the same day the
+       owner agreed that a command the hook cannot plainly see as one that only reads or prints counts as one that
+       runs more than those programs, any command holding quotes, `$`, wildcards, a redirection or other shell signs
+       among them, quoted words not let through, the session redoing such a read written plainly. It stands behind
+       "What must hold every time has a hook in each tool that has hooks" in `tasks/tools.md`.

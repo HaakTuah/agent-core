@@ -2656,10 +2656,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // it every time: a long word's characters and the commit reader's many empty parts at their 1024th counted step, the
   // guard's fewer parts at each, each a case that only its own step tells past; a short one the commit reader reads whole
   // even past it, and the guard within it; a reading within another keeps the nearer bound, and leaves the outer past
-// where it comes past its own once the outer's has gone too; and the commit hook's one
-  // deadline falls inside its own budget, with room to refuse)
-  const longRun = "git log -1 ".repeat(400), past = [readWithin(() => mainMoveOf(longRun, process.cwd()), -1), readWithin(() => commitOf(longRun), -1), readWithin(() => readWithin(() => commitOf(longRun), 60_000), -1),readWithin(() => { readWithin(() => commitOf(longRun), 60_000); return "read"; }, -1), readWithin(() => { readWithin(() => { const by = Date.now() + 40; while (Date.now() <= by); return commitOf(longRun); }, 5); return "read"; }, 20), readWithin(() => commitOf(";".repeat(2100)), -1), readWithin(() => mainMoveOf(";".repeat(600), process.cwd()), -1)];
-  const kept = [readWithin(() => mainMoveOf("git log -1", process.cwd())), readWithin(() => commitOf("git status"), -1), readWithin(() => commitOf(longRun))];
+  // where it comes past its own once the outer's has gone too, but not while the outer's still stands; and the commit
+  // hook's one deadline falls inside its own budget, with room to refuse)
+  const longRun = "git log -1 ".repeat(400), past = [readWithin(() => mainMoveOf(longRun, process.cwd()), -1), readWithin(() => commitOf(longRun), -1), readWithin(() => readWithin(() => commitOf(longRun), 60_000), -1), readWithin(() => { readWithin(() => commitOf(longRun), 60_000); return "read"; }, -1), readWithin(() => { readWithin(() => commitOf(longRun), -1_000); return "read"; }, -1), readWithin(() => commitOf(";".repeat(2100)), -1), readWithin(() => mainMoveOf(";".repeat(600), process.cwd()), -1)];
+  const kept = [readWithin(() => mainMoveOf("git log -1", process.cwd())), readWithin(() => commitOf("git status"), -1), readWithin(() => commitOf(longRun)), readWithin(() => { readWithin(() => commitOf(longRun), -1); return null; }, 60_000)];
   ok(past.every(r => r.past && r.value === null) && kept.every(r => !r.past && r.value === null) && READ_BUDGET + 4000 <= BUDGET.commit && /Split it/u.test(READ_PAST),
     "a reading past its own budget is told from one that read the command, in the guard of main's ref and in the commit reader, a reading within another keeping the nearer bound and leaving the outer past where it comes past the outer's, a short one is read within it, and the commit hook's deadline falls inside its own budget", JSON.stringify([past, kept]));
   // (each git process a reading starts reads the clock, so a costly step cannot run on past the deadline, and runs within
