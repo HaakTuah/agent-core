@@ -76,7 +76,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   list's "about", and files those about a kind or every project here. A check of the core's that read no file, or no package, of a
   project's says so in the sync's report (`scripts/read-nothing.mjs`; `core-changes/projects.md`, "A check that read nothing says
   so"), and a project's state report gives how many of its own rules, and of the core's it takes, a check holds there
-  (`core-changes/holders.md`, "The share a check holds is reported").
+  (`setup/rules/holders.md`, "The share a check holds is reported").
   A staged case (`scripts/staged/`, run by `scripts/staged.mjs`) gives a fresh session, in a scratch project, a task
   in which one rule is easy to break, and reads what the session did. The cases run in the core alone, once a month and
   when a rule they hold changes; their record is `reports/staged-cases.json` (`core-changes/holders.md`, "Staged cases hold what no
