@@ -1,8 +1,8 @@
 # Reviews
 
-Read when a PR is reviewed, by its builder before it is marked ready (`roles/builder.md`), and by whoever adds or
-changes a check that asks a model: the kind `review`; the paths `scripts/stage-order.mjs`,
-`scripts/model-check.mjs` and `scripts/model-checks/`. What reviewers judge by: `roles/shared/review-guidelines.md`.
+Read when a PR is reviewed, and by whoever adds or changes a check that asks a model: the kind `review`; the paths
+`scripts/stage-order.mjs`, `scripts/model-check.mjs` and `scripts/model-checks/`. What reviewers judge by:
+`roles/shared/review-guidelines.md`.
 
 **Which:**
 - Floor rule 8's security review (point 3).

@@ -1,4 +1,4 @@
-// The text a project holds twice (twice.mjs, beside this file; tasks/cleaning.md, "The reading asks what a project holds
+// The text a project holds twice (twice.mjs, beside this file; tasks/core-reading.md, "The reading asks what a project holds
 // twice"; #1087): each paragraph or list item of the project's own Markdown that is a copy of one of the core's copy, or
 // of another of the project's own, or reads close to one, its runs of three words shared past CLOSE. Listed for the
 // auditor, never corrected. Node's own modules alone, and the marks of the core's part (core-owned.mjs).
