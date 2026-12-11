@@ -1,0 +1,4 @@
+{
+  "rule": "tasks/test-runs.md: Each test is measured",
+  "holder": "audit"
+}

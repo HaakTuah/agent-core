@@ -45,7 +45,7 @@
 # (scripts/select.mjs; tasks/tests.md, "A pull request runs the tests its change can reach"), but a push's first run
 # that merges a pull request's head whose tree it holds, whose change selected every suite and whose check "tests"
 # passed there runs none of the suites that pull request ran (select.mjs --passed, which asks GitHub of that check with
-# the run's token, given to it on a push alone, that token reading checks besides the contents; tasks/tests.md, "A tree
+# the run's token, given to it on a push alone, that token reading checks besides the contents; tasks/test-runs.md, "A tree
 # that passed is not run again"; #457); the upgrade test and the staged cases, which read the release tags and the day,
 # never in the tree, run on every push; and the checks of the core itself, each a step of its own after the suites, run
 # every time.
