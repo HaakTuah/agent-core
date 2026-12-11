@@ -17,6 +17,7 @@ import { afresh } from "../scripts/agent-tools.mjs";
 
 const { ok, done } = tally();
 const LINKS = process.platform !== "win32";
+const WORKTREE_PATH = 120;
 
 // A project of `files` (a path to its text, or { link } for a link) as a pull request's merge checkout: the base is the
 // first parent, and the change a file of its own, so nothing of what is read is new.
@@ -32,7 +33,12 @@ function big(files) {
   const head = new Map(all).set("README.md", "b\n");
   execFileSync("git", ["fast-import", "--quiet"], { cwd: dir, env, input: commit("refs/heads/main", "base", all) + commit("refs/heads/change", "change", head, "refs/heads/main"), maxBuffer: 1 << 28 });
   const merge = git(dir, "commit-tree", git(dir, "rev-parse", "change^{tree}"), "-p", "main", "-p", "change", "-m", "merge");
-  git(dir, "checkout", "-q", "--detach", merge);
+  // (the merge is checked out, but a path past WORKTREE_PATH characters stays in the index and the commit, unwritten as a
+  // file: Windows' limit on a path is 260 and the command reads those through git, not as files, so a path of thousands
+  // of folders is the same project on every system)
+  git(dir, "update-ref", "--no-deref", "HEAD", merge);
+  git(dir, "read-tree", merge);
+  execFileSync("git", ["checkout-index", "-f", "-z", "--stdin"], { cwd: dir, env, input: [...all.keys()].filter(at => at.length <= WORKTREE_PATH).map(at => `${at}\0`).join(""), maxBuffer: 1 << 28 });
   return dir;
 }
 // The command's run in `dir`, with Node's heap bounded to `heap` megabytes where given: { status, out, seconds }.
