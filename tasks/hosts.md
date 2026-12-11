@@ -71,14 +71,18 @@ fails on the default branch's newest commit only on a platform its pull requests
 on a schedule alone (in the core, the Windows suites of `tests.yml` and the Windows upgrade test of `release.yml`), the
 other pull requests merge as they would: whoever finds it files it as a bug at once, or adds to the one that stands,
 and it is fixed in a lane of its own ahead of the other bugs. The one condition that changes it: where the same check
-fails on a platform the pull requests do test on, it holds merges as the rule above says. The trigger is that failure,
+fails on a platform the pull requests do test on, or the project still publishes on each merge, it holds merges as the
+rule above says. The trigger is that failure,
 read on the commit's checks, in what the merge line prints or in the scheduled look's issue. It does not mean such a
-failure waits, nor that the scheduled look stops counting it, nor that a release is cut or a build published from a
+failure waits, nor that it covers a check that guards against harm, which stops its step and is told to the owner
+(floor rule 14), nor that the scheduled look stops counting it, nor that a release is cut or a build published from a
 commit whose checks failed on any platform: none is until every check on the default branch's newest commit has passed
 again, that platform's included (floor rule 12). Reason: such suites show a fault only after its merge, and on 11
-December 2026 three faults seen only on Windows held every merge of the core for three and a half hours. Held by
-`core/scripts/merge-line.mjs`, which reads the runs a push started, never a suite a schedule alone runs, and in the
-core sets aside its release workflow's jobs on Windows, saying so, with `tests/merge-line-test.mjs`; by the release
+December 2026 three faults seen only on Windows held every merge of the core for three and a half hours. Held, in
+part, by `core/scripts/merge-line.mjs`, which in the core sets aside its release workflow's jobs on Windows, saying so,
+with `tests/merge-line-test.mjs` (it reads only the runs a push started, so a suite a schedule alone runs, on any
+platform, it neither sets aside nor counts: that such a failure on a platform the pull requests test on holds merges is
+held by nothing yet); by the release
 workflow, which cuts none from a commit with a failed check (the core's `release.yml`); by the scheduled look's issue,
 which lists every failure and says which hold merges (`core/scripts/look.mjs`); the bug filed and its lane, by nothing
 yet.

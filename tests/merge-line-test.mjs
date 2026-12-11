@@ -105,6 +105,7 @@ const inCore = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: 
 const testFailed = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "skipped") } })), trial: quiet });
 const bothFailed = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "failure") } })), trial: quiet });
 const elsewhere = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "skipped", ["ubuntu-latest"]) } })), trial: quiet });
+const mixed = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: [...ran("failure", "skipped"), { name: "main", labels: ["ubuntu-latest"], status: "completed", conclusion: "failure" }] } })), trial: quiet });
 const unlabelled = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "skipped", null) } })), trial: quiet });
 const jobsUnread = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused })), trial: quiet });
 const inProject = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } }) });
@@ -118,8 +119,9 @@ ok(testFailed.newest.state === "passed" && bothFailed.newest.state === "passed"
   && !/no pull request but its fix merges/.test(follows(testFailed)),
   "the core's upgrade test failed on Windows alone, with or without its cut, holds no merge, and the merge line says to file it and that no release is cut (#2600)", `${testFailed.said.at(-1)} | ${follows(testFailed)}`);
 ok(elsewhere.newest.state === "failed" && unlabelled.newest.state === "failed" && winProject.newest.state === "failed" && !winProject.newest.aside.length
+  && mixed.newest.state === "failed" && !mixed.newest.aside.length && !/holds no merge/.test(follows(mixed))
   && /no pull request but its fix merges/.test(follows(elsewhere)) && !/holds no merge/.test(follows(elsewhere)),
-  "a job of the core's release run failed on a platform the pull requests test on, or with no labels read, holds merges, as a project's release run failed on Windows does", `${elsewhere.said.at(-1)} | ${unlabelled.said.at(-1)} | ${winProject.said.at(-1)}`);
+  "a job of the core's release run failed on a platform the pull requests test on, alone or beside one on Windows, or with no labels read, holds merges, as a project's release run failed on Windows does", `${elsewhere.said.at(-1)} | ${mixed.said.at(-1)} | ${unlabelled.said.at(-1)} | ${winProject.said.at(-1)}`);
 // While a release's trial runs, or that cannot be read, a pull request that changes a workflow waits in the core's
 // line, read at main's newest commit as the host gives it; in a project nothing is read of it (#2445).
 const heads = [];
