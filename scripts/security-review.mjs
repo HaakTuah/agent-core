@@ -20,8 +20,9 @@
 // too the merges scripts/clean-merges.mjs proved, the tree of each the merge git makes of its two parents (#323), an
 // update from main is only such a merge: one whose tree carries a change of its own, or that git cannot make without
 // a conflict, needs a review naming it or a later commit, and the status names it. Where
-// Codex's summary says its security review is running, only such a comment posted after it began ends the wait for it
-// (that review is waited for: core archive 206), never one posted before, a note that none is needed among them: it
+// Codex's summary says its security review is running, only such a comment posted after it began ends the wait for it,
+// and of review-every.mjs's count the one in its place only past point 3's wait (that review is waited for: core
+// archive 206), never one posted before, a note that none is needed among them: it
 // began when the summary's row for it says it has run since, where that time can be read and is no later than the
 // summary's last change, and otherwise at that last change, the latest it can have begun. Where a push starts it again,
 // a review posted before that counts no longer while it runs; where Codex does not start it on a push, the later commit
@@ -61,10 +62,9 @@
 // that it holds every security review the pull request needs and, of one that changes nothing that runs with power,
 // auto-merge can go on at the ready mark. Given no list of the files (a workflow older than this script), it asks one
 // review, as it did before it read them; a list GitHub cut short (3000 files) is read as one that changes what runs
-// by itself. Of a pull request
-// that leaves this script alone and whose head does not hold it as the default branch does (BOUND=false, which the
-// workflow sets) and that the host says was opened before the script first came to the default branch, which stood before the
-// check came, it says the second is missing and never waits for it, and so it
+// by itself. Of a pull request that leaves this script alone and whose head does not hold it as the default branch
+// does (BOUND=false, which the workflow sets) and that the host says was opened before the script first came to the
+// default branch, which stood before the check came, it says the second is missing and never waits for it, and so it
 // says of a review posted before Codex's running one began, or before its summary last changed where it marks a finding
 // open, and of one that names no commit the head stands on, and it counts a review edited since it was posted, from
 // an account it counts (core-changes/projects.md, "Nothing locks a project"); brought up to date with main, it is held. What it
@@ -87,7 +87,8 @@
 // Done: a ready pull request is merged neither before a security review has run on its head (Codex's, or one posted
 // after its ready mark by an account it counts; floor rule 3's two where what runs with power changed, and, of one
 // opened from review-every.mjs's day, Codex's and one posted, or two posted, each posted one a review standing for the
-// head and, while Codex's runs, posted after it began), nor while a blocking security finding is open on it.
+// head and, while Codex's runs, posted after it began, the one in its place past point 3's wait, which floor rule
+// 3's two do not ask), nor while a blocking security finding is open on it.
 // Usage:  node scripts/security-review.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its review comments, the same> [<its commits, the same> [<its files, the same> [<the merges proved>]]]]
 //         ADVISORY=false for a status that waits; BOUND=false for a pull request from before the check, with SINCE
@@ -135,7 +136,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const read = codex(list), review = read.review, warning = read.unread ? UNREAD : undefined;
   // (while Codex's own runs, only a review posted after it began counts, and one in its place only past point 3's wait;
   // a summary's last change that cannot be read is taken as the newest, so nothing is posted after it)
-  const { running, posted, inPlace } = sinceBegun(all, review, read.began, WAIT.security);
+  const { running, posted, inPlace } = sinceBegun(all, review, read.began, WAIT.security, Date.parse(pull.created_at));
   const changed = Number.isFinite(read.changed) ? read.changed : Infinity;
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
   // (a posted review stands in for Codex's only where it came after the pull request was last marked ready: #2497)
@@ -145,7 +146,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const queue = more.queue === true && queueOnly(pull, files, more.copy), pure = more.pure === true || queue;
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  verdict = floorTwo(verdict, { sha, pull, files, posted, late: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
+  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;

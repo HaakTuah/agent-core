@@ -49,12 +49,13 @@ export const beganOf = (read, row = SINCE) => {
 // review's 20 minutes (tasks/reviews.md, point 2), its security review's 30 (point 3)
 export const WAIT = { code: 20 * 60000, security: 30 * 60000 };
 // whether a review of Codex's runs (`review`, its state), and, while it does, the posted that count, posted after it
-// began (`began`, beganOf's; a time that cannot be read taken as the newest, so none is), and of them those that may
+// began (`began`, beganOf's, never before the pull request was opened, `opened`, where that is read; a time that
+// cannot be read taken as the newest, so none is), and of them those that may
 // stand in its place, posted once `wait` had passed since (#2581); else all, both
-export function sinceBegun(posted, review, began, wait) {
+export function sinceBegun(posted, review, began, wait, opened) {
   const running = review !== null && typeof review === "object" && RUNNING.includes(review.status);
   if (!running) return { running, posted, inPlace: posted };
-  const at = Number.isFinite(began) ? began : Infinity, time = (comment) => Date.parse(comment.created_at) || -Infinity;
+  const at = Number.isFinite(began) ? Math.max(began, Number.isFinite(opened) ? opened : -Infinity) : Infinity, time = (comment) => Date.parse(comment.created_at) || -Infinity;
   return { running, posted: posted.filter((comment) => time(comment) > at), inPlace: posted.filter((comment) => time(comment) >= at + wait) };
 }
 // of its security review: { review, began }, review undefined where there is none it can read, or { unread: true };

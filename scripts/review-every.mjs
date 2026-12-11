@@ -4,9 +4,8 @@
 // stand for it, one of them after the pull request was last marked ready, the fallback reviewer's in Codex's place
 // (#2497), and, while Codex's runs, both posted after it began, the one in its place once the wait for Codex's has
 // passed (tasks/reviews.md, points 2 and 3; the callers filter them so: review-codex.mjs's sinceBegun). The
-// security-review status
-// counts security reviews so (review-two.mjs's floorTwo, which asks it of a pull request that changes what runs with
-// power whatever its age, floor rule 3's two), and the code-review status code reviews (code-review-wait.mjs), each of
+// security-review status counts security reviews so (review-two.mjs's floorTwo, which asks floor rule 3's two of a
+// pull request that changes what runs with power whatever its age, with no such wait), and the code-review status code reviews (code-review-wait.mjs), each of
 // a pull request opened on or after EVERY_SINCE that needs a review of the kind, save Dependabot's own, whose one
 // review floor rule 17 names. So the one status a ruleset requires holds every review a builder would otherwise wait
 // for before it turns auto-merge on, and, of one that changes nothing that runs with power, auto-merge can go on at
@@ -22,7 +21,8 @@ export const everyAsked = (pull, since = EVERY_SINCE) => String(pull?.created_at
 
 // What is missing of the count, or null where it is kept: "posted" where no posted review stands for the head
 // (`standing`; any posted, where the caller reads no more), "second" where Codex's has not completed and fewer than two
-// are posted (`posted`, which the statuses give as those that stand), or none of them after the ready mark (`late`).
+// are posted (`posted`, which the statuses give as those that stand), or none of them in Codex's place (`late`: after
+// the ready mark and, while Codex's runs, past its wait).
 export function missingOf({ codexDone, posted, late = posted, standing = posted }) {
   if (standing.length === 0) return "posted";
   if (codexDone) return null;

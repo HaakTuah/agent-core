@@ -64,7 +64,8 @@
 // posted after its ready mark, or a check of a fix of a blocking finding of Codex's; of one opened from
 // review-every.mjs's day, Codex's and one posted that stands for the head, or two posted that stand so, one after its
 // ready mark and, while Codex's runs, both after it began, the one in its place past point 2's wait), nor while
-// Codex's runs there with none posted after the ready mark, nor while a blocking finding of Codex's code review is open on it.
+// Codex's runs there with none posted after the ready mark, nor while a blocking finding of Codex's code review is
+// open on it.
 // Usage:  node scripts/code-review-wait.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its commits, the same> <its files, the same> [<the merges clean-merges.mjs proved>]]
 //         ADVISORY=false for a status that waits; BOUND=false and SINCE for a pull request from before the check; RUN_URL for
@@ -150,12 +151,12 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
   if (!verdict.done || !everyOf(pull, verdict.sha, { commits, files, rules, merges, copy, more })) return verdict;
   const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
-  const { running, posted, inPlace } = sinceBegun(postedOf(list, pull, bound, more), review, began, WAIT.code);
+  const { running, posted, inPlace } = sinceBegun(postedOf(list, pull, bound, more), review, began, WAIT.code, Date.parse(pull.created_at));
   const standing = posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
   const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted: standing, late: standing.filter((comment) => inPlace.includes(comment)), standing });
   if (missing === null) return verdict;
   // (while Codex's runs, on any commit, the mend is to wait for it first, as point 2 says, and as the security side's)
-  const why = running ? own`Codex's runs: past 20 min, fallback posts: ${formOf("Code review")}`
+  const why = running ? own`Codex's runs. Mend: ${WAIT.code / 60000}m past start, posts: ${formOf("Code review")}`
     : missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }

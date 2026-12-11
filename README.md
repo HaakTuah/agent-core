@@ -414,8 +414,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      that changes nothing that runs with power turns auto-merge on as it marks it ready (`tasks/reviews.md`, point 12).
      Where a summary of Codex's is there but its state cannot be read, a form nobody documents having changed, the
      status says so, the run warns, and the check waits or passes as it would with no summary (a summary whose first
-     line itself changed is not known as one, and counts as none); its tests keep real summaries as GitHub's API gives them. It is advisory until the
-     project's owner turns that off (the input `advisory`) and requires the status in the project's ruleset, as the
+     line itself changed is not known as one, and counts as none); its tests keep real summaries as GitHub's API gives
+     them. It is advisory until the project's owner turns that off (the input `advisory`) and requires the status in the project's ruleset, as the
      core's own waits, to be required once its ruleset names it (#320): until then the status always passes and says
      what the check would have done. Where every review is posted (none starts by itself, as through a plug-in), the
      *owner's account*'s counts with nothing to set, and the status proves that a review was posted for the head after
