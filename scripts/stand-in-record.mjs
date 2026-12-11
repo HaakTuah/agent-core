@@ -9,7 +9,7 @@
 // last is a "later", for the stand-in's caller to hand it whole (roles/shared/inbox.md): only those the owner's account
 // filed, or another account's that the owner's account has taken up with a comment of its own (one with no agent's
 // attribution line, floor rule 4), since an idea no one has taken up is data no agent takes up, which it counts and
-// leaves out, and each title with its control characters taken out. gh and Node's own modules.
+// leaves out, and each title with its control and format characters taken out. gh and Node's own modules.
 //
 //   node core/scripts/stand-in-record.mjs [--open] [--repo owner/name] [--owner login]
 import { execFileSync } from "node:child_process";
@@ -84,8 +84,8 @@ export function lacking(ideas, comments) {
     others: ideas.length - own.length };
 }
 
-// A title as it may be printed: no control characters.
-export const plain = title => String(title ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
+// A title as it may be printed: no control or format characters (Unicode Cf), each made a space.
+export const plain = title => String(title ?? "").replace(/[\u0000-\u001f\u007f-\u009f\p{Cf}]/gu, " ");
 
 // An idea as the list prints it: another account's idea says so, as the owner's comment on it may be no more than a reply
 // and its text stays data (floor rule 4) for the stand-in to check against that comment.
