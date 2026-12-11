@@ -1420,7 +1420,17 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "if [[ 1 ]] then git symbolic-ref refs/remotes/origin/main refs/heads/x; fi", "time -p ! git update-ref refs/remotes/origin/main HEAD",
     // (the words `eval` is given, which the shell joins by a space and reads as one text)
     "eval 'git symbolic-ref refs/remotes/origin/main' refs/heads/x", "eval -- \"git symbolic-ref refs/remotes/origin/main\" refs/heads/x",
-    "command eval 'git symbolic-ref' -d refs/remotes/origin/main", "eval git update-ref refs/remotes/origin/main HEAD"];
+    "command eval 'git symbolic-ref' -d refs/remotes/origin/main", "eval git update-ref refs/remotes/origin/main HEAD",
+    // (every word given to `eval` to its part's end, a quoted word of the shell's grammar among them, but for a
+    // redirection and its target, which the shell does not give it, the part a redirection's cut gives it too; a first
+    // word that starts with `-`; and a text run within texts deeper than the hook reads)
+    "eval echo '{' ';' git update-ref refs/remotes/origin/main HEAD", "eval : then ';' git update-ref refs/remotes/origin/main HEAD",
+    "eval echo do ';' git symbolic-ref refs/remotes/origin/main refs/heads/x", "eval 2>\"'\" git update-ref refs/remotes/origin/main HEAD",
+    "eval git 2>\"'\" update-ref refs/remotes/origin/main HEAD", "eval 2>\"x #\" git update-ref refs/remotes/origin/main HEAD",
+    "eval git 2>&1 update-ref refs/remotes/origin/main HEAD", "eval - git update-ref refs/remotes/origin/main HEAD",
+    "eval -- - git update-ref refs/remotes/origin/main HEAD", "eval -- '-x; git update-ref refs/remotes/origin/main HEAD'",
+    "eval {x}>\"'\" git update-ref refs/remotes/origin/main HEAD", "eval>\"'\" git update-ref refs/remotes/origin/main HEAD",
+    `${"eval ".repeat(9)}git status`];
   fs.symlinkSync(top, path.join(tmp, "main-ref-link"));
   const keeps = ["git fetch origin main", "git fetch --no-progress --depth 50 origin refs/heads/main", "git pull --rebase origin main", "git fetch https://github.com/x/y main", "git config --get-all remote.origin.fetch",
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
@@ -1428,6 +1438,7 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main",
     "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main", "git symbolic-ref refs/remotes/origin/HEAD | cat",
     "eval 'git symbolic-ref refs/remotes/origin/main'", "eval git status --short", "git symbolic-ref refs/remotes/origin/HEAD@x",
+    "eval \"$(ssh-agent -s)\" > /dev/null", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(8)}git status`,
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
@@ -1445,6 +1456,8 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   const missed = moves.filter(c => !at(c)), stopped = keeps.filter(c => at(c));
   ok(!missed.length && !stopped.length && /git fetch origin main/u.test(at(moves[0])), "a command that may move the ref the hooks take their script from is refused, saying its mend; a fetch from origin, a push of a branch and reads of git's folder go through",
     `missed: ${missed.join(" | ")}; stopped: ${stopped.join(" | ")}`);
+  const nested = at(`${"eval ".repeat(2000)}git update-ref refs/remotes/origin/main HEAD`);
+  ok(/more than 8 deep/u.test(nested ?? ""), "a text run within texts two thousand deep is refused for its depth, read only to the depth the hook reads", nested);
   // (git's settings read from a device: no write there is one to them)
   const global = process.env.GIT_CONFIG_GLOBAL;
   process.env.GIT_CONFIG_GLOBAL = "/dev/null";

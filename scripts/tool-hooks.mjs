@@ -3125,7 +3125,7 @@ function farWords(command, far, depth = 0) {
   try {
     const said = joined(command);
     return partsRead(said, said !== command).some(words => words.some(w => [w, w.replace(/^-C/u, ""), w.slice(w.indexOf("=") + 1)].some(far))
-      || textsRun(words, headsOf(words)).some(t => FAR_WORD.test(t) || farWords(t, far, depth + 1)));
+      || (textsRun(words, headsOf(words)) ?? [null]).some(t => t === null || FAR_WORD.test(t) || farWords(t, far, depth + 1)));
   } catch { return true; }
 }
 export function farStart(input, kind, windows = process.platform === "win32") {
@@ -4198,7 +4198,6 @@ function onlyRead(words, heads, k) {
   if (/^--exclude(?:-dir)?=/u.test(words[k]) || (/^--exclude(?:-dir)?$/u.test(words[k - 1]) && heads[k - 1] === heads[k])) return true;
   return READS_ONLY.has(name) || (unless !== undefined && !words.some((w, j) => heads[j] === heads[k] && j > heads[k] && unless.test(w))) || (name === "rm" && /\.lock$/u.test(words[k]));
 }
-const operandOf = (words, heads, k, programs) => heads[k] >= 0 && heads[k] < k && programs.has(nameOf(words[heads[k]])) && !isText(words, k) && !words[k].startsWith("-");
 // (a word as a path the shell would take it for: its home written out, where it is `~` or `$HOME`)
 const homeOf = w => w.replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=[\\/]|$)/u, os.homedir());
 // (the folders a command's moves may lead to, the start among them: each move's folder read from every folder before
@@ -4297,14 +4296,28 @@ function partMoveOf(words, heads, place) {
   return null;
 }
 const EVALS = new Set(["eval"]);
-// (the texts a part has the shell run: the script a shell is given, each operand of `eval`, and, where an `eval` has more
-// than one word after it, those words joined by a space, a leading `--` left out, as the shell joins them before it
-// reads them)
+// (the texts a part has the shell run: the script a shell is given, and the text an `eval` that starts a command runs,
+// every word after it to the part's end, the part a redirection's cut gives it (`then`) too, joined by a space as the
+// shell joins them before it reads them, its redirections and their targets left out, which the shell does not give it,
+// and a leading `--`, which bash and zsh leave out; null where the first word so read starts with `-`, which zsh may
+// take for an option of its own and leave out, or where the `eval` or a word after it holds a redirection after its
+// start (`eval>f`, `{fd}>f`), which the hook does not part from the word)
+const innerRedirect = (words, k) => words.inner?.has(k) ?? false;
 function textsRun(words, heads) {
-  const scripts = scriptsOf(words), evals = new Map();
-  words.forEach((w, k) => { if (heads[k] >= 0 && heads[k] < k && EVALS.has(nameOf(words[heads[k]]))) evals.set(heads[k], [...(evals.get(heads[k]) ?? []), w]); });
-  const joinedRun = [...evals.values()].map(ws => (ws[0] === "--" ? ws.slice(1) : ws)).filter(ws => ws.length > 1).map(ws => ws.join(" "));
-  return [...words.filter((_, k) => scripts.has(k) || operandOf(words, heads, k, EVALS)), ...joinedRun];
+  const scripts = scriptsOf(words), texts = words.filter((_, k) => scripts.has(k));
+  for (const [i, w] of words.entries()) {
+    if (heads[i] !== i || !EVALS.has(nameOf(innerRedirect(words, i) ? w.slice(0, w.search(/[<>]/u)) : w))) continue;
+    const said = [];
+    let hidden = innerRedirect(words, i);
+    for (let part = words, k = i + 1; part; part = part.then, k = 0) for (; k < part.length; k++) {
+      hidden ||= innerRedirect(part, k);
+      if (redirectAt(part, k) === undefined) said.push(part[k]);
+    }
+    const run = said[0] === "--" ? said.slice(1) : said;
+    if (hidden || run[0]?.startsWith("-")) return null;
+    if (run.length) texts.push(run.join(" "));
+  }
+  return texts;
 }
 // (what a command holds for the reading of its parts: the project's folder and the names of it and of each folder it
 // lies in, the folders the command may stand in, git's places, the project's repository, read once and only where
@@ -4320,15 +4333,21 @@ function mainPlace(parts, top, cwds, was, written) {
   return { top, written, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))), blind: was.blind || movesBlind(parts) };
 }
 // (the refusal's text where `text`, a command run from `cwd` in the project at `root`, may move that ref; null where
-// it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it.)
-export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER) {
+// it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it; `depth`: how
+// many texts run (textsRun) it stands in, past TEXTS_DEEP refused, so a text run within texts is read a bounded number
+// of times.)
+const TEXTS_DEEP = 8;
+export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER, depth = 0) {
+  if (depth > TEXTS_DEEP) return mainRefusal(`runs a text within texts the shell runs (\`eval\`, \`sh -c\`) more than ${TEXTS_DEEP} deep, past what the hook reads`);
   const said = joined(text), parts = partsRead(said, said !== text), top = root ? realOf(root) : null, cwds = ledAll(parts, outer.cwds ?? [cwd ?? top]);
   if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");
   const place = mainPlace(parts, top, cwds, outer, outer.written ?? (root ? path.resolve(root) : null));
   for (const words of parts) {
     const heads = headsOf(words), why = words.map((_, i) => gitMoveOf(words, heads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place);
     if (why) return mainRefusal(why);
-    const inner = textsRun(words, heads).map(t => mainMoveOf(t, root, cwd, place)).find(Boolean);
+    const texts = textsRun(words, heads);
+    if (texts === null) return mainRefusal("gives `eval` words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, or a redirection joined to a word)");
+    const inner = texts.map(t => mainMoveOf(t, root, cwd, place, depth + 1)).find(Boolean);
     if (inner) return inner;
   }
   return null;
