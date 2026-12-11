@@ -48,7 +48,10 @@
 // of a routine pull request's from 5 December 2026: tasks/reviews.md, point 3), the newest
 // posted code review its stance (#1118), and, in the core's own
 // repository, a design-checked pull request's design check of its head; a review counts for these only as the
-// security-review status counts one (REVIEWERS, RIGHTS). It prints, as JSON, the commit to
+// security-review status counts one (REVIEWERS, RIGHTS). Of a pull request opened on or after review-every.mjs's
+// EVERY_SINCE that needs a code review, save Dependabot's own, it waits last for the count that file keeps: a posted
+// code review that stands for the head, the revision's reviewer's, beside Codex's, or two posted where Codex's has not
+// completed (withEvery; #2581). It prints, as JSON, the commit to
 // mark, the status to give it, named "code-review", and the verdict (done, why), which the security-review status,
 // required where this one is not, waits on too (review-status.mjs, withCode; #1339), or {} for a pull request that
 // is closed or a draft. While
@@ -58,8 +61,11 @@
 // Last line: yes; the `security-review` status waits for it, and with auto-merge on nothing else stands between it and
 // the merge.
 // Done: a ready pull request that needs a code review is merged neither before one has run on its head (Codex's, one
-// posted after its ready mark, or a check of a fix of a blocking finding of Codex's), nor while Codex's runs there
-// with none posted after the ready mark, nor while a blocking finding of Codex's code review is open on it.
+// posted after its ready mark, or a check of a fix of a blocking finding of Codex's; of one opened from
+// review-every.mjs's day, Codex's and one posted that stands for the head, or two posted that stand so, one after its
+// ready mark and, while Codex's runs, both after it began, the one in its place past point 2's wait), nor while
+// Codex's runs there with none posted after the ready mark, nor while a blocking finding of Codex's code review is
+// open on it.
 // Usage:  node scripts/code-review-wait.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its commits, the same> <its files, the same> [<the merges clean-merges.mjs proved>]]
 //         ADVISORY=false for a status that waits; BOUND=false and SINCE for a pull request from before the check; RUN_URL for
@@ -75,12 +81,13 @@ import { MIB, readOwn } from "./own-read.mjs";
 import { PROVED, RECEIPT, REVIEWED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
-import { RUNNING, UNREAD, codexState, codexs, newest } from "./review-codex.mjs";
+import { CODE_SINCE, RUNNING, UNREAD, WAIT, beganOf, codexState, codexs, newest, sinceBegun } from "./review-codex.mjs";
 import { WRITERS, asPosted, counted, reviewersOf, unreadBy, writersOf } from "./review-writers.mjs";
 import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { RIGHTS_UNREAD, status } from "./review-status.mjs";
-import { afterReady, boundOf, eventsOf, readyOf } from "./security-review.mjs";
+import { afterReady, boundOf, dependabots, eventsOf, readyOf } from "./security-review.mjs";
+import { everyAsked, missingOf } from "./review-every.mjs";
 import { guard } from "./mend.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
@@ -113,7 +120,8 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   const held = [...chain].find((at) => open.has(at));
   const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more, barred), barred)]);
   for (const at of barred) if (at !== sha) checked.delete(at);
-  const verdict = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked, barred, open, held), pull, flat(comments), commits, files, bound, merges, more, checked);
+  const marked = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked, barred, open, held), pull, flat(comments), commits, files, bound, merges, more, checked);
+  const verdict = withEvery(marked, { pull, list: flat(comments), review: read.state?.code_review, began: beganOf(read, CODE_SINCE), commits, files, rules, bound, merges, copy, more, checked });
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
 }
@@ -131,6 +139,33 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
   const why = marksWait({ pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core, bound, commits: commits === undefined ? undefined : flat(commits) });
   if (why === null) return verdict;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
+}
+// every code review the pull request asks (review-every.mjs; #2581), once the rest has passed: of one opened from the
+// count's day that needs a code review (not docs alone, queue-only, a pure revert or Dependabot's own), a posted code
+// review that names a commit of the head's chain or, declaring no blocking finding, one the pull request's checked
+// fixes lead from (as the design check is read: review-marks.mjs's designed), the revision's reviewer's, and, where
+// Codex's code review has not completed, a second posted that stands so too, the one after the ready mark that
+// judgeWith already asks; while Codex's runs, each posted after it began and the one in its place past point 2's wait
+// (review-codex.mjs's sinceBegun, as the security-review status counts its own)
+function withEvery(verdict, { pull, list, review, began, commits, files, rules, bound, merges, copy, more, checked }) {
+  if (!verdict.done || !everyOf(pull, verdict.sha, { commits, files, rules, merges, copy, more })) return verdict;
+  const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
+  const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
+  const { running, posted, inPlace } = sinceBegun(postedOf(list, pull, bound, more), review, began, WAIT.code, Date.parse(pull.created_at));
+  const standing = posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
+  const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted: standing, late: standing.filter((comment) => inPlace.includes(comment)), standing });
+  if (missing === null) return verdict;
+  // (while Codex's runs, on any commit, the mend is to wait for it first, as point 2 says, and as the security side's)
+  const why = running ? own`Codex's runs. Mend: start+${WAIT.code / 60000}m, fallback posts: ${formOf("Code review")}`
+    : missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
+  return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
+}
+// whether withEvery asks its count of a pull request: opened from the count's day, its commits and files read, needing a
+// code review, and none of the kinds held as before
+function everyOf(pull, sha, { commits, files, rules, merges, copy, more }) {
+  if (!everyAsked(pull) || commits === undefined || files === undefined || more?.revert === true) return false;
+  if (whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true)) return false;
+  return !(more?.queue === true && queueOnly(pull, files, copy)) && !dependabots(pull, flat(commits), sha, merges);
 }
 // the whole SHAs a posted code review names, never a prefix: an old review naming the first characters of another
 // commit must not stand for this one; only from an account security-review.mjs counts (more: the accounts the

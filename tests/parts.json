@@ -147,6 +147,7 @@
     "tests/security-review-record-test.mjs": "rest",
     "tests/security-review-record-run-test.mjs": "rest",
     "tests/code-review-wait-test.mjs": "rest",
+    "tests/review-every-test.mjs": "rest",
     "tests/clean-merges-test.mjs": "second",
     "tests/power-test.mjs": "second",
     "tests/security-review-workflow-test.mjs": "second",
