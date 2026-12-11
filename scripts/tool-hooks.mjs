@@ -52,10 +52,11 @@
 //   The record is read for those two things alone, nothing of it kept or quoted. Any other session's call, a task that
 //   recurs, a moment it cannot read where no subscription stands, and an input or a record it cannot read go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
-// the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
-// where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault or runs
-// past its budget, inside the tool's timeout (BUDGET), since the tool lets a call through on any exit but 2, and where
-// the work around it ends on a fault, it refuses every time. A hook of quality fails open: where the fault is the
+// the terms file), or its own work ends on a fault or runs past its budget, inside the tool's timeout (BUDGET), since the
+// tool lets a call through on any exit but 2, it refuses, saying why, and the same call made again goes through, so a
+// fault never locks a session; but where no mark can be kept, where the commit hook's work on a command comes past its
+// deadline (READ_BUDGET) or its budget, or ends on a fault on a command that is not quiet (quietCall), and where the
+// work around it ends on a fault, it refuses every time, naming the mend where it has one. A hook of quality fails open: where the fault is the
 // core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
 // stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
 // user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
@@ -207,6 +208,32 @@ const innerOf = (ch, word, bare, seen) => /[<>]/u.test(ch) && (seen.odd || (bare
 // (where the shell's word ends, read at `ch`, an unquoted character of the word so far: at an inner sign (innerOf), or
 // at the unquoted `&` just before it (`amp`) that opens a `&>`; -1 where `ch` is no inner sign)
 const cutOf = (ch, word, bare, amp, seen) => (!innerOf(ch, word, bare, seen) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
+// The reading's own time: one deadline, READ_BUDGET from the start of the commit hook's process, inside its own budget
+// (BUDGET), for all its work on a command, what it asks of git and the disk counted in it; where a step of its work
+// comes past it, the work ends and the command is refused every time (READ_PAST), as it is where the work runs past the
+// hook's own budget (guarded), since what would settle an ask is the session making the call again, never a person. Its
+// steps are each git process the work starts, the clock read before and after it and the process ended at the deadline,
+// and each part the guard of main's ref reads, the clock read at each; and each word's characters, each part, each turn
+// of the strict scan and each folder a path is read through, the clock read at each reading's 1024th and every 1024th
+// after. A step past the deadline marks the reading past for good, whatever catches what it throws or whatever is thrown
+// after it; work after its last step is bounded by the hook's own budget; outside a reading (readWithin) there is no bound.
+export const READ_BUDGET = 20_000;
+const readPastIn = ms => `Not run: checking the command took the core's commit hook longer than its ${ms / 1000} seconds, so a guarded step in it could go unread (floor rules 1, 3 and 11). Split it into shorter commands, or write a long text with the editor's own tools; where a short command takes so long, the repository is slow: say so to whoever started you.`;
+export const READ_PAST = readPastIn(READ_BUDGET);
+class ReadPast extends Error {}
+let readBy = Infinity, readSteps = 0, readHit = false;
+const readPast = () => { readHit = true; throw new ReadPast(); };
+const readStep = () => { if (readBy !== Infinity && (++readSteps & 1023) === 0 && Date.now() > readBy) readPast(); };
+const readNow = () => { if (readBy !== Infinity && Date.now() > readBy) readPast(); };
+// (`read`'s value, or `past` where a step of its reading came past `budget`; a reading within another keeps the nearer
+// bound, and one that comes past the outer's bound, or past its own nearer one once the outer's has gone too, leaves the
+// outer past)
+export function readWithin(read, budget = READ_BUDGET) {
+  const outer = readBy, hit = readHit;
+  readBy = Math.min(outer, Date.now() + budget);
+  readSteps = 0; readHit = false;
+  try { const value = read(); return readHit ? { value: null, past: true } : { value, past: false }; } catch (e) { if (e instanceof ReadPast || readHit) return { value: null, past: true }; throw e; } finally { readHit = hit || (readHit && outer !== Infinity && (readBy === outer || Date.now() > outer)); readBy = outer; }
+}
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
   let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, cut = -1, amp = -1, bare = Infinity;
@@ -227,6 +254,7 @@ function wordsOf(part) {
     seen.odd = false;
   };
   for (let k = 0; k < part.length; k++) {
+    readStep();
     const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2)), was = word.length;
     if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); bare = Math.min(bare, word.length); word += part[++k] ?? ""; }
     else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); fillAt(words, ch, quote); word += ch; } }
@@ -651,6 +679,7 @@ function listOf(st, end) {
 function listIn(st, end) {
   let fed = false;
   while (st.i < st.s.length && st.unsure === null) {
+    readStep();
     const c = st.s[st.i], op = /^(?:\|\||&&|\|&|;;|;&|\||;|&)/u.exec(st.s.slice(st.i, st.i + 2))?.[0];
     if (skipped(st)) continue;
     if (c === "\n") { st.i++; heredocsAt(st); fed = false; }
@@ -2509,6 +2538,7 @@ function partsOf(command, continued) {
   const pieces = piecesOf(command, continued), parts = [], opened = [];
   let after = false, closes = false, tick = null;
   for (let k = 0; k < pieces.length; k += 2) {
+    readStep();
     const sep = pieces[k + 1], words = Object.assign(wordsOf(pieces[k]), { after, closes, glued: gluedTo(after, pieces[k]), defines: false, cut: sep, text: pieces[k], blankEnd: /(?:^|\s)$/u.test(pieces[k]), rough: pieces.rough });
     const { said, ends, filled } = filledOf(words, /\S$/u.test(pieces[k]));
     words.opens = sep === "`" ? tick === null : sep === "(" && pieces[k].endsWith("$");
@@ -2851,7 +2881,13 @@ const say = (code, text) => { if (text) { said = true; (code ? process.stderr : 
 // helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read. A
 // git older than the setting that stops the fetch (2.44, and the fixes of 2024 brought back) is allowed no way to fetch.
 const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
-const runGit = (root, args, max, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
+function runGit(root, args, max, input) {
+  readNow();
+  const ran = spawnSync("git",["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED }, timeout: readBy === Infinity ? undefined : Math.max(1, Math.ceil(readBy - Date.now()) + 1) });
+  if (/** @type {NodeJS.ErrnoException | undefined} */ (ran.error)?.code === "ETIMEDOUT") readPast();
+  readNow();
+  return ran;
+}
 // (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
 // repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs, settings
 // and attributes)
@@ -3243,13 +3279,16 @@ const namesOf = (p, paths = path) => p.slice(paths.parse(p).root.length).split(p
 // deep at most, as the system follows them. Read by the system's own resolver, which on Windows also writes a short
 // name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041). Where
 // the whole path does not exist, its folders are read down from its root to the first that does not, so a path costs a
-// read a folder that exists, and two, where reading up from its end cost one a folder, existing or not (#2578).
+// read a folder that exists, and two, where reading up from its end cost one a folder, existing or not (#2578). Each
+// folder it reads is a counted step of a reading (READ_BUDGET).
 function real(p, depth = 0) {
+  readStep();
   try { return fs.realpathSync.native(p); } catch {}
   const { root } = path.parse(p), names = namesOf(p);
   let at = root;
   for (const [i, name] of names.entries()) {
     const next = path.join(at, name), rest = names.slice(i + 1);
+    readStep();
     try { fs.realpathSync.native(next); at = next; continue; } catch {}
     try { if (depth < 40 && fs.lstatSync(next).isSymbolicLink()) return real(path.join(path.resolve(fs.realpathSync.native(at), fs.readlinkSync(next)), ...rest), depth + 1); } catch {}
     try { return path.join(fs.realpathSync.native(at), name, ...rest); } catch { return p; }
@@ -4533,6 +4572,7 @@ function mainMoveRead(text, root, cwd, outer, read) {
   if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");
   const place = mainPlace(parts, top, cwds, outer, outer.written ?? (root ? path.resolve(root) : null)), onward = { left: 4 * said.length + 4096 };
   for (const p of parts.keys()) {
+    readNow();
     const { why, words, heads } = partRead(parts, p, place, onward);
     if (why) return mainRefusal(why);
     const texts = textsRun(words, heads, read.left);
@@ -4564,7 +4604,7 @@ const oneOperand = (words, heads, i) => {
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
 // (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf;
 // and where the command is an allowed kind's plain form alone, in Claude Code, the answer `allow`: allowedKind)
-function commit(input) {
+function commitWork(input) {
   const far = farStart(input, "commit");
   if (far) return say(2, far);
   commitChecks(input);
@@ -4572,7 +4612,12 @@ function commit(input) {
   if (process.exitCode === 2 || typeof command !== "string") return;
   const root = rootOf(input), why = (root === null ? null : mainMoveOf(command, root, startOf(input))) ?? allowedCallOf(command, startOf(input), root ?? fromOf(input));
   if (why) return say(2, why);
-  if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root)) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
+  if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root) && !readHit) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
+}
+// (the commit hook's work, within the one deadline its process has from its start (READ_BUDGET), a command whose work
+// comes past it refused every time)
+function commit(input) {
+  if (readWithin(() => commitWork(input), performance.timeOrigin + READ_BUDGET - Date.now()).past) say(2, READ_PAST);
 }
 // Why a push in the command is not run: one sent from outside the project's repository, or one in the same command as
 // a run whose commits the hook reads only at the next; none where it may run.
@@ -4833,8 +4878,10 @@ const unread = why => `could not read what the tool passed it (${why})`;
 
 // A safety hook's own time, inside the tool's timeout for it (20 seconds for edit, 30 for commit, as the kit's settings
 // give every tool), since a run past that timeout, as any exit but 2, lets the call through: its work runs in a
-// process of its own (`--within`), ended at its budget, and one that passes it or ends on a fault of the hook's (an
-// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop hook, of
+// process of its own (`--within`), ended at its budget, and the edit hook's that ends on a fault of the hook's (an error
+// thrown, any exit but 0 or 2) or passes it is asked about once, as an input the hook cannot read is, as is the commit
+// hook's that ends on a fault on a quiet command (quietCall); the commit hook's that passes it is refused every time, as
+// one past its deadline is (READ_BUDGET), and so is one that ends on a fault on any other command. The stop hook, of
 // quality, and the message and check-in hooks, of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
@@ -4846,16 +4893,39 @@ function callOf(bytes) {
   return [sessionOf(input), createHash("sha256").update(JSON.stringify([input.tool_name ?? null, input.tool_input ?? null])).digest("hex")];
 }
 const LONG_CALL = 4096;
+// (a command that runs no program but one that only reads or prints, and writes nothing: each of its parts one of
+// QUIET_HEADS with plain words, nothing the shell expands, builds, quotes or redirects; a fault of the commit hook's own
+// on any other is refused every time, since what settles an ask is the session making the call again, never a person,
+// and git, eval, a shell or a program that runs one may stand in it, its name built where the hook cannot see it)
+const QUIET_HEADS = new Set(["cat", "echo", "false", "grep", "head", "ls", "pwd", "stat", "tail", "true", "wc"]);
+// (the time the gits that find the project's folder and its place for marks have together, after the hook's work has
+// ended on a fault or its budget: what the tool's timeout leaves past the budget, 5 seconds, less the hook's start and
+// its mark)
+const ROOT_TIME = 2_000;
+function quietCall(bytes) {
+  if (!bytes || bytes.length > 2 * LONG_CALL) return false;
+  let command;
+  try { command = JSON.parse(bytes.toString("utf8"))?.tool_input?.command; } catch { return false; }
+  return typeof command === "string" && command.length <= LONG_CALL && /^[\w \t\n.,:/@+;&|-]*$/u.test(command)
+    && command.split(/[;&|\n]+/u).every(part => { const head = part.trim().split(/\s+/u)[0]; return head === "" || QUIET_HEADS.has(head); })
+    && /[^\s;&|]/u.test(command);
+}
 function guarded(which, bytes) {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
-  const root = rootOf({}), why = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT" ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
-  // (a call an allowed entry may match runs without the classifier, so where the hook could not check a long one, which
-  // a padded call may make it, it is refused every time; a short one, where a slow repository or a fault of the hook's
-  // own is the likely cause, is asked once)
-  if (which === "commit" && (bytes?.length ?? 0) > LONG_CALL && allowedHeadIn(bytes.toString("utf8"), root ?? fromOf({}))) return say(2, allowedFault(why));
+  const past = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT", why = past ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
+  // (the commit hook's work past its budget is refused every time, since what settles an ask is the session making the
+  // call again, never a person, and so is a fault of its own, save on a quiet command (quietCall), which is asked once,
+  // as the edit hook's is: a long call, which an allowed entry may match and run without the classifier, is never
+  // quiet; each refusal comes before git runs here, and the git that finds the project's folder and that folder's place
+  // for marks runs within ROOT_TIME, which the tool's timeout leaves; past it, the ask's mark is kept where no project's
+  // folder is needed, keyed by no folder)
+  if (which === "commit" && past) return say(2, readPastIn(BUDGET.commit));
+  if (which === "commit" && !quietCall(bytes)) return say(2, `The core's commit hook ${why}, so it could not check this command, which may run git or another program, and refuses it every time (floor rules 1, 3 and 11): say so to whoever started you, who reports the fault to the core`);
+  const found = readWithin(() => { const at = rootOf({}); return { root: at, dir: marks(at) }; }, ROOT_TIME);
+  const { root, dir } = found.past || !found.value ? { root: null, dir: marks(null) } : found.value;
   const [session, call] = callOf(bytes ?? Buffer.alloc(0));
-  askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
+  askOnce(dir, ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
 
 // The message hook (#2323): the calls of Claude Code that carry text to another session, by the tool's name, and the

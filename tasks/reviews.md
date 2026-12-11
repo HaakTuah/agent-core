@@ -314,25 +314,30 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
       the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
       12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
       A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
-    - **Auto-merge goes on as a pull request is marked ready** (#2497). By default it goes on as the point before
+    - **Auto-merge goes on as a pull request is marked ready** (#2497, #2581). By default it goes on as the point before
       says. The one condition that changes it: the host holds the reviews, the rules it gives for the default branch
       requiring the `security-review` status and that check's caller turning advisory off, as the core's do, and the PR
-      changes nothing that runs with power (point 3). Then the builder gets everything else on the draft's head: the
-      revision's reviewer's posted reviews, their blocking findings mended, the design check, and the owner's yes where
-      the PR waits on one. Then, where no check failed on `main`'s newest commit (`tasks/hosts.md`), it marks the PR
-      ready, asks Codex's code review where it does not start by itself (`tools/codex.md`), and turns auto-merge on in
-      the same step, so that the host holds Codex's reviews and every check: that status waits until Codex's code and
-      security reviews have finished on the head, a review posted after the ready mark counting in their place only
-      where Codex hangs (point 2), never one posted on the draft (point 3). It does not mean a gate is loosened, nor a
-      PR pushed to or called on to take it out of `clean`, nor this order for a sync or pure revert, merged by hand, or
-      a PR that changes what runs with power, which keep the point before. Reason: on #2478, every gate passed, the
-      host refused auto-merge as `clean` and auto mode the merge, so it waited for the owner; turned on at the ready
-      mark, it goes on while the statuses still hold. Held, in part, by the `security-review` status
-      (`scripts/security-review.mjs` and `scripts/code-review-wait.mjs` count no review posted before the ready mark
-      in Codex's place); that auto-merge goes on then, and that one posted after the mark counts only where Codex hangs,
-      by nothing yet.
-    - A push after that turns auto-merge off first and, where that condition holds, on again once pushed; bringing the
-      branch up to date with `main` keeps it on.
+      was opened from 12 December 2026 and changes nothing that runs with power (point 3). Then the builder gets on the
+      draft's head what no status reads: the owner's yes where the PR waits on one, and a project's design check. Then,
+      where no check failed on `main`'s newest commit (`tasks/hosts.md`), it marks the PR ready, asks Codex's code
+      review where it does not start by itself (`tools/codex.md`), turns auto-merge on in the same step and goes on:
+      that status holds every review the order names until each has answered, none blocking: Codex's code and security
+      reviews and the revision's reviewer's posted ones, standing for the head, or, where Codex's has not completed, two
+      posted that stand for it, one after the ready mark and, while Codex's runs, both after it began, the one in its
+      place past its wait (points 2 and 3). It does not mean a gate is loosened, nor a PR pushed to or called on to
+      take it out of `clean`, nor this order for a sync or pure revert, merged by hand, or a PR that changes what runs
+      with power, whose own code can set the status, which keep the point before. Reason: eight ready PRs stood
+      `clean`, each waiting for the owner's merge by hand, since the host refuses auto-merge on a PR already `clean` and
+      auto mode a session's own merge; with every review held by a required check, auto-merge goes on while the check
+      still holds. Held, in part, by the `security-review` status (`scripts/review-every.mjs`,
+      `scripts/security-review.mjs`, `scripts/code-review-wait.mjs`), which holds the wait for the one posted in Codex's
+      place only while Codex's runs; that auto-merge goes on at the mark, what is got on the draft, that a PR that
+      changes what runs with power keeps the point before and that a push turns auto-merge off first (such a PR's own
+      code can set the status), that Codex's completed review counted is of the head, and that the wait is kept where
+      Codex's never begins, by nothing yet.
+    - A push after that turns auto-merge off first and, where that condition holds, on again once pushed, else once
+      every review the order names has answered on the new head, none blocking; bringing the branch up to date with
+      `main` keeps it on.
     - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
       and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
     - **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so
