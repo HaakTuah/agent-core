@@ -296,7 +296,7 @@ export function asText(settings) {
   try { parsed = JSON.parse(String(settings ?? "")); } catch { return new Set(); }
   const commands = [], walk = v => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { if (typeof v.command === "string") commands.push(v.command); Object.values(v).forEach(walk); } };
   walk(parsed?.hooks);
-  return new Set(commands.flatMap(c => [...c.matchAll(/ show \S+:scripts\/([\w./-]+\.mjs)\b(?:[^"]{0,1000}?node --input-type=module | 2>\/dev\/null\) \|\| exit 0; d=\$\(mktemp -d\) \|\| exit 1; trap "rm -rf -- \\"\\\$d\\"" EXIT; printf %s "\$f" > "\$d\/[\w.-]+"; )/gu)].map(m => m[1])));
+  return new Set(commands.flatMap(c => [...c.matchAll(/ show \S+:scripts\/([\w./-]+\.mjs)\b(?:[^"]{0,1000}?node --input-type=module | 2>\/dev\/null\) \|\| (?:exit 0|\{ echo "[^"]*" >&2; exit 2; \}); d=\$\(mktemp -d\) \|\| exit 1; trap "rm -rf -- \\"\\\$d\\"" EXIT; printf %s "\$f" > "\$d\/[\w.-]+"; )/gu)].map(m => m[1])));
 }
 
 /** The report on `folder`: { status, out, err }; `settings`, the text of Claude Code's settings, the core's own where

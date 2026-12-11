@@ -1,5 +1,5 @@
 // Tests the part of the step "the project's tests at the pace of a release" that reads which suites a project's pull
-// requests run (scripts/step-checks-batch.mjs; tasks/tests.md, "The slow suites run once per batch, wherever they run";
+// requests run (scripts/step-checks-batch.mjs; tasks/test-runs.md, "The slow suites run once per batch, wherever they run";
 // #2216): where every merge goes live nothing is reported; where users get a release, each job on a pull request that
 // runs a suite on a platform but the project's one, or a suite the shape check's config names "slow", is named, the
 // slow one wherever its job runs; a job whose condition does more than skip a draft, or whose suite step has one, is

@@ -1,4 +1,4 @@
-// Tests that a tree that passed is not run again (scripts/select-passed.mjs, select.mjs's --passed; tasks/tests.md; #457):
+// Tests that a tree that passed is not run again (scripts/select-passed.mjs, select.mjs's --passed; tasks/test-runs.md; #457):
 // a push that merges a pull request's head, in a scratch repository, and the one question asked of the host, here a local
 // server standing in for it: which check's run counts, which of two runs decides (#733), and what the run takes where the
 // host cannot be asked. Split from the selection's test (select-test.mjs; #943). Run by the core's tests workflow

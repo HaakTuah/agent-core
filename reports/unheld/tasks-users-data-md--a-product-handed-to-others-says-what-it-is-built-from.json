@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/users-data.md: A product handed to others says what it is built from",
+  "mark": "check",
+  "by": "#1880",
+  "why": "it guards against rare harm, so it gets a holder: #1880 (queued) item 4 is the check; a maintained generator of a machine-readable list of parts (an SPDX or CycloneDX one) writes the list, and a check reads exactly, through the host's API, that a release published from a public repository carries such a list among its assets and that the repository's private vulnerability reporting, the way floor topic 9 names, is on (GitHub's REST API gives it, as {\"enabled\": true} for the core); in part, since a build published to a package registry or a store, and whether the product itself shows the way to report, stay a reading"
+}

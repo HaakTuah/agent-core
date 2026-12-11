@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/code-shape.md: A boundary that crosses a repository or a process has a contract",
+  "mark": "check",
+  "by": "#1852",
+  "why": "the rule names its check: #1852, queued beside any line (`QUEUE.md`, waiting on #2407), reads that the contract's test exists and runs on both sides; the shape check's config already names a program's processes (`.github/shape.json`, \"processes\"), and whether a change that breaks the test raised the version is read from the entrance's version and the test's result; whether the test says all that each side may expect stays a reading"
+}

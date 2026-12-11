@@ -1,7 +1,7 @@
 # Agent tools
 
 Read when a project sets up an agent tool, hands a role to one or changes its tool mid-task, and when a tool's staged
-run is due: the kind `tool`; by a session that stops a task before its end, for its hand-off note, or takes one up from its branch: the kind
+run is due: the kind `tool`; by a session that stops a task early, for its hand-off note, or takes one up from its branch: the kind
 `hand-off`; by an orchestrator and whoever starts one, for its lease: the kind `orchestrator`; the paths `CLAUDE.md`, `.claude/`, `.claude-plugin/`, `.kiro/`, `.agents/` and `.codex/`. Which tool takes
 which role: `tasks/roles.md`, "Tools are preferences". What lies around a tool's session, the cloud, a tool that runs
 the agents side by side or a plain terminal, is a way, no tool, with no column below: `tasks/ways.md`.
@@ -13,8 +13,9 @@ reads a file of its own first gets a small entry file that pulls in each file th
 starter kit writes them (`CLAUDE.md`, and where the project uses the tool `.kiro/steering/core.md` and
 `.agents/rules/core.md`: "A tool's own parts follow its use"), and a tool that reads
 `AGENTS.md` alone, as Codex does, needs none. Where a pull request adds a file to `AGENTS.md`'s `@` lines, its builder
-adds it to each entry file in that pull request. It does not mean a project keeps an entry file for a tool it never
-uses. Reason: the `@` lines are Claude Code's import, so another
+adds it to each entry file in that pull request. Kiro's include, `#[[file:<path>]]`, pulls in a whole file; one with
+a line range pulls in part, and counts for nothing where a file is read whole. It does not mean a project keeps an
+entry file for a tool it never uses. Reason: the `@` lines are Claude Code's import, so another
 tool opened the files they name only by discipline. Held by `scripts/entry-files.mjs`, which fails an entry file that
 pulls in less than `AGENTS.md` names.
 
@@ -73,7 +74,7 @@ each tool whose documentation gives the events, three hooks of `scripts/tool-hoo
 rule 3 protects, asking once whether the session may change it; before a commit, refusing a secret or a personal term
 (floor rules 1 and 11), and before every shell command and at a stop, naming once a commit not yet on `main` that holds
 one, on whatever path git was reached (#1861); and at a stop after an edit, running the *quick check* and keeping the session going while it
-fails, save where the tests run on another system alone (`tasks/tests.md`, "Tests are asked only where they can run"). A safety hook (the first two) fails closed, the same call made again going through; a hook of quality fails open
+fails, save where the tests run on another system alone (`tasks/tests.md`, "Tests are asked only where they can run"). A safety hook (the first two) fails closed, the same call made again going through, save where git cannot give it its copy merged into `main`, where it refuses each call until git can give it (#2475); a hook of quality fails open
 where the fault is the core's, saying why where the tool shows a hook's words (in Claude Code, its transcript view).
 Nothing changes it. It does not mean a hook decides who may change a protected file. Reason:
 what must happen every time belongs in a hook, not in an instruction a model may decide does not apply. Held by

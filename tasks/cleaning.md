@@ -1,8 +1,8 @@
 # Cleaning, and the audit of how code is put together
 
 Read by a builder that takes a cleaning task or cuts or joins files, by the session that takes an audit's task or the
-state report and by its auditor, by the orchestrator when it hands out lanes, and by whoever writes an issue that asks
-something of every or all of a kind, or builds what it asks (#593): the kinds `cleaning`, `audit` and `sweep`. What the
+state report and by its auditor, by the orchestrator handing out lanes, and by whoever writes or builds an issue that
+asks something of every or all of a kind (#593): the kinds `cleaning`, `audit` and `sweep`. What the
 code is held to: `tasks/code-shape.md`; the reading of a project against the core: `tasks/core-reading.md`.
 
 - **The state of a codebase sets the dose.** By default a codebase is in one of three states, which
