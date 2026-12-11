@@ -1,4 +1,6 @@
 {
   "rule": "roles/stand-in.md: It searches the owner's reasoning",
-  "behind": [142, 166, 199, 246]
+  "holder": "check: scripts/stand-in-missed.mjs, in part",
+  "behind": [142, 166, 199, 246],
+  "number": "findings; outcome: robust"
 }

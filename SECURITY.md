@@ -112,7 +112,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      inbox (`scripts/inbox.mjs`, which sends GitHub GETs alone, and in a GitHub job reads its token's grant of issues
      from the workflow that started it, at the commit GitHub names, through `scripts/parse-yaml.mjs`; #1363) and the
      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
-     insider's text), the orchestrator's lease (`scripts/lease.mjs`, at each wake and in the look), and the age of the
+     insider's text), the orchestrator's lease (`scripts/lease.mjs`, at each wake and in the look), the ideas a call of the
+     stand-in's missed (`scripts/stand-in-missed.mjs`, in the look: of every comment its issue, time, body and whether
+     the owner's account wrote it; of the open ideas their number, above 0, title, opener and filing, never a pull
+     request's; and the `labeled` events of those that lack a verdict), and the age of the
      open bugs (`scripts/bug-age.mjs`, in the look: of each open bug its number, above 0, opening time, labels and
      opener alone, one counted only where an owner or GitHub's job opened it, the right of at most 10 other openers
      GitHub calls the repository's, each a person's login, read as the security-review check reads one, oldest bug
@@ -130,7 +133,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      is said unread, a commit dated past the look's own time, which is not read, and 65,536 characters of a message,
      past which it names no session;
      hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
-     `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
+     `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs`, for the ideas missed
+     `tests/stand-in-missed-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
      and authors, and the titles and authors of every issue, whatever its label, never a pull request's: read by the daily reading of the alerts (`scripts/alerts.mjs`),
      which counts a pull request only of Dependabot's own login and reads its description only ahead of the first

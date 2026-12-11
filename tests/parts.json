@@ -100,6 +100,7 @@
     "tests/unused-test.mjs": "rest",
     "tests/mutate-test.mjs": "rest",
     "tests/stryker-test.mjs": "rest",
+    "tests/stand-in-missed-test.mjs": "rest",
     "tests/stand-in-record-test.mjs": "rest",
     "tests/review-record-test.mjs": "rest",
     "tests/cheaper-trial-test.mjs": "rest",
