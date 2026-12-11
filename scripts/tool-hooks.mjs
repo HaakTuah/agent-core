@@ -2883,6 +2883,7 @@ const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINA
 function runGit(root, args, max, input) {
   readNow();
   const ran = spawnSync("git",["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED }, timeout: readBy === Infinity ? undefined : Math.max(1, Math.ceil(readBy - Date.now()) + 1) });
+  if (/** @type {NodeJS.ErrnoException | undefined} */ (ran.error)?.code === "ETIMEDOUT") readPast();
   readNow();
   return ran;
 }
@@ -4868,7 +4869,10 @@ const LONG_CALL = 4096;
 // QUIET_HEADS with plain words, nothing the shell expands, builds, quotes or redirects; a fault of the commit hook's own
 // on any other is refused every time, since what settles an ask is the session making the call again, never a person,
 // and git, eval, a shell or a program that runs one may stand in it, its name built where the hook cannot see it)
-const QUIET_HEADS = new Set(["cat", "echo", "false", "grep", "head", "ls", "printf", "pwd", "stat", "tail", "true", "wc"]);
+const QUIET_HEADS = new Set(["cat", "echo", "false", "grep", "head", "ls", "pwd", "stat", "tail", "true", "wc"]);
+// (the time the git that finds the project's folder has, after the hook's work has ended on a fault or its budget:
+// what the tool's timeout leaves past the budget, 5 seconds, less the hook's start and its mark)
+const ROOT_TIME = 2_000;
 function quietCall(bytes) {
   if (!bytes || bytes.length > 2 * LONG_CALL) return false;
   let command;
@@ -4880,14 +4884,16 @@ function quietCall(bytes) {
 function guarded(which, bytes) {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
-  const root = rootOf({}), past = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT", why = past ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
+  const past = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT", why = past ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
   // (the commit hook's work past its budget is refused every time, since what settles an ask is the session making the
-  // call again, never a person; a call an allowed entry may match runs without the classifier, so where the hook could
-  // not check a long one, which a padded call may make it, it is refused every time; a fault of the commit hook's own
-  // is refused every time too, save on a quiet command (quietCall), which is asked once, as the edit hook's is)
+  // call again, never a person, and so is a fault of its own, save on a quiet command (quietCall), which is asked once,
+  // as the edit hook's is: a long call, which an allowed entry may match and run without the classifier, is never
+  // quiet; each refusal comes before git runs here, and the git that finds the folder of an ask's marks runs within
+  // ROOT_TIME, which the tool's timeout leaves, else the call is refused every time)
   if (which === "commit" && past) return say(2, readPastIn(BUDGET.commit));
-  if (which === "commit" && (bytes?.length ?? 0) > LONG_CALL && allowedHeadIn(bytes.toString("utf8"), root ?? fromOf({}))) return say(2, allowedFault(why));
   if (which === "commit" && !quietCall(bytes)) return say(2, `The core's commit hook ${why}, so it could not check this command, which may run git or another program, and refuses it every time (floor rules 1, 3 and 11): say so to whoever started you, who reports the fault to the core`);
+  const found = readWithin(() => rootOf({}), ROOT_TIME), root = found.value;
+  if (found.past) return say(2, `The core's ${which} hook ${why}, and git did not find the project's folder in time to keep a mark, so it could not check this call and refuses it every time (floor rules 1, 3 and 11): say so to whoever started you, who reports the fault to the core`);
   const [session, call] = callOf(bytes ?? Buffer.alloc(0));
   askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
