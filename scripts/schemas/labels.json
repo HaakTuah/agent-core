@@ -88,9 +88,9 @@
     },
     "headings": {
       "type": "object",
-      "mend": "write it as { \"word\", \"design\", \"view\", \"found\", \"current\", \"reasons\" }, each a heading as a non-empty string",
+      "mend": "write it as { \"word\", \"design\", \"view\", \"found\", \"current\", \"reasons\", \"replay\" }, each a heading as a non-empty string",
       "mendFor": {
-        "additionalProperties": "take it out; \"headings\" holds \"word\", \"design\", \"view\", \"found\", \"current\" and \"reasons\" alone"
+        "additionalProperties": "take it out; \"headings\" holds \"word\", \"design\", \"view\", \"found\", \"current\", \"reasons\" and \"replay\" alone"
       },
       "required": [
         "word",
@@ -98,7 +98,8 @@
         "view",
         "found",
         "current",
-        "reasons"
+        "reasons",
+        "replay"
       ],
       "additionalProperties": false,
       "properties": {
@@ -123,6 +124,10 @@
           "minLength": 1
         },
         "reasons": {
+          "type": "string",
+          "minLength": 1
+        },
+        "replay": {
           "type": "string",
           "minLength": 1
         }
