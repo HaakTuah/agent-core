@@ -11,7 +11,7 @@
 // which, a pure sync, its merger checks with `scripts/pure-sync.mjs` (floor rule 8). Git, tar, gh where it asks whose
 // account holds the repository (releases.mjs, hostAccount) and Node's own modules only; the core's address:
 // core-address.mjs, beside this file. Where the line says a library carries the core, it syncs nothing: the library's
-// own repository does (tasks/repositories.md).
+// own repository does (kinds/repositories.md).
 //
 //   node core/scripts/sync.mjs              to the newest of what the project follows: the core's main at its newest
 //                                           commit whose checks all passed (greenMain), or its newest
@@ -66,7 +66,7 @@ const fail = msg => { throw new Failure(msg); };
 // (`old` null, where the pin before cannot be read: every setting only the owner gives, as at the first copy)
 export const REPORTS = (kits, old, writers = []) => [["steps.mjs", ...writers], ["fresh.mjs", "--older", kits], ["inbox.mjs"], ["labels.mjs"], ["host.mjs"], ["held.mjs"], ["owner-settings.mjs", ...(old ? ["--since", old, "--fetched", path.dirname(kits)] : []), "--report"], ["twice.mjs", "--fetched", path.dirname(kits), ...(old ? ["--since", old] : [])], ["history-addresses.mjs", ...(old ? ["--since", old, "--fetched", path.dirname(kits)] : [])], ["reading.mjs", "builder", "--changed", "HEAD", "--line"], ["steps.mjs", "--write", "--aside", ...writers], ["attached.mjs", "--line", "--fetched", path.dirname(kits)]];
 
-// Where the copy stands, as the manifest's "Core:" line names it (tasks/repositories.md; core-path.mjs); null, said,
+// Where the copy stands, as the manifest's "Core:" line names it (kinds/repositories.md; core-path.mjs); null, said,
 // where a library carries the core, which is synced in the library's own repository.
 function ownCopy(text) {
   const line = readCore(text);
@@ -79,7 +79,7 @@ function ownCopy(text) {
     if (st.isSymbolicLink()) fail(ownMend`${parts.slice(0, i).join("/")}, on the way to the copy's path ${line.path}, is a link, which could lead out of the project. Mend: make it a folder of the project's own, or name another path in the "Core:" line`);
   }
   if (line.form === "copied") return line;
-  console.log(`the core here is the one the library at ${line.library} carries, at that library's pin: it is synced in the library's own repository, and reaches this one when this repository takes the library at a newer version (tasks/repositories.md). Nothing to sync here.`);
+  console.log(`the core here is the one the library at ${line.library} carries, at that library's pin: it is synced in the library's own repository, and reaches this one when this repository takes the library at a newer version (kinds/repositories.md). Nothing to sync here.`);
   return null;
 }
 

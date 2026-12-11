@@ -81,7 +81,7 @@ Its parts stand in `inventory/lacks/`, a file each, read in the order of their n
 
 What is no part of the core, each with why; every other tracked file is claimed by a line above (#593, point 2).
 
-- `floor/`, `roles/`, `tasks/`, `tools/`, `core-changes/`, `setup/rules/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`,
+- `floor/`, `roles/`, `tasks/`, `tools/`, `kinds/`, `core-changes/`, `setup/rules/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`,
   `.agents/rules/core.md`, `.kiro/steering/core.md`, `.claude/skills/`, `.agents/skills/`, `.kiro/skills/`: the rule
   text, and the entry files and skills that pull it into each tool, read as content; weighed as
   one mechanism above, "The rule text", whose form is #534's.

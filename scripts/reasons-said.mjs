@@ -32,7 +32,7 @@ export function under(body, name) {
   return all.slice(at + 1, end < 0 ? undefined : end).map(l => l.trim()).filter(l => !l.startsWith("Found while:")).join(" ").replace(/\s+/gu, " ").trim();
 }
 
-const RULE_PATH = /(?<![\w./-])(?:core\/)?((?:floor|roles|tasks|tools|setup\/rules)\/[\w-]+(?:\/[\w-]+)?\.md)(?![\w-]|\.\w)/gu;
+const RULE_PATH = /(?<![\w./-])(?:core\/)?((?:floor|roles|tasks|tools|kinds|setup\/rules)\/[\w-]+(?:\/[\w-]+)?\.md)(?![\w-]|\.\w)/gu;
 let ruleFiles = null;
 // Whether a text names a rule of the core, as the header says.
 export function namesRule(body) {

@@ -1,4 +1,4 @@
-// Tests of where a project's copy of the core stands (core-path.mjs; tasks/repositories.md, "The manifest says where
+// Tests of where a project's copy of the core stands (core-path.mjs; kinds/repositories.md, "The manifest says where
 // the core's copy is"): Claude Code's hooks for a core at another path, a core a submodule carries, and the first
 // step of each workflow a project calls that runs the core's scripts. Node's own modules only.
 //

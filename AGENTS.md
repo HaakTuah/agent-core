@@ -9,8 +9,8 @@ The shared core of the owner's agent-built projects: a floor every project takes
 ## The core this repository takes
 
 The floor whole, and every module but those "Not taken" below gives its reason for.
-`scripts/own-modules.mjs` fails a module of `roles/shared/`, `tasks/` or `tools/` this section neither names nor gives
-one. A builder reads these whole at the start of every task (Claude Code imports them); what else a task calls for, and
+`scripts/own-modules.mjs` fails a module of `roles/shared/`, `tasks/`, `tools/` or `kinds/` this section neither names
+nor gives one. A builder reads these whole at the start of every task (Claude Code imports them); what else a task calls for, and
 what another role reads, `node scripts/reading.mjs <role> --issue <its line's issue>` prints (`tasks/tools.md`, "One
 script says what to read"):
 
@@ -30,14 +30,14 @@ which its entry file pulls in.
 Read on need, as its opening line says: the files of `floor/topics/` and `core-changes/`, `floor/threat-model.md`,
 `tasks/roles.md`, `tasks/helpers.md`, `tasks/reviews.md`, `tasks/review-record.md`, `roles/shared/review-guidelines.md`,
 `tasks/tools.md`, `tasks/ways.md`, `tools/claude-sessions.md`, `tools/claude-auto-mode.md`, `tools/codex.md`, `tools/copilot.md`, `tools/kiro.md`,
-`tools/antigravity.md`, `tasks/github-calls.md`, `tasks/hosts.md`, `tasks/repositories.md`, `roles/shared/teams.md`,
+`tools/antigravity.md`, `tasks/github-calls.md`, `tasks/hosts.md`, `kinds/repositories.md`, `kinds/teams.md`,
 `roles/orchestrator.md`, `roles/auditor.md`, `tasks/updates.md`, `tasks/choices.md`, `tasks/moves.md`, `tasks/rules.md`, `tasks/code-shape.md`, `tasks/tests.md`,
 `tasks/test-runs.md`, `tasks/test-writing.md`, `tasks/test-strength.md`, `tasks/cleaning.md`, `tasks/core-reading.md`, `tasks/bugs.md`, `tasks/done-when.md`, `tasks/keeps-working.md`, `tasks/planning.md` and `roles/shared/records.md`.
 
 Not taken, each for its reason:
 
-- `tasks/game-design.md`: the core is no game; it has no players or rules of play, all that module governs.
-- `tasks/screens.md`: the core has no screen, so none of its points, critique or checks has anything to act on here,
+- `kinds/game/game-design.md`: the core is no game; it has no players or rules of play, all that module governs.
+- `kinds/screens.md`: the core has no screen, so none of its points, critique or checks has anything to act on here,
   and `scripts/screens.mjs` is held by its test alone.
 - `tasks/users-data.md`: the core's users are projects, not people.
 

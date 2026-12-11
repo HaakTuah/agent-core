@@ -1,0 +1,6 @@
+{
+  "rule": "kinds/game/game-design.md: A game whose rules are given is built as given",
+  "mark": "check",
+  "why": "the *game page* says whether a game's rules are given, and a check on the paths a pull request changes could read a change to them once the page names where they stand; that check waits on the owner's yes to the form below, so no issue is filed for it yet; whether the code plays as they are written is the game's own tests'",
+  "form": "\"where a game's rules are given, its *game page* holds the line `Rules given: <file>`, the file they stand in as written down; what the project adds or may choose stands in other files, and a pull request that changes that file merges only with the owner's approval, the file's code owner on the host\", which the host's code-owner setting holds exactly, so the owner's own update of a rule set handed in anew passes; it changes what the rule asks (a fixed line and a file of the given rules, where today the rules are its spec wherever they stand), so it goes to the owner (#1118, point 2); a session that changes the rule in the code alone, the breach the rule's reason names, and the report to the owner on the game page stay a reading"
+}

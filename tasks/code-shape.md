@@ -81,7 +81,7 @@ one declared entrance.
   with small services began as one program and split only when it had to, and a service costs from its first day. Held
   by the audit's eleventh question (`tasks/cleaning.md`).
 - **A boundary that crosses a repository or a process has a contract** (#310, point 2). By default where a system is
-  used across a repository (`tasks/repositories.md`) or a process ("One program by default"), its entrance carries a
+  used across a repository (`kinds/repositories.md`) or a process ("One program by default"), its entrance carries a
   version, and a test that both sides run says what each may expect. Nothing changes it. The trigger is a change to that
   entrance: its builder runs the contract's test on both sides, and a change that breaks it raises the version and says
   so in its pull request. It does not mean a version between the systems of one program, whose entrances the shape check

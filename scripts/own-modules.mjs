@@ -1,5 +1,5 @@
 // The core takes its own modules (AGENTS.md, "The core abides by its own rules"; core archive 213; #255): each file of
-// roles/shared/, tasks/ and tools/ is named in the section of the core's AGENTS.md that says what this repository takes, read there at the
+// roles/shared/, tasks/, tools/, kinds/ and kinds/game/ is named in the section of the core's AGENTS.md that says what this repository takes, read there at the
 // start of every task or when needed, or is listed under that section's "Not taken" with the reason it cannot apply to
 // a repository of rules and scripts. It fails a module the section names nowhere, a name there that is no module, a
 // module listed as not taken with no reason or in no form it can read, and one both listed so and named elsewhere in
@@ -32,7 +32,7 @@ const BULLET = new RegExp(`^- \`((?:${AT})\\/[^\`\\s/]+\\.md)\`:(.*)$`, "u");
 export function readSection(agents) {
   const lines = String(agents).split(/\r?\n/u);
   const start = lines.indexOf(SECTION);
-  if (start < 0) return { error: own`AGENTS.md has no section "${SECTION.slice(3)}", which names the modules this repository takes. Mend: put the section back, naming each module of roles/shared/, tasks/ or tools/ or listing it under "Not taken" with its reason` };
+  if (start < 0) return { error: own`AGENTS.md has no section "${SECTION.slice(3)}", which names the modules this repository takes. Mend: put the section back, naming each module of roles/shared/, tasks/, tools/, kinds/ or kinds/game/ or listing it under "Not taken" with its reason` };
   let end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
   if (end < 0) end = lines.length;
   const section = lines.slice(start + 1, end);

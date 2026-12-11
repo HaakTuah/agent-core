@@ -1,7 +1,7 @@
 # GitHub's REST calls from a cloud session
 
 Read when a cloud session must open, mark ready, merge or inspect a PR, when a part of GitHub a rule needs cannot be
-reached, and when who may write is read (`roles/shared/teams.md`): the kinds `cloud`, `host` and `team`. This is GitHub's
+reached, and when who may write is read (`kinds/teams.md`): the kinds `cloud`, `host` and `team`. This is GitHub's
 part (`tasks/hosts.md`). Claude's cloud sessions can't use GitHub's GraphQL API, so `gh pr create`, `list`, `view`
 and `ready` fail there; they use these REST calls (the `ccr/` routes are Claude's cloud proxy's, not GitHub's;
 `<owner>/<repo>` is the repository's own).
@@ -19,7 +19,7 @@ gh api repos/<owner>/<repo>/collaborators/<login>/permission --jq '{role: .role_
   # or admin
 gh api repos/<owner>/<repo>/collaborators --paginate --jq '.[] | select(.type == "User" and .permissions.push) | .login'
   # the people who may write: more than one, a team's project. Claude's cloud proxy refuses these two: there the
-  # *owner's account* alone is an owner (roles/shared/teams.md, "Who is an owner")
+  # *owner's account* alone is an owner (kinds/teams.md, "Who is an owner")
 gh api 'repos/<owner>/<repo>/pulls/comments?since=<a week ago>&per_page=100' \
   --jq '.[] | select(.user.login == "<reviewer>")'  # one reviewer's findings since then, any PR's (more: &page=2;
   # those not on a line: issues/comments, the same way)

@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/screens.md: On a desktop",
-  "mark": "goes",
-  "why": "binds only a desktop program, of which the owner has none yet",
-  "form": "its \"windows that resize\" held as \"a desktop program's main window never turns its framework's resizing off (Electron's `resizable: false`, WPF's `ResizeMode=\"NoResize\"`, WinForms' fixed `FormBorderStyle`)\", which a project's check reads exactly from the code; it holds the rule as worded, in part: a dialog may keep a fixed size, as its platform's convention is, so only the main window is read; whether a control is the platform's own, whether it follows the platform's conventions and whether a right-click menu stands where users expect one stay a reading"
-}

@@ -33,7 +33,7 @@ export const ARMS = { "bug fix": ["Haiku at high", "Sonnet at high"], tests: ["H
 export const REVIEWER_ARM = { reviews: ["Sonnet at high", "Opus at high"] };
 // What the arms keep on Opus by where it stands: rule text and settings (floor rule 3's rule files, the rules' folders,
 // the setup, .github/ and .claude/), the queue and the README.
-export const KEPT = /^(?:\.github|\.claude|setup|floor|roles|tasks|core-changes|tools)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$|(?:^|\/)\.agents?\/|^(?:README|SECURITY|QUEUE)\.md$/u;
+export const KEPT = /^(?:\.github|\.claude|setup|floor|roles|tasks|core-changes|tools|kinds)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$|(?:^|\/)\.agents?\/|^(?:README|SECURITY|QUEUE)\.md$/u;
 
 // What `took` (core-cost.mjs's priced, or reviewsOf's cost) cost in dollars at `prices` (pricesFrom) of the families of
 // MODELS `families` names: of one, at its prices; of more, where `side` is given, at the dearest of them for "high" and

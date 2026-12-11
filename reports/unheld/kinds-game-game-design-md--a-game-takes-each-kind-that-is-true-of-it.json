@@ -1,0 +1,6 @@
+{
+  "rule": "kinds/game/game-design.md: A game takes each kind that is true of it",
+  "mark": "goes",
+  "why": "nothing reads a game's kinds yet (#484, points 6 and 11), and the design check reads the game page",
+  "form": "\"the game page holds a line `Kinds:` naming one or more of `designed`, `emergent simulation`, `traditional`, `model players`, `real time`, `online` and `show for a room`, and nothing else\", which a check of the page reads exactly where the manifest names it; it changes what the rule asks (a fixed line and fixed names, where today the page names the kinds in any words), so it goes to the owner (#1118, point 2); whether each kind named is true of the game, and whether one is missing, stay a reading"
+}

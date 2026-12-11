@@ -52,7 +52,7 @@ const FILLS = [
   [/^- Reopens it: FILL IN.*$/m, "- Reopens it: a user who has no Node."],
 ];
 
-// The core carried by a library of the project's (tasks/repositories.md), for `arrange`: the kit's copy moved under
+// The core carried by a library of the project's (kinds/repositories.md), for `arrange`: the kit's copy moved under
 // lib/core/, the kit's manifest beside it as the library's own, the project's manifest naming the core carried, every
 // other file of the project's own that names core/ naming lib/core/, and its Claude Code hooks those core-path.mjs
 // writes for that path. With `submodule`, lib is instead a submodule whose commit no checkout here can fetch, so the

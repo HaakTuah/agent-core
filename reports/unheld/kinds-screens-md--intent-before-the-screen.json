@@ -1,0 +1,7 @@
+{
+  "rule": "kinds/screens.md: Intent before the screen",
+  "mark": "check",
+  "by": "project",
+  "why": "three lines in a pull request are read exactly once they have fixed leads, which the rule does not give them; and which pull request changes what a screen is for is a reading, so a check needs a line on every one that changes a screen",
+  "form": "\"a pull request whose screen checks' run lists a screen it changes holds, for each such screen, the lines `<screen>: for: <what it is for>`, `<screen>: primary action: <it>` and `<screen>: leaves out: <what>`, or the line `<screen>: intent unchanged`\", which a project's check beside its *screen checks* reads exactly from the description; it changes what the rule asks in two ways, so it goes to the owner (#1118, point 2): fixed leads, where today the three lines are in any words; and a line for every screen a pull request changes, where today only one that builds a screen or changes what it is for needs them; whether `intent unchanged` is true, and that the lines were written before the screen, stay the critique's reading"
+}

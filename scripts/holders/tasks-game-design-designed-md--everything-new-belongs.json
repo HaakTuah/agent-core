@@ -1,4 +1,0 @@
-{
-  "rule": "tasks/game-design.designed.md: Everything new belongs",
-  "behind": [105, 114, "#484.6"]
-}

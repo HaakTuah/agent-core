@@ -1,4 +1,0 @@
-{
-  "rule": "tasks/game-design.model-players.md: Code decides facts; models phrase them",
-  "behind": [105, 112, "#484.1", "#484.6"]
-}

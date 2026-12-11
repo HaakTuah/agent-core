@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/screens.md: Restraint",
-  "mark": "goes",
-  "why": "the critique asks it; no check can",
-  "form": "\"a pull request that adds, in a screen's styles or markup, a value of a fixed list of a tool's defaults (a gradient, a shadow, an emoji in a control's text) that the *direction* does not name holds, for each, a line `Decoration: <the element>: <what it tells the user>`\", which a project's check reads exactly from the diff and the description; it changes what the rule asks, so it goes to the owner (#1118, point 2): only the listed kinds are read, so a card around everything, everything centred or any decoration of another kind escapes, and the reason stands on one fixed line, where today the pull request says it in any words; whether the reason given is true stays a reading"
-}

@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/screens.md: Readable and true",
-  "mark": "goes",
-  "why": "the critique asks it; its exact parts are the accessibility floor's, held by `scripts/screens.mjs`",
-  "noForm": "its exact parts, contrast and size, are the accessibility floor's (point 9), held there by the rendered check; whether reduced motion keeps whatever informs is read from the pictures taken with it on, by a person; the rest, what a screen tells at a glance, whether what it shows implies what is untrue, whether a careful user could have known better and whether feedback stands where the action was, are readings of what the screen means to its user; what a machine reads can be taken from the page's accessibility tree, but whether it carries the same information as the pixels (an icon, a picture, a colour) is a reading too"
-}

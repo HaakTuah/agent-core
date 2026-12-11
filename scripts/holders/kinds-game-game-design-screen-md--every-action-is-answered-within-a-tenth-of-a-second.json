@@ -1,0 +1,5 @@
+{
+  "rule": "kinds/game/game-design.screen.md: Every action is answered within a tenth of a second",
+  "holder": "check: scripts/screens.mjs, in part",
+  "behind": ["#484.6", "#484.11"]
+}

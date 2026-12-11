@@ -38,7 +38,7 @@ ok(coreAt(root) === "" && run(root, "--check").status === 0 && /each of the \d+ 
 // (a scratch core, its rules and scripts, with two files of the project's place, THERE, which the core's own reading
 // leaves out: one read in the core alone, one that says no time)
 const core = scratchDir("reading-check-there-");
-for (const part of ["floor", "tasks", "roles", "tools", "scripts", "core-changes"]) fs.cpSync(path.join(root, part), path.join(core, part), { recursive: true });
+for (const part of ["floor", "tasks", "kinds", "roles", "tools", "scripts", "core-changes"]) fs.cpSync(path.join(root, part), path.join(core, part), { recursive: true });
 fs.mkdirSync(path.join(core, THERE), { recursive: true });
 fs.writeFileSync(path.join(core, THERE, "updates.md"), "# U\n\nRead in the core by whoever builds a release: the kind `trial`.\n");
 fs.writeFileSync(path.join(core, THERE, "silent.md"), "# S\n\nA module about something.\n");

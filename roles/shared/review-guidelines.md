@@ -101,7 +101,7 @@ workflow holds): blocking where it misses one of the four things "A brief is wri
 in `tasks/helpers.md` names, or gives its reader a title or stakes that are not real; and where it, a rule or an entry
 makes a process measure its goal (`tasks/cleaning.md`).
 
-**A screen changed** (`tasks/screens.md`):
+**A screen changed** (`kinds/screens.md`):
 - Blocking: a pull request that changes a screen with no critique on it (point 18), or with no pictures of point 17
   where its session could take them; where it could not, the pull request says why and the issue filed for the tool.
 - A finding: no three lines of the builder's (point 16), and a difference between them and the critique's answers to

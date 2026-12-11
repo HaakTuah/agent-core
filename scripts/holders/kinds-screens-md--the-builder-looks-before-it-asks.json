@@ -1,0 +1,5 @@
+{
+  "rule": "kinds/screens.md: The builder looks before it asks",
+  "holder": "check: scripts/screens.mjs, in part",
+  "behind": ["#484.11"]
+}
