@@ -1,7 +1,7 @@
 # Writing a rule
 
 Read in the core by whoever writes or changes a rule, or a size cap: the kind `rule`, the paths `floor/`, `roles/`,
-`tasks/`, `tools/`, `AGENTS.md`, `core-changes/`, `size.mjs` and `general.json`.
+`tasks/`, `tools/`, `kinds/`, `AGENTS.md`, `core-changes/`, `size.mjs` and `general.json`.
 
 - **The size caps keep the rules lean and decide nothing else** (`scripts/size.mjs`).
   By default what a role reads at its start, as its file under `roles/` names it, with the core's own `AGENTS.md`,

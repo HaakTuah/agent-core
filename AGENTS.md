@@ -9,8 +9,8 @@ The shared core of the owner's agent-built projects: a floor every project takes
 ## The core this repository takes
 
 The floor whole, and every module but those "Not taken" below gives its reason for.
-`scripts/own-modules.mjs` fails a module of `roles/shared/`, `tasks/` or `tools/` this section neither names nor gives
-one. A builder reads these whole at the start of every task (Claude Code imports them); what else a task calls for, and
+`scripts/own-modules.mjs` fails a module of `roles/shared/`, `tasks/`, `tools/` or `kinds/` this section neither names
+nor gives one. A builder reads these whole at the start of every task (Claude Code imports them); what else a task calls for, and
 what another role reads, `node scripts/reading.mjs <role> --issue <its line's issue>` prints (`tasks/tools.md`, "One
 script says what to read"):
 
