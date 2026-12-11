@@ -41,11 +41,12 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   tool is asked (`claude.md`, `codex.md`, `copilot.md`, `kiro.md`, `antigravity.md`, and `other-builders.md` for every
   tool but Claude); `tasks/` what a task calls for (`roles.md`, `helpers.md`, `reviews.md`, `tools.md`, `ways.md`,
   `github-calls.md`, `hosts.md`, `repositories.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
-  `test-strength.md`, `cleaning.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
+  `test-strength.md`, `cleaning.md`; for a reading of a project against the core, `core-reading.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
   `done-when.md`; for what is released, saved, done with an error or made faster, `keeps-working.md`; for what a
   product does with its users' data, `users-data.md`; for a project people use through a screen, `screens.md`; and,
-  for games only, `game-design.md`). A manifest takes or leaves out a module by its file's name, which stands once
-  across the three folders. Until the second release after 16 November 2026 a file at each path the rules left
+  for games only, `game-design.md`, with a part beside it for each kind of game). A manifest takes or leaves out a
+  module by its file's name, which stands once across the three folders; a module's part, `<module>.<part>.md`, goes
+  with its module, and is left out alone where "Modules:" is a list and "Not taken:" names it. Until the second release after 16 November 2026 a file at each path the rules left
   (`modules/`, `floor/topics.md`) points to where they stand.
 - **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
   every project and the core read, `setup/` what a project reads and the core does not, its rule files in
@@ -591,7 +592,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *desktop platforms* | the desktop platforms a program of the project's is made for (`tasks/screens.md`, point 15) | cannot be read: the build files that say it (a .NET project's target frameworks and runtime identifiers, a desktop shell's config) are read once the parser #486's record picked arrives (#501); left out, none |
 | *screen checks* | the config of the screen checks the project has turned on, in backticks, for `scripts/screens.mjs`, with the commands of its own tool that takes the pictures and runs each (`tasks/screens.md`, "What holds it") | choice: left out, `checks/screens.json` where it stands, and otherwise every check off |
 | *game page* | the page that says what a game of the project's is for (`tasks/game-design.md`, "Every game says what it is for, on one page"), and, where a game has them, the setting that lets its computer players know who is a person, where its given rules come from and its mode for the show, and the kinds it takes (`tasks/game-design.md`, "A game takes each kind that is true of it"): one for each game, or one with a section for each | choice: left out, `docs/game.md` |
-| *computer players*, *measured players*, *what they are shown*, *use-against-ignore measurement*, *where the numbers go*, *where rules are taught* | a game's names for what `game-design.md` speaks of | cannot be read: they name parts of a game's own code, which no script reads by meaning; left out, the module's own words, each found in the game's code by the session that needs it |
+| *computer players*, *measured players*, *what they are shown*, *use-against-ignore measurement*, *where the numbers go*, *where rules are taught* | a game's names for what `game-design.md` and its parts speak of | cannot be read: they name parts of a game's own code, which no script reads by meaning; left out, the module's own words, each found in the game's code by the session that needs it |
 
 ## The manifest's format
 

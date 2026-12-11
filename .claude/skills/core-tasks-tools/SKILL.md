@@ -1,6 +1,6 @@
 ---
 name: core-tasks-tools
-description: "Read when a project sets up an agent tool, hands a role to one or changes its tool mid-task, and when a tool's staged run is due; by a session that stops a task before its end, for its hand-off note, or takes one up from its branch; by an orchestrator and whoever starts one, for its lease."
+description: "Read when a project sets up an agent tool, hands a role to one or changes its tool mid-task, and when a tool's staged run is due; by a session that stops a task early, for its hand-off note, or takes one up from its branch; by an orchestrator and whoever starts one, for its lease."
 ---
 # The core's `tasks/tools.md`
 
