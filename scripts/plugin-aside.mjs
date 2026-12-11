@@ -14,16 +14,17 @@
 // at worst, never none, save in a session started before its working tree took main's hooks (a checkout, a rebase):
 // Claude Code runs the set it loaded at its start, so neither runs there until it restarts, as in a project without
 // the plugin. Deciding from the session's start instead would need a record kept across the hooks for that case alone.
-// Node's own modules and started.mjs beside it, and, as it decides, git-entry.mjs, own-read.mjs and revision.mjs.
+// Node's own modules, started.mjs and revision.mjs beside it, and, as it decides, git-entry.mjs and own-read.mjs.
 //   node scripts/plugin-aside.mjs <event> <matcher, * where the plugin's hook has none> <script> [<argument> [--run]]
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { started } from "./started.mjs";
+import { givenEnv, guardProcess } from "./revision.mjs";
 
-// (the environment as the tool gave it, taken before the modules that decide are loaded, since git-entry.mjs guards the
-// process's own as it loads, for the hook --run hands it to)
-const toolEnv = { ...process.env };
+guardProcess();
+// (the environment as the tool gave it, before the guard changed this process's own, for the hook --run hands it to)
+const toolEnv = givenEnv();
 
 // (a matcher Claude Code reads as every call)
 const everyCall = m => m === undefined || m === "" || m === "*";
@@ -50,11 +51,9 @@ export function commands(settings, event, matcher, script, arg = "") {
     .map(h => h.command));
 }
 
-// Whether the hook steps aside, as the file's head says: its modules loaded here, the process guarded first, so a fault
-// in loading them is one in deciding.
+// Whether the hook steps aside, as the file's head says: its modules loaded here, so a fault in loading them is one in
+// deciding.
 async function aside(event, matcher, script, arg) {
-  const { guardProcess } = await import("./revision.mjs");
-  guardProcess();
   const [{ gitSync }, { ownText }] = await Promise.all([import("./git-entry.mjs"), import("./own-read.mjs")]);
   const project = process.env.CLAUDE_PROJECT_DIR || ".";
   const parsed = read => { try { return JSON.parse(read() ?? "null"); } catch { return null; } };

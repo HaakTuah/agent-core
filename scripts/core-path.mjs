@@ -241,7 +241,7 @@ export function hookCommands(core) {
  *  node forms). */
 export function toolForm(core, which) {
   const at = `${core.path}scripts/tool-hooks.mjs`;
-  const git = `c=require('child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync('git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath),timeout:Math.max(1,${BUDGET[which]}-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'}))};n=function(q){if(q.error)return(1);return(q.status===null?1:q.status)};`;
+  const git = `c=require('child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath),timeout:Math.max(1,${BUDGET[which]}-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'}))};n=function(q){if(q.error)return(1);return(q.status===null?1:q.status)};`;
   const fetch = `r=p.resolve(process.env.CLAUDE_PROJECT_DIR||'.');s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:${at}']);`;
   const lib = core.form === "carried" ? core.library.slice(0, -1) : null;
   const pin = lib === null ? "" : `if(n(s)){u=g(['-C',r,'--no-replace-objects','rev-parse','refs/remotes/origin/main:${lib}']);if(n(u)===0){m=g(['-C',r,'rev-parse','--git-path','modules/${lib}']);if(n(m)===0)s=g(['-C',r,'--git-dir='+String(m.stdout).trim(),'--no-replace-objects','show',String(u.stdout).trim()+':${at.slice(core.library.length)}'])}}`;
