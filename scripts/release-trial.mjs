@@ -193,15 +193,22 @@ function reposIn(all) {
   return { named, given, why: bad ? ownMend`--repo takes an <owner>/<name> of a repository, each. Mend: give each repository as its owner and name, joined by a slash` : undefined };
 }
 
-// --trial <sha> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...: writes the trial's record,
+// --trial <sha> --adoption <measure> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...: writes the trial's record,
 // each pair one project's runs of check.mjs --verdicts, each `--sync` after it what pure-sync.mjs --trial printed of that
-// project's sync (#1261), and each `--draft` what trial-draft.mjs printed of its draft, or why none was opened (#1334).
-export function trial([sha, ...all], fail) {
+// project's sync (#1261), and each `--draft` what trial-draft.mjs printed of its draft, or why none was opened (#1334);
+// with --adoption, what adoption.mjs --at <sha> printed (#1113). Its options are read apart, each a refusal or the files
+// it names.
+function trialArgs(sha, all) {
   const { rest: unmeasured, file: measured, why: measureWhy } = adoptionIn(all);
   const { named, given, why: repoWhy } = reposIn(unmeasured ?? []);
   const { rest: args, drafts, why: draftWhy } = draftsIn(given);
   const { files, syncs } = syncsIn(args ?? []);
   const refused = measureWhy ?? draftWhy ?? repoWhy ?? argsRefused(sha, files, syncs, drafts, measured) ?? (files.length ? null : noneRefused(ownProjects(named)));
+  return { named, files, syncs, drafts, measured, refused };
+}
+
+export function trial([sha, ...all], fail) {
+  const { named, files, syncs, drafts, measured, refused } = trialArgs(sha, all);
   if (refused) return fail(refused);
   const { pairs, why: pairWhy } = pairsOf(files);
   if (pairWhy) return fail(pairWhy);
