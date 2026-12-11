@@ -1,6 +1,6 @@
 ---
 name: core-roles-shared-teams
-description: "Read in every task of a project whose host lets more than one person write to its repository, before anything else the task does, and by a task about owners, their yeses or approvals."
+description: "Read in every task of a project whose host lets more than one person write to it, before anything else the task does, and by a task about owners, their yeses or approvals."
 ---
 # The core's `roles/shared/teams.md`
 

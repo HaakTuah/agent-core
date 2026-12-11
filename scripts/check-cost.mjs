@@ -8,7 +8,7 @@
 // on a script its `run` names). The pruning's list (pruning-list.mjs) then names
 // each check that fired wrongly on more of the pull requests it stopped than rightly, to be mended or to go, as a rule would, and each that security
 // reviews found weak on HARDENED pull requests or more over its last two prunings, to be weighed against a maintained
-// tool or the host's own feature that does its work. It removes nothing: the owner decides. Node's own modules.
+// tool or the host's own feature that does its work. It removes nothing: it is weighed with its rule's three questions (pruning-questions.mjs; #2407). Node's own modules.
 import { codexFind } from "./review-comments.mjs";
 
 export const HARDENED = 2;
